@@ -1042,7 +1042,15 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const templatePreview=$("admin-email-template-preview"),templateSamples=$("admin-email-template-samples");
  const templateFields=["poSubject","poBody","staffingSubject","staffingBody"];
  function setTemplateValues(values){for(const key of templateFields)templateForm.elements[key].value=values[key];}
+ const manualForm=document.createElement("form");
+ manualForm.innerHTML='<fieldset class="po-appearance-options"><legend>WhatsApp templates · manual sending only</legend><p>Keep {{message}} exactly once. It contains all saved order or staffing details. Add your own greeting or closing around it.</p><label>Purchase orders<textarea name="po" rows="4" maxlength="2000" required></textarea></label><label>Staffing<textarea name="staffing" rows="4" maxlength="2000" required></textarea></label><button type="submit" disabled>Save WhatsApp templates</button><p role="status"></p></fieldset>';
+ templateForm.after(manualForm);
+ const manualStatus=manualForm.querySelector('[role="status"]'),manualSubmit=manualForm.querySelector('button');
+ const paintManual=t=>{for(const key of ["po","staffing"])manualForm.elements[key].value=t[key];};
+ async function loadManualTemplates(){manualSubmit.disabled=true;try{paintManual((await call("/api/po/whatsapp-templates")).templates);manualStatus.textContent="";manualSubmit.disabled=false;}catch(e){manualStatus.textContent=e.message;}}
+ manualForm.onsubmit=async e=>{e.preventDefault();manualSubmit.disabled=true;try{paintManual((await call("/api/po/whatsapp-templates","POST",Object.fromEntries(new FormData(manualForm)))).templates);manualStatus.textContent="WhatsApp templates saved.";}catch(e){manualStatus.textContent=e.message;}finally{manualSubmit.disabled=false;}};
  async function showEmailTemplates(){
+  void loadManualTemplates();
   templateSubmit.disabled=templatePreview.disabled=true;
   templateSamples.hidden=true;templateStatus.textContent="Loading email templates…";
   try{setTemplateValues((await call("/api/po/email-templates")).templates);
