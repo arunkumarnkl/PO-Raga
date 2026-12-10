@@ -548,11 +548,26 @@ for(const {input,key,type} of headingFields)input.addEventListener('change',()=>
  const clean=draftDesigns({'half-a4':{[key]:value}})['half-a4'];
  if(Object.hasOwn(clean,key)){Object.assign(d,clean);draw();}else{status.textContent='Invalid venue/date setting. Use valid plain text, size or hexadecimal colour.';}
 });
+const headingTextBox=document.createElement('fieldset');headingTextBox.className='lab-printed-headings';const headingTextLegend=document.createElement('legend');headingTextLegend.textContent='Printed headings';headingTextBox.append(headingTextLegend);printFields.prepend(headingTextBox);
+const printHeadingFields=[
+ ['a4','printEventTitle','Event title',()=>state.event.title||''],
+ ['a4','menuHeading','Menu heading',()=> 'Menu'],
+ ['a4-live','liveTitle','Live station heading',()=> 'Live Station'],
+ ['half-a4','clientCoupleTitle','Couple / event title',()=>state.event.title||''],
+ ['half-a4','tableMenuHeading','Table menu heading',()=> 'Menu']
+].map(([format,key,label,fallback])=>{
+ const input=labelled(headingTextBox,label,'text');input.maxLength=180;
+ input.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!==format)return;const patch=draftDesigns({[format]:{[key]:input.value}})[format];if(!patch||!Object.hasOwn(patch,key)){status.textContent='Use plain text up to 180 characters.';return;}Object.assign(state.designs[format],patch);draw();});
+ const reset=button('Use default');input.closest('label').append(reset);reset.addEventListener('click',()=>{if(!canEditCanvas()||selector.value!==format)return;delete state.designs[format][key];draw();});
+ return {format,key,input,fallback};
+});
 const headingReset=button('Restore default headings');printFields.append(dateLabel,headingReset);styleSlot.prepend(printFields);
 dateToggle.addEventListener('change',()=>{if(!canEditCanvas()||selector.value!=='half-a4')return;state.designs['half-a4'].showEventDate=dateToggle.checked;draw();});
 headingReset.addEventListener('click',()=>{if(!canEditCanvas())return;const fmt=selector.value,d=state.designs[fmt];if(fmt==='a4'){delete d.printEventTitle;d.menuHeading='Menu';d.showMenuHeading=true;for(const m of eventSessions)m.printHeading=m.name;}else if(fmt==='half-a4'){delete d.clientCoupleTitle;d.tableMenuHeading='Menu';for(const {key} of headingFields)delete d[key];}draw();});
 function showEditors(){
- printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','half-a4'].includes(selector.value);
+ printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','a4-live','half-a4'].includes(selector.value);
+ for(const {format,key,input,fallback} of printHeadingFields){input.closest('label').hidden=selector.value!==format;input.value=state.designs[format]?.[key]??fallback();}
+ headingReset.hidden=selector.value==='a4-live';
  dateLabel.hidden=true;venueDateBox.hidden=selector.value!=='half-a4';for(const {input,key,type} of headingFields){const d=state.designs['half-a4']||{};if(type==='checkbox')input.checked=d[key]!==false;else input.value=d[key]??'';if(key==='printVenue')input.placeholder=state.event.venue||'Event venue';if(key==='printDate')input.placeholder=state.event.date||'Event date';}dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
  if(clientPreview){editor.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
  if(printReviewOnly){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
