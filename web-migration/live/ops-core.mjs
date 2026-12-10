@@ -1,3 +1,4 @@
+import {vanEventBasis,cleanVanInput,vanScheduleProjection} from "./van-schedule-model.mjs";
 import {reconcileEventAgencyBill} from "./event-agency-bill.mjs";
 import {eventDocumentKinds,finalEventDocument,printDocumentStatus} from "./event-document-prints.mjs";
 import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
@@ -369,6 +370,51 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!["Finance","OPM"].includes(access.role)||!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
   const rec=await state(db);
   return pettyCashRoute(request,db,session,rec.data.events||[],permitted(session,"pettyCash","edit"));
+ }
+ if(path==="/api/ops/kitchen/van-schedule"){
+  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
+  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+  const week=u.searchParams.get("week")||"",date=new Date(week+"T12:00:00Z");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
+  date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+  const canEdit=permitted(session,"kitchenStaffing","edit");
+  if(method==="POST"&&!canEdit)return fail("ROLE_FORBIDDEN",403);
+  const input=method==="POST"?await body(request):null;
+  if(method==="POST"&&(!input||!validId(input.eventId)))return fail("INVALID_VAN_SCHEDULE");
+  const rec=await state(db),lookup=await loadLookupMasters(db);
+  const venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])],profiles=rec.data.staffRecords||[],teams=rec.data.teams||[];
+  const events=(rec.data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,kitchen)&&(!input||e.id===input.eventId));
+  const rows=[];
+  for(let i=0;i<events.length;i+=50){
+   const batch=events.slice(i,i+50),ids=batch.map(e=>e.id),q=ids.map(()=>"?").join(",");
+   const [sheets,plans,saved]=await Promise.all([
+    db.prepare("SELECT event_id,status,revision,payload FROM ops_event_sheet WHERE event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,status,revision,payload FROM r22_staffing_plans WHERE department='kitchen' AND event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,revision,payload FROM r22_van_schedule WHERE event_id IN ("+q+")").bind(...ids).all()
+   ]);
+   for(const e of batch){
+    const sheet=(sheets.results||[]).find(x=>x.event_id===e.id),plan=(plans.results||[]).find(x=>x.event_id===e.id),prior=(saved.results||[]).find(x=>x.event_id===e.id);
+    if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)&&sheet?.status!=="Final")continue;
+    const venue=venues.find(v=>v.id===e.venueId),basis=vanEventBasis(e,sheet?sheetData(JSON.parse(sheet.payload)):{},plan?JSON.parse(plan.payload):null,venue,profiles,teams);
+    let record=prior?JSON.parse(prior.payload):null,revision=prior?.revision||0;
+    if(input){
+     if(input.expectedRevision!==revision||input.planningRevision!==rec.revision||input.sheetRevision!==(sheet?.revision||0)||input.kitchenRevision!==(plan?.revision||0))return fail("VAN_SCHEDULE_REVISION_CONFLICT",409);
+     let next;try{next=cleanVanInput(input,basis,record);}catch(e){return fail(e.message);}
+     const guard="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM ops_event_sheet WHERE event_id=?),0)=? AND COALESCE((SELECT revision FROM r22_staffing_plans WHERE department='kitchen' AND event_id=?),0)=?";
+     const args=[rec.revision,e.id,sheet?.revision||0,e.id,plan?.revision||0],payload=JSON.stringify(next);
+     const write=prior?db.prepare("UPDATE r22_van_schedule SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND "+guard).bind(payload,session.id,e.id,revision,...args):db.prepare("INSERT OR IGNORE INTO r22_van_schedule(event_id,revision,payload,updated_by) SELECT ?,1,?,? WHERE "+guard).bind(e.id,payload,session.id,...args);
+     const [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),e.id,"van-schedule",e.id,"saved",JSON.stringify({before:record,after:next}),session.id)]);
+     if(!result.meta?.changes)return fail("VAN_SCHEDULE_REVISION_CONFLICT",409);
+     record=next;revision++;
+    }
+    const {fingerprint,...safeBasis}=basis;
+    const publicRecord=record?Object.fromEntries(Object.entries(record).filter(([k])=>k!=="basisFingerprint")):null;
+    rows.push({id:e.id,no:e.no||"",date:e.date,venue:venue?.name||e.venueId,...safeBasis,record:publicRecord,revision,planningRevision:rec.revision,sheetRevision:sheet?.revision||0,kitchenRevision:plan?.revision||0,...vanScheduleProjection(basis,record)});
+   }
+  }
+  if(input&&!rows.length)return fail("EVENT_NOT_FOUND",404);
+  rows.sort((a,b)=>a.date.localeCompare(b.date)||(a.calculation.departureAt??Infinity)-(b.calculation.departureAt??Infinity)||a.venue.localeCompare(b.venue));
+  return reply({ok:true,week,canEdit,events:rows});
  }
  if(path==="/api/ops/kitchen/staffing-week"){
   if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
