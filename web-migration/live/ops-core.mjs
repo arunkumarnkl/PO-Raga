@@ -14,7 +14,7 @@ import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
-import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
+import {chefProfiles,porterProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -488,7 +488,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
   }
   if(method==="GET"){
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[],plan?.rows||[]),chefs:chefProfiles(found.data.staffRecords||[],plan?.rows||[]),porters:porterProfiles(found.data.staffRecords||[],plan?.rows||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
