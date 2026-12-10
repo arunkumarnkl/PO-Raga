@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {supplierActive,supplierPlanningTypes} from "../public/supplier-record-groups.mjs";
+import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from "../public/supplier-record-groups.mjs";
 import {productLocationColumns,poLocations} from "../warehouse-items.mjs";
 import {masterLocationColumns,categoryLocationColumns} from "../public/products-ui.mjs";
 import {priceSupplierOptions} from "../admin-studio.mjs";
@@ -37,4 +37,17 @@ test("Package name belongs to overview; Bar prints item choices and instructions
  assert.match(h,/Test Platinum/);assert.match(bar,/<th>Selected drinks<\/th>/);assert.match(bar,/Test Merlot/);assert.match(bar,/Main bar/);assert.doesNotMatch(bar,/Test Platinum/);
  const ui=readFileSync(new URL("../public/drinks-package-ui.mjs",import.meta.url),"utf8");
  assert.ok(ui.includes("control.hidden=true"));assert.ok(ui.includes("overviewActions.append(actions)"));assert.ok(ui.includes("x.drinkSummary.textContent"));
+});
+
+test("Unclassified legacy supplier inherits only a unique matching saved planning profile",()=>{
+ const v={id:1,vendor_name:"Timesaver"},profile={id:"vendor-1",name:"Timesaver",types:["DRINKS"]};
+ const classified=supplierWithPlanningProfile(v,[profile]);
+ assert.deepEqual(supplierPlanningTypes(classified),["DRINKS"]);
+ assert.ok(priceSupplierOptions([classified]).some(x=>x.vendorId==="1"));
+ assert.deepEqual(supplierPlanningTypes(supplierWithPlanningProfile({...v,vendor_name:"Renamed supplier"},[profile])),["DRINKS"]);
+ assert.deepEqual(supplierPlanningTypes(supplierWithPlanningProfile({...v,planning_types:"LINEN"},[profile])),["LINEN"]);
+ assert.deepEqual(supplierPlanningTypes(supplierWithPlanningProfile({...v,planning_types:"-"},[profile])),[]);
+ assert.deepEqual(supplierPlanningTypes(supplierWithPlanningProfile(v,[profile,{...profile,types:["CCLG"]}])),[]);
+ assert.deepEqual(supplierPlanningTypes(supplierWithPlanningProfile(v,[])),[]);
+ assert.equal(v.planning_types,undefined);
 });
