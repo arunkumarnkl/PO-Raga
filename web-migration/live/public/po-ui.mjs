@@ -956,7 +956,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     if(!previewData||!select.value||dirty||savedDraft!==draft||version!==workspaceSerial)return;
     const vendor=info.vendors.find(v=>v.id===select.value);if(!vendor)return;
     const details={supplier:vendor.name,eventNumber:eventNo.value.trim(),eventDate:info.eventDate,deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:value("po-export-address"),deliveryContact:value("po-export-contact")};
-    if(!details.deliveryDate||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(details.deliveryTime)||details.deliveryAddress.trim().length<8||details.deliveryContact.trim().length<2)return exportStatus("Enter the delivery date, time, full address and contact before preparing the WhatsApp message.",true);
+    if(!details.deliveryDate||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(details.deliveryTime)||details.deliveryAddress.trim().length<8||details.deliveryContact.trim().length<2)return exportStatus("Enter the delivery date, time, full address and contact before preparing the WhatsApp message.",true);
     const dialog=el("dialog");dialog.className="po-mail-review";dialog.setAttribute("aria-label","Review WhatsApp purchase order");
     const close=el("button","Close");close.type="button";close.onclick=()=>dialog.close();
     dialog.append(el("h2","Manual WhatsApp · "+vendor.name),manualWhatsAppControls(document,{body:manualPOText(previewData,details),number:vendor.whatsapp}),close);
