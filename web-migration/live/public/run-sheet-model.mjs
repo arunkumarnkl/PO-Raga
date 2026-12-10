@@ -34,7 +34,9 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
  const native=(menuState==="draft"||!final&&menuState==="preview")&&(!final||review?.locked===true&&review?.approvalStatus==="Final");
  if(list(d.itinerary).some(r=>r.timingLink)){
   const snapshot=includeCourses&&native?review?.saved?.snapshot:null;
-  const merged=integratedItinerary(list(d.itinerary),sessions,{snapshot,menus:includeCourses&&!final&&!snapshot?list(d.menus):[],packages:list(d.approvedDrinksPackages),preferMenu:!!snapshot});
+  const confirmed=list(d.itinerary).some(r=>!r.session&&norm(r.activity)==="supplier access"&&minute(r.start)!==null)&&sessions.filter(s=>Number(s.pax)>0).every(s=>list(d.itinerary).some(r=>r.timingLink===timingKey("meal",s.name)&&minute(r.start)!==null&&minute(r.end)!==null));
+  const shared=confirmed?{barSessions:sessions.map(s=>{const row=list(d.itinerary).find(r=>r.timingLink===timingKey("bar",s.name));return {session:s.name,status:row?"valid":"not-required",candidate:row||null};})}:null;
+  const merged=integratedItinerary(list(d.itinerary),sessions,{snapshot,menus:includeCourses&&!final&&!snapshot?list(d.menus):[],packages:list(d.approvedDrinksPackages),preferMenu:!!snapshot,shared});
   return {rows:merged.filter(r=>!r.hidden).map(r=>({...r,source:"Itinerary"})),warnings,courseSource:snapshot?"Saved Menu Studio":"Integrated itinerary"};
  }
  let courseSource="none";
