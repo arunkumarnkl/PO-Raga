@@ -1,4 +1,4 @@
-import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
+import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {matchingProductValues} from "./matching-product-create.mjs";
@@ -293,7 +293,11 @@ export function applyPriceImport(matrix,uploaded,ingredients){
 async function snapshot(db,dataset){const r=await db.prepare("SELECT dataset,payload,row_count,imported_at,revision FROM po_master_snapshots WHERE dataset=?").bind(dataset).first();if(!r)throw Error("MASTER_NOT_IMPORTED");return {name:dataset,rows:JSON.parse(r.payload),revision:Number(r.revision||0),importedAt:r.imported_at};}
 async function vendorRowsForProducts(db){
  const row=await db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='vendor_data'").first();
- return row?JSON.parse(row.payload):[];
+ if(!row)return [];
+ const rows=JSON.parse(row.payload);if(!Array.isArray(rows)||!Array.isArray(rows[0]))return [];
+ let profiles=[];try{const plan=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(plan?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;}catch{}
+ const headers=[...new Set([...rows[0],"planning_types"])];
+ return [headers,...records(rows).map(v=>{const merged=supplierWithPlanningProfile(v,profiles);return headers.map(k=>merged[k]??"");})];
 }
 async function safeBody(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const t=await request.text();if(t.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(t);}
 export async function adminStudioRoute(request,env,session,csrfOkay){
