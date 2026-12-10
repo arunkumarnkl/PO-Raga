@@ -12,7 +12,8 @@ export async function finalEventDocument(kind,event,meta,row){
  const raw=JSON.parse(row.payload),data={...sheetData(raw)};
  if(event.approvedDrinksPackages)data.approvedDrinksPackages=approvedPackageSummary(event.approvedDrinksPackages);
  const sheet={revision:row.revision,status:row.status,plannerApproved:true,clientApproved:true,data,menuReview:lockedSummary(raw,row)};
- const markup=eventSheetPrintDocument(kind,meta,sheet);
+ const officeBookings=kind==="planner"?Object.entries(event.bookings||{}).map(([type,record])=>({type,supplier:String(record?.supplier||""),status:String(record?.status||"")})):[];
+ const markup=eventSheetPrintDocument(kind,{...meta,officeBookings},sheet);
  return {markup,fingerprint:await sha256Hex(eventDocumentBasis(markup)),sheetRevision:row.revision};
 }
 export function printDocumentStatus(receipt,document){
