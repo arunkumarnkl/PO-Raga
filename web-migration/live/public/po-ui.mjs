@@ -924,8 +924,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     review.append(el("p","To: "+correction.to),el("p",correction.subject));
     const body=el("pre",correction.body);body.style.whiteSpace="pre-wrap";review.append(body);
     const send=el("button","Send supplier update");send.type="button";
-    send.disabled=!routing.directMail||!permitted("orders","edit");
+    send.disabled=!permitted("orders","edit");
+    send.title=routing.directMail?"Review and submit supplier correction":"Connect Gmail in Email configuration before sending";
     send.addEventListener("click",async()=>{
+     if(!routing.directMail)return exportStatus("Connect Gmail in Email configuration before sending supplier corrections.",true);
      if(!window.confirm("Send this correction to "+correction.to+"?"))return;
      send.disabled=true;
      try{await call("/api/po/orders/"+encodeURIComponent(draft.id)+"/routing-email","POST",{expectedRevision:draft.revision,vendorId:correction.vendorId,recipients:correction.to,correctionKey:correction.correctionKey});exportStatus("Supplier update submitted to "+correction.to+".");}
@@ -981,13 +983,15 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     if(unit){send.disabled=true;emailNote.textContent="Internal Blue Zone dispatch. No separate Warehouse Word PO or PO email is required.";return;}
     const to=recipients();
     manual.disabled=!previewData||!select.value||sending;
-    send.disabled=!previewData||!to||sending||submittedFor===select.value;
+    send.disabled=!previewData||!select.value||sending;
     emailNote.textContent=to?("From: "+(routing.gmailSender||"Not connected")+" · To: "+to+(routing.directMail?"":" · Connect Gmail to send.")):
       (unit||select.value?"Set the PO mail group on the recipient’s Vendors record. No default recipient will be used.":"Choose a supplier to see its recipient group.");
    };
    send.addEventListener("click",async()=>{
     const to=recipients(),vendorId=unit?"":select.value;
-    if(!to||!previewData||sending)return;
+    if(!previewData||!vendorId||sending)return;
+    if(!to)return exportStatus("No valid PO mail group for this supplier. Update Vendors → PO mail group, then reopen the saved PO.",true);
+    if(submittedFor===vendorId)return exportStatus("This saved revision was already submitted. Review Gmail Sent; save a changed revision before reissuing.",true);
     const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/send-mail";
     const input={expectedRevision:draft.revision,source,vendorId,eventNumber:eventNo.value.trim(),
      deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:unit?"":value("po-export-address"),
@@ -1011,7 +1015,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
        submittedFor=vendorId;note.textContent="Gmail accepted this PO for sending to "+message.to+".";
       }catch(e){note.textContent=e.message;submit.disabled=false;}
      };
-     controls.append(close,submit);
+     const copy=el("button","Copy email");copy.type="button";copy.onclick=async()=>{try{await navigator.clipboard.writeText("To: "+message.to+"\nSubject: "+message.subject+"\n\n"+message.body);note.textContent="Email copied. Paste into your mail client; this does not record submission.";}catch{note.textContent="Clipboard unavailable; select and copy the preview text.";}};
+     controls.append(close,copy,submit);
      dialog.append(heading,metadata,el("h3",message.subject),body,note,controls);
      const closed=new Promise(resolve=>dialog.addEventListener("close",()=>{dialog.remove();resolve();},{once:true}));
      document.body.append(dialog);dialog.showModal();await closed;
