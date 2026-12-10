@@ -1222,7 +1222,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   entryView.type=summaryView.type='button';entryView.textContent='Menu entry';summaryView.textContent='Saved summary';menuViews.append(entryView,summaryView);
   const locked=()=>state.sheet?.sheet?.status==='Final'||!state.sheet?.source;
   if(locked())state.menuPane='summary';
-  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary)summary.hidden=editing;entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));};
+  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary){summary.hidden=editing;if(editing)summary.querySelector('.ops-native-summary-mount')?.remove();}entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));};
   entryView.onclick=()=>{if(locked())return;state.menuPane='editor';applyMenuPane();activateMenu();};
   summaryView.onclick=()=>{if(mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return;closer.click();if(mount.firstElementChild)return;}state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();};
   const children=[...layout.children];const after=children.indexOf(banner);
@@ -1250,7 +1250,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   };
   menu.addEventListener('click',()=>{if(!locked())state.menuPane='editor';showSection('menu');applyMenuPane();activateMenu();});
   const watchMenu=new MutationObserver(()=>{
-   if(!mount.firstElementChild){const wasReady=mount.hasAttribute('data-native-editor-ready');mount.removeAttribute('data-native-editor-ready');openMenu.hidden=false;if(wasReady&&state.eventSectionView==='menu'&&mount.isConnected){state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();}}
+   if(!mount.firstElementChild){const wasReady=mount.hasAttribute('data-native-editor-ready');mount.removeAttribute('data-native-editor-ready');openMenu.hidden=false;if(wasReady&&state.eventSectionView==='menu'&&state.menuPane!=='summary'&&mount.isConnected){state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();}}
   });
   watchMenu.observe(mount,{childList:true});
   // The older source form is retained solely to prepare or repair the Event
