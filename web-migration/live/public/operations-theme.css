@@ -2146,3 +2146,12 @@ body.ops-unified #workspace #ops-event-workspace
  #ops-event-workspace .dp-event-package-actions{margin:3px 0;gap:4px}
  #ops-event-workspace [data-event-package-picker]>[role=status]{margin:3px 0;font-size:11px!important}
 }
+
+
+/* Supplier directory: use the same full-width workspace as Products, retaining settings navigation. */
+#admin-studio[data-admin-mode="settings"]:has(>[data-admin-pane="vendors"]:not([hidden])){display:block;min-width:0;width:100%;max-width:none;box-sizing:border-box}
+#admin-studio[data-admin-mode="settings"]:has(>[data-admin-pane="vendors"]:not([hidden]))>.admin-group-nav{flex-direction:row;align-items:center;flex-wrap:wrap}
+#admin-studio :is([data-admin-pane="vendors"],[data-admin-pane="ingredients"],#admin-vendor-editor-home,#admin-vendor-editor,#admin-ingredient-editor,#admin-product-catalogue-panel,#admin-supplier-catalogue-panel){min-width:0;width:100%;max-width:none;box-sizing:border-box}
+#admin-studio :is(.directory-filter-table,.cclg-catalogue-scroll){max-width:100%;overflow-x:auto}
+#admin-studio .cclg-catalogue-table th{white-space:nowrap}
+#admin-studio .cclg-catalogue-table td>div+div{margin-top:5px;padding-top:5px;border-top:1px solid var(--ui-border,#b8b8b8)}
