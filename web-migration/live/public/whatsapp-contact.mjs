@@ -52,3 +52,15 @@ export function manualWhatsAppControls(doc,{subject="",body,number=""}){
 export function renderManualTemplate(template,message){
  return (typeof template==="string"&&template.includes("{{message}}")?template:"{{message}}").replace("{{message}}",()=>String(message));
 }
+
+/** Only explicit user confirmation changes a user-reported status. */
+export function manualStatusControls(doc,{review,onMark}){
+ const root=doc.createElement("div"),statusLine=doc.createElement("p"),sent=doc.createElement("button"),ack=doc.createElement("button");
+ let status=review.manualStatus;statusLine.setAttribute("role","status");
+ sent.type=ack.type="button";sent.textContent="Mark as sent";ack.textContent="Mark acknowledged";
+ const paint=()=>{statusLine.textContent=status.state+(status.sentAt?" · Sent "+new Date(status.sentAt).toLocaleString():"")+(status.acknowledgedAt?" · Acknowledged "+new Date(status.acknowledgedAt).toLocaleString():"");sent.disabled=status.state!=="Not sent";ack.disabled=status.state!=="Sent";};
+ const mark=async(action,prompt)=>{if(!doc.defaultView.confirm(prompt))return;sent.disabled=ack.disabled=true;try{status=(await onMark(action)).manualStatus;paint();}catch(e){paint();statusLine.textContent+=" · "+e.message;}};
+ sent.onclick=()=>mark("manual-sent","Confirm you manually sent this exact message to "+review.whatsapp+"?");
+ ack.onclick=()=>mark("manual-acknowledged","Confirm the recipient acknowledged the message?");
+ root.append(statusLine,sent,ack);paint();return root;
+}
