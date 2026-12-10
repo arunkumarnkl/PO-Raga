@@ -48,3 +48,7 @@ export function manualWhatsAppControls(doc,{subject="",body,number=""}){
  const open=doc.createElement("a");open.href=whatsappLink(number)||"https://web.whatsapp.com/";open.target="_blank";open.rel="noopener noreferrer";open.className="whatsapp-contact-link";open.textContent=whatsappLink(number)?"Open recipient WhatsApp":"Open WhatsApp · choose recipient";
  panel.append(text,copy,open,note);return panel;
 }
+
+export function renderManualTemplate(template,message){
+ return (typeof template==="string"&&template.includes("{{message}}")?template:"{{message}}").replace("{{message}}",()=>String(message));
+}
