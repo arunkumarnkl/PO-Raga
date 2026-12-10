@@ -1,3 +1,4 @@
+import {resolveStaffDirectoryRates} from "./staff-profile-rates.mjs";
 // Finance-only projection. Existing planning allocations are not actual attendance.
 import {staffingMinutes} from "./review22-domain.mjs";
 import {financeStaffingProjection,porterShiftProfile} from "./review22-staffing.mjs";
@@ -6,6 +7,7 @@ const canonical=r=>r==="Bartender"?"Bar staff":r;
 const qty=n=>Number.isSafeInteger(Number(n))&&Number(n)>0?Number(n):0;
 const sum=(rows,key)=>rows.reduce((n,r)=>n+(r[key]??0),0);
 export function financeLabourView(event,kitchenPlan,teams=[],staffRecords=[],people=[],financeDemand=[],includeAgencyIdentity=false){
+ ({teams,staffRecords}=resolveStaffDirectoryRates(teams,staffRecords,event.date));
  const projected=financeStaffingProjection(event,kitchenPlan,teams,staffRecords,people),ops=projected.operations,s=ops.staffing,rows=[],warnings=[];
  const approved=financeDemand.filter(x=>x.target==="Staffing"&&x.status==="Confirmed"),linkedCounts=new Map();
  const linked=(r,role,quantity)=>{if(!r.financeExtraId)return true;if(r.cancelled){if(approved.some(x=>x.extraId===r.financeExtraId))warnings.push(role+" · cancelled allocation has reopened Finance demand.");return false;}const x=approved.find(x=>x.extraId===r.financeExtraId&&x.key==="staff:"+role&&x.revision===r.financeExtraRevision);if(!x){warnings.push(role+" · Finance extra changed or withdrawn; reconcile allocation before finalising.");return false;}const count=(linkedCounts.get(x.extraId)||0)+quantity;if(count>x.quantity){warnings.push(role+" · Finance allocation exceeds approved quantity.");return false;}linkedCounts.set(x.extraId,count);return true;};
