@@ -770,7 +770,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Packages, Staffing &amp; Department Handover</summary>'+
    '<p class="ops-work-note" data-event-help>Guest counts, drink packages and staffing status are already held in Planning. Editing the notes below does not change the linked Drinks/CCLG POs or staffing calculations.</p>'+
    barMarkup+
-   '<button type="button" data-ops-action="open-drinks-package-planner">Plan / approve drinks packages</button>'+
+
    '<div class="ops-work-actions"><button type="button" data-ops-action="print-event-sheet:drinks-package"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Drinks Package (A4)</button></div>'+
    staffSummary+
    '<div class="ops-work-fields"><label class="ops-work-full">Packages / service notes<textarea name="packageNotes" rows="1" maxlength="1800">'+esc(data.packageNotes||"")+'</textarea></label></div>'+
@@ -1321,7 +1321,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(save){const back=[...save.querySelectorAll('button')].find(b=>b.textContent==='Back to Event Overview');back?.remove();const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){secondary.forEach(b=>b.remove());}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
    const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
    const action=(target,label,task)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsAction='event-workspace-task:'+task;if(canEventTask(task,event())){let actions=target.querySelector(':scope > .ops-event-task-actions');if(!actions){actions=document.createElement('div');actions.className='ops-work-actions ops-event-task-actions';target.append(actions);}actions.append(b);}};
-   action(section('drinks'),'Open Drinks Packages','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
+   action(section('drinks'),'Full package planner','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
    action(section('staffing'),'Open Staffing Planner','staffing');
    const extra=(id,title,colour)=>{const n=document.createElement('section');n.dataset.docSection=id;n.className='ops-event-document-section';n.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;n.append(h);form.insertBefore(n,save||null);return n;};
    const orders=extra('orders','Purchase Orders','#475569');for(const [label,task] of [['CCLG PO','cclg'],['Linen PO','linen'],['Furniture PO','furniture'],['Ice PO','ice']])action(orders,label,task);
