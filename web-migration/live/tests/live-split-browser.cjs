@@ -1361,8 +1361,11 @@ async function verify(){
   await teamForm.getByRole("button",{name:"Save changes",exact:true}).click();
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
   assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
-  await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="recipes"]').click();
+  assert.equal(await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).count(),0,"Duplicate master navigation must be removed");
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').click();
+  await adminPage.locator("#recipe-book-workspace").waitFor({state:"visible"});
+  await adminPage.locator("#recipe-book-edit").click();
+  await adminPage.locator('[data-admin-pane="recipes"]').waitFor({state:"visible"});
   const lines=adminPage.locator("#admin-recipe-editor .admin-item-line");
   await lines.first().waitFor();
   assert.equal(await lines.count(),1);
