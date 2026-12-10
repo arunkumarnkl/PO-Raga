@@ -807,3 +807,28 @@ body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+8):not
 body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+9):not([colspan]){--prep-tint:#e0f4f2;--prep-head:#b6e2de}
 body #ops-kitchen-workspace .ops-weekly-matrix tr>th:nth-child(n+4):not([colspan]){background:var(--prep-head,#e0eefc)!important;color:#172b3d!important}
 body #ops-kitchen-workspace .ops-weekly-matrix tr>td:nth-child(n+4):not([colspan]){background:var(--prep-tint,#f3f6f8)!important;color:#174b30!important;font-variant-numeric:tabular-nums;border:1px solid #a7b4bf;text-align:right}
+
+/* Mise en Place: Excel-style event columns, no per-item checkboxes. */
+.mise-week-scroll{max-height:72vh;overflow:auto;border:1px solid #a7b4bf}
+.mise-week-table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px;table-layout:auto}
+.mise-week-table :is(th,td){padding:3px 6px!important;height:25px;min-width:75px;border-right:1px solid #a7b4bf;border-bottom:1px solid #a7b4bf}
+.mise-week-table thead th{position:sticky;top:0;z-index:4;color:#172b3d!important;background:#e6edf2!important}
+.mise-week-table tr>:first-child:not([colspan]){position:sticky;left:0;min-width:185px;max-width:300px;z-index:2;background:#f6f8fa!important;color:#172b3d!important}
+.mise-week-table thead tr>:first-child{z-index:5}
+.mise-week-table tr>:nth-child(2):not([colspan]){min-width:55px}
+.mise-week-table .mise-event{background:var(--mise-bg)!important;color:#174b30!important;text-align:right;font-variant-numeric:tabular-nums}
+.mise-week-table thead .mise-event,.mise-week-table tfoot .mise-event{background:var(--mise-head)!important;color:#172b3d!important;text-align:center}
+.mise-week-table .mise-col-0{--mise-bg:#e0eefc;--mise-head:#bad7f5}
+.mise-week-table .mise-col-1{--mise-bg:#e3f3e6;--mise-head:#bfe4c7}
+.mise-week-table .mise-col-2{--mise-bg:#fff0d5;--mise-head:#f4d596}
+.mise-week-table .mise-col-3{--mise-bg:#eee5fa;--mise-head:#d7c3f1}
+.mise-week-table .mise-col-4{--mise-bg:#fce4eb;--mise-head:#f1bfd0}
+.mise-week-table .mise-col-5{--mise-bg:#e0f4f2;--mise-head:#b6e2de}
+.mise-week-table .mise-zone-purple{background:#e7d7f5!important;color:#412b5e!important}
+.mise-week-table .mise-zone-yellow{background:#ffedb5!important;color:#654b00!important}
+.mise-week-table .mise-zone-green{background:#cfe8d5!important;color:#214c30!important}
+.mise-week-table .mise-zone button{background:transparent!important;color:inherit!important;border:0!important;font-weight:700;padding:2px 4px!important;min-height:23px!important}
+.mise-week-table .mise-category{background:#e8edf1!important;color:#243747!important;font-weight:600}
+.mise-week-table .mise-event input[type=number],.mise-week-table .mise-qty-button{width:100%!important;min-width:48px!important;min-height:22px!important;height:23px!important;margin:0!important;padding:1px 3px!important;box-shadow:none!important;background:transparent!important;color:#174b30!important;border:0!important;text-align:right!important;font-size:12px!important;font-weight:600}
+.mise-week-table .mise-event input[type=number]:focus,.mise-week-table .mise-qty-button:focus-visible{outline:2px solid #225da5!important;outline-offset:-2px}
+.mise-week-table tfoot td{position:sticky;bottom:0;z-index:3;background:#e6edf2!important;color:#172b3d!important;font-weight:600}
