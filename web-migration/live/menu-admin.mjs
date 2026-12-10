@@ -13,7 +13,9 @@ const KEYS={
  "a4-text-fit":{dbKey:"staff_a4_text_fit_v1",label:"Print text sizing & overflow",permission:"menuTemplates"},
  "client-formats":{dbKey:"client_print_formats",label:"Client design and print formats",permission:"menuClients"},
  "client-defaults":{label:"Client invitation and approvals defaults",permission:"menuClients"},
- "branding":{dbKey:"company_logo",label:"Menu logo & branding",permission:"menuTemplates"},
+ "branding":{dbKey:"company_logo",label:"Company logo",permission:"menuTemplates"},
+ "feedback-qr":{dbKey:"feedback_qr",label:"Guest feedback QR",permission:"menuTemplates"},
+ "feedback-copy":{dbKey:"feedback_copy",label:"Guest feedback wording",permission:"menuTemplates"},
  "workspace-mode":{dbKey:"staff_workspace_mode_v1",label:"Basic / Pro / Wizard defaults",permission:"menuTemplates"},
  "special-requests":{label:"Special request menu options",permission:"menuTemplates"}
 };
@@ -108,6 +110,20 @@ async function log(db,session,action,id){
  await db.prepare("INSERT INTO ms_audit_log(id,actor_po_user_id,actor_type,action,target_type,target_id) VALUES(?,?,?,?,?,?)")
   .bind(crypto.randomUUID(),session.id,"admin",action,"menu_master",id).run();
 }
+const imageSettingKeys=new Set(["branding","feedback-qr"]);
+const validMenuImage=(image,max=150000)=>typeof image==="string"&&(image===""||(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image)&&image.length<=Math.ceil(max/3)*4+40&&Math.floor(image.split(",")[1].length*3/4)-(image.endsWith("==")?2:image.endsWith("=")?1:0)<=max));
+export function menuSettingView(key,value){
+ if(imageSettingKeys.has(key)&&typeof value==="string")return {image:value};
+ if(key==="client-formats"&&Array.isArray(value))return {formats:value};
+ return value;
+}
+function menuSettingStored(key,value){
+ if(imageSettingKeys.has(key)){if(!validMenuImage(value.image))throw Error("INVALID_MENU_IMAGE");return value.image;}
+ if(key==="client-formats"){if(!Array.isArray(value.formats)||!value.formats.length||new Set(value.formats).size!==value.formats.length||value.formats.some(v=>!["a4","a6-grid","a4-live","half-a4"].includes(v)))throw Error("INVALID_MENU_SETTING");return value.formats;}
+ if(key==="feedback-copy"){if(typeof value.title!=="string"||!value.title.trim()||value.title.length>120||typeof value.message!=="string"||!value.message.trim()||value.message.length>700)throw Error("INVALID_MENU_SETTING");return {title:value.title.trim(),message:value.message.trim()};}
+ if(key==="dietary-logo-rules"){if(typeof value.enabled!=="boolean"||!["circle","outline"].includes(value.regularStyle)||!["circle","outline"].includes(value.smallStyle)||!Number.isInteger(value.regularMm)||value.regularMm<6||value.regularMm>10||!Number.isInteger(value.smallMm)||value.smallMm<5||value.smallMm>8||!validMenuImage(value.veganImage??"",50000)||!validMenuImage(value.vegetarianImage??"",50000))throw Error("INVALID_MENU_SETTING");}
+ return value;
+}
 async function settings(request,db,session,csrfOkay,readOnly=false){
  const method=request.method;
  if(!["GET","PATCH"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
@@ -118,20 +134,22 @@ async function settings(request,db,session,csrfOkay,readOnly=false){
   if(denied(session,permission,action))return fail("ROLE_FORBIDDEN",403);
   if(method==="GET"){
    const row=await db.prepare("SELECT value_json,revision,updated_at FROM ms_settings WHERE key=?").bind(dbKey).first();
-   return response({ok:true,key,label:KEYS[key].label,value:row?JSON.parse(row.value_json):null,revision:row?.revision||0,updatedAt:row?.updated_at||null});
+   return response({ok:true,key,label:KEYS[key].label,value:row?menuSettingView(key,JSON.parse(row.value_json)):null,revision:row?.revision||0,updatedAt:row?.updated_at||null});
   }
   if(!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
-  const body=await inputJson(request),revision=body.expectedRevision;
+  const large=imageSettingKeys.has(key)||key==="dietary-logo-rules";
+  const body=await inputJson(request,large?230000:50000),revision=body.expectedRevision;
   if(!Number.isSafeInteger(revision)||revision<0)return fail("REVISION_REQUIRED");
   const value=body.value;
-  if(!value||typeof value!=="object"||Array.isArray(value)||JSON.stringify(value).length>18000)return fail("INVALID_MENU_SETTING");
+  if(!value||typeof value!=="object"||Array.isArray(value)||JSON.stringify(value).length>(large?220000:18000))return fail("INVALID_MENU_SETTING");
+  let stored;try{stored=menuSettingStored(key,value);}catch(e){return fail(e.message);}
   let result;
   if(revision===0){
    result=await db.prepare("INSERT OR IGNORE INTO ms_settings(key,value_json,updated_by_po_user_id,revision) VALUES(?,?,?,1)")
-    .bind(dbKey,JSON.stringify(value),session.id).run();
+    .bind(dbKey,JSON.stringify(stored),session.id).run();
   }else{
    result=await db.prepare("UPDATE ms_settings SET value_json=?,revision=revision+1,updated_by_po_user_id=?,updated_at=CURRENT_TIMESTAMP WHERE key=? AND revision=?")
-    .bind(JSON.stringify(value),session.id,dbKey,revision).run();
+    .bind(JSON.stringify(stored),session.id,dbKey,revision).run();
   }
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   await log(db,session,"menu_setting_updated",key);
