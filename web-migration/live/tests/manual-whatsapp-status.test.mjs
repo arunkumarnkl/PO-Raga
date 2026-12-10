@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {readManualStatus,recordManualStatus,getManualTemplates,validateManualTemplates} from "../manual-whatsapp-status.mjs";
+import {readManualStatus,recordManualStatus,getManualTemplates,validateManualTemplates,manualDocumentReview,warehouseWhatsAppText} from "../manual-whatsapp-status.mjs";
 import {renderManualTemplate} from "../public/whatsapp-contact.mjs";
 const migration=readFileSync(new URL("../migrations/20261210_manual_whatsapp_status.sql",import.meta.url),"utf8");
 function fixture(){
@@ -36,4 +36,26 @@ test("manual template settings are independent, preserve message verbatim, and r
   sql.prepare("INSERT INTO manual_whatsapp_templates VALUES(1,?,?,?)").run(JSON.stringify(templates),"actor","2026-12-10");
   assert.deepEqual(await getManualTemplates(db),templates);
  }finally{sql.close();}
+});
+
+test("document sharing binds the explicitly confirmed recipient and fingerprint",async()=>{
+ const {sql,db}=fixture();
+ try{
+  const base={kind:"event-sheet-client",eventId:"event-1",revision:"doc-fingerprint",message:"Approved event sheet, please confirm receipt.",number:"07700900123"};
+  const reviewed=await manualDocumentReview(db,{...base,action:"manual-review"},"actor");
+  assert.equal(reviewed.whatsapp,"+447700900123");assert.equal(reviewed.manualStatus.state,"Not sent");
+  await assert.rejects(manualDocumentReview(db,{...base,number:"07700900124",action:"manual-sent",reviewKey:reviewed.reviewKey},"actor"),/CHANGED_REFRESH/);
+  await assert.rejects(manualDocumentReview(db,{...base,revision:"new-revision",action:"manual-sent",reviewKey:reviewed.reviewKey},"actor"),/CHANGED_REFRESH/);
+  const sent=await manualDocumentReview(db,{...base,action:"manual-sent",reviewKey:reviewed.reviewKey},"actor");
+  assert.equal(sent.manualStatus.state,"Sent");
+  assert.equal((await manualDocumentReview(db,{...base,action:"manual-review"},"actor")).manualStatus.state,"Sent");
+ }finally{sql.close();}
+});
+test("warehouse text preserves only the selected event and distinct Yellow sources",()=>{
+ const event={id:"e1",no:"RAG-100",date:"2026-12-19",venue:"Example Hall"};
+ const rows=[{name:"Bowl",source:"Kitchen",unit:"each",events:{e1:{qty:2},e2:{qty:99}}},{name:"Bowl",source:"Saved PO",unit:"each",events:{e1:{qty:3}}},{name:"Other event",unit:"each",events:{e2:{qty:100}}}];
+ const text=warehouseWhatsAppText("YELLOW",event,rows);
+ assert.ok(text.includes("Bowl (Kitchen) — 2 each"));assert.ok(text.includes("Bowl (Saved PO) — 3 each"));
+ assert.ok(!text.includes("Other event"));assert.ok(!text.includes("99"));
+ assert.throws(()=>warehouseWhatsAppText("BLUE",event,[]),/NO_DISPATCH_ITEMS/);
 });
