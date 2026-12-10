@@ -1731,7 +1731,7 @@ function register(kind){
     const legacy=(audit.legacy||[]).filter(x=>!x.resolved);
     const legacyMarkup=legacy.length?'<details><summary>Unmapped legacy agency contacts ('+legacy.length+')</summary>'+table(["Saved contact","Role","Saved agency","Agency ID"],legacy.map(x=>"<tr>"+[x.name,x.role,x.agency,x.agencyId].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</details>":"";
     const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"Not classified — review roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
-    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role+(x.role==="Chef"&&x.canDrive?" / Driver":"")+(x.active===false?" · Inactive":"")))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
+    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role+(x.role==="Chef"&&x.canDrive?" / Driver":"")+(x.active===false?" · Inactive":"")))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button(x.active===false?"Restore":"Deactivate","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h2>Agencies &amp; independent staff</h2><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
       <p class="muted">Agency contacts only; no agency worker names are collected.</p>${auditMarkup}${legacyMarkup}
       ${(window.location.hostname==="127.0.0.1"||window.location.hostname==="localhost")&&!state.teams.length&&!state.staffRecords.length?
@@ -2315,11 +2315,10 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "remove-staff":{
     if(!allowed("plan:manage"))break;
     const person=byId(state.staffRecords,id);if(!person)break;
-    if(state.events.some(e=>e.staffing.managerId===id||Object.values(e.staffing.assignments||{}).includes(id))){say("Reassign this person’s events before removing the contact.");break;}
-    if(!confirm("Remove "+person.name+" from the staffing directory?"))break;
-    state.staffRecords=state.staffRecords.filter(r=>r.id!==id);
-    for(const team of state.teams)team.managers=team.managers.filter(v=>v!==id);
-    store("Staff contact removed.",true,true);break;
+    const restore=person.active===false;
+    if(!confirm((restore?"Restore ":"Deactivate ")+person.name+"? Existing allocations remain unchanged."))break;
+    person.active=restore;
+    store(restore?"Staff contact restored.":"Staff contact deactivated.",true,true);break;
    }
    case "edit-register":registerEdit(id,sub);break;
    case "po":if(e)po(e);break;
