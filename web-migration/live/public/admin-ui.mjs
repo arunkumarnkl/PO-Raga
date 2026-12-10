@@ -1,3 +1,4 @@
+import {SUPPLIER_GROUPS,supplierRecordMatches} from "./supplier-record-groups.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
@@ -257,7 +258,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  let drinkMatrix=null,drinkEdits=new Map(),drinkSaving=false;
  const syncMessage="Saved";
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Product",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
- let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null,priceVendorScope=null;
+ let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null,priceVendorScope=null,supplierGroup="",supplierSubcategory="";
  const priceImport=mountPriceImport({call,$,allowed:action=>datasetAllowed("po_supplier_prices",action),
   onSaved:async()=>{if(activeTab==="prices"||activeTab==="vendors"&&$("admin-vendor-dataset").value==="po_supplier_prices")await showDataset("po_supplier_prices",parentFor("vendors"),true);}});
 
@@ -364,6 +365,15 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    filters.set(col,v=>(!select.value||String(v)===select.value)&&String(v).toLowerCase().includes(input.value.trim().toLowerCase()));
   }
   head.append(el("th","Actions"));
+  if(m.dataset==="vendor_data"){
+   const tabs=el("nav");tabs.className="admin-subnav directory-tabs";tabs.setAttribute("aria-label","Supplier Records categories");
+   for(const [value,title] of [["","All suppliers"],...SUPPLIER_GROUPS.map(x=>[x,x]),["review","Review / unclassified"]]){
+    const b=el("button",title);b.type="button";b.setAttribute("aria-pressed",String(supplierGroup===value));b.onclick=()=>{supplierGroup=value;supplierSubcategory="";renderDirectory(container,search.value);};tabs.append(b);
+   }
+   const options=supplierGroup==="CCLG"?["","Linen only","All equipment"]:supplierGroup==="Event Supply"?["",...routingTypes.filter(x=>!["CCLG","LINEN","DRINKS","ICE","FURNITURE","Warehouse"].includes(x))]:[];
+   if(options.length){const sub=el("select");sub.setAttribute("aria-label","Supplier subcategory");for(const v of options)sub.add(new Option(v||"All subcategories",v));sub.value=supplierSubcategory;sub.onchange=()=>{supplierSubcategory=sub.value;list();};tabs.append(sub);}
+   container.prepend(tabs);
+  }
   if(m.dataset==="po_supplier_prices"&&priceVendorScope){
    const scope=priceVendorScope,back=el("button","← Suppliers"),heading=el("strong",scope.label+" · Price list");back.type="button";back.onclick=()=>{priceVendorScope=null;$("admin-vendor-dataset").value="vendor_data";showVendorDataset("vendor_data");};
    const bar=el("div");bar.className="supplier-price-scope";bar.append(back,heading);container.prepend(bar);
@@ -380,6 +390,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    m.rows.forEach((row,i)=>{
     if(!Array.isArray(row))return;
     const values=cols.map(col=>directoryValue(m,row,col));
+    if(m.dataset==="vendor_data"&&!supplierRecordMatches(directoryValue(m,row,"planning_types"),supplierGroup,supplierSubcategory))return;
     if(m.dataset==="po_supplier_prices"&&priceVendorScope){const vendor=String(row[m.headers.indexOf("vendor_id")]||"");const source=row[m.headers.indexOf("Source")];const option=m.priceSuppliers?.find(o=>o.value===source);if((vendor||option?.vendorId)!==priceVendorScope.id)return;}
     if(cols.some((col,j)=>!filters.get(col)(values[j])))return;
     if(query&&![...row,...values].some(value=>String(value??"").toLowerCase().includes(query)))return;

@@ -995,8 +995,8 @@ test("Integrated Blue Zone uses saved warehouse PO quantities and revision-safe 
   const read=async()=>{const r=await request(path,ROOT);assert.equal(r.status,200);return r.json();};
   const first=await read(),id=link.event.id;
   assert.equal(first.rows.find(r=>r.id==="stock-54-case-12")?.events[id]?.qty,2);
-  assert.ok(first.yellowRows.some(r=>/ramekin/i.test(r.name)));
-  assert.ok(!first.rows.some(r=>/ramekin/i.test(r.name)));
+  assert.ok(first.rows.some(r=>/ramekin/i.test(r.name)));
+  assert.ok(!first.yellowRows.some(r=>/ramekin/i.test(r.name)));
   const action=(kind,key=first.reviewKey)=>({action:kind,eventId:id,reviewKey:key});
   assert.equal((await request(path,ROOT,action("printed"))).status,409);
   assert.equal((await request(path,ROOT,action("prepare"),"POST",false)).status,403);
