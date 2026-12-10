@@ -1,18 +1,21 @@
-import test from "node:test";import assert from "node:assert/strict";
+import test from "node:test";
+import assert from "node:assert/strict";
 import {communicationChannels,contactCommunication} from "../public/communication-preferences.mjs";
-import {buildWhatsAppRequest,submitWhatsAppTemplate} from "../whatsapp-business.mjs";
-const env={WHATSAPP_ACCESS_TOKEN:"test-token",WHATSAPP_PHONE_NUMBER_ID:"123456789",WHATSAPP_GRAPH_VERSION:"v27.0",WHATSAPP_TEMPLATE_MAP:JSON.stringify({drinks:{name:"po_notification",language:"en_GB",bodyParameters:2}})};
-const input={kind:"drinks",recipient:{mode:"Both",whatsappOptIn:true,whatsapp:"+447700900123"},parameters:["PO-100","2026-12-10"]};
-test("legacy contacts default to email; hybrid requires explicit consent and configured template",()=>{
- assert.deepEqual(communicationChannels(),["email"]);assert.deepEqual(communicationChannels("Both"),["email","whatsapp"]);
- assert.equal(contactCommunication("Both","No").whatsappOptIn,false);
- assert.throws(()=>buildWhatsAppRequest(env,{...input,recipient:{...input.recipient,whatsappOptIn:false}}),/PERMISSION_REQUIRED/);
- assert.throws(()=>buildWhatsAppRequest({},input),/CONNECTION_REQUIRED/);
- assert.throws(()=>buildWhatsAppRequest(env,{...input,parameters:["one"]}),/TEMPLATE_REVIEW_REQUIRED/);
- assert.equal(buildWhatsAppRequest(env,input).to,"447700900123");
+import {prepareManualWhatsApp,whatsappConfigured,buildWhatsAppRequest,submitWhatsAppTemplate} from "../whatsapp-business.mjs";
+test("manual WhatsApp prepares copyable text and a chat link only",()=>{
+ assert.deepEqual(prepareManualWhatsApp({recipient:"07700900123",subject:"PO-100",body:"Water: 12 cases"}),{link:"https://wa.me/447700900123",message:"PO-100\n\nWater: 12 cases",state:"prepared"});
+ assert.throws(()=>prepareManualWhatsApp({recipient:"https://example.com",body:"Order"}),/WHATSAPP_NUMBER_REQUIRED/);
+ assert.throws(()=>prepareManualWhatsApp({recipient:"07700900123",body:" "}),/WHATSAPP_MESSAGE_REQUIRED/);
 });
-test("mock provider submission is not marked delivered; no retry on ambiguous outcome",async()=>{
- const sent=await submitWhatsAppTemplate(env,input,async(url,req)=>{assert.equal(url,"https://graph.facebook.com/v27.0/123456789/messages");assert.equal(req.redirect,"error");assert.equal(JSON.parse(req.body).type,"template");return new Response(JSON.stringify({messages:[{id:"wamid.mock"}]}));});
- assert.deepEqual(sent,{state:"submitted",messageId:"wamid.mock"});
- await assert.rejects(submitWhatsAppTemplate(env,input,async()=>{throw Error("network");}),/SUBMISSION_UNCERTAIN/);
+test("automated provider submission is disabled even with credentials",async()=>{
+ assert.equal(whatsappConfigured({WHATSAPP_ACCESS_TOKEN:"test-token"}),false);
+ assert.throws(()=>buildWhatsAppRequest(),/WHATSAPP_MANUAL_ONLY/);
+ let called=false;
+ await assert.rejects(submitWhatsAppTemplate({}, {}, async()=>{called=true;}),/WHATSAPP_MANUAL_ONLY/);
+ assert.equal(called,false);
+});
+test("existing email and contact preferences remain intact",()=>{
+ assert.deepEqual(communicationChannels(),["email"]);
+ assert.deepEqual(communicationChannels("Both"),["email","whatsapp"]);
+ assert.equal(contactCommunication("Both","No").whatsappOptIn,false);
 });
