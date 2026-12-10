@@ -784,9 +784,14 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   $("admin-formula-columns").replaceChildren(...[alcohol?"Category / product guide":"Product",...cols].map(x=>el("th",x)));
   const match=(cat,label)=>(!category||cat===category)&&[cat,label].join(" ").toLowerCase().includes(search);
   const editable=allowed("formulas","edit");
-  function cell(tr,record,field,label,detail,numeric=false){
+  function cell(tr,record,field,label,detail,numeric=false,create=null){
    const td=el("td");tr.append(td);
-   if(!record){td.append(el("span",label),el("small",detail));return;}
+   if(!record&&!create){td.append(el("span",label),el("small",detail));if(!numeric)td.classList.add("formula-needs-review");return;}
+   if(create){
+    const key="new:"+create.rule_id,input=el("input");input.className="admin-matrix-cell";input.type="text";input.placeholder="Enter formula";input.setAttribute("aria-label",label+" · new individual-unit formula");input.value=drinkEdits.get(key)?.values?.formula||"";
+    input.oninput=()=>{const formula=input.value.trim();if(formula)drinkEdits.set(key,{values:{...create,formula}});else drinkEdits.delete(key);td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
+    td.classList.add("formula-needs-review");td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small","No rule · new formula returns individual items"));return;
+   }
    const key=record.index+":"+field,input=el("input");input.className="admin-matrix-cell";input.type=numeric?"number":"text";if(numeric){input.min="0";input.step="any";}
    input.value=drinkEdits.has(key)?String(drinkEdits.get(key).value):String(record.fields[field]??"");input.disabled=!editable;input.setAttribute("aria-label",label);
    input.oninput=()=>{const value=numeric?(input.value===""?"":Number(input.value)):input.value.trim();if(String(value)===String(record.fields[field]??""))drinkEdits.delete(key);else drinkEdits.set(key,{index:record.index,field,value});td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
@@ -810,21 +815,25 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const tr=el("tr");tr.append(el("th",row.name+" · "+row.id));
     for(const d of docs){const r=d.rows.find(x=>x.id===row.id),ids=r?.ruleIds||[],record=ids.length===1&&!r.hybridMethod?records.find(x=>String(x.fields.rule_id)===String(ids[0])):null;
      const qty=r?.quantity?.[pax],detail=(qty==null?"No estimate":qty+" "+r.unit+" · saved estimate")+(record?" · "+record.fields.quantity_basis:"");
-     cell(tr,record,"formula",row.name+" · "+d.meal,record?detail:(r?.formula||r?.mode||"Not configured")+" · "+detail);
+     // A missing projection can mean an inactive, alternate-package or inherited rule. Do not duplicate it.
+     const raw=String(row.rawCategory||"").toLowerCase(),group=raw==="water"?"Water":raw==="juices"||raw==="juice"?"Juices":"";
+     const hasExisting=records.some(x=>String(x.fields.ingredient_id)===String(row.id)&&x.fields.meal===d.meal||group==="Juices"&&x.fields.meal===d.meal&&x.fields.ingredient_id==="TABLE_JUICE");
+     const create=group&&r?.mode==="No guide"&&!hasExisting&&!r.hybridMethod&&allowed("formulas","add")&&String(row.id)!=="52"?{rule_id:"matrix-"+d.meal.toLowerCase()+"-"+row.id,meal:d.meal,group,package:"Any",ingredient_id:row.id,enabled:"TRUE",quantity_basis:"Individual"}:null;
+     cell(tr,record,"formula",row.name+" · "+d.meal,record?detail:(r?.formula||r?.mode||"Not configured")+" · "+detail,false,create);
     }target.append(tr);count++;
    }
   }
   $("admin-formula-count").textContent=count+" rows · "+pax+" PAX";
-  $("admin-formula-note").textContent=alcohol?"Edit guide quantities at the selected guest band across services. Existing guide units and pack conversion are unchanged. Add or edit complete guides in Full guest-band guide.":"Edit existing unambiguous meal formulas directly; use GST for guests, TBL for tables. Estimates show saved rules until refreshed. Hybrid, missing or multiple rules remain editable in the existing By meal view.";
+  $("admin-formula-note").textContent=alcohol?"Edit guide quantities at the selected guest band across services. Existing guide units and pack conversion are unchanged. Add or edit complete guides in Full guest-band guide.":"Edit existing unambiguous meal formulas directly; use GST for guests, TBL for tables. Estimates show saved rules until refreshed. Highlighted cells require review. Eligible water and juice products without any existing rule accept new individual-unit formulas inline. Hybrid, package-specific and multiple rules remain in the detailed view.";
   $("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;
  }
  $("admin-matrix-pax").addEventListener("change",()=>{if(isDrinkMatrix())drawDrinkMatrix();});
  $("admin-matrix-save").addEventListener("click",async()=>{
-  if(!drinkMatrix||!drinkEdits.size||drinkSaving||!allowed("formulas","edit"))return;
+  if(!drinkMatrix||!drinkEdits.size||drinkSaving)return;
   try{
-   const byIndex=new Map();for(const {index,field,value} of drinkEdits.values()){if(!byIndex.has(index))byIndex.set(index,{});byIndex.get(index)[field]=value;}
-   if(byIndex.size>50)throw Error("Save up to 50 modified master records at a time.");
-   const operations=[...byIndex].map(([index,changes])=>({operation:"patch",index,changes}));
+   const byIndex=new Map(),adds=[];for(const {index,field,value,values} of drinkEdits.values()){if(values){if(!allowed("formulas","add"))throw Error("Add permission required.");adds.push({operation:"add",values});continue;}if(!allowed("formulas","edit"))throw Error("Edit permission required.");if(!byIndex.has(index))byIndex.set(index,{});byIndex.get(index)[field]=value;}
+   if(byIndex.size+adds.length>50)throw Error("Save up to 50 modified master records at a time.");
+   const operations=[...byIndex].map(([index,changes])=>({operation:"patch",index,changes})).concat(adds);
    drinkSaving=true;$("admin-matrix-save").disabled=true;
    await call(masterPath(drinkMatrix.alcohol?"po_alcohol_matrix":"po_rules"),"POST",{operation:"batch",operations,expectedRevision:drinkMatrix.master.revision});
    drinkEdits.clear();drinkSaving=false;await refreshDrinkMatrix();status(syncMessage);
