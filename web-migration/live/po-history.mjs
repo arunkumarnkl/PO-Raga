@@ -1,5 +1,5 @@
-import {getManualTemplates} from "./manual-whatsapp-status.mjs";
-import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
+import {getManualTemplates,readManualStatus,recordManualStatus} from "./manual-whatsapp-status.mjs";
+import {normalizeWhatsApp,manualPOText,renderManualTemplate} from "./public/whatsapp-contact.mjs";
 import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
@@ -232,7 +232,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(segments.length===3&&method==="PATCH"&&!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&["cancel","restore","purge"].includes(segments[3])&&!can(session,"orders","delete"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===4&&segments[3]==="purge"&&session.role!=="Admin")return refuse("ROLE_FORBIDDEN",403);
- if(segments.length===4&&["docx","send-mail","routing-email","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
+ if(segments.length===4&&["docx","send-mail","whatsapp","routing-email","preview","export-options"].includes(segments[3])&&!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
  if(segments.length===2&&method==="GET"){
   const offset=Number(url.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0)return refuse("INVALID_ARCHIVE_OFFSET",422);
@@ -444,7 +444,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,poNumber:record.po_number,revision:record.revision,eventName:record.event_name,
    eventDate:record.event_date,deliveryDate:saved.deliveryDate||record.event_date,deliveryTime:saved.deliveryTime||"",halls,eventNumber:saved.eventNumber||"",venue:record.venue,source,...table});
  }
- if(segments.length===4&&["docx","send-mail"].includes(segments[3])&&method==="POST"){
+ if(segments.length===4&&["docx","send-mail","whatsapp"].includes(segments[3])&&method==="POST"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
   const saved=JSON.parse(record.plan_json||"{}");
   let input,fields,masters;
@@ -459,6 +459,21 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(!warehouseSource(fields.source)&&!vendor)return refuse("SUPPLIER_NOT_IN_MASTER",422);
   let bytes;
   const snapshot=JSON.parse(record.snapshot_json);
+  if(segments[3]==="whatsapp"){
+   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
+   if(!["manual-review","manual-sent","manual-acknowledged"].includes(input.action))return refuse("MANUAL_REVIEW_REQUIRED",422);
+   const whatsapp=normalizeWhatsApp(vendor?.whatsapp);if(!whatsapp)return refuse("WHATSAPP_NUMBER_REQUIRED",422);
+   const halls=resolveHalls(saved.halls);
+   let table;try{table=supplierExportTable(snapshot,fields.source,masters.ingredients,halls,saved.halls?.Default);}catch{return refuse("INVALID_SAVED_SNAPSHOT",422);}
+   if(!table.items.length)return refuse("SUPPLIER_HAS_NO_ITEMS",422);
+   const label=masterText(vendor.vendor_name),templates=await getManualTemplates(env.DB);
+   const message=renderManualTemplate(templates.po,manualPOText({...table,poNumber:record.po_number,eventName:record.event_name,venue:record.venue},{...fields,eventDate:record.event_date,supplier:label}));
+   const reviewKey=await sha256Hex(JSON.stringify(["manual-whatsapp","drinks",record.id,record.revision,fields.source,fields.vendorId,whatsapp,message]));
+   const route={kind:"drinks",id:fields.vendorId,eventIds:[record.id],whatsapp,reviewKey};
+   if(input.action==="manual-review")return send({ok:true,body:message,whatsapp,reviewKey,manualStatus:await readManualStatus(env.DB,reviewKey)});
+   if(input.reviewKey!==reviewKey)return refuse("MANUAL_MESSAGE_CHANGED_REFRESH",409);
+   try{return send({ok:true,manualStatus:await recordManualStatus(env.DB,route,session.id,input.action)});}catch(e){return refuse(e.message,409);}
+  }
   if(segments[3]==="send-mail"){
    if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
    if(!["review","send"].includes(input.action))return refuse("MAIL_REVIEW_REQUIRED",422);
