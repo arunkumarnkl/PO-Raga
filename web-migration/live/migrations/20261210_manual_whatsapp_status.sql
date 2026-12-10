@@ -8,3 +8,10 @@ CREATE TABLE IF NOT EXISTS manual_whatsapp_status (
  acknowledged_by TEXT,
  acknowledged_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS manual_whatsapp_templates (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ templates TEXT NOT NULL,
+ updated_by TEXT NOT NULL,
+ updated_at TEXT NOT NULL
+);
