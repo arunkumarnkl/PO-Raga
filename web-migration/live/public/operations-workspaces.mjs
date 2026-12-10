@@ -167,16 +167,18 @@ export function blueDispatchPrint(data,id=""){
  return html;
 }
 
-export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEventTask,canEventTask=()=>false}){
+export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=>{},getProfile,openEventTask,canEventTask=()=>false}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   eventQueue:false,queueEvents:[],queueCanCreate:false,queuePeriod:"week",queueDate:currentDate(),queueFilter:"all",queueSearch:"",queuePage:0,copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,kitchenStaffingWeek:false,kitchenStaffingAll:false,kitchenStaffingExpanded:"",kitchenStaffingData:null,kitchenVan:false,kitchenMise:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
  let busy=false,eventLoadEpoch=0,blueEpoch=0,blueBusy=false,timingClean=null;
- const host=()=>$("ops-"+(state.mode==="dispatch"?"kitchen":state.mode)+"-workspace");
+ const unitZone=()=>state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone);
+ const host=()=>$("ops-"+(state.mode==="dispatch"?(unitZone()?"dispatch":"kitchen"):state.mode)+"-workspace");
+ const revealHost=()=>showWorkspace(host()?.id);
  const kitchenAllowed=()=>!$("open-ops-kitchen")?.hidden;
  const dispatchAllowed=()=>!$("open-stock")?.hidden;
  const blueAllowed=()=>getProfile()?.role==="Admin"&&!$("open-stock")?.hidden;
- const kitchenNav=()=>'<div class="ops-work-actions ops-kitchen-nav">'+buttons([...(kitchenAllowed()?[["kitchen-mise","Mise en Place",state.mode==="kitchen"&&state.kitchenMise],["kitchen-overview","Menu",state.mode==="kitchen"&&!state.kitchenYellow&&!state.kitchenStaffingWeek&&!state.kitchenVan&&!state.kitchenMise]]:[]),...(kitchenAllowed()&&staffingPermission(getProfile(),"kitchenStaffing")?[["kitchen-staffing-week","Staffing",state.mode==="kitchen"&&state.kitchenStaffingWeek],["kitchen-van","Van Schedule",state.mode==="kitchen"&&state.kitchenVan]]:[]),...(dispatchAllowed()?[["kitchen-dispatch:PURPLE","Purple · Equipment",state.mode==="dispatch"&&state.zone==="PURPLE"],["kitchen-dispatch:GREEN","Green · Food Prep",state.mode==="dispatch"&&state.zone==="GREEN"],["kitchen-dispatch:YELLOW","Yellow · Service Equipment",state.mode==="dispatch"&&state.zone==="YELLOW"]]:[])])+'</div>';
+ const kitchenNav=()=>'<div class="ops-work-actions ops-kitchen-nav">'+buttons([...(kitchenAllowed()?[["kitchen-mise","Mise en Place",state.mode==="kitchen"&&state.kitchenMise],["kitchen-overview","Menu",state.mode==="kitchen"&&!state.kitchenYellow&&!state.kitchenStaffingWeek&&!state.kitchenVan&&!state.kitchenMise]]:[]),...(kitchenAllowed()&&staffingPermission(getProfile(),"kitchenStaffing")?[["kitchen-staffing-week","Staffing",state.mode==="kitchen"&&state.kitchenStaffingWeek],["kitchen-van","Van Schedule",state.mode==="kitchen"&&state.kitchenVan]]:[]),...(dispatchAllowed()?[["kitchen-dispatch:PURPLE","Purple · Equipment",state.mode==="dispatch"&&state.zone==="PURPLE"],["kitchen-dispatch:GREEN","Green · Food Prep",state.mode==="dispatch"&&state.zone==="GREEN"]]:[])])+'</div>';
  let bluePoll=null,bluePollBusy=false;
  function blueDiff(previous,next){
   const cells=new Map(),fresh=new Map();for(const r of previous?.rows||[])for(const [id,v] of Object.entries(r.events||{}))cells.set(JSON.stringify([r.id,id]),JSON.stringify([v.qty,v.sourceQty,v.halls,v.sourceHalls]));
@@ -459,18 +461,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  function dispatch(){
   const count=items().length;
-  let out=header(state.zone==="BLUE"?"Ops UNIT Prep":"Kitchen Dept · Dispatch",state.zone==="BLUE"?"Blue Zone · Drinks, CCLG, glassware and service equipment":"Event-wise preparation · Weekly preview")+tools()+eventBanner()+(state.zone==="BLUE"?"":kitchenNav());
+  let out=header(unitZone()?"Ops UNIT Prep":"Kitchen Dept · Dispatch",state.zone==="BLUE"?"Blue Zone · Drinks, CCLG, glassware and service equipment":"Event-wise preparation · Weekly preview")+tools()+eventBanner()+(unitZone()?'<div class="ops-work-actions ops-zone-nav">'+buttons([...(blueAllowed()?[["zone:BLUE","Blue · Drinks & CCLG",state.zone==="BLUE"]]:[]),["zone:YELLOW","Yellow · Service Equipment",state.zone==="YELLOW"]])+'</div>':kitchenNav());
   out+='<div class="ops-work-actions ops-zone-settings-nav">'+buttons([["view:settings","Settings & Routing",state.view==="settings"]])+'</div>';
   if(state.view==="settings")return out+zoneSettings();
   if(state.eventId)out+='<section class="ops-work-panel" data-finance-warehouse-review></section>';
   if(state.zone==="YELLOW"){
+   if(state.kitchenYellow)return out+'<div class="ops-work-actions">'+buttons([["yellow-kitchen-back","Back to Yellow Zone list",false]])+'</div>'+renderYellowKitchen({data:state.yellowEvent,event:event()});
    const stock=state.yellowWeek?.inventoryAlerts||[],unknown=state.yellowWeek?.financeInventoryUnmatched||[];
    if(stock.length)out+=notes("Equipment inventory shortages · planning period: "+stock.map(r=>r.name+" · "+r.required+" pcs required / "+r.available+" available / "+r.shortage+" short").join(" | "));
    if(unknown.length)out+=notes("Finance additions — stock review: "+unknown.map(r=>r.name+" · "+r.reason).join(" | "));
    out+='<div class="ops-work-actions">'+buttons([
     ["view:event","Event-wise",state.view==="event"],
     ["view:weekly","Weekly matrix",state.view==="weekly"],
-    ["yellow-open-kitchen","Edit kitchen quantities",false],
+    ["yellow-open-kitchen","Edit Yellow quantities / handover",false],
     ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false]])+'</div>';
    const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
    if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance additions before preparing or printing."):"");
@@ -1851,7 +1854,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
   state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen"){state.kitchenYellow=false;state.kitchenStaffingWeek=false;state.kitchenVan=false;state.kitchenMise=false;}
   if(requestedEventId)state.eventId=requestedEventId;
-  if(mode==="dispatch")state.zone=blueAllowed()?"BLUE":"GREEN";
+  if(mode==="dispatch"){state.zone=blueAllowed()?"BLUE":"YELLOW";state.kitchenYellow=false;state.view="event";state.page=0;}
   const root=host();if(!root)return;
   root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
   try{
@@ -2601,8 +2604,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     return;
    }
    if(a.startsWith("yellow-filter:")){state.yellowFilter=a.split(":")[1];render();return;}
-   if(a==="yellow-kitchen-back"){state.kitchenYellow=false;state.mode="dispatch";state.zone="YELLOW";await refresh();return;}
-   if(a==="yellow-open-kitchen"||a==="yellow-kitchen-input"){if(!dispatchAllowed())throw Error("Kitchen packing unavailable.");state.kitchenYellow=true;state.mode="kitchen";await refresh();return;}
+   if(a==="yellow-kitchen-back"){state.kitchenYellow=false;state.mode="dispatch";state.zone="YELLOW";revealHost();await refresh();return;}
+   if(a==="yellow-open-kitchen"||a==="yellow-kitchen-input"){if(!dispatchAllowed())throw Error("Kitchen packing unavailable.");state.kitchenYellow=true;state.mode="dispatch";state.zone="YELLOW";state.view="event";revealHost();await refresh();return;}
    if(a==="yellow-prepare"||a==="yellow-print"){
     if(busy)return;
     if(yellowDraftInputs().length)throw Error("Save the edited Kitchen quantities first.");
@@ -2648,8 +2651,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a==="kitchen-staffing-week"){state.kitchenMise=false;state.kitchenVan=false;if(!kitchenAllowed()||!staffingPermission(getProfile(),"kitchenStaffing"))throw Error("Kitchen staffing unavailable.");state.mode="kitchen";state.kitchenYellow=false;state.kitchenStaffingWeek=true;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(a==="kitchen-staffing-expand"){if(!state.kitchenStaffingWeek||!state.kitchenStaffingData?.events.some(e=>e.id===b.dataset.eventId))return;state.kitchenStaffingExpanded=state.kitchenStaffingExpanded===b.dataset.eventId?"":b.dataset.eventId;render();return;}
    if(a==="kitchen-overview"){state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!kitchenAllowed())throw Error("Kitchen overview unavailable.");state.mode="kitchen";state.kitchenYellow=false;await refresh();return;}
-   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW"].includes(zone))throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);await refresh();return;}
-   if(a.startsWith("zone:")){state.zone=a.split(":")[1];state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;await refresh();return;}
+   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN"].includes(zone))throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);await refresh();return;}
+   if(a.startsWith("zone:")){const zone=a.split(":")[1];if(!dispatchAllowed()||!["BLUE","YELLOW"].includes(zone)||zone==="BLUE"&&!blueAllowed())throw Error("Dispatch zone unavailable.");state.zone=zone;state.kitchenYellow=false;state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;revealHost();await refresh();return;}
    if(a.startsWith("view:")){const view=a.split(":")[1];if(!["event","weekly","settings"].includes(view))return;state.view=view;state.page=0;if(state.view==="settings"){blueEpoch++;await loadZoneSettings();render();}else if(state.zone==="BLUE"){await refresh();}else render();return;}
    if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
    if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil(eventsThisWeek().length/6)-1),state.page+1);render();return;}
