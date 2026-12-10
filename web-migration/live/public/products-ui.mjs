@@ -27,7 +27,7 @@ export function supplierMasterTypes(col){
  return [];
 }
 export function masterLocationColumns(cols,type){
- return cols.filter(c=>c.active!==false&&(type==="all"||type==="review"||!c.planningTypes?.length||supplierMasterTypes(c).includes(type)));
+ return cols.filter(c=>c.active!==false&&(type==="all"||type==="review"||(c.key==="warehouse"||c.key==="warehouse-alc"?supplierMasterTypes(c).includes(type):!c.planningTypes?.length||supplierMasterTypes(c).includes(type))));
 }
 // Category-specific columns are derived from the stored supplier planning types.
 // Unknown classifications remain visible for review rather than guessed by supplier name.
@@ -37,7 +37,7 @@ export function categoryLocationColumns(cols,category,products=[]){
  const type=cat==="linen"?"LINEN":cat==="furniture"?"FURNITURE":cat==="ice"?"ICE":null;
  const groups=new Set(products.filter(p=>p.category===category).map(productMasterType));
  const required=type?[type]:[...(groups.has("cclg")?["CCLG"]:[]),...(groups.has("soft")||groups.has("alcohol")?["DRINKS"]:[])];
- return cols.filter(c=>c.active!==false&&(!required.length||groups.has("review")||isUnitKey(c.key)||!c.planningTypes?.length||c.planningTypes.some(t=>required.includes(t))));
+ return cols.filter(c=>c.active!==false&&(!required.length||groups.has("review")||c.key==="warehouse"||c.key==="warehouse-alc"&&groups.has("alcohol")||!isUnitKey(c.key)&&(!c.planningTypes?.length||c.planningTypes.some(t=>required.includes(t)))));
 }
 // Visual grouping only; no fuzzy merges, SKU changes or inferred equivalence.
 export function productVariantGroup(p){
