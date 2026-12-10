@@ -1377,7 +1377,9 @@ async function verify(){
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
   await adminPage.locator('[data-workspace-target="open-mocktails"]').click();
-  const card=adminPage.locator(".recipe-card").filter({hasText:"Virgin Mojito"});
+  await adminPage.locator("#recipe-catalogue").waitFor({state:"visible"});
+  await adminPage.locator("#recipe-book-workspace").waitFor({state:"hidden"});
+  const card=adminPage.locator("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"});
   await card.waitFor();
   assert.equal(await card.getByText("Glassware",{exact:true}).count(),0);
   assert.equal(await card.getByText("Garnish",{exact:true}).count(),0);
