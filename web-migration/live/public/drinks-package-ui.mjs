@@ -20,25 +20,30 @@ export function renderPackagePicker(root,model,initial={}){
  const mealArea=make("section");mealArea.className="dp-section";mealArea.append(make("h4","Soft drinks · session-wise"));sidebar.append(mealArea);
  const alcoholChoices=make("section");alcoholChoices.className="dp-section";main.append(alcoholChoices);
  function entryValue(entry){
-  return {packageId:entry.select.value,selected:Object.fromEntries(entry.groups.map(g=>[g.id,g.selected()])),...(entry.type==="alcohol"?{tableWine:entry.tableWine?.checked===true}:{})};
+  return {packageId:entry.select.value,selected:Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()])),mixersRequired:entry.mixersRequired===true,...(entry.type==="alcohol"?{tableWine:entry.tableWine?.checked===true}:{})};
  }
  function render(entry,old={}){
-  const {content,type}=entry;content.replaceChildren();entry.groups=[];entry.tableWine=null;
+  const {content,type}=entry;content.replaceChildren();entry.groups=[];entry.tableWine=null;entry.mixersRequired=false;
   const p=available(type).find(x=>x.id===entry.select.value);if(!p){content.hidden=true;return;}content.hidden=false;
   content.append(make("h4",p.name+" · category selections"));
   const terms=[...(p.duration?[p.duration/60+" hours"]:[]),...(p.minGuests?["Minimum "+p.minGuests+" guests"]:[])];
   if(typeof p.mealAddOn==="number"&&p.mealAddOn)terms.push("Breakfast/lunch add-on £"+p.mealAddOn.toFixed(2)+" + VAT");
   content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",p.notes));
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
-  const updates=[];
-  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional);const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";};
+  const updates=[],mixerBoxes=[];
+  const supportsMixers=!["no-drinks","table-only"].includes(p.id);
+  entry.mixersRequired=supportsMixers&&(old.mixersRequired??p.mixersDefault??(type==="alcohol"))===true;
+  const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
+  mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
+  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";};
   for(const g of p.groups){
-   const box=make("details");box.className="dp-group";
+   const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
+   const box=make("details");box.className="dp-group";if(mixer){mixerBoxes.push(box);box.hidden=!entry.mixersRequired;}
    const summary=make("summary"),name=make("span",g.name);name.className="dp-group-name";const counter=make("span");counter.className="dp-count";summary.append(name,counter);box.append(summary);content.append(box);
-   if(g.fixed){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);continue;}
+   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);continue;}
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);
-   const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>old.selected!==undefined?(old.selected?.[g.id]||[]).includes(label):g.choices.some(x=>x.label===label&&x.defaultSelected===true));
-   const limit=g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
+   const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&x.defaultSelected===true));
+   const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
    const selected=()=>slots.map(x=>x.value).filter(Boolean);
    const count=()=>selected().length;
    const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected":n+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&n===g.limit?"yes":"no";for(const s of slots){const used=new Set(slots.filter(x=>x!==s).map(x=>x.value).filter(Boolean));for(const o of s.children)o.disabled=!!o.value&&used.has(o.value);}updateProgress();};
@@ -47,7 +52,7 @@ export function renderPackagePicker(root,model,initial={}){
    // their required slots so approval can enforce the existing choice count.
    const slotRows=new Map();
    function reconcileSlots(){
-    if(g.limit===null){
+    if(g.limit===null||g.fixed&&mixer){
      const blanks=slots.filter(s=>!s.value);
      for(const s of blanks.slice(0,-1)){slotRows.get(s).row.remove();slotRows.delete(s);slots.splice(slots.indexOf(s),1);}
      if(!slots.some(s=>!s.value)&&slots.length<limit)addSlot();
@@ -72,11 +77,12 @@ export function renderPackagePicker(root,model,initial={}){
     remove.onclick=()=>{s.value="";reconcileSlots();const next=slots.includes(s)?s:slots.find(x=>!x.value)||slots[0];next?.focus();};
     slots.push(s);slotRows.set(s,{row,remove});row.append(s,remove);choices.append(row);
    }
-   updates.push({limit:g.limit,optional:g.optional,count});
+   const enabled=()=>!mixer||entry.mixersRequired;
+   updates.push({limit:g.fixed&&mixer?null:g.limit,optional:g.optional,count,enabled});
    if(!labels.length)choices.append(make("p","No approved options configured; ask your planner."));
-   else for(let i=0;i<(g.limit===null?Math.min(limit,previous.length+1):limit);i++)addSlot(previous[i]||"");
+   else for(let i=0;i<(g.limit===null||g.fixed&&mixer?Math.min(limit,previous.length+1):limit);i++)addSlot(previous[i]||"");
    box.open=!g.optional&&g.limit!==null&&count()<g.limit&&updates.length===1;
-   entry.groups.push({id:g.id,selected});reconcileSlots();
+   entry.groups.push({id:g.id,selected,enabled});reconcileSlots();
   }
   updateProgress();
   if(type==="alcohol"){const cb=make("input");cb.type="checkbox";cb.checked=old.tableWine===true;const label=make("label");label.className="dp-table-wine";label.append(cb,doc.createTextNode("Wine served on tables"+(typeof p.tableWineAddOn==="number"?" · £"+p.tableWineAddOn.toFixed(2)+" + VAT / guest":"")));content.append(label);entry.tableWine=cb;}
@@ -143,7 +149,7 @@ export function renderPackagePicker(root,model,initial={}){
  const addButton=make("button","+ Add request");addButton.type="button";addButton.onclick=()=>{if(special.length<30)addRequest();};requestsHost.append(addButton);
  for(const x of initial.special||[])addRequest(x);
  return (onlySession)=>{const result={alcohol:null,soft:[],special:[]};
-  for(const p of picks){if(onlySession!==undefined&&(p.type!=="soft"||p.session!==onlySession))continue;if(!p.select.value)continue;const selected=Object.fromEntries(p.groups.map(g=>[g.id,g.selected()]));const value={packageId:p.select.value,selected};if(p.type==="alcohol")result.alcohol={...value,tableWine:p.tableWine?.checked===true};else result.soft.push({session:p.session,...value});}
+  for(const p of picks){if(onlySession!==undefined&&(p.type!=="soft"||p.session!==onlySession))continue;if(!p.select.value)continue;const value=entryValue(p);if(p.type==="alcohol")result.alcohol={...value,tableWine:p.tableWine?.checked===true};else result.soft.push({session:p.session,...value});}
   for(const s of special){if(onlySession!==undefined&&s.session.value!==onlySession)continue;if(s.kind.value==="catalogue"&&!s.list.value||s.kind.value==="custom"&&!s.custom.value.trim())throw Error("Complete or remove each special request.");result.special.push({session:s.session.value,kind:s.kind.value,...(s.kind.value==="catalogue"?{itemId:s.list.value}:{label:s.custom.value.trim()}),note:s.note.value.trim()});}
   return result;
  };
@@ -282,7 +288,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
   const inlineControls=[];
-  const normalPick=(choice)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,Object.entries(choice.selected||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
+  const normalPick=(choice)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
   const scope=(selection,name)=>selection?.alcohol&&["Reception","Dinner"].includes(name)?selection.alcohol:selection?.soft?.find(x=>x.session===name);
   const sync=()=>{
    let current;try{current=collect();}catch{current=null;}
@@ -427,6 +433,7 @@ export async function mountPackageMaster({host,call,active=()=>true}){
   const update=(o,k)=>v=>{o[k]=v;changed();};
   const name=input(base,"Package name",p.name,update(p,"name"));name.disabled=p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id);
   input(base,"Enabled",p.enabled,update(p,"enabled"),"checkbox");
+  input(base,"Mixers required by default",p.mixersDefault??p.type==="alcohol",update(p,"mixersDefault"),"checkbox");
   input(base,"Price per guest ex VAT",p.price,update(p,"price"),"number",serviceIds.has(p.id));
   const duration=input(base,"Duration (minutes)",p.duration,update(p,"duration"),"number");duration.step="1";
   const min=input(base,"Minimum guests",p.minGuests,update(p,"minGuests"),"number");min.step="1";
@@ -447,7 +454,7 @@ export async function mountPackageMaster({host,call,active=()=>true}){
    for(const g of p.groups){
     const section=make("fieldset");section.append(make("legend",g.name),make("p",g.fixed?"Fixed inclusion: every mapped item is included.":g.limit===null?"No fixed choice count: eligible mappings define the available options.":"Selection limit: defines the permitted choices; the selected calculation method determines quantity."));groups.append(section);
     const settings=make("div");settings.className="ops-work-fields";section.append(settings);
-    input(settings,"Category name",g.name,update(g,"name"));input(settings,"Fixed inclusion",g.fixed,update(g,"fixed"),"checkbox");
+    input(settings,"Category name",g.name,update(g,"name"));input(settings,"Fixed inclusion",g.fixed,update(g,"fixed"),"checkbox");input(settings,"Mixer category",g.mixerGroup??g.id==="mixers",update(g,"mixerGroup"),"checkbox");
     const kind=select(settings,"Item source",[["product","Product Master"],["recipe","Recipe Book"]],g.kind,v=>{g.kind=v;g.choices=[];g.formula={method:"existing-po",servingsPerGuest:null};changed();drawGroups();});kind.disabled=g.choices.length>0;
     const lim=input(settings,"Selection limit (blank = unrestricted)",g.limit,update(g,"limit"),"number",true);lim.step="1";lim.max="100";
     select(settings,"Calculation method",[["existing-po","Existing PO rules"],...(g.kind==="recipe"?[["servings-per-guest","Recipe servings per guest"]]:[]),["manual-review","Manual review"]],g.formula.method,update(g.formula,"method"));
