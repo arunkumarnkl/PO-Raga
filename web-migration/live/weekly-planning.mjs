@@ -380,6 +380,15 @@ async function validateChangedFinanceCustomOrders(db,event,old,masters){
   }
  }
 }
+function cleanProfileActive(v){if(typeof v!=="boolean")bad("Invalid profile status.");return v;}
+function cleanStaffDirectory(x,prior){
+ const staffRecords=unique(array(x.staffRecords??prior.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(E.canonicalStaffRole(r.role),[...M.VALID_ROLES,"Planner","Driver"]),...cleanDriverProfileFields(r),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),...(r.role==="Planner"?{plannerContactId:optionalKey(r.plannerContactId)}:{}),phone:txt(r.phone,35),...(r.email?{email:normalizeEmailList(txt(r.email,254))?.includes(",")?bad("Enter one staff email address."):normalizeEmailList(r.email)||bad("Enter a valid staff email address.")}:{}),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)})));
+ const teams=unique(array(x.teams??prior.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),
+  managerProfiles:unique(array(r.managerProfiles,60).map(m=>({id:key(m.id),name:txt(m.name,90)||bad("Enter an Event Manager name."),...(m.active!==undefined?{active:cleanProfileActive(m.active)}:{}),singleShiftRate:dec(m.singleShiftRate,100000),doubleShiftRate:dec(m.doubleShiftRate,100000)})),m=>m.id),
+  hourlyRate:dec(r.hourlyRate,10000),porterSingleShiftRate:dec(r.porterSingleShiftRate,100000),porterDoubleShiftRate:dec(r.porterDoubleShiftRate,100000),chefSingleShiftRate:dec(r.chefSingleShiftRate,100000),chefDoubleShiftRate:dec(r.chefDoubleShiftRate,100000),
+  roles:[...new Set(array(r.roles,20).map(x=>select(E.canonicalStaffRole(x),M.ROLES)))]})));
+ return {staffRecords,teams};
+}
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
  const plans=admin?unique(array(x.plans,270).map(p=>{
@@ -420,11 +429,7 @@ function cleanState(raw,prior,masters,admin){
   facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
  }])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
- const staffRecords=admin?unique(array(x.staffRecords??prior.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(E.canonicalStaffRole(r.role),[...M.VALID_ROLES,"Planner","Driver"]),...cleanDriverProfileFields(r),...(r.role==="Planner"?{plannerContactId:optionalKey(r.plannerContactId)}:{}),phone:txt(r.phone,35),...(r.email?{email:normalizeEmailList(txt(r.email,254))?.includes(",")?bad("Enter one staff email address."):normalizeEmailList(r.email)||bad("Enter a valid staff email address.")}:{}),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)}))):prior.staffRecords;
- const teams=admin?unique(array(x.teams??prior.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),
-  managerProfiles:unique(array(r.managerProfiles,60).map(m=>({id:key(m.id),name:txt(m.name,90)||bad("Enter an Event Manager name."),singleShiftRate:dec(m.singleShiftRate,100000),doubleShiftRate:dec(m.doubleShiftRate,100000)})),m=>m.id),
-  hourlyRate:dec(r.hourlyRate,10000),porterSingleShiftRate:dec(r.porterSingleShiftRate,100000),porterDoubleShiftRate:dec(r.porterDoubleShiftRate,100000),chefSingleShiftRate:dec(r.chefSingleShiftRate,100000),chefDoubleShiftRate:dec(r.chefDoubleShiftRate,100000),
-  roles:[...new Set(array(r.roles,20).map(x=>select(E.canonicalStaffRole(x),M.ROLES)))]}))):prior.teams;
+ const {staffRecords,teams}=admin?cleanStaffDirectory(x,prior):prior;
  const suppliers=admin?unique(array(x.suppliers,500).map(r=>{const types=[...new Set(array(r.types, M.TYPES.length).map(v=>select(v,M.TYPES)))];const type=select(r.type,M.TYPES,types[0]||M.TYPES[0]);return {id:key(r.id),name:txt(r.name,150)||bad(),type,types:types.length?types:[type]};})):prior.suppliers;
  M.autoNumbers({events,venues:allVenues});
  const knownRefs=new Set(WAREHOUSE_ADDITIONS.map(x=>warehouseRef(x.item)));
@@ -1357,9 +1362,37 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  // Dedicated directory boundary: Finance does not gain Planning write permission.
  if(u.pathname==="/api/planning/staff-profiles"){
   if(!["OPM","Finance"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
-  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
   const rec=await stored(db);
-  return json({ok:true,revision:rec.revision,staffRecords:rec.data.staffRecords||[],teams:rec.data.teams||[],audit:staffingDirectoryDiagnostics(rec.data)});
+  const directoryResponse=(data,revision)=>json({ok:true,revision,staffRecords:data.staffRecords||[],teams:data.teams||[],audit:staffingDirectoryDiagnostics(data)});
+  if(method==="GET")return directoryResponse(rec.data,rec.revision);
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  try{
+   const raw=await request.text();if(raw.length>500000)return fail("STAFF_DIRECTORY_TOO_LARGE",413);
+   const input=JSON.parse(raw);
+   if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+   const submitted=preserveStaffingDirectory(rec.data,input,true);
+   const directory=cleanStaffDirectory(submitted,rec.data);
+   const ids=new Set(directory.staffRecords.map(p=>p.id));
+   if((rec.data.staffRecords||[]).some(p=>!ids.has(p.id)))bad("Deactivate existing staff instead of deleting them.");
+   for(const old of rec.data.teams||[]){
+    const next=directory.teams.find(t=>t.id===old.id);
+    const managers=new Set(next.managerProfiles.map(p=>p.id));
+    if((old.managerProfiles||[]).some(p=>!managers.has(p.id)))bad("Deactivate existing agency managers instead of deleting them.");
+   }
+   // Existing rate changes require effective-date persistence; reject rather than overwrite historical rates.
+   const rateFields=["rate","singleShiftRate","doubleShiftRate","drivingAllowancePence","hourlyRate","porterSingleShiftRate","porterDoubleShiftRate","chefSingleShiftRate","chefDoubleShiftRate"];
+   const sameRates=(old,next)=>rateFields.every(k=>String(old[k]??"")===String(next[k]??""));
+   for(const old of rec.data.staffRecords||[])if(!sameRates(old,directory.staffRecords.find(p=>p.id===old.id)))bad("Existing rate changes require effective-date history.");
+   for(const old of rec.data.teams||[]){
+    const next=directory.teams.find(t=>t.id===old.id);
+    if(!sameRates(old,next))bad("Existing rate changes require effective-date history.");
+    for(const m of old.managerProfiles||[])if(!sameRates(m,next.managerProfiles.find(p=>p.id===m.id)))bad("Existing rate changes require effective-date history.");
+   }
+   const next={...rec.data,...directory};
+   const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(next),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","staff-directory","master","updated",JSON.stringify({before:{staffRecords:rec.data.staffRecords||[],teams:rec.data.teams||[]},after:directory}),session.id)]);
+   if(!write.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+   return directoryResponse(next,rec.revision+1);
+  }catch(e){return json({ok:false,error:"INVALID_INPUT",message:String(e.message||"Invalid staff directory.")},422);}
  }
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
  if(u.pathname==="/api/planning/staff-formulas"){
