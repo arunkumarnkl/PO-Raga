@@ -17,3 +17,18 @@ export async function recordManualStatus(db,route,actor,action,at=new Date().toI
  if(status.state==="Not sent")throw Error("MANUAL_WHATSAPP_NOT_SENT");
  return status;
 }
+
+export const DEFAULT_MANUAL_TEMPLATES=Object.freeze({po:"{{message}}",staffing:"{{message}}"});
+export function validateManualTemplates(input){
+ const out={};
+ for(const key of ["po","staffing"]){
+  const value=input?.[key];
+  if(typeof value!=="string"||value.length>2000||value.split("{{message}}").length!==2||value.replace("{{message}}","").includes("{{")||value.replace("{{message}}","").includes("}}"))throw Error("INVALID_MANUAL_TEMPLATE");
+  out[key]=value.trim();
+ }
+ return out;
+}
+export async function getManualTemplates(db){
+ try{const row=await db.prepare("SELECT templates FROM manual_whatsapp_templates WHERE singleton=1").first();return row?validateManualTemplates(JSON.parse(row.templates)):DEFAULT_MANUAL_TEMPLATES;}
+ catch(e){if(/no such table/i.test(e.message))return DEFAULT_MANUAL_TEMPLATES;throw e;}
+}
