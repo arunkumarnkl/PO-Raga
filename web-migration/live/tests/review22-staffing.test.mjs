@@ -53,3 +53,24 @@ test("staffing Planner defaults to event owner, can be replaced for attendance w
  const defaultPay=cleanPlannerPay({useAssigned:true,shift:"Single"},event,"p1",people,true);assert.equal(cleanPlannerPay(undefined,{staffing:{plannerPay:defaultPay}},"p2",people,false),null);
  assert.throws(()=>cleanPlannerPay({useAssigned:false,plannerId:"unknown",shift:"Single"},event,"p1",people,true));
 });
+
+test("independent Porter is a named single-headcount shift allocation",()=>{
+ const named={id:"port1",role:"Kitchen Porter",name:"Independent Porter",singleShiftRate:95,doubleShiftRate:160};
+ const row={id:"named",role:"Kitchen Porter",quantity:1,porterId:"port1",agencyId:"",shift:"Double"};
+ const saved=cleanKitchenStaffing({status:"confirmed",rows:[row,porter]},teams,[...profiles,named]).rows;
+ assert.equal(saved[0].porterId,"port1");assert.equal(saved[0].name,"Independent Porter");assert.equal(saved[0].plannedMinutes,null);
+ assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[row,{...row,id:"duplicate"}]},teams,[...profiles,named]),/DUPLICATE_PORTER_ASSIGNMENT/);
+ for(const invalid of [{...row,quantity:2},{...row,agencyId:"a"},{...row,porterId:"missing"}])assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[invalid]},teams,[...profiles,named]),/INVALID_NAMED_PORTER/);
+});
+test("inactive Kitchen profiles are retained in original allocations, not available for new ones",()=>{
+ const inactiveChef={...profiles[0],active:false},named={id:"port1",role:"Kitchen Porter",name:"Porter",active:false},row={id:"named",role:"Kitchen Porter",quantity:1,porterId:"port1",agencyId:"",shift:"Single"};
+ assert.deepEqual(chefProfiles([inactiveChef]),[]);
+ assert.equal(chefProfiles([inactiveChef],[chef])[0].active,false);
+ assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[chef]},teams,[inactiveChef]));
+ assert.equal(cleanKitchenStaffing({status:"confirmed",rows:[chef]},teams,[inactiveChef],[chef]).rows[0].chefId,"c1");
+ assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[row]},teams,[named]));
+ assert.equal(cleanKitchenStaffing({status:"confirmed",rows:[row]},teams,[named],[row]).rows[0].porterId,"port1");
+ const inactiveTeams=[{...teams[0],active:false}];
+ assert.throws(()=>cleanKitchenStaffing({status:"confirmed",rows:[porter]},inactiveTeams,profiles),/INACTIVE_PORTER_AGENCY/);
+ assert.equal(cleanKitchenStaffing({status:"confirmed",rows:[porter]},inactiveTeams,profiles,[porter]).rows[0].agencyId,"a");
+});
