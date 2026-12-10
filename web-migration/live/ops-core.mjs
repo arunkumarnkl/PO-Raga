@@ -1,3 +1,4 @@
+import {miseEnPlaceRoute} from "./mise-en-place.mjs";
 import {vanEventBasis,cleanVanInput,vanScheduleProjection} from "./van-schedule-model.mjs";
 import {reconcileEventAgencyBill} from "./event-agency-bill.mjs";
 import {eventDocumentKinds,finalEventDocument,printDocumentStatus} from "./event-document-prints.mjs";
@@ -370,6 +371,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!["Finance","OPM"].includes(access.role)||!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
   const rec=await state(db);
   return pettyCashRoute(request,db,session,rec.data.events||[],permitted(session,"pettyCash","edit"));
+ }
+ if(path==="/api/ops/kitchen/mise-en-place"){
+  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenPacking"))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),lookup=await loadLookupMasters(db);
+  return miseEnPlaceRoute({request,db,session,events:rec.data.events||[],planningRevision:rec.revision,venues:[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])],canEdit:canKitchenEdit(session,access,kitchen),isVisible:(e,sheet)=>allowedEvent(session,access,e,kitchen)&&(!kitchen||["OPM","GM","Finance","Planner"].includes(access.role)||sheet?.status==="Final")});
  }
  if(path==="/api/ops/kitchen/van-schedule"){
   if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
