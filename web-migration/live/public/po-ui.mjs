@@ -1,3 +1,4 @@
+import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices,roundShiftClock} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {renderPackagePicker} from "./drinks-package-ui.mjs";
@@ -950,6 +951,28 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    button.addEventListener("click",()=>downloadSupplierWord(source,select.value,button,eventNo.value.trim()));
    const send=el("button",info.routingUpdates?.length?"Review revised PO email":"Review PO email");send.type="button";send.disabled=true;
    send.hidden=!permitted("orders","edit");
+   const manual=el("button","WhatsApp");manual.type="button";manual.className="secondary";manual.disabled=true;manual.hidden=!permitted("orders","edit");
+   manual.onclick=async()=>{
+    if(!previewData||!select.value||dirty||savedDraft!==draft||version!==workspaceSerial)return;
+    const vendor=info.vendors.find(v=>v.id===select.value);if(!vendor)return;
+    const input={expectedRevision:draft.revision,source,vendorId:vendor.id,eventNumber:eventNo.value.trim(),deliveryDate:value("po-export-date"),deliveryTime:deliveryTime(),deliveryAddress:value("po-export-address"),deliveryContact:value("po-export-contact")};
+    if(!input.deliveryDate||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(input.deliveryTime)||input.deliveryAddress.trim().length<8||input.deliveryContact.trim().length<2)return exportStatus("Enter the delivery date, time, full address and contact before preparing the WhatsApp message.",true);
+    const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/whatsapp";
+    manual.disabled=true;
+    try{
+     const d=await call(path,"POST",{...input,action:"manual-review"});
+     if(dirty||savedDraft!==draft||version!==workspaceSerial||select.value!==vendor.id)return;
+     const dialog=el("dialog");dialog.className="po-mail-review";dialog.setAttribute("aria-label","Review WhatsApp purchase order");
+     const close=el("button","Close");close.type="button";close.onclick=()=>dialog.close();
+     const line=el("p"),sent=el("button","Mark as sent"),ack=el("button","Mark acknowledged");line.setAttribute("role","status");sent.type=ack.type="button";let status=d.manualStatus;
+     const paint=()=>{line.textContent=status.state+(status.sentAt?" · Sent "+new Date(status.sentAt).toLocaleString():"")+(status.acknowledgedAt?" · Acknowledged "+new Date(status.acknowledgedAt).toLocaleString():"");sent.disabled=status.state!=="Not sent";ack.disabled=status.state!=="Sent";};
+     const mark=async(action,prompt)=>{if(!window.confirm(prompt))return;sent.disabled=ack.disabled=true;try{status=(await call(path,"POST",{...input,action,reviewKey:d.reviewKey})).manualStatus;paint();}catch(e){paint();line.textContent+=" · "+e.message;}};
+     sent.onclick=()=>mark("manual-sent","Confirm you manually sent this exact purchase order to "+d.whatsapp+"?");
+     ack.onclick=()=>mark("manual-acknowledged","Confirm this recipient acknowledged the message?");
+     dialog.append(el("h2","Manual WhatsApp · "+vendor.name),el("p","Complete current saved order. Check earlier orders separately before sending."),manualWhatsAppControls(document,{body:d.body,number:d.whatsapp}),line,sent,ack,close);paint();
+     dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+    }catch(e){exportStatus(e.message,true);}finally{showMail();}
+   };
    const emailNote=el("p");emailNote.className="po-hint";
    const recipients=()=>unit?info.warehouseMailGroup||"":info.vendors.find(v=>v.id===select.value)?.mailGroup||"";
    const preview=el("div","Loading saved quantities…");preview.className="po-word-preview";
@@ -957,6 +980,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const showMail=()=>{
     if(unit){send.disabled=true;emailNote.textContent="Internal Blue Zone dispatch. No separate Warehouse Word PO or PO email is required.";return;}
     const to=recipients();
+    manual.disabled=!previewData||!select.value||sending;
     send.disabled=!previewData||!to||sending||submittedFor===select.value;
     emailNote.textContent=to?("From: "+(routing.gmailSender||"Not connected")+" · To: "+to+(routing.directMail?"":" · Connect Gmail to send.")):
       (unit||select.value?"Set the PO mail group on the recipient’s Vendors record. No default recipient will be used.":"Choose a supplier to see its recipient group.");
@@ -1010,7 +1034,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
      preview.replaceChildren(el("p","Preview unavailable: "+e.message),retry);
     }
    }
-   if(unit){const route=el("span","Items saved in this Drinks PO feed Warehouse Dispatch → Blue Zone. Print the consolidated Blue Zone sheet there.");route.className="po-hint";toolbar.append(group,route);}else{label.append(select);toolbar.append(group,label,button,send);}
+   if(unit){const route=el("span","Items saved in this Drinks PO feed Warehouse Dispatch → Blue Zone. Print the consolidated Blue Zone sheet there.");route.className="po-hint";toolbar.append(group,route);}else{label.append(select);toolbar.append(group,label,button,send,manual);}
    card.append(toolbar,emailNote,preview);target.append(card);showMail();
    previews.push(load());
   }

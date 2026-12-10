@@ -1,3 +1,4 @@
+import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {zipStored} from "./document-export.mjs";
 // Department staffing workspace. Finance read-only until cost integration.
 const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n;};
@@ -15,6 +16,116 @@ function legacyView(legacy){
  for(const x of legacy?.chefAssignments||[])add("Chef",x.count,x.name||x.agencyId,x.shift);
  for(const x of legacy?.porterShifts||[])add("Kitchen Porter",x.count,x.agencyId,[x.start,x.end].filter(Boolean).join(" – "));
  d.append(wrap,el("p","Legacy rows are shown for review, not added to labour totals."));return d;
+}
+// Agency invoice reconciliation stays distinct from actual attendance until
+// consolidated Finance reporting can select a single authoritative cost.
+function mountAgencyBills(host,{call,eventId,active}){
+ const endpoint="/api/ops/agency-bills/"+encodeURIComponent(eventId);
+ const section=el("section"),open=button("Agency bills & travel charges"),panel=el("div");
+ section.className="ops-work-panel";section.append(open,panel);host.append(section);
+ const money=v=>v==null?"Not recorded":"£"+(v/100).toFixed(2);
+ const pounds=v=>v==null?"":(v/100).toFixed(2);
+ const pence=(v,signed=false)=>{
+  const x=String(v).trim();
+  if(!(signed?/^-?\d+(\.\d{1,2})?$/:/^\d+(\.\d{1,2})?$/).test(x))throw Error("Enter a valid amount with no more than two decimal places.");
+  return Math.round(Number(x)*100);
+ };
+ let loading=false;
+ const isActive=()=>active()&&section.isConnected;
+ async function load(){
+  if(loading||!isActive())return;
+  loading=true;open.disabled=true;panel.textContent="Loading event agency bills…";
+  try{const data=await call(endpoint);if(!isActive())return;render(data);}
+  catch(e){if(isActive())panel.textContent=e.message;}
+  finally{loading=false;if(isActive())open.disabled=false;}
+ }
+ function render(data){
+  panel.replaceChildren(el("p","One invoice per agency per event. Travel, adjustments, additional amount and VAT are recorded separately. Saved invoices remain editable; every save retains a revision."));
+  if(!data.agencies.length){panel.append(el("p","No agency staffing allocations or saved agency bills for this event."));return;}
+  for(const agency of data.agencies){
+   const saved=agency.record,details=el("details"),title=el("summary",agency.name+" · "+(saved?saved.invoiceReference+" · "+money(saved.grossPence)+" · "+saved.paymentStatus:"Awaiting bill"));
+   details.append(title);details.open=data.agencies.length===1;
+   details.append(el("p","First reconciliation estimate: "+money(saved?.originalEstimatePence??null)+" · Latest OPS estimate: "+money(agency.latestEstimatePence)));
+   const meta=el("div");meta.className="ops-work-tools";
+   function labeled(parent,label,n){const l=el("label",label+" ");l.append(n);parent.append(l);n.disabled=!data.editable;return n;}
+   const ref=labeled(meta,"Invoice reference",input("text",saved?.invoiceReference||"","Invoice reference"));
+   ref.maxLength=120;
+   const payment=labeled(meta,"Payment",select([["Unpaid","Unpaid"],["Paid","Paid"]],saved?.paymentStatus||"Unpaid"));
+   const addMoney=(parent,label,v)=>{const n=labeled(parent,label,input("number",pounds(v),label));n.step=".01";return n;};
+   const adjustment=addMoney(meta,"Labour adjustment (£)",saved?.adjustmentPence??0);
+   const travel=addMoney(meta,"Travel (£)",saved?.travelPence??0);travel.min="0";
+   const additional=addMoney(meta,"Additional (£)",saved?.additionalPence??0);additional.min="0";
+   const vat=addMoney(meta,"VAT (£)",saved?.vatPence??0);vat.min="0";
+   details.append(meta);
+   const g=grid(["Role","Pay basis","Qty","Start","Finish","Next day","Break min","Shift","Rate £","Labour £",""]);
+   const initial=saved?.rows||agency.rows.map(r=>({role:r.role,payBasis:r.payBasis,quantity:r.quantity,start:r.start||"",finish:r.finish||"",finishDayOffset:r.finish<r.start?1:0,breakMinutes:r.breakMinutes||0,shift:r.shift||"Single",ratePence:r.ratePence}));
+   const entries=[],totals=el("p"),message=el("p");
+   totals.setAttribute("aria-live","polite");message.setAttribute("role","status");
+   const readRows=()=>entries.map(x=>{
+    const qty=Number(x.qty.value);
+    if(x.qty.value===""||!Number.isSafeInteger(qty)||qty<0||qty>1000)throw Error("Enter valid actual staff quantity.");
+    const base={role:x.role.value.trim(),payBasis:x.basis.value,quantity:qty,ratePence:pence(x.rate.value)};
+    if(!base.role)throw Error("Enter staff role.");
+    if(base.payBasis==="shift")return {...base,shift:x.shift.value};
+    if(!x.start.value||!x.finish.value)throw Error("Enter actual start and finish.");
+    if(x.breaks.value===""||!Number.isSafeInteger(Number(x.breaks.value))||Number(x.breaks.value)<0)throw Error("Enter valid break minutes.");
+    return {...base,start:x.start.value,finish:x.finish.value,finishDayOffset:x.next.checked?1:0,breakMinutes:Number(x.breaks.value)};
+   });
+   const calc=r=>{
+    if(r.payBasis==="shift")return r.quantity*r.ratePence;
+    const min=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+    const elapsed=min(r.finish)+1440*r.finishDayOffset-min(r.start);
+    if(elapsed<0||elapsed>1440||r.breakMinutes>elapsed)throw Error("Review actual shift duration and break.");
+    return Math.round((elapsed-r.breakMinutes)*r.quantity*r.ratePence/60);
+   };
+   function update(){
+    try{
+     const rows=readRows(),labour=rows.reduce((sum,r,i)=>{const n=calc(r);entries[i].cost.textContent=money(n);return sum+n;},0);
+     const net=labour+pence(adjustment.value,true)+pence(travel.value)+pence(additional.value),gross=net+pence(vat.value);
+     if(net<0||labour+pence(adjustment.value,true)<0)throw Error("Negative bill amount.");
+     totals.textContent="Labour "+money(labour)+" · Net "+money(net)+" · VAT "+money(pence(vat.value))+" · Gross "+money(gross)+" · Variance vs latest "+(agency.latestEstimatePence==null?"Not recorded":money(net-agency.latestEstimatePence))+" · Variance vs first reconciliation "+(saved?.originalEstimatePence==null?"Not recorded":money(net-saved.originalEstimatePence));
+    }catch(e){for(const x of entries)x.cost.textContent="Review";totals.textContent=e.message;}
+   }
+   function row(r){
+    const tr=g.body.insertRow(),role=input("text",r.role||"","Staff role"),basis=select([["hourly","Hourly"],["shift","Shift"]],r.payBasis||"hourly"),qty=input("number",r.quantity??1,"Actual quantity"),start=input("time",r.start||"","Actual start"),finish=input("time",r.finish||"","Actual finish"),next=input("checkbox","","Next day"),breaks=input("number",r.breakMinutes??0,"Break minutes"),shift=select([["Single","Single"],["Double","Double"]],r.shift||"Single"),rate=input("number",pounds(r.ratePence),"Billed rate in pounds"),cost=el("span"),remove=button("Remove");
+    qty.min="0";qty.max="1000";qty.step="1";breaks.min="0";breaks.step="1";rate.min="0";rate.step=".01";next.checked=r.finishDayOffset===1;
+    const x={tr,role,basis,qty,start,finish,next,breaks,shift,rate,cost};entries.push(x);
+    const controls=[role,basis,qty,start,finish,next,breaks,shift,rate];
+    const toggle=()=>{for(const n of controls)n.disabled=!data.editable;for(const n of [start,finish,next,breaks])n.disabled=!data.editable||basis.value!=="hourly";shift.disabled=!data.editable||basis.value!=="shift";};
+    for(const n of controls){n.oninput=()=>{toggle();update();};n.onchange=()=>{toggle();update();};}
+    remove.disabled=!data.editable;remove.onclick=()=>{entries.splice(entries.indexOf(x),1);tr.remove();update();};
+    for(const n of [...controls,cost,remove])cell(tr,n);
+    toggle();
+   }
+   for(const r of initial)row(r);
+   const add=button("+ Add actual shift"),save=button(saved?"Update agency bill":"Save agency bill");
+   add.disabled=save.disabled=!data.editable;add.onclick=()=>{row({role:"",payBasis:"hourly",quantity:1,breakMinutes:0});update();};
+   for(const n of [adjustment,travel,additional,vat])n.oninput=update;
+   save.onclick=async()=>{
+    if(!isActive()||save.disabled)return;
+    try{
+     if(!ref.value.trim())throw Error("Enter invoice reference.");
+     const rows=readRows();if(!rows.length)throw Error("Add at least one billed shift.");
+     rows.forEach(calc);
+     save.disabled=true;
+     await call(endpoint,"POST",{agencyId:agency.id,invoiceReference:ref.value.trim(),paymentStatus:payment.value,rows,adjustmentPence:pence(adjustment.value,true),travelPence:pence(travel.value),additionalPence:pence(additional.value),vatPence:pence(vat.value),expectedRevision:saved?.revision||0,planningRevision:data.planningRevision,kitchenRevision:data.kitchenRevision});
+     if(isActive())await load();
+    }catch(e){if(isActive()){message.textContent=e.message;save.disabled=false;}}
+   };
+   const follow=button("WhatsApp · invoice follow-up"),followPanel=el("div");follow.disabled=!data.editable;
+   follow.onclick=async()=>{
+    if(!isActive()||follow.disabled)return;follow.disabled=true;followPanel.textContent="Preparing saved invoice follow-up…";
+    try{
+     const input={agencyId:agency.id},review=await call(endpoint,"POST",{...input,action:"manual-review"});
+     if(!isActive()||!followPanel.isConnected)return;
+     followPanel.replaceChildren(el("p","Registered agency: "+agency.name+" · "+review.whatsapp),manualWhatsAppControls(document,{body:review.body,number:review.whatsapp}),manualStatusControls(document,{review,onMark:action=>call(endpoint,"POST",{...input,action,reviewKey:review.reviewKey})}));
+    }catch(e){if(isActive())followPanel.textContent=e.message;}
+    finally{if(isActive())follow.disabled=!data.editable;}
+   };
+   details.append(g.wrap,add,totals,save,message,follow,followPanel);panel.append(details);update();
+  }
+ }
+ open.onclick=load;
 }
 function financeView(host,data,{call,endpoint,active}){
  const finalised=data.record?.status==="finalised",labour=finalised?data.record.planned:data.labour;
@@ -63,6 +174,7 @@ function financeView(host,data,{call,endpoint,active}){
   };
   save.onclick=()=>submit("draft");finish.onclick=()=>submit("finalise");host.append(save,finish,note);
  }
+ mountAgencyBills(host,{call,eventId:data.eventId,active});
 }
 export async function mountDepartmentStaffing({host,eventId,mode,call,active,onSaved=()=>{},addChefOnOpen=false}){
  const endpoint="/api/ops/department-staffing/"+encodeURIComponent(eventId)+"/"+mode;
@@ -72,7 +184,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  if(mode==="finance"){financeView(host,data,{call,endpoint,active});return;}
  let rows=structuredClone(data.plan?.rows||[]),editable=data.editable===true,ack=!!data.plan?.legacyAcknowledged,busy=false,dirty=false;
  const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
- const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Chef name","Pay shift",""]);
+ const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Named staff","Pay shift",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
  const add=button("+ Add Chef"),addPorter=button("+ Porter"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");add.dataset.addKitchenChef="";
  const mail=button("Email staffing (optional)"),mailPanel=el("div");
@@ -93,25 +205,28 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
    }
    const role=select(roles.map(x=>[x,x]),r.role),qty=input("number",r.quantity,"Quantity"),name=input("text",r.name,"Name / reference"),start=input("time",r.start,"Reporting time"),finish=input("time",r.finish,"Finish time"),pause=input("number",r.breakMinutes,"Break minutes"),remove=button("Remove");
    role.setAttribute("aria-label","Kitchen role");qty.min="1";qty.max="1000";qty.step="1";pause.min="0";pause.max="1440";pause.step="1";
-   const agency=select([["","Select Porter agency"],...(data.agencies||[]).filter(a=>a.roles.includes(r.role)).map(a=>[a.id,a.name])],r.agencyId);
+   const agency=select([["","Select Porter agency"],...(data.agencies||[]).filter(a=>a.roles.includes(r.role)&&(a.active!==false||a.id===r.agencyId)).map(a=>[a.id,a.name+(a.active===false?" · Inactive":"")])],r.agencyId);
    agency.setAttribute("aria-label","Agency");
    if(r.agencyId&&!agency.value){const old=el("option","Unavailable agency — review");old.value=r.agencyId;agency.append(old);agency.value=r.agencyId;}
    const chef=r.role==="Chef",shift=select([["","Select shift"],["Single","Single"],["Double","Double"]],r.shift||"");
    shift.setAttribute("aria-label","Pay shift");
-   const profile=select([["","Select Chef name"],...(data.chefs||[]).map(p=>[p.id,p.name])],r.chefId||"");
-   profile.setAttribute("aria-label","Chef name");
+   const profileList=chef?data.chefs||[]:data.porters||[],profileKey=chef?"chefId":"porterId";
+   const profile=select([["",chef?"Select Chef name":"Select independent Porter"],...profileList.filter(p=>p.active!==false||p.id===r[profileKey]).map(p=>[p.id,p.name+(p.active===false?" · Inactive":"")])],r[profileKey]||"");
+   profile.setAttribute("aria-label",chef?"Chef name":"Independent Porter name");
+   if(!chef&&r.porterId&&!profile.value){const unavailable=el("option","Unavailable Porter — review");unavailable.value=r.porterId;profile.append(unavailable);profile.value=r.porterId;}
    if(chef&&(r.agencyId||r.quantity!==1||r.chefId&&!profile.value||!r.chefId&&r.name)){
     const old=el("option","Existing assignment — select named Chef");old.value="";profile.options[0].textContent=old.textContent;profile.value="";
    }
-   profile.onchange=()=>{r.chefId=profile.value;r.name=(data.chefs||[]).find(p=>p.id===profile.value)?.name||"";r.agencyId="";r.quantity=1;dirty=true;draw();};
+   profile.onchange=()=>{r[profileKey]=profile.value;r.name=profileList.find(p=>p.id===profile.value)?.name||"";if(profile.value||chef){r.agencyId="";r.quantity=1;}dirty=true;draw();};
    role.onchange=()=>{r.role=role.value;r.agencyId="";r.chefId="";r.porterId="";r.name="";r.quantity=1;r.shift="Single";r.payBasis="shift";r.start="";r.finish="";r.breakMinutes=0;dirty=true;draw();};
    shift.onchange=()=>{r.shift=shift.value;dirty=true;};
    for(const [n,key,numeric] of [[qty,"quantity",true],[agency,"agencyId",false],[name,"name",false],[start,"start",false],[finish,"finish",false],[pause,"breakMinutes",true]])n.oninput=()=>{r[key]=numeric?Number(n.value):n.value;dirty=true;};
    agency.onchange=()=>{r.agencyId=agency.value;r.porterId="";r.name="";dirty=true;draw();};
    remove.onclick=()=>{rows=rows.filter(x=>x!==r);dirty=true;draw();};
    for(const n of [role,qty,agency,name,profile,shift,start,finish,pause,remove])n.disabled=!editable||busy;
-   if(r.financeExtraId){role.disabled=qty.disabled=remove.disabled=true;const x=(data.financeExtraDemand||[]).find(x=>x.extraId===r.financeExtraId);const label=el("span",x&&x.revision===r.financeExtraRevision?"Finance extra":"Finance extra · review source change");tr.title=label.textContent;}
-   for(const n of [role,chef?"1":qty,chef?"—":agency,chef?profile:"—",shift,remove])cell(tr,n);
+   if(r.porterId)qty.disabled=true;
+   if(r.financeExtraId){role.disabled=qty.disabled=remove.disabled=true;if(r.quantity>1)profile.disabled=true;const x=(data.financeExtraDemand||[]).find(x=>x.extraId===r.financeExtraId);const label=el("span",x&&x.revision===r.financeExtraRevision?"Finance extra":"Finance extra · review source change");tr.title=label.textContent;}
+   for(const n of [role,chef||r.porterId?"1":qty,chef?"—":agency,profile,shift,remove])cell(tr,n);
   }
   addPorter.disabled=add.disabled=save.disabled=confirm.disabled=check.disabled=!editable||busy;
   mail.disabled=!editable||busy||dirty||data.plan?.status!=="confirmed";
@@ -147,7 +262,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
   }catch(e){if(active())mailPanel.replaceChildren(el("p",e.message));}
   finally{if(active())mail.disabled=!editable||dirty||data.plan?.status!=="confirmed";}
  };
- host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef: named profile. Porter: agency and quantity. Single / Double shifts only for new allocations."),planStatus);
+ host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef: named profile. Porter: agency and quantity or named independent profile. Single / Double shifts only for new allocations."),planStatus);
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
  const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;if(addChefOnOpen&&editable)appendRole("Chef");
 }

@@ -1,3 +1,4 @@
+import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
@@ -688,13 +689,10 @@ function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
 // Blue Zone is Drinks/Bar after dedicated Yellow service-equipment migration.
 // This presentation filter does not modify PO or weekly allocation calculations.
 const isYellowDispatchRow=r=>{
- const cat=String(r.item?.category||"").toLowerCase(),name=String(r.item?.name||"").toLowerCase(),s=cat+" "+name;
- if(/\b(furniture|chairs?|chivari|chiavari|ice bags?)\b/.test(s))return false;
- if(/\b(glassware|glass ware|glasses)\b/.test(cat))return true;
- if(/\b(martini|whisky tumbler|cocktail glasses|mocktail glasses|wine glass|champagne glass|shot glasses|slimjim|hurricane glass|jaggerbomb glass)\b/.test(name))return true;
- if(/^(tea|coffee|cream)$/.test(cat)||/\b(tea bags?|tea\s*\/\s*coffee|coffee powder|coffee flask|hot water urn|double\/whip cream|coconut cream)\b/.test(name))return true;
- return /\b(unit list|accessor|crockery|cutlery|tableware|serving ware|equipment|linen|warehouse item)\b/.test(cat)||
-  /\b(thalis?|katoris?|ramekins?|remikens?|bowls?|plates?|jugs?|trays?|trolleys?|table numbers|cutlery|crockery|flasks?|urns?|chilling tubs?|linen|napkins?|service equipment)\b/.test(name);
+ const category=String(r.item?.category||"").toLowerCase(),name=String(r.item?.name||"").toLowerCase();
+ if(/\b(accessor|equipment|cclg)\b/.test(category)&&/\b(wooden (?:katoris?|plates?|spoons?|cones?|cups?|shot cups?|cocktail sticks?)|bamboo boats?|hot towels?|silver spoons?|shot glasses?|cocktail sticks?|newspaper cones?|special trays?|rectangular trays?|round trays?|square trays?|serving slates?)\b/.test(name))return true;
+ if(/\b(glassware|glasses|glass ware)\b/.test(category)||/\b(martini|whisky tumbler|cocktail glasses|mocktail glasses|wine glass|champagne glass|shot glasses|slimjim|hurricane glass|jaggerbomb glass)\b/.test(name))return false;
+ return /^(tea|coffee|cream)$/.test(category)||/\b(tea bags?|tea\s*\/\s*coffee|coffee powder|coffee flask|hot water urn|double\/whip cream|coconut cream)\b/.test(name);
 };
 const dispatchRows = (p=plan()) => E.weeklyAllocation(state,p,{readyOnly:true}).filter(r=>r.unit&&!isYellowDispatchRow(r));
 function unitEquipmentShortageNotice(p,limitEvents=null){
@@ -834,12 +832,44 @@ function filteredPeriodEvents(active){
  if(tab==="Plan"&&PMode==="five"&&!fiveVisiblePlans().some(p=>p.id===active.id))return [];
  return E.eventList(state,active,browse&&PMode==="week"||["month","year"].includes(PMode)).filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
 }
+async function reviewPlanningWhatsApp(kind,events,standalone=false,orderType="CCLG"){
+ if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
+ if(!events.length)return say("There are no events in the current view.");
+ const path=standalone?"/api/planning/cclg/"+encodeURIComponent(events[0].id)+"/mail":"/api/planning/mail";
+ const eventIds=events.map(e=>e.id),title="WhatsApp · "+(kind==="staffing"?"Staffing":orderType+" PO");
+ show(title,'<p id="manual-whatsapp-review" aria-live="polite">Preparing current saved message…</p>');
+ const wait=$("manual-whatsapp-review");
+ try{
+  const result=await api(path,{kind,action:"manual-review",eventIds,orderType});
+  if(!wait.isConnected)return;
+  const notice=(result.warnings||[]).map(x=>'<p class="notice warning">'+html(x)+'</p>').join("");
+  show(title,'<p class="notice">Manual sending only. This is the complete current saved allocation, not an automatic amendment or cancellation. Confirm any previous orders separately before sending.</p>'+notice+
+   '<button type="button" data-back-email class="secondary">Email review</button>'+
+   result.drafts.map((d,i)=>'<section class="panel" data-manual-draft="'+i+'"><h3>'+html(d.label)+'</h3><p>WhatsApp: '+html(d.whatsapp)+'</p></section>').join("")+
+   (!result.drafts.length?'<p>No messages available. Check assigned recipients, saved allocations and their registered WhatsApp numbers.</p>':""));
+  const root=$("drawer-content");
+  root.querySelector("[data-back-email]").onclick=()=>reviewPlanningMail(kind,events,standalone,orderType);
+  for(const group of root.querySelectorAll("[data-manual-draft]")){
+   const d=result.drafts[Number(group.dataset.manualDraft)];let status=d.manualStatus;
+   const panel=manualWhatsAppControls(document,{subject:d.subject,body:d.body,number:d.whatsapp});
+   const line=document.createElement("p");line.setAttribute("role","status");
+   const sent=document.createElement("button"),ack=document.createElement("button");
+   sent.type=ack.type="button";sent.textContent="Mark as sent";ack.textContent="Mark acknowledged";
+   const paint=()=>{line.textContent=status.state+(status.sentAt?" · Sent "+new Date(status.sentAt).toLocaleString():"")+(status.acknowledgedAt?" · Acknowledged "+new Date(status.acknowledgedAt).toLocaleString():"");sent.disabled=status.state!=="Not sent";ack.disabled=status.state!=="Sent";};
+   const mark=async(action,prompt)=>{if(!window.confirm(prompt))return;sent.disabled=ack.disabled=true;try{status=(await api(path,{kind,action,eventIds,orderType,recipientId:d.id,reviewKey:d.reviewKey})).manualStatus;paint();}catch(e){paint();line.textContent+=" · "+e.message;}};
+   sent.onclick=()=>mark("manual-sent","Confirm you manually sent this exact message to "+d.whatsapp+"?");
+   ack.onclick=()=>mark("manual-acknowledged","Confirm this recipient acknowledged the message?");
+   group.append(panel,line,sent,ack);paint();
+  }
+ }catch(e){if(wait.isConnected)wait.textContent=e.message;}
+}
 async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG"){
  if(kind==="staffing"?!allowed("plan:edit"):!standalone&&!canCCLG(events[0]))return;
  if(!events.length)return say("There are no events in the current view.");
  const path=standalone?"/api/planning/cclg/"+encodeURIComponent(events[0].id)+"/mail":"/api/planning/mail";
  const eventIds=events.map(e=>e.id),title=kind==="staffing"?"Review staffing emails":"Review "+orderType+" purchase order email";
- show(title,'<p id="planning-mail-review" aria-live="polite">Preparing email review…</p>');
+ show(title,'<button type="button" data-manual-review class="secondary">WhatsApp · manual</button><p id="planning-mail-review" aria-live="polite">Preparing email review…</p>');
+ $("drawer-content").querySelector("[data-manual-review]").onclick=()=>reviewPlanningWhatsApp(kind,events,standalone,orderType);
  const wait=$("planning-mail-review");
  try{
   const result=await api(path,{kind,action:"review",eventIds,orderType});
@@ -849,7 +879,8 @@ async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG")
    <p><strong>From</strong> ${html(draft.from||"Gmail not connected")}<br><strong>To</strong> ${html(draft.to)}${draft.cc?"<br><strong>CC</strong> "+html(draft.cc):""}${draft.replyTo?"<br><strong>Reply to</strong> "+html(draft.replyTo):""}</p>
    <p><strong>Subject</strong> ${html(draft.subject)}</p><div class="mail-body">${html(draft.body)}</div>${(draft.attachments||[]).map(a=>`<p>Attachment: ${html(a.name)} · staffing only</p>`).join("")}
    <button type="button" data-send-mail="${i}" class="primary" ${result.directMail?"":"disabled"}>Send this email</button><p role="status"></p></section>`).join("");
-  show(title,notice+(!result.directMail?'<p class="notice warning">Gmail is not connected. You can review the email, but sending is disabled.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
+  show(title,'<button type="button" data-manual-review class="secondary">WhatsApp · manual</button>'+notice+(!result.directMail?'<p class="notice warning">Gmail is not connected. You can review the email, but sending is disabled.</p>':"")+markup+(markup?"":"<p>No emails are ready to send.</p>"));
+  $("drawer-content").querySelector("[data-manual-review]").onclick=()=>reviewPlanningWhatsApp(kind,events,standalone,orderType);
   for(const trigger of $("drawer-content").querySelectorAll("[data-send-mail]"))trigger.addEventListener("click",async()=>{
    const draft=result.drafts[Number(trigger.dataset.sendMail)],group=trigger.closest("[data-mail-draft]"),note=group.querySelector('[role="status"]');
    if(!window.confirm("Submit this email from "+draft.from+" to "+draft.to+(draft.cc?" and CC "+draft.cc:"")+"?"))return;
@@ -1731,7 +1762,7 @@ function register(kind){
     const legacy=(audit.legacy||[]).filter(x=>!x.resolved);
     const legacyMarkup=legacy.length?'<details><summary>Unmapped legacy agency contacts ('+legacy.length+')</summary>'+table(["Saved contact","Role","Saved agency","Agency ID"],legacy.map(x=>"<tr>"+[x.name,x.role,x.agency,x.agencyId].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</details>":"";
     const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"Not classified — review roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
-    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button("Remove","remove-staff",x.id))}</tr>`).join("");
+    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role+(x.role==="Chef"&&x.canDrive?" / Driver":"")+(x.active===false?" · Inactive":"")))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button(x.active===false?"Restore":"Deactivate","remove-staff",x.id))}</tr>`).join("");
     return `<div class="bar"><h2>Agencies &amp; independent staff</h2><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
       <p class="muted">Agency contacts only; no agency worker names are collected.</p>${auditMarkup}${legacyMarkup}
       ${(window.location.hostname==="127.0.0.1"||window.location.hostname==="localhost")&&!state.teams.length&&!state.staffRecords.length?
@@ -1778,7 +1809,7 @@ function registerEdit(kind,id){
   const person=oldPerson||{id:uid("record-"),name:"",role:kind==="Manager"||managerContact?"Event Manager":kitchenContact?"Chef":"",phone:"",email:"",rate:"",singleShiftRate:"",doubleShiftRate:""};
   const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:kitchenContact?["Kitchen Porter"]:[],managers:[],managerProfiles:[]};
   const agencyRoles=kitchenContact?["Kitchen Porter","Chef"]:E.STAFF;
-  const personRoles=kitchenContact?["Chef","Kitchen Porter"]:managerContact?["Event Manager"]:[...new Set([...M.ROLES,"Planner",E.canonicalStaffRole(person.role)])].filter(Boolean);
+  const personRoles=kitchenContact?["Chef","Kitchen Porter"]:managerContact?["Event Manager"]:[...new Set([...M.ROLES,"Planner","Driver",E.canonicalStaffRole(person.role)])].filter(Boolean);
   const typeSelect=isNew?select("contactType","Contact type",[["Agency","Staffing agency"],["Independent","Independent staff"]],initial):
     `<input type="hidden" name="contactType" value="${initial}">`;
   const content=typeSelect+
@@ -1798,6 +1829,13 @@ function registerEdit(kind,id){
     field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
     field("single","Planner / Manager / Chef / Porter single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
     field("double","Planner / Manager / Chef / Porter double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
+    `<div data-driver-fields>`+
+    select("canDrive","Can drive",[["yes","Yes"],["no","No"]],person.role==="Driver"||person.canDrive===true?"yes":"no")+
+    select("driverActive","Driver status",[["yes","Active"],["no","Inactive"]],person.active===false?"no":"yes")+
+    field("drivingAllowance","Chef driving allowance per event (£)",person.drivingAllowancePence==null?"":(person.drivingAllowancePence/100).toFixed(2),"number",'min="0" max="10000" step=".01"')+
+    field("driverVehicle","Assigned vehicle",person.vehicle||"","text",'maxlength="90"')+
+    field("licenceExpiry","Driving licence expiry",person.licenceExpiry||"","date")+
+    `</div>`+
     `</div>`;
   form(kitchenContact?"Add kitchen staffing contact":managerContact?"Add Event Manager":isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
     const type=val(f,"contactType");
@@ -1817,6 +1855,11 @@ function registerEdit(kind,id){
       if(!personRoles.includes(val(f,"role")))throw Error("Choose the correct staff role.");
       Object.assign(person,{name,agency:"",agencyId:"",role:val(f,"role"),plannerContactId:val(f,"role")==="Planner"?val(f,"plannerContactId"):"",phone:val(f,"phone"),email:val(f,"email"),
         rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")});
+      if(["Chef","Driver"].includes(person.role)){
+       const allowance=val(f,"drivingAllowance");
+       if(allowance!==""&&(!Number.isFinite(Number(allowance))||Number(allowance)<0||Number(allowance)>10000))throw Error("Enter a valid driving allowance.");
+       Object.assign(person,{canDrive:person.role==="Driver"||val(f,"canDrive")==="yes",active:val(f,"driverActive")!=="no",drivingAllowancePence:person.role==="Chef"&&allowance!==""?Math.round(Number(allowance)*100):null,vehicle:val(f,"driverVehicle"),licenceExpiry:val(f,"licenceExpiry")});
+      }else for(const k of ["canDrive","active","drivingAllowancePence","vehicle","licenceExpiry"])delete person[k];
       if(!oldPerson)state.staffRecords.push(person);
     }
     store("Staffing contact saved.",true,true);
@@ -1830,7 +1873,18 @@ function registerEdit(kind,id){
       for(const control of group.querySelectorAll("input,select"))control.disabled=!visible;
     }
   };
-  selector.addEventListener("change",toggle);toggle();
+  const roleControl=$("active-form").elements.namedItem("role");
+  const driverFields=$("active-form").querySelector("[data-driver-fields]");
+  const toggleDriver=()=>{
+   if(!driverFields||!roleControl)return;
+   const visible=selector.value==="Independent"&&["Chef","Driver"].includes(roleControl.value);
+   driverFields.hidden=!visible;
+   for(const control of driverFields.querySelectorAll("input,select"))control.disabled=!visible;
+   const driving=$("active-form").elements.namedItem("canDrive"),allowance=$("active-form").elements.namedItem("drivingAllowance");
+   if(visible&&roleControl.value==="Driver"&&driving){driving.value="yes";driving.disabled=true;}
+   if(allowance&&roleControl.value!=="Chef")allowance.disabled=true;
+  };
+  selector.addEventListener("change",()=>{toggle();toggleDriver();});roleControl?.addEventListener("change",toggleDriver);toggle();toggleDriver();
 }
 function printShortages(){
   if(!allowed("unit:manage"))return;
@@ -2292,11 +2346,10 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "remove-staff":{
     if(!allowed("plan:manage"))break;
     const person=byId(state.staffRecords,id);if(!person)break;
-    if(state.events.some(e=>e.staffing.managerId===id||Object.values(e.staffing.assignments||{}).includes(id))){say("Reassign this person’s events before removing the contact.");break;}
-    if(!confirm("Remove "+person.name+" from the staffing directory?"))break;
-    state.staffRecords=state.staffRecords.filter(r=>r.id!==id);
-    for(const team of state.teams)team.managers=team.managers.filter(v=>v!==id);
-    store("Staff contact removed.",true,true);break;
+    const restore=person.active===false;
+    if(!confirm((restore?"Restore ":"Deactivate ")+person.name+"? Existing allocations remain unchanged."))break;
+    person.active=restore;
+    store(restore?"Staff contact restored.":"Staff contact deactivated.",true,true);break;
    }
    case "edit-register":registerEdit(id,sub);break;
    case "po":if(e)po(e);break;

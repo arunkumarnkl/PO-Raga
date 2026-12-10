@@ -1,3 +1,5 @@
+import {contactCommunication} from "./public/communication-preferences.mjs";
+import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {matchingProductValues} from "./matching-product-create.mjs";
 import {numberProductRows} from "./warehouse-items.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
@@ -17,7 +19,7 @@ const EDITABLE={
  po_alcohol_matrix:["ingredient_id","category","service","bottles_per_guide_unit","guide_unit","100","200","300","400","500","600","700"],
  po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
 };
-const extraMasterFields={vendor_data:["planning_types","mail_group"],contacts:["team_role","team_status"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
+const extraMasterFields={vendor_data:["planning_types","mail_group","whatsapp","communication_mode","whatsapp_opt_in"],contacts:["team_role","team_status","whatsapp","communication_mode","whatsapp_opt_in"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"];
 const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
@@ -89,6 +91,8 @@ function checkRow(dataset,row,header,all){
  }else if(dataset==="vendor_data"||dataset==="contacts"){
   if(!/^\d+$/.test(id(obj.id))||!trimmed(dataset==="contacts"?obj.name:obj.vendor_name))throw Error("INVALID_DIRECTORY_RECORD");
   if(dataset==="vendor_data"&&obj.mail_group&&!normalizeEmailList(obj.mail_group))throw Error("INVALID_EMAIL_RECIPIENTS");
+  if(["vendor_data","contacts"].includes(dataset)&&trimmed(obj.whatsapp)){const number=normalizeWhatsApp(obj.whatsapp);if(!number)throw Error("INVALID_WHATSAPP_NUMBER");row[header.indexOf("whatsapp")]=number;}
+  contactCommunication(obj.communication_mode,obj.whatsapp_opt_in);
   if(dataset==="contacts"&&obj.team_role&&!teamRoles.includes(obj.team_role))throw Error("INVALID_TEAM_ROLE");
   if(dataset==="contacts"&&obj.team_status&&!["Active","Inactive"].includes(obj.team_status))throw Error("INVALID_TEAM_STATUS");
   if(dataset==="vendor_data"&&obj.planning_types&&obj.planning_types!=="-"){

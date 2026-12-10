@@ -1,3 +1,6 @@
+import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
+import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
+import {SUPPLIER_GROUPS,supplierRecordMatches} from "./supplier-record-groups.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
@@ -133,8 +136,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   po_supplier_prices:["Source","ingredient_id","net_price","price_basis","updated_at"]
  };
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
- const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group"],contacts:["name","phone","email","team_role","team_status"]};
- const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Supplier categories",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group"};
+ const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group","whatsapp","communication_mode"],contacts:["name","phone","whatsapp","communication_mode","email","team_role","team_status"]};
+ const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Supplier categories",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group",whatsapp:"WhatsApp",communication_mode:"Communication",whatsapp_opt_in:"WhatsApp permission recorded"};
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
@@ -257,7 +260,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  let drinkMatrix=null,drinkEdits=new Map(),drinkSaving=false;
  const syncMessage="Saved";
  const codeLabel={vendor_data:"Vendor",venue:"Venue",contacts:"Contact",ingredients:"Product",recipe:"Recipe",po_rules:"Formula",po_alcohol_matrix:"Alcohol guide",po_supplier_prices:"Supplier price",po_settings:"Setting"};
- let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null,priceVendorScope=null;
+ let activeTab="vendors",activeFormulaDataset="po_rules",activeMasterDataset=null,currentEditor=null,latestGuide=null,priceVendorScope=null,supplierGroup="",supplierSubcategory="";
  const priceImport=mountPriceImport({call,$,allowed:action=>datasetAllowed("po_supplier_prices",action),
   onSaved:async()=>{if(activeTab==="prices"||activeTab==="vendors"&&$("admin-vendor-dataset").value==="po_supplier_prices")await showDataset("po_supplier_prices",parentFor("vendors"),true);}});
 
@@ -303,7 +306,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
    currentEditor={...doc,dataset,container,routing,reviewIds:dataset==="ingredients"?reviewIds:[]};
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
-   const extra=dataset==="vendor_data"?["mail_group"]:dataset==="contacts"?["team_role","team_status"]:[];
+   const extra=dataset==="vendor_data"?["mail_group","whatsapp","communication_mode","whatsapp_opt_in"]:dataset==="contacts"?["team_role","team_status","whatsapp","communication_mode","whatsapp_opt_in"]:[];
    currentEditor.headers=[...currentEditor.headers,...extra.filter(name=>!currentEditor.headers.includes(name))];
    if(dataset==="po_supplier_prices"&&container===$("admin-vendor-editor")){
     const canImport=datasetAllowed(dataset,"add")||datasetAllowed(dataset,"edit");
@@ -341,6 +344,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(raw)return String(raw).split(/[|,]/).filter(t=>routingTypes.includes(t)).join(" · ");
    return (m.routing.get("vendor-"+String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""))||[]).filter(t=>routingTypes.includes(t)).join(" · ");
   }
+  if(key==="whatsapp"){const get=k=>row[m.headers.indexOf(k)];return whatsappContact(raw,m.dataset==="contacts"?get("phone"):["contact1_phone","contact1_mobile","mobile","phone"].map(get).find(v=>whatsappContact("",v)));}
+  if(key==="communication_mode")return raw||"Email";
   if(key==="team_status")return raw||"Active";
   return key==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
  }
@@ -364,6 +369,15 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    filters.set(col,v=>(!select.value||String(v)===select.value)&&String(v).toLowerCase().includes(input.value.trim().toLowerCase()));
   }
   head.append(el("th","Actions"));
+  if(m.dataset==="vendor_data"){
+   const tabs=el("nav");tabs.className="admin-subnav directory-tabs";tabs.setAttribute("aria-label","Supplier Records categories");
+   for(const [value,title] of [["","All suppliers"],...SUPPLIER_GROUPS.map(x=>[x,x]),["review","Review / unclassified"]]){
+    const b=el("button",title);b.type="button";b.setAttribute("aria-pressed",String(supplierGroup===value));b.onclick=()=>{supplierGroup=value;supplierSubcategory="";renderDirectory(container,search.value);};tabs.append(b);
+   }
+   const options=supplierGroup==="CCLG"?["","Linen only","All equipment"]:supplierGroup==="Event Supply"?["",...routingTypes.filter(x=>!["CCLG","LINEN","DRINKS","ICE","FURNITURE","Warehouse"].includes(x))]:[];
+   if(options.length){const sub=el("select");sub.setAttribute("aria-label","Supplier subcategory");for(const v of options)sub.add(new Option(v||"All subcategories",v));sub.value=supplierSubcategory;sub.onchange=()=>{supplierSubcategory=sub.value;list();};tabs.append(sub);}
+   container.prepend(tabs);
+  }
   if(m.dataset==="po_supplier_prices"&&priceVendorScope){
    const scope=priceVendorScope,back=el("button","← Suppliers"),heading=el("strong",scope.label+" · Price list");back.type="button";back.onclick=()=>{priceVendorScope=null;$("admin-vendor-dataset").value="vendor_data";showVendorDataset("vendor_data");};
    const bar=el("div");bar.className="supplier-price-scope";bar.append(back,heading);container.prepend(bar);
@@ -380,12 +394,13 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    m.rows.forEach((row,i)=>{
     if(!Array.isArray(row))return;
     const values=cols.map(col=>directoryValue(m,row,col));
+    if(m.dataset==="vendor_data"&&!supplierRecordMatches(directoryValue(m,row,"planning_types"),supplierGroup,supplierSubcategory))return;
     if(m.dataset==="po_supplier_prices"&&priceVendorScope){const vendor=String(row[m.headers.indexOf("vendor_id")]||"");const source=row[m.headers.indexOf("Source")];const option=m.priceSuppliers?.find(o=>o.value===source);if((vendor||option?.vendorId)!==priceVendorScope.id)return;}
     if(cols.some((col,j)=>!filters.get(col)(values[j])))return;
     if(query&&![...row,...values].some(value=>String(value??"").toLowerCase().includes(query)))return;
     found++;
     const tr=body.insertRow();
-    for(const value of values)tr.insertCell().textContent=value||"—";
+    for(let j=0;j<values.length;j++){const cell=tr.insertCell(),value=values[j];if(cols[j]==="whatsapp"){const link=whatsappAnchor(document,value,values[0]);if(link)cell.append(link);else cell.textContent="—";}else cell.textContent=value||"—";}
     const actions=tr.insertCell(),editButton=el("button","Edit");
     editButton.className="secondary";editButton.type="button";
     editButton.hidden=!datasetAllowed(m.dataset,"edit")&&!datasetAllowed(m.dataset,"delete");
@@ -554,6 +569,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      routingInput={checkboxes,initial:checkboxes.filter(c=>c.checked).map(c=>c.value).join("|")};
      fields.append(typeSet);continue;
     }
+    if(["vendor_data","contacts"].includes(m.dataset)&&["communication_mode","whatsapp_opt_in"].includes(name)){
+     const label=el("label",directoryLabels[name]),select=el("select"),choices=name==="communication_mode"?COMMUNICATION_MODES:["No","Yes"];
+     for(const choice of choices)select.add(new Option(choice,choice));
+     select.value=row[m.headers.indexOf(name)]||choices[0];label.append(select);inputs.set(name,select);fields.append(label);continue;
+    }
     if(m.dataset==="contacts"&&name==="team_role"){
      const label=el("label","Role"),select=el("select");
      for(const choice of ["",...teamRoles])select.append(new Option(choice||"Not set",choice));
@@ -626,7 +646,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const original=!isNew&&m.dataset==="recipe"?row[Number(name)]:
       !isNew?row[m.headers.indexOf(name)]:undefined;
     if(!isNew&&name==="700"&&input.dataset.auto700===input.value)continue;
-    const entered=m.dataset==="ingredients"&&name==="category"&&input.value==="__new__"?categoryNewInput?.value.trim()||"":input.value;
+    let entered=m.dataset==="ingredients"&&name==="category"&&input.value==="__new__"?categoryNewInput?.value.trim()||"":input.value;
+    if(name==="whatsapp"){entered=normalizeWhatsApp(entered);if(entered===null){status("Enter a UK mobile or international WhatsApp number, e.g. +447700900123.",true);input.focus();return;}}
      if(m.dataset==="ingredients"&&name==="category"&&!entered)throw Error("Choose or enter a product category.");
      if(isNew||masterFieldChanged(name,original,entered))changes[name]=entered;
    }
@@ -1021,7 +1042,15 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const templatePreview=$("admin-email-template-preview"),templateSamples=$("admin-email-template-samples");
  const templateFields=["poSubject","poBody","staffingSubject","staffingBody"];
  function setTemplateValues(values){for(const key of templateFields)templateForm.elements[key].value=values[key];}
+ const manualForm=document.createElement("form");
+ manualForm.innerHTML='<fieldset class="po-appearance-options"><legend>WhatsApp templates · manual sending only</legend><p>Keep {{message}} exactly once. It contains all saved order or staffing details. Add your own greeting or closing around it.</p><label>Purchase orders<textarea name="po" rows="4" maxlength="2000" required></textarea></label><label>Staffing<textarea name="staffing" rows="4" maxlength="2000" required></textarea></label><button type="submit" disabled>Save WhatsApp templates</button><p role="status"></p></fieldset>';
+ templateForm.after(manualForm);
+ const manualStatus=manualForm.querySelector('[role="status"]'),manualSubmit=manualForm.querySelector('button');
+ const paintManual=t=>{for(const key of ["po","staffing"])manualForm.elements[key].value=t[key];};
+ async function loadManualTemplates(){manualSubmit.disabled=true;try{paintManual((await call("/api/po/whatsapp-templates")).templates);manualStatus.textContent="";manualSubmit.disabled=false;}catch(e){manualStatus.textContent=e.message;}}
+ manualForm.onsubmit=async e=>{e.preventDefault();manualSubmit.disabled=true;try{paintManual((await call("/api/po/whatsapp-templates","POST",Object.fromEntries(new FormData(manualForm)))).templates);manualStatus.textContent="WhatsApp templates saved.";}catch(e){manualStatus.textContent=e.message;}finally{manualSubmit.disabled=false;}};
  async function showEmailTemplates(){
+  void loadManualTemplates();
   templateSubmit.disabled=templatePreview.disabled=true;
   templateSamples.hidden=true;templateStatus.textContent="Loading email templates…";
   try{setTemplateValues((await call("/api/po/email-templates")).templates);

@@ -1,3 +1,8 @@
+import {readManualStatus,recordManualStatus,manualDocumentReview} from "./manual-whatsapp-status.mjs";
+import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
+import {miseEnPlaceRoute} from "./mise-en-place.mjs";
+import {vanEventBasis,cleanVanInput,vanScheduleProjection} from "./van-schedule-model.mjs";
+import {reconcileEventAgencyBill} from "./event-agency-bill.mjs";
 import {eventDocumentKinds,finalEventDocument,printDocumentStatus} from "./event-document-prints.mjs";
 import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
 import {sha256Hex} from "./auth.mjs";
@@ -13,7 +18,7 @@ import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
-import {chefProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
+import {chefProfiles,porterProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
@@ -274,12 +279,15 @@ export function kitchenWeekTotals(plan){
 }
 async function kitchenStaffingWeek(db,session,access,kitchen,week){
  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
- const date=new Date(week+"T12:00:00Z");
+ const all=week==="all";
+ let end="";
+ if(!all){const date=new Date(week+"T12:00:00Z");
  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
- date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+ date.setUTCDate(date.getUTCDate()+7);end=date.toISOString().slice(0,10);}
+
  const {data}=await state(db),lookup=await loadLookupMasters(db);
  const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
- const events=(data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,kitchen));
+ const events=(data.events||[]).filter(e=>(all||e.date>=week&&e.date<end)&&allowedEvent(session,access,e,kitchen));
  const rows=[];
  for(let i=0;i<events.length;i+=50){
   const ids=events.slice(i,i+50).map(e=>e.id),q=ids.map(()=>"?").join(",");
@@ -366,6 +374,56 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const rec=await state(db);
   return pettyCashRoute(request,db,session,rec.data.events||[],permitted(session,"pettyCash","edit"));
  }
+ if(path==="/api/ops/kitchen/mise-en-place"){
+  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenPacking"))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),lookup=await loadLookupMasters(db);
+  return miseEnPlaceRoute({request,db,session,events:rec.data.events||[],planningRevision:rec.revision,venues:[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])],canEdit:canKitchenEdit(session,access,kitchen),isVisible:(e,sheet)=>allowedEvent(session,access,e,kitchen)&&(!kitchen||["OPM","GM","Finance","Planner"].includes(access.role)||sheet?.status==="Final")});
+ }
+ if(path==="/api/ops/kitchen/van-schedule"){
+  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
+  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
+  const week=u.searchParams.get("week")||"",date=new Date(week+"T12:00:00Z");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
+  date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
+  const canEdit=permitted(session,"kitchenStaffing","edit");
+  if(method==="POST"&&!canEdit)return fail("ROLE_FORBIDDEN",403);
+  const input=method==="POST"?await body(request):null;
+  if(method==="POST"&&(!input||!validId(input.eventId)))return fail("INVALID_VAN_SCHEDULE");
+  const rec=await state(db),lookup=await loadLookupMasters(db);
+  const venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])],profiles=rec.data.staffRecords||[],teams=rec.data.teams||[];
+  const events=(rec.data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,kitchen)&&(!input||e.id===input.eventId));
+  const rows=[];
+  for(let i=0;i<events.length;i+=50){
+   const batch=events.slice(i,i+50),ids=batch.map(e=>e.id),q=ids.map(()=>"?").join(",");
+   const [sheets,plans,saved]=await Promise.all([
+    db.prepare("SELECT event_id,status,revision,payload FROM ops_event_sheet WHERE event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,status,revision,payload FROM r22_staffing_plans WHERE department='kitchen' AND event_id IN ("+q+")").bind(...ids).all(),
+    db.prepare("SELECT event_id,revision,payload FROM r22_van_schedule WHERE event_id IN ("+q+")").bind(...ids).all()
+   ]);
+   for(const e of batch){
+    const sheet=(sheets.results||[]).find(x=>x.event_id===e.id),plan=(plans.results||[]).find(x=>x.event_id===e.id),prior=(saved.results||[]).find(x=>x.event_id===e.id);
+    if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)&&sheet?.status!=="Final")continue;
+    const venue=venues.find(v=>v.id===e.venueId),basis=vanEventBasis(e,sheet?sheetData(JSON.parse(sheet.payload)):{},plan?JSON.parse(plan.payload):null,venue,profiles,teams);
+    let record=prior?JSON.parse(prior.payload):null,revision=prior?.revision||0;
+    if(input){
+     if(input.expectedRevision!==revision||input.planningRevision!==rec.revision||input.sheetRevision!==(sheet?.revision||0)||input.kitchenRevision!==(plan?.revision||0))return fail("VAN_SCHEDULE_REVISION_CONFLICT",409);
+     let next;try{next=cleanVanInput(input,basis,record);}catch(e){return fail(e.message);}
+     const guard="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM ops_event_sheet WHERE event_id=?),0)=? AND COALESCE((SELECT revision FROM r22_staffing_plans WHERE department='kitchen' AND event_id=?),0)=?";
+     const args=[rec.revision,e.id,sheet?.revision||0,e.id,plan?.revision||0],payload=JSON.stringify(next);
+     const write=prior?db.prepare("UPDATE r22_van_schedule SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND "+guard).bind(payload,session.id,e.id,revision,...args):db.prepare("INSERT OR IGNORE INTO r22_van_schedule(event_id,revision,payload,updated_by) SELECT ?,1,?,? WHERE "+guard).bind(e.id,payload,session.id,...args);
+     const [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),e.id,"van-schedule",e.id,"saved",JSON.stringify({before:record,after:next}),session.id)]);
+     if(!result.meta?.changes)return fail("VAN_SCHEDULE_REVISION_CONFLICT",409);
+     record=next;revision++;
+    }
+    const {fingerprint,...safeBasis}=basis;
+    const publicRecord=record?Object.fromEntries(Object.entries(record).filter(([k])=>k!=="basisFingerprint")):null;
+    rows.push({id:e.id,no:e.no||"",date:e.date,venue:venue?.name||e.venueId,...safeBasis,record:publicRecord,revision,planningRevision:rec.revision,sheetRevision:sheet?.revision||0,kitchenRevision:plan?.revision||0,...vanScheduleProjection(basis,record)});
+   }
+  }
+  if(input&&!rows.length)return fail("EVENT_NOT_FOUND",404);
+  rows.sort((a,b)=>a.date.localeCompare(b.date)||(a.calculation.departureAt??Infinity)-(b.calculation.departureAt??Infinity)||a.venue.localeCompare(b.venue));
+  return reply({ok:true,week,canEdit,events:rows});
+ }
  if(path==="/api/ops/kitchen/staffing-week"){
   if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
   return kitchenStaffingWeek(db,session,access,kitchen,new URL(request.url).searchParams.get("week")||"");
@@ -409,6 +467,59 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const masters=await loadLookupMasters(db),venues=[...masters.venues,...(found.data.temporaryVenues||[])].map(v=>({...v,...found.data.venueProfiles?.[v.id]}));
   return planningMailRoute(request,env,session,{...found.data,events:[found.event],kitchenPlan:plan},venues,masters,{onlyKind:"staffing",department:"kitchen"});
  }
+ const agencyBillMatch=path.match(/^\/api\/ops\/agency-bills\/([a-z0-9-]{1,64})$/i);
+ if(agencyBillMatch){
+  if(!["Finance","OPM"].includes(access.role)||!permitted(session,"financeStaffing")||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+  const eventId=agencyBillMatch[1],found=await eventContext(db,session,access,eventId,false);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const kitchenRow=await db.prepare("SELECT revision,status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();
+  const plan=kitchenRow?{...JSON.parse(kitchenRow.payload),revision:kitchenRow.revision,status:kitchenRow.status}:null;
+  const demand=await readOperationalExtras(db,eventId);
+  const {labour}=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[],demand,true);
+  const records=(await db.prepare("SELECT agency_id,revision,payload,updated_at FROM r22_event_agency_bills WHERE event_id=?").bind(eventId).all()).results||[];
+  const teams=found.data.teams||[];
+  const agencies=teams.filter(t=>labour.rows.some(r=>r.agencyId===t.id)||records.some(r=>r.agency_id===t.id)).map(t=>{
+   const rows=labour.rows.filter(r=>r.agencyId===t.id),record=records.find(r=>r.agency_id===t.id);
+   const latestEstimatePence=rows.length&&rows.every(r=>r.totalPence!=null)?rows.reduce((sum,r)=>sum+r.totalPence,0):null;
+   const saved=record?JSON.parse(record.payload):null;
+   return {id:t.id,name:t.name,rows,latestEstimatePence,record:saved?{...saved,latestEstimatePence,latestVariancePence:latestEstimatePence===null?null:saved.netPence-latestEstimatePence,revision:record.revision,updatedAt:record.updated_at}:null};
+  });
+  const editable=permitted(session,"financeStaffing","edit");
+  if(method==="GET")return reply({ok:true,eventId,agencies,editable,planningRevision:found.planningRevision,kitchenRevision:plan?.revision||0});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!editable)return fail("ROLE_FORBIDDEN",403);
+  const input=await body(request),agency=agencies.find(a=>a.id===input?.agencyId);
+  if(!agency)return fail("AGENCY_NOT_ALLOCATED");
+  if(["manual-review","manual-sent","manual-acknowledged"].includes(input.action)){
+   const recipient=teams.find(t=>t.id===agency.id),whatsapp=normalizeWhatsApp(recipient?.whatsapp);
+   if(!whatsapp)return fail("WHATSAPP_NUMBER_REQUIRED",422);
+   const bill=agency.record;
+   const message=["Hello "+agency.name+",","Event: "+(found.event.no||eventId),"Event date: "+found.event.date,
+    bill?"Invoice reference: "+bill.invoiceReference:"",
+    !bill?"Please send the invoice for this event.":bill.paymentStatus==="Paid"?"Our records show this invoice as paid. Please confirm receipt.":"Please confirm the current status of this invoice.",
+    "Thank you, Ragasaan Finance"].filter(Boolean).join("\n");
+   const reviewKey=await sha256Hex(JSON.stringify(["manual-whatsapp","finance-agency",eventId,agency.id,bill?.revision||0,whatsapp,message]));
+   const route={kind:"finance-agency",id:agency.id,eventIds:[eventId],whatsapp,reviewKey};
+   if(input.action==="manual-review")return reply({ok:true,body:message,whatsapp,reviewKey,manualStatus:await readManualStatus(db,reviewKey)});
+   if(input.reviewKey!==reviewKey)return fail("MANUAL_MESSAGE_CHANGED_REFRESH",409);
+   try{return reply({ok:true,manualStatus:await recordManualStatus(db,route,session.id,input.action)});}catch(e){return fail(e.message,409);}
+  }
+  if(input.expectedRevision!==(agency.record?.revision||0)||input.planningRevision!==found.planningRevision||input.kitchenRevision!==(plan?.revision||0))return fail("AGENCY_BILL_REVISION_CONFLICT",409);
+  let bill;
+  try{bill=reconcileEventAgencyBill({...input,eventId,originalEstimatePence:agency.record?agency.record.originalEstimatePence:agency.latestEstimatePence,latestEstimatePence:agency.latestEstimatePence});}catch(e){return fail(e.message);}
+  // Uniqueness prevents one supplier invoice from being counted on two events.
+  const duplicate=await db.prepare("SELECT event_id FROM r22_event_agency_bills WHERE agency_id=? AND invoice_reference=? COLLATE NOCASE AND event_id<>?").bind(agency.id,bill.invoiceReference,eventId).first();
+  if(duplicate)return fail("AGENCY_INVOICE_ALREADY_ALLOCATED",409);
+  const payload=JSON.stringify(bill),old=records.find(r=>r.agency_id===agency.id);
+  const guard="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'),0)=?";
+  const args=[found.planningRevision,eventId,plan?.revision||0];
+  const write=old?db.prepare("UPDATE r22_event_agency_bills SET invoice_reference=?,revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND agency_id=? AND revision=? AND "+guard).bind(bill.invoiceReference,payload,session.id,eventId,agency.id,old.revision,...args):db.prepare("INSERT OR IGNORE INTO r22_event_agency_bills(event_id,agency_id,invoice_reference,revision,payload,updated_by) SELECT ?,?,?,1,?,? WHERE "+guard).bind(eventId,agency.id,bill.invoiceReference,payload,session.id,...args);
+  const nextRevision=(old?.revision||0)+1;
+  const history=db.prepare("INSERT INTO r22_event_agency_bill_history(event_id,agency_id,revision,payload,updated_by,updated_at) SELECT event_id,agency_id,revision,payload,updated_by,updated_at FROM r22_event_agency_bills WHERE event_id=? AND agency_id=? AND revision=? AND changes()=1").bind(eventId,agency.id,nextRevision);
+  let result;try{result=await db.batch([write,history]);}catch(e){if(/unique constraint/i.test(String(e.message)))return fail("AGENCY_INVOICE_ALREADY_ALLOCATED",409);throw e;}
+  if(!result[0]?.meta?.changes)return fail("AGENCY_BILL_REVISION_CONFLICT",409);
+  return reply({ok:true,eventId,record:{...bill,revision:nextRevision}});
+ }
  const departmental=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/(kitchen|finance)$/i);
  if(departmental){
   const [_,eventId,department]=departmental;
@@ -445,7 +556,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
   }
   if(method==="GET"){
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[]),chefs:chefProfiles(found.data.staffRecords||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[],plan?.rows||[]),chefs:chefProfiles(found.data.staffRecords||[],plan?.rows||[]),porters:porterProfiles(found.data.staffRecords||[],plan?.rows||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
@@ -832,6 +943,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="GET")return reply({ok:true,...doc,documentRevision:nextVersion,printStatus:printDocumentStatus(previous,doc),printedAt:previous?.printedAt||null});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const x=await body(request);
+  if(["manual-review","manual-sent","manual-acknowledged"].includes(x?.action)){
+   if(x.fingerprint!==doc.fingerprint||x.sheetRevision!==sheet.revision)return fail("REVISION_CONFLICT",409);
+   const message=["Ragasaan · "+kind.charAt(0).toUpperCase()+kind.slice(1)+" Event Sheet","Event: "+(found.event.no||id),"Date: "+found.event.date,"Event revision: "+sheet.revision,"Please find the approved document attached. Please confirm receipt."].join("\n");
+   try{return reply(await manualDocumentReview(db,{kind:"event-sheet-"+kind,eventId:id,revision:doc.fingerprint,message,number:x.number,action:x.action,reviewKey:x.reviewKey},session.id));}catch(e){return fail(e.message,409);}
+  }
   if(x?.action!=="printed"||x.fingerprint!==doc.fingerprint||x.sheetRevision!==sheet.revision)return fail("REVISION_CONFLICT",409);
   const write=await db.prepare("INSERT INTO ops_event_document_prints(event_id,kind,fingerprint,sheet_revision,document_revision,printed_at,printed_by) SELECT ?,?,?,?,1,unixepoch(),? WHERE EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND revision=? AND payload=? AND status='Final') AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id,kind) DO UPDATE SET document_revision=ops_event_document_prints.document_revision+CASE WHEN ops_event_document_prints.fingerprint<>excluded.fingerprint THEN 1 ELSE 0 END,fingerprint=excluded.fingerprint,sheet_revision=excluded.sheet_revision,printed_at=excluded.printed_at,printed_by=excluded.printed_by").bind(id,kind,doc.fingerprint,sheet.revision,session.id,id,sheet.revision,sheet.payload,found.planningRevision).run();
   if(!write.meta?.changes)return fail("REVISION_CONFLICT",409);
