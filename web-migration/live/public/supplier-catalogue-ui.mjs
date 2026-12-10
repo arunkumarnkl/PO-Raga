@@ -16,7 +16,7 @@ export function filterOffers(offers,masters,suppliers,f){
 }
 export async function mountSupplierCatalogue({host,call,active,canCreateProduct=false}){
  const path="/api/ops/supplier-catalogue",status=el("p","Loading supplier catalogue…");status.setAttribute("role","status");host.replaceChildren(status);
- let data,editing=null,busy=false;const filters={};
+ let data,editing=null,busy=false,view="list";const filters={};
  try{data=await call(path);}catch(e){if(active())status.textContent=e.message;return;}
  if(!active())return;
  const toolbar=el("div");toolbar.className="product-editor-strip";
@@ -35,10 +35,14 @@ export async function mountSupplierCatalogue({host,call,active,canCreateProduct=
  addFilter("Availability","availability",select([["","All Items"],["yes","Available"],["no","Unavailable"]],"","Availability"));
  addFilter("Basis","basis",select([["","All"],["hire","Hire"],["purchase","Purchase"]],"","Price basis"));
  if(data.mayViewPrices)addFilter("Cost","cost",select([["","All"],["priced","Price entered"],["missing","Price missing"]],"","Cost filter"));
- const add=button("+ Add item / supplier",()=>{if(editing||busy)return;editing={master_sku:"",supplier_id:filters.supplier||"",supplier_name:"",supplier_code:"",variety:"",pack_size:1,minimum_quantity:0,pack_price_pence:null,price_basis:filters.masterType==="soft"||filters.masterType==="alcohol"?"purchase":filters.basis||"hire",available:1,effective_date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())};draw();});
+ const add=button("+ Add item / supplier",()=>{if(editing||busy)return;view="list";editing={master_sku:"",supplier_id:filters.supplier||"",supplier_name:"",supplier_code:"",variety:"",pack_size:1,minimum_quantity:0,pack_price_pence:null,price_basis:filters.masterType==="soft"||filters.masterType==="alcohol"?"purchase":filters.basis||"hire",available:1,effective_date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())};draw();});
  add.hidden=!data.editable;
  const refresh=button("Refresh",async()=>{if(busy||editing)return;try{data=await call(path);if(active())draw();}catch(e){if(active())status.textContent=e.message;}});
- const count=el("span");toolbar.append(add,refresh,count);
+ const count=el("span");
+ const listView=button("Supplier offers",()=>{if(!editing&&!busy){view="list";draw();}});
+ const matrixView=button("Unit price matrix",()=>{if(!editing&&!busy){view="matrix";draw();}});
+ matrixView.hidden=!data.mayViewPrices;
+ toolbar.append(add,refresh,listView,matrixView,count);
  const display=(tr,value)=>{const td=tr.insertCell();if(value instanceof Node)td.append(value);else td.textContent=String(value??"");return td;};
  function editor(tr,r){
   const fields={};
@@ -81,7 +85,44 @@ export async function mountSupplierCatalogue({host,call,active,canCreateProduct=
   });
   const cancel=button("Cancel",()=>{if(!busy){editing=null;draw();}});td.append(save,cancel);
  }
+ function drawMatrix(){
+  const offers=filterOffers(data.offers,data.masters,data.suppliers,filters);
+  const suppliers=data.suppliers.filter(s=>!filters.supplier||s.id===filters.supplier);
+  const byProduct=new Map();
+  for(const r of offers){
+   if(!byProduct.has(r.master_sku))byProduct.set(r.master_sku,new Map());
+   const grouped=byProduct.get(r.master_sku);
+   if(!grouped.has(r.supplier_id))grouped.set(r.supplier_id,[]);
+   grouped.get(r.supplier_id).push(r);
+  }
+  table.replaceChildren();
+  const head=table.createTHead().insertRow();
+  for(const label of ["Product","Category",...suppliers.map(s=>s.name)]){const th=el("th",label);th.scope="col";head.append(th);}
+  const body=table.createTBody();
+  const rows=[...byProduct.entries()].sort(([a],[b])=>(product(a)?.name||a).localeCompare(product(b)?.name||b));
+  for(const [sku,grouped] of rows){
+   const tr=body.insertRow(),p=product(sku);
+   display(tr,p?.name||sku+" · Master review required");display(tr,p?.category||"—");
+   for(const s of suppliers){
+    const td=tr.insertCell(),matches=grouped.get(s.id)||[];
+    if(!matches.length){td.textContent="—";continue;}
+    for(const r of matches){
+     const line=el("div");line.style.whiteSpace="normal";
+     const unit=r.pack_price_pence==null||!(Number(r.pack_size)>0)?"Price not set":gbp(r.pack_price_pence/Number(r.pack_size))+" / item";
+     line.append(el("strong",unit),el("div",[r.variety||r.supplier_name,r.price_basis,r.available?"Available":"Unavailable",r.pack_size+"/pack"].filter(Boolean).join(" · ")));
+     if(data.editable){const edit=button("Edit",()=>{if(!editing&&!busy){editing=r;view="list";draw();}});edit.setAttribute("aria-label","Edit "+(p?.name||sku)+" · "+s.name+" · "+(r.variety||r.supplier_name));line.append(edit);}
+     td.append(line);
+    }
+   }
+  }
+  if(!rows.length){const td=body.insertRow().insertCell();td.colSpan=2+suppliers.length;td.textContent="No matching supplier offers.";}
+  count.textContent=rows.length+" product(s) · "+offers.length+" offer(s)";
+ }
  function draw(){
+  listView.setAttribute("aria-pressed",String(view==="list"));
+  matrixView.setAttribute("aria-pressed",String(view==="matrix"));
+  listView.disabled=matrixView.disabled=!!editing||busy;
+  if(view==="matrix"&&!editing&&data.mayViewPrices){add.disabled=refresh.disabled=busy;for(const n of controls.querySelectorAll("input,select"))n.disabled=false;drawMatrix();return;}
   const headings=["Master product","Category","Supplier","Supplier item","Supplier code","Variety / design","Pack / crate","Min. qty","Basis",...(data.mayViewPrices?["Cost / pack (£)","Cost / item (£)"]:[]),"Availability","Effective date","Calculation item","Actions"];
   table.replaceChildren();const head=table.createTHead().insertRow();for(const x of headings)head.append(el("th",x));const body=table.createTBody();
   const rows=filterOffers(data.offers,data.masters,data.suppliers,filters);
@@ -99,7 +140,7 @@ export async function mountSupplierCatalogue({host,call,active,canCreateProduct=
   count.textContent=rows.length+" offer(s)";
   if(!rows.length&&!editing){const tr=body.insertRow(),td=tr.insertCell();td.colSpan=headings.length;td.textContent="No matching supplier offers. Add a row against an existing product.";}
  }
- status.textContent="Supplier rates are per pack; cost per item is derived. Existing routing and issued POs are unchanged.";
+ status.textContent="Supplier rates are per pack; cost per item is derived. A dash in the matrix means no matching offer, not confirmed unavailability. Existing routing and issued POs are unchanged.";
  host.replaceChildren(el("h3","Supplier Item Catalogue"),toolbar,controls,wrap,status,history);draw();
  if(data.editable&&data.mayEditPrices)mountCatalogueImport({host,call,active,canCreateProduct,getData:()=>data,canStart:()=>!editing&&!busy,onApplied:async()=>{data=await call(path);if(active())draw();}});
 }
