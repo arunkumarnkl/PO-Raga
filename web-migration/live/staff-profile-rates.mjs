@@ -28,3 +28,32 @@ export function effectiveRateAt(history,eventDate){
  const entry=history.filter(x=>x.effectiveDate<=eventDate).sort((a,b)=>b.effectiveDate.localeCompare(a.effectiveDate))[0];
  return entry?{effectiveDate:entry.effectiveDate,rates:cleanRateSnapshot(entry.rates)}:null;
 }
+
+const fields={
+ staff:{hourlyPence:"rate",singlePence:"singleShiftRate",doublePence:"doubleShiftRate",drivingAllowancePence:"drivingAllowancePence"},
+ agency:{hourlyPence:"hourlyRate",porterSinglePence:"porterSingleShiftRate",porterDoublePence:"porterDoubleShiftRate"},
+ manager:{singlePence:"singleShiftRate",doublePence:"doubleShiftRate"}
+};
+// Legacy base fields remain as the undated baseline. They are not rewritten
+// when a dated rate is added, and already-finalised Finance snapshots stay intact.
+export function staffRateFields(kind,profile){
+ const mapping=fields[kind];if(!mapping)throw Error("INVALID_STAFF_PROFILE_KIND");
+ return Object.fromEntries(Object.entries(mapping).filter(([k])=>k!=="drivingAllowancePence"||profile.role==="Chef").map(([key,field])=>{
+  const v=profile[field];return [key,v==null||v===""?null:Math.round(Number(v)*(key==="drivingAllowancePence"?1:100))];
+ }));
+}
+export function addProfileRate(kind,profile,entry){
+ const baseline=staffRateFields(kind,profile),rates=cleanRateSnapshot(entry.rates);
+ if(Object.keys(rates).length!==Object.keys(baseline).length||Object.keys(baseline).some(k=>!Object.hasOwn(rates,k)))throw Error("INCOMPLETE_STAFF_RATE_SNAPSHOT");
+ return {...profile,rateHistory:appendEffectiveRate(profile.rateHistory||[],{effectiveDate:entry.effectiveDate,rates})};
+}
+export function profileAtEventDate(kind,profile,date){
+ if(!profile.rateHistory?.length||!validDate(date))return profile;
+ const version=effectiveRateAt(profile.rateHistory,date);if(!version)return profile;
+ const mapping=fields[kind],out={...profile};
+ for(const [key,value] of Object.entries(version.rates))if(Object.hasOwn(mapping,key))out[mapping[key]]=value===null?"":value/(key==="drivingAllowancePence"?1:100);
+ return out;
+}
+export function resolveStaffDirectoryRates(teams,staffRecords,date){
+ return {teams:teams.map(t=>({...profileAtEventDate("agency",t,date),managerProfiles:(t.managerProfiles||[]).map(m=>profileAtEventDate("manager",m,date))})),staffRecords:staffRecords.map(p=>profileAtEventDate("staff",p,date))};
+}
