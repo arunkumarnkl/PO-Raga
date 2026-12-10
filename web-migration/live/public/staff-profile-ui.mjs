@@ -1,3 +1,4 @@
+import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
 import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
 // Staff directory management, using existing master records and a narrow API.
 export async function mountStaffProfiles({root,call,active}){
@@ -47,12 +48,13 @@ export async function mountStaffProfiles({root,call,active}){
   }
   const q=search.value.trim().toLowerCase(),kind=filter.value;
   const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
-  for(const label of ["Name","Role / type","Contact","WhatsApp","Hourly","Single","Double","Driving allowance","Status","Actions"])head.append(el("th",label));
+  for(const label of ["Name","Role / type","Contact","WhatsApp","Communication","Hourly","Single","Double","Driving allowance","Status","Actions"])head.append(el("th",label));
   for(const p of rows.filter(p=>(kind==="All profiles"||kind==="Agencies"&&p.kind==="agency"||kind==="Independent"&&p.independent===true||p.roles.includes(kind))&&[p.name,p.kind,p.contact,...p.roles].join(" ").toLowerCase().includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)))){
    const tr=body.insertRow();
    for(const v of [p.name,p.kind==="agency"?"Agency · "+p.roles.join(", "):p.roles.join(" / "),p.contact||"—"])tr.insertCell().textContent=v;
    const profile=findProfile(data,p.kind,p.id,p.parent),linked=profile?.role==="Planner"?data.people?.find(x=>x.id===profile.plannerContactId):null;
    const number=whatsappContact(profile?.whatsapp,profile?.phone||linked?.phone),chat=tr.insertCell(),link=whatsappAnchor(document,number,p.name);if(link)chat.append(link);else chat.textContent="—";
+   tr.insertCell().textContent=profile?.communicationMode||"Email";
    for(const v of [money(p.rate),money(p.single),money(p.double),money(p.allowance),p.active?"Active":"Inactive"])tr.insertCell().textContent=v;
    const actions=tr.insertCell();actions.append(button("Edit",()=>edit(p.kind,p.id,p.parent)));
    actions.append(button("Rate history",()=>editRates(p.kind,p.id,p.parent)));
@@ -60,7 +62,7 @@ export async function mountStaffProfiles({root,call,active}){
    actions.append(button(source?.active===false?"Restore":"Deactivate",()=>toggleStatus(p.kind,p.id,p.parent)));
    if(p.kind==="agency"&&p.active)actions.append(button("+ Manager",()=>edit("manager",null,p.id)));
   }
-  if(!body.rows.length){const td=body.insertRow().insertCell();td.colSpan=10;td.textContent="No matching profiles.";}
+  if(!body.rows.length){const td=body.insertRow().insertCell();td.colSpan=11;td.textContent="No matching profiles.";}
   grid.replaceChildren(table);
  }
  function findProfile(directory,kind,id,parent){
@@ -120,6 +122,8 @@ export async function mountStaffProfiles({root,call,active}){
   const box=el("div");box.className="ops-work-tools";editor.replaceChildren(el("h3",(old?"Edit ":"Add ")+(kind==="manager"?"agency Event Manager":kind==="agency"?"agency":"staff profile")),box);editor.hidden=false;
   const name=field(box,"Name",input("text",p.name));name.maxLength=90;
   const whatsapp=field(box,"WhatsApp number",input("tel",p.whatsapp||""));whatsapp.maxLength=45;whatsapp.placeholder="+44… (optional)";
+  const communication=field(box,"Communication",select(COMMUNICATION_MODES,p.communicationMode||"Email"));
+  const optIn=field(box,"WhatsApp permission recorded",select([["no","No"],["yes","Yes"]],p.whatsappOptIn===true?"yes":"no"));
   let role,phone,email,planner,canDrive,vehicle,licence,allowance,roleChecks=[];
   const payFields=[];
   const pay=(key,label,divisor=1)=>{const n=field(box,label,input("number",p[key]==null||p[key]===""?"":Number(p[key])/divisor));n.min="0";n.step=".01";n.disabled=!!old;payFields.push({key,n,divisor});return n;};
@@ -147,7 +151,7 @@ export async function mountStaffProfiles({root,call,active}){
   const commit=button("Save & Sync",()=>{
    if(!name.value.trim()){note.textContent="Enter a profile name.";return;}
    const number=normalizeWhatsApp(whatsapp.value);if(number===null){note.textContent="Enter a valid UK mobile or international WhatsApp number.";return;}
-   p.name=name.value.trim();p.whatsapp=number;
+   p.name=name.value.trim();p.whatsapp=number;p.communicationMode=communication.value;p.whatsappOptIn=optIn.value==="yes";
    if(kind==="agency"){p.mailGroup=email.value.trim();p.roles=roleChecks.filter(([,n])=>n.checked).map(([r])=>r);if((p.managerProfiles||[]).length&&!p.roles.includes("Event Manager"))p.roles.push("Event Manager");p.managerProfiles??=[];p.managers??=[];if(!p.roles.length){note.textContent="Select at least one agency role.";return;}}
    if(kind==="manager"&&!(team.roles||[]).includes("Event Manager"))team.roles=[...(team.roles||[]),"Event Manager"];
    if(kind==="staff"){

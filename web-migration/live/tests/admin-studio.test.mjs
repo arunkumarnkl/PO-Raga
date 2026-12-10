@@ -113,7 +113,7 @@ test("Ingredient creation allocates a category ID, and new alcohol guides accept
 test("Vendor master records carry explicit multiple planning types and preserve their IDs",()=>{
  const original=[["id","vendor_name","contact1_name"],[4,"Example Drinks","Old Contact"]];
  const edited=applyMasterPatch("vendor_data",original,"patch",{index:1,changes:{contact1_name:"New Contact",planning_types:"ICE|DRINKS"}});
- assert.deepEqual(edited.rows,[["id","vendor_name","contact1_name","planning_types","mail_group"],[4,"Example Drinks","New Contact","ICE|DRINKS"]]);
+ assert.deepEqual(edited.rows,[["id","vendor_name","contact1_name","planning_types","mail_group","whatsapp","communication_mode","whatsapp_opt_in"],[4,"Example Drinks","New Contact","ICE|DRINKS"]]);
  assert.equal(original[0].length,3);
  const furniture=applyMasterPatch("vendor_data",edited.rows,"patch",{index:1,changes:{planning_types:"CCLG|FURNITURE"}});
  assert.equal(furniture.rows[1][3],"CCLG|FURNITURE","Existing CapitalH-style suppliers must accept Furniture alongside CCLG");
@@ -123,16 +123,18 @@ test("Vendor master records carry explicit multiple planning types and preserve 
  assert.equal(unassigned.rows[1][3],"-");
  const added=applyMasterPatch("vendor_data",edited.rows,"add",{values:{vendor_name:"Table Hire",planning_types:"CCLG|LINEN"}});
  assert.ok(added.rows[2][0]>4);
- assert.deepEqual(added.rows[2].slice(1),["Table Hire","","CCLG|LINEN",""]);
+ assert.deepEqual(added.rows[2].slice(1),["Table Hire","","CCLG|LINEN","","","",""]);
  assert.throws(()=>applyMasterPatch("vendor_data",original,"patch",{index:1,changes:{planning_types:"ICE|ICE"}}),/INVALID_SUPPLIER_ROUTING/);
  assert.throws(()=>applyMasterPatch("vendor_data",original,"add",{values:{id:"4",vendor_name:"Duplicate"}}),/DUPLICATE_DIRECTORY_ID/);
 });
 test("Ragasaan Team directory roles do not alter contact IDs or existing data",()=>{
  const original=[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]];
  const edited=applyMasterPatch("contacts",original,"patch",{index:1,changes:{team_role:"Planner"}});
- assert.deepEqual(edited.rows,[["id","name","phone","email","team_role","team_status"],[11,"Event Lead","07700000011","lead@example.test","Planner"]]);
+ assert.deepEqual(edited.rows,[["id","name","phone","email","team_role","team_status","whatsapp","communication_mode","whatsapp_opt_in"],[11,"Event Lead","07700000011","lead@example.test","Planner"]]);
  const added=applyMasterPatch("contacts",edited.rows,"add",{values:{name:"Duty Manager",team_role:"Management"}});
  assert.ok(added.rows[2][0]>11);
- assert.deepEqual(added.rows[2].slice(1),["Duty Manager","","","Management",""]);
+ assert.deepEqual(added.rows[2].slice(1),["Duty Manager","","","Management","","","",""]);
  assert.throws(()=>applyMasterPatch("contacts",original,"patch",{index:1,changes:{team_role:"Administrator"}}),/INVALID_TEAM_ROLE/);
 });
+
+test("communication preferences preserve supplier ID and validate WhatsApp numbers",()=>{const original=[["id","vendor_name"],[4,"Supplier"]];const updated=applyMasterPatch("vendor_data",original,"patch",{index:1,changes:{whatsapp:"07700 900123",communication_mode:"Both",whatsapp_opt_in:"Yes"}});const h=updated.rows[0],r=updated.rows[1];assert.equal(r[0],4);assert.equal(r[h.indexOf("whatsapp")],"+447700900123");assert.equal(r[h.indexOf("communication_mode")],"Both");assert.equal(r[h.indexOf("whatsapp_opt_in")],"Yes");assert.throws(()=>applyMasterPatch("vendor_data",original,"patch",{index:1,changes:{whatsapp:"bad"}}),/INVALID_WHATSAPP_NUMBER/);assert.throws(()=>applyMasterPatch("vendor_data",original,"patch",{index:1,changes:{communication_mode:"Other"}}),/INVALID_COMMUNICATION_MODE/);});

@@ -1,3 +1,4 @@
+import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {addProfileRate,staffRateFields} from "./staff-profile-rates.mjs";
 import {planningMailStatus} from "./planning-mail-status.mjs";
@@ -395,16 +396,17 @@ async function validateChangedFinanceCustomOrders(db,event,old,masters){
  }
 }
 function cleanProfileActive(v){if(typeof v!=="boolean")bad("Invalid profile status.");return v;}
+function cleanCommunicationProfile(r){const p=contactCommunication(r.communicationMode,r.whatsappOptIn);return {...(r.communicationMode!==undefined?{communicationMode:p.mode}:{}),...(r.whatsappOptIn!==undefined?{whatsappOptIn:p.whatsappOptIn}:{})};}
 function cleanStaffWhatsApp(v){const number=normalizeWhatsApp(v);if(number===null)bad("Enter a valid WhatsApp number, including international country code where needed.");return number;}
 function cleanStaffDirectory(x,prior){
- const staffRecords=unique(array(x.staffRecords??prior.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(E.canonicalStaffRole(r.role),[...M.VALID_ROLES,"Planner","Driver"]),...cleanDriverProfileFields(r),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),...(r.role==="Planner"?{plannerContactId:optionalKey(r.plannerContactId)}:{}),phone:txt(r.phone,35),...(r.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(r.whatsapp)}:{}),...(r.email?{email:normalizeEmailList(txt(r.email,254))?.includes(",")?bad("Enter one staff email address."):normalizeEmailList(r.email)||bad("Enter a valid staff email address.")}:{}),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)})));
- const teams=unique(array(x.teams??prior.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),...(r.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(r.whatsapp)}:{}),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),
-  managerProfiles:unique(array(r.managerProfiles,60).map(m=>({id:key(m.id),name:txt(m.name,90)||bad("Enter an Event Manager name."),...(m.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(m.whatsapp)}:{}),...(m.active!==undefined?{active:cleanProfileActive(m.active)}:{}),singleShiftRate:dec(m.singleShiftRate,100000),doubleShiftRate:dec(m.doubleShiftRate,100000)})),m=>m.id),
+ const staffRecords=unique(array(x.staffRecords??prior.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(E.canonicalStaffRole(r.role),[...M.VALID_ROLES,"Planner","Driver"]),...cleanDriverProfileFields(r),...cleanCommunicationProfile(r),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),...(r.role==="Planner"?{plannerContactId:optionalKey(r.plannerContactId)}:{}),phone:txt(r.phone,35),...(r.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(r.whatsapp)}:{}),...(r.email?{email:normalizeEmailList(txt(r.email,254))?.includes(",")?bad("Enter one staff email address."):normalizeEmailList(r.email)||bad("Enter a valid staff email address.")}:{}),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)})));
+ const teams=unique(array(x.teams??prior.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),...cleanCommunicationProfile(r),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),...(r.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(r.whatsapp)}:{}),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),
+  managerProfiles:unique(array(r.managerProfiles,60).map(m=>({id:key(m.id),name:txt(m.name,90)||bad("Enter an Event Manager name."),...cleanCommunicationProfile(m),...(m.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(m.whatsapp)}:{}),...(m.active!==undefined?{active:cleanProfileActive(m.active)}:{}),singleShiftRate:dec(m.singleShiftRate,100000),doubleShiftRate:dec(m.doubleShiftRate,100000)})),m=>m.id),
   hourlyRate:dec(r.hourlyRate,10000),porterSingleShiftRate:dec(r.porterSingleShiftRate,100000),porterDoubleShiftRate:dec(r.porterDoubleShiftRate,100000),chefSingleShiftRate:dec(r.chefSingleShiftRate,100000),chefDoubleShiftRate:dec(r.chefDoubleShiftRate,100000),
   roles:[...new Set(array(r.roles,20).map(x=>select(E.canonicalStaffRole(x),M.ROLES)))]})));
  // History is server-owned: ordinary directory and workbook saves cannot replace it.
  const retain=(kind,p,old)=>{
-  if(!Object.hasOwn(p,"whatsapp")&&old&&Object.hasOwn(old,"whatsapp"))p={...p,whatsapp:old.whatsapp};
+  for(const k of ["whatsapp","communicationMode","whatsappOptIn"])if(!Object.hasOwn(p,k)&&old&&Object.hasOwn(old,k))p={...p,[k]:old[k]};
   if(!old?.rateHistory?.length)return p;
   if(JSON.stringify(staffRateFields(kind,p))!==JSON.stringify(staffRateFields(kind,old)))bad("Use effective-date rate history to change existing rates.");
   return {...p,rateHistory:old.rateHistory};
