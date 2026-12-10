@@ -46,13 +46,3 @@ export async function manualDocumentReview(db,{kind,eventId,revision,message,num
  if(reviewKey!==key)throw Error("MANUAL_MESSAGE_CHANGED_REFRESH");
  return {ok:true,manualStatus:await recordManualStatus(db,route,actor,action)};
 }
-export function warehouseWhatsAppText(zone,event,rows){
- const lines=rows.flatMap(row=>{
-  const allocation=row.events?.[event.id];if(!(Number(allocation?.qty)>0))return [];
-  const source=zone==="YELLOW"&&row.source?" ("+row.source+")":"";
-  const halls=(allocation.halls||[]).map(h=>typeof h==="string"?h:[h.hall||h.name,h.qty??h.quantity].filter(x=>x!==undefined&&x!=="").join(": ")).filter(Boolean).join(" · ");
-  return [row.name+source+" — "+allocation.qty+" "+(row.unit||"each")+(halls?" · "+halls:"")];
- });
- if(!lines.length)throw Error("NO_DISPATCH_ITEMS");
- return ["Ragasaan · "+zone+" Zone packing requirements","Event: "+(event.no||event.id),"Date: "+event.date,"Venue: "+event.venue,"",...lines,"","Please confirm the current packing requirements. Review any previous version separately."].join("\n");
-}
