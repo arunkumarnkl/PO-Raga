@@ -124,6 +124,20 @@ function menuSettingStored(key,value){
  if(key==="dietary-logo-rules"){if(typeof value.enabled!=="boolean"||!["circle","outline"].includes(value.regularStyle)||!["circle","outline"].includes(value.smallStyle)||!Number.isInteger(value.regularMm)||value.regularMm<6||value.regularMm>10||!Number.isInteger(value.smallMm)||value.smallMm<5||value.smallMm>8||!validMenuImage(value.veganImage??"",50000)||!validMenuImage(value.vegetarianImage??"",50000))throw Error("INVALID_MENU_SETTING");}
  return value;
 }
+// Shared working-menu presentation settings only; no access to administrative secrets.
+export async function readWorkingMenuPresentation(db){
+ const result={};
+ try{
+  const rows=await db.prepare("SELECT key,value_json FROM ms_settings WHERE key IN ('company_logo','feedback_qr','feedback_copy','dietary_logos_v1')").all();
+  for(const row of rows.results||[]){try{
+   const raw=JSON.parse(row.value_json);
+   if(row.key==="company_logo"||row.key==="feedback_qr"){const image=typeof raw==="string"?raw:raw?.image;if(validMenuImage(image))result[row.key]=image;}
+   if(row.key==="feedback_copy")result.feedback_copy=menuSettingStored("feedback-copy",raw);
+   if(row.key==="dietary_logos_v1")result.dietary_logos_v1=menuSettingStored("dietary-logo-rules",raw);
+  }catch{}}
+ }catch{}
+ return result;
+}
 async function settings(request,db,session,csrfOkay,readOnly=false){
  const method=request.method;
  if(!["GET","PATCH"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
