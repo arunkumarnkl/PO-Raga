@@ -37,7 +37,7 @@ test("Session-wise package lists deduplicate labels and do not show other sessio
  const client=eventSheetPrintDocument("client",e,sheet);assert.doesNotMatch(client,/dj@example.invalid/);
  assert.match(eventSectionPrintDocument("hall-setup",e,sheet),/Stage rehearsal/);
 });
-test("Colour-coded Event Sheet boxes preserve recipient-specific content and print colours",()=>{
+test("Reference Event Sheet tables preserve recipient-specific content and print colours",()=>{
  const e={id:"e",no:"EV-101",sessions:[{name:"Dinner",pax:200}]},sheet={revision:1,status:"Draft",data:{staffingBriefing:"Briefing",supplierPlan:[{kind:"DJ",supplier:"Private supplier"}],specialRequests:"Verify ingredients"}};
  const h=eventSheetPrintDocument("planner",e,sheet);
  for(const c of ["event-heading","event-overview","event-itinerary","event-setup","event-food","event-menu-summary","event-drinks","event-staffing","event-supplier","event-notes"])assert.match(h,new RegExp('class="'+c+'(?: |")'));
@@ -49,7 +49,7 @@ test("Colour-coded Event Sheet boxes preserve recipient-specific content and pri
 test("Event Sheet and standalone section prints keep content white and colour limited to headings",()=>{
  const e={id:"e",sessions:[{name:"Dinner",pax:100}]},sheet={revision:1,status:"Draft",data:{staffingBriefing:"Briefing"}};
  for(const h of [eventSheetPrintDocument("planner",e,sheet),eventSectionPrintDocument("drinks-package",e,sheet),eventSectionPrintDocument("hall-setup",e,sheet)]){
-  assert.match(h,/body\{[^}]*background:#fff/);assert.match(h,/section\{[^}]*background:#fff/);assert.match(h,/tbody tr,tbody td\{background:#fff;color:#111\}/);assert.match(h,/\.event-heading\{background:#fff/);assert.match(h,/\.event-heading h1\{background:#142c43/);assert.match(h,/\.event-note-box\{background:#fff/);assert.match(h,/\.ops-inline-meal-total\{background:#fff/);assert.match(h,/h2\{[^}]*background:var\(--section-ink\)/);assert.doesNotMatch(h,/tbody tr:nth-child\(even\)\{background:/);
+  assert.match(h,/body\{[^}]*background:#fff/);assert.match(h,/section\{[^}]*background:#fff/);assert.match(h,/tbody tr,tbody td\{background:#fff;color:#111\}/);assert.match(h,/\.event-heading\{background:#fff/);assert.match(h,/\.event-heading h1\{background:#d5c5a0/);assert.match(h,/\.event-note-box\{background:#fff/);assert.match(h,/\.ops-inline-meal-total\{background:#fff/);assert.match(h,/h2\{[^}]*background:var\(--section-ink\)/);assert.doesNotMatch(h,/tbody tr:nth-child\(even\)\{background:/);
  }
 });
 
@@ -86,4 +86,12 @@ test("Floor layout objects validate by session and appear in saved floor plan pr
  const sheet={revision:2,status:"Draft",data:{floorFixtures:[stage]}};
  const printed=seatingPrintDocument("floor",[],{id:"e",venue:"Sample venue",date:"2026-12-05"},sheet,JSON.stringify(["Dinner","A"]));
  assert.match(printed,/Wedding Stage/);assert.match(printed,/DRAFT — NOT APPROVED FOR SERVICE/);
+});
+
+test("Reference planner PDF includes Office to Arrange and compact run sheet without exposing allocations to recipients",()=>{
+ const e={id:"e",no:"E1",venue:"Venue",sessions:[{name:"Lunch",pax:100}],officeBookings:[{type:"Drinks PO",supplier:"Assigned supplier",status:"To order"}]};
+ const s={revision:1,status:"Draft",data:{itinerary:[{start:"12:00",end:"13:00",activity:"Lunch",team:"Floor",notes:"Prepare tables"}]}};
+ const h=eventSheetPrintDocument("planner",e,s);
+ assert.match(h,/class="reference-overview"/);assert.match(h,/Office to Arrange/);assert.match(h,/Assigned supplier/);assert.match(h,/Ownership \/ Instructions/);assert.match(h,/Prepare tables/);assert.match(h,/background:#d5c5a0/);
+ assert.doesNotMatch(eventSheetPrintDocument("client",e,s),/Assigned supplier|Office to Arrange|Prepare tables/);
 });
