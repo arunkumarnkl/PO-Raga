@@ -272,9 +272,14 @@ export function venueFacility(venue,name){
   ["Provided","Not provided","Limited"].includes(parent)?parent:"Unknown";
  return {...facility,status};
 }
+export function venueItemException(venue,id){
+ const status=Object.hasOwn(venue?.itemExceptions||{},id)?venue.itemExceptions[id]:"";
+ return ["Provided","Not provided","Limited"].includes(status)?status:"";
+}
 export function suggestedRoute(id,event,venue,line={}){
  const [category]=items[id],glass=category==="Glass Ware";
  if(id==="BOWLFORK")return unitRoute;
+ const exception=venueItemException(venue,id),externalOnly=exception==="Not provided"||exception==="Limited";
  // An event-specific manual route is applied by the CCLG editor before this suggestion.
  // Admin routing rules: venue+hire > venue > hire > global product fallback.
  const matches=(event?.smartRoutingRules||[]).filter(r=>r.enabled!==0&&r.enabled!==false&&
@@ -286,7 +291,7 @@ export function suggestedRoute(id,event,venue,line={}){
   const source=matches[0].source;
   if(source==="Warehouse")return unitRoute;
   if(source==="Warehouse-ALC")return "Warehouse-ALC";
-  if(source==="Venue provided")return venueRoute;
+  if(source==="Venue provided"&&!externalOnly&&!isDryHire(venue))return venueRoute;
   if(source?.startsWith("Supplier: "))return source.slice("Supplier: ".length);
  }
  // Approved fixed venue exception: Sofitel Terminal 5 sends jugs, trays and
@@ -302,7 +307,8 @@ export function suggestedRoute(id,event,venue,line={}){
  if(specialistGlass&&["Full Hire","Limited Availability"].includes(hire))return unitRoute;
  // An explicitly selected Ice supplier or Unit route takes priority over venue suggestions.
  if(category==="Ice"&&event.bookings?.Ice?.supplier)return event.bookings.Ice.supplier;
- if(facility&&venueFacility(venue,facility).status==="Provided")return venueRoute;
+ if(!isDryHire(venue)&&exception==="Provided")return venueRoute;
+ if(!externalOnly&&facility&&venueFacility(venue,facility).status==="Provided")return venueRoute;
  if(["Warehouse","Service Gears","Coffee/Tea"].includes(category))return unitRoute;
  return (category==="Linen"?event.bookings?.Linen?.supplier:category==="Furniture"?event.bookings?.Furniture?.supplier:category==="Ice"?event.bookings?.Ice?.supplier:event.bookings?.CCG?.supplier)||"";
 }
