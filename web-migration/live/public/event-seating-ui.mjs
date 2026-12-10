@@ -336,10 +336,10 @@ export function eventSheetPrintDocument(kind,event,sheet){
 // Render callbacks supply editable controls or saved, escaped text, never copies
 // of the event's underlying package/itinerary records.
 export function hallSetupGroups(sessions,records,defaultHall=""){
- const groups=new Map(),hallFor=x=>x.hall||sessions.find(m=>m.name===x.session)?.hall||defaultHall||"Unassigned hall";
+ const groups=new Map(),hallFor=x=>x.hall||sessions.find(m=>m.name===x.session)?.hall||defaultHall||"";
  const entries=(Array.isArray(records)?records:[]).map(x=>({...x,hall:hallFor(x)}));
  for(const meal of sessions){const hall=hallFor({hall:meal.hall,session:meal.name});if(meal.name&&!entries.some(x=>x.session===meal.name&&x.hall===hall))entries.push({session:meal.name,hall,generated:true});}
- for(const [index,x] of entries.entries()){if(!groups.has(x.hall))groups.set(x.hall,[]);groups.get(x.hall).push({...x,index});}
+ for(const [index,x] of entries.entries()){const hall=x.hall||"Unassigned hall";if(!groups.has(hall))groups.set(hall,[]);groups.get(hall).push({...x,index});}
  return groups;
 }
 export function barServiceTable(sessions,groups,{editable=false,internalStatus=true,packageCell=()=>"",instructionCell=()=>"",editor=""}={}){
