@@ -1282,6 +1282,14 @@ async function verify(){
   await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').click();
   await adminPage.locator("#admin-studio .workspace-head h2").getByText("Allergen Database",{exact:true}).waitFor();
   await adminPage.locator('[data-admin-pane="menustudio"]').waitFor({state:"visible"});
+  const allergenOutcome=await adminPage.waitForFunction(()=>{
+   const error=document.querySelector('dialog[open] [data-error-detail]');
+   if(error)return {error:error.textContent};
+   const list=document.getElementById("admin-menu-list");
+   if(list?.textContent.includes("No imported Menu Studio dishes"))return {loaded:true};
+   return false;
+  });
+  assert.deepEqual(await allergenOutcome.jsonValue(),{loaded:true},"Allergen Database must finish loading without a blocking application error");
   await adminPage.locator("#ops-products-link").click();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
