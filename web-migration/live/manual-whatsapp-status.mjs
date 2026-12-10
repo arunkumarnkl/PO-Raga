@@ -1,0 +1,19 @@
+// User-reported communication only. Never call an external messaging provider.
+export function manualStatus(row){
+ if(!row)return {state:"Not sent"};
+ return {state:row.acknowledged_at?"Acknowledged":"Sent",sentBy:row.sent_by,sentAt:row.sent_at,...(row.acknowledged_at?{acknowledgedBy:row.acknowledged_by,acknowledgedAt:row.acknowledged_at}:{})};
+}
+export async function readManualStatus(db,key){
+ return manualStatus(await db.prepare("SELECT sent_by,sent_at,acknowledged_by,acknowledged_at FROM manual_whatsapp_status WHERE message_key=?").bind(key).first());
+}
+export async function recordManualStatus(db,route,actor,action,at=new Date().toISOString()){
+ if(!actor||!route.whatsapp||!["manual-sent","manual-acknowledged"].includes(action)||!/^([a-f0-9]{64})$/.test(route.reviewKey))throw Error("INVALID_MANUAL_WHATSAPP_STATUS");
+ if(action==="manual-sent"){
+  await db.prepare("INSERT INTO manual_whatsapp_status(message_key,document_kind,recipient_id,event_ids,sent_by,sent_at) VALUES(?,?,?,?,?,?) ON CONFLICT(message_key) DO NOTHING").bind(route.reviewKey,route.kind,route.id,JSON.stringify(route.eventIds),actor,at).run();
+ }else{
+  await db.prepare("UPDATE manual_whatsapp_status SET acknowledged_by=?,acknowledged_at=? WHERE message_key=? AND acknowledged_at IS NULL").bind(actor,at,route.reviewKey).run();
+ }
+ const status=await readManualStatus(db,route.reviewKey);
+ if(status.state==="Not sent")throw Error("MANUAL_WHATSAPP_NOT_SENT");
+ return status;
+}
