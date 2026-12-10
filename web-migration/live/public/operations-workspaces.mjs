@@ -471,7 +471,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     ["view:event","Event-wise",state.view==="event"],
     ["view:weekly","Weekly matrix",state.view==="weekly"],
     ["yellow-open-kitchen","Edit kitchen quantities",false],
-    ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false],["warehouse-whatsapp","WhatsApp · selected event",false]])+'</div>';
+    ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false]])+'</div>';
    const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
    if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance additions before preparing or printing."):"");
    out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="YELLOW"></div></section>';
@@ -480,7 +480,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     filter:state.yellowFilter,page:state.page,eventId:state.eventId,eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]});
   }
   if(state.zone==="BLUE"){
-   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["blue-prepare","Save selected event",false],["blue-print-event","Print selected event A3",false],["warehouse-whatsapp","WhatsApp · selected event",false]])+'</div>';
+   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["blue-prepare","Save selected event",false],["blue-print-event","Print selected event A3",false]])+'</div>';
    out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="BLUE"></div></section>';
    out+=printedQuantityComparison("Blue",state.blueData?.events?.find(e=>e.id===state.eventId));
    return out+blueDispatchMarkup(state.blueData,state.view,state.eventId,"",state.page,!!state.blueAllocatedOnly)+'<section class="ops-work-panel" data-legacy-unit-prep></section>';
@@ -2589,19 +2589,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    if(a.startsWith("yellow-filter:")){state.yellowFilter=a.split(":")[1];render();return;}
    if(a==="yellow-kitchen-back"){state.kitchenYellow=false;state.mode="dispatch";state.zone="YELLOW";await refresh();return;}
    if(a==="yellow-open-kitchen"||a==="yellow-kitchen-input"){if(!dispatchAllowed())throw Error("Kitchen packing unavailable.");state.kitchenYellow=true;state.mode="kitchen";await refresh();return;}
-   if(a==="warehouse-whatsapp"){
-    const id=state.eventId,week=state.week,zone=state.zone,profile=getProfile(),root=host();
-    if(!id||!["BLUE","YELLOW"].includes(zone))throw Error("Select a Blue or Yellow Zone event first.");
-    if(zone==="YELLOW"&&yellowDraftInputs().length)throw Error("Save the edited Kitchen quantities first.");
-    const selected=(zone==="BLUE"?state.blueData:state.yellowWeek)?.events?.find(e=>e.id===id);
-    if(!selected||!["Prepared","Printed"].includes(zone==="BLUE"?selected.dispatch:selected.yellowDispatch))throw Error("Prepare the selected event before sharing packing requirements.");
-    const path=(zone==="BLUE"?"/api/ops/blue-zone":"/api/ops/yellow/week")+"?week="+encodeURIComponent(week);
-    const dialog=document.createElement("dialog"),title=document.createElement("h3"),close=document.createElement("button");
-    title.textContent=zone+" Zone · WhatsApp packing requirements";close.type="button";close.textContent="Close";close.onclick=()=>dialog.close();
-    const active=()=>dialog.isConnected&&state.eventId===id&&state.week===week&&state.zone===zone&&state.mode==="dispatch"&&getProfile()===profile&&root===host()&&!root.hidden;
-    dialog.append(title,manualRecipientReviewControls(document,{active,onReview:number=>call(path,"POST",{eventId:id,action:"manual-review",number}),onMark:(number,review,action)=>call(path,"POST",{eventId:id,action,number,reviewKey:review.reviewKey})}),close);
-    dialog.addEventListener("close",()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();return;
-   }
    if(a==="yellow-prepare"||a==="yellow-print"){
     if(busy)return;
     if(yellowDraftInputs().length)throw Error("Save the edited Kitchen quantities first.");
