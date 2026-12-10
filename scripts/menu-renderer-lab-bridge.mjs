@@ -555,7 +555,13 @@ function showEditors(){
  printFields.hidden=!printStudio||printReviewOnly||!editing||workView!=='style'||!['a4','half-a4'].includes(selector.value);
  dateLabel.hidden=true;venueDateBox.hidden=selector.value!=='half-a4';for(const {input,key,type} of headingFields){const d=state.designs['half-a4']||{};if(type==='checkbox')input.checked=d[key]!==false;else input.value=d[key]??'';if(key==='printVenue')input.placeholder=state.event.venue||'Event venue';if(key==='printDate')input.placeholder=state.event.date||'Event date';}dateToggle.checked=state.designs['half-a4']?.showEventDate!==false;welcomeLabel.hidden=welcomeReset.hidden=selector.value!=='half-a4';welcomeInput.value=state.designs['half-a4']?.printWelcomeOverride?state.designs['half-a4'].clientWelcomeMessage||'':hostWelcomeNote??state.designs['half-a4']?.clientWelcomeMessage??'';
  if(clientPreview){editor.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
- if(printReviewOnly||workspaceMode==='print'){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
+ if(printReviewOnly){editing=false;editor.hidden=true;workspace.dataset.editing='no';workspace.dataset.studioView=printStudio?'review':'';canvasTools.hidden=!printStudio||selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;return;}
+ if(workspaceMode==='print'){
+  editing=false;editor.hidden=false;workspace.dataset.editing='no';workspace.dataset.studioView='print';canvasTools.hidden=selector.value==='summary';themeRail.hidden=true;workTabs.hidden=true;toggle.hidden=true;saveButton.hidden=true;
+  summarySlot.hidden=false;styleSlot.hidden=true;builder.hidden=true;mealBox.hidden=true;printBox.hidden=true;details.hidden=true;removeDish.hidden=true;legacyMenu.hidden=true;compactMenu.hidden=true;modeBar.hidden=true;quick.hidden=true;
+  const native=$('lab-native-details');if(native)native.hidden=true;
+  printRail.hidden=false;formatPickers.hidden=true;selector.closest('label').hidden=true;$('lab-editor-heading').textContent='Print & Format Studio';return;
+ }
  const isSummary=selector.value==='summary';
  editor.hidden=!editing;workspace.dataset.editing=editing?'yes':'no';syncWorkTabs();
  const printPanel=printStudio&&workView==='print';workspace.dataset.studioView=printStudio?(printPanel?'print':'style'):'';canvasTools.hidden=!printStudio||isSummary;themeRail.hidden=!printStudio||printPanel||isSummary;
