@@ -21,3 +21,12 @@ test("Planning readiness is independent of release records and excludes optional
  assert.equal(r.sections.find(x=>x.id==="food").state,"empty");
  assert.ok(r.percent>0&&r.percent<100);
 });
+
+test("Hall setup readiness requires a real hall and confirmed instructions rather than a suggested placeholder",async()=>{
+ const e={...event,hall:"",sessions:[{name:"Lunch",pax:100,hall:""}]};
+ const base={...JSON.parse(sheet.payload),eventInfo:{date:e.date,eventNo:e.no,venueId:"v",hall:"",sessions:e.sessions}};
+ const check=async(row)=>{const s={...sheet,payload:JSON.stringify({...base,hallSetup:[{session:"Lunch",...row}]})};return planningReadiness(await sectionModels(e,s,null,[]),e,s).sections.find(x=>x.id==="setup");};
+ assert.notEqual((await check({notes:"Set tables"})).percent,100);
+ assert.notEqual((await check({hall:"Hall A",notes:"Suggested arrangement · verify venue facilities and final client requirements"})).percent,100);
+ assert.equal((await check({hall:"Hall A",notes:"Set tables and leave entrance clear"})).percent,100);
+});

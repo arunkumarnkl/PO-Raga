@@ -61,6 +61,14 @@ const $=id=>document.getElementById(id);
   scan(root);new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)scan(node);}).observe(root,{childList:true,subtree:true});
  }
  installWorkspaceHelp($('workspace'));
+const modulePin=$("ops-module-pin"),moduleRibbon=$("ops-sidebar");
+function pinModules(pinned){moduleRibbon.toggleAttribute("data-ribbon-pinned",pinned);modulePin.setAttribute("aria-pressed",String(pinned));const label=pinned?"Auto-hide module ribbon":"Keep module ribbon expanded";modulePin.setAttribute("aria-label",label);modulePin.title=label;modulePin.querySelector("span").textContent=pinned?"Auto-hide":"Pin modules";}
+modulePin.onclick=()=>pinModules(!moduleRibbon.hasAttribute("data-ribbon-pinned"));
+for(const button of moduleRibbon.querySelectorAll(".ops-side-nav button")){const label=button.textContent.replace(button.querySelector(".ops-icon")?.textContent||"","").trim();if(label){button.setAttribute("aria-label",label);button.title=label;}}
+moduleRibbon.addEventListener("click",e=>{const button=e.target.closest(".ops-side-nav button");if(button&&!moduleRibbon.hasAttribute("data-ribbon-pinned"))moduleRibbon.setAttribute("data-ribbon-dismissed","");if(e.detail>0)e.target.closest("button")?.blur();});
+moduleRibbon.addEventListener("pointerleave",()=>moduleRibbon.removeAttribute("data-ribbon-dismissed"));
+moduleRibbon.addEventListener("focusin",e=>{if(e.target.matches(":focus-visible"))moduleRibbon.removeAttribute("data-ribbon-dismissed");});
+moduleRibbon.addEventListener("keydown",e=>{if(e.key==="Escape"){pinModules(false);document.activeElement?.blur();}});
 
 let signedIn=null,companyLogo=null,logoVersion=0;
 let cachedRecipes=null;

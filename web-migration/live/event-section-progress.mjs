@@ -130,6 +130,7 @@ export function planningReadiness(models,event,sheet){
  const names=positive.map(s=>s.name),foodNames=names.filter(n=>!/^(reception|drinks|bar)$/i.test(n));
  const timed=r=>validStr(r.activity)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start||"");
  const completeSetup=r=>[r.activity,r.layout,r.seating,r.stage,r.equipment,r.notes].some(validStr)||Number(r.tables)>0;
+ const setupReady=n=>list(h.rows).some(r=>r.session===n&&completeSetup(r)&&!/^suggested arrangement\s*·\s*verify venue facilities and final client requirements$/i.test(String(r.notes||"").trim())&&validStr(r.hall||positive.find(s=>s.name===n)?.hall)&&!/^unassigned hall$/i.test(r.hall||positive.find(s=>s.name===n)?.hall||""));
  const approvedDrinksNames=new Set(list(v("drinks").packages).flatMap(p=>list(p.sessions)));
  const bookedDrinks=positive.filter(s=>approvedDrinksNames.has(s.name)||s.pack&&s.pack!=="No drinks");
  const state=(id,applicable,complete,started)=>({id,applicable,state:!applicable?"na":complete?"complete":started?"progress":"empty"});
@@ -138,7 +139,7 @@ export function planningReadiness(models,event,sheet){
   state("information",true,!!sheet&&validStr(i.date)&&validStr(i.venue)&&validStr(i.title)&&validStr(i.type),!!sheet&&[i.title,i.type,i.contact].some(validStr)),
   state("sessions",true,!!sheet&&names.length>0&&sessions.every(s=>validStr(s.name)&&s.pax>0&&validStr(s.hall)),!!sheet&&sessions.length>0),
   state("itinerary",true,list(it.rows).length>0&&list(it.rows).every(timed)&&names.every(n=>list(it.rows).some(r=>r.session===n&&timed(r))),list(it.rows).length>0||validStr(it.notes)),
-  state("setup",names.length>0,names.every(n=>list(h.rows).some(r=>r.session===n&&completeSetup(r))),list(h.rows).some(completeSetup)||validStr(h.venueNotes)),
+  state("setup",names.length>0,names.every(setupReady),list(h.rows).some(completeSetup)||validStr(h.venueNotes)),
   state("food",foodNames.length>0||list(f.legacyCourses).some(m=>list(m.dishes).length>0)||list(f.meals).some(m=>list(m.dishes).length>0),!!f.meals&&!by.food?.blocked&&foodNames.every(n=>list(f.meals).some(m=>m.name===n&&list(m.dishes).length>0))&&list(f.meals).some(m=>list(m.dishes).length>0),!!by.food?.contentPresent||!!by.food?.blocked),
   state("drinks",bookedDrinks.length>0,bookedDrinks.every(s=>list(d.packages).some(p=>list(p.sessions).includes(s.name))),list(d.packages).length>0||validStr(d.notes)),
   state("staffing",names.length>0,["Confirmed","Not required"].includes(staff.status),!!staff.status||validStr(staff.briefing)||validStr(staff.notes)),
@@ -153,7 +154,7 @@ export function planningReadiness(models,event,sheet){
   information:[!!sheet&&validStr(i.date),!!sheet&&validStr(i.venue),!!sheet&&validStr(i.title),!!sheet&&validStr(i.type)],
   sessions:[!!sheet&&sessions.length>0,...sessions.flatMap(s=>[validStr(s.name),s.pax>0,validStr(s.hall)])],
   itinerary:[list(it.rows).length>0,...list(it.rows).map(timed),...names.map(n=>list(it.rows).some(r=>r.session===n&&timed(r)))],
-  setup:names.map(n=>list(h.rows).some(r=>r.session===n&&completeSetup(r))),
+  setup:names.map(setupReady),
   food:[list(f.meals).some(m=>list(m.dishes).length>0),!by.food?.blocked&&!!f.meals,...foodNames.map(hasMenu)],
   drinks:bookedDrinks.map(s=>list(d.packages).some(p=>list(p.sessions).includes(s.name))),
   staffing:[["Confirmed","Not required"].includes(staff.status)],

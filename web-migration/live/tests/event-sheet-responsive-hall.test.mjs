@@ -96,3 +96,19 @@ test('Bar service uses compact columns, meal order and a single shared table',()
  assert.match(bar,/Lunch<span class="bar-pax"> · 140 PAX/);
  assert.equal((bar.match(/data-event-package-picker/g)||[]).length,1);
 });
+
+test('reference itinerary uses three columns but preserves all existing named controls',()=>{
+ const itinerary=html.slice(html.indexOf('Event Overview &amp; Itinerary'),html.indexOf('Hall Setup &amp; Venue Instructions'));
+ assert.match(itinerary,/<th>Time<\/th><th>Activity \/ Hall<\/th><th>Ownership \/ Instructions<\/th>/);
+ for(const name of ['itinStart','itinEnd','itinActivity','itinSession','itinHall','itinTeam','itinNotes'])assert.ok(itinerary.includes('name="'+name+'"'),name);
+ assert.ok(hall.includes('reference-setup-fields'));
+ assert.ok(!hall.includes('More setup fields'));
+});
+test('linked supplier bookings appear in same coordination table without becoming editable supplier records',()=>{
+ const h=eventSheetLogistics(event,{...data,supplierPlan:[{kind:'DJ',supplier:'External DJ',notes:'Sound check'}]},{bookings:[{type:'CCLG',supplier:'Venue',status:'Booked'}],drinkSupplier:'Drinks vendor',drinkOrder:'To order'});
+ const section=h.slice(h.indexOf('Suppliers, Bookings &amp; Delivery Plan'),h.indexOf('Packages, Staffing &amp; Department Handover'));
+ assert.equal((section.match(/<table/g)||[]).length,1);
+ assert.equal((section.match(/class="reference-linked-supplier"/g)||[]).length,2);
+ assert.equal((section.match(/data-supplier-row=/g)||[]).length,1);
+ assert.ok(section.includes('External DJ'));assert.ok(section.includes('Drinks vendor'));
+});

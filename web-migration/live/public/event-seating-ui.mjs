@@ -240,53 +240,49 @@ export function drinksSessionList(sessions,packages){
  }).join('');
 }
 const EVENT_PRINT_STYLE=`
-@page{size:A4 portrait;margin:11mm}
+@page{size:A4 portrait;margin:9mm}
 *{box-sizing:border-box}
 html{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-body{font:11px/1.4 Arial,sans-serif;color:#111;background:#fff;margin:0}
-h1{font-size:23px;line-height:1.15;margin:0 0 4px}
-h2{font-size:13px;margin:-8px -8px 7px;padding:6px 8px;background:var(--section-ink);color:white;border-bottom:1px solid var(--section-ink);break-after:avoid}
-h4{font-size:12px;margin:0 0 4px;break-after:avoid}
-section{--section-ink:#334155;--section-tint:#f1f5f9;--section-line:#94a3b8;border:1px solid var(--section-line);border-radius:4px;padding:8px;margin:0 0 8px;min-width:0;background:#fff}
-.event-heading{background:#fff;color:#111;border:1px solid #142c43;border-radius:5px;padding:8px;margin:0 0 9px;break-inside:avoid}
-.event-heading h1{background:#142c43;color:#fff;margin:0 -8px 6px;padding:6px 10px 9px}
-.event-heading .brand{background:#142c43;color:#f5d89e;font-size:11px;font-weight:bold;letter-spacing:2px;margin:-8px -8px 0;padding:9px 10px 0}
-.event-heading p{margin:3px 0;color:#111}
-.event-heading .event-approval{display:block;padding:5px 7px;background:#fef3c7;color:#713f12;font-size:10px;font-weight:bold;border-radius:2px;margin:6px 0}
-.event-heading .event-approval.is-final{background:#dcfce7;color:#14532d}
-.event-overview{--section-ink:#24527a;--section-tint:#eaf2f9;--section-line:#94b5d0}
-.event-itinerary{--section-ink:#315e8d;--section-tint:#edf4fc;--section-line:#a6bfd8}
-.event-setup{--section-ink:#8a531b;--section-tint:#fff3e0;--section-line:#d2b184}
-.event-menu-summary,.event-food{--section-ink:#21634c;--section-tint:#e8f5ed;--section-line:#9ac6b1}
-.event-drinks{--section-ink:#60438b;--section-tint:#f1eafa;--section-line:#bdabd5}
-.event-staffing{--section-ink:#176b70;--section-tint:#e5f5f5;--section-line:#91c7c9}
-.event-supplier{--section-ink:#3d5368;--section-tint:#ebf0f5;--section-line:#a6b5c4}
-.event-notes{--section-ink:#80452e;--section-tint:#fff2e9;--section-line:#d5b09e}
+body{font:10px/1.3 Arial,sans-serif;color:#222;background:#fff;margin:0}
+h1{font-size:16px;line-height:1.2;margin:0}
+h2{font-size:11px;margin:0;padding:4px 5px;background:var(--section-ink);color:#222;border-bottom:1px solid #555;break-after:avoid}
+h4{font-size:10px;margin:0;break-after:avoid}
+section{--section-ink:#d5c5a0;--section-tint:#e8dfca;--section-line:#555;border:1px solid #555;border-radius:0;padding:0;margin:0 0 4px;min-width:0;background:#fff}
+.event-heading{background:#fff;color:#222;border:1px solid #555;border-radius:0;padding:0;margin:0 0 4px;break-inside:avoid}
+.event-heading h1{background:#d5c5a0;color:#222;padding:4px 5px}
+.event-heading .brand{background:#d5c5a0;color:#222;font-size:10px;font-weight:bold;letter-spacing:1px;padding:3px 5px;margin:0}
+.event-heading p{margin:3px 5px;color:#222}
+.event-heading .event-approval{display:block;padding:3px 5px;color:#713f12;font-size:9px;font-weight:bold;border-bottom:1px solid #555}
+.event-heading .event-approval.is-final{color:#14532d}
 table{width:100%;border-collapse:collapse;margin:0;table-layout:auto}
-th,td{border:1px solid var(--section-line,#bcc6d0);padding:4px 5px;vertical-align:top;overflow-wrap:anywhere;text-align:left}
-th{background:var(--section-tint,#f1f5f9);color:var(--section-ink,#334155);font-weight:bold}
+th,td{border:1px solid #555;padding:3px 4px;vertical-align:top;overflow-wrap:anywhere;text-align:left}
+th{background:#e8dfca;color:#222;font-weight:bold}
 tbody tr,tbody td{background:#fff;color:#111}
 thead{display:table-header-group}tr{break-inside:avoid}
-p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 6px}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 5px}
 .event-note-box{background:#fff;break-inside:avoid}
-.event-note-box p:last-child{margin-bottom:0}
-.document-reference{font-size:10px;border:1px dashed #8193a6;padding:6px 8px;margin:0 0 8px;color:#334155}
-.ops-inline-menu-head,.ops-inline-meal-total{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline}
-.ops-inline-menu-meal{margin:6px 0;border:1px solid #9ac6b1;padding:6px;background:#fff}
-.ops-inline-menu-meal{--section-ink:#21634c;--section-line:#9ac6b1}
-.ops-inline-menu-meal h4,.ops-drinks-session h4{background:var(--section-ink);color:#fff;padding:5px 6px;border-bottom:1px solid var(--section-line)}
-.ops-inline-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
-.ops-inline-menu-dish{display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid #ccd8d1;background:#fff;min-width:0;overflow-wrap:anywhere;break-inside:avoid}
-.ops-inline-menu-dish small,.ops-inline-meal-total small,.ops-work-note{font-size:10px}
-.ops-inline-meal-total{background:#fff;border:1px solid #d7b777;padding:5px;margin-top:5px;break-inside:avoid}
-.ops-inline-meal-total strong{flex-basis:100%;background:#805016;color:#fff;padding:4px 6px}
+.document-reference{font-size:9px;border:1px solid #555;padding:4px 5px;margin:0 0 4px;color:#222}
+.reference-overview{display:grid;grid-template-columns:2fr 1fr;gap:0;align-items:start}
+.reference-overview.single{grid-template-columns:1fr}
+.reference-overview table{table-layout:fixed}
+.reference-overview th{width:38%}
+.ops-inline-menu-head,.ops-inline-meal-total{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:baseline;padding:3px 5px}
+.ops-inline-menu-meal{margin:0;border:1px solid #555;background:#fff}
+.ops-inline-menu-meal h4,.ops-drinks-session h4{background:#d5c5a0;color:#222;padding:4px 5px;border-bottom:1px solid #555}
+.ops-inline-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+.ops-inline-menu-dish{display:flex;flex-direction:column;gap:1px;padding:3px 4px;border:1px solid #777;background:#fff;min-width:0;overflow-wrap:anywhere;break-inside:avoid}
+.ops-inline-menu-dish small,.ops-inline-meal-total small,.ops-work-note{font-size:9px}
+.ops-inline-meal-total{background:#fff;border-top:1px solid #555;break-inside:avoid}
+.ops-inline-meal-total strong{flex-basis:100%;background:#e8dfca;color:#222;padding:3px 4px}
 .ops-menu-declared,.ops-menu-may{color:#111}
-.ops-drinks-session{--section-ink:#60438b;--section-tint:#f1eafa;--section-line:#bdabd5;margin:5px 0;padding:6px;break-inside:avoid}
-.ops-drinks-session ul{margin:4px 0;padding-left:17px;overflow-wrap:anywhere}
-.ops-drinks-session li{margin:2px 0}
-.two-col{column-count:2;column-gap:7mm}\n.bar-service-table{table-layout:fixed;width:100%;border-collapse:collapse}.bar-service-table td,.bar-service-table th{vertical-align:top;overflow-wrap:anywhere}.bar-service-table .bar-hall-heading th{background:#d5c5a0;color:#28241c;text-align:left}.bar-pax{display:inline;font-weight:400;font-size:10px}.bar-package-cell>div{margin-bottom:4px}
-@media screen{body{max-width:210mm;margin:12px auto;padding:11mm;border:1px solid #d1d5db}button{padding:8px 14px}}
+.ops-drinks-session{margin:0;padding:4px;break-inside:avoid}
+.ops-drinks-session ul{margin:3px 0;padding-left:15px;overflow-wrap:anywhere}
+.ops-drinks-session li{margin:1px 0}
+.two-col{column-count:2;column-gap:4mm}
+.bar-service-table{table-layout:fixed;width:100%;border-collapse:collapse}.bar-service-table td,.bar-service-table th{vertical-align:top;overflow-wrap:anywhere}.bar-service-table .bar-hall-heading th{background:#d5c5a0;color:#28241c;text-align:left}.bar-pax{display:inline;font-weight:400;font-size:9px}.bar-package-cell>div{margin-bottom:3px}
+@media screen{body{max-width:210mm;margin:10px auto;padding:9mm;border:1px solid #555}button{padding:6px 10px}}
 @media print{button{display:none}}
+.reference-menu-row{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));align-items:stretch}.reference-menu-row[data-menu-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.reference-menu-row[data-menu-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}.reference-menu-column{border:1px solid #555;min-width:0;text-align:center}.reference-menu-column h4,.reference-menu-column h5{background:#d5c5a0;color:#222;padding:3px;margin:0;border-bottom:1px solid #777;break-after:avoid}.reference-menu-column h5{background:#fff;text-decoration:underline;font-size:10px}.reference-menu-dish{padding:2px 4px;break-inside:avoid;overflow-wrap:anywhere}.reference-menu-dish :is(small,span){display:block;font-size:9px}.reference-menu-dish .ops-menu-declared{color:#a00000}
 `;
 export function eventSheetPrintDocument(kind,event,sheet){
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
@@ -303,14 +299,18 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const sessions=Array.isArray(info.sessions)?info.sessions:rows(event.sessions);
  const label=kind.charAt(0).toUpperCase()+kind.slice(1);
  const status=sheet.archive?"ARCHIVED REVISION — NOT A CURRENT SERVICE ISSUE":final?"FINAL — approved Event Sheet":preliminary?"PRELIMINARY — Event Overview & Run Sheet only":"DRAFT / UNDER REVIEW — NOT APPROVED FOR SERVICE";
- sections.push('<header class="event-heading"><p class="brand">RAGASAAN</p><h1>Event Sheet · '+esc(label)+' version</h1><p class="event-approval'+(final?' is-final':'')+'">'+esc(status)+' · Revision '+esc(sheet.revision)+'</p>'+para("Event",[info.eventNo||event.no,info.title||event.title,info.date||event.date,info.venueName||event.venue].filter(Boolean).join(" · "))+para("Arrival",info.arrivalTime)+para("Event type",d.eventType)+(internal&&!preliminary?para("Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")):'')+(planner?para("Venue contact",[info.venueContactName,info.venueContactPhone].filter(Boolean).join(" · "))+para("Client contact",[info.clientContactName,info.clientContactPhone].filter(Boolean).join(" · ")):'')+'</header>');
+ const detailRows=[["Event no.",info.eventNo||event.no],["Event title",info.title||event.title],["Venue",info.venueName||event.venue],["Date",info.date||event.date],["Event type",d.eventType],["Arrival",info.arrivalTime],...(client||planner||internal&&!preliminary?[["Bride / Groom",[d.brideName,d.groomName].filter(Boolean).join(" / ")]]:[]),...(internal&&!preliminary?[["Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")]]:[]),...(planner?[["Venue contact",[info.venueContactName,info.venueContactPhone].filter(Boolean).join(" · ")],["Client contact",[info.clientContactName,info.clientContactPhone].filter(Boolean).join(" · ")]]:[])];
+ const office=planner?rows(event.officeBookings).filter(x=>x.status!=="Not required"||x.supplier):[];
+ const details='<table><tbody>'+detailRows.filter(x=>x[1]).map(([k,v])=>'<tr><th scope="row">'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join("")+'</tbody></table>';
+ const allocations=planner?'<table><thead><tr><th colspan="2">Office to Arrange</th></tr></thead><tbody>'+(office.length?office.map(x=>'<tr><th>'+esc(x.type)+'</th><td>'+esc([x.supplier||"Not assigned",x.status].filter(Boolean).join(" · "))+'</td></tr>').join(""):'<tr><td colspan="2">No linked allocations recorded in this document.</td></tr>')+'</tbody></table>':"";
+ sections.push('<header class="event-heading"><p class="brand">RAGASAAN</p><h1>Event Sheet · '+esc(label)+' version</h1><p class="event-approval'+(final?' is-final':'')+'">'+esc(status)+' · Revision '+esc(sheet.revision)+'</p><div class="reference-overview'+(planner?'':' single')+'">'+details+allocations+'</div></header>');
  if(sheet.archive)sections.push(boxNotes("Historical copy","event-notes",[para("Capture type",sheet.archive.provenance==="legacy-capture"?"Legacy capture — linked Planning details reflect migration capture, not necessarily original approval.":"Captured at final approval"),para("Captured",sheet.archive.capturedAt?new Date(sheet.archive.capturedAt*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}):""),para("Planning snapshot",sheet.archive.hasPlanningSnapshot?"Captured":"Unavailable; no live data substituted")]));
  const mealTiming=x=>(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>r.session===x.name&&[x.name,x.name+" service","Formal "+x.name+" service"].some(v=>String(r.activity||"").toLowerCase()===v.toLowerCase()));
  const access=(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>!r.session&&/^supplier access$/i.test(r.activity||""));
  if(access?.start)sections.push(boxNotes("Supplier access","event-overview",[para("Access",access.start)]));
  sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing"],sessions.map(x=>{const timing=mealTiming(x);return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):""];})));
  const timeline=combinedRunSheet(event,sheet,{includeCourses:!venue,menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
- sections.push(table("Itinerary / run sheet",["Start","End","Activity","Meal / hall",...(internal?["Team"]:[])],timeline.rows.map(x=>[x.start,runSheetFinish(x),x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / "),...(internal?[x.team]:[])]),"event-itinerary"));
+ sections.push(table("Itinerary / run sheet",["Time","Activity",...(internal?["Ownership / Instructions"]:[])],timeline.rows.map(x=>[[x.start,runSheetFinish(x)].filter(Boolean).join(" – "),[x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / ")].filter(Boolean).join("\n"),...(internal?[[x.team,x.notes].filter(Boolean).join("\n")]:[])]),"event-itinerary"));
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
  if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet)]));
  if(!preliminary){
@@ -321,7 +321,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
    const reviewed=sheet.menuReview;
    const current=eventMenuSummary(reviewed,sheet.revision);
    if((current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final'))||(!final&&current.state==='preview')){
-    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null)+'</section>');
+    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null,{reference:true})+'</section>');
    }else{
     sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
@@ -380,9 +380,9 @@ function barServicePrint(sessions,groups,d,internalStatus=true){
 }
 export function groupedSetupPrint(sessions,d,event,includeBar=true,internalStatus=true){
  const groups=hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||"");
- const setup='<section class="event-setup"><h2>Setup Instructions</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d8e6f1;color:#11465c;text-align:left">'+esc(hall)+'</th></tr>'+rows.map(x=>{
+ const setup='<section class="event-setup"><h2>Setup Instructions</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d5c5a0;color:#222;text-align:left">'+esc(hall)+'</th></tr>'+rows.map(x=>{
   const note=[x.activity,x.tables!=null&&x.tables!==""?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
-  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#f1f6f9;color:#11465c">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+esc(note)+'</td></tr>';
+  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#e8dfca;color:#222">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+esc(note)+'</td></tr>';
  }).join("")).join("")+'</tbody></table></section>';
  return setup+(includeBar?'<section class="event-drinks"><h2>Bar Setup &amp; Drinks Instructions</h2>'+barServicePrint(sessions,groups,d,internalStatus)+'</section>':"");
 }
