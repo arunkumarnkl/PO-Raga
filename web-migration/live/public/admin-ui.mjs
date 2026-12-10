@@ -1168,8 +1168,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
   }else await showDataset("ingredients",parentFor("ingredients"));
  }
- const adminGroups=[["Suppliers & Venues",["vendors"]],["Food & Drink Master",["foodmenus","recipes","menustudio"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Staff",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow"]],["Company & Email",["company","email","appearance"]]];
+ const adminGroups=[["Suppliers & Venues",["vendors"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Staff",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow"]],["Company & Email",["company","email","appearance"]]];
  const productGroup=["ingredients","additional","prices"];
+ const detachedMasterTabs=new Set(["foodmenus","recipes","menustudio"]);
+ const generalSettingsTab=t=>!productGroup.includes(t)&&!detachedMasterTabs.has(t)&&paneAllowed(t);
  const tabLabels={vendors:"Venues & Suppliers",menustudio:"Menu Allergen Master",foodmenus:"Food Menu",menuconfig:"Menu Studio Setup",recipes:"Cocktails & Mocktails",formulas:"Drinks formulas",drinkpackages:"Drinks packages",cclgformulas:"CCLG calculations",staffmatrix:"Staffing matrix",staffing:"Staff Profiles",users:"Users & permissions",portfolio:"Allocation",workflow:"Workflow statuses",company:"Company profile",email:"Email configuration",appearance:"Appearance",ingredients:"Product master",additional:"Additional packing",prices:"Supplier price import"};
  const nav=document.querySelector("#admin-studio .admin-nav");
  const groupNav=el("nav");groupNav.className="admin-group-nav";groupNav.setAttribute("aria-label","Settings groups");nav.before(groupNav);
@@ -1177,8 +1179,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const products=productGroup.includes(tab),group=adminGroups.find(([,tabs])=>tabs.includes(tab)),members=products?productGroup:group?.[1]||[];
   const host=$("admin-studio");host.dataset.adminMode=products?"products":"settings";host.querySelector(".workspace-head h2").textContent=products?"Products":"Master Settings";
   host.querySelector(".workspace-head .po-hint").textContent=products?"Product records, availability, routing and packing settings.":"Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.";
-  const standalone=standaloneAllergens&&tab==="menustudio";
-  if(standalone){host.querySelector(".workspace-head h2").textContent="Allergen Database";host.querySelector(".workspace-head .po-hint").textContent="Shared dish master · Allergen and dietary records";}
+  const standalone=detachedMasterTabs.has(tab);
+  if(standalone){host.dataset.adminMode="products";host.querySelector(".workspace-head h2").textContent=tab==="menustudio"?"Allergen Database":tab==="recipes"?"Recipe Book · Manage recipes":"Menu Cards";host.querySelector(".workspace-head .po-hint").textContent=tab==="menustudio"?"Shared dish master · Allergen and dietary records":tab==="recipes"?"Shared cocktail and mocktail recipes":"Shared menu cards";}
   nav.hidden=standalone;
   groupNav.hidden=products||standalone;groupNav.replaceChildren();
   if(!products)for(const [title,tabs] of adminGroups){const allowedTabs=tabs.filter(paneAllowed);if(!allowedTabs.length)continue;const b=el("button",title);b.type="button";b.className="secondary";b.setAttribute("aria-pressed",String(group===adminGroups.find(g=>g[0]===title)));b.onclick=()=>showTab(allowedTabs[0]);groupNav.append(b);}
@@ -1186,6 +1188,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  async function showTab(tab){
   if(!panes.includes(tab)||!paneAllowed(tab))return;
+  if(tab==="foodmenus"&&!$("open-food-recipes").hidden){$("open-food-recipes").click();return;}
   activeTab=tab;paintAdminNav(tab);
   for(const pane of document.querySelectorAll("[data-admin-pane]"))pane.hidden=pane.dataset.adminPane!==tab;
   $("admin").hidden=tab!=="users";
@@ -1259,7 +1262,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    activeTab=requested==="contacts"?"staffing":"vendors";if(requested!=="contacts")$("admin-vendor-dataset").value=({venues:"venue",vendors:"vendor_data"})[requested];
   }else if(["warehouse","products"].includes(requested)&&paneAllowed("ingredients"))activeTab="ingredients";
   else if(panes.includes(requested)&&paneAllowed(requested))activeTab=requested;
-  await showTab(paneAllowed(activeTab)&&!productGroup.includes(activeTab)?activeTab:panes.find(t=>!productGroup.includes(t)&&paneAllowed(t))||panes.find(paneAllowed));
+  await showTab(generalSettingsTab(activeTab)?activeTab:panes.find(generalSettingsTab)||panes.find(paneAllowed));
   if(!$("admin-studio").hidden)$("admin-studio").scrollIntoView({behavior:"smooth",block:"start"});
  });
  $("close-admin-studio").addEventListener("click",()=>{showTool(null);$("open-admin-studio").focus();});
