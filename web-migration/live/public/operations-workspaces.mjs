@@ -1273,6 +1273,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Bar & Drinks Service','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
    const personal=makeBox('personalisation','Event welcome note','#24527a','overview'),client=makeBox('client','Client menu selection','#21634c','overview'),tastingBox=makeBox('tasting','Food Tasting Schedule & Follow-up','#21634c','overview');
    move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
+   // Reference document: event details and Office to Arrange share a single compact overview.
+   const overviewGrid=document.createElement('div');overviewGrid.className='ops-reference-overview';
+   const detailsColumn=document.createElement('div');detailsColumn.className='ops-reference-details';
+   for(const node of [...info.children])if(node.matches('.ops-work-fields,.ops-event-contact-group'))detailsColumn.append(node);
+   const office=document.createElement('aside');office.className='ops-reference-office';
+   const bookings=state.sheet?.source?.bookings||[];
+   office.innerHTML='<h4>Office to Arrange</h4>'+table(["Requirement","Assigned supplier","Status"],bookings.filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td></tr>'))+'<p class="ops-work-note">Linked Planning allocations · edit from the relevant PO or staffing module.</p>';
+   overviewGrid.append(detailsColumn,office);info.append(overviewGrid);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
    const notes=field('runSheet')?.closest('label');move(itinerary,notes);const personalGroup=field('welcomeNote')?.closest('.ops-work-fields');move(personal,personalGroup);move(personal,form.querySelector('.ops-work-advanced'));
    const flatten=(box,node)=>{if(!node)return;const body=node.querySelector('details');for(const child of [...(body?.children||[])])if(child.tagName!=='SUMMARY')move(box,child);node.remove();};
@@ -2490,7 +2498,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
       const active=()=>!popup.closed&&getProfile()===profile&&state.eventId===id&&state.sheet?.sheet?.revision===revision;
       const input={fingerprint:doc.fingerprint,sheetRevision:doc.sheetRevision};
       share.append(summary,manualRecipientReviewControls(popup.document,{active,onReview:number=>call(path,"POST",{...input,action:"manual-review",number}),onMark:(number,review,action)=>call(path,"POST",{...input,action,number,reviewKey:review.reviewKey})}));bar.append(share);
-     }else openEventSheetPrint(kind,saved.event||selectedEvent,saved.sheet,popup);
+     }else openEventSheetPrint(kind,{...(saved.event||selectedEvent),...(kind==="planner"?{officeBookings:saved.source.bookings||[]}: {})},saved.sheet,popup);
     }catch(err){popup.close();throw err;}return;
    }
    if(a.startsWith("seating-print-")){
