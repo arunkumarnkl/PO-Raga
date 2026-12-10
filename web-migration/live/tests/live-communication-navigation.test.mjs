@@ -31,7 +31,8 @@ test("Menu editor and summary use distinct visibility and a current connected mo
  const ws=source("../public/operations-workspaces.mjs");
  assert.ok(ws.includes("panel.hidden=!editing"));
  assert.ok(ws.includes("summary.hidden=editing"));
- assert.ok(ws.includes("summary.querySelector('.ops-native-summary-mount')?.remove()"));
+ assert.ok(ws.includes('eventMenuSummaryMarkup(display,revision,state.eventId,window.location.origin,{reference:true})'));
+ assert.ok(!ws.includes('native.className="ops-native-summary-mount"'));
  assert.ok(ws.includes('state.eventSectionView==="menu"&&state.menuPane!=="summary"&&mount?.isConnected'));
  const nav=ws.split("\n").find(s=>s.includes("const kitchenNav="));
  assert.ok(!nav.includes("Ops UNIT Prep"));assert.ok(!nav.includes("kitchen-dispatch:BLUE"));
