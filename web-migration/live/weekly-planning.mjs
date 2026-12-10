@@ -158,7 +158,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   ...(old?.bluePrintedQuantities?{bluePrintedQuantities:old.bluePrintedQuantities,bluePrintedAt:old.bluePrintedAt}:{}),
   // Session bar timings are server-managed through the revision-checked shared timing endpoint.
   ...(Array.isArray(old?.barSessionTimings)?{barSessionTimings:old.barSessionTimings}:{}),
-  ...(old?.operationalTimingVersion===1?{operationalTimingVersion:1,customMealTimings:old.customMealTimings||[]}:{}),
+  ...(old?.operationalTimingVersion===1?{operationalTimingVersion:1,operationalTimingSessions:old.operationalTimingSessions||[],customMealTimings:old.customMealTimings||[]}:{}),
   staffNote:txt(x.staffNote,240),staffing:{...(plannerPay?{plannerPay}:{}),teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
     managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single"),...(a.financeExtraId?{financeExtraId:txt(a.financeExtraId,64),financeExtraRevision:a.financeExtraRevision}:{})})).filter(a=>a.managerId),a=>a.managerId),
     roleAgencies:Object.fromEntries(Object.entries(dict(s.roleAgencies??old?.staffing?.roleAgencies)).filter(([k])=>E.STAFF.includes(E.canonicalStaffRole(k))).map(([k,v])=>[E.canonicalStaffRole(k),optionalKey(v)])),
