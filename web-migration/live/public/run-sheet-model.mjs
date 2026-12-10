@@ -96,7 +96,7 @@ export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared
  for(const meal of sessions){const m=snapshot?.sessions?.find(x=>norm(x.name)===norm(meal.name)),p=shared?.sessions?.find(x=>norm(x.session)===norm(meal.name)),legacy=menus.find(x=>norm(x.session)===norm(meal.name)&&/^(single menu|general|buffet)$/i.test(x.course||""));
   add("meal",meal.name,"",m?.time??legacy?.time??p?.candidate?.start,p?.candidate?.end,meal.name+" service",!!m||!!legacy);
   const bar=shared?.barSessions?.find(x=>norm(x.session)===norm(meal.name));
-  const applicable=!!(bar?.candidate?.start||bar?.candidate?.end||packages.some(p=>p.sessions?.includes(meal.name)&&p.calculationMode!=="None")||["Full","Reception","Soft Drink Package","Standard Soft"].includes(meal.pack));
+  const applicable=bar?.status!=="not-required"&&!!(bar?.candidate?.start||bar?.candidate?.end||packages.some(p=>p.sessions?.includes(meal.name)&&p.calculationMode!=="None")||["Full","Reception","Soft Drink Package","Standard Soft"].includes(meal.pack));
   if(applicable)add("bar",meal.name,"",bar?.candidate?.start,bar?.candidate?.end,"Bar service",false);
   if(m){const keys=new Set([...Object.keys(m.courseTimes||{}),...(snapshot.items||[]).filter(x=>x.sessionId===m.id).map(x=>x.menuCourse).filter(Boolean)]);
    for(const k of keys){if(k==="Other"||k==="Single Menu")continue;const label=k.startsWith("station:")?(m.stations||[]).find(x=>"station:"+x.id===k)?.name||k:k;add("course",meal.name,k,m.courseTimes?.[k],"",label+" service",true);}
@@ -115,7 +115,8 @@ export function sortIntegratedItinerary(rows){
  const next=rows.map(r=>{const x={...r};delete x.endDay;if(inferOvernightFinish(x.start,x.end))x.endDay=1;return x;});
  // Infer after-midnight starts only within a recorded overnight service window.
  const cutoff=Math.max(-1,...next.filter(r=>r.endDay===1).map(r=>minute(r.end)));
- const clock=r=>{const n=minute(r.start);return n===null?2880:n<=cutoff&&n<720?n+1440:n;};
+ const access=next.find(r=>!r.session&&norm(r.activity)==="supplier access"&&minute(r.start)!==null),anchor=access?minute(access.start):null;
+ const clock=r=>{const n=minute(r.start);return n===null?2880:anchor!==null?n<anchor?n+1440:n:n<=cutoff&&n<720?n+1440:n;};
  return next.map((r,i)=>({r,i})).sort((a,b)=>clock(a.r)-clock(b.r)||a.i-b.i).map(x=>x.r);
 }
 export function applyItineraryToSnapshot(snapshot,rows){
