@@ -2137,3 +2137,12 @@ body.ops-unified #workspace #ops-event-workspace
  #ops-event-workspace .reference-linked-supplier td{font-size:11px!important}
  @container (max-width:560px){#ops-event-workspace .reference-menu-row[data-menu-columns]{grid-template-columns:1fr}}
 }
+
+@media screen{
+ #ops-event-workspace table.ops-itinerary-table{width:100%;table-layout:fixed;min-width:520px}
+ #ops-event-workspace [data-event-package-mirror]{width:100%;min-width:0}
+ #ops-event-workspace .dp-event-package-settings{margin:3px 0;border:1px solid #777;padding:3px 5px}
+ #ops-event-workspace .dp-event-package-settings>summary{cursor:pointer;font-weight:600}
+ #ops-event-workspace .dp-event-package-actions{margin:3px 0;gap:4px}
+ #ops-event-workspace [data-event-package-picker]>[role=status]{margin:3px 0;font-size:11px!important}
+}
