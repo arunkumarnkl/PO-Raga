@@ -1,3 +1,4 @@
+import {reconcileEventAgencyBill} from "./event-agency-bill.mjs";
 import {eventDocumentKinds,finalEventDocument,printDocumentStatus} from "./event-document-prints.mjs";
 import {venuePrepDocx,cleanVenuePrepLines} from "./venue-prep-document.mjs";
 import {sha256Hex} from "./auth.mjs";
@@ -411,6 +412,45 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const plan=stored?{...JSON.parse(stored.payload),status:stored.status}:null;
   const masters=await loadLookupMasters(db),venues=[...masters.venues,...(found.data.temporaryVenues||[])].map(v=>({...v,...found.data.venueProfiles?.[v.id]}));
   return planningMailRoute(request,env,session,{...found.data,events:[found.event],kitchenPlan:plan},venues,masters,{onlyKind:"staffing",department:"kitchen"});
+ }
+ const agencyBillMatch=path.match(/^\/api\/ops\/agency-bills\/([a-z0-9-]{1,64})$/i);
+ if(agencyBillMatch){
+  if(!["Finance","OPM"].includes(access.role)||!permitted(session,"financeStaffing")||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+  const eventId=agencyBillMatch[1],found=await eventContext(db,session,access,eventId,false);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const kitchenRow=await db.prepare("SELECT revision,status,payload FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'").bind(eventId).first();
+  const plan=kitchenRow?{...JSON.parse(kitchenRow.payload),revision:kitchenRow.revision,status:kitchenRow.status}:null;
+  const demand=await readOperationalExtras(db,eventId);
+  const {labour}=financeLabourView(found.event,plan,found.data.teams||[],found.data.staffRecords||[],(await loadLookupMasters(db)).contacts||[],demand,true);
+  const records=(await db.prepare("SELECT agency_id,revision,payload,updated_at FROM r22_event_agency_bills WHERE event_id=?").bind(eventId).all()).results||[];
+  const teams=found.data.teams||[];
+  const agencies=teams.filter(t=>labour.rows.some(r=>r.agencyId===t.id)||records.some(r=>r.agency_id===t.id)).map(t=>{
+   const rows=labour.rows.filter(r=>r.agencyId===t.id),record=records.find(r=>r.agency_id===t.id);
+   const latestEstimatePence=rows.length&&rows.every(r=>r.totalPence!=null)?rows.reduce((sum,r)=>sum+r.totalPence,0):null;
+   const saved=record?JSON.parse(record.payload):null;
+   return {id:t.id,name:t.name,rows,latestEstimatePence,record:saved?{...saved,latestEstimatePence,latestVariancePence:latestEstimatePence===null?null:saved.netPence-latestEstimatePence,revision:record.revision,updatedAt:record.updated_at}:null};
+  });
+  const editable=permitted(session,"financeStaffing","edit");
+  if(method==="GET")return reply({ok:true,eventId,agencies,editable,planningRevision:found.planningRevision,kitchenRevision:plan?.revision||0});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!editable)return fail("ROLE_FORBIDDEN",403);
+  const input=await body(request),agency=agencies.find(a=>a.id===input?.agencyId);
+  if(!agency)return fail("AGENCY_NOT_ALLOCATED");
+  if(input.expectedRevision!==(agency.record?.revision||0)||input.planningRevision!==found.planningRevision||input.kitchenRevision!==(plan?.revision||0))return fail("AGENCY_BILL_REVISION_CONFLICT",409);
+  let bill;
+  try{bill=reconcileEventAgencyBill({...input,eventId,originalEstimatePence:agency.record?agency.record.originalEstimatePence:agency.latestEstimatePence,latestEstimatePence:agency.latestEstimatePence});}catch(e){return fail(e.message);}
+  // Uniqueness prevents one supplier invoice from being counted on two events.
+  const duplicate=await db.prepare("SELECT event_id FROM r22_event_agency_bills WHERE agency_id=? AND invoice_reference=? COLLATE NOCASE AND event_id<>?").bind(agency.id,bill.invoiceReference,eventId).first();
+  if(duplicate)return fail("AGENCY_INVOICE_ALREADY_ALLOCATED",409);
+  const payload=JSON.stringify(bill),old=records.find(r=>r.agency_id===agency.id);
+  const guard="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM r22_staffing_plans WHERE event_id=? AND department='kitchen'),0)=?";
+  const args=[found.planningRevision,eventId,plan?.revision||0];
+  const write=old?db.prepare("UPDATE r22_event_agency_bills SET invoice_reference=?,revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND agency_id=? AND revision=? AND "+guard).bind(bill.invoiceReference,payload,session.id,eventId,agency.id,old.revision,...args):db.prepare("INSERT OR IGNORE INTO r22_event_agency_bills(event_id,agency_id,invoice_reference,revision,payload,updated_by) SELECT ?,?,?,1,?,? WHERE "+guard).bind(eventId,agency.id,bill.invoiceReference,payload,session.id,...args);
+  const nextRevision=(old?.revision||0)+1;
+  const history=db.prepare("INSERT INTO r22_event_agency_bill_history(event_id,agency_id,revision,payload,updated_by,updated_at) SELECT event_id,agency_id,revision,payload,updated_by,updated_at FROM r22_event_agency_bills WHERE event_id=? AND agency_id=? AND revision=? AND changes()=1").bind(eventId,agency.id,nextRevision);
+  let result;try{result=await db.batch([write,history]);}catch(e){if(/unique constraint/i.test(String(e.message)))return fail("AGENCY_INVOICE_ALREADY_ALLOCATED",409);throw e;}
+  if(!result[0]?.meta?.changes)return fail("AGENCY_BILL_REVISION_CONFLICT",409);
+  return reply({ok:true,eventId,record:{...bill,revision:nextRevision}});
  }
  const departmental=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/(kitchen|finance)$/i);
  if(departmental){
