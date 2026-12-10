@@ -1246,8 +1246,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   watchMenu.observe(mount,{childList:true});
   // The older source form is retained solely to prepare or repair the Event
   // Sheet handoff, never as a parallel copy of the saved designer draft.
-  const table=root.querySelector('[data-menu-source-layout],table.ops-event-menu-table');
-  if(table){const tableWrap=table.closest('.ops-table-scroll')||table;const heading=[...root.querySelectorAll('h4')].find(n=>n.textContent==='Meal / Course Setup');
+  const sourceTable=root.querySelector('[data-menu-source-layout],table.ops-event-menu-table');
+  if(sourceTable){const tableWrap=sourceTable.closest('.ops-table-scroll')||sourceTable;const heading=[...root.querySelectorAll('h4')].find(n=>n.textContent==='Meal / Course Setup');
    if(heading&&heading.parentElement===tableWrap.parentElement){const source=document.createElement('details');source.className='ops-menu-source';const label=document.createElement('summary');label.textContent='Initial Event Sheet menu source / repair';source.append(label);heading.before(source);let n=heading;while(n&&n!==tableWrap){const next=n.nextSibling;source.append(n);n=next;}source.append(tableWrap);const actions=source.nextElementSibling;if(actions?.classList.contains('ops-work-actions'))source.append(actions);}
   }
   // Reuse the same fields and selectors. Never clone inputs or recreate the
