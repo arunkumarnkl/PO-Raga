@@ -2075,3 +2075,16 @@ body.ops-unified #workspace #ops-event-workspace
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within)>:not(.ops-ribbon-pin),body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within)>.ops-ribbon-pin span{display:none!important}
 }
 @media print{.ops-ribbon-pin{display:none!important}}
+
+/* Dismiss hover overlay immediately after choosing a module or section. */
+@media screen and (min-width:741px){
+ body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]){width:42px}
+ body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) :is(.ops-brand,.ops-sidebar-footer,.ops-ribbon-pin span){display:none}
+ body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav{padding:3px}
+ body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav button{font-size:0!important;gap:0;padding:4px;min-height:34px;justify-content:center}
+ body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav .ops-icon{font-size:18px!important;min-width:18px}
+}
+@media screen and (min-width:1025px){
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned]){width:38px;overflow:hidden;box-shadow:none}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned])>:not(.ops-ribbon-pin),body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned])>.ops-ribbon-pin span{display:none!important}
+}
