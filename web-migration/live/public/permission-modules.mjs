@@ -120,8 +120,8 @@ export const PERMISSION_MODULES=Object.freeze([
  ],
  [
   "venueOperations",
-  "Venue Operations",
-  []
+  "Venue",
+  ["venueProfiles"]
  ]
 ].map(([id,label,keys])=>Object.freeze({id,label,keys:Object.freeze(keys)})));
 export function permissionModuleRows(features){
