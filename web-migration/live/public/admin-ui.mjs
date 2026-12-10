@@ -343,7 +343,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(raw)return String(raw).split(/[|,]/).filter(t=>routingTypes.includes(t)).join(" · ");
    return (m.routing.get("vendor-"+String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""))||[]).filter(t=>routingTypes.includes(t)).join(" · ");
   }
-  if(key==="whatsapp"){const get=k=>row[m.headers.indexOf(k)];return whatsappContact(raw,m.dataset==="contacts"?get("phone"):get("contact1_phone")||get("contact1_mobile")||get("mobile")||get("phone"));}
+  if(key==="whatsapp"){const get=k=>row[m.headers.indexOf(k)];return whatsappContact(raw,m.dataset==="contacts"?get("phone"):["contact1_phone","contact1_mobile","mobile","phone"].map(get).find(v=>whatsappContact("",v)));}
   if(key==="team_status")return raw||"Active";
   return key==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):raw;
  }
@@ -640,7 +640,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
       !isNew?row[m.headers.indexOf(name)]:undefined;
     if(!isNew&&name==="700"&&input.dataset.auto700===input.value)continue;
     let entered=m.dataset==="ingredients"&&name==="category"&&input.value==="__new__"?categoryNewInput?.value.trim()||"":input.value;
-    if(name==="whatsapp"){entered=normalizeWhatsApp(entered);if(entered===null)throw Error("Enter a UK mobile or international WhatsApp number, e.g. +447700900123.");}
+    if(name==="whatsapp"){entered=normalizeWhatsApp(entered);if(entered===null){status("Enter a UK mobile or international WhatsApp number, e.g. +447700900123.",true);input.focus();return;}}
      if(m.dataset==="ingredients"&&name==="category"&&!entered)throw Error("Choose or enter a product category.");
      if(isNew||masterFieldChanged(name,original,entered))changes[name]=entered;
    }

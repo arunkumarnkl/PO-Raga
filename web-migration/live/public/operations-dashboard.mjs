@@ -17,6 +17,7 @@ const headings={
  kitchen:["Kitchen Dept","Mise en Place · Staffing · Menu · Van Schedule"],
  event:["Event Sheet","Event details · Menu entry · Event management"],
  finance:["Finance","Contracts · Extra charges · Event ledger"],
+ suppliers:["Supplier Records","Contacts · Categories · Price lists"],
  products:["Products","Product master · Supplier mappings · Prices"],
  admin:["Master Settings","Users · Permissions · Master data · Appearance"],
  routing:["Supplier Routing","Supplier allocation · Order routing"],
@@ -62,6 +63,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance";
   if(module==="routing")return profile.role==="Admin";
   if(module==="stock")return profile.role==="Admin"&&can(profile,"planning");
+  if(module==="suppliers")return can(profile,"vendors","view");
   if(module==="products")return can(profile,"ingredients","view");
   if(module==="admin")return ["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuAdmin","accounts"].some(f=>can(profile,f));
   if(module==="menu")return $("open-menu-studio")?.hidden===false;
