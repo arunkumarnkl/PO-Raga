@@ -486,6 +486,7 @@ async function links(db,events){
 export function inputStamp(e,v){
  const inputs=[e.date,e.no,e.title,v?.id||e.venueId,v?.name||"",e.hall,e.sessions,e.dayContactId,e.dayName,e.dayPhone,e.drinkPackages];
  if(e.approvedDrinksPackages)inputs.push(e.approvedDrinksPackages);
+ if(e.operationalTimingVersion===1)inputs.push({access:e.calc?.accessTime||"",timings:Object.fromEntries(Object.entries(e.calc||{}).filter(([k])=>/^(?:breakfast|lunch|reception|dinnerService|hiTea|lateNightSnack)(?:Start|End)$/.test(k)||["barOpen","barClose","barLastOrders"].includes(k)).sort(([a],[b])=>a.localeCompare(b))),custom:e.customMealTimings||[],bars:e.barSessionTimings||[]});
  if(e.arrivalTime||(!e.dayContactId&&!e.dayName&&e.plannerId))inputs.push(e.arrivalTime||"",e.dayContactId||e.dayName?"":e.plannerId||"");
  return sha256Hex(JSON.stringify(inputs));
 }
