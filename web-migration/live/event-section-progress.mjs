@@ -65,7 +65,7 @@ function views(event,raw,sheet,draft){
  const identity={date:info.date||event.date||"",no:info.eventNo||event.no||"",title:info.title||event.title||"",venue:info.venueName||info.venueId||event.venueId||"",type:raw.eventType||event.eventType||"",arrival:info.arrivalTime||event.arrivalTime||""};
  const menu=sheet?menuView(raw,sheet,draft):null;
  const packages=event.approvedDrinksPackages;
- const drinks=list(packages?.scopes).map(s=>({name:s.name,sessions:s.sessions,tableWine:s.tableWine,items:list(packages.items).filter(i=>i.packageId===s.packageId&&list(i.sessions).some(n=>list(s.sessions).includes(n))).map(i=>({group:i.group,label:i.label}))}));
+ const drinks=list(packages?.scopes).map(s=>({name:s.name,sessions:s.sessions,tableWine:s.tableWine,...(s.mixersRequired!==undefined?{mixersRequired:s.mixersRequired}:{}),items:list(packages.items).filter(i=>i.packageId===s.packageId&&list(i.sessions).some(n=>list(s.sessions).includes(n))).map(i=>({group:i.group,label:i.label}))}));
  const values={
   information:{...identity,brideName:raw.brideName||"",groomName:raw.groomName||"",contact:info.dayName||event.dayName||"",phone:info.dayPhone||event.dayPhone||""},
   sessions:{sessions},itinerary:{rows:list(raw.itinerary),notes:raw.runSheet||""},setup:{rows:list(raw.hallSetup),venueNotes:raw.venueNotes||"",seatingNotes:raw.seatingNotes||""},
@@ -84,6 +84,7 @@ function views(event,raw,sheet,draft){
  };
  // Only extend fingerprints for events with configured bar timings; preserve legacy hashes.
  if(list(event.barSessionTimings).length){deps.drinks.push(event.barSessionTimings);deps.staffing.push(event.barSessionTimings);}
+ if(event.operationalTimingVersion===1){const timing={access:event.calc?.accessTime,barOpen:event.calc?.barOpen,barLastOrders:event.calc?.barLastOrders,barClose:event.calc?.barClose,custom:event.customMealTimings||[],meals:list(raw.itinerary).filter(r=>r.timingLink||r.activity==="Supplier access")};for(const id of ["sessions","itinerary","food","drinks","staffing","suppliers"])deps[id].push(timing);}
  return {values,deps};
 }
 function contentPresent(id,v){
