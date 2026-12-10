@@ -279,7 +279,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   if(!master.canSelect){host.replaceChildren(make("p","Package selection is available to authorised event planners."));return;}
   const event=await call(endpoint);if(!active())return;
   const draft=event.draft||{},initial=draft.selection||event.approved?.selection||event.legacySelection||{};
-  const picker=make("div"),actions=make("div"),status=make("p");actions.className="ops-work-actions";status.setAttribute("role","status");
+  const picker=make("div"),actions=make("div"),status=make("p");actions.className="ops-work-actions dp-event-package-actions";status.setAttribute("role","status");
   host.replaceChildren(picker,actions,status);
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
@@ -304,6 +304,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
     view.hidden=secondary;view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
+    if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?linked.textContent:state;}
    }
    const section=host.closest('[data-doc-section="drinks"]'),nav=host.closest('#ops-event-workspace')?.querySelector('[data-ops-pro-tab="drinks"]');
    const hasDraft=inlineControls.some(x=>x.stamp.dataset.packageState==="review");
@@ -357,8 +358,13 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    for(const row of host.closest("form")?.querySelectorAll("[data-event-session-row]")||[]){
     const name=row.querySelector('[name="eventSessionName"]'),legacy=row.querySelector('[name="eventSessionPack"]');
     if(!legacy||!inlineControls.some(x=>x.name===name?.value))continue;
-    legacy.hidden=true;legacy.after(make("small","Edit in Bar & Drinks Service"));
-    name.addEventListener("input",()=>{const x=inlineControls.find(x=>x.name===name.defaultValue);if(x){x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;}});
+    const x=inlineControls.find(x=>x.name===name.value);
+    const detailControl=x.control.cloneNode(true),detailStatus=make("small");
+    detailControl.removeAttribute("name");detailControl.dataset.eventPackageMirror="";detailControl.setAttribute("aria-label",x.name+" package in Event Details");detailStatus.className="dp-package-status";
+    legacy.hidden=true;legacy.after(detailControl,detailStatus);
+    x.detailControl=detailControl;x.detailStatus=detailStatus;x.detailName=name;
+    detailControl.onchange=()=>{if(detailControl.disabled)return;x.control.value=detailControl.value;x.control.dispatchEvent(new Event("change",{bubbles:true}));sync();};
+    name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
    }
    const note=make("small","New or renamed sessions must be saved first. Reception and Dinner share one alcohol package.");
    host.prepend(note);
@@ -369,10 +375,11 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   sync();
   if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
-  const sharing=make("div");sharing.className="ops-work-actions dp-client-sharing";host.insertBefore(sharing,actions);
+  const settings=make("details"),settingsTitle=make("summary","Client sharing / pricing / finance options");settings.className="dp-event-package-settings";settings.append(settingsTitle);host.insertBefore(settings,actions);
+  const sharing=make("div");sharing.className="ops-work-actions dp-client-sharing";settings.append(sharing);
   const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
   const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",false);prices.disabled=true;prices.closest("label").hidden=true;
-  const priceHost=make("div");host.insertBefore(priceHost,actions);
+  const priceHost=make("div");settings.append(priceHost);
   const collectPrices=mountPlannerPackagePrices({host:priceHost,packages:master.packages,initial:draft.priceOverrides||event.approved?.priceOverrides||[]});
   const collectExtraLink=mountDrinksExtraLink({host:priceHost,event,packages:master.packages});
   sharing.addEventListener("change",markPending);priceHost.addEventListener("change",markPending);priceHost.addEventListener("input",markPending);
