@@ -14,13 +14,13 @@ const headings={
  recipes:["Menu Card","Cocktails & mocktails"],recipeBook:["Recipe Book","Ingredients · Quantities · Glassware · Garnishes"],
  allergens:["Allergen Database","Dietary declarations · Allergens · May contain"],
  reports:["Reports","Event · Supplier · Staffing reports"],
- kitchen:["Kitchen Team","Kitchen requirements · Menus · Dispatch"],
+ kitchen:["Kitchen Dept","Mise en Place · Staffing · Menu · Van Schedule"],
  event:["Event Sheet","Event details · Menu entry · Event management"],
  finance:["Finance","Contracts · Extra charges · Event ledger"],
  products:["Products","Product master · Supplier mappings · Prices"],
  admin:["Master Settings","Users · Permissions · Master data · Appearance"],
  routing:["Supplier Routing","Supplier allocation · Order routing"],
- stock:["Warehouse & Dispatch","Stock · Packing · Dispatch"],
+ stock:["Ops UNIT Prep","Blue Zone · Packing · Dispatch"],
  cclg:["Purchase Orders","CCLG PO"],linen:["Purchase Orders","Linen PO"],furniture:["Purchase Orders","Furniture PO"],ice:["Purchase Orders","Ice PO"]
 };
 export function workspaceHeading(module,subtitle=""){
@@ -61,7 +61,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="kitchen")return profile.role==="Admin"||can(profile,"kitchenDashboard")||can(profile,"kitchenPacking");
   if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance";
   if(module==="routing")return profile.role==="Admin";
-  if(module==="stock")return profile.role==="Admin"||can(profile,"kitchenPacking");
+  if(module==="stock")return profile.role==="Admin"&&can(profile,"planning");
   if(module==="products")return can(profile,"ingredients","view");
   if(module==="admin")return ["recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuAdmin","accounts"].some(f=>can(profile,f));
   if(module==="menu")return $("open-menu-studio")?.hidden===false;

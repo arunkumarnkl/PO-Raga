@@ -832,3 +832,12 @@ body #ops-kitchen-workspace .ops-weekly-matrix tr>td:nth-child(n+4):not([colspan
 .mise-week-table .mise-event input[type=number],.mise-week-table .mise-qty-button{width:100%!important;min-width:48px!important;min-height:22px!important;height:23px!important;margin:0!important;padding:1px 3px!important;box-shadow:none!important;background:transparent!important;color:#174b30!important;border:0!important;text-align:right!important;font-size:12px!important;font-weight:600}
 .mise-week-table .mise-event input[type=number]:focus,.mise-week-table .mise-qty-button:focus-visible{outline:2px solid #225da5!important;outline-offset:-2px}
 .mise-week-table tfoot td{position:sticky;bottom:0;z-index:3;background:#e6edf2!important;color:#172b3d!important;font-weight:600}
+
+/* Weekly UNIT event colours. */
+.ops-unit-weekly tr>td:nth-child(6n+3):not(:last-child):not([colspan]),.unit-legacy-col-0{background:#e0eefc!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+3):not(:last-child){background:#bad7f5!important;color:#172b3d!important}
+.ops-unit-weekly tr>td:nth-child(6n+4):not(:last-child):not([colspan]),.unit-legacy-col-1{background:#e3f3e6!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+4):not(:last-child){background:#bfe4c7!important;color:#172b3d!important}
+.ops-unit-weekly tr>td:nth-child(6n+5):not(:last-child):not([colspan]),.unit-legacy-col-2{background:#fff0d5!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+5):not(:last-child){background:#f4d596!important;color:#172b3d!important}
+.ops-unit-weekly tr>td:nth-child(6n+6):not(:last-child):not([colspan]),.unit-legacy-col-3{background:#eee5fa!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+6):not(:last-child){background:#d7c3f1!important;color:#172b3d!important}
+.ops-unit-weekly tr>td:nth-child(6n+7):not(:last-child):not([colspan]),.unit-legacy-col-4{background:#fce4eb!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+7):not(:last-child){background:#f1bfd0!important;color:#172b3d!important}
+.ops-unit-weekly tr>td:nth-child(6n+8):not(:last-child):not([colspan]),.unit-legacy-col-5{background:#e0f4f2!important;color:#174b30!important}.ops-unit-weekly tr>th:nth-child(6n+8):not(:last-child){background:#b6e2de!important;color:#172b3d!important}
+.ops-unit-weekly .ops-blue-qty{background:transparent!important;border:0!important;color:#174b30!important;text-align:right!important}
