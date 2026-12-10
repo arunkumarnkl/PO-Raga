@@ -1,4 +1,3 @@
-import {manualDocumentReview,warehouseWhatsAppText} from "./manual-whatsapp-status.mjs";
 import {dispatchQuantitySnapshot,dispatchQuantityChanges} from "./dispatch-quantity-history.mjs";
 import {records} from "./po-engine.mjs";
 import {YELLOW_CATEGORIES,yellowCategory,yellowCatalogId,yellowRowConflict} from "./public/yellow-zone.mjs";
@@ -110,12 +109,6 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
   if(method==="POST"){
    let x;try{x=await request.json()}catch{return error("INVALID_JSON");}
    const e=eventStatuses.find(e=>e.id===x?.eventId);
-   if(["manual-review","manual-sent","manual-acknowledged"].includes(x?.action)){
-    if(!e||!await eventContext(e.id))return error("EVENT_NOT_FOUND",404);
-    if(e.yellowBlocked||!["Prepared","Printed"].includes(e.yellowDispatch))return error("DISPATCH_REVIEW_REQUIRED",409);
-    try{return out(await manualDocumentReview(db,{kind:"warehouse-yellow",eventId:e.id,revision:e.yellowFingerprint,message:warehouseWhatsAppText("YELLOW",e,rows),number:x.number,action:x.action,reviewKey:x.reviewKey},session.id));}
-    catch(err){return error(err.message,409);}
-   }
    if(!e||!["prepare","printed"].includes(x?.action)||x.fingerprint!==e.yellowFingerprint)return error("REVISION_CONFLICT",409);
    if(!await eventContext(e.id))return error("EVENT_NOT_FOUND",404);
    if(e.yellowBlocked)return error("FINANCE_WAREHOUSE_REVIEW_REQUIRED",409);
