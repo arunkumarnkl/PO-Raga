@@ -276,6 +276,23 @@ export function venueItemException(venue,id){
  const status=Object.hasOwn(venue?.itemExceptions||{},id)?venue.itemExceptions[id]:"";
  return ["Provided","Not provided","Limited"].includes(status)?status:"";
 }
+// Finalisation guard: an explicitly unavailable item cannot be silently omitted
+// by marking its route as venue supplied. No quantity assumption for LTD.
+export function unavailableVenueRoutes(event,order,venue,hallProfile=(v,h)=>v,formulaRules={}){
+ if(!venue||!order?.finalised)return [];
+ const conflicts=new Set(),rows=[...Object.entries(order.lines||{}).map(([id,line])=>({id,line,extra:false})),...(order.extraLines||[]).map(line=>({id:line.baseId,line,extra:true}))];
+ for(const {id,line,extra} of rows){
+  if(!Object.hasOwn(items,id))continue;
+  for(const session of event.sessions||[]){
+   const settings=order.sessions?.[session.name];if(!settings)continue;
+   const hall=settings.hall||session.hall||event.hall||venue.name||"";
+   if(savedHallRoute(line,hall)!==venueRoute||venueItemException(hallProfile(venue,hall),id)!=="Not provided")continue;
+   const qty=extra?(line.qty?.[session.name]||0):(settings.qty?.[id]??cclgQuantity(id,session,settings,formulaRules).quantity);
+   if(qty>0)conflicts.add(items[id][1]+" · "+(hall||"Venue"));
+  }
+ }
+ return [...conflicts];
+}
 export function suggestedRoute(id,event,venue,line={}){
  const [category]=items[id],glass=category==="Glass Ware";
  if(id==="BOWLFORK")return unitRoute;
