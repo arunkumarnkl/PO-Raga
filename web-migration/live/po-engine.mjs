@@ -73,14 +73,16 @@ function packageAllows(input,meal,group,master){
  // Breakfast never auto-orders cola or lemonade. This excludes package
  // rules and meal overrides from Formula Studio, not manual/recipe items.
  if(meal==="Breakfast"&&/coke|coca[\s-]*cola|\blemonade\b/i.test(String(master?.item||"")))return false;
- if(!input.mealPackages)return input.softPackage!=="None"||!(softPackageGroup(group)||isSoftPackageProduct(master));
  const label=String(group||"").trim().toLowerCase();
  const category=categoryLabel(master||{});
+ const mixer=label.includes("mixer")||category==="Mixers";
+ const configured=input.packagePolicy?.scopes?.find(x=>x.sessions?.includes(meal))?.mixersRequired;
+ if(mixer&&configured===false)return false;
+ if(!input.mealPackages)return input.softPackage!=="None"||!(softPackageGroup(group)||isSoftPackageProduct(master));
  if(!softPackageGroup(label)&&!isSoftPackageProduct(master))return true;
  const mode=input.mealPackages[meal]||"Full";
  if(mode==="None")return false;
- const mixer=label.includes("mixer")||category==="Mixers";
- if(mixer)return meal==="Dinner"&&mode==="Full";
+ if(mixer)return mode==="Full"&&(configured===true||meal==="Dinner");
  if(mode==="Full")return true;
  return /^water$|^small bottled water$|^juices$/.test(label)||["Water","Juices"].includes(category);
 }
@@ -264,6 +266,7 @@ export function reconcilePackageMeals(policy,details,masters,input){
    // Table juice for a combined alcohol Reception/Dinner scope is served
    // at dinner. Reception bar/recipe juices remain separate requirements.
    if(item.groupId==="table-juice"&&session==="Reception"&&item.sessions.includes("Dinner")&&(policy.scopes||[]).some(scope=>scope.type==="alcohol"&&scope.packageId===item.packageId&&scope.sessions.includes("Reception")&&scope.sessions.includes("Dinner")))continue;
+   if(categoryLabel(master)==="Mixers"&&policy.scopes?.find(s=>s.sessions?.includes(session))?.mixersRequired===false)continue;
    if(!named.has(session)||session==="Breakfast"&&/coke|coca[\s-]*cola|\blemonade\b/i.test(master.item))continue;
    const key=iid+"|"+session;
    selected.set(key,{iid,session,item});
@@ -283,7 +286,7 @@ export function reconcilePackageMeals(policy,details,masters,input){
  }
  return {details:filtered,manual:[...manual.values()],issues,named:[...named]};
 }
-export function calculateOrder(data,input){const masters=indexIngredients(records(data.ingredients)),softEnabled=!!input.mealPackages||input.softPackage!=="None";const importedRules=effectiveMealRules(records(data.po_rules)),rules=input.mealPackages?withBreakfastSoftRules(importedRules):importedRules,settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const matrix=records(data.po_alcohol_matrix),prices=records(data.po_supplier_prices);const guests=Object.fromEntries(MEALS.map(x=>[x,Math.max(0,n(input.guests?.[x]))]));const tables=Object.fromEntries(MEALS.map(x=>[x,input.tables?.[x]===null||input.tables?.[x]===undefined?ceil(guests[x]/guestsPerTable(input.guestsPerTable)):Math.max(0,n(input.tables[x]))]));const juiceIds=Object.fromEntries(MEALS.map(x=>[x,id(input.juiceIds?.[x]||settings[x+"_Juice_ID"])]));const originalMeals=mealDemand({rules,guests,tables,juiceIds,mealPackages:input.mealPackages,smallWater:input.smallWater,softPackage:input.softPackage||"Regular",mixerPackage:input.mixerPackage||"Regular"},masters);const m=mergeHybridMealDetails(originalMeals.details,(data.hybridGuides||[]).filter(guide=>packageAllows(input,guide.meal,"Hybrid",masters[id(guide.ingredient_id)])),masters,{...input,guests,tables},packFactor,purchaseUnit);m.issues.unshift(...originalMeals.issues);m.details.push(...packageGarnish({...input,guests},masters));const packageReview=reconcilePackageMeals(input.packagePolicy,m.details,masters,input);m.details=packageReview.details;m.issues.push(...packageReview.issues);for(const item of input.packagePolicy?.requiredRecipes||[]){if(item.unsupported||!(input.drinks||[]).some(d=>d.name===item.name&&Number(d.servings)>0))m.issues.push(item.name+" / "+item.session+": confirm recipe servings in Cocktails & Mocktails.");}const parsed=recipeMatrix(data.recipe,masters),halls=resolveHalls(input.halls);
+export function calculateOrder(data,input){const masters=indexIngredients(records(data.ingredients)),softEnabled=!!input.mealPackages||input.softPackage!=="None";const importedRules=effectiveMealRules(records(data.po_rules)),rules=input.mealPackages?withBreakfastSoftRules(importedRules):importedRules,settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const matrix=records(data.po_alcohol_matrix),prices=records(data.po_supplier_prices);const guests=Object.fromEntries(MEALS.map(x=>[x,Math.max(0,n(input.guests?.[x]))]));const tables=Object.fromEntries(MEALS.map(x=>[x,input.tables?.[x]===null||input.tables?.[x]===undefined?ceil(guests[x]/guestsPerTable(input.guestsPerTable)):Math.max(0,n(input.tables[x]))]));const juiceIds=Object.fromEntries(MEALS.map(x=>[x,id(input.juiceIds?.[x]||settings[x+"_Juice_ID"])]));const originalMeals=mealDemand({rules,guests,tables,juiceIds,mealPackages:input.mealPackages,packagePolicy:input.packagePolicy,smallWater:input.smallWater,softPackage:input.softPackage||"Regular",mixerPackage:input.mixerPackage||"Regular"},masters);const m=mergeHybridMealDetails(originalMeals.details,(data.hybridGuides||[]).filter(guide=>packageAllows(input,guide.meal,"Hybrid",masters[id(guide.ingredient_id)])),masters,{...input,guests,tables},packFactor,purchaseUnit);m.issues.unshift(...originalMeals.issues);m.details.push(...packageGarnish({...input,guests},masters));const packageReview=reconcilePackageMeals(input.packagePolicy,m.details,masters,input);m.details=packageReview.details;m.issues.push(...packageReview.issues);for(const item of input.packagePolicy?.requiredRecipes||[]){if(item.unsupported||!(input.drinks||[]).some(d=>d.name===item.name&&Number(d.servings)>0))m.issues.push(item.name+" / "+item.session+": confirm recipe servings in Cocktails & Mocktails.");}const parsed=recipeMatrix(data.recipe,masters),halls=resolveHalls(input.halls);
 const mixedHalls=!!(halls.Reception||halls.Dinner)&&hallKey(halls.Reception)!==hallKey(halls.Dinner);
 const groupedDrinks={Reception:[],Dinner:[]};
 for(const drink of input.drinks||[]){
