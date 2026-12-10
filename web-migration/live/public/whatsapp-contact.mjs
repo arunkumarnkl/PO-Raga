@@ -64,3 +64,21 @@ export function manualStatusControls(doc,{review,onMark}){
  ack.onclick=()=>mark("manual-acknowledged","Confirm the recipient acknowledged the message?");
  root.append(statusLine,sent,ack);paint();return root;
 }
+
+/** Select the actual recipient explicitly before preparing a document notice. */
+export function manualRecipientReviewControls(doc,{onReview,onMark,active=()=>true}){
+ const root=doc.createElement("div"),label=doc.createElement("label"),number=doc.createElement("input"),prepare=doc.createElement("button"),result=doc.createElement("div");
+ label.textContent="Verified recipient WhatsApp number ";number.type="tel";number.maxLength=45;number.placeholder="+44…";label.append(number);
+ prepare.type="button";prepare.textContent="Prepare WhatsApp message";
+ const hint=doc.createElement("p");hint.textContent="Use the saved contact number. Check the recipient is authorised for this document. Attach the correct saved PDF manually if needed.";
+ let generation=0;number.oninput=()=>{generation++;result.replaceChildren();prepare.disabled=false;};
+ prepare.onclick=async()=>{
+  if(!active())return;const phone=normalizeWhatsApp(number.value);if(!phone){result.textContent="Enter a valid UK or international WhatsApp number.";return;}
+  if(!doc.defaultView.confirm("Confirm "+phone+" is the correct authorised recipient?"))return;
+  const token=++generation;prepare.disabled=true;result.textContent="Preparing saved message…";
+  try{const review=await onReview(phone);if(!active()||token!==generation||!root.isConnected)return;
+   result.replaceChildren(manualWhatsAppControls(doc,{body:review.body,number:review.whatsapp}),manualStatusControls(doc,{review,onMark:action=>{if(!active()||token!==generation)throw Error("Review the current document again.");return onMark(phone,review,action);}}));
+  }catch(e){if(active()&&token===generation)result.textContent=e.message;}finally{if(active()&&token===generation)prepare.disabled=false;}
+ };
+ root.append(hint,label,prepare,result);return root;
+}
