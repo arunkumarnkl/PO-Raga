@@ -1,3 +1,4 @@
+import {addProfileRate,staffRateFields} from "./staff-profile-rates.mjs";
 import {planningMailStatus} from "./planning-mail-status.mjs";
 import {dispatchQuantitySnapshot,dispatchQuantityChanges} from "./dispatch-quantity-history.mjs";
 import {cclgRouteAvailable} from "./public/cclg-variant-selection.mjs";
@@ -387,7 +388,16 @@ function cleanStaffDirectory(x,prior){
   managerProfiles:unique(array(r.managerProfiles,60).map(m=>({id:key(m.id),name:txt(m.name,90)||bad("Enter an Event Manager name."),...(m.active!==undefined?{active:cleanProfileActive(m.active)}:{}),singleShiftRate:dec(m.singleShiftRate,100000),doubleShiftRate:dec(m.doubleShiftRate,100000)})),m=>m.id),
   hourlyRate:dec(r.hourlyRate,10000),porterSingleShiftRate:dec(r.porterSingleShiftRate,100000),porterDoubleShiftRate:dec(r.porterDoubleShiftRate,100000),chefSingleShiftRate:dec(r.chefSingleShiftRate,100000),chefDoubleShiftRate:dec(r.chefDoubleShiftRate,100000),
   roles:[...new Set(array(r.roles,20).map(x=>select(E.canonicalStaffRole(x),M.ROLES)))]})));
- return {staffRecords,teams};
+ // History is server-owned: ordinary directory and workbook saves cannot replace it.
+ const retain=(kind,p,old)=>{
+  if(!old?.rateHistory?.length)return p;
+  if(JSON.stringify(staffRateFields(kind,p))!==JSON.stringify(staffRateFields(kind,old)))bad("Use effective-date rate history to change existing rates.");
+  return {...p,rateHistory:old.rateHistory};
+ };
+ return {staffRecords:staffRecords.map(p=>retain("staff",p,(prior.staffRecords||[]).find(x=>x.id===p.id))),teams:teams.map(t=>{
+  const old=(prior.teams||[]).find(x=>x.id===t.id);
+  return {...retain("agency",t,old),managerProfiles:t.managerProfiles.map(m=>retain("manager",m,(old?.managerProfiles||[]).find(x=>x.id===m.id)))};
+ })};
 }
 function cleanState(raw,prior,masters,admin){
  const x=dict(raw),before=new Map(prior.events.map(v=>[v.id,v]));
@@ -625,8 +635,8 @@ async function projected(db,rec,access,masters){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate}:{})};}),managers,
-  staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,drivingAllowancePence,licenceExpiry,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email,...(drivingAllowancePence!==undefined?{drivingAllowancePence}:{}),...(licenceExpiry!==undefined?{licenceExpiry}:{})}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,
+ return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,rateHistory,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate}:{})};}),managers,
+  staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,drivingAllowancePence,licenceExpiry,rateHistory,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email,...(drivingAllowancePence!==undefined?{drivingAllowancePence}:{}),...(licenceExpiry!==undefined?{licenceExpiry}:{})}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
 
@@ -1371,6 +1381,21 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    const raw=await request.text();if(raw.length>500000)return fail("STAFF_DIRECTORY_TOO_LARGE",413);
    const input=JSON.parse(raw);
    if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+   if(input.action==="append-rate"){
+    const next=structuredClone(rec.data),kind=input.kind;
+    const owner=kind==="manager"?(next.teams||[]).find(t=>t.id===input.parentId):null;
+    const profiles=kind==="staff"?next.staffRecords:kind==="agency"?next.teams:kind==="manager"?owner?.managerProfiles:null;
+    const index=profiles?.findIndex(p=>p.id===input.profileId)??-1;
+    if(index<0)bad("Staff profile not found.");
+    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    if(typeof input.effectiveDate!=="string"||input.effectiveDate<today)bad("Choose today or a future effective date. Historical rates require a separate review.");
+    const old=profiles[index],updated=addProfileRate(kind,old,{effectiveDate:input.effectiveDate,rates:input.rates});
+    if(updated.rateHistory.length>250)bad("Rate history limit reached.");
+    profiles[index]=updated;
+    const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(next),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","staff-rate",old.id,"rate_added",JSON.stringify({kind,parentId:input.parentId||"",before:old.rateHistory||[],after:updated.rateHistory}),session.id)]);
+    if(!write.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+    return directoryResponse(next,rec.revision+1);
+   }
    const submitted=preserveStaffingDirectory(rec.data,input,true);
    const directory=cleanStaffDirectory(submitted,rec.data);
    const ids=new Set(directory.staffRecords.map(p=>p.id));
