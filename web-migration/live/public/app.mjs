@@ -128,8 +128,8 @@ function showWorkspaceTabs(group,activeId=""){
  nav.hidden=false;
  dashboard.highlight(group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===activeId)?.[1]||"");
 }
- const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace","staff-profiles-workspace"];
- const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book","open-staff-profiles"];
+ const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace","staff-profiles-workspace","venue-profiles-workspace"];
+ const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book","open-staff-profiles","open-venues"];
  function renderRelatedSettings(active){
   const host=$("ops-related-settings");if(!host)return;
   const rows=[]; // Master Settings is the single entry point for configuration.
@@ -192,6 +192,7 @@ function showWorkspaceTabs(group,activeId=""){
   if(returnButton)returnButton.textContent=eventWorkspaceReturnId?"← Return to Event Sheet":"← Return to Event Planning / selected event";
   if(selectedPlanningEvent)$("selected-event-caption").textContent=[selectedPlanningEvent.no,selectedPlanningEvent.date,selectedPlanningEvent.venue].filter(Boolean).join(" · ");
   if(active!=="staff-profiles-workspace")$("staff-profiles-workspace").replaceChildren();
+  if(active!=="venue-profiles-workspace")$("venue-profiles-workspace").replaceChildren();
   if(active!=="po-workspace")poUI.leave();
   if(active!=="recipe-catalogue")drinksPackages.close();
   toolPanels.forEach((id,i)=>{
@@ -201,7 +202,7 @@ function showWorkspaceTabs(group,activeId=""){
   });
   for(const id of ["open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
-  const operation=active==="staff-profiles-workspace"?"staffProfiles":active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="ops-basic-menu-workspace"?"event":active==="recipe-catalogue"?"recipes":active==="recipe-book-workspace"?"recipeBook":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="po-history"?"history":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
+  const operation=active==="venue-profiles-workspace"?"venues":active==="staff-profiles-workspace"?"staffProfiles":active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="ops-basic-menu-workspace"?"event":active==="recipe-catalogue"?"recipes":active==="recipe-book-workspace"?"recipeBook":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="po-history"?"history":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
   dashboard.highlight(operation);
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
@@ -518,6 +519,7 @@ async function showProfile(profile){
  $("open-menu-studio").hidden=!("menuEvents" in (profile.permissions||{}))||!["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
  $("open-staffing").hidden=!can(profile,"staffTiming");
  $("open-staff-profiles").hidden=!staffProfileAccess(profile);
+ $("open-venues").hidden=!can(profile,"venueProfiles");
  $("open-planning").hidden=!can(profile,"planning");
  $("open-planning-report").hidden=!can(profile,"reports");
  $("open-planning-admin").hidden=true;
@@ -568,6 +570,7 @@ async function showProfile(profile){
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
+  if(workspace==="venues"&&!$("open-venues").hidden){await openVenues();return;}
   if(workspace==="staff-profiles"&&!$("open-staff-profiles").hidden){await openStaffProfiles();return;}
   if(workspace==="staffing"&&!$("open-staffing").hidden){await openPlanningPanel("Staffing",query.get("plan")||null);return;}
   if(["portfolio","tasks","my-tasks","allocation"].includes(workspace)){openDashboardHome();return;}
@@ -781,6 +784,17 @@ async function openStaffProfiles(){
  catch(e){if(active())root.textContent=e.message;}
 }
 $("open-staff-profiles").addEventListener("click",openStaffProfiles);
+let venueLoad=0;
+async function openVenues(){
+ if(!can(signedIn,"venueProfiles"))return;
+ showTool("venue-profiles-workspace");
+ const root=$("venue-profiles-workspace"),profile=signedIn,epoch=++venueLoad;
+ const active=()=>!root.hidden&&signedIn===profile&&epoch===venueLoad;
+ root.textContent="Loading venues…";
+ try{const m=await import("./venue-profile-ui.mjs");if(active())await m.mountVenueProfiles({root,call,active});}
+ catch(e){if(active())root.textContent=e.message;}
+}
+$("open-venues").addEventListener("click",openVenues);
 $("ops-menu-master-open").addEventListener("click",()=>{if($("open-admin-studio").hidden)return;$("open-admin-studio").click();document.querySelector('[data-admin-tab="menustudio"]')?.click();});
 $("open-planning").addEventListener("click",()=>openPlanningPanel("Plan"));
 $("open-cclg").addEventListener("click",()=>openPlanningPanel("CCLG"));
