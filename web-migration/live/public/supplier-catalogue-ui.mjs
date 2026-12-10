@@ -108,8 +108,27 @@ export async function mountSupplierCatalogue({host,call,active,canCreateProduct=
     if(!matches.length){td.textContent="—";continue;}
     for(const r of matches){
      const line=el("div");line.style.whiteSpace="normal";
-     const unit=r.pack_price_pence==null||!(Number(r.pack_size)>0)?"Price not set":gbp(r.pack_price_pence/Number(r.pack_size))+" / item";
-     line.append(el("strong",unit),el("div",[r.variety||r.supplier_name,r.price_basis,r.available?"Available":"Unavailable",r.pack_size+"/pack"].filter(Boolean).join(" · ")));
+     const validPack=Number.isSafeInteger(Number(r.pack_size))&&Number(r.pack_size)>0;
+     const unit=r.pack_price_pence==null||!validPack?"Price not set":gbp(r.pack_price_pence/Number(r.pack_size))+" / item";
+     line.append(el("div",[r.variety||r.supplier_name,r.price_basis,r.available?"Available":"Unavailable",r.pack_size+"/pack"].filter(Boolean).join(" · ")));
+     if(data.editable&&data.mayEditPrices&&validPack){
+      const unitInput=input("number",r.pack_price_pence==null?"":(r.pack_price_pence/Number(r.pack_size)/100).toFixed(2),"Unit price GBP · "+(p?.name||sku)+" · "+s.name+" · "+(r.variety||r.supplier_name));
+      unitInput.min="0";unitInput.step=".01";unitInput.disabled=busy;
+      const savePrice=button("Save price",async()=>{
+       if(busy||!active())return;
+       let next;try{const entered=pence(unitInput.value);next=entered==null?null:entered*Number(r.pack_size);if(next!=null&&!Number.isSafeInteger(next))throw Error("Price is too large.");}catch(e){status.textContent=e.message;return;}
+       if(next===r.pack_price_pence){status.textContent="Price unchanged.";return;}
+       busy=true;savePrice.disabled=true;unitInput.disabled=true;
+       try{
+        await call(path,"POST",{offerId:r.offer_id,expectedRevision:r.revision,masterSku:r.master_sku,supplierId:r.supplier_id,supplierName:r.supplier_name,supplierCode:r.supplier_code,variety:r.variety,packSize:Number(r.pack_size),minimumQuantity:Number(r.minimum_quantity),priceBasis:r.price_basis,available:!!r.available,effectiveDate:r.effective_date,calculationCode:r.calculation_code||null,confirmCalculationMapping:!!r.calculation_code,packPricePence:next});
+        if(!active())return;data=await call(path);if(active())status.textContent="Unit price saved.";
+       }catch(e){if(active())status.textContent=e.message;}
+       finally{busy=false;if(active())draw();}
+      });
+      savePrice.disabled=true;
+      unitInput.oninput=()=>{savePrice.disabled=busy||unitInput.value===(r.pack_price_pence==null?"":(r.pack_price_pence/Number(r.pack_size)/100).toFixed(2));};
+      line.append(unitInput,savePrice);
+     }else line.append(el("strong",unit));
      if(data.editable){const edit=button("Edit",()=>{if(!editing&&!busy){editing=r;view="list";draw();}});edit.setAttribute("aria-label","Edit "+(p?.name||sku)+" · "+s.name+" · "+(r.variety||r.supplier_name));line.append(edit);}
      td.append(line);
     }
