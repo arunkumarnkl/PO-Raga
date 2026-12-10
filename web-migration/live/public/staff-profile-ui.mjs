@@ -50,6 +50,7 @@ export async function mountStaffProfiles({root,call,active}){
   if(busy||!data||!active())return;
   const directory=structuredClone({staffRecords:data.staffRecords||[],teams:data.teams||[]});
   const team=directory.teams.find(t=>t.id===parent);
+  if(team)team.managerProfiles??=[];
   const records=kind==="agency"?directory.teams:kind==="manager"?team?.managerProfiles:directory.staffRecords;
   if(!records)return;
   const old=id?records.find(r=>r.id===id):null;if(id&&!old)return;
