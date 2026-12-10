@@ -24,12 +24,14 @@ export async function adminExtraRecordsRoute(request,env,session,csrfOkay){
  if(request.method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const db=env.DB,path=new URL(request.url).pathname;
  if(path==="/api/admin/extra-records"&&request.method==="GET"){
-  const [list,planning]=await Promise.all([
+  const [list,planning,blue,kitchen]=await Promise.all([
    db.prepare("SELECT id,record_type AS recordType,record_name AS name,category,unit,description,record_scope AS scope,event_id AS eventId,valid_from AS validFrom,valid_to AS validTo,native_status AS nativeStatus,revision,active,created_at AS createdAt FROM ops_admin_extra_records ORDER BY created_at DESC,id LIMIT 1000").all(),
-   db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first()
+   db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first(),
+   db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active FROM ops_blue_accessories ORDER BY department,item_name").all(),
+   db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active,zone FROM ops_kitchen_items WHERE zone IN ('PURPLE','GREEN') AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_name").all()
   ]);
   const events=planning?.payload?(JSON.parse(planning.payload).events||[]):[];
-  return respond({ok:true,types:TYPES,records:list.results||[],
+  return respond({ok:true,types:TYPES,records:list.results||[],packing:[...(blue.results||[]).map(r=>({...r,recordType:"Blue Zone"})),...(kitchen.results||[]).map(r=>({...r,recordType:r.zone==="PURPLE"?"Purple Zone":"Green Zone"}))],
    events:events.map(e=>({id:e.id,no:e.no||e.id,date:e.date||"",venueId:e.venueId||""}))
    .filter(e=>validId(e.id)).slice(-500)});
  }
@@ -75,6 +77,24 @@ export async function adminExtraRecordsRoute(request,env,session,csrfOkay){
    .bind(crypto.randomUUID(),eventId||"","admin-extra-record",id,"created",JSON.stringify({type:x.recordType,scope:x.scope,eventId,from,to,nativeStatus}),session.id));
   try{await db.batch(q)}catch(e){if(/UNIQUE constraint/i.test(e.message||""))return fail("DUPLICATE_OR_ID_CONFLICT",409);throw e}
   return respond({ok:true,id,nativeStatus,scope:x.scope,recordType:x.recordType},201);
+ }
+ if(path==="/api/admin/extra-records/packing"&&request.method==="PATCH"){
+  let x;try{x=await request.json()}catch{return fail("INVALID_JSON")}
+  if(!x||!INTEGRATED.has(x.recordType)||!printable(x.id,150)||!printable(x.name,150)||!printable(x.category,90)||!printable(x.unit,35)||!x.before||typeof x.before.name!=="string"||typeof x.before.category!=="string"||typeof x.before.unit!=="string")return fail("INVALID_PACKING_CHANGE");
+  const blue=x.recordType==="Blue Zone",zone=x.recordType==="Purple Zone"?"PURPLE":"GREEN",table=blue?"ops_blue_accessories":"ops_kitchen_items";
+  const key=escName(x.name);if(!key)return fail("INVALID_NAME");
+  const current=await (blue?db.prepare("SELECT item_name AS name,department AS category,unit,active FROM ops_blue_accessories WHERE item_id=?").bind(x.id):db.prepare("SELECT item_name AS name,department AS category,unit,active FROM ops_kitchen_items WHERE item_id=? AND zone=? AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL)").bind(x.id,zone)).first();
+  if(!current||!current.active)return fail("NOT_FOUND",404);
+  if(current.name!==x.before.name||current.category!==x.before.category||current.unit!==x.before.unit)return fail("REVISION_CONFLICT",409);
+  const siblings=await (blue?db.prepare("SELECT item_id AS id,item_name AS name FROM ops_blue_accessories WHERE active=1").all():db.prepare("SELECT item_id AS id,item_name AS name FROM ops_kitchen_items WHERE zone=? AND active=1").bind(zone).all());
+  if((siblings.results||[]).some(r=>r.id!==x.id&&escName(r.name)===key))return fail("RECORD_ALREADY_EXISTS",409);
+  const statement="UPDATE "+table+" SET item_name=?,department=?,unit=? WHERE item_id=? AND item_name=? AND department=? AND unit=? AND active=1"+(blue?"":" AND zone=?");
+  const values=[x.name.trim(),x.category.trim(),x.unit.trim(),x.id,current.name,current.category,current.unit,...(blue?[]:[zone])];
+  const q=[db.prepare(statement).bind(...values),
+   db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","packing-master",x.id,"updated",JSON.stringify({type:x.recordType,before:current,after:{name:x.name.trim(),category:x.category.trim(),unit:x.unit.trim()}}),session.id),
+   db.prepare("UPDATE ops_admin_extra_records SET record_name=?,name_key=?,category=?,unit=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND record_type=? AND changes()=1").bind(x.name.trim(),key,x.category.trim(),x.unit.trim(),session.id,x.id,x.recordType)];
+  try{const result=await db.batch(q);if(!result[0]?.meta?.changes)return fail("REVISION_CONFLICT",409);}catch(e){if(/UNIQUE constraint/i.test(e.message||""))return fail("DUPLICATE_OR_ID_CONFLICT",409);throw e;}
+  return respond({ok:true,id:x.id});
  }
  const match=path.match(/^\/api\/admin\/extra-records\/([a-z0-9-]{1,64})$/i);
  if(match&&request.method==="PATCH"){
