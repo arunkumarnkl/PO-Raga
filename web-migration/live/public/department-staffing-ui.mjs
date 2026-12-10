@@ -173,7 +173,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  if(mode==="finance"){financeView(host,data,{call,endpoint,active});return;}
  let rows=structuredClone(data.plan?.rows||[]),editable=data.editable===true,ack=!!data.plan?.legacyAcknowledged,busy=false,dirty=false;
  const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
- const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Chef name","Pay shift",""]);
+ const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Named staff","Pay shift",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
  const add=button("+ Add Chef"),addPorter=button("+ Porter"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");add.dataset.addKitchenChef="";
  const mail=button("Email staffing (optional)"),mailPanel=el("div");
@@ -194,25 +194,28 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
    }
    const role=select(roles.map(x=>[x,x]),r.role),qty=input("number",r.quantity,"Quantity"),name=input("text",r.name,"Name / reference"),start=input("time",r.start,"Reporting time"),finish=input("time",r.finish,"Finish time"),pause=input("number",r.breakMinutes,"Break minutes"),remove=button("Remove");
    role.setAttribute("aria-label","Kitchen role");qty.min="1";qty.max="1000";qty.step="1";pause.min="0";pause.max="1440";pause.step="1";
-   const agency=select([["","Select Porter agency"],...(data.agencies||[]).filter(a=>a.roles.includes(r.role)).map(a=>[a.id,a.name])],r.agencyId);
+   const agency=select([["","Select Porter agency"],...(data.agencies||[]).filter(a=>a.roles.includes(r.role)&&(a.active!==false||a.id===r.agencyId)).map(a=>[a.id,a.name+(a.active===false?" · Inactive":"")])],r.agencyId);
    agency.setAttribute("aria-label","Agency");
    if(r.agencyId&&!agency.value){const old=el("option","Unavailable agency — review");old.value=r.agencyId;agency.append(old);agency.value=r.agencyId;}
    const chef=r.role==="Chef",shift=select([["","Select shift"],["Single","Single"],["Double","Double"]],r.shift||"");
    shift.setAttribute("aria-label","Pay shift");
-   const profile=select([["","Select Chef name"],...(data.chefs||[]).map(p=>[p.id,p.name])],r.chefId||"");
-   profile.setAttribute("aria-label","Chef name");
+   const profileList=chef?data.chefs||[]:data.porters||[],profileKey=chef?"chefId":"porterId";
+   const profile=select([["",chef?"Select Chef name":"Select independent Porter"],...profileList.filter(p=>p.active!==false||p.id===r[profileKey]).map(p=>[p.id,p.name+(p.active===false?" · Inactive":"")])],r[profileKey]||"");
+   profile.setAttribute("aria-label",chef?"Chef name":"Independent Porter name");
+   if(!chef&&r.porterId&&!profile.value){const unavailable=el("option","Unavailable Porter — review");unavailable.value=r.porterId;profile.append(unavailable);profile.value=r.porterId;}
    if(chef&&(r.agencyId||r.quantity!==1||r.chefId&&!profile.value||!r.chefId&&r.name)){
     const old=el("option","Existing assignment — select named Chef");old.value="";profile.options[0].textContent=old.textContent;profile.value="";
    }
-   profile.onchange=()=>{r.chefId=profile.value;r.name=(data.chefs||[]).find(p=>p.id===profile.value)?.name||"";r.agencyId="";r.quantity=1;dirty=true;draw();};
+   profile.onchange=()=>{r[profileKey]=profile.value;r.name=profileList.find(p=>p.id===profile.value)?.name||"";if(profile.value||chef){r.agencyId="";r.quantity=1;}dirty=true;draw();};
    role.onchange=()=>{r.role=role.value;r.agencyId="";r.chefId="";r.porterId="";r.name="";r.quantity=1;r.shift="Single";r.payBasis="shift";r.start="";r.finish="";r.breakMinutes=0;dirty=true;draw();};
    shift.onchange=()=>{r.shift=shift.value;dirty=true;};
    for(const [n,key,numeric] of [[qty,"quantity",true],[agency,"agencyId",false],[name,"name",false],[start,"start",false],[finish,"finish",false],[pause,"breakMinutes",true]])n.oninput=()=>{r[key]=numeric?Number(n.value):n.value;dirty=true;};
    agency.onchange=()=>{r.agencyId=agency.value;r.porterId="";r.name="";dirty=true;draw();};
    remove.onclick=()=>{rows=rows.filter(x=>x!==r);dirty=true;draw();};
    for(const n of [role,qty,agency,name,profile,shift,start,finish,pause,remove])n.disabled=!editable||busy;
-   if(r.financeExtraId){role.disabled=qty.disabled=remove.disabled=true;const x=(data.financeExtraDemand||[]).find(x=>x.extraId===r.financeExtraId);const label=el("span",x&&x.revision===r.financeExtraRevision?"Finance extra":"Finance extra · review source change");tr.title=label.textContent;}
-   for(const n of [role,chef?"1":qty,chef?"—":agency,chef?profile:"—",shift,remove])cell(tr,n);
+   if(r.porterId)qty.disabled=true;
+   if(r.financeExtraId){role.disabled=qty.disabled=remove.disabled=true;if(r.quantity>1)profile.disabled=true;const x=(data.financeExtraDemand||[]).find(x=>x.extraId===r.financeExtraId);const label=el("span",x&&x.revision===r.financeExtraRevision?"Finance extra":"Finance extra · review source change");tr.title=label.textContent;}
+   for(const n of [role,chef||r.porterId?"1":qty,chef?"—":agency,profile,shift,remove])cell(tr,n);
   }
   addPorter.disabled=add.disabled=save.disabled=confirm.disabled=check.disabled=!editable||busy;
   mail.disabled=!editable||busy||dirty||data.plan?.status!=="confirmed";
@@ -248,7 +251,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
   }catch(e){if(active())mailPanel.replaceChildren(el("p",e.message));}
   finally{if(active())mail.disabled=!editable||dirty||data.plan?.status!=="confirmed";}
  };
- host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef: named profile. Porter: agency and quantity. Single / Double shifts only for new allocations."),planStatus);
+ host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef: named profile. Porter: agency and quantity or named independent profile. Single / Double shifts only for new allocations."),planStatus);
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
  const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;if(addChefOnOpen&&editable)appendRole("Chef");
 }
