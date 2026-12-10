@@ -11,7 +11,7 @@ export function staffingShiftSuggestion(M,e,role,count,matrix={}){
  const finish=[times.eventFinish,times.barClose,times.dinnerFinish,times.lunchEnd,times.breakfastEnd].find(valid)||"";
  const existing=M.suggestedShift(e,bar?"bar":"floor",count);
  const specialist=special?M.specialistShift(e,role):null;
- const start=specialist?specialist.start:(bar?existing.start||clock(times.receptionStart,-15)||clock(first,-15):clock(first,-30));
+ const start=specialist?specialist.start:(bar?(e.operationalTimingVersion===1?clock(times.barOpen,-15):"")||existing.start||clock(times.receptionStart,-15)||clock(first,-15):clock(first,-30));
  const end=specialist?specialist.end:(bar?[times.barClose,times.eventFinish].find(valid)||"":finish);
  return {label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",start:roundShiftClock(start),end:roundShiftClock(end,true),breakMinutes:0};
 }
