@@ -228,6 +228,7 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
 
 // Explicit, recipient-specific projections of saved Event Sheet data.
 // No finance, commercial rates, guest names or raw client approval evidence.
+function legacyDrinksPackageName(pack){return ({'Full':'Standard Soft','Soft Drink Package':'Standard Soft','Standard Soft':'Standard Soft','Table drinks':'Table Only','Table Drink Package':'Table Only','TableOnly':'Table Only','Table Only':'Table Only','No drinks':'No Drinks','No':'No Drinks','None':'No Drinks','No Drinks':'No Drinks','Reception':'Alcohol tier review required'}[pack]||'Not recorded');}
 export function drinksSessionList(sessions,packages){
  const rows=Array.isArray(sessions)?sessions:[],plans=Array.isArray(packages)?packages:[];
  return rows.map(s=>{
@@ -235,7 +236,7 @@ export function drinksSessionList(sessions,packages){
   const groups=new Map();
   for(const p of chosen)for(const i of p.items||[]){if(!groups.has(i.group))groups.set(i.group,new Set());groups.get(i.group).add(i.label);}
   const details=[...groups].map(([group,items])=>'<li><strong>'+esc(group)+':</strong> '+[...items].map(esc).join(', ')+'</li>').join('');
-  return '<section class="ops-drinks-session"><h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||({'Full':'Standard Soft','Soft Drink Package':'Standard Soft','Standard Soft':'Standard Soft','Table drinks':'Table Only','Table Drink Package':'Table Only','TableOnly':'Table Only','Table Only':'Table Only','No drinks':'No Drinks','No':'No Drinks','None':'No Drinks','No Drinks':'No Drinks','Reception':'Alcohol tier review required'}[s.pack]||'Not recorded'))+'</strong>'+(chosen.some(p=>p.tableWine)?' · Wine on tables':'')+'</p>'+(details?'<ul>'+details+'</ul>':chosen.some(p=>p.calculationMode==='None')?'<p>No package drinks selected.</p>':chosen.some(p=>p.calculationMode)?'<p>Existing service formula; review item quantities in Drinks PO.</p>':'<p>No approved item list recorded for this session.</p>')+'</section>';
+  return '<section class="ops-drinks-session"><h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||legacyDrinksPackageName(s.pack))+'</strong>'+(chosen.some(p=>p.tableWine)?' · Wine on tables':'')+'</p>'+(details?'<ul>'+details+'</ul>':chosen.some(p=>p.calculationMode==='None')?'<p>No package drinks selected.</p>':chosen.some(p=>p.calculationMode)?'<p>Existing service formula; review item quantities in Drinks PO.</p>':'<p>No approved item list recorded for this session.</p>')+'</section>';
  }).join('');
 }
 const EVENT_PRINT_STYLE=`
@@ -361,7 +362,7 @@ function barServicePrint(sessions,groups,d,internalStatus=true){
  return barServiceTable(sessions,groups,{internalStatus,packageCell:(x,meal,primary)=>{
   if(!primary)return "";
   const chosen=plans.filter(p=>p.sessions?.includes(meal.name));
-  if(!chosen.length)return '<span>No approved package recorded</span>';
+  if(!chosen.length)return '<div><strong>'+esc(legacyDrinksPackageName(meal.pack))+'</strong></div>'+(internalStatus?'<p>No approved item list recorded for this session.</p>':'<p>Item list not available.</p>');
   return chosen.map(p=>{
    const shared=p.sessions.length>1,key=JSON.stringify([p.packageId,p.sessions]);
    const duplicate=shared&&seen.has(key);if(shared)seen.add(key);

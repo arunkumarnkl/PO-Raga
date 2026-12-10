@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {suggestEventSheet} from '../public/event-sheet-templates.mjs';
-import {drinksSessionList} from '../public/event-seating-ui.mjs';
+import {drinksSessionList,hallSetupGroups,barServiceTable} from '../public/event-seating-ui.mjs';
 import {inferOvernightFinish,integratedItinerary} from '../public/run-sheet-model.mjs';
+
+import {halfHourChoices} from '../public/staffing-summary.mjs';
 
 const source=readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/operations-workspaces.css',import.meta.url),'utf8');
@@ -12,22 +14,24 @@ const end=source.indexOf('\n function reusePastEventSheet(',start);
 assert.ok(start>=0&&end>start,'Event Sheet renderer source must exist');
 // Execute the real renderer and form reader with isolated, non-persistent state.
 const common=source.slice(source.indexOf('const esc='),source.indexOf('const statusText='));
-const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish','integratedItinerary',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish,integratedItinerary);
+const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish','integratedItinerary','hallSetupGroups','barServiceTable','halfHourChoices',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish,integratedItinerary,hallSetupGroups,barServiceTable,halfHourChoices);
 const sessions=[{name:'Lunch',hall:'Hall A',pax:140,pack:'Full'},{name:'Dinner',hall:'Hall B',pax:220,pack:'TableOnly'}];
 const event={id:'test',hall:'Default Hall',sessions,eventType:'Wedding'};
 const data={eventInfo:{sessions},hallSetup:[{session:'Dinner',hall:'Hall B',layout:'Round tables',tables:22,notes:'Keep entrance clear'},{session:'Breakfast',hall:'Old Hall',notes:'Saved old setup'},{session:'Lunch',hall:'Hall A',equipment:'Tray stand'},{session:'Lunch',hall:'Hall A',notes:'Extra setup'}],approvedDrinksPackages:[{name:'Gold',sessions:['Dinner'],items:[{group:'Wine',label:'Merlot'}]},{name:'Standard Soft',sessions:['Lunch'],items:[{group:'Soft Drinks',label:'Coke'}]}]};
 const html=eventSheetLogistics(event,data,{});
 const hall=html.slice(html.indexOf('Hall Setup &amp; Venue Instructions'),html.indexOf('Suppliers, Bookings &amp; Delivery Plan'));
+const bar=html.slice(html.indexOf('Packages, Staffing &amp; Department Handover'));
+
 test('hall-first setup renders both separate tables with saved notes and actual meal allocations',()=>{
  assert.ok(hall.includes('Setup Instructions'));
- assert.ok(hall.includes('Bar Setup &amp; Drinks Instructions'));
+ assert.ok(bar.includes('data-bar-service-table'));
  for(const name of ['Hall A','Hall B','Old Hall','Lunch','Dinner','Breakfast'])assert.ok(hall.includes(name));
  assert.ok(hall.includes('Keep entrance clear'));assert.ok(hall.includes('Saved old setup'));
  assert.ok(hall.includes('Tray stand'));assert.ok(hall.includes('Extra setup'));
- assert.ok(hall.includes('Coke'));assert.ok(hall.includes('Merlot'));
- assert.equal((hall.match(/Standard Soft/g)||[]).length,1);
+ assert.ok(bar.includes('Coke'));assert.ok(bar.includes('Merlot'));
+ assert.equal((bar.match(/Standard Soft/g)||[]).length,1);
  assert.equal((hall.match(/data-hall-row=/g)||[]).length,4);
- assert.equal((hall.match(/data-bar-row=/g)||[]).length,4);
+ assert.equal((bar.match(/data-bar-row=/g)||[]).length,4);
 });
 test('blank setup is available for actual meal sessions only',()=>{
  const empty=eventSheetLogistics(event,{eventInfo:{sessions},hallSetup:[]},{});
