@@ -20,3 +20,11 @@ test("Legacy kitchen rows do not contribute to estimated costs",()=>{
  const x=financeLabourView({...event,staffing:{...event.staffing,counts:{...event.staffing.counts,Chef:9},chefAssignments:[{count:9}]}},kitchen,teams,staff).labour;
  assert.equal(x.estimatedTotalPence,null);assert.equal(x.totals.kitchen.knownCostPence,34200);assert.ok(x.warnings.some(w=>w.includes("Legacy Kitchen")));
 });
+
+test("independent Kitchen Porter uses own shift rate, not agency hourly rates",()=>{
+ const named={id:"port1",role:"Kitchen Porter",name:"Named Porter",singleShiftRate:95,doubleShiftRate:160};
+ const plan={status:"confirmed",rows:[{id:"named",role:"Kitchen Porter",quantity:1,porterId:"port1",agencyId:"",name:named.name,shift:"Double",payBasis:"shift"}]};
+ const x=financeLabourView(event,plan,teams,[...staff,named],[{id:"p1",name:"Planner"}],[],true).labour;
+ const row=x.rows.find(r=>r.role==="Kitchen Porter");
+ assert.equal(row.name,"Named Porter");assert.equal(row.totalPence,16000);assert.equal(row.plannedMinutes,null);assert.equal(row.agencyId,"");assert.equal(x.totals.kitchen.knownCostPence,16000);
+});
