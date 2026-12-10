@@ -56,9 +56,9 @@ test("A PO allocation is in one zone only, and quantities remain unchanged",()=>
   {item:{name:"Coke 1.5 L",category:"Fizzy drinks"},events:{a:{qty:12}},unit:12}
  ];
  const split=splitWarehouseZoneRows(rows);
- assert.equal(split.yellow.length,1);
- assert.equal(split.blue.length,1);
- assert.equal(split.yellow[0].events.a.qty,30);
+ assert.equal(split.yellow.length,0);
+ assert.equal(split.blue.length,2);
+ assert.equal(split.blue[0].events.a.qty,30);
  assert.equal(rows[0].events.a.qty,30);
  assert.ok(yellowRowConflict({name:"Thali"},{name:"THALI"}));
 });
@@ -148,4 +148,12 @@ test("Yellow event detail supplies authoritative sessions and the entry grid use
  assert.match(markup,/data-yellow-session="Reception"/);
  assert.match(markup,/data-ops-action="yellow-save-quantities"/);
  assert.match(markup,/data-yellow-save-status/);
+});
+
+test("new Blue dispatch includes CCLG and glassware; Yellow retains tea and canape accessories",()=>{
+ const rows=[{item:{name:"Thali",category:"Unit List"},unit:20},{item:{name:"Whisky Tumbler",category:"Glassware"},unit:5},{item:{name:"Coffee Powder",category:"Coffee"},unit:2},{item:{name:"Wooden Cones",category:"Accessories and equipment"},unit:50}];
+ const split=splitWarehouseZoneRows(rows);
+ assert.deepEqual(split.blue.map(r=>r.item.name),["Thali","Whisky Tumbler"]);
+ assert.deepEqual(split.yellow.map(r=>r.item.name),["Coffee Powder","Wooden Cones"]);
+ assert.equal(split.blue[0].unit,20);assert.equal(split.yellow[1].unit,50);
 });

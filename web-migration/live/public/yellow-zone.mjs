@@ -26,11 +26,17 @@ export function yellowCategory(item,{kitchenAccessory=false}={}){
  }
  return "";
 }
+// Keep the original four categories for historical manual records and receipts.
+export const KITCHEN_YELLOW_CATEGORIES=Object.freeze([YELLOW_CATEGORIES[1],YELLOW_CATEGORIES[2]]);
+export function kitchenYellowCategory(item,options){
+ const category=yellowCategory(item,options);
+ return KITCHEN_YELLOW_CATEGORIES.includes(category)?category:"";
+}
 export const yellowCatalogId=productId=>"YPR-"+String(productId).replace(/\.0+$/,"");
 export function splitWarehouseZoneRows(rows){
  const blue=[],yellow=[];
  for(const row of rows||[]){
-  const category=yellowCategory(row.item||row);
+  const category=kitchenYellowCategory(row.item||row);
   if(category)yellow.push({...row,yellowCategory:category});
   else blue.push(row);
  }
