@@ -387,12 +387,13 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(!ALLOWED.has(dataset))return fail("INVALID_DATASET",404);
   const current=await snapshot(env.DB,dataset);
   if(method==="GET"){
-   let ingredientNames,ingredientSKUs,productAvailability,priceSuppliers;
+   let ingredientNames,ingredientSKUs,ingredientPriceDetails,productAvailability,priceSuppliers;
    if(dataset==="po_supplier_prices")priceSuppliers=priceSupplierOptions(records(await vendorRowsForProducts(env.DB)));
    if(dataset==="recipe"||dataset==="po_supplier_prices"){
     const ingredientMaster=await snapshot(env.DB,"ingredients");
     ingredientSKUs=Object.fromEntries(records(ingredientMaster.rows).filter(p=>p.sku).map(p=>[p.sku,id(p.id)]));
     ingredientNames=Object.fromEntries(Object.entries(indexIngredients(records(ingredientMaster.rows))).map(([id,item])=>[id,item.item]));
+    if(dataset==="po_supplier_prices")ingredientPriceDetails=Object.fromEntries(records(ingredientMaster.rows).map(p=>[id(p.id),{category:p.category||"",packSize:Number(p["case size"]),unit:p.unit||""}]));
    }
    if(dataset==="ingredients"&&url.searchParams.get("locations")==="1"){
     const [vendors,planning]=await Promise.all([vendorRowsForProducts(env.DB),
@@ -400,7 +401,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
     const matches=planning?JSON.parse(planning.payload).warehouseMatches||{}:{};
     productAvailability=buildProductAvailability(current.rows,vendors,matches,planning?.revision||0);
    }
-   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,productAvailability,priceSuppliers,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
+   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,ingredientPriceDetails,productAvailability,priceSuppliers,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
   if(method!=="PATCH"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const body=await safeBody(request);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);
