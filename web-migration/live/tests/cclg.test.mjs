@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {deliveryRows,suggestion,items,cleanOrder,glassCrateSize,suggestedRoute,venueFacility,reuseWithinHall,unitRoute,venueRoute} from "../public/cclg-engine.mjs";
+import {deliveryRows,suggestion,items,cleanOrder,glassCrateSize,suggestedRoute,venueFacility,unavailableVenueRoutes,reuseWithinHall,unitRoute,venueRoute} from "../public/cclg-engine.mjs";
 import {openCCLG} from "../public/cclg-ui.mjs";
 import {serviceChoiceKeys} from "../public/cclg-engine.mjs";
 const reviewedBuffet=name=>Object.fromEntries(serviceChoiceKeys("Buffet",name).map(key=>[key,false]));
@@ -261,4 +261,13 @@ test("venue item exceptions override category default without inventing partial 
  assert.notEqual(suggestedRoute("FR14",event,{...venue,hire:"Dry Hire",itemExceptions:{FR14:"Provided"}}),venueRoute);
  assert.equal(suggestedRoute("G101",{...event,smartRoutingRules:[{product_sku:"G101",source:"Venue provided"}]},{...venue,itemExceptions:{G101:"Not provided"}}),"Equipment Hire");
  assert.equal(suggestedRoute("G104",event,{...venue,itemExceptions:{G104:"Provided"}}),unitRoute);
+});
+
+test("explicit N prevents omission of required items on a newly finalised linked order",()=>{
+ const event={sessions:[{name:"Dinner",pax:100,hall:"Main"}]},venue={name:"Example",itemExceptions:{G101:"Not provided",G102:"Limited"}};
+ const order={finalised:true,sessions:{Dinner:{style:"Buffet",qty:{G101:100,G102:100}}},lines:{G101:{source:venueRoute},G102:{source:venueRoute}}};
+ assert.equal(unavailableVenueRoutes(event,order,venue).length,1);
+ assert.deepEqual(unavailableVenueRoutes(event,{...order,finalised:false},venue),[]);
+ assert.deepEqual(unavailableVenueRoutes(event,{...order,sessions:{Dinner:{style:"Buffet",qty:{G101:0,G102:100}}}},venue),[]);
+ assert.deepEqual(unavailableVenueRoutes(event,{...order,lines:{...order.lines,G101:{source:unitRoute}}},venue),[]);
 });
