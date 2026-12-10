@@ -415,7 +415,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
   const routes=await getLiveMailSettings(env);
-  return send({...exportOptions(record,snapshot,masters,routes,await removedSupplierNotices(env.DB,record,snapshot,masters,routes)),manualTemplate:(await getManualTemplates(env.DB)).po});
+  return send(exportOptions(record,snapshot,masters,routes,await removedSupplierNotices(env.DB,record,snapshot,masters,routes)));
  }
  if(segments.length===4&&segments[3]==="routing-email"&&method==="POST"){
   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
