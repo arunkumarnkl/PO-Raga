@@ -59,7 +59,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  const courseOptions={Starter:["Plated Service","Buffet"],"Main Course":["Plated Service","Buffet","Bowl Food"],Dessert:["Plated Service","Buffet"]};
  const categoryOptions={"Canapé":["canape-grid","a8-grid","foldtags-grid"],"Live Station":["a4-live"],Starter:["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"],"Main Course":["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"],Dessert:["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"],Other:["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"]};
  const printOptions={dinnerPlated:["half-a4","a4"],dinnerCanape:["canape-grid","a8-grid","a6-grid"],selectivePlated:["half-a4","a4"],selectiveBuffet:["a4","half-a4"],dinnerBuffet:["a4","half-a4"],liveStation:["a4-live","a4"],a4Companions:["a8-grid","canape-grid","foldtags-grid","a6-grid"]};
- const originalSections=[["meal-defaults","Print Rules · Meal defaults"],["a4-text-fit","Print Rules · A4 text fit"],["choices","Print Rules · Shared options"],["printing-rules","Print Rules · Dish routing"],["client-formats","Print Rules · Client formats"],["workspace-mode","Workspace"],["dietary-logo-rules","Dietary Logos"],["branding","Logos"]];
+ const originalSections=[["meal-defaults","Print Rules · Meal defaults"],["a4-text-fit","Print Rules · A4 text fit"],["choices","Print Rules · Shared options"],["printing-rules","Print Rules · Dish routing"],["client-formats","Print Rules · Client formats"],["workspace-mode","Workspace"],["dietary-logo-rules","Dietary Logos"],["branding","Company logo"],["feedback-qr","Guest feedback QR"],["feedback-copy","Guest feedback wording"]];
  const sectionLabels=new Map(originalSections);
  function validOriginalSettings(key,value){
   const enabled=(part,options)=>Array.isArray(part?.enabled)&&part.enabled.length>0&&part.enabled.every(v=>options.includes(v))&&part.enabled.includes(part.default);
@@ -69,6 +69,8 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   if(key==="client-formats"&&Array.isArray(value.formats))return value.formats.length>0&&value.formats.every(v=>["a4","a6-grid","a4-live","half-a4"].includes(v));
   if(key==="a4-text-fit")return ["shrink","largest"].includes(value.buffet)&&["shrink","largest"].includes(value.live)&&[110,120,130,140,150].includes(Number(value.cap));
   if(key==="workspace-mode")return ["current","wizard","board"].includes(value.mode);
+  if(["branding","feedback-qr"].includes(key))return typeof value.image==="string";
+  if(key==="feedback-copy")return typeof value.title==="string"&&!!value.title.trim()&&value.title.length<=120&&typeof value.message==="string"&&!!value.message.trim()&&value.message.length<=700;
   return true;
  }
  function renderOriginalControls(host,data,editable,key){
@@ -77,6 +79,9 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   const group=(parent,title)=>{const f=el("fieldset");f.className="ms-setting-group";f.append(el("legend",title));parent.append(f);return f;};
   const select=(parent,title,options,value,change)=>{const l=el("label",title),s=el("select");for(const v of [...new Set([...options,...(value==null?[]:[value])])])s.append(new Option(label(v),v));s.value=String(value??"");s.disabled=!editable;s.onchange=()=>{change(s.value);sync();};l.append(s);parent.append(l);return s;};
   const checks=(parent,title,options,values,change)=>{const f=group(parent,title),selected=new Set(values||[]);for(const v of [...new Set([...options,...selected])]){const l=el("label"),box=el("input");box.type="checkbox";box.value=v;box.checked=selected.has(v);box.disabled=!editable;box.onchange=()=>{if(box.checked)selected.add(v);else selected.delete(v);change([...selected]);sync();};l.append(box,document.createTextNode(" "+label(v)));f.append(l);}return f;};
+  const imageControl=(parent,title,k,max)=>{const g=group(parent,title),preview=el("img");preview.alt=title;preview.style.cssText="max-width:180px;max-height:130px;object-fit:contain";const show=()=>{const v=clone[k];preview.hidden=!(typeof v==="string"&&/^data:image\\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v));if(!preview.hidden)preview.src=v;else preview.removeAttribute("src");};show();const file=el("input");file.type="file";file.accept="image/png,image/jpeg,image/webp";file.disabled=!editable;file.setAttribute("aria-label",title+" upload");file.onchange=async()=>{const selected=file.files?.[0];if(!selected)return;if(selected.size>max||!["image/png","image/jpeg","image/webp"].includes(selected.type)){notice(settingsStatus,"Choose a PNG, JPEG or WebP below "+Math.floor(max/1000)+" KB.");file.value="";return;}const reader=new FileReader();reader.onload=()=>{if(!host.contains(file)||settingsSelect.value!==key)return;clone[k]=String(reader.result);show();sync();};reader.readAsDataURL(selected);};const reset=el("button","Remove / use default");reset.type="button";reset.disabled=!editable;reset.onclick=()=>{clone[k]="";file.value="";show();sync();};g.append(preview,file,reset);};
+  if(key==="branding"||key==="feedback-qr"){imageControl(host,key==="branding"?"Company logo":"Official guest feedback QR","image",150000);return true;}
+  if(key==="feedback-copy"){for(const [k,title,max] of [["title","Feedback heading",120],["message","Feedback message",700]]){const l=el("label",title),input=el(k==="message"?"textarea":"input");input.maxLength=max;input.value=clone[k]||"";input.disabled=!editable;input.oninput=()=>{clone[k]=input.value;sync();};l.append(input);host.append(l);}return true;}
   if(key==="choices"){
    for(const [name,options] of Object.entries(choiceOptions)){const part=clone[name];if(!part||!Array.isArray(part.enabled))continue;const f=group(host,label(name));checks(f,"Enabled options",options,part.enabled,v=>{part.enabled=v;});select(f,"Default choice",options,part.default,v=>{part.default=v;});}return true;
   }
@@ -100,7 +105,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    if(typeof clone.enabled==="boolean"){const l=el("label"," Print dietary logos"),box=el("input");box.type="checkbox";box.checked=clone.enabled;box.disabled=!editable;box.onchange=()=>{clone.enabled=box.checked;sync();};l.prepend(box);host.append(l);}
    for(const [k,title] of [["regularStyle","Full-size badge style"],["smallStyle","Small-label badge style"]])if(Object.hasOwn(clone,k))select(host,title,["circle","outline"],clone[k],v=>{clone[k]=v;});
    for(const [k,title,lo,hi] of [["regularMm","Full-size badge (mm)",6,10],["smallMm","Small-label badge (mm)",5,8]])if(Object.hasOwn(clone,k))select(host,title,Array.from({length:hi-lo+1},(_,i)=>lo+i),clone[k],v=>{clone[k]=Number(v);});
-   for(const [k,title] of [["veganImage","Vegan"],["vegetarianImage","Vegetarian"]])if(typeof clone[k]==="string"){const f=group(host,title+" replacement");f.append(el("p",clone[k]?"Custom image retained":"Built-in badge"));}return true;
+   for(const [k,title] of [["veganImage","Vegan"],["vegetarianImage","Vegetarian"]])imageControl(host,title+" replacement",k,50000);return true;
   }
   return false;
  }
@@ -151,7 +156,8 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    const data=await call("/api/menu/admin/settings?key="+encodeURIComponent(key));
    if(ticket!==settingsEpoch||settingsSelect.value!==key)return;
    revision=data.revision;loadedKey=key;settingsReady=true;settingsJson.disabled=!section.canEdit;
-   settingsJson.value=JSON.stringify(data.value??{},null,2);renderSimpleSettings(data.value,section.canEdit);
+   const starting=data.value??(["branding","feedback-qr"].includes(key)?{image:""}:key==="feedback-copy"?{title:"We Value Your Feedback",message:"Thank you for celebrating with us. Please scan the QR code below to share your experience."}:null);
+   settingsJson.value=JSON.stringify(starting??{},null,2);renderSimpleSettings(starting,section.canEdit);
    notice(settingsStatus,data.value===null?"Not imported — original configuration required.":"Loaded revision "+revision);
    syncSettingsSave();
   }catch(e){if(ticket===settingsEpoch)errorPopup(e,settingsStatus);}
