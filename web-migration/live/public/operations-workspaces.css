@@ -797,3 +797,13 @@ body.ops-unified #workspace [data-doc-section=kitchen]>h3{display:flex;align-ite
   body.ops-unified #workspace #ops-event-workspace .ops-reuse-head>.ops-work-actions{margin-left:0!important}
  }
 }
+
+/* Weekly event column colours. */
+body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+4):not([colspan]){--prep-tint:#e0eefc;--prep-head:#bad7f5}
+body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+5):not([colspan]){--prep-tint:#e3f3e6;--prep-head:#bfe4c7}
+body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+6):not([colspan]){--prep-tint:#fff0d5;--prep-head:#f4d596}
+body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+7):not([colspan]){--prep-tint:#eee5fa;--prep-head:#d7c3f1}
+body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+8):not([colspan]){--prep-tint:#fce4eb;--prep-head:#f1bfd0}
+body #ops-kitchen-workspace .ops-weekly-matrix tr>:is(th,td):nth-child(6n+9):not([colspan]){--prep-tint:#e0f4f2;--prep-head:#b6e2de}
+body #ops-kitchen-workspace .ops-weekly-matrix tr>th:nth-child(n+4):not([colspan]){background:var(--prep-head,#e0eefc)!important;color:#172b3d!important}
+body #ops-kitchen-workspace .ops-weekly-matrix tr>td:nth-child(n+4):not([colspan]){background:var(--prep-tint,#f3f6f8)!important;color:#174b30!important;font-variant-numeric:tabular-nums;border:1px solid #a7b4bf;text-align:right}
