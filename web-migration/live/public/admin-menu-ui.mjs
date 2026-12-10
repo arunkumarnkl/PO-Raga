@@ -51,11 +51,55 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   let valid=false;try{const value=JSON.parse(settingsJson.value);valid=!!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length>0;}catch{}
   $("admin-menu-settings-save").disabled=!settingsReady||settingsBusy||!section?.canEdit||!valid||settingsSelect.value!==loadedKey;
  }
+ // Option vocabularies transcribed from Menustudio/security/review-only-security-worker.js.
+ const printFormats=["a4","a4-live","half-a4","a8-grid","foldtags-grid","a6-grid","canape-grid"];
+ const formatLabels={"a4":"A4 Buffet","a4-live":"Live Station A4","half-a4":"Table Menu Card","a8-grid":"A8 Tags","foldtags-grid":"FoldTags","a6-grid":"A6 Tags","canape-grid":"Canapé Labels"};
+ const choiceOptions={serviceModes:["Buffet","Regular Buffet","Thali","Plated Service","Buffet-Selective","Bowl Food","Canapé","Live Station","Other"],mealSessions:["Breakfast","Lunch","Dinner","HI Tea","Late Night Snack"],menuCategories:["Starter","Main Course","Dessert","Canapé","Live Station","Other"],printFormats};
+ const mealOptions={breakfast:["Buffet"],lunch:["Buffet","Regular Buffet","Thali","Plated Service"],dinner:["Plated Service","Buffet-Selective","Buffet","Thali","Bowl Food"],"hi-tea":["Buffet"],"late-night":["Other"]};
+ const courseOptions={Starter:["Plated Service","Buffet"],"Main Course":["Plated Service","Buffet","Bowl Food"],Dessert:["Plated Service","Buffet"]};
+ const categoryOptions={"Canapé":["canape-grid","a8-grid","foldtags-grid"],"Live Station":["a4-live"],Starter:["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"],"Main Course":["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"],Dessert:["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"],Other:["half-a4","a4","a8-grid","a6-grid","canape-grid","foldtags-grid"]};
+ const printOptions={dinnerPlated:["half-a4","a4"],dinnerCanape:["canape-grid","a8-grid","a6-grid"],selectivePlated:["half-a4","a4"],selectiveBuffet:["a4","half-a4"],dinnerBuffet:["a4","half-a4"],liveStation:["a4-live","a4"],a4Companions:["a8-grid","canape-grid","foldtags-grid","a6-grid"]};
+ const originalSections=[["meal-defaults","Print Rules · Meal defaults"],["a4-text-fit","Print Rules · A4 text fit"],["choices","Print Rules · Shared options"],["printing-rules","Print Rules · Dish routing"],["client-formats","Print Rules · Client formats"],["workspace-mode","Workspace"],["dietary-logo-rules","Dietary Logos"],["branding","Logos"]];
+ const sectionLabels=new Map(originalSections);
+ function renderOriginalControls(host,data,editable,key){
+  const clone=structuredClone(data),label=v=>formatLabels[v]||String(v).replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,c=>c.toUpperCase());
+  const sync=()=>{settingsJson.value=JSON.stringify(clone,null,2);syncSettingsSave();};
+  const group=(parent,title)=>{const f=el("fieldset");f.className="ms-setting-group";f.append(el("legend",title));parent.append(f);return f;};
+  const select=(parent,title,options,value,change)=>{const l=el("label",title),s=el("select");for(const v of [...new Set([...options,...(value==null?[]:[value])])])s.append(new Option(label(v),v));s.value=String(value??"");s.disabled=!editable;s.onchange=()=>{change(s.value);sync();};l.append(s);parent.append(l);return s;};
+  const checks=(parent,title,options,values,change)=>{const f=group(parent,title),selected=new Set(values||[]);for(const v of [...new Set([...options,...selected])]){const l=el("label"),box=el("input");box.type="checkbox";box.checked=selected.has(v);box.disabled=!editable;box.onchange=()=>{if(box.checked)selected.add(v);else selected.delete(v);change([...selected]);sync();};l.append(box,document.createTextNode(" "+label(v)));f.append(l);}return f;};
+  if(key==="choices"){
+   for(const [name,options] of Object.entries(choiceOptions)){const part=clone[name];if(!part||!Array.isArray(part.enabled))continue;const f=group(host,label(name));checks(f,"Enabled options",options,part.enabled,v=>{part.enabled=v;});select(f,"Default choice",options,part.default,v=>{part.default=v;});}return true;
+  }
+  if(key==="meal-defaults"){
+   const picker=el("select"),panels=new Map();for(const name of Object.keys(mealOptions))if(clone[name])picker.append(new Option(label(name.replace(/-/g," ")),name));picker.setAttribute("aria-label","Meal session");host.append(picker);
+   for(const name of Object.keys(mealOptions)){const m=clone[name];if(!m)continue;const f=group(host,label(name.replace(/-/g," ")));panels.set(name,f);
+    checks(f,"Available service styles",mealOptions[name],m.enabledServices||mealOptions[name],v=>{m.enabledServices=v;});
+    select(f,"Default service",mealOptions[name],m.service,v=>{m.service=v;m.group=["Plated Service","Buffet-Selective"].includes(v)?"course":"single";});
+    checks(f,"Print formats",printFormats,m.formats,v=>{m.formats=v;});
+    for(const [course,options] of Object.entries(courseOptions)){const part=m.courses?.[course];if(!part)continue;const g=group(f,course);checks(g,"Allowed service styles",options,part.enabled,v=>{part.enabled=v;});select(g,"Default service",options,part.default,v=>{part.default=v;});}
+    const categories=el("details");categories.append(el("summary","Category-wise print defaults"));f.append(categories);for(const [course,options] of Object.entries(categoryOptions)){const g=group(categories,course),toggle=el("input");toggle.type="checkbox";toggle.checked=Array.isArray(m.categoryFormats?.[course]);toggle.disabled=!editable;const l=el("label");l.append(toggle,document.createTextNode(" Override automatic defaults"));g.append(l);const controls=checks(g,"Formats",options,m.categoryFormats?.[course]||[],v=>{m.categoryFormats??={};if(toggle.checked)m.categoryFormats[course]=v;});controls.hidden=!toggle.checked;toggle.onchange=()=>{m.categoryFormats??={};if(toggle.checked)m.categoryFormats[course]=[...controls.querySelectorAll("input")].flatMap((n,i)=>n.checked?[options[i]]:[]);else delete m.categoryFormats[course];controls.hidden=!toggle.checked;sync();};}
+   }const show=()=>{for(const [name,f] of panels)f.hidden=name!==picker.value;};picker.onchange=show;show();return true;
+  }
+  if(key==="printing-rules"){
+   for(const [name,options] of Object.entries(printOptions)){if(!Object.hasOwn(clone,name))continue;const f=group(host,label(name));if(Array.isArray(clone[name]))checks(f,"Print formats",options,clone[name],v=>{clone[name]=v;});else select(f,"Print format",options,clone[name],v=>{clone[name]=v;});}return true;
+  }
+  if(key==="a4-text-fit"){for(const name of ["buffet","live"])if(Object.hasOwn(clone,name))select(host,name==="live"?"Live Station A4":"Buffet A4",["shrink","largest"],clone[name],v=>{clone[name]=v;});if(Object.hasOwn(clone,"cap"))select(host,"Maximum enlargement (%)",[110,120,130,140,150],clone.cap,v=>{clone.cap=Number(v);});return true;}
+  if(key==="workspace-mode"&&Object.hasOwn(clone,"mode")){select(host,"Staff workspace layout",["current","wizard","board"],clone.mode,v=>{clone.mode=v;});return true;}
+  if(key==="client-formats"&&Array.isArray(clone.formats)){checks(host,"Allowed client formats",["a4","a6-grid","a4-live","half-a4"],clone.formats,v=>{clone.formats=v;});return true;}
+  if(key==="dietary-logo-rules"){
+   if(typeof clone.enabled==="boolean"){const l=el("label"," Print dietary logos"),box=el("input");box.type="checkbox";box.checked=clone.enabled;box.disabled=!editable;box.onchange=()=>{clone.enabled=box.checked;sync();};l.prepend(box);host.append(l);}
+   for(const [k,title] of [["regularStyle","Full-size badge style"],["smallStyle","Small-label badge style"]])if(Object.hasOwn(clone,k))select(host,title,["circle","outline"],clone[k],v=>{clone[k]=v;});
+   for(const [k,title,lo,hi] of [["regularMm","Full-size badge (mm)",6,10],["smallMm","Small-label badge (mm)",5,8]])if(Object.hasOwn(clone,k))select(host,title,Array.from({length:hi-lo+1},(_,i)=>lo+i),clone[k],v=>{clone[k]=Number(v);});
+   for(const [k,title] of [["veganImage","Vegan"],["vegetarianImage","Vegetarian"]])if(typeof clone[k]==="string"){const f=group(host,title+" replacement");f.append(el("p",clone[k]?"Custom image retained":"Built-in badge"));}return true;
+  }
+  return false;
+ }
  function renderSimpleSettings(data,editable){
   const host=$("admin-menu-settings-fields");host.replaceChildren();
   if(!data||typeof data!=="object"||Array.isArray(data)||!Object.keys(data).length){
    const empty=el("p","No stored configuration. Import the verified original section using the advanced editor below. No defaults have been invented or applied.");empty.className="po-hint ms-setting-empty";host.append(empty);return;
   }
+  if(renderOriginalControls(host,data,editable,settingsSelect.value))return;
   const format=key=>String(key).replace(/([A-Z])/g," $1").replace(/[-_]/g," ").replace(/^./,c=>c.toUpperCase());
   function draw(parent,obj,path=[]){
    for(const [key,value] of Object.entries(obj)){
@@ -105,7 +149,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  async function loadSections(){
   const prior=settingsSelect.value;settingsReady=false;loadedKey="";syncSettingsSave();
   try{
-   const data=await call("/api/menu/admin/settings");sections=data.sections||[];settingsSelect.replaceChildren();
+   const data=await call("/api/menu/admin/settings");sections=(data.sections||[]).filter(s=>sectionLabels.has(s.key)).sort((a,b)=>originalSections.findIndex(x=>x[0]===a.key)-originalSections.findIndex(x=>x[0]===b.key)).map(s=>({...s,label:sectionLabels.get(s.key)}));settingsSelect.replaceChildren();
    for(const s of sections){const o=el("option",s.label);o.value=s.key;settingsSelect.append(o);}
    if(sections.some(s=>s.key===prior))settingsSelect.value=prior;
    settingsSelect.disabled=!sections.length;
