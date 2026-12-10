@@ -1354,6 +1354,13 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  access={...access,session};
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
+ // Dedicated directory boundary: Finance does not gain Planning write permission.
+ if(u.pathname==="/api/planning/staff-profiles"){
+  if(!["OPM","Finance"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  const rec=await stored(db);
+  return json({ok:true,revision:rec.revision,staffRecords:rec.data.staffRecords||[],teams:rec.data.teams||[],audit:staffingDirectoryDiagnostics(rec.data)});
+ }
  if(!access.role||!can(session,"planning"))return fail("ROLE_FORBIDDEN",403);
  if(u.pathname==="/api/planning/staff-formulas"){
   if(!admin||!can(session,"formulas","edit"))return fail("ROLE_FORBIDDEN",403);
