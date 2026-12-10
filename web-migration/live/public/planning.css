@@ -942,3 +942,11 @@ color-scheme:light!important;
   border-inline-end:0!important;
  }
 }
+
+
+/* Formula worksheet values follow the same calculated / edited colour convention. */
+[data-matrix-result],[data-staff-qty]{display:block;color:var(--quantity-suggested,#806000);font-weight:600}
+.cclg-matrix-table td[data-changed=true] .matrix-cell{color:var(--quantity-accepted,#185d35);font-weight:700}
+.cclg-matrix-table .matrix-cell:invalid{border-color:#b85b51}
+.cclg-matrix-table .matrix-basis{display:block;font-size:10px;overflow-wrap:anywhere}
+#matrix-settings .compact-matrix input,#matrix-settings .compact-matrix select{min-width:0;max-width:100%;box-sizing:border-box}
