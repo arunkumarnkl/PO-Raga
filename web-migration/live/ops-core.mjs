@@ -1,4 +1,4 @@
-import {readManualStatus,recordManualStatus,manualDocumentReview,warehouseWhatsAppText} from "./manual-whatsapp-status.mjs";
+import {readManualStatus,recordManualStatus,manualDocumentReview} from "./manual-whatsapp-status.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {miseEnPlaceRoute} from "./mise-en-place.mjs";
 import {vanEventBasis,cleanVanInput,vanScheduleProjection} from "./van-schedule-model.mjs";
@@ -1092,19 +1092,6 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="POST"){
    const x=await body(request);
    if(!obj(x))return fail("INVALID_BLUE_ACTION");
-   if(["manual-review","manual-sent","manual-acknowledged"].includes(x.action)){
-    const data=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"");
-    if(!data.ok)return reply(data,data.status||400);
-    if(!data.canEdit)return fail("ROLE_FORBIDDEN",403);
-    const selected=data.events.find(e=>e.id===x.eventId);
-    if(!selected||!await eventContext(db,session,access,selected.id,kitchen))return fail("EVENT_NOT_FOUND",404);
-    if(selected.financeWarnings?.length||selected.staleOverrides||!["Prepared","Printed"].includes(selected.dispatch))return fail("DISPATCH_REVIEW_REQUIRED",409);
-    try{
-     const message=warehouseWhatsAppText("BLUE",selected,data.rows);
-     const revision=await sha256Hex(JSON.stringify([selected.id,selected.date,selected.venue,data.rows.filter(r=>r.events?.[selected.id]).map(r=>[r.id,r.name,r.unit,r.events[selected.id]])]));
-     return reply(await manualDocumentReview(db,{kind:"warehouse-blue",eventId:selected.id,revision,message,number:x.number,action:x.action,reviewKey:x.reviewKey},session.id));
-    }catch(e){return fail(e.message,409);}
-   }
    const result=await blueZoneDispatchView(db,session,access,u.searchParams.get("week")||"",x);
    return reply(result,result.status||200);
   }
