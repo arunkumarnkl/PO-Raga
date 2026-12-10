@@ -87,7 +87,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
   if(!key(x?.taskKey)||!ROLES.includes(x.ownerRole)||!["",...ROLES].includes(x.reviewerRole)||
      !short(x.dueLabel,80)||!x.dueLabel.trim()||!["Required","When required","Full Hire"].includes(x.requirement)||
-     typeof x.enabled!=="boolean"||!integer(x.expectedRevision)||x.ownerRole===x.reviewerRole)return error("INVALID_PORTFOLIO_RULE");
+     typeof x.enabled!=="boolean"||!integer(x.expectedRevision))return error("INVALID_PORTFOLIO_RULE");
   const res=await db.prepare("UPDATE ops_portfolio_rules SET owner_role=?,reviewer_role=?,due_label=?,requirement=?,enabled=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE task_key=? AND revision=?")
    .bind(x.ownerRole,x.reviewerRole,x.dueLabel,x.requirement,Number(x.enabled),session.id,x.taskKey,x.expectedRevision).run();
   if(!res.meta?.changes)return error("REVISION_CONFLICT",409);
