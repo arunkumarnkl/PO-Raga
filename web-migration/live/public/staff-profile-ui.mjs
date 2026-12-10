@@ -20,7 +20,7 @@ export async function mountStaffProfiles({root,call,active}){
  async function load(){
   if(busy||!active())return;
   setBusy(true);note.textContent="Loading Staff Profiles…";editor.hidden=true;
-  try{const result=await call(endpoint);if(!active())return;data=result;note.textContent="Existing rates are read-only until effective-date history is connected. Existing allocations retain their original identities.";render();}
+  try{const result=await call(endpoint);if(!active())return;data=result;note.textContent="Existing profiles retain their IDs and legacy baseline rates. Use Rate history for dated changes.";render();}
   catch(e){if(active())note.textContent=e.message;}
   finally{setBusy(false);}
  }
@@ -34,6 +34,16 @@ export async function mountStaffProfiles({root,call,active}){
  function render(){
   if(!data||!active())return;
   const rows=[...(data.teams||[]).map(t=>({id:t.id,name:t.name,kind:"agency",roles:t.roles||[],contact:t.mailGroup||"",active:t.active!==false,rate:t.hourlyRate,single:t.porterSingleShiftRate,double:t.porterDoubleShiftRate})),...(data.staffRecords||[]).map(p=>({id:p.id,name:p.name,kind:"staff",independent:!p.agency&&!p.agencyId,roles:[p.role,...(p.role==="Chef"&&p.canDrive?["Driver"]:[])],contact:[p.phone,p.email].filter(Boolean).join(" · "),active:p.active!==false,rate:p.rate,single:p.singleShiftRate,double:p.doubleShiftRate,allowance:p.drivingAllowancePence==null?null:p.drivingAllowancePence/100})),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(p=>({id:p.id,parent:t.id,name:p.name,kind:"manager",roles:["Event Manager"],contact:t.name,active:t.active!==false&&p.active!==false,single:p.singleShiftRate,double:p.doubleShiftRate})))];
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  for(const row of rows){
+   const p=findProfile(data,row.kind,row.id,row.parent),v=(p?.rateHistory||[]).filter(x=>x.effectiveDate<=today).sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate)).at(-1)?.rates;
+   if(!v)continue;
+   const price=key=>v[key]==null?null:v[key]/100;
+   if(Object.hasOwn(v,"hourlyPence"))row.rate=price("hourlyPence");
+   if(Object.hasOwn(v,row.kind==="agency"?"porterSinglePence":"singlePence"))row.single=price(row.kind==="agency"?"porterSinglePence":"singlePence");
+   if(Object.hasOwn(v,row.kind==="agency"?"porterDoublePence":"doublePence"))row.double=price(row.kind==="agency"?"porterDoublePence":"doublePence");
+   if(Object.hasOwn(v,"drivingAllowancePence"))row.allowance=price("drivingAllowancePence");
+  }
   const q=search.value.trim().toLowerCase(),kind=filter.value;
   const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
   for(const label of ["Name","Role / type","Contact","Hourly","Single","Double","Driving allowance","Status","Actions"])head.append(el("th",label));
@@ -41,10 +51,58 @@ export async function mountStaffProfiles({root,call,active}){
    const tr=body.insertRow();
    for(const v of [p.name,p.kind==="agency"?"Agency · "+p.roles.join(", "):p.roles.join(" / "),p.contact||"—",money(p.rate),money(p.single),money(p.double),money(p.allowance),p.active?"Active":"Inactive"])tr.insertCell().textContent=v;
    const actions=tr.insertCell();actions.append(button("Edit",()=>edit(p.kind,p.id,p.parent)));
-   if(p.kind==="agency")actions.append(button("+ Manager",()=>edit("manager",null,p.id)));
+   actions.append(button("Rate history",()=>editRates(p.kind,p.id,p.parent)));
+   const source=findProfile(data,p.kind,p.id,p.parent);
+   actions.append(button(source?.active===false?"Restore":"Deactivate",()=>toggleStatus(p.kind,p.id,p.parent)));
+   if(p.kind==="agency"&&p.active)actions.append(button("+ Manager",()=>edit("manager",null,p.id)));
   }
   if(!body.rows.length){const td=body.insertRow().insertCell();td.colSpan=9;td.textContent="No matching profiles.";}
   grid.replaceChildren(table);
+ }
+ function findProfile(directory,kind,id,parent){
+  return (kind==="staff"?directory.staffRecords:kind==="agency"?directory.teams:directory.teams?.find(t=>t.id===parent)?.managerProfiles)?.find(p=>p.id===id);
+ }
+ function toggleStatus(kind,id,parent){
+  if(busy||!data||!active())return;
+  const directory=structuredClone({staffRecords:data.staffRecords||[],teams:data.teams||[]}),p=findProfile(directory,kind,id,parent);
+  if(!p)return;
+  const restore=p.active===false;
+  if(!window.confirm((restore?"Restore ":"Deactivate ")+p.name+"? Existing records will be retained."))return;
+  p.active=restore;
+  void save(directory);
+ }
+ function editRates(kind,id,parent){
+  if(busy||!data||!active())return;
+  const p=findProfile(data,kind,id,parent);if(!p)return;
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const mapping=kind==="agency"?[["hourlyPence","Hourly","hourlyRate"],["porterSinglePence","Porter single","porterSingleShiftRate"],["porterDoublePence","Porter double","porterDoubleShiftRate"]]:kind==="manager"?[["singlePence","Single","singleShiftRate"],["doublePence","Double","doubleShiftRate"]]:[["hourlyPence","Hourly","rate"],["singlePence","Single","singleShiftRate"],["doublePence","Double","doubleShiftRate"],...(p.role==="Chef"?[["drivingAllowancePence","Driving allowance","drivingAllowancePence"]]:[])];
+  const baseline=Object.fromEntries(mapping.map(([key,,prop])=>[key,p[prop]==null||p[prop]===""?null:Math.round(Number(p[prop])*(key==="drivingAllowancePence"?1:100))]));
+  const history=[...(p.rateHistory||[])].sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate));
+  const table=el("table"),h=table.createTHead().insertRow(),body=table.createTBody();
+  for(const name of ["Effective from",...mapping.map(x=>x[1]),"Status"])h.append(el("th",name));
+  const version=history.filter(x=>x.effectiveDate<=today).at(-1);
+  for(const row of [{effectiveDate:"Legacy · date unknown",rates:baseline},...history]){
+   const tr=body.insertRow();
+   for(const value of [row.effectiveDate,...mapping.map(([key])=>row.rates[key]==null?"—":money(row.rates[key]/100)),row.effectiveDate.startsWith("Legacy")?(version?"Previous":"Baseline"):row.effectiveDate>today?"Scheduled":row===version?"Current":"Previous"])tr.insertCell().textContent=value;
+  }
+  const scroll=el("div");scroll.className="ops-work-grid";scroll.append(table);
+  const box=el("div");box.className="ops-work-tools";const date=field(box,"Effective from",input("date",today));date.min=today;
+  const last=history.at(-1)?.rates||baseline;
+  const entries=mapping.map(([key,label])=>{const n=field(box,label+" (£)",input("number",last[key]==null?"":(last[key]/100).toFixed(2)));n.min="0";n.step=".01";return [key,n];});
+  const commit=button("Add new rate",async()=>{
+   if(busy||!active())return;
+   if(!date.value){note.textContent="Choose an effective date.";return;}
+   const rates={};
+   for(const [key,n] of entries){
+    if(n.value!==""&&!/^\d+(\.\d{1,2})?$/.test(n.value)){note.textContent="Use nonnegative amounts with up to two decimal places.";return;}
+    rates[key]=n.value===""?null:Math.round(Number(n.value)*100);
+   }
+   setBusy(true);commit.disabled=true;
+   try{const result=await call(endpoint,"POST",{action:"append-rate",kind,profileId:id,parentId:parent||"",revision:data.revision,effectiveDate:date.value,rates});if(!active())return;data=result;note.textContent="New dated rate saved.";render();editRates(kind,id,parent);}
+   catch(e){if(active())note.textContent=e.message;}
+   finally{setBusy(false);commit.disabled=false;if(active()&&note.textContent==="New dated rate saved.")editRates(kind,id,parent);}
+  });
+  editor.replaceChildren(el("h3",p.name+" · Rate history"),el("p","Historical rates are preserved. Choose today or a future date after the most recently scheduled rate."),scroll,box,commit,button("Close",()=>{editor.hidden=true;}));editor.hidden=false;
  }
  function edit(kind,id,parent){
   if(busy||!data||!active())return;
