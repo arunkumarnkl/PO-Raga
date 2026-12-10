@@ -250,3 +250,15 @@ test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves
  assert.match(doc,/PURCHASE ORDER · ICE/);
  assert.match(doc,/Ice bags/);
 });
+
+test("venue item exceptions override category default without inventing partial quantities",()=>{
+ const venue={id:"v",name:"Sample venue",hire:"Full Hire",facilities:{CCLG:{status:"Provided"},Glassware:{status:"Provided"},Chairs:{status:"Not provided"}}};
+ const event={venueId:"v",bookings:{CCG:{supplier:"Equipment Hire"},Furniture:{supplier:"Furniture Hire"}}};
+ assert.equal(suggestedRoute("G101",event,venue),venueRoute);
+ assert.equal(suggestedRoute("G101",event,{...venue,itemExceptions:{G101:"Not provided"}}),"Equipment Hire");
+ assert.equal(suggestedRoute("G101",event,{...venue,itemExceptions:{G101:"Limited"}}),"Equipment Hire");
+ assert.equal(suggestedRoute("FR14",event,{...venue,itemExceptions:{FR14:"Provided"}}),venueRoute);
+ assert.notEqual(suggestedRoute("FR14",event,{...venue,hire:"Dry Hire",itemExceptions:{FR14:"Provided"}}),venueRoute);
+ assert.equal(suggestedRoute("G101",{...event,smartRoutingRules:[{product_sku:"G101",source:"Venue provided"}]},{...venue,itemExceptions:{G101:"Not provided"}}),"Equipment Hire");
+ assert.equal(suggestedRoute("G104",event,{...venue,itemExceptions:{G104:"Provided"}}),unitRoute);
+});
