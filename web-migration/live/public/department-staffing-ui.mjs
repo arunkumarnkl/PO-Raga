@@ -187,7 +187,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Named staff","Pay shift",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
  const add=button("+ Add Chef"),addPorter=button("+ Porter"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");add.dataset.addKitchenChef="";
- const mail=button("Email staffing (optional)"),mailPanel=el("div");
+ const mail=button("Email staffing"),whatsapp=button("WhatsApp · manual"),mailPanel=el("div");
  const actions=el("div");actions.className="ops-work-actions";actions.append(add,addPorter,save,confirm);
  const extraPanel=el("div");
  const draw=()=>{
@@ -229,7 +229,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
    for(const n of [role,chef||r.porterId?"1":qty,chef?"—":agency,profile,shift,remove])cell(tr,n);
   }
   addPorter.disabled=add.disabled=save.disabled=confirm.disabled=check.disabled=!editable||busy;
-  mail.disabled=!editable||busy||dirty||data.plan?.status!=="confirmed";
+  mail.disabled=whatsapp.disabled=!editable||busy||dirty||data.plan?.status!=="confirmed";
  };
  const appendRole=role=>{if(rows.length>=100)return;rows.push({id:crypto.randomUUID(),role,quantity:1,agencyId:"",chefId:"",porterId:"",name:"",shift:"Single",payBasis:"shift"});dirty=true;draw();};
  add.onclick=()=>appendRole("Chef");addPorter.onclick=()=>appendRole("Kitchen Porter");
@@ -243,6 +243,16 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
   finally{busy=false;if(active())draw();}
  };
  save.onclick=()=>submit("draft");confirm.onclick=()=>submit("confirmed");
+ whatsapp.onclick=async()=>{
+  if(!active()||dirty||busy||whatsapp.disabled)return;
+  const path=endpoint+"/mail",base={kind:"staffing",department:"kitchen",eventIds:[eventId]};
+  whatsapp.disabled=true;mailPanel.textContent="Preparing confirmed Kitchen staffing…";
+  try{const review=await call(path,"POST",{...base,action:"manual-review"});if(!active()||dirty)return;
+   mailPanel.replaceChildren(...(review.warnings||[]).map(x=>el("p",x)));
+   for(const draft of review.drafts||[]){const section=el("section");section.append(el("h4",draft.label),manualWhatsAppControls(document,{subject:draft.subject,body:draft.body,number:draft.whatsapp}),manualStatusControls(document,{review:draft,onMark:action=>{if(!active()||dirty)throw Error("Save and confirm staffing before reviewing again.");return call(path,"POST",{...base,action,recipientId:draft.id,reviewKey:draft.reviewKey});}}));mailPanel.append(section);}
+   if(!review.drafts?.length)mailPanel.append(el("p","No registered WhatsApp recipients available."));
+  }catch(e){if(active())mailPanel.textContent=e.message;}finally{if(active())whatsapp.disabled=!editable||dirty||data.plan?.status!=="confirmed";}
+ };
  mail.onclick=async()=>{
   if(!active()||dirty||busy)return;
   const endpointMail=endpoint+"/mail",base={kind:"staffing",department:"kitchen",eventIds:[eventId]};
@@ -264,7 +274,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  };
  host.replaceChildren(el("h3","Kitchen Staffing"),el("p","Chef: named profile. Porter: agency and quantity or named independent profile. Single / Double shifts only for new allocations."),planStatus);
  if(data.legacyReviewRequired||data.plan?.legacyAcknowledged)host.append(legacyView(data.legacy),review);
- const optional=el("details");optional.append(el("summary","Optional email · Chef / Kitchen Porter"),el("p","Save and confirm staffing without sending email. Open only if you need to notify a named Chef or a Porter agency."),mail,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;if(addChefOnOpen&&editable)appendRole("Chef");
+ const optional=el("section");optional.append(el("h4","Staffing communication · Chef / Kitchen Porter"),el("p","Confirm saved staffing first. Email and manual WhatsApp are optional."),mail,whatsapp,mailPanel);host.append(extraPanel,wrap,actions,status,optional);draw();host.hasUnsavedStaffing=()=>dirty;if(addChefOnOpen&&editable)appendRole("Chef");
 }
 
 const xmlEscape=v=>String(v??"").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
