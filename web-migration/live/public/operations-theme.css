@@ -2258,3 +2258,25 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .ops-meal-instructions>label{min-width:0;display:grid;gap:2px}
 @container(max-width:580px){#ops-event-workspace .ops-note-pair,#ops-event-workspace .ops-meal-instructions{grid-template-columns:minmax(0,1fr)!important}}
 }
+
+@media screen{
+#ops-event-workspace .ops-office-extras{grid-column:1/-1;min-width:0;border:1px solid var(--ui-border,#b9aa8b);padding:4px;box-sizing:border-box}
+#ops-event-workspace .ops-office-extras>h4{background:var(--ui-soft,#e8dfca);color:var(--ui-text,#222);font-size:12px;margin:0 0 4px;padding:4px 6px}
+#ops-event-workspace .ops-office-items{min-width:0;overflow:visible}
+#ops-event-workspace .ops-office-items-table{width:100%;table-layout:fixed;border-collapse:collapse}
+#ops-event-workspace .ops-office-items-table th:nth-child(1){width:46%}
+#ops-event-workspace .ops-office-items-table th:nth-child(2){width:15%}
+#ops-event-workspace .ops-office-items-table th:nth-child(3){width:12%}
+#ops-event-workspace .ops-office-items-table th:nth-child(4){width:21%}
+#ops-event-workspace .ops-office-items-table th:nth-child(5){width:6%}
+#ops-event-workspace .ops-office-items-table :is(input,select){width:100%;min-width:0;box-sizing:border-box}
+#ops-event-workspace .ops-office-items-table input[readonly]{background:transparent!important;border:0!important}
+#ops-event-workspace .ops-office-items-table td{vertical-align:middle;overflow-wrap:anywhere}
+#ops-event-workspace .ops-office-items-table td>button{width:100%;min-width:0;padding:2px!important}
+#ops-event-workspace .ops-office-combobox{position:relative;min-width:0}
+#ops-event-workspace .ops-office-suggestions{position:absolute;z-index:45;top:100%;left:0;right:0;max-height:230px;overflow:auto;display:grid;gap:1px;background:var(--ui-surface,#fff);border:1px solid var(--ui-border,#b9aa8b);box-shadow:0 4px 12px #0002;border-radius:3px;padding:3px}
+#ops-event-workspace .ops-office-suggestions[hidden]{display:none!important}
+#ops-event-workspace .ops-office-suggestions button{text-align:left;white-space:normal;min-width:0;width:100%;overflow-wrap:anywhere}
+#ops-event-workspace .ops-office-review{display:block;color:#806000!important;font-size:10px!important;line-height:1.2}
+#ops-event-workspace .ops-office-items-table small.ops-work-note{display:block;font-size:10px!important;margin:0}
+}
