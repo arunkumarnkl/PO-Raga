@@ -1,7 +1,7 @@
 import {normalizeEventRecipes,calculationRecipes} from "./public/event-beverages.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
-import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES} from "./public/drinks-package-master.mjs";
+import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
 import {getPlanningEvent,plannerOwnsEvent} from "./weekly-planning.mjs";
 export async function resolvePOPackagePolicy(db,body,plan,session){
  let approved=null,sessions=[];
@@ -35,6 +35,8 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  }));
  const tier=plan.packagePolicy.scopes.some(x=>x.type==="alcohol");
  plan.alcoholPackage=tier;
+ const tableWineScope=plan.packagePolicy.scopes.find(s=>s.type==="alcohol"&&s.tableWine===true);
+ if(tableWineScope){const name=tableDrinkSessions(tableWineScope.sessions)[0];if(name){plan.packagePolicy.tableWineSession=name;plan.packagePolicy.tableWineGuests=Math.max(0,Number(sessions.find(s=>s.name===name)?.pax)||0);}}
  // Do not guess recipe servings: a configured rate is authoritative; otherwise require the existing recipe input.
  const requiredRecipes=[];
  for(const item of plan.packagePolicy.items.filter(x=>x.kind==="recipe")){
@@ -57,8 +59,11 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  const selectedAlcohol=plan.packagePolicy.items.filter(x=>x.kind==="product"&&/^(welcome|beer|wine-(red|white|rose)|spirits|shots(?:-\d+)?)$/.test(x.groupId));
  for(const item of selectedAlcohol){
   const id=item.ref.replace(/^product:/,"");
-  if(!plan.alcohol.some(a=>a.id===id))plan.alcohol.push({id,service:item.groupId==="welcome"?"Reception Only":item.groupId.startsWith("wine-")?(item.tableWine?"On Table":"From Bar"):"Bar",override:null});
+  const service=item.groupId==="welcome"?"Reception Only":item.groupId.startsWith("wine-")?(item.tableWine?"On Table":"From Bar"):"Bar";
+  const existing=plan.alcohol.find(a=>a.id===id);
+  if(!existing)plan.alcohol.push({id,service,override:null});
+  else if(item.groupId.startsWith("wine-")&&existing.service!==service){existing.service=service;existing.override=null;}
  }
- for(const item of plan.packagePolicy.items.filter(x=>x.groupId==="table-juice"))for(const name of item.sessions)if(name!=="Reception")plan.juiceIds[name]=item.ref.replace(/^product:/,"");
+ for(const item of plan.packagePolicy.items.filter(x=>x.groupId==="table-juice"))for(const name of tableDrinkSessions(item.sessions))if(["Breakfast","Lunch","Dinner"].includes(name))plan.juiceIds[name]=item.ref.replace(/^product:/,"");
  return approved;
 }
