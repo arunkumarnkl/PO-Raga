@@ -14,7 +14,7 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList,hallSetupGroups,barServiceTable} from "./event-seating-ui.mjs";
-import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot} from "./run-sheet-model.mjs";
+import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
@@ -634,15 +634,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function eventMasterEditor(e,data){
   const source=state.sheet?.source||{},details=data.eventInfo||{};
   const sessions=orderMealSessions(Array.isArray(details.sessions)?details.sessions:(source.sessions||e.sessions||[]),data.itinerary||[]);
-  const timing=source.sharedTiming,disabled=timing?.canSave?"":" disabled";
-  const mealTime=(x,key)=>esc(timing?.sessions?.find(t=>t.session===x.name)?.candidate?.[key]||"");
   const rows=sessions.map((x,i)=>'<tr data-event-session-row="'+i+'">'+
    '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
    '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
    '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
-   '<td data-shared-timing><input type="time" data-schedule-meal-start aria-label="'+esc(x.name)+' meal opening" aria-required="true" value="'+mealTime(x,"start")+'"'+disabled+'></td>'+
-   '<td data-shared-timing><input type="time" data-schedule-meal-end aria-label="'+esc(x.name)+' meal closing" aria-required="true" value="'+mealTime(x,"end")+'"'+disabled+'></td>'+
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
   const savedVenue=details.venueId??e.venueId??"";
   const options=state.createOptions?.venues||[];
@@ -656,7 +652,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<label>Venue'+venuePicker("eventVenueId",savedVenue,true).replace("</select>",extra+"</select>")+'</label>'+
    '<label>Or new venue name<input name="eventVenueName" maxlength="150" value="'+esc(details.venueName||"")+'" placeholder="If not listed, choose no saved venue"></label>'+
    '<label>Default hall / room<input name="eventDefaultHall" maxlength="65" value="'+esc(details.hall??e.hall??"")+'"></label>'+
-   '<label data-shared-timing>Supplier access *<input type="time" data-schedule-access aria-label="Supplier access time" aria-required="true" value="'+esc(timing?.accessTime||"")+'"'+disabled+'></label>'+
    '<input name="eventArrivalTime" type="hidden" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'">'+
    '<label>Contact on the day<input name="eventDayName" maxlength="80" value="'+esc(details.dayName??source.dayName??"")+'"></label>'+
    '<label>Contact telephone<input name="eventDayPhone" maxlength="35" value="'+esc(details.dayPhone??source.dayPhone??"")+'"></label></div>'+
@@ -665,7 +660,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-event-contact-group"><h4>Client Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventClientContactName" maxlength="80" value="'+esc(details.clientContactName??source.clientContactName??"")+'"></label>'+
    '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label></div></div>'+
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   table(["Meal / Session","No. of PAX","Hall","Drinks package","Opening *","Closing *",""],rows,"ops-event-line-table")+
+   table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
    '<p class="ops-work-note" data-event-help>PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
    '</details></section>';
@@ -704,19 +699,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
   const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,source.arrivalTime||"",e.hall||"");
-  const itinerary=integratedItinerary(rowsOr("itinerary",suggested.itinerary),origin,{menus:data.menus||[],shared:source.sharedTiming,packages:data.approvedDrinksPackages||[]});
+  const itinerary=requiredTimeline(rowsOr("itinerary",suggested.itinerary),origin,{menus:data.menus||[],shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],clearanceRequired:(data.supplierPlan||[]).some(s=>s.collection),barChoices:source.barChoices||{}});
   const halls=rowsOr("hallSetup",[]);
   const suppliers=rowsOr("supplierPlan",[]);
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
-  const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'">'+
-   '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td><td>'+
-   '<div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
-   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
+  const itineraryRows=itinerary.map((x,i)=>{const fixed=mandatoryTimelineKind(x),needsEnd=["meal","bar","clearance"].includes(fixed),needsStart=!!fixed&&fixed!=="clearance";return '<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'" data-required-timing="'+esc(fixed)+'">'+
+   '<td><input name="itinStart" type="time" aria-label="Itinerary start time"'+(needsStart?' aria-required="true"':'')+' value="'+esc(x.start||"")+'"></td><td>'+
+   '<div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time"'+(needsEnd?' aria-required="true"':'')+' value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
+   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(fixed||x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
    '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
    '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
    '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
-   '<td><button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button></td></tr>');
+   '<td>'+(fixed?'<span class="ops-timing-lock" title="Mandatory timeline entry" aria-label="Mandatory timeline entry">◆</span>':'<button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'◉':'⊘'):'×')+'</button>')+'</td></tr>';});
   // Both the editable and printed Bar table use the same hall grouping.
   const groups=hallSetupGroups(origin,halls,data.eventInfo?.hall||e.hall||"");
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
@@ -725,13 +720,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const barControls=(x,meal,primary)=>{
    if(!primary||!meal||Number(meal.pax)<=0)return "";
    const row=timing?.barSessions?.find(t=>t.session===meal.name),candidate=row?.candidate;
-   const required=row?.status==="not-required"?"no":candidate?.start||candidate?.end?"yes":"";
+   const required=source.barChoices?.[meal.name]??(itinerary.some(r=>mandatoryTimelineKind(r)==="bar"&&r.session===meal.name)?"yes":row?.status==="not-required"||meal.pack==="No drinks"?"no":candidate?.start||candidate?.end?"yes":"");
    return '<div data-shared-timing data-schedule-bar="'+esc(meal.name)+'" class="ops-inline-bar-timing">'+
     '<label>Bar service *<select data-schedule-bar-required aria-label="'+esc(meal.name)+' bar service required"'+timingDisabled+'>'+opt("","Choose",required)+opt("yes","Yes",required)+opt("no","No",required)+'</select></label>'+
-    '<div data-schedule-bar-times'+(required==="yes"?"":" hidden")+'><label>Open *<input type="time" data-schedule-bar-start aria-label="'+esc(meal.name)+' bar opening" value="'+esc(candidate?.start||"")+'"'+timingDisabled+'></label><label>Close *<input type="time" data-schedule-bar-end aria-label="'+esc(meal.name)+' bar closing" value="'+esc(candidate?.end||"")+'"'+timingDisabled+'></label></div></div>';
+    '</div>';
   };
   const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,itinerary,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" class="ops-bar-note" placeholder="Service instructions" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2" data-rich-note="'+esc(JSON.stringify(x.stageRich||null))+'">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
-   '<div class="ops-work-actions" data-shared-timing><label data-schedule-last-container hidden>Final bar last orders *<input type="time" data-schedule-last aria-label="Final bar last orders" value="'+esc(timing?.eventBar?.lastOrders||"")+'"'+timingDisabled+'></label><button type="button" data-ops-action="save-operational-schedule"'+timingDisabled+'>Save timings &amp; sync</button><small>Save event details and package changes first. Confirm all applicable timings together.</small></div>';
+   '<p class="ops-work-note">Bar opening, closing and final last orders are edited in the Itinerary.</p>';
 
   const linkedBookings=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier);
   const bookingList=[...linkedBookings,...((source.drinkSupplier||source.drinkOrder)&&!linkedBookings.some(x=>/^drinks( po)?$/i.test(x.type))?[{type:"Drinks PO",supplier:source.drinkSupplier,status:source.drinkOrder}]:[])];
@@ -761,6 +756,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    timingNotices+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
+   '<p data-required-timing-warning class="ops-timing-warning" role="status">'+esc(requiredTimelineWarnings(itinerary).join(" · "))+'</p>'+
    table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
@@ -2003,33 +1999,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   }
  }
  let autoSaving=false;
+ function currentBarChoices(form){return Object.fromEntries([...form.querySelectorAll("[data-schedule-bar]")].map(r=>[r.dataset.scheduleBar,r.querySelector("[data-schedule-bar-required]")?.value||""]));}
  function operationalScheduleInput(form){
-  const val=(root,selector)=>root.querySelector(selector)?.value||"";
-  const mealRows=[...form.querySelectorAll("[data-event-session-row]")].filter(r=>Number(val(r,'[name="eventSessionPax"]'))>0&&val(r,'[name="eventSessionName"]').trim());
-  const meals=mealRows.map(r=>({session:val(r,'[name="eventSessionName"]').trim(),start:val(r,"[data-schedule-meal-start]"),end:val(r,"[data-schedule-meal-end]")}));
-  const bars=meals.map(m=>{
-   const r=[...form.querySelectorAll("[data-schedule-bar]")].find(x=>x.dataset.scheduleBar===m.session),required=r?val(r,"[data-schedule-bar-required]"):"";
-   if(required!=="yes"&&required!=="no")throw Error("Select whether bar service is required for "+m.session+". Save new or renamed sessions first.");
-   return {session:m.session,required:required==="yes",...(required==="yes"?{start:val(r,"[data-schedule-bar-start]"),end:val(r,"[data-schedule-bar-end]")}:{})};
-  });
-  return {access:val(form,"[data-schedule-access]"),meals,bars,lastOrders:bars.some(b=>b.required)?val(form,"[data-schedule-last]"):""};
+  const val=(root,selector)=>root.querySelector(selector)?.value||"",rows=readEventSheetLogistics(form).itinerary,choices=currentBarChoices(form);
+  const find=(kind,session)=>rows.find(r=>mandatoryTimelineKind(r)===kind&&(session===undefined||r.session===session));
+  const meals=[...form.querySelectorAll("[data-event-session-row]")].filter(r=>Number(val(r,'[name="eventSessionPax"]'))>0&&val(r,'[name="eventSessionName"]').trim()).map(r=>{const session=val(r,'[name="eventSessionName"]').trim(),row=find("meal",session);return {session,start:row?.start||"",end:row?.end||""};});
+  const bars=meals.map(m=>{const row=find("bar",m.session),required=choices[m.session];return {session:m.session,required:required==="yes"?true:required==="no"?false:null,...(required==="yes"?{start:row?.start||"",end:row?.end||""}:{})};});
+  return {access:find("access")?.start||"",meals,bars,lastOrders:bars.some(b=>b.required)?find("last")?.start||"":"",carriages:find("carriages")?.start||"",clearance:find("clearance")?.end||""};
  }
+ function scheduleComplete(schedule){const valid=v=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v||"");return valid(schedule.access)&&valid(schedule.carriages)&&schedule.meals.length>0&&schedule.meals.every(x=>valid(x.start)&&valid(x.end)&&x.start!==x.end)&&schedule.bars.every(x=>x.required===false||x.required===true&&valid(x.start)&&valid(x.end)&&x.start!==x.end)&&(!schedule.bars.some(x=>x.required)||valid(schedule.lastOrders));}
  function installOperationalSchedule(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
-  const last=form.querySelector("[data-schedule-last-container]");if(!last)return;
-  const minute=v=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v||"")?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
-  function update(){
-   const access=minute(form.querySelector("[data-schedule-access]")?.value),active=[];
-   for(const row of form.querySelectorAll("[data-schedule-bar]")){
-    const required=row.querySelector("[data-schedule-bar-required]")?.value==="yes";row.querySelector("[data-schedule-bar-times]").hidden=!required;
-    if(required){const a=minute(row.querySelector("[data-schedule-bar-start]")?.value),b=minute(row.querySelector("[data-schedule-bar-end]")?.value);
-     active.push({row,end:a===null||b===null?-1:b+(access!==null&&a<access?1440:0)+(b<a?1440:0)});}
-   }
-   const target=active.sort((a,b)=>a.end-b.end).at(-1)?.row;
-   last.hidden=!target;if(target)target.querySelector("[data-schedule-bar-times]").append(last);else form.querySelector('[data-ops-action="save-operational-schedule"]')?.before(last);
-  }
-  form.addEventListener("change",ev=>{if(ev.target.closest("[data-shared-timing]"))update();});
-  update();
+  const update=()=>{const warning=form.querySelector("[data-required-timing-warning]");if(warning){const messages=requiredTimelineWarnings(readEventSheetLogistics(form).itinerary);if(Object.values(currentBarChoices(form)).some(v=>!v))messages.push("Confirm bar applicability.");warning.textContent=messages.join(" · ");warning.hidden=!messages.length;}};
+  form.addEventListener("change",ev=>{if(ev.target.hasAttribute("data-schedule-bar-required"))syncMenuItinerary(root);update();});update();
  }
  const instructionFields={welcomeNote:"welcomeRich",signageNote:"signageRich",plannerArrangeNote:"plannerArrangeRich",specialRequests:"specialRequestsRich",runSheet:"runSheetRich",seatingNotes:"seatingNotesRich",venueNotes:"venueNotesRich",packageNotes:"packageNotesRich",supplierNotes:"supplierNotesRich"};
  function installInstructionEditors(root){
@@ -2992,7 +2974,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      }else if(a!=="remove-hall"){
       const index=Number(b.dataset.index);
       if(!Number.isSafeInteger(index)||index<0||index>=list.length)return;
-      if(a==="toggle-itinerary"){if(list[index].timingLink)list[index].hidden=!list[index].hidden;}else if(a!=="remove-itinerary"||!list[index].timingLink)list.splice(index,1);
+      if(a.includes("itinerary")&&mandatoryTimelineKind(list[index]))throw Error("Mandatory timeline entries cannot be hidden or removed.");if(a==="toggle-itinerary"){if(list[index].timingLink)list[index].hidden=!list[index].hidden;}else if(a!=="remove-itinerary"||!list[index].timingLink)list.splice(index,1);
      }
     }
     if(!state.sheet)state.sheet={sheet:null,source};
@@ -3062,7 +3044,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const next=integratedItinerary(current,data.eventInfo?.sessions||e?.sessions||[],{snapshot,menus,shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],preferMenu:true});
   if(snapshot)form.menuTimingSnapshot=snapshot;
   const body=form.querySelector(".ops-itinerary-table tbody");if(!body)return;
-  const temp=document.createElement("template");temp.innerHTML=eventSheetLogistics(e,{...data,itinerary:next},source);
+  const temp=document.createElement("template");temp.innerHTML=eventSheetLogistics(e,{...data,itinerary:next},{...source,barChoices:currentBarChoices(form)});
   const newBody=temp.content.querySelector(".ops-itinerary-table tbody");if(newBody){body.replaceChildren(...newBody.children);refreshMealOrder(root);}
  }
  function refreshMealOrder(root){
@@ -3074,7 +3056,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function refreshLiveChronology(root){
   const body=root?.querySelector(".ops-itinerary-table tbody");if(!body)return;
   const rows=[...body.querySelectorAll("[data-itinerary-row]")];
-  const values=rows.map((r,i)=>({i,start:r.querySelector('[name="itinStart"]').value,end:r.querySelector('[name="itinEnd"]').value}));
+  const values=rows.map((r,i)=>({i,start:r.querySelector('[name="itinStart"]').value,end:r.querySelector('[name="itinEnd"]').value,activity:r.querySelector('[name="itinActivity"]').value,session:r.querySelector('[name="itinSession"]').value}));
   for(const [i,v] of sortIntegratedItinerary(values).entries()){const row=rows[v.i];body.append(row);row.dataset.itineraryRow=String(i);const b=row.querySelector('button[data-index]');if(b)b.dataset.index=String(i);}
  }
  function syncMenuCourseGate(row){
@@ -3183,7 +3165,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      "Event "+created.eventNo+" and Draft Event Sheet created in Weekly Planning. You can now edit the sheet or reuse a past one."+packageMessage);
    }else if(kind==="event"){
     if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets are locked. Reopen through the approved revision workflow.");
-    const data={...state.sheet?.sheet?.data,...readEventForm(form)};
+    const data={...state.sheet?.sheet?.data,...readEventForm(form)},schedule=operationalScheduleInput(form);
     if(ev.submitter?.dataset?.opsMenuSave==="yes"&&data.menus.some(m=>m.dishes?.length&&(!m.session||!m.servingType||!/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time||""))))throw Error("Complete meal session, meal time and serving type for each course containing dishes before saving the menu.");
     const syncRequested=true;
     let acknowledgement={confirmDuplicate:false,duplicateReason:""};
@@ -3204,7 +3186,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       });
       state.lastPlanningSync=result.ordersNeedReview?
        "Planning synchronised. Linked Drinks/CCLG POs and dispatch require review.":"Planning successfully synchronised.";
-      await loadEvents();await done("Event Sheet draft saved and "+state.lastPlanningSync);
+      let timingMessage="";
+      if(scheduleComplete(schedule)){
+       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
+       if(fresh.source?.sharedTiming?.canSave){
+        try{const timing=await call("/api/ops/shared-timing/"+encodeURIComponent(state.eventId),"POST",{kind:"schedule",confirm:true,...schedule,expectedPlanningRevision:fresh.source.sharedTiming.planningRevision,expectedSheetRevision:fresh.sheet.revision,...(Number.isSafeInteger(fresh.source.sharedTiming.menuDraftRevision)?{expectedMenuRevision:fresh.source.sharedTiming.menuDraftRevision}:{})});timingMessage=" "+(timing.message||"Shared timings synchronised.");}catch(error){timingMessage=" Timing synchronisation failed: "+error.message+" · review before releasing dependent documents.";}
+       }else timingMessage=" Shared timings are locked; use the amendment workflow.";
+      }else timingMessage=" Mandatory timings incomplete — draft saved; staffing and PO timing calculations require review.";
+      await loadEvents();await done("Event Sheet draft saved and "+state.lastPlanningSync+timingMessage);
      }catch(error){
       await loadEvents();await refresh();
       throw Error("Event Sheet draft was saved, but Weekly Planning was NOT synchronised: "+(error.message||error)+
