@@ -824,7 +824,7 @@ function viewPeriod(){
  return p;
 }
 let venueFilter="",plannerFilter="";
-let staffingSearch="",staffingFilter="ready",staffingProfiles="agency",staffingProfileSearch="",staffingProgress=null,staffingProgressError=false;
+let staffingSearch="",staffingFilter="ready",staffingProgress=null,staffingProgressError=false;
 async function refreshStaffingProgress(){
  try{const result=await api("/api/ops/event-sections");staffingProgress=new Map((result.events||[]).map(e=>[e.id,e]));staffingProgressError=false;}
  catch{staffingProgress=null;staffingProgressError=true;}
@@ -1146,11 +1146,6 @@ function staffingWorkspace(){
  const activity=matching.filter(x=>x.activity&&!x.notRequired).sort((a,b)=>Number(b.status==="Needs review")-Number(a.status==="Needs review")||a.e.date.localeCompare(b.e.date));
  const q=staffingSearch.toLowerCase();
  const rows=matching.filter(x=>(staffingFilter==="all"||staffingFilter==="ready"&&x.ready&&!x.done&&!x.notRequired||staffingFilter==="planned"&&x.done||staffingFilter==="waiting"&&!x.ready&&!x.done&&!x.notRequired)&&(!q||[x.title,x.venue,x.e.date].some(v=>String(v).toLowerCase().includes(q))));
- const agencies=(state.teams||[]).filter(x=>!x.roles?.length||x.roles.some(r=>!M.kitchenRole(r))).map(x=>({name:x.name,detail:x.roles?.join(" · ")||"Agency contact",contact:x.mailGroup||"",id:x.id,kind:"Agency"}));
- const kitchen=[...(state.staffRecords||[]).filter(x=>M.kitchenRole(x.role)).map(x=>({name:x.name,detail:[x.role,byId(state.teams||[],x.agencyId)?.name||x.agency].filter(Boolean).join(" · "),contact:x.email||x.phone||"",id:x.id,kind:"Staff"})),...(state.teams||[]).filter(x=>x.roles?.some(M.kitchenRole)).map(x=>({name:x.name,detail:"Kitchen agency · "+x.roles.filter(M.kitchenRole).join(" · "),contact:x.mailGroup||"",id:x.id,kind:"Agency"}))];
- const managers=(state.managers||[]).map(x=>({name:x.name,detail:byId(state.teams||[],x.agencyId)?.name||x.agency||"Independent",contact:x.email||x.phone||"",id:x.agencyId&&byId(state.teams||[],x.agencyId)?x.agencyId:x.id,kind:x.agencyId&&byId(state.teams||[],x.agencyId)?"Agency":"Manager",editable:!!(byId(state.staffRecords||[],x.id)||x.agencyId&&byId(state.teams||[],x.agencyId))}));
- const groups=[["agency","Agencies",agencies],["kitchen","Kitchen Staff",kitchen],["managers","Event Managers",managers]];
- const profiles=(groups.find(x=>x[0]===staffingProfiles)||groups[0])[2].filter(x=>[x.name,x.detail].some(v=>String(v).toLowerCase().includes(staffingProfileSearch.toLowerCase())));
 
  return '<div class="bar"><h1>Staffing</h1><div class="tools"><select id="plan-mode" aria-label="Staffing period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="Staffing week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","staffing-refresh")+(canNotifyStaff()?button("Email staffing","email-staffing")+button("WhatsApp","whatsapp-staffing"):"")+'</div></div>'+
  '<p class="muted">Select a saved Event Sheet to plan shifts. Staffing is independent of final client approval; existing shift and agency rules apply.</p>'+
@@ -1160,8 +1155,7 @@ function staffingWorkspace(){
  '<div class="ops-staffing-queue">'+
  '<section class="panel ops-queue-events"><div class="bar"><h2>Event Sheets</h2><label>Search<input id="staffing-search" type="search" value="'+html(staffingSearch)+'" placeholder="Event or venue"></label></div>'+
  (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article class="ops-queue-row"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(canNotifyStaff()&&!notRequired?button("Email","email-staffing",e.id)+button("WhatsApp","whatsapp-staffing",e.id):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
- '<section class="panel ops-queue-profiles"><h2>Staff Profiles</h2><div class="tools" role="group" aria-label="Profile category">'+groups.map(([key,label,items])=>button(label+" ("+items.length+")","staffing-profiles",key,staffingProfiles===key?"primary":"secondary")).join("")+'</div><label>Search profiles<input id="staffing-profile-search" type="search" value="'+html(staffingProfileSearch)+'"></label><p class="muted">Read-only directory. Availability is not confirmed by this list. Manage profiles in Settings → Staff Profiles.</p>'+
- (profiles.map(x=>'<article class="ops-profile-row"><strong>'+html(x.name)+'</strong><div>'+html(x.detail)+'</div>'+(x.contact?'<small>'+html(x.contact)+'</small>':'')+'</article>').join("")||'<p class="muted">No matching profiles.</p>')+'</section></div>';
+ '</div>';
 }
 function eventViewSwitch(){
  return '<div class="event-view-toggle" role="group" aria-label="Event Planning view">'+[["planning","▦ Planning View"],["folder","▱ Folder View"]].map(([id,label])=>button(label,"event-view",id,eventView===id?"primary":"secondary").replace('data-op=','aria-pressed="'+(eventView===id)+'" data-op=')).join("")+'</div>';
@@ -2242,7 +2236,6 @@ host.addEventListener("click",ev=>{
    case "new-standalone-drinks":if(cfg.createDrinks)cfg.onStandaloneDrinks?.();break;
    case "staffing-refresh":void refreshPlanning();break;
     case "staffing-filter":if(["ready","planned","waiting","all"].includes(id)){staffingFilter=id;render();}break;
-    case "staffing-profiles":if(["agency","kitchen","managers"].includes(id)){staffingProfiles=id;staffingProfileSearch="";render();}break;
     case "plan-detail":if(["overview","staffing","orders"].includes(id)){planDetailView=id;render();}break;
     case "move-week":{const i=state.plans.findIndex(x=>x.id===state.selected),next=state.plans[i+Number(id)];if(next){state.selected=next.id;month=next.start.slice(0,7);year=month.slice(0,4);render();}break;}
    case "move-five-week":fiveAnchor=E.addDays(fiveAnchor,7*Number(id));render();break;
@@ -2424,7 +2417,6 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="po-queue-kind"){poQueueKind=t.value;render();}
   else if(t.id==="po-queue-search"){poQueueSearch=t.value;render();}
   else if(t.id==="staffing-search"){staffingSearch=t.value;render();}
-  else if(t.id==="staffing-profile-search"){staffingProfileSearch=t.value;render();}
   else if(t.id==="active-plan"&&byId(state.plans,t.value)){state.selected=t.value;stable.selected=t.value;month=plan().start.slice(0,7);year=month.slice(0,4);render();}
   else if(t.id==="ops-archive-venue"){archiveVenue=t.value;render();}
   else if(t.id==="ops-archive-kind"){if(t.value==="Drinks")cfg.onDrinksHistory?.();else{archiveKind=t.value;render();}}
