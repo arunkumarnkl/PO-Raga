@@ -10,7 +10,7 @@ export const SECTIONS=[
  ["itinerary","Itinerary / run sheet",["itinerary","runSheet","runSheetRich"],["Operations","Kitchen","Staffing","Venue"]],
  ["setup","Hall setup & venue instructions",["hallSetup","venueNotes","venueNotesRich","seatingNotes","seatingNotesRich"],["Operations","Warehouse","Venue"]],
  ["food","Food menu & allergens",["menus","courses","clientMenu","tasting"],["Kitchen","Operations"]],
- ["drinks","Drinks packages",["packageNotes","packageNotesRich"],["Bar","Operations"]],
+ ["drinks","Drinks packages",["packageNotes","packageNotesRich","barChoices"],["Bar","Operations"]],
  ["staffing","Staffing & briefing",["staffingBriefing","staffingNotes"],["Staffing","Operations","Finance"]],
  ["suppliers","Suppliers & deliveries",["supplierPlan","supplierNotes","supplierNotesRich"],["Operations","Warehouse"]],
  ["instructions","Special instructions",["specialRequests","specialRequestsRich","mealInstructions"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]]
