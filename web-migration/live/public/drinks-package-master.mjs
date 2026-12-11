@@ -1699,8 +1699,32 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
  if(selected.special.length)warnings.push("Special requests are recorded for review only; no extra purchase quantities are created automatically.");
  return {selection:selected,scopes,items,covered,missing,warnings};
 }
+// A shared Reception/Dinner package serves its table drinks with Dinner.
+export function tableDrinkSessions(sessions){
+ const names=[...new Set(sessions||[])];
+ return names.includes("Reception")&&names.includes("Dinner")?names.filter(n=>n!=="Reception"):names;
+}
+export function packageTableDrinkRows(scope,items){
+ const rows=[];
+ for(const item of items||[]){
+  const group=String(item.groupId||item.group||"").trim().toLowerCase();
+  const juice=group==="table-juice"||/^table[ -]+juices?$/.test(group);
+  const wine=/^wine-(red|white|rose)$/.test(group)||/^(red|white|ros[eé]) wines?$/.test(group);
+  if(!juice&&!(wine&&scope.tableWine===true))continue;
+  for(const session of tableDrinkSessions(scope.sessions))rows.push({session,kind:juice?"Table juice":"Wine on tables",label:item.label});
+ }
+ return rows;
+}
+export function tableDrinksForSession(plans,session){
+ const seen=new Set(),rows=[];
+ for(const p of plans||[])for(const row of p.tableDrinks||packageTableDrinkRows(p,p.items)){
+  if(row.session!==session||!row.label)continue;
+  const key=JSON.stringify([row.kind,row.label]);if(seen.has(key))continue;seen.add(key);rows.push(row);
+ }
+ return rows;
+}
 export function approvedPackageSummary(plan){
- return (plan?.scopes||[]).map(s=>({name:s.name,packageId:s.packageId,calculationMode:s.calculationMode||SERVICE_PACKAGE_MODES[s.packageId]||null,sessions:s.sessions,tableWine:s.tableWine,...(s.mixersRequired!==undefined?{mixersRequired:s.mixersRequired}:{}),items:(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))).map(i=>({label:i.label,group:i.group}))}));
+ return (plan?.scopes||[]).map(s=>({name:s.name,packageId:s.packageId,calculationMode:s.calculationMode||SERVICE_PACKAGE_MODES[s.packageId]||null,sessions:s.sessions,tableWine:s.tableWine,...(s.mixersRequired!==undefined?{mixersRequired:s.mixersRequired}:{}),items:(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))).map(i=>({label:i.label,group:i.group})),tableDrinks:packageTableDrinkRows(s,(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))))}));
 }
 export function packagePOPrefill(plan,sessions,options){
  const alcohol=[],drinks=[],juiceIds={},warnings=[...(plan?.warnings||[])],seen=new Set();
