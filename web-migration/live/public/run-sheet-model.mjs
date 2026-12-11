@@ -141,3 +141,57 @@ export function orderMealSessions(sessions,itinerary=[]){
  const complete=named.length>0&&named.every(x=>timed.has(x.key));
  return rows.sort((a,b)=>!a.key||!b.key?Number(!a.key)-Number(!b.key)||a.i-b.i:complete?timed.get(a.key)-timed.get(b.key)||a.i-b.i:(rank.get(a.key)??6)-(rank.get(b.key)??6)||a.i-b.i).map(x=>x.v);
 }
+
+
+// Required timeline rows are derived, not a second timing store. Old saved
+// aliases are adopted only when unambiguous; never infer a missing clock time.
+const accessNames=new Set(["supplier access","venue supplier access","crew access","venue access"]);
+const lastNames=new Set(["bar last orders","last orders at the bar","bar last order"]);
+const carriageNames=new Set(["carriages","guest departure","guest departures"]);
+const clearanceNames=new Set(["clearance","clearance / collection","clearance and collection"]);
+export function mandatoryTimelineKind(row){
+ const [kind,,course]=unpackKey(row.timingLink),activity=norm(row.activity);
+ if(kind==="meal")return "meal";
+ if(kind==="bar")return course==="last-orders"?"last":"bar";
+ if(!row.session&&accessNames.has(activity))return "access";
+ if(lastNames.has(activity))return "last";
+ if(!row.session&&carriageNames.has(activity))return "carriages";
+ if(!row.session&&clearanceNames.has(activity))return "clearance";
+ return "";
+}
+export function requiredTimeline(rows,sessions,{shared=null,menus=[],packages=[],clearanceRequired=false,barChoices={}}={}){
+ const active=sessions.filter(s=>s.name&&Number(s.pax)>0);
+ const out=integratedItinerary(rows,active,{shared,menus,packages});
+ const upsert=(kind,fields,match=r=>mandatoryTimelineKind(r)===kind)=>{
+  const matches=out.filter(match);if(matches.length>1)return;
+  if(matches.length){const r=matches[0];r.activity=fields.activity;if(!r.session&&fields.session)r.session=fields.session;if(!r.hall&&fields.hall)r.hall=fields.hall;if(fields.timingLink&&!r.timingLink)r.timingLink=fields.timingLink;return;}
+  if(out.length<80)out.push({...fields,notes:"",end:fields.end||"",start:fields.start||""});
+ };
+ upsert("access",{activity:"Supplier access",session:"",hall:"",team:"Venue",start:shared?.accessTime||""});
+ upsert("carriages",{activity:"Carriages",session:"",hall:"",team:"Operations",start:shared?.eventFinish||""});
+ if(clearanceRequired||shared?.clearanceFinish||out.some(r=>mandatoryTimelineKind(r)==="clearance"))upsert("clearance",{activity:"Clearance / collection",session:"",hall:"",team:"Operations",start:"",end:shared?.clearanceFinish||""});
+ for(const m of active){
+  const bar=shared?.barSessions?.find(b=>b.session===m.name);
+  const applicable=barChoices[m.name]==="yes"||barChoices[m.name]!=="no"&&(bar?.status!=="not-required"&&(packages.some(p=>p.sessions?.includes(m.name)&&p.calculationMode!=="None")||["Full","Reception","Table drinks","Soft Drink Package","Standard Soft"].includes(m.pack)||!!bar?.candidate));
+  if(applicable)upsert("bar",{activity:"Bar service",session:m.name,hall:m.hall||"",team:"Bar",start:bar?.candidate?.start||"",end:bar?.candidate?.end||"",timingLink:timingKey("bar",m.name)},r=>mandatoryTimelineKind(r)==="bar"&&norm(r.session)===norm(m.name));
+ }
+ const bars=out.filter(r=>mandatoryTimelineKind(r)==="bar"&&barChoices[r.session]!=="no");
+ if(bars.length){
+  const anchor=minute(out.find(r=>mandatoryTimelineKind(r)==="access")?.start)??0;
+  const endAt=r=>{const a=minute(r.start),b=minute(r.end);return a===null||b===null?-1:b+(a<anchor?1440:0)+(b<a?1440:0);};
+  const final=[...bars].sort((a,b)=>endAt(a)-endAt(b)).at(-1);
+  upsert("last",{activity:"Bar last orders",session:final.session,hall:final.hall||"",team:"Bar",start:shared?.eventBar?.lastOrders||"",timingLink:timingKey("bar",final.session,"last-orders")});
+ }
+ return sortIntegratedItinerary(out);
+}
+export function requiredTimelineWarnings(rows){
+ const warnings=[];
+ for(const r of rows){
+  const kind=mandatoryTimelineKind(r);if(!kind)continue;
+  const requiresEnd=kind==="meal"||kind==="bar"||kind==="clearance";
+  const requiresStart=kind!=="clearance";
+  if(requiresStart&&minute(r.start)===null||requiresEnd&&minute(r.end)===null)warnings.push(r.activity+(r.session?" · "+r.session:"")+": time required");
+  if((kind==="meal"||kind==="bar")&&r.start&&r.start===r.end)warnings.push(r.activity+": opening and closing must differ");
+ }
+ return [...new Set(warnings)];
+}
