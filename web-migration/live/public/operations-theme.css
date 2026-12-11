@@ -2236,3 +2236,13 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .dp-summary-line{min-width:0;overflow-wrap:anywhere}
 @container(max-width:650px){#ops-event-workspace .dp-category-layout,#ops-event-workspace .dp-selected-drinks[data-long-list="yes"]{grid-template-columns:minmax(0,1fr)}}
 }
+
+@media screen{
+#ops-event-workspace .dp-event-dialog{box-sizing:border-box;width:min(920px,calc(100vw - 28px));max-width:100%;max-height:88vh;overflow:auto;background:var(--ui-surface,#fff);color:var(--ui-text,#222);border:1px solid var(--ui-border,#b9aa8b);border-radius:6px;padding:8px;box-shadow:0 10px 36px #0003}
+#ops-event-workspace .dp-event-dialog::backdrop{background:#0005}
+#ops-event-workspace .dp-event-dialog>header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--ui-header,#e8dfca);color:var(--ui-text,#222);padding:5px 8px;z-index:2;border-radius:4px}
+#ops-event-workspace .dp-event-dialog>header button{min-width:30px;min-height:28px;padding:2px 5px}
+#ops-event-workspace .dp-event-dialog .dp-premium-layout{display:block!important}
+#ops-event-workspace .dp-event-dialog .dp-premium-main{padding:5px!important;border:0!important}
+#ops-event-workspace .dp-event-dialog .dp-category-body .dp-group>summary{pointer-events:none}
+}
