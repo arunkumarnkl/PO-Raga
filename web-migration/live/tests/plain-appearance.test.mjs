@@ -13,7 +13,7 @@ test("Only gold applies across modules regardless of legacy and device settings"
    assert.equal(resolvedAppearance({theme,sectionThemes:{staffing:"dark",planning:"plum"}},scope,{defaults:defaultAppearance,personal:{mode:"dark",density:"compact"}},true).theme,expected);
   }
  }
- assert.match(app,/resolvedAppearance\(\)/);
+ assert.match(app,/resolvedAppearance\(appearanceSettings,scope,accountAppearance\)/);
  assert.match(app,/page\.dataset\.poTheme=theme/);
  assert.match(app,/host\.dataset\.poTheme=theme/);
  assert.doesNotMatch(admin,/themeChoice|admin-po-theme/);
