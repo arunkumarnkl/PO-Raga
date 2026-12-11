@@ -30,20 +30,30 @@ export function renderPackagePicker(root,model,initial={}){
   if(typeof p.mealAddOn==="number"&&p.mealAddOn)terms.push("Breakfast/lunch add-on £"+p.mealAddOn.toFixed(2)+" + VAT");
   content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",p.notes));
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
-  const updates=[],mixerBoxes=[];
+  const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
   const supportsMixers=!["no-drinks","table-only"].includes(p.id);
   entry.mixersRequired=supportsMixers&&(old.mixersRequired??p.mixersDefault??(type==="alcohol"))===true;
   const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
   mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
-  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";};
+  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
   for(const g of p.groups){
    const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
    const box=make("details");box.className="dp-group";if(mixer){mixerBoxes.push(box);box.hidden=!entry.mixersRequired;}
    const summary=make("summary"),name=make("span",g.name);name.className="dp-group-name";const counter=make("span");counter.className="dp-count";summary.append(name,counter);box.append(summary);content.append(box);
+   categoryRows.push({name:g.name,box,counter,enabled:()=>!mixer||entry.mixersRequired});
    if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);continue;}
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&x.defaultSelected===true));
    const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
+   if(model.categoryNavigation){
+    choices.className="dp-checklist";const chosen=new Set(previous.slice(0,limit)),search=make("input"),list=make("div");search.type="search";search.placeholder="Search "+g.name.toLowerCase();search.setAttribute("aria-label","Search "+g.name);list.className="dp-choice-grid";choices.append(search,list);
+    const controls=labels.map(label=>{const line=make("label"),input=make("input");input.type="checkbox";input.checked=chosen.has(label);line.append(input,doc.createTextNode(label));list.append(line);return {label,line,input};});
+    const enabled=()=>!mixer||entry.mixersRequired,count=()=>chosen.size,selected=()=>labels.filter(label=>chosen.has(label));
+    const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=!c.input.checked&&chosen.size>=limit;c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
+    search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
+    if(!labels.length)list.append(make("p","No approved options configured; ask your planner."));
+    updates.push({limit:g.fixed&&mixer?null:g.limit,optional:g.optional,count,enabled});entry.groups.push({id:g.id,selected,enabled});redraw();continue;
+   }
    const selected=()=>slots.map(x=>x.value).filter(Boolean);
    const count=()=>selected().length;
    const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected":n+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&n===g.limit?"yes":"no";for(const s of slots){const used=new Set(slots.filter(x=>x!==s).map(x=>x.value).filter(Boolean));for(const o of s.children)o.disabled=!!o.value&&used.has(o.value);}updateProgress();};
@@ -83,6 +93,13 @@ export function renderPackagePicker(root,model,initial={}){
    else for(let i=0;i<(g.limit===null||g.fixed&&mixer?Math.min(limit,previous.length+1):limit);i++)addSlot(previous[i]||"");
    box.open=!g.optional&&g.limit!==null&&count()<g.limit&&updates.length===1;
    entry.groups.push({id:g.id,selected,enabled});reconcileSlots();
+  }
+  if(model.categoryNavigation&&categoryRows.length){
+   const shell=make("div"),nav=make("nav"),body=make("div");shell.className="dp-category-layout";nav.className="dp-category-nav";nav.setAttribute("aria-label","Drink item categories");body.className="dp-category-body";shell.append(nav,body);content.append(shell);
+   let activeGroup=categoryRows.find(r=>r.enabled()&&r.counter.dataset.complete!=="yes")||categoryRows.find(r=>r.enabled());
+   for(const r of categoryRows){r.button=make("button");r.button.type="button";r.button.dataset.menuViewOnly="yes";r.button.onclick=()=>{activeGroup=r;refreshCategories();};nav.append(r.button);body.append(r.box);}
+   refreshCategories=()=>{if(!activeGroup?.enabled())activeGroup=categoryRows.find(r=>r.enabled());for(const r of categoryRows){r.button.hidden=!r.enabled();r.button.textContent=r.name+" · "+r.counter.textContent;r.button.setAttribute("aria-pressed",String(r===activeGroup));r.box.open=true;r.box.hidden=!r.enabled()||r!==activeGroup;}};
+   refreshCategories();
   }
   updateProgress();
   if(type==="alcohol"){const cb=make("input");cb.type="checkbox";cb.checked=old.tableWine===true;const label=make("label");label.className="dp-table-wine";label.append(cb,doc.createTextNode("Wine served on tables"+(typeof p.tableWineAddOn==="number"?" · £"+p.tableWineAddOn.toFixed(2)+" + VAT / guest":"")));content.append(label);entry.tableWine=cb;}
@@ -283,7 +300,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   host.replaceChildren(picker,actions,status);
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
-  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true},initial);
+  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true},initial);
   // One picker/collector is moved within the Bar table; no duplicate editors.
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
@@ -308,8 +325,10 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     view.hidden=secondary;view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
     if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;}
     const p=master.packages.find(p=>p.id===choice?.packageId),labels=[];
-    for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice.selected?.[g.id]||[];if(selected.length)labels.push(g.name+": "+selected.join(", "));}
-    x.drinkSummary.textContent=secondary?"See shared drinks above.":labels.join(" · ")||(control.value?"Select / review drinks":"No drinks selected");
+    for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice.selected?.[g.id]||[];if(selected.length)labels.push({name:g.name,value:selected.join(", ")});}
+    x.drinkSummary.replaceChildren();delete x.drinkSummary.dataset.longList;
+    if(secondary||!labels.length)x.drinkSummary.textContent=secondary?"See shared drinks above.":control.value?"Select / review drinks":"No drinks selected";
+    else{if(labels.length>6)x.drinkSummary.dataset.longList="yes";for(const item of labels){const line=make("div");line.className="dp-summary-line";line.append(make("strong",item.name+": "),doc.createTextNode(item.value));x.drinkSummary.append(line);}}
    }
    const section=host.closest('[data-doc-section="drinks"]'),nav=host.closest('#ops-event-workspace')?.querySelector('[data-ops-pro-tab="drinks"]');
    const hasDraft=inlineControls.some(x=>x.stamp.dataset.packageState==="review");
