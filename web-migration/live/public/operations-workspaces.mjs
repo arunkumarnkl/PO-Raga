@@ -14,7 +14,7 @@ import {recoverMenuDraft} from "./menu-saved-draft.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
-import {drinksSessionList,hallSetupGroups,barServiceTable} from "./event-seating-ui.mjs";
+import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
 import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
@@ -694,7 +694,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
   const label=x.session||"General / activity";
   const legacy=[["hallSession",x.session],["hallName",x.hall],["hallActivity",x.activity],["hallTables",x.tables],["hallLayout",x.layout],["hallSeating",x.seating],["hallEquipment",x.equipment],["hallNotes",x.notes],["hallOriginalStage",x.stage]].map(([k,v])=>hidden(k,v)).join("");
-  return '<div class="ops-hall-note-row" data-hall-row="'+esc(x.index)+'" data-hall-fixed="'+(x.fixed?"yes":"no")+'"><div class="ops-hall-note-meal">'+esc(label)+'</div><div class="ops-hall-note-entry">'+legacy+'<textarea name="hallSetupText" aria-label="Hall setup '+esc(label)+'" maxlength="4000" rows="1" data-rich-note="'+esc(JSON.stringify(x.setupRich||null))+'">'+esc(hallInstructionText(x))+'</textarea></div><button type="button" data-ops-action="hall-instruction-remove" aria-label="'+(x.fixed?"Clear":"Remove")+' setup instructions" title="'+(x.fixed?"Clear instructions; retain session":"Remove setup row")+'">×</button></div>';
+  return '<div class="ops-hall-note-row" data-hall-row="'+esc(x.index)+'" data-hall-fixed="'+(x.fixed?"yes":"no")+'"><div class="ops-hall-note-meal">'+esc(label)+'</div><div class="ops-hall-note-entry">'+legacy+'<textarea name="hallSetupText" aria-label="Hall setup '+esc(label)+'" maxlength="4000" rows="1" data-rich-note="'+esc(JSON.stringify(x.setupRich||null))+'">'+esc(hallInstructionText(x))+'</textarea>'+(x.fixed?'<div data-table-drinks-session="'+esc(x.session)+'">'+(x.tableDrinksMarkup||'')+'</div>':'')+'</div><button type="button" data-ops-action="hall-instruction-remove" aria-label="'+(x.fixed?"Clear":"Remove")+' setup instructions" title="'+(x.fixed?"Clear instructions; retain session":"Remove setup row")+'">×</button></div>';
  }
  function hallInstructionGroup(hall,entries){
   return '<section class="ops-hall-instruction-group" data-hall-location="'+esc(hall)+'"><h5>'+esc(hall)+'<span class="ops-hall-actions"><button type="button" data-ops-action="hall-instruction-add" aria-label="Add setup row" title="Add setup row">+</button><button type="button" data-ops-action="hall-location-remove" aria-label="Remove optional location" title="Remove optional location">×</button></span></h5>'+entries.map(hallInstructionRow).join("")+'</section>';
@@ -720,7 +720,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   // Both the editable and printed Bar table use the same hall grouping.
   const groups=hallSetupGroups(origin,halls,data.eventInfo?.hall||e.hall||"");
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
-  const hallMarkup='<section class="ops-hall-note-table"><h4>Setup Instructions</h4>'+[...groups].map(([hall,entries])=>hallInstructionGroup(hall,entries.map(x=>({...x,fixed:origin.some(m=>m.name===x.session&&m.hall===x.hall)&&entries.find(r=>r.session===x.session)===x})))).join("")+'</section>';
+  const hallMarkup='<section class="ops-hall-note-table"><h4>Setup Instructions</h4>'+[...groups].map(([hall,entries])=>hallInstructionGroup(hall,entries.map(x=>({...x,fixed:origin.some(m=>m.name===x.session&&m.hall===x.hall)&&entries.find(r=>r.session===x.session)===x,tableDrinksMarkup:tableDrinksMarkup(data.approvedDrinksPackages,x.session)})))).join("")+'</section>';
   const timing=source.sharedTiming,timingDisabled=timing?.canSave?"":" disabled";
   const barControls=(x,meal,primary)=>{
    if(!primary||!meal||Number(meal.pax)<=0)return "";
