@@ -726,9 +726,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(!primary||!meal||Number(meal.pax)<=0)return "";
    const row=timing?.barSessions?.find(t=>t.session===meal.name),candidate=row?.candidate;
    const required=source.barChoices?.[meal.name]??data.barChoices?.[meal.name]??(itinerary.some(r=>mandatoryTimelineKind(r)==="bar"&&r.session===meal.name)?"yes":row?.status==="not-required"||meal.pack==="No drinks"?"no":candidate?.start||candidate?.end?"yes":"");
-   return '<div data-shared-timing data-schedule-bar="'+esc(meal.name)+'" class="ops-inline-bar-timing">'+
-    '<label>Bar service *<select data-schedule-bar-required aria-label="'+esc(meal.name)+' bar service required"'+timingDisabled+'>'+opt("","Choose",required)+opt("yes","Yes",required)+opt("no","No",required)+'</select></label>'+
-    '</div>';
+   const chosen=(data.approvedDrinksPackages||[]).find(p=>p.sessions?.includes(meal.name));
+   const inferred=chosen?(chosen.calculationMode==="None"||chosen.calculationMode==="TableOnly"?"no":"yes"):required||(["Full","Reception","Soft Drink Package","Standard Soft"].includes(meal.pack)?"yes":"no");
+   return '<input type="hidden" data-shared-timing data-schedule-bar="'+esc(meal.name)+'" data-schedule-bar-required value="'+esc(inferred)+'">';
   };
   const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,itinerary,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" class="ops-bar-note" placeholder="Service instructions" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2" data-rich-note="'+esc(JSON.stringify(x.stageRich||null))+'">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
    '<p class="ops-work-note">Bar opening, closing and final last orders are edited in the Itinerary.</p>';
@@ -2022,7 +2022,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   }
  }
  let autoSaving=false;
- function currentBarChoices(form){return Object.fromEntries([...form.querySelectorAll("[data-schedule-bar]")].map(r=>[r.dataset.scheduleBar,r.querySelector("[data-schedule-bar-required]")?.value||""]));}
+ function currentBarChoices(form){return Object.fromEntries([...form.querySelectorAll("[data-schedule-bar]")].map(r=>[r.dataset.scheduleBar,(r.matches("[data-schedule-bar-required]")?r:r.querySelector("[data-schedule-bar-required]"))?.value||""]));}
  function operationalScheduleInput(form){
   const val=(root,selector)=>root.querySelector(selector)?.value||"",rows=readEventSheetLogistics(form).itinerary,choices=currentBarChoices(form);
   const find=(kind,session)=>rows.find(r=>mandatoryTimelineKind(r)===kind&&(session===undefined||r.session===session));
