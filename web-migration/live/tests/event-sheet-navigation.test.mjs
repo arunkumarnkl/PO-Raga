@@ -99,7 +99,7 @@ test("Fixed Event Sheet navigation isolates the active tab while retaining one l
  assert.match(ops,/tabForSection=id=>id===\x27information\x27\|\|id===\x27sessions\x27\?\x27details\x27/);
  assert.match(text("../public/operations-theme.css"),/\[data-event-inactive\]\{display:none!important\}/);
  assert.match(ops,/main\?\.classList\.remove\('ops-event-overview-only','ops-event-document-only','ops-event-floor-only'\)/);
- assert.match(ops,/if\(food\)\{food\.append\(menuViews,panel\);if\(summary\)food\.append\(summary\);applyMenuPane\(\);\}/);
+ assert.match(ops,/if\(food\)\{food\.append\(menuViews,panel\);if\(summary\)food\.append\(summary\);[\s\S]*?applyMenuPane\(\);\}/);
  assert.match(ops,/shell\.append\(nav,content\)/);
  assert.match(ops,/content\.append\(main\)/);
  assert.doesNotMatch(ops,/n\.hidden=!!previous\.get\(n\)/);
@@ -191,4 +191,15 @@ test("Compact itinerary columns and overview-only controls share one render path
  assert.ok(css.includes(".ops-itinerary-table th:nth-child(7){width:6%}"));
  assert.ok(!css.includes(".ops-itinerary-table th:nth-child(2){width:49%}"));
  assert.ok(app.includes('"ops-event-workspace":[["Sync & Save"'));
+});
+
+
+test("Event notes are integrated without a standalone special instructions tab",()=>{
+ const ops=text("../public/operations-workspaces.mjs"),api=text("../ops-core.mjs");
+ assert.ok(ops.includes("Menu card & Signage Note"));
+ assert.ok(ops.includes("data-instruction-session"));
+ assert.ok(ops.includes("Unallocated / previous special instructions"));
+ assert.ok(!ops.includes("09 · Special instructions"));
+ assert.ok(api.includes("INVALID_MEAL_INSTRUCTIONS"));
+ assert.ok(api.includes("delete projected.plannerArrangeNote"));
 });
