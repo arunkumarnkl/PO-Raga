@@ -1,3 +1,4 @@
+import {normalizeEventRecipes,calculationRecipes} from "./public/event-beverages.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
 import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES} from "./public/drinks-package-master.mjs";
@@ -39,6 +40,11 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
    if(item.formula?.method==="servings-per-guest"&&pax>0){const servings=Math.ceil(pax*item.formula.servingsPerGuest);if(servings>0&&!plan.drinks.some(d=>d.name===item.productName&&d.session===name))plan.drinks.push({name:item.productName,session:name,servings});}
   }
   if(item.formula?.method!=="servings-per-guest")requiredRecipes.push({name:item.productName,session:eligible.join(" / ")});
+ }
+ if(body.planningEventId&&approved.customRecipes?.length){
+  const opts=await packageOptions(db),custom=normalizeEventRecipes(approved.customRecipes,opts.recipeProducts,opts.recipes);
+  plan.eventCustomRecipes=calculationRecipes(custom);
+  for(const r of custom)requiredRecipes.push({name:r.name,session:"Reception / Dinner",custom:true});
  }
  plan.packagePolicy.requiredRecipes=requiredRecipes;
  if(tier&&body.planningEventId)plan.alcoholGuests=Math.max(0,...sessions.filter(s=>s.name==="Reception"||s.name==="Dinner").map(s=>Number(s.pax)||0));
