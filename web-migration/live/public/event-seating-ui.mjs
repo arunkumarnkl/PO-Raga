@@ -1,3 +1,4 @@
+import {renderRichNote} from "./rich-instructions.mjs";
 import {arrangementPrintRows} from "./event-arrangements.mjs";
 import {installDocumentToolbar} from "./document-export.mjs";
 import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES} from "./event-seating.mjs";
@@ -294,7 +295,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const preliminary=kind==='operations'&&!final;
  const planner=kind==='planner',internal=planner||kind==='operations'||kind==='staffing',client=kind==='client',venue=kind==='venue';
  const table=(title,head,data,style="event-overview")=>'<section class="'+style+'"><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
- const para=(title,value)=>value?'<p><strong>'+esc(title)+':</strong> '+esc(value)+'</p>':'';
+ const para=(title,value,rich=null)=>value?'<div class="event-instruction"><strong>'+esc(title)+':</strong> <div class="ops-rich-print">'+renderRichNote(value,rich)+'</div></div>':'';
  const boxNotes=(title,style,parts)=>{const body=parts.filter(Boolean).join("");return body?'<section class="'+style+' event-note-box"><h2>'+esc(title)+'</h2>'+body+'</section>':'';};
  const sections=[];
  const sessions=Array.isArray(info.sessions)?info.sessions:rows(event.sessions);
@@ -314,11 +315,11 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const timeline=combinedRunSheet(event,sheet,{includeCourses:!venue,menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
  sections.push(table("Itinerary / run sheet",["Time","Activity",...(internal?["Ownership / Instructions"]:[])],timeline.rows.map(x=>[[x.start,runSheetFinish(x)].filter(Boolean).join(" – "),[x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / ")].filter(Boolean).join("\n"),...(internal?[[x.team,x.notes].filter(Boolean).join("\n")]:[])]),"event-itinerary"));
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
- if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet)]));
+ if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet,d.runSheetRich)]));
  if(!preliminary){
   sections.push(groupedSetupPrint(sessions,d,event,internal||client,internal));
   if(rows(d.seating).length)sections.push('<p class="document-reference">Floor Plan — separate document. Use the Floor Plan tab to print the saved schematic for this event.</p>');
-  if(internal||venue)sections.push(boxNotes("Venue instructions","event-setup",[para("Setup instructions",d.venueNotes),para("Seating instructions",d.seatingNotes)]));
+  if(internal||venue)sections.push(boxNotes("Venue instructions","event-setup",[para("Setup instructions",d.venueNotes,d.venueNotesRich),para("Seating instructions",d.seatingNotes,d.seatingNotesRich)]));
   if(internal||client){
    const reviewed=sheet.menuReview;
    const current=eventMenuSummary(reviewed,sheet.revision);
@@ -328,13 +329,13 @@ export function eventSheetPrintDocument(kind,event,sheet){
     sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
    }
-   if(internal)sections.push(boxNotes("Meal-wise special instructions","event-notes",[...rows(d.mealInstructions).map(n=>para(n.session,n.note)),para("Unallocated special instructions",d.specialRequests)]));
+   if(internal)sections.push(boxNotes("Meal-wise special instructions","event-notes",[...rows(d.mealInstructions).map(n=>para(n.session,n.note,n.rich)),para("Unallocated special instructions",d.specialRequests,d.specialRequestsRich)]));
    if(client)sections.push(boxNotes("Personalisation","event-overview",[para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & "))]));
   }
-  if(planner||kind==="operations")sections.push(boxNotes("Menu card & Signage Note","event-notes",[para("Menu Card Note",d.welcomeNote),para("Signage Note",d.signageNote)]),...(!d.plannerArrangeHidden?[boxNotes("Planner to Arrange","event-notes",[para("Instructions",d.plannerArrangeNote)])]:[]));
-  if(planner||kind==="operations"){const arrangements=arrangementPrintRows(d.arrangements);if(arrangements.length)sections.push(boxNotes("Event Arrangements","event-notes",arrangements.map(a=>'<div class="event-arrangement-print"><h3>'+esc(a.title)+'</h3>'+a.fields.map(f=>'<p style="white-space:pre-wrap">'+(f.label?'<strong>'+esc(f.label)+':</strong> ':"")+esc(f.note)+'</p>').join("")+'</div>')));}
+  if(planner||kind==="operations")sections.push(boxNotes("Menu card & Signage Note","event-notes",[para("Menu Card Note",d.welcomeNote,d.welcomeRich),para("Signage Note",d.signageNote,d.signageRich)]),...(!d.plannerArrangeHidden?[boxNotes("Planner to Arrange","event-notes",[para("Instructions",d.plannerArrangeNote,d.plannerArrangeRich)])]:[]));
+  if(planner||kind==="operations"){const arrangements=arrangementPrintRows(d.arrangements);if(arrangements.length)sections.push(boxNotes("Event Arrangements","event-notes",arrangements.map(a=>'<div class="event-arrangement-print"><h3>'+esc(a.title)+'</h3>'+a.fields.map(f=>'<div class="event-instruction">'+(f.label?'<strong>'+esc(f.label)+':</strong> ':"")+'<div class="ops-rich-print">'+renderRichNote(f.note,f.rich)+'</div></div>').join("")+'</div>')));}
   // Selected package items are already shown once in the hall-grouped Bar Setup.
-  if(internal){sections.push(boxNotes("Packages / service","event-drinks",[para("Service instructions",d.packageNotes)]),boxNotes("Staffing & briefing","event-staffing",[para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes)]));}
+  if(internal){sections.push(boxNotes("Packages / service","event-drinks",[para("Service instructions",d.packageNotes,d.packageNotesRich)]),boxNotes("Staffing & briefing","event-staffing",[para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes)]));}
   if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes]),"event-supplier"));
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
  }
@@ -379,14 +380,14 @@ function barServicePrint(sessions,groups,d,internalStatus=true){
  },instructionCell:(x,meal,primary)=>{
   const timing=primary&&itinerary.find(r=>r.session===meal?.name&&(!r.hall||r.hall===x.hall)&&/^bar service$/i.test(r.activity||""));
   const last=primary&&itinerary.find(r=>r.session===meal?.name&&(!r.hall||r.hall===x.hall)&&!r.hidden&&/^bar last orders$/i.test(r.activity||""));
-  return (timing?timing.hidden?'<div>Continuous bar service — linked hall timing</div>':'<div><strong>Open:</strong> '+esc(timing.start||"Not set")+' · <strong>Close:</strong> '+esc(timing.end||"Not set")+(timing.endDay===1?' (+1 day)':'')+'</div>':"")+(last?'<div><strong>Last orders:</strong> '+esc(last.start||"Not set")+'</div>':"")+'<div style="white-space:pre-wrap">'+esc(x.stage||"")+'</div>';
+  return (timing?timing.hidden?'<div>Continuous bar service — linked hall timing</div>':'<div><strong>Open:</strong> '+esc(timing.start||"Not set")+' · <strong>Close:</strong> '+esc(timing.end||"Not set")+(timing.endDay===1?' (+1 day)':'')+'</div>':"")+(last?'<div><strong>Last orders:</strong> '+esc(last.start||"Not set")+'</div>':"")+'<div class="ops-rich-print">'+renderRichNote(x.stage||"",x.stageRich)+'</div>';
  }});
 }
 export function groupedSetupPrint(sessions,d,event,includeBar=true,internalStatus=true){
  const groups=hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||"");
  const setup='<section class="event-setup"><h2>Setup Instructions</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d5c5a0;color:#222;text-align:left">'+esc(hall)+'</th></tr>'+rows.map(x=>{
   const note=typeof x.setupText==='string'?x.setupText:[x.activity,x.tables!=null&&x.tables!==""?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
-  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#e8dfca;color:#222">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+esc(note)+'</td></tr>';
+  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#e8dfca;color:#222">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+'<div class="ops-rich-print">'+renderRichNote(note,x.setupRich)+'</div></td></tr>';
  }).join("")).join("")+'</tbody></table></section>';
  return setup+(includeBar?'<section class="event-drinks"><h2>Bar Setup &amp; Drinks Instructions</h2>'+barServicePrint(sessions,groups,d,internalStatus)+'</section>':"");
 }
