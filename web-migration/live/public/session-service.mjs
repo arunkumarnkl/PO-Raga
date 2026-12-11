@@ -13,7 +13,7 @@ export function normalizeSessionService(row,prior={}){
   if(!c||typeof c!=="object"||Array.isArray(c)||Object.keys(c).some(k=>!["course","style"].includes(k))||!courses.includes(c.course)||!courseModes.includes(c.style)||names.has(c.course))return null;
   names.add(c.course);clean.push({course:c.course,style:c.style});
  }
- return {...(style?{style}:{}),...(clean.length?{courseSelection:clean}:{})};
+ return {...(style||Object.hasOwn(row||{},"style")||Object.hasOwn(prior||{},"style")?{style}:{}),...(clean.length||Object.hasOwn(row||{},"courseSelection")||Object.hasOwn(prior||{},"courseSelection")?{courseSelection:clean}:{})};
 }
 export const requiresCourseSelection=style=>["Plated Service","Buffet Multi","Mixed","Other"].includes(style);
 export const defaultCourseSelection=style=>requiresCourseSelection(style)?["Starter","Main Course","Dessert"].map(course=>({course,style:style==="Buffet Multi"?"Buffet":style==="Mixed"||style==="Other"?"Other":"Plated Service"})):[];
@@ -31,3 +31,26 @@ export function validServiceCatalogue(rows){
  return Array.isArray(rows)&&rows.length>0&&rows.every(r=>r&&modes.includes(r.id)&&typeof r.label==="string"&&r.label.length>0&&r.label.length<=80)&&new Set(rows.map(r=>r.id)).size===rows.length;
 }
 export const courseNames=courses,courseServiceModes=courseModes;
+
+export function readCourseSelection(row){
+ try{return JSON.parse(row.querySelector('[name="eventSessionCourses"]')?.value||"[]");}catch{return [];}
+}
+export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
+ const doc=form.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const updateWarnings=()=>{const target=form.querySelector("[data-session-service-warnings]");if(target){const issues=sessionServiceIssues([...form.querySelectorAll("[data-event-session-row]")].map(r=>({name:r.querySelector('[name="eventSessionName"]').value,pax:Number(r.querySelector('[name="eventSessionPax"]').value),hall:r.querySelector('[name="eventSessionHall"]').value,style:r.querySelector('[name="eventSessionStyle"]')?.value||"",courseSelection:readCourseSelection(r)})),catalogue);target.textContent=issues.join(" · ");target.hidden=!issues.length;}};
+ for(const row of form.querySelectorAll("[data-event-session-row]")){
+  const style=row.querySelector('[name="eventSessionStyle"]'),store=row.querySelector('[name="eventSessionCourses"]'),button=row.querySelector("[data-course-select]");if(!style||!store||!button)continue;
+  const refresh=()=>{const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
+  style.disabled=!editable;
+  style.addEventListener("change",()=>{const prior=readCourseSelection(row);if(prior.length&&requiresCourseSelection(style.value)){store.value=JSON.stringify(prior);}else store.value=JSON.stringify(defaultCourseSelection(style.value));refresh();});
+  button.onclick=()=>{
+   if(button.disabled)return;const dialog=el("dialog"),head=el("div"),title=el("strong","Course Select · "+row.querySelector('[name="eventSessionName"]').value),list=el("div"),actions=el("div");
+   dialog.className="ops-course-dialog";head.className="ops-arrangement-head";head.append(title);list.className="ops-course-options";actions.className="ops-work-actions";const saved=readCourseSelection(row);
+   const controls=courseNames.map(name=>{const line=el("label"),check=el("input"),label=el("span",name),select=el("select");check.type="checkbox";const found=saved.find(c=>c.course===name);check.checked=!!found;check.setAttribute("aria-label","Include "+name);
+    for(const m of courseServiceModes){const option=el("option",m);option.value=m;select.append(option);}select.value=found?.style||(name==="Canapé"||name==="Live Station"?name:style.value==="Buffet Multi"?"Buffet":style.value==="Plated Service"?"Plated Service":"Other");select.disabled=!check.checked;select.setAttribute("aria-label",name+" service type");check.onchange=()=>{select.disabled=!check.checked;};line.append(check,label,select);list.append(line);return {name,check,select};});
+   const apply=el("button","Apply"),cancel=el("button","Cancel");apply.type=cancel.type="button";actions.append(apply,cancel);dialog.append(head,list,actions);form.append(dialog);
+   cancel.onclick=()=>dialog.close();apply.onclick=()=>{store.value=JSON.stringify(controls.filter(c=>c.check.checked).map(c=>({course:c.name,style:c.select.value})));dialog.close();refresh();store.dispatchEvent(new doc.defaultView.Event("change",{bubbles:true}));};dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+  };refresh();
+ }
+ form.addEventListener("input",e=>{if(e.target.closest("[data-event-session-row]"))updateWarnings();});updateWarnings();
+}
