@@ -94,10 +94,13 @@ test("Kitchen and Operations screens keep Yellow separate from the legacy Blue p
  const ui=read("../public/operations-workspaces.mjs");
  const planning=read("../public/planning.mjs");
  const api=read("../ops-core.mjs");
- // Blue and Yellow must be reachable through the dedicated Ops UNIT Prep host,
- // not Kitchen Dept. Purple and Green remain Kitchen dispatch.
- assert.doesNotMatch(ui,/"kitchen-dispatch:YELLOW"/);
- assert.match(ui,/"zone:YELLOW"/);
+ // All three preparation zones belong inside Mise en Place; Blue stays in UNIT Prep.
+ const tiles=ui.split("\n").find(l=>l.includes("const kitchenNav="));
+ const zones=ui.split("\n").find(l=>l.includes("const miseNav="));
+ assert.doesNotMatch(tiles,/kitchen-dispatch:/);
+ for(const zone of ["PURPLE","GREEN","YELLOW"])assert.ok(zones.includes("kitchen-dispatch:"+zone));
+ assert.ok(ui.includes('state.mode==="dispatch"&&state.zone==="BLUE"'));
+ assert.doesNotMatch(ui,/"zone:YELLOW"/);
  assert.ok(ui.includes('state.mode==="dispatch"?(unitZone()?"dispatch":"kitchen"):state.mode'));
  const app=read("../public/app.mjs");
  assert.match(app,/showTool\("ops-dispatch-workspace"\);dashboard.highlight\("stock"\);operations.open\("dispatch"\)/);
