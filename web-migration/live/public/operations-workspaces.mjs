@@ -682,6 +682,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    venueId:value("eventVenueId"),venueName:value("eventVenueName"),hall:value("eventDefaultHall"),
    arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),sessions:namedSessions};
  }
+ // Existing setup fields remain in the saved row for calculation and historical
+ // compatibility. The new instruction text is the presentation override.
+ function hallInstructionText(x){
+  if(typeof x.setupText==="string")return x.setupText;
+  return [x.activity&&"Activity: "+x.activity,x.tables!==undefined&&x.tables!==null&&x.tables!==""?"Tables: "+x.tables:"",x.layout&&"Layout: "+x.layout,x.seating&&"Seating: "+x.seating,x.equipment&&"Equipment: "+x.equipment,x.notes].filter(Boolean).join("\n");
+ }
+ function hallInstructionRow(x){
+  const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
+  const label=x.session||"General / activity";
+  const legacy=[["hallSession",x.session],["hallName",x.hall],["hallActivity",x.activity],["hallTables",x.tables],["hallLayout",x.layout],["hallSeating",x.seating],["hallEquipment",x.equipment],["hallNotes",x.notes],["hallOriginalStage",x.stage]].map(([k,v])=>hidden(k,v)).join("");
+  return '<div class="ops-hall-note-row" data-hall-row="'+esc(x.index)+'" data-hall-fixed="'+(x.fixed?"yes":"no")+'"><div class="ops-hall-note-meal">'+esc(label)+'</div><div class="ops-hall-note-entry">'+legacy+'<textarea name="hallSetupText" aria-label="Hall setup '+esc(label)+'" maxlength="4000" rows="1">'+esc(hallInstructionText(x))+'</textarea></div><button type="button" data-ops-action="hall-instruction-remove" aria-label="'+(x.fixed?"Clear":"Remove")+' setup instructions" title="'+(x.fixed?"Clear instructions; retain session":"Remove setup row")+'">×</button></div>';
+ }
+ function hallInstructionGroup(hall,entries){
+  return '<section class="ops-hall-instruction-group" data-hall-location="'+esc(hall)+'"><h5>'+esc(hall)+'<span class="ops-hall-actions"><button type="button" data-ops-action="hall-instruction-add" aria-label="Add setup row" title="Add setup row">+</button><button type="button" data-ops-action="hall-location-remove" aria-label="Remove optional location" title="Remove optional location">×</button></span></h5>'+entries.map(hallInstructionRow).join("")+'</section>';
+ }
  function eventSheetLogistics(e,data,source={}){
   const origin=(Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[]).map(s=>({...s,hall:s.hall||source.sessions?.find(m=>m.name===s.name)?.hall||e.sessions?.find(m=>m.name===s.name)?.hall||data.eventInfo?.hall||e.hall||""}));
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
@@ -703,11 +718,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   // Both the editable and printed Bar table use the same hall grouping.
   const groups=hallSetupGroups(origin,halls,data.eventInfo?.hall||e.hall||"");
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
-  const hallMarkup='<section class="ops-hall-note-table"><h4>Setup Instructions</h4>'+[...groups].map(([hall,entries])=>'<h5>'+esc(hall)+'</h5>'+entries.map(x=>{
-   const id=x.index,label=esc(x.session||"General / activity");
-   const extra='<div class="ops-work-fields reference-setup-fields"><label>Activity<input name="hallActivity" maxlength="180" value="'+esc(x.activity||"")+'"></label><label>Tables<input name="hallTables" type="number" min="0" max="3000" value="'+esc(x.tables??"")+'"></label><label>Layout<input name="hallLayout" maxlength="140" value="'+esc(x.layout||"")+'"></label><label>Seating<input name="hallSeating" maxlength="140" value="'+esc(x.seating||"")+'"></label><label>Equipment<input name="hallEquipment" maxlength="200" value="'+esc(x.equipment||"")+'"></label></div>';
-   return '<div class="ops-hall-note-row" data-hall-row="'+id+'"><div class="ops-hall-note-meal">'+label+'</div><div class="ops-hall-note-entry">'+hidden("hallSession",x.session)+hidden("hallName",x.hall)+'<textarea name="hallNotes" aria-label="Hall setup '+label+'" maxlength="400" rows="2">'+esc(x.notes||"")+'</textarea>'+extra+'</div></div>';
-  }).join("")).join("")+'</section>';
+  const hallMarkup='<section class="ops-hall-note-table"><h4>Setup Instructions</h4>'+[...groups].map(([hall,entries])=>hallInstructionGroup(hall,entries.map(x=>({...x,fixed:origin.some(m=>m.name===x.session&&m.hall===x.hall)&&entries.find(r=>r.session===x.session)===x})))).join("")+'</section>';
   const timing=source.sharedTiming,timingDisabled=timing?.canSave?"":" disabled";
   const barControls=(x,meal,primary)=>{
    if(!primary||!meal||Number(meal.pax)<=0)return "";
@@ -755,7 +766,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-work-fields"><label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
    '<datalist id="ops-setup-activities">'+[...new Set(itinerary.map(x=>x.activity).filter(Boolean))].map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    hallMarkup+
-   '<div class="ops-work-actions">'+'<button type="button" class="secondary" data-ops-action="add-hall" data-hall-session="">+ Add general setup</button>'+'<button type="button" data-ops-action="print-event-sheet:hall-setup"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Hall Setup (A4)</button></div>'+
+   '<div class="ops-work-actions">'+'<button type="button" class="secondary" data-ops-action="hall-location-add">+ Add location</button>'+'<button type="button" data-ops-action="print-event-sheet:hall-setup"'+(state.sheet?.sheet?.revision?'':' disabled')+'>Print Hall Setup (A4)</button></div>'+
    '<label class="ops-work-full">Venue setup / access / restrictions<textarea name="venueNotes" maxlength="1800" rows="2">'+esc(data.venueNotes||"")+'</textarea></label>'+
    '</details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Suppliers, Bookings &amp; Delivery Plan</summary>'+
@@ -782,8 +793,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   })).filter(x=>x.activity||x.start||x.end||x.notes);
   const hallSetup=[...form.querySelectorAll("[data-hall-row]")].filter(tr=>tr!==omitHallRow).map(tr=>({
    session:value(tr,"hallSession"),activity:value(tr,"hallActivity"),hall:value(tr,"hallName"),tables:value(tr,"hallTables")===""?"":Number(value(tr,"hallTables")),
-   layout:value(tr,"hallLayout"),seating:value(tr,"hallSeating"),stage:value(tr,"hallStage")||value([...form.querySelectorAll("[data-bar-row]")].find(r=>r.dataset.barRow===tr.dataset.hallRow)||tr,"hallStage"),
-   equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes")
+   layout:value(tr,"hallLayout"),seating:value(tr,"hallSeating"),stage:(()=>{const bar=[...form.querySelectorAll("[data-bar-row]")].find(r=>r.dataset.barRow===tr.dataset.hallRow);return bar?value(bar,"hallStage"):value(tr,"hallOriginalStage");})(),
+   equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes"),setupText:value(tr,"hallSetupText")
   })).filter(x=>x.session||x.activity||x.hall||x.notes||x.equipment||x.stage||x.seating||x.layout||x.tables!=="");
   const supplierPlan=[...form.querySelectorAll("[data-supplier-row]")].map(tr=>({
    kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),supplierId:value(tr,"supplierId")==="__one_time__"?"":value(tr,"supplierId"),status:value(tr,"supplierStatus"),
@@ -2915,6 +2926,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const reviewed=a==="section-reviewed"?!(review?.reviewedAt):false;
     await call("/api/ops/kitchen/section","POST",{eventId:state.eventId,zone:state.zone,department,required,reviewed});
     await loadKitchen();render();return;
+   }
+   if(["hall-instruction-add","hall-location-add","hall-instruction-remove","hall-location-remove"].includes(a)){
+    const form=host()?.querySelector('[data-ops-form="event"]'),table=form?.querySelector('.ops-hall-note-table');if(!table)return;
+    if(state.sheet?.sheet?.status==="Final"||!state.sheet?.source)throw Error("This Event Sheet is read-only.");
+    const group=b.closest('[data-hall-location]'),row=b.closest('[data-hall-row]');
+    const remove=r=>{const fixed=r.dataset.hallFixed==="yes",bar=[...form.querySelectorAll("[data-bar-row]")].find(n=>n.dataset.barRow===r.dataset.hallRow),stage=bar?.querySelector('[name="hallStage"]')?.value||r.querySelector('[name="hallOriginalStage"]')?.value||"";if(fixed||stage){for(const n of r.querySelectorAll('[name="hallActivity"],[name="hallTables"],[name="hallLayout"],[name="hallSeating"],[name="hallEquipment"],[name="hallNotes"],[name="hallSetupText"]'))n.value="";}else{bar?.remove();r.remove();}};
+    if(a==="hall-instruction-remove"&&row){if(row.querySelector('[name="hallSetupText"]')?.value.trim()&&!window.confirm("Clear or remove this setup instruction?"))return;remove(row);if(group&&!group.querySelector('[data-hall-row]'))group.remove();return;}
+    if(a==="hall-location-remove"&&group){const rows=[...group.querySelectorAll('[data-hall-row]')];if(rows.some(r=>r.dataset.hallFixed==="yes"))throw Error("Selected meal locations cannot be deleted. Clear individual instructions instead.");if(!window.confirm("Remove this optional setup location and its instructions? Existing bar notes are retained."))return;rows.forEach(remove);if(!group.querySelector('[data-hall-row]'))group.remove();return;}
+    if(table.querySelectorAll('[data-hall-row]').length>=40)throw Error("Maximum 40 setup rows.");
+    const location=a==="hall-location-add"?(window.prompt("Location name (e.g. Entrance, Green Room)")||"").trim():group?.dataset.hallLocation;
+    if(!location)return;if(location.length>100)throw Error("Location name is too long.");
+    const session=(window.prompt("Meal / activity label (leave blank for General)", "")??null);if(session===null)return;if(session.length>80)throw Error("Label is too long.");
+    const indexes=[...table.querySelectorAll('[data-hall-row]'),...form.querySelectorAll('[data-bar-row]')].map(n=>Number(n.dataset.hallRow??n.dataset.barRow)).filter(Number.isFinite);
+    const item={index:Math.max(-1,...indexes)+1,hall:location,session:session.trim(),setupText:"",fixed:false};
+    const existing=[...table.querySelectorAll('[data-hall-location]')].find(n=>n.dataset.hallLocation===location);
+    if(existing)existing.insertAdjacentHTML("beforeend",hallInstructionRow(item));else table.insertAdjacentHTML("beforeend",hallInstructionGroup(location,[item]));
+    table.querySelector('[data-hall-row="'+item.index+'"] textarea')?.focus();return;
    }
    if(a==="apply-event-template"||["add-itinerary","remove-itinerary","toggle-itinerary","add-hall","remove-hall","add-supplier","remove-supplier"].includes(a)){
     const form=host()?.querySelector('[data-ops-form="event"]');
