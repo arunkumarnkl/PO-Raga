@@ -1,3 +1,4 @@
+import {mountRichNote,validRichNote} from "./rich-instructions.mjs";
 // Arrangement templates are reusable labels, never copied guest or event notes.
 export const ARRANGEMENT_LAYOUTS=["single","pair","rows"];
 const clean=(v,max)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v)?v.trim():null;
@@ -15,10 +16,10 @@ export function validateArrangements(input,{templates=false}={}){
   if(x.fields.length<1||x.fields.length>12||x.layout==="single"&&x.fields.length!==1||x.layout==="pair"&&x.fields.length!==2)return null;
   const fields=[];
   for(const f of x.fields){
-   if(!isObject(f)||Object.keys(f).some(k=>!(templates?["label"]:["label","note"]).includes(k)))return null;
+   if(!isObject(f)||Object.keys(f).some(k=>!(templates?["label"]:["label","note","rich"]).includes(k)))return null;
    const label=clean(f.label,100);if(label===null)return null;
    if(templates)fields.push({label});
-   else{const note=clean(f.note,4000);if(note===null)return null;fields.push({label,note});}
+   else{const note=clean(f.note,4000);if(note===null)return null;if(f.rich!==undefined&&(!validRichNote(f.rich)||f.rich&&f.rich.text!==f.note))return null;fields.push({label,note,...(f.rich&&f.rich.text===note?{rich:f.rich}:{})});}
   }
   seen.add(x.id);out.push({id:x.id,title:clean(x.title,100),layout:x.layout,fields,...(templates?{defaultEnabled:x.defaultEnabled}:{hidden:x.hidden,...(x.templateId?{templateId:x.templateId}:{})})});
  }
@@ -63,7 +64,7 @@ function mountEditor(host,initial,{templates=[],master=false,editable=true,onSav
     if(master||x.layout!=="single"){
      const label=editable?input(f.label,v=>{f.label=v;mark();}):el("strong",f.label);label.setAttribute("aria-label","Field label");wrap.append(label);
     }
-    if(!master){const note=el("textarea");note.rows=1;note.maxLength=4000;note.value=f.note;note.disabled=!editable;note.setAttribute("aria-label",x.title+(f.label?" · "+f.label:""));note.oninput=()=>{f.note=note.value;mark();};wrap.append(note);}
+    if(!master){const note=el("textarea");note.rows=1;note.maxLength=4000;note.value=f.note;note.disabled=!editable;note.setAttribute("aria-label",x.title+(f.label?" · "+f.label:""));note.oninput=()=>{f.note=note.value;if(note.richNote)f.rich=note.richNote;else delete f.rich;mark();};wrap.append(note);mountRichNote(note,f.rich||null);}
     if(editable&&x.layout==="rows"&&x.fields.length>1)wrap.append(action("×","Remove instruction row",()=>{if(!master&&f.note&&!doc.defaultView.confirm("Remove this instruction?"))return;x.fields.splice(j,1);mark();render();}));
     body.append(wrap);
    }
