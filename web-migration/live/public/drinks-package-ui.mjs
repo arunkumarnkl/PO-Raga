@@ -327,9 +327,12 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;x.detailView.disabled=!control.value||x.detailName.value!==x.name;}
     const p=master.packages.find(p=>p.id===choice?.packageId),labels=[];
     for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice.selected?.[g.id]||[];if(selected.length)labels.push({name:g.name,value:selected.join(", ")});}
+    if(p?.included?.length)labels.push({name:"Included extras",value:p.included.join(", ")});
+    if(p&&choice){const formula=master.options?.softPackageInclusions?.[p.id]?.[name]?.[String(choice.mixersRequired===true)]||[];labels.push(...formula);}
     x.drinkSummary.replaceChildren();delete x.drinkSummary.dataset.longList;
     if(secondary||!labels.length)x.drinkSummary.textContent=secondary?"See shared drinks above.":control.value?"Select / review drinks":"No drinks selected";
     else{if(labels.length>6)x.drinkSummary.dataset.longList="yes";for(const item of labels){const line=make("div");line.className="dp-summary-line";line.append(make("strong",item.name+": "),doc.createTextNode(item.value));x.drinkSummary.append(line);}}
+    if(x.detailSummary)x.detailSummary.replaceChildren(...[...x.drinkSummary.childNodes].map(n=>n.cloneNode(true)));
    }
    const section=host.closest('[data-doc-section="drinks"]'),nav=host.closest('#ops-event-workspace')?.querySelector('[data-ops-pro-tab="drinks"]');
    const hasDraft=inlineControls.some(x=>x.stamp.dataset.packageState==="review");
@@ -387,7 +390,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const x=inlineControls.find(x=>x.name===name.value);
     const detailControl=x.control.cloneNode(true),detailStatus=make("small"),detailView=make("button","✎");detailView.type="button";detailView.title="Bev Select";detailView.setAttribute("aria-label","Choose drinks for "+x.name);detailView.onclick=()=>open(x);
     detailControl.removeAttribute("name");detailControl.dataset.eventPackageMirror="";detailControl.setAttribute("aria-label",x.name+" package in Event Details");detailStatus.className="dp-package-status";
-    legacy.hidden=true;legacy.after(detailControl,detailStatus);const bevCell=row.querySelector('[data-bev-select-cell]');if(bevCell)bevCell.replaceChildren(detailView);else detailControl.after(detailView);
+    legacy.hidden=true;const detailSummary=make("div");detailSummary.className="dp-selected-drinks";x.detailSummary=detailSummary;legacy.after(detailControl,detailStatus,detailSummary);const bevCell=row.querySelector('[data-bev-select-cell]');if(bevCell)bevCell.replaceChildren(detailView);else detailControl.after(detailView);
     x.detailControl=detailControl;x.detailStatus=detailStatus;x.detailName=name;x.detailView=detailView;
     detailControl.onchange=()=>{if(detailControl.disabled)return;x.control.value=detailControl.value;x.control.dispatchEvent(new Event("change",{bubbles:true}));sync();};
     name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
@@ -396,7 +399,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    (overviewActions||host).prepend(note);
   }
   const recipeHost=make("section");recipeHost.className="ops-event-beverages ops-arrangement-card";
-  const barSection=host.closest('[data-doc-section="drinks"]');(barSection||host).append(recipeHost);
+  const barSection=host.closest('[data-doc-section="drinks"]');(overviewActions||barSection||host).append(recipeHost);
   const collectCustom=mountEventBeverages({host:recipeHost,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
   function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();}
@@ -414,7 +417,23 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const collectExtraLink=mountDrinksExtraLink({host:priceHost,event,packages:master.packages});
   sharing.addEventListener("change",markPending);priceHost.addEventListener("change",markPending);priceHost.addEventListener("input",markPending);
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
-  const save=button("Save package draft"),approve=button("Save & approve packages");
+  const save=button("Save package draft"),approve=button("Save & approve packages"),review=button("Review changes");
+  let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
+  review.dataset.menuViewOnly="yes";
+  review.onclick=()=>{
+   const dialog=make("dialog"),heading=make("h3","Review drinks package changes"),body=make("div"),close=make("button","Close"),accept=make("button","Approve reviewed changes");
+   dialog.className="dp-event-dialog";dialog.setAttribute("aria-label","Review drinks package changes");close.type=accept.type="button";
+   const current=collect();
+   const describe=choice=>{if(!choice)return "Not selected";const p=master.packages.find(p=>p.id===choice.packageId);return [p?.name||choice.packageId,...Object.entries(choice.selected||{}).map(([k,v])=>(p?.groups.find(g=>g.id===k)?.name||k)+": "+v.join(", ")),...(choice.tableWine?["Wine on tables"]:[]),...(choice.mixersRequired?["Mixers included"]:[])].join("\n");};
+   const compare=(name,before,after)=>{if(before===after)return;const section=make("section"),grid=make("div");grid.style.display="grid";grid.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";grid.style.gap="6px";for(const [label,value] of [["Previously approved",before],["Proposed",after]]){const cell=make("div"),p=make("p",value||"None");p.style.whiteSpace="pre-wrap";cell.append(make("strong",label),p);grid.append(cell);}section.append(make("h4",name),grid);body.append(section);};
+   for(const name of event.event.sessions)compare(name,describe(scope(approvedSelection,name)),describe(scope(current,name)));
+   const describeRecipes=rows=>rows.map(r=>r.name+" · "+r.type+"\n"+[...r.ingredients,...r.garnish,...r.glassware].map(c=>(master.options?.recipeProducts?.find(p=>String(p.id)===String(c.id))?.label||c.id)+" "+c.qty+" "+c.unit).join(", ")+"\n"+(r.notes||"")).join("\n\n");
+   compare("Event-specific recipes",describeRecipes(approvedCustom),describeRecipes(collectCustom()));
+   compare("Special requests",JSON.stringify(approvedSelection?.special||[]),JSON.stringify(current.special||[]));
+   if(!body.children.length)body.append(make("p","No package selection or recipe differences detected. Other settings may still require review."));
+   body.append(make("p","Approval updates the event package and flags linked POs for review. OPS must confirm recipe servings."));
+   close.onclick=()=>dialog.close();accept.onclick=()=>{dialog.close();approve.click();};dialog.append(heading,body,close,accept);(host.closest("#ops-event-workspace")||host).append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+  };
   let pending=false;
   const run=async(release,propagate=false)=>{
    if(pending||!active()){if(propagate)throw Error("Package editor is busy or unavailable");return false;}
@@ -429,7 +448,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     if(!release)return true;
     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,extraLink:collectExtraLink()});
     if(!active())return;
-    approvedSelection=structuredClone(selection);host.dataset.packagePending="no";status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");sync();
+    approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");sync();
     await onApproved();if(active())say("Drinks packages approved.",true);return true;
    }catch(e){if(active())errorPopup([e.message,...(e.details||[])].join("\n"),status);if(propagate)throw e;return false;}
    finally{pending=false;if(active())save.disabled=approve.disabled=false;}
