@@ -383,7 +383,7 @@ function barServicePrint(sessions,groups,d,internalStatus=true){
 export function groupedSetupPrint(sessions,d,event,includeBar=true,internalStatus=true){
  const groups=hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||"");
  const setup='<section class="event-setup"><h2>Setup Instructions</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d5c5a0;color:#222;text-align:left">'+esc(hall)+'</th></tr>'+rows.map(x=>{
-  const note=[x.activity,x.tables!=null&&x.tables!==""?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
+  const note=typeof x.setupText==='string'?x.setupText:[x.activity,x.tables!=null&&x.tables!==""?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
   return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#e8dfca;color:#222">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+esc(note)+'</td></tr>';
  }).join("")).join("")+'</tbody></table></section>';
  return setup+(includeBar?'<section class="event-drinks"><h2>Bar Setup &amp; Drinks Instructions</h2>'+barServicePrint(sessions,groups,d,internalStatus)+'</section>':"");
