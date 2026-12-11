@@ -14,8 +14,9 @@ export function financePeriod(plans,{planId="",month=""}={}){
  if(month){if(!/^\d{4}-\d{2}$/.test(month)||!date(month+"-01"))throw Error("INVALID_FINANCE_PERIOD");const d=new Date(month+"-01T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+1,0);return {id:"",start:month+"-01",end:d.toISOString().slice(0,10),mode:"month"};}
  const p=plans.find(p=>p.id===planId);if(!p||!date(p.start)||!date(p.end)||p.start>p.end)throw Error("INVALID_FINANCE_PERIOD");return {id:p.id,start:p.start,end:p.end,mode:"plan"};
 }
-export function groupedFinanceOrders({events,drinks=[],quotes=[]}){
+export function groupedFinanceOrders({events,drinks=[],quotes=[],offerHistory=[]}){
  const quoteMap=new Map(quotes.map(q=>[q.eventId,q])),rows=[];
+ const prices=new Map(offerHistory.map(o=>[key(o.supplier_id,o.offer_id,o.revision),o.snapshot]));
  for(const e of events){
   for(const d of drinks.filter(d=>d.eventId===e.id)){
    const groups=new Map();for(const i of d.order||[]){if(!(Number(i.quantity)>0))continue;const s=supplier(i.source);if(!groups.has(s))groups.set(s,[]);groups.get(s).push({name:i.ingredient,qty:i.quantity,unit:i.unit,netPence:i.priceMissing||i.net==null||!Number.isFinite(Number(i.net))?null:Math.round(Number(i.net)*100)});}
@@ -26,7 +27,9 @@ export function groupedFinanceOrders({events,drinks=[],quotes=[]}){
    const quote=prop==="cclg"?quoteMap.get(e.id):null,groups=new Map();
    for(const d of order.deliveries){if(!(Number(d.qty)>0)||d.source==="Venue provided")continue;const s=supplier(d.source);if(!groups.has(s))groups.set(s,[]);
     const q=quote?.rows?.find(r=>JSON.stringify([r.delivery?.id,r.delivery?.lineKey||"",r.delivery?.hall,r.delivery?.source,r.delivery?.variety||""])===JSON.stringify([d.id,d.lineKey||"",d.hall,d.source,d.variety||""]));
-    groups.get(s).push({name:d.name||d.id,qty:d.order??d.qty,unit:d.unit||(d.pack>1?"Pack × "+d.pack:"Each"),hall:d.hall||"",netPence:Number.isSafeInteger(q?.totalPence)&&q.totalPence>=0?q.totalPence:null});
+    const offer=d.supplierOffer,h=offer&&prices.get(key(offer.supplierId,offer.offerId,offer.revision));
+    const priced=h&&h.available===true&&h.masterSku===offer.masterSku&&h.priceBasis==="hire"&&h.packSize===d.pack&&Number.isSafeInteger(h.packPricePence)&&h.packPricePence>=0&&Number.isSafeInteger(d.order)&&Number.isSafeInteger(d.order*h.packPricePence)?d.order*h.packPricePence:null;
+    groups.get(s).push({name:d.name||d.id,variety:d.variety||"",required:d.qty,qty:d.order??d.qty,unit:d.unit||(d.pack>1?"Pack × "+d.pack:"Each"),hall:d.hall||"",netPence:Number.isSafeInteger(q?.totalPence)&&q.totalPence>=0?q.totalPence:priced});
    }
    for(const [s,items] of groups)rows.push(make(e,kind,s,e.id,order.poNumber||order.reference||"",order.revision??null,items));
   }
@@ -44,20 +47,21 @@ export async function operationalFinanceReport(request,db,session,{data,events,r
   const period=financePeriod(plans,input||Object.fromEntries(url.searchParams));
   const selected=events.filter(e=>period.mode==="plan"?e.planId===period.id:e.date>=period.start&&e.date<=period.end);
   const ids=new Set(selected.map(e=>e.id));
-  const [rawOrders,rawQuotes,rawRefs]=await Promise.all([
+  const [rawOrders,rawQuotes,rawRefs,rawOffers]=await Promise.all([
    db.prepare("SELECT l.event_id,p.id,p.po_number,p.revision,p.snapshot_json FROM weekly_planning_po_links l JOIN po_orders p ON p.id=l.order_id WHERE p.status NOT IN ('Deleted','Archived')").all(),
    db.prepare("SELECT q.event_id,q.basis,q.payload FROM r22_cclg_cost_quotes q WHERE q.revision=(SELECT MAX(x.revision) FROM r22_cclg_cost_quotes x WHERE x.event_id=q.event_id)").all(),
-   db.prepare("SELECT report_key,event_id,invoice_reference,revision FROM ops_finance_po_references").all()
+   db.prepare("SELECT report_key,event_id,invoice_reference,revision FROM ops_finance_po_references").all(),
+   db.prepare("SELECT supplier_id,offer_id,revision,snapshot FROM r22_supplier_offer_history").all()
   ]);
   const drinks=(rawOrders.results||[]).filter(r=>ids.has(r.event_id)).map(r=>({eventId:r.event_id,id:r.id,reference:r.po_number,revision:r.revision,order:json(r.snapshot_json).order||[]}));
   const quotes=[];for(const r of rawQuotes.results||[]){const e=selected.find(e=>e.id===r.event_id);if(e&&r.basis===await sha256Hex(JSON.stringify([e.id,e.date,e.cclg||null])))quotes.push({eventId:e.id,...json(r.payload)});}
   const references=new Map((rawRefs.results||[]).filter(r=>ids.has(r.event_id)).map(r=>[r.report_key,r]));
-  const rows=groupedFinanceOrders({events:selected,drinks,quotes}).map(r=>({...r,invoiceReference:references.get(r.key)?.invoice_reference||"",referenceRevision:references.get(r.key)?.revision||0}));
+  const rows=groupedFinanceOrders({events:selected,drinks,quotes,offerHistory:(rawOffers.results||[]).map(o=>({...o,snapshot:json(o.snapshot)}))}).map(r=>({...r,invoiceReference:references.get(r.key)?.invoice_reference||"",referenceRevision:references.get(r.key)?.revision||0}));
   if(request.method==="GET")return reply({ok:true,period,rows,editable});
   if(request.method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!editable)return fail("ROLE_FORBIDDEN",403);
   const row=rows.find(r=>r.key===input.key),invoice=text(input.invoiceReference,120);
-  if(!row||row.internal||invoice===null||input.expectedRevision!==row.referenceRevision)return fail("INVALID_OR_STALE_PO_REFERENCE",409);
+  if(!row||row.internal||row.supplier==="Unassigned"||invoice===null||input.expectedRevision!==row.referenceRevision)return fail("INVALID_OR_STALE_PO_REFERENCE",409);
   const write=db.prepare("INSERT INTO ops_finance_po_references(report_key,event_id,invoice_reference,updated_by) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(report_key) DO UPDATE SET invoice_reference=excluded.invoice_reference,updated_by=excluded.updated_by,revision=revision+1,updated_at=unixepoch() WHERE revision=?").bind(row.key,row.eventId,invoice,session.id,revision,input.expectedRevision);
   const result=await db.batch([write,db.prepare("INSERT INTO r22_audit(id,actor_id,record_type,record_id,action,details_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),session.id,"finance_po_reference",row.eventId,"reference_saved",JSON.stringify({key:row.key,before:row.invoiceReference,after:invoice}))]);
   if(!result[0]?.meta?.changes)return fail("FINANCE_REFERENCE_CONFLICT",409);
@@ -82,7 +86,7 @@ export async function eventCashbookRoute(request,db,session,{data,events,revisio
   const old=await db.prepare("SELECT * FROM ops_finance_event_cashbooks WHERE event_id=? AND plan_id=?").bind(event.id,period.id).first();
   const book=old?json(old.payload):null,storedPeriod=old?{...period,start:old.period_start,end:old.period_end}:period;
   const summary=book?pettyCashSummary(book.openingPence,book.entries):null;
-  const eligible=event.planId===period.id;
+  const eligible=event.planId===period.id||!!old;
   if(request.method==="GET")return reply({ok:true,period:storedPeriod,eventId:event.id,book,summary,revision:old?.revision||0,categories:CATEGORIES,editable:editable&&eligible});
   if(request.method!=="POST"||!editable||!eligible)return fail("ROLE_FORBIDDEN",403);
   if(input.expectedRevision!==(old?.revision||0))return fail("CASHBOOK_REVISION_CONFLICT",409);
