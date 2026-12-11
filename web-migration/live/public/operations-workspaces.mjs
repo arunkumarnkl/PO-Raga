@@ -1318,7 +1318,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    action(section('sessions'),'Full package planner','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
    action(section('staffing'),'Open Staffing Planner','staffing');
    const extra=(id,title,colour)=>{const n=document.createElement('section');n.dataset.docSection=id;n.className='ops-event-document-section';n.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;n.append(h);form.insertBefore(n,save||null);return n;};
-   const orders=extra('orders','Purchase Orders','#475569');for(const [label,task] of [['CCLG PO','cclg'],['Linen PO','linen'],['Furniture PO','furniture'],['Ice PO','ice']])action(orders,label,task);
+   const orders=extra('orders','Purchase Orders','#475569');
+   const poSource=state.sheet?.source||{},poTypes=["Drinks","CCLG","Linen","Furniture","Ice"];
+   const poRows=poTypes.flatMap(type=>{
+    const matches=(poSource.bookings||[]).filter(x=>String(x.type||"").trim().replace(/\s+PO$/i,"").toLowerCase()===type.toLowerCase());
+    if(type==="Drinks"&&(poSource.drinkSupplier||poSource.drinkOrder))return [{type,supplier:poSource.drinkSupplier||matches[0]?.supplier,status:poSource.drinkOrder||matches[0]?.status}];
+    return matches.length?matches.map(x=>({...x,type})):[{type,supplier:"",status:""}];
+   });
+   orders.innerHTML='<h3>Purchase Orders</h3>'+table(["Category","Allocated supplier","PO status"],poRows.map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td></tr>'),"ops-po-status-table");
+   const readOnlyNote=document.createElement('small');readOnlyNote.className='ops-work-note';readOnlyNote.textContent='Read-only · linked Planning and PO allocations';orders.append(readOnlyNote);
    const kitchen=extra('kitchen','Kitchen · Additional item requirements','#21634c');const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';kitchen.append(requirements);
    const finance=document.createElement('section');finance.className='ops-event-document-section ops-merged-finance';finance.dataset.docSection='finance';finance.style.setProperty('--doc-ink','#9d4564');
    const financeHeading=document.createElement('h3');financeHeading.textContent='Finance & Event Ledger';finance.append(financeHeading);
