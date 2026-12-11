@@ -295,7 +295,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const preliminary=kind==='operations'&&!final;
  const planner=kind==='planner',internal=planner||kind==='operations'||kind==='staffing',client=kind==='client',venue=kind==='venue';
  const table=(title,head,data,style="event-overview")=>'<section class="'+style+'"><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
- const para=(title,value,rich=null)=>value?'<div class="event-instruction"><strong>'+esc(title)+':</strong> <div class="ops-rich-print">'+renderRichNote(value,rich)+'</div></div>':'';
+ const para=(title,value,rich=null)=>value?(rich?'<div class="event-instruction"><strong>'+esc(title)+':</strong> <div class="ops-rich-print">'+renderRichNote(value,rich)+'</div></div>':'<p><strong>'+esc(title)+':</strong> '+esc(value)+'</p>'):'';
  const boxNotes=(title,style,parts)=>{const body=parts.filter(Boolean).join("");return body?'<section class="'+style+' event-note-box"><h2>'+esc(title)+'</h2>'+body+'</section>':'';};
  const sections=[];
  const sessions=Array.isArray(info.sessions)?info.sessions:rows(event.sessions);
