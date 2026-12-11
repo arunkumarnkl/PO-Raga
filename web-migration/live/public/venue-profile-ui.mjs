@@ -30,7 +30,7 @@ export async function mountVenueProfiles({root,call,active}){
  const input=(type,value)=>{const n=el("input");n.type=type;n.value=value??"";return n;};
  const select=(choices,value)=>{const s=el("select");for(const v of choices){const [key,label]=Array.isArray(v)?v:[v,v||"—"];const o=el("option",label);o.value=key;s.append(o);}s.value=value??"";return s;};
  const style=el("style",`
- #venue-profiles-workspace .venue-inline-grid{width:100%;max-width:100%;min-width:0}
+ #venue-profiles-workspace .venue-inline-grid{width:100%;max-width:100%;min-width:0;container-type:inline-size}
  #venue-profiles-workspace .venue-inline-table{table-layout:fixed;width:100%;min-width:0!important;border-collapse:collapse;font-size:11px;line-height:1.3}
  #venue-profiles-workspace .venue-inline-table th,#venue-profiles-workspace .venue-inline-table td{padding:3px 2px!important;min-width:0!important;overflow-wrap:anywhere;vertical-align:middle;text-align:center}
  #venue-profiles-workspace .venue-inline-table th{white-space:normal!important;position:sticky;top:0;z-index:1;background:var(--ui-surface,#fff)}
@@ -51,7 +51,7 @@ export async function mountVenueProfiles({root,call,active}){
  .venue-ex-dialog td,.venue-ex-dialog th{padding:4px;text-align:left}
  .venue-ex-dialog select{min-width:100px}
  .venue-ex-dialog .venue-ex-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
- @media(max-width:1000px){
+ @container (max-width:900px){
  #venue-profiles-workspace .venue-inline-table colgroup,#venue-profiles-workspace .venue-inline-table thead{display:none}
  #venue-profiles-workspace .venue-inline-table,#venue-profiles-workspace .venue-inline-table tbody{display:block}
  #venue-profiles-workspace .venue-inline-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-bottom:8px;border:1px solid var(--ui-border,#aaa);padding:4px}
@@ -59,7 +59,7 @@ export async function mountVenueProfiles({root,call,active}){
  #venue-profiles-workspace .venue-inline-table td::before{content:attr(data-label);font-size:10px;font-weight:600}
  #venue-profiles-workspace .venue-inline-table td:first-child{grid-column:span 2}
  }
- @media(max-width:520px){#venue-profiles-workspace .venue-inline-table tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @container (max-width:520px){#venue-profiles-workspace .venue-inline-table tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
  `);
  let data,busy=false,draft=null;
  const bar=el("div"),grid=el("div"),notice=el("p"),search=input("search",""),hireFilter=select([["","All hire types"]],"");
@@ -132,7 +132,7 @@ export async function mountVenueProfiles({root,call,active}){
     if(editing){
      const status=select([...STATES,...(items.length?[["Ex","Ex"]]:[])],state);status.className="venue-cell-select";status.dataset.state=state;status.disabled=busy;status.setAttribute("aria-label",field+" availability");td.append(status);
      status.onchange=()=>{if(status.value==="Ex"){exceptionPopup(p,field,true);return;}if(state==="Ex"){if(!window.confirm("Clear the item exceptions covered by "+field+" and use this category default?")){status.value=state;return;}for(const item of items)delete p.itemExceptions[item.id];}setDefault(p,field,status.value);render();};
-     status.onclick=()=>{if(status.value==="Ex"&&status.dataset.state==="Ex"){exceptionPopup(p,field,true);}};
+     if(state==="Ex"){const inspect=button("…",()=>exceptionPopup(p,field,true),field+" — edit item exceptions");inspect.className="venue-ex-view";inspect.disabled=busy;td.append(inspect);}
     }else if(state==="Ex"){const ex=button("Ex",()=>exceptionPopup(p,field,false),field+" — view item exceptions");ex.className="venue-ex-view";td.append(ex);}
     else td.textContent=symbol[state]||"—";
    }
