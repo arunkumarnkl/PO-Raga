@@ -103,6 +103,7 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
   if(stage==='ready'&&integratedMatch(e,peer,nonce,'ready')){
    stage='loading';try{const draft=await load();if(!disposed){if(proof)initialReview=structuredClone(draft);stage='rendering';send('draft',{draft:options.summaryOnly===true?{...draft,summaryOnly:true}:options.printStudio===true?{...draft,printStudio:true,draftProof,workspaceMode:options.workspaceMode||''}:options.menuBuildOnly===true?{...draft,menuBuildOnly:true,editorPalette:menuEditorPalette(w)}:draft});}}catch(error){rejectReady(error);}return;
   }
+  if(options.menuBuildOnly===true&&['rendering','active'].includes(stage)&&integratedMatch(e,peer,nonce,'menu-editor-size')){const n=Number(e.data.height);if(Number.isFinite(n)&&n>=200&&n<=12000)frame.style.height=Math.ceil(n)+'px';return;}
   if(options.summaryOnly===true&&['rendering','active'].includes(stage)&&integratedMatch(e,peer,nonce,'summary-size')){const n=Number(e.data.height);if(Number.isFinite(n)&&n>=200&&n<=12000)frame.style.height=Math.ceil(n)+'px';return;}
   if(stage==='rendering'&&integratedMatch(e,peer,nonce,'rendered')){stage='active';w.clearTimeout(timer);resolveReady();return;}
   if(stage==='active'&&options.menuBuildOnly===true&&integratedMatch(e,peer,nonce,'draft-state')){live=e.data.live===true;dirty=e.data.dirty===true;return;}
