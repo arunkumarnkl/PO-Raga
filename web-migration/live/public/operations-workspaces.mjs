@@ -933,7 +933,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<small>Only itinerary and hall setup rows are replaced. Saved POs, suppliers and staffing are unaffected.</small></div></div>'+
    '<div class="ops-work-fields" data-ops-couple-fields'+(["Wedding","Sangeet","Engagement"].includes(eventType)?"":' hidden')+'><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
    '<label>Groom name<input name="groomName" maxlength="90" value="'+esc(d.groomName??e.groomName??"")+'"></label></div>'+
-   '<div class="ops-work-fields"><label class="ops-work-full">Event welcome message / host note<textarea name="welcomeNote" rows="2" placeholder="Welcome to our celebration / event …">'+esc(d.welcomeNote||"")+'</textarea></label>'+
+   '<div class="ops-work-fields"><label class="ops-work-full">Menu Card Note<textarea name="welcomeNote" rows="2" maxlength="1800">'+esc(d.welcomeNote||"")+'</textarea></label>'+
    '<input type="hidden" name="logoUrl" value="'+esc(d.logoUrl||"")+'">'+
    '<label>General run sheet / timing notes<textarea name="runSheet" rows="2">'+esc(d.runSheet||"")+'</textarea></label></div>'+
    '<input type="hidden" name="printWording" value="'+esc(d.printWording||"")+'">'+
@@ -1256,7 +1256,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
    const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
    const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Bar & Drinks Service','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
-   const personal=makeBox('personalisation','Event welcome note','#24527a','overview'),client=makeBox('client','Client menu selection','#21634c','overview'),tastingBox=makeBox('tasting','Food Tasting Schedule & Follow-up','#21634c','overview');
+   const personal=makeBox('personalisation','Menu card & Signage Note','#24527a','overview'),client=makeBox('client','Client menu selection','#21634c','overview'),tastingBox=makeBox('tasting','Food Tasting Schedule & Follow-up','#21634c','overview');
    move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
    // Reference document: event details and Office to Arrange share a single compact overview.
    const overviewGrid=document.createElement('div');overviewGrid.className='ops-reference-overview';
@@ -1265,9 +1265,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const office=document.createElement('aside');office.className='ops-reference-office';
    const bookings=state.sheet?.source?.bookings||[];
    office.innerHTML='<h4>Office to Arrange</h4>'+table(["Requirement","Assigned supplier","Status"],bookings.filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td></tr>'))+'<p class="ops-work-note">Linked Planning allocations · edit from the relevant PO or staffing module.</p>';
+   const arrange=document.createElement('details');arrange.className='ops-planner-arrange';arrange.open=state.sheet?.sheet?.data?.plannerArrangeHidden!==true;const arrangeTitle=document.createElement('summary');arrangeTitle.textContent='Planner to Arrange';const arrangeNote=document.createElement('textarea');arrangeNote.name='plannerArrangeNote';arrangeNote.rows=2;arrangeNote.maxLength=4000;arrangeNote.setAttribute('aria-label','Planner to Arrange');arrangeNote.value=state.sheet?.sheet?.data?.plannerArrangeNote||'';arrange.append(arrangeTitle,arrangeNote);office.append(arrange);
    overviewGrid.append(detailsColumn,office);info.append(overviewGrid);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
-   const notes=field('runSheet')?.closest('label');move(itinerary,notes);const personalGroup=field('welcomeNote')?.closest('.ops-work-fields');move(personal,personalGroup);move(personal,form.querySelector('.ops-work-advanced'));
+   const notes=field('runSheet')?.closest('label');move(itinerary,notes);const personalGroup=field('welcomeNote')?.closest('.ops-work-fields');move(personal,personalGroup);if(personalGroup){personalGroup.classList.add('ops-note-pair');const welcome=field('welcomeNote')?.closest('label');welcome?.classList.remove('ops-work-full');const signage=document.createElement('label');signage.textContent='Signage Note';const note=document.createElement('textarea');note.name='signageNote';note.rows=2;note.maxLength=4000;note.value=state.sheet?.sheet?.data?.signageNote||'';signage.append(note);personalGroup.append(signage);}move(personal,form.querySelector('.ops-work-advanced'));
    const flatten=(box,node)=>{if(!node)return;const body=node.querySelector('details');for(const child of [...(body?.children||[])])if(child.tagName!=='SUMMARY')move(box,child);node.remove();};
    flatten(itinerary,getLogistics('Event Overview'));flatten(setup,getLogistics('Hall Setup'));flatten(suppliers,getLogistics('Suppliers, Bookings'));
    const packageGroup=getLogistics('Packages, Staffing');
@@ -1275,11 +1276,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    move(food,form.querySelector('.ops-menu-source'));
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel')){if(n.hasAttribute('data-tasting-panel')){n.querySelector('h4')?.remove();move(tastingBox,n);}else move(client,n);}
-   move(instructions,field('specialRequests')?.closest('label'));
+   const legacyNote=field('specialRequests')?.closest('label');if(legacyNote){legacyNote.firstChild.textContent='Unallocated / previous special instructions';}
+   const mealNotes=document.createElement('div');mealNotes.className='ops-meal-instructions';mealNotes.dataset.mealInstructions='';const heading=document.createElement('h4');heading.textContent='Meal-wise special instructions';mealNotes.append(heading);
+   const existing=state.sheet?.sheet?.data?.mealInstructions||[],names=[...new Set([...(state.sheet?.sheet?.data?.eventInfo?.sessions||event()?.sessions||[]).map(x=>x.name),...existing.map(x=>x.session)].filter(Boolean))];
+   for(const name of names){const label=document.createElement('label');label.textContent=name;const note=document.createElement('textarea');note.name='mealInstruction';note.dataset.instructionSession=name;note.rows=2;note.maxLength=4000;note.value=existing.find(x=>x.session===name)?.note||'';label.append(note);mealNotes.append(label);}
+   move(mealNotes,legacyNote);food.append(mealNotes);
    const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
-   form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client,tastingBox);
+   form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,personal,client,tastingBox);
    foodBox=food;
    // Any ungrouped source controls are still available in the Details view.
    for(const n of [...form.children])if(!n.dataset.docPage&&!n.hasAttribute('data-event-floor-only'))n.dataset.docPage='details';
@@ -1341,14 +1346,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Suppliers','suppliers','#3d5368'],['Special instructions','instructions','#80452e'],['Welcome note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
+   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Suppliers','suppliers','#3d5368'],['Menu card & Signage Note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
    // Wide sections retain their full width. Smaller sections flow through
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
    const title=form.querySelector('.ops-event-document-title');if(title)form.prepend(title);
    for(const id of ['information','sessions','itinerary','setup','suppliers','food','drinks']){const n=section(id);if(n)form.append(n);}
    const compact=document.createElement('div');compact.className='ops-event-compact-stack';compact.dataset.docPage='details';
-   for(const id of ['staffing','instructions','personalisation','client','orders']){const n=section(id);if(n)compact.append(n);}
+   for(const id of ['staffing','personalisation','client','orders']){const n=section(id);if(n)compact.append(n);}
    if(compact.children.length)form.append(compact);
    const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
    if(floorContent)form.append(floorContent);
@@ -2019,6 +2024,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const target=ev.target,sectionNode=target.closest("[data-doc-section]");
    let section=sectionNode?.dataset.docSection;
    if(section==="personalisation")section="information";
+   if(target.name==="mealInstruction"||target.name==="specialRequests")section="instructions";
    // Linked menu, package selection, seating and external document actions have
    // their own revision/validation contracts. Do not write those through autosave.
    if(!editable.has(section)||!target.name||target.type==="file"||target.type==="hidden"||target.closest("[data-event-package-picker]")||target.closest("[data-shared-timing]"))return;
@@ -2063,7 +2069,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const slots=["information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions"].map(id=>[id,form.querySelector('[data-doc-section="'+id+'"]')]);
   // Fallback for the existing form when the print-layout organiser is unavailable.
   if(!slots.some(x=>x[1]))return;
-  for(const [id,target] of slots){
+  for(const [id,target] of slots.filter(([,target])=>target)){
    const bar=document.createElement("div");bar.className="ops-section-release-actions";bar.dataset.sectionActions=id;bar.textContent="Loading completion…";
    if(target){
     const heading=target.querySelector(':scope > h3'),head=document.createElement("header");head.className="ops-event-section-head";
@@ -3038,7 +3044,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    servingType:tr.querySelector('[name="servingType"]').value,time:tr.querySelector('[name="time"]').value,
    dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   }));
-  return {eventType:input("eventType"),eventInfo:readEventMasterForm(form,{keepBlankSessions}),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),printWording:input("printWording"),
+  return {eventType:input("eventType"),eventInfo:readEventMasterForm(form,{keepBlankSessions}),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),signageNote:input("signageNote"),plannerArrangeNote:input("plannerArrangeNote"),plannerArrangeHidden:form.querySelector(".ops-planner-arrange")?.open===false,mealInstructions:[...form.querySelectorAll("[data-instruction-session]")].map(n=>({session:n.dataset.instructionSession,note:n.value})).filter(n=>n.note.trim()),printWording:input("printWording"),
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:state.sheet?.sheet?.data?.clientMenu?.status||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
