@@ -2290,3 +2290,20 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .ops-hall-note-entry textarea[name="hallSetupText"]{display:block;width:100%;box-sizing:border-box;border:0!important;min-height:30px!important;height:auto;resize:vertical;field-sizing:content;overflow-wrap:anywhere;line-height:1.35!important}
 #ops-event-workspace .ops-hall-instruction-group button{min-width:26px!important;width:auto!important;padding:2px 5px!important;min-height:26px!important;align-self:center}
 }
+
+/* One compact arrangement editor for the event and the reusable Admin master. */
+@media screen{
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-list{display:grid;gap:5px;min-width:0}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card{min-width:0;border:1px solid var(--ui-border,#b9aa8b);border-radius:4px;overflow:hidden;background:var(--ui-surface,#fff);padding:0;margin:0}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-head{display:flex;align-items:center;gap:3px;background:var(--ui-soft,#e8dfca);color:var(--ui-text,#222);padding:3px 5px;min-height:28px}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-head strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card button{width:auto!important;min-width:25px!important;min-height:25px!important;padding:2px 5px!important;flex:0 0 auto}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:4px}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card[data-arrangement-layout="pair"] .ops-arrangement-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card[data-arrangement-layout="rows"] .ops-arrangement-field{display:grid;grid-template-columns:minmax(0,24%) minmax(0,1fr) auto;align-items:center;gap:3px}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-field{min-width:0}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-field :is(input,textarea){display:block;box-sizing:border-box;width:100%;min-width:0;font-size:12px!important;line-height:1.35!important}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-field textarea{resize:vertical;field-sizing:content;min-height:30px!important;margin:0}
+:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card>label,:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card>small{padding:4px 6px;margin:0}
+@media(max-width:580px){:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card[data-arrangement-layout="pair"] .ops-arrangement-fields,:is(#ops-event-workspace,#admin-arrangement-root) .ops-arrangement-card[data-arrangement-layout="rows"] .ops-arrangement-field{grid-template-columns:minmax(0,1fr)}}
+}
