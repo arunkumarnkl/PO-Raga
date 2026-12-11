@@ -171,6 +171,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   $("po-drinks-none").setAttribute("aria-pressed",String(drinksNone));
   if(!drinks.length)target.append(el("p",drinksNone?"No cocktails or mocktails needed":"Nothing selected"));
   const split=separateDrinkHalls();
+  for(const recipe of options?.recipes?.filter(r=>r.eventRecipeId)||[]){
+   if(drinkGroups().has(recipe.name))continue;
+   const row=el("div"),add=el("button","Enter servings");row.className="selection";row.append(el("span",recipe.name+" · "+recipe.category+" · Event recipe · servings pending"));
+   add.type="button";add.className="secondary";add.disabled=!canSave();add.onclick=()=>{endDrinkEdit();$("po-drink-filter").value=recipe.name;$("po-drink-servings").value="";$("po-drink-reception").value="";$("po-drink-dinner").value="";updateReview();$(split?"po-drink-reception":"po-drink-servings").focus();};row.append(add);target.append(row);
+  }
   for(const item of drinkGroups().values()){
    const row=el("div"),remove=el("button","Remove");row.className="selection";
    const detail=split?[
