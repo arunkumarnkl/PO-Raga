@@ -2111,7 +2111,7 @@ function render() {
 
   if(tab==="Staff"){
    const root=$("inline-staff-directory"),active=()=>!!root?.isConnected&&tab==="Staff"&&!lifecycle.signal.aborted;
-   void import("./staff-profile-ui.mjs").then(m=>{if(active())return m.mountStaffProfiles({root,active,title:"Agencies & independent staff",call:(path,method="GET",input)=>api(path,method==="GET"?undefined:input,method),onSaved:()=>{refreshNeeded=true;changes?.postMessage("staff-directory-saved");}});}).catch(e=>{if(active())root.textContent=e.message;});
+   void import("./staff-profile-ui.mjs").then(m=>{if(active())return m.mountStaffProfiles({root,active,title:"Agencies & independent staff",call:(path,method="GET",input)=>api(path,method==="GET"?undefined:input,method),onSaved:async()=>{refreshNeeded=true;changes?.postMessage("staff-directory-saved");const selected=state.selected,prior=revision;try{const latest=await api();if(active()&&!busy&&revision===prior){load(latest,selected);refreshNeeded=false;}else if(!lifecycle.signal.aborted)void refreshPlanning(selected);}catch{/* Keep the saved directory visible; reload planning on the next refresh. */}}});}).catch(e=>{if(active())root.textContent=e.message;});
   }
   if(tab==="CCLG formulas")compareFormula();
   if(tab==="Matrix")compareStaffMatrix();
