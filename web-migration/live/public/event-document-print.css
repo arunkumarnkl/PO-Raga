@@ -113,3 +113,10 @@ body.document-seating .floor-print-page svg{width:100%;max-width:180mm!important
 .print-batch-document.document-seating .floor-print-page svg{width:100%;max-width:180mm!important;max-height:180mm;height:auto}
 @media screen{.print-batch-document{padding:8px 0 14px;border-bottom:2px dashed #94a3b8;margin-bottom:14px}}
 @media print{.print-batch-document+.print-batch-document{break-before:page;page-break-before:always}.print-batch-document .print-queue-copy{break-inside:auto}}
+
+/* Saved rich instructions use only server-validated local formatting. */
+.ops-rich-print{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.ops-rich-print :is(h1,h2,h3,p,div){margin:0 0 3px;line-height:1.25;break-after:auto}
+.ops-rich-print h1{font-size:20px}.ops-rich-print h2{font-size:17px}.ops-rich-print h3{font-size:14px}
+.ops-rich-print :is(ul,ol){margin:3px 0;padding-left:22px}
+.event-instruction{margin:3px 0;break-inside:avoid}
