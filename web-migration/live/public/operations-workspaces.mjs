@@ -1125,7 +1125,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(tab==="archive"){
    out+='<section class="ops-work-panel"><h3>Historical event ledger · Read only</h3><p>Use the dedicated accounting system for new ledger transactions and contract records.</p>'+table(["Date","Type","Reference","Description","Amount"],state.ledger.map(x=>'<tr><td>'+esc(x.entry_date)+'</td><td>'+esc(x.entry_type)+'</td><td>'+esc(x.reference)+'</td><td>'+esc(x.description)+'</td><td>'+cash(x.amount_pence)+'</td></tr>'))+
    (state.contract?'<p>Historical contract: '+esc(state.contract.reference||"No reference")+' · Sale '+cash(state.contract.original_sale_pence)+' · Cost '+cash(state.contract.original_cost_pence)+'</p>':'')+'</section>';
-   if(cashAllowed)out+='<section class="ops-work-panel" data-petty-cash></section>';
+   if(cashAllowed)out+='<section class="ops-work-panel"><p>Historical central cashbook · read only</p><div data-petty-cash></div></section>';
   }
   return out;
  }
@@ -1903,7 +1903,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const epoch=++eventLoadEpoch,profile=getProfile();
   clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
   state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen"){state.kitchenYellow=false;state.kitchenStaffingWeek=false;state.kitchenVan=false;state.kitchenMise=false;}
-  if(requestedEventId)state.eventId=requestedEventId;
+  if(requestedEventId){state.eventId=requestedEventId;if(mode==="finance"){state.financePeriodMode="plan";state.financePlanId="";state.financeTab="event";}}
   if(mode==="dispatch"){state.zone=blueAllowed()?"BLUE":"YELLOW";state.kitchenYellow=false;state.view="event";state.page=0;revealHost();}
   const root=host();if(!root)return;
   root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
@@ -3258,14 +3258,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const extra=state.extras.find(e=>e.id===x.extraId);if(!extra)throw Error("Choose an extra.");
     await call("/api/ops/finance/extras/"+encodeURIComponent(extra.id),"PATCH",{expectedRevision:extra.revision,clientStatus:x.clientStatus,evidence:x.evidence||""});
     await done("Client agreement status recorded with evidence reference.");
-   }else if(kind==="contract"){
-    await call("/api/ops/finance/contract","POST",{eventId:state.eventId,salePence:amount(x.sale),costPence:amount(x.cost),
-      reference:x.reference||"",note:x.note||"",expectedRevision:state.contract?.revision||0});
-    await done("Original contract recorded separately from accepted extras.");
-   }else if(kind==="ledger"){
-    await call("/api/ops/finance/ledger","POST",{eventId:state.eventId,entryType:x.entryType,amountPence:amount(x.amount),
-      entryDate:x.entryDate,reference:x.reference||"",description:x.description||""});
-    await done("Ledger entry posted.");
    }else if(kind==="routing"){
     const existing=state.routeRules.find(r=>r.id===state.routeEdit);
     await call("/api/ops/routing","POST",{...(existing?{action:"update",id:existing.id,expected:existing}:{}),productSku:x.productSku,venueId:x.venueId||"",hireType:x.hireType||"",
