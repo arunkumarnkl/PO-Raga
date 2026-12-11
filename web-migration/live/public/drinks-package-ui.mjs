@@ -1,3 +1,4 @@
+import {mountEventBeverages} from "./event-beverages.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -394,6 +395,9 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const note=make("small","New or renamed sessions must be saved first. Reception and Dinner share one alcohol package.");
    (overviewActions||host).prepend(note);
   }
+  const recipeHost=make("section");recipeHost.className="ops-event-beverages ops-arrangement-card";
+  const barSection=host.closest('[data-doc-section="drinks"]');(barSection||host).append(recipeHost);
+  const collectCustom=mountEventBeverages({host:recipeHost,products:master.options?.recipeProducts||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
   function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();}
   picker.addEventListener("change",markPending);
@@ -419,7 +423,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
     if(release&&!window.confirm(confirmNoAlcohol?"Confirm removal of the existing unverified alcohol booking and approve the current package selection?":"Save and approve this event-wide alcohol tier and all selected soft packages? Linked POs will require review."))return;
     pending=true;save.disabled=approve.disabled=true;
-    const saved=await call(endpoint,"POST",{selection,priceOverrides:collectPrices(selection),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
+    const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
     if(!active())return;event.revision=saved.revision;
     savedSelection=structuredClone(selection);dirty=false;host.dataset.packagePending="yes";status.textContent="Package draft saved · not approved";sync();
     if(!release)return true;
