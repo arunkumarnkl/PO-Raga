@@ -16,7 +16,7 @@ import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {supplierMatchingDraftRoute} from "./supplier-matching-draft.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
-import {operationalFinanceReport,eventCashbookRoute,financePeriod} from "./finance-operational.mjs";
+import {operationalFinanceReport,eventCashbookRoute,eventCashbookList,financePeriod} from "./finance-operational.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
@@ -384,7 +384,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCatalogue"))return fail("ROLE_FORBIDDEN",403);
   return supplierCatalogueRoute(request,db,session,permitted(session,"supplierCatalogue","edit"),permitted(session,"supplierCataloguePrices"),permitted(session,"supplierCataloguePrices","edit"));
  }
- if(["/api/ops/finance/periods","/api/ops/finance/po-report","/api/ops/finance/event-cashbook"].includes(path)){
+ if(["/api/ops/finance/periods","/api/ops/finance/po-report","/api/ops/finance/event-cashbook","/api/ops/finance/cashbook-list"].includes(path)){
   if(!["OPM","Finance"].includes(access.role)||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
   const rec=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])].map(v=>({...v,...rec.data.venueProfiles?.[v.id]}));
   const events=(rec.data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen)).map(e=>({...e,venue:venues.find(v=>v.id===e.venueId)?.name||e.venueId||""}));
@@ -394,6 +394,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return operationalFinanceReport(request,db,session,{data:rec.data,events,revision:rec.revision,editable:permitted(session,"supplierCataloguePrices","edit")});
   }
   if(!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
+  if(path.endsWith("/cashbook-list"))return method==="GET"?eventCashbookList(request,db,{data:rec.data,events}):fail("METHOD_NOT_ALLOWED",405);
   return eventCashbookRoute(request,db,session,{data:rec.data,events,revision:rec.revision,editable:permitted(session,"pettyCash","edit")});
  }
  if(path==="/api/ops/petty-cash"){
