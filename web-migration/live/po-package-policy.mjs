@@ -22,6 +22,11 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   if(approved.selection.special.length)throw Error("ADD_SPECIAL_REQUESTS_AS_REVIEWED_MANUAL_PO_ITEMS");
   plan.standalonePackageSelection={selection:approved.selection,masterRevision:master.revision,sessions};
  }
+ if(body.customPORecipes!==undefined){
+  if(body.planningEventId)throw Error("USE_SHARED_EVENT_RECIPE_DRAFT");
+  const opts=await packageOptions(db),custom=normalizeEventRecipes(body.customPORecipes,opts.recipeProducts,opts.recipes);
+  plan.customPORecipes=custom;plan.eventCustomRecipes=calculationRecipes(custom);
+ }
  if(!approved)return;
  plan.packagePolicy={scopes:approved.scopes||[],items:approved.items||[]};
  plan.mealPackages=Object.fromEntries(["Breakfast","Lunch","Dinner"].map(name=>{
