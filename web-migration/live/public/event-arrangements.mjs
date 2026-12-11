@@ -19,7 +19,7 @@ export function validateArrangements(input,{templates=false}={}){
    if(!isObject(f)||Object.keys(f).some(k=>!(templates?["label"]:["label","note","rich"]).includes(k)))return null;
    const label=clean(f.label,100);if(label===null)return null;
    if(templates)fields.push({label});
-   else{const note=clean(f.note,4000);if(note===null)return null;if(f.rich!==undefined&&(!validRichNote(f.rich)||f.rich&&f.rich.text!==f.note))return null;fields.push({label,note,...(f.rich&&f.rich.text===note?{rich:f.rich}:{})});}
+   else{const note=typeof f.note==="string"&&clean(f.note,4000)!==null?f.note:null;if(note===null)return null;if(f.rich!==undefined&&(!validRichNote(f.rich)||f.rich&&f.rich.text!==f.note))return null;fields.push({label,note,...(f.rich&&f.rich.text===note?{rich:f.rich}:{})});}
   }
   seen.add(x.id);out.push({id:x.id,title:clean(x.title,100),layout:x.layout,fields,...(templates?{defaultEnabled:x.defaultEnabled}:{hidden:x.hidden,...(x.templateId?{templateId:x.templateId}:{})})});
  }
