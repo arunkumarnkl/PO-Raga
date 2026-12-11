@@ -93,6 +93,29 @@ function withBreakfastSoftRules(rules){
  return [...rules,...rules.filter(rule=>rule.meal==="Lunch"&&/^soft drinks$/i.test(rule.group))
   .map(rule=>({...rule,meal:"Breakfast",rule_id:"breakfast-rate-"+rule.rule_id}))];
 }
+// Read-only package inclusion projection using the same enabled master rules and filters as PO.
+export function softPackageInclusions(data){
+ const masters=indexIngredients(records(data.ingredients)),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));
+ const rules=withBreakfastSoftRules(effectiveMealRules(records(data.po_rules))),result={};
+ for(const [packageId,mode] of [["standard-soft","Full"],["table-only","TableOnly"]]){
+  result[packageId]={};
+  for(const meal of MEALS){
+   result[packageId][meal]={};
+   for(const mixersRequired of [false,true]){
+    const groups=new Map(),input={mealPackages:{[meal]:mode},packagePolicy:{scopes:[{sessions:[meal],mixersRequired}]}};
+    for(const rule of rules){
+     if(rule.meal!==meal||rule.rule_id==="small-water"||["false","0","no","off"].includes(String(rule.enabled??"TRUE").toLowerCase()))continue;
+     const iid=rule.ingredient_id==="TABLE_JUICE"?settings[meal+"_Juice_ID"]:rule.ingredient_id,m=masters[id(iid)];
+     if(!m||!isSoftPackageProduct(m)||!packageAllows(input,meal,rule.group,m))continue;
+     const group=String(rule.group||categoryLabel(m));
+     if(!groups.has(group))groups.set(group,new Set());groups.get(group).add(String(m.item)+(rule.ingredient_id==="TABLE_JUICE"?" (default; confirm in PO)":""));
+    }
+    result[packageId][meal][String(mixersRequired)]=[...groups].map(([name,items])=>({name,value:[...items].join(", ")}));
+   }
+  }
+ }
+ return result;
+}
 export const DISPLAY_CATEGORIES=Object.freeze([
  "Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne",
  "Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish",
