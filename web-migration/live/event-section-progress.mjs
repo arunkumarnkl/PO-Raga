@@ -5,7 +5,7 @@ const list=v=>Array.isArray(v)?v:[];
 const obj=v=>v&&typeof v==="object"&&!Array.isArray(v)?v:{};
 const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(o||{},k)).map(k=>[k,o[k]]));
 export const SECTIONS=[
- ["information","Event information",["eventType","brideName","groomName","welcomeNote","logoUrl","printWording"],["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"]],
+ ["information","Event information",["eventType","brideName","groomName","welcomeNote","signageNote","plannerArrangeNote","plannerArrangeHidden","logoUrl","printWording"],["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"]],
  ["sessions","Meal sessions & guest counts",["mealSetup"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]],
  ["itinerary","Itinerary / run sheet",["itinerary","runSheet"],["Operations","Kitchen","Staffing","Venue"]],
  ["setup","Hall setup & venue instructions",["hallSetup","venueNotes","seatingNotes"],["Operations","Warehouse","Venue"]],
@@ -13,7 +13,7 @@ export const SECTIONS=[
  ["drinks","Drinks packages",["packageNotes"],["Bar","Operations"]],
  ["staffing","Staffing & briefing",["staffingBriefing","staffingNotes"],["Staffing","Operations","Finance"]],
  ["suppliers","Suppliers & deliveries",["supplierPlan","supplierNotes"],["Operations","Warehouse"]],
- ["instructions","Special instructions",["specialRequests"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]]
+ ["instructions","Special instructions",["specialRequests","mealInstructions"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]]
 ].map(([id,label,fields,departments])=>({id,label,fields,departments}));
 export const SESSION_SECTIONS=["sessions","itinerary","setup","food","drinks"];
 export function mergeSection(previous,submitted,id,session,event={}){
@@ -73,7 +73,7 @@ function views(event,raw,sheet,draft){
   drinks:{packages:drinks,notes:raw.packageNotes||"",legacyPackages:obj(event.drinkPackages)},
   staffing:{status:event.staffing?.status||"",counts:obj(event.staffing?.counts),briefing:raw.staffingBriefing||"",notes:raw.staffingNotes||""},
   suppliers:{rows:list(raw.supplierPlan),bookings:Object.entries(obj(event.bookings)).map(([kind,v])=>({kind,status:v?.status||"",supplier:v?.supplier||""})),notes:raw.supplierNotes||""},
-  instructions:{notes:raw.specialRequests||""}
+  instructions:{notes:raw.specialRequests||"",mealInstructions:list(raw.mealInstructions)}
  };
  const deps={
   information:[pick(event,["date","no","title","venueId","hall","eventType","arrivalTime","dayName","dayPhone"]),pick(raw,SECTIONS[0].fields)],
