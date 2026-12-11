@@ -1202,6 +1202,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   activeTab=tab;paintAdminNav(tab);
   for(const pane of document.querySelectorAll("[data-admin-pane]"))pane.hidden=pane.dataset.adminPane!==tab;
   if(tab==="menustudio")document.dispatchEvent(new CustomEvent("ops:allergen-tab-opened"));
+  else if(tab==="recipes")document.dispatchEvent(new CustomEvent("ops:recipe-editor-opened"));
   $("admin").hidden=tab!=="users";
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.classList.toggle("active",button.dataset.adminTab===tab);
   try{
