@@ -2366,3 +2366,19 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .ops-course-dialog .ops-work-actions{justify-content:flex-end}
 #ops-event-workspace [data-session-service-warnings][hidden]{display:none!important}
 }
+
+@media screen{
+#ops-event-workspace .ops-event-beverages{margin-top:6px;min-width:0}
+#ops-event-workspace .ops-event-beverage-row{display:grid;grid-template-columns:minmax(0,1fr) 28px 28px;gap:3px;align-items:center;padding:4px 6px;border-bottom:1px solid var(--ui-border,#b9aa8b)}
+#ops-event-workspace .ops-event-beverage-row>div{min-width:0}
+#ops-event-workspace .ops-event-beverage-row small{display:block;font-size:11px;overflow-wrap:anywhere}
+#ops-event-workspace .ops-event-beverage-dialog{width:min(840px,calc(100vw - 24px));max-height:88vh;overflow:auto;background:var(--ui-surface,#fff);color:var(--ui-text,#222);border:1px solid var(--ui-border,#b9aa8b);border-radius:5px;padding:7px}
+#ops-event-workspace .ops-event-beverage-dialog::backdrop{background:#0005}
+#ops-event-workspace .ops-event-beverage-dialog>div:not(.ops-work-actions){display:grid;gap:4px}
+#ops-event-workspace .ops-event-beverage-dialog label{display:grid;gap:2px}
+#ops-event-workspace .ops-event-beverage-dialog h4{margin:0;padding:4px 6px;background:var(--ui-soft,#e8dfca);font-size:12px}
+#ops-event-workspace .ops-event-recipe-component{display:grid;grid-template-columns:minmax(80px,25%) minmax(0,1fr) 72px 74px 28px;gap:3px;padding:3px;align-items:center}
+#ops-event-workspace .ops-event-recipe-component :is(input,select,button){min-width:0!important;width:100%!important;box-sizing:border-box;height:28px!important;padding:2px 3px!important;font-size:12px!important}
+#ops-event-workspace .ops-event-recipe-component input[readonly]{border:0;background:transparent}
+@media(max-width:600px){#ops-event-workspace .ops-event-recipe-component{grid-template-columns:minmax(0,1fr) 60px 60px 26px}#ops-event-workspace .ops-event-recipe-component input[type=search]{grid-column:1/-1}}
+}
