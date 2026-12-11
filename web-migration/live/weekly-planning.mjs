@@ -1,3 +1,4 @@
+import {normalizeSessionService} from "./public/session-service.mjs";
 import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
@@ -164,7 +165,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const event={id:key(x.id),ownerAccountId:old?.ownerAccountId||"",planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),eventType:select(x.eventType??old?.eventType,["",...EVENT_TYPES],""),importRef:txt(x.importRef,90),
   venueId:key(x.venueId),...(x.brideName||old?.brideName?{brideName:txt(x.brideName??old?.brideName,90)}:{}),...(x.groomName||old?.groomName?{groomName:txt(x.groomName??old?.groomName,90)}:{}),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
-  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks")})),v=>M.norm(v.name)),
+  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks"),...(normalizeSessionService(v,old?.sessions?.find(m=>M.norm(m.name)===M.norm(v.name)))||bad("Invalid meal service selection."))})),v=>M.norm(v.name)),
   ...(x.cclg||old?.cclg?{cclg:cleanOrder(x.cclg??old.cclg)}:{}),
   ...(x.linen||old?.linen?{linen:cleanOrder(x.linen??old.linen,"Linen")}:{}),
   ...(x.furniture||old?.furniture?{furniture:cleanOrder(x.furniture??old.furniture,"Furniture")}:{}),
@@ -1078,7 +1079,7 @@ const sheetInputSessions=input=>{
   const key=sheetName(name);
   if(seen.has(key))bad("Duplicate meal/session names.");
   seen.add(key);
-  return {name,pax,hall,pack};
+  return {name,pax,hall,pack,...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
  });
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName=""},old=null,date=""){
