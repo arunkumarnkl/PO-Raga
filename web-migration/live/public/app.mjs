@@ -380,20 +380,8 @@ function applyWorkspaceAppearance(settings){
 }
 function showAccountAppearance(data){
  accountAppearance=data?.defaults&&data?.personal?data:null;
- $("personal-density").value=accountAppearance?.personal?.density||"inherit";
- $("personal-density").disabled=!accountAppearance;
  setThemeScope();
 }
-async function updatePersonalAppearance(){
- if(!signedIn)return;
- const owner=signedIn,mode="inherit",density=$("personal-density").value;
- if(!accountAppearance)return;
- $("personal-density").disabled=true;
- try{const data=await call("/api/appearance","POST",{mode,density});if(signedIn!==owner)return;showAccountAppearance(data);}
- catch(e){if(signedIn===owner){showAccountAppearance(accountAppearance);say(e.message);}}
- finally{if(signedIn===owner)$("personal-density").disabled=!accountAppearance;}
-}
-$("personal-density")?.addEventListener("change",updatePersonalAppearance);
 let selectedHistoryKind="CCLG",planningUI=null,planningMountPromise=null,planningEpoch=0;
 function resetPlanningWorkspace(){
  planningEpoch++;
