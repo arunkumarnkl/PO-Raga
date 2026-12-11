@@ -38,7 +38,7 @@ test("Event Sheet remains the existing role-scoped form, and missing Planning da
  const ops=text("../public/operations-workspaces.mjs");
  assert.match(ops,/<h3>Event Details<\/h3>/);
  assert.doesNotMatch(ops,/Event Type &amp; Menu Card Personalisation/);
- assert.match(ops,/>Save Event Sheet<\/button>/);assert.doesNotMatch(ops,/Save Event Sheet Draft \(without syncing\)/);
+ assert.match(ops,/>Sync &amp; Save<\/button>/);assert.doesNotMatch(ops,/Save Event Sheet Draft \(without syncing\)/);
  assert.match(ops,/Planner: Approve Current Revision/);
  assert.match(ops,/No planning event is available to select/);
  const api=text("../ops-core.mjs");
@@ -180,4 +180,15 @@ test("Module ribbon auto-hide applies to the shared application shell, not only 
  assert.ok(css.includes('body.ops-unified #workspace:has(>.ops-sidebar[data-ribbon-pinned]){padding-left:var(--ops-nav-width)}'));
  assert.ok(css.includes('.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:42px}'));
  assert.ok(css.includes('.ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:38px'));
+});
+
+
+test("Compact itinerary columns and overview-only controls share one render path",()=>{
+ const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-theme.css"),app=text("../public/app.mjs");
+ assert.ok(ops.includes('table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows'));
+ assert.ok(ops.includes("for(const node of overviewOnly)setInactive(node,which!=='details');"));
+ assert.equal(css.split(".ops-show-hidden{").length-1,1);
+ assert.ok(css.includes(".ops-itinerary-table th:nth-child(7){width:6%}"));
+ assert.ok(!css.includes(".ops-itinerary-table th:nth-child(2){width:49%}"));
+ assert.ok(app.includes('"ops-event-workspace":[["Sync & Save"'));
 });
