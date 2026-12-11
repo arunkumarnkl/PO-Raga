@@ -34,7 +34,6 @@
   <button type="button" data-ops-target="open-menu-studio" data-ops-module="menu" hidden><span class="ops-icon" aria-hidden="true">◈</span>Menu Studio</button>
   <button type="button" data-ops-target="open-menu-group" data-ops-module="menuGroup"><span class="ops-icon" aria-hidden="true">◒</span>Menu Card</button>
   <button type="button" data-ops-target="open-recipe-book" data-ops-module="recipeBook" hidden><span class="ops-icon" aria-hidden="true">▤</span>Recipe Book</button>
-  <button type="button" data-ops-target="open-allergen-db" data-ops-module="allergens" hidden><span class="ops-icon" aria-hidden="true">◇</span>Allergen Database</button>
   <button type="button" data-ops-target="open-planning-report" data-ops-module="reports"><span class="ops-icon" aria-hidden="true">▥</span>Reports</button>
   <button type="button" data-ops-target="open-ops-kitchen" data-ops-module="kitchen" hidden><span class="ops-icon" aria-hidden="true">♧</span>Kitchen Dept</button>
   <button type="button" data-ops-target="open-stock" data-ops-module="stock" hidden><span class="ops-icon" aria-hidden="true">▦</span>Ops UNIT Prep</button><button type="button" data-ops-target="open-ops-event-sheet" data-ops-module="event" hidden><span class="ops-icon" aria-hidden="true">▣</span>Event Sheet</button><button type="button" data-ops-target="open-ops-finance" data-ops-module="finance" hidden><span class="ops-icon" aria-hidden="true">£</span>Finance</button>
@@ -81,7 +80,6 @@
   <button type="button" class="ops-module" data-ops-target="open-menu-studio" data-ops-module="menu" hidden><span class="ops-module-icon">◈</span><strong>Menu Studio</strong><span>Design and print saved event and Basic menus.</span><small>Open Menu Studio <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-menu-group" data-ops-module="menuGroup"><span class="ops-module-icon">◒</span><strong>Menu Card</strong><span>Food, cocktails, mocktails and drinks packages.</span><small>Browse menus <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-recipe-book" data-ops-module="recipeBook" hidden><span class="ops-module-icon">▤</span><strong>Recipe Book</strong><span>Ingredients, quantities, glassware and garnishes.</span><small>Browse recipes <b>→</b></small></button>
-  <button type="button" class="ops-module" data-ops-target="open-allergen-db" data-ops-module="allergens" hidden><span class="ops-module-icon">◇</span><strong>Allergen Database</strong><span>Dish allergens, dietary information and may-contain records.</span><small>Open dish master <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-ops-kitchen" data-ops-module="kitchen"><span class="ops-module-icon">▢</span><strong>Kitchen Dept</strong><span>Mise en Place, Staffing, Menu and Van Schedule.</span><small>Open Kitchen Dept <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-stock" data-ops-module="stock" hidden><span class="ops-module-icon">▦</span><strong>Ops UNIT Prep</strong><span>Blue Zone · Drinks, CCLG, glassware and service equipment.</span><small>Open UNIT preparation <b>→</b></small></button>
   <button type="button" class="ops-module" data-ops-target="open-planning-report" data-ops-module="reports"><span class="ops-module-icon">▥</span><strong>Reports</strong><span>Events, procurement and staffing insights.</span><small>Open reports <b>→</b></small></button>
@@ -605,13 +603,12 @@
   <div id="admin-food-card-list" class="ms-master-card" aria-live="polite"></div>
 </section>
 <section class="admin-pane" data-admin-pane="menustudio" hidden>
-  <div class="ms-master-overview" id="admin-menu-overview" role="status"></div>
-      <section class="ms-master-card" id="admin-menu-dishes-panel">
-      <h4>Dish, allergen &amp; dietary database</h4>
-      <p class="po-hint">One central dish master with Contains, May contain, Vegan/Vegetarian and additional dietary labels. No hard-coded menu items.</p>
-      <div class="ms-master-toolbar">
-        <label>Find dishes<input id="admin-menu-search" placeholder="Search dish or category" maxlength="100"></label>
-        <button type="button" class="secondary" id="admin-menu-refresh">Refresh</button>
+  <section class="ms-master-card" id="admin-menu-dishes-panel">
+      <div class="ms-master-toolbar allergen-toolbar">
+        <label class="allergen-search"><span class="sr-only">Find dishes</span><input type="search" id="admin-menu-search" aria-label="Search dish or category" placeholder="Search dish or category" maxlength="100"></label>
+        <div id="admin-menu-grid-toolbar"></div>
+        <div class="ms-master-overview" id="admin-menu-overview" role="status"></div>
+        <button type="button" class="secondary" id="admin-menu-refresh" aria-label="Refresh dishes" title="Refresh dishes">↻</button>
         <button type="button" id="admin-menu-new">+ Add dish</button>
       </div>
       <div id="admin-menu-list" class="ms-master-list" aria-live="polite"></div>
