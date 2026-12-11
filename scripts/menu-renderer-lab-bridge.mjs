@@ -985,6 +985,8 @@ if(peer&&validNonce(nonce)){
      if(!document.getElementById('lab-reference-document-style')){
       const referenceStyle=document.createElement('style');referenceStyle.id='lab-reference-document-style';
       referenceStyle.textContent=`
+html[data-live-menu-editor=yes],html[data-live-menu-editor=yes] body{height:auto!important;min-height:0!important;overflow:auto!important}
+html[data-live-menu-editor=yes] #po-raga-lab,html[data-live-menu-editor=yes] #lab-workspace,html[data-live-menu-editor=yes] #lab-editor,html[data-live-menu-editor=yes] #lab-advanced-menu{height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important}
 html[data-live-menu-editor=yes] #po-raga-lab .lab-card-page{background:#fff!important;padding:4px!important}
 html[data-live-menu-editor=yes] #po-raga-lab .lab-card-session-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px!important;align-items:start}
 html[data-live-menu-editor=yes] #po-raga-lab .lab-card-session-grid.lab-single-meal{grid-template-columns:minmax(0,1fr)}
@@ -1007,6 +1009,8 @@ html[data-live-menu-editor=yes] #po-raga-lab .lab-card-declarations{background:#
 html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-head,.lab-card-course-head) :is(input,select,button){max-width:100%;min-width:0;min-height:24px!important;padding:2px 4px!important;font-size:11px!important}
 @media(max-width:680px){html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-grid,.lab-reference-courses){grid-template-columns:minmax(0,1fr)}}
 `;document.head.append(referenceStyle);
+      let menuHeight=0;const reportMenuHeight=()=>{const root=document.getElementById('po-raga-lab');const next=Math.ceil(root.getBoundingClientRect().bottom+window.scrollY+12);if(next>=200&&next<=12000&&next!==menuHeight){menuHeight=next;peer.postMessage({protocol:PROTOCOL,nonce,type:'menu-editor-size',height:next},MAIN);}};
+      if(typeof ResizeObserver==='function')new ResizeObserver(reportMenuHeight).observe(document.getElementById('po-raga-lab'));window.addEventListener('resize',reportMenuHeight);reportMenuHeight();
      }
 
      for(const key of ['bg','surface','soft','text','muted','border','action','action-text','input','input-text','input-border','header']){
