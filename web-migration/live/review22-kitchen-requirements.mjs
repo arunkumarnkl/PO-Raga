@@ -5,7 +5,7 @@ export function cleanKitchenRequirements(input,catalogue,event){
  if(!Array.isArray(input)||input.length>200)throw Error('Enter up to 200 requirements');
  const sessions=event.sessions||[],seen=new Set();
  return input.map(row=>{
-  if(!row||!['BLUE','YELLOW'].includes(row.zone)||!Number.isSafeInteger(row.qty)||row.qty<1||row.qty>1000000)throw Error('Choose a zone and positive whole quantity');
+  if(!row||!['BLUE','YELLOW','REVIEW'].includes(row.zone)||!Number.isSafeInteger(row.qty)||row.qty<1||row.qty>1000000)throw Error('Choose a zone and positive whole quantity');
   const session=cleanText(row.session??'',48),hall=cleanText(row.hall??'',100);
   if(session===null||hall===null||session&&!sessions.some(s=>s.name===session))throw Error('Choose a valid session');
   const allowedHalls=new Set([event.hall,...sessions.filter(s=>!session||s.name===session).map(s=>s.hall)].filter(Boolean));
@@ -14,10 +14,11 @@ export function cleanKitchenRequirements(input,catalogue,event){
   if(itemId===null)throw Error('Invalid item');
   const item=itemId?catalogue.find(x=>x.zone===row.zone&&x.id===itemId):null;
   if(itemId&&!item)throw Error('Catalogue item no longer available — remove or select again');
+  if(row.zone==='REVIEW'&&itemId)throw Error('Unmapped requests must not specify a catalogue item');
   const name=item?item.name:cleanText(row.name,160),unit=item?item.unit:cleanText(row.unit,32);
   if(!name||!unit)throw Error('Enter custom item name and unit');
   if(/\bgarnish(?:es)?\b/i.test(name+' '+(item?.category||'')))throw Error('Garnishes are excluded from Kitchen requirements');
-  if(!item&&catalogue.some(x=>x.zone===row.zone&&x.name.trim().toLowerCase()===name.toLowerCase()))throw Error('Select the existing catalogue item instead of duplicating it');
+  if(!item&&catalogue.some(x=>(row.zone==='REVIEW'||x.zone===row.zone)&&x.name.trim().toLowerCase()===name.toLowerCase()))throw Error('Select the existing catalogue item instead of duplicating it');
   const key=JSON.stringify([row.zone,itemId||name.toLowerCase(),session,hall]);
   if(seen.has(key))throw Error('Duplicate requirement — edit its quantity instead');seen.add(key);
   return {zone:row.zone,itemId,name,unit,qty:row.qty,session,hall};
