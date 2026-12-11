@@ -1,3 +1,4 @@
+import {arrangementPrintRows} from "./event-arrangements.mjs";
 import {installDocumentToolbar} from "./document-export.mjs";
 import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
@@ -331,6 +332,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
    if(client)sections.push(boxNotes("Personalisation","event-overview",[para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & "))]));
   }
   if(planner||kind==="operations")sections.push(boxNotes("Menu card & Signage Note","event-notes",[para("Menu Card Note",d.welcomeNote),para("Signage Note",d.signageNote)]),...(!d.plannerArrangeHidden?[boxNotes("Planner to Arrange","event-notes",[para("Instructions",d.plannerArrangeNote)])]:[]));
+  if(planner||kind==="operations"){const arrangements=arrangementPrintRows(d.arrangements);if(arrangements.length)sections.push(boxNotes("Event Arrangements","event-notes",arrangements.map(a=>'<div class="event-arrangement-print"><h3>'+esc(a.title)+'</h3>'+a.fields.map(f=>'<p style="white-space:pre-wrap">'+(f.label?'<strong>'+esc(f.label)+':</strong> ':"")+esc(f.note)+'</p>').join("")+'</div>')));}
   // Selected package items are already shown once in the hall-grouped Bar Setup.
   if(internal){sections.push(boxNotes("Packages / service","event-drinks",[para("Service instructions",d.packageNotes)]),boxNotes("Staffing & briefing","event-staffing",[para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes)]));}
   if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes]),"event-supplier"));
