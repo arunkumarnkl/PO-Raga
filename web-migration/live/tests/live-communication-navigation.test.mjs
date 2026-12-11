@@ -36,7 +36,11 @@ test("Menu editor and summary use distinct visibility and a current connected mo
  assert.ok(ws.includes('state.eventSectionView==="menu"&&state.menuPane!=="summary"&&mount?.isConnected'));
  const nav=ws.split("\n").find(s=>s.includes("const kitchenNav="));
  assert.ok(!nav.includes("Ops UNIT Prep"));assert.ok(!nav.includes("kitchen-dispatch:BLUE"));
- assert.ok(ws.includes('state.zone==="BLUE"?"":kitchenNav()'));
+ assert.ok(ws.includes('state.mode==="dispatch"&&state.zone==="BLUE"'));
+ assert.ok(ws.includes('unitZone()?"":kitchenNav()+miseNav()'));
+ const zones=ws.split("\n").find(s=>s.includes("const miseNav="));
+ for(const zone of ["PURPLE","GREEN","YELLOW"])assert.ok(zones.includes("kitchen-dispatch:"+zone));
+ assert.ok(!zones.includes("kitchen-dispatch:BLUE"));
 });
 test("Staffing communication actions use the current event and retain permission and manual review guards",()=>{
  const planning=source("../public/planning.mjs"),kitchen=source("../public/department-staffing-ui.mjs");

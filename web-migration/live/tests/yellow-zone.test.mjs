@@ -94,8 +94,16 @@ test("Kitchen and Operations screens keep Yellow separate from the legacy Blue p
  const ui=read("../public/operations-workspaces.mjs");
  const planning=read("../public/planning.mjs");
  const api=read("../ops-core.mjs");
- // Phase 2 routes warehouse zones through the unified Kitchen navigation.
- assert.match(ui,/"kitchen-dispatch:YELLOW"/);
+ // All three preparation zones belong inside Mise en Place; Blue stays in UNIT Prep.
+ const tiles=ui.split("\n").find(l=>l.includes("const kitchenNav="));
+ const zones=ui.split("\n").find(l=>l.includes("const miseNav="));
+ assert.doesNotMatch(tiles,/kitchen-dispatch:/);
+ for(const zone of ["PURPLE","GREEN","YELLOW"])assert.ok(zones.includes("kitchen-dispatch:"+zone));
+ assert.ok(ui.includes('state.mode==="dispatch"&&state.zone==="BLUE"'));
+ assert.doesNotMatch(ui,/"zone:YELLOW"/);
+ assert.ok(ui.includes('state.mode==="dispatch"?(unitZone()?"dispatch":"kitchen"):state.mode'));
+ const app=read("../public/app.mjs");
+ assert.match(app,/showTool\("ops-dispatch-workspace"\);dashboard.highlight\("stock"\);operations.open\("dispatch"\)/);
  assert.match(ui,/if\(a\.startsWith\("kitchen-dispatch:"\)\)\{const zone=a\.split\(":"\)\[1\];[^\n]*state\.mode="dispatch";state\.zone=zone;/);
  assert.match(ui,/if\(state\.zone==="YELLOW"\)\{[\s\S]*?return out\+renderYellowDispatch\(/);
  assert.match(ui,/if\(a==="yellow-prepare"\|\|a==="yellow-print"\)\{[\s\S]*?printRoot\.innerHTML=yellowPrintMarkup\(/);

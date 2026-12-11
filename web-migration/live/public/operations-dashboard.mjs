@@ -10,7 +10,7 @@ const headings={
  staffProfiles:["Staff Profiles","Agencies · Independent staff · Roles · Rates"],
  venues:["Venue","Venue profiles · Halls · Facilities"],
  menu:["Menu Studio","Styling & Graphics · Print formats"],
- menuGroup:["Menu Card","Food · Cocktails · Mocktails · Drinks packages"],
+ menuGroup:["Menu Card","Food · Drinks packages · Allergens · Recipe Book"],
  recipes:["Menu Card","Cocktails & mocktails"],recipeBook:["Recipe Book","Ingredients · Quantities · Glassware · Garnishes"],
  allergens:["Allergen Database","Dietary declarations · Allergens · May contain"],
  reports:["Reports","Event · Supplier · Staffing reports"],

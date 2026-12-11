@@ -1192,12 +1192,13 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results .catalogue-split").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,"Desktop catalogue has left selection and right preview");
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').click();
+  await page.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"]').click();
+  assert.equal(await page.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"][aria-current="page"]').count(),1);
   await $("#recipe-book-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
   assert.equal(await $("#recipe-book-results .recipe-card").getByText("Glassware",{exact:true}).count(),1);
   assert.equal(await $("#recipe-book-results .recipe-card").getByText("Garnish",{exact:true}).count(),1);
   assert.match(await $("#recipe-book-results .recipe-card").innerText(),/Highball glass/);
-  assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').isVisible(),false,"Unprivileged planner cannot open allergen master");
+  assert.equal(await page.locator('#ops-workspace-tabs [data-workspace-target="open-allergen-db"]').count(),0,"Unprivileged planner cannot open allergen master");
   await openPurchaseTab(page,"po-history-open");
   await openFolders(page);
   await page.getByRole("button",{name:order.number,exact:true}).click();
@@ -1279,9 +1280,13 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').click();
-  await adminPage.locator("#admin-studio .workspace-head h2").getByText("Allergen Database",{exact:true}).waitFor();
+  assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').count(),0);
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
+  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-allergen-db"]').click();
+  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-allergen-db"][aria-current="page"]').waitFor();
   await adminPage.locator('[data-admin-pane="menustudio"]').waitFor({state:"visible"});
+  assert.equal(await adminPage.locator("#admin-studio .workspace-head").isVisible(),false);
+  assert.equal(await adminPage.locator("#admin-menu-dishes-panel .allergen-toolbar").count(),1);
   const allergenOutcome=await adminPage.waitForFunction(()=>{
    const error=document.querySelector('dialog[open] [data-error-detail]');
    if(error)return {error:error.textContent};
@@ -1362,7 +1367,9 @@ async function verify(){
   await adminPage.getByRole("cell",{name:"Planner",exact:true}).waitFor();
   assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
   assert.equal(await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).count(),0,"Duplicate master navigation must be removed");
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').click();
+  assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').count(),0);
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
+  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"]').click();
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"visible"});
   await adminPage.locator("#recipe-book-edit").click();
   await adminPage.locator('[data-admin-pane="recipes"]').waitFor({state:"visible"});
@@ -1453,8 +1460,82 @@ async function verify(){
   await adminPage.locator("#admin-price-import-status, [data-admin-pane=vendors] .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
   assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"vendor:19",basis:"Pack",price:9.25}]);
   await verifyPlanningHandoff(adminPage,"http://127.0.0.1:"+server.address().port);
+  await verifyLiveAcceptance(context,"http://127.0.0.1:"+server.address().port);
   await context.close();
   console.log("Live Split browser smoke test passed");
  }finally{await browser.close();}
 }
+
+// Exercise the deployed Event Sheet renderer itself, not just its Planning link.
+// A populated source-menu element and Office to Arrange table reproduce the
+// production table-shadowing defect. Use synthetic data only.
+async function verifyLiveAcceptance(context,base){
+ const page=await context.newPage();page.setDefaultTimeout(8000);
+ try{
+  await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></body></html>'}));
+  await page.goto(base+"/acceptance-harness.html");
+  await page.evaluate(async()=>{
+   const {mountOperationsWorkspaces}=await import("/operations-workspaces.mjs");
+   const $=id=>document.getElementById(id),profile={role:"Admin",username:"acceptance"};
+   const sessions=[{name:"Lunch",pax:100,hall:"Main Hall",style:"Buffet",pack:"Full"}];
+   const e={id:"acceptance-event",no:"QA-1",title:"QA event",date:"2026-12-10",venue:"Sample Hall",hall:"Main Hall",sessions,planner:"QA Planner"};
+   const sheet={ok:true,source:{sessions,bookings:[{type:"Drinks",supplier:"QA supplier",status:"Assigned"}]},sheet:{revision:1,status:"Draft",plannerApproved:false,clientApproved:false,data:{eventType:"Wedding",menus:[{session:"Lunch",course:"Single Menu",servingType:"Buffet",time:"12:00",dishes:["Sample dish"]}],seating:[],floorFixtures:[],floorAttachments:[]}}};
+   const yellow={ok:true,eventId:e.id,editable:true,items:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",unit:"Each"}],sessions,quantities:[{itemId:"YEL-1",session:"Lunch",quantity:4,revision:1}],handover:{status:"Draft"}};
+   const showWorkspace=id=>{for(const name of ["ops-event-workspace","ops-kitchen-workspace","ops-dispatch-workspace"])$(name).hidden=name!==id;};
+   const call=async(path,method="GET")=>{
+    if(method!=="GET")throw Error("Unexpected mutation in acceptance fixture: "+path);
+    if(path==="/api/ops/events")return {ok:true,events:[e]};
+    if(path==="/api/ops/event-sheet/create/options")return {canCreate:true,venues:[],revision:1};
+    if(path==="/api/ops/event-sheet/"+e.id)return sheet;
+    if(path.startsWith("/api/ops/event-sheet/copy-sources"))return {sources:[]};
+    if(path.startsWith("/api/ops/menu/dishes?"))return {available:true,items:[]};
+    if(path.startsWith("/api/ops/menu/linked?"))return {linked:false,menus:[]};
+    if(path.startsWith("/api/ops/venue-prep/"))return {fullHire:false};
+    if(path.startsWith("/api/ops/finance/extras?"))return {extras:[]};
+    if(path.startsWith("/api/ops/blue-zone?"))return {ok:true,week:"2026-12-07",events:[e],rows:[],catalog:[],canEdit:true};
+    if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
+    if(path==="/api/ops/yellow/event/"+e.id)return yellow;
+    if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
+    throw Error("Optional fixture endpoint unavailable: "+path);
+   };
+   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace});
+   window.acceptance={ops,showWorkspace,eventId:e.id};
+   await ops.open("event",e.id);
+  });
+  const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
+  assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
+  const office=page.locator("#ops-event-workspace .ops-reference-office");
+  await office.waitFor({state:"attached"});
+  assert.match(await office.innerText(),/Office to Arrange/);
+  assert.match(await office.innerText(),/QA supplier/);
+  assert.equal(await office.locator("table").count(),1);
+  assert.equal(await page.locator('#ops-event-workspace [data-ops-form="event"]').count(),1);
+  await page.evaluate(async()=>{const {ops,showWorkspace,eventId}=window.acceptance;showWorkspace("ops-kitchen-workspace");await ops.open("kitchen",eventId);});
+  const kitchen=page.locator("#ops-kitchen-workspace");
+  const tiles=kitchen.locator(".ops-kitchen-dashboard");
+  await tiles.waitFor();
+  assert.deepEqual(await tiles.locator("strong").allTextContents(),["Mise en Place","Menu","Staffing","Van Schedule"]);
+  assert.equal(await kitchen.locator(".ops-mise-zone-nav").count(),0);
+  assert.equal(await kitchen.locator('[data-department-staffing],[data-kitchen-requirements]').count(),0);
+  assert.doesNotMatch(await kitchen.innerText(),/Meal sessions \/ serving information/);
+  await tiles.getByRole("button",{name:/Mise en Place/}).click();
+  await kitchen.locator(".ops-mise-zone-nav").waitFor();
+  assert.deepEqual(await kitchen.locator(".ops-mise-zone-nav button").allTextContents(),["All zones","Purple Zone","Green Zone","Yellow Zone"]);
+  assert.equal(await kitchen.locator("[data-kitchen-requirements]").count(),1);
+  await kitchen.locator('[data-ops-action="kitchen-dispatch:YELLOW"]').click();
+  await kitchen.locator(".ops-yellow-dispatch").waitFor();
+  assert.equal(await page.locator("#ops-dispatch-workspace").isVisible(),false);
+  assert.match(await kitchen.locator(".ops-yellow-dispatch").innerText(),/Acceptance tray/);
+  await kitchen.locator('[data-ops-action="yellow-open-kitchen"]').click();
+  await kitchen.locator(".ops-yellow-kitchen").waitFor();
+  assert.equal(await kitchen.locator('[data-yellow-qty="YEL-1"]').inputValue(),"4");
+  await page.evaluate(async()=>{const {ops,showWorkspace,eventId}=window.acceptance;showWorkspace("ops-dispatch-workspace");await ops.open("dispatch",eventId);});
+  await page.locator("#ops-dispatch-workspace [data-dispatch-zone=BLUE]").waitFor();
+  assert.equal(await page.locator("#ops-kitchen-workspace").isVisible(),false);
+  assert.equal(await page.locator("#ops-dispatch-workspace .ops-mise-zone-nav").count(),0);
+  assert.equal(await popup.count(),0);
+  console.log("Production acceptance: Event Sheet, Kitchen tiles, Mise en Place and Blue-only UNIT Prep passed");
+ }finally{await page.close();}
+}
+
 verify().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

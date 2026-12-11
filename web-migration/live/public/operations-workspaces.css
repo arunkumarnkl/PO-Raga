@@ -843,3 +843,16 @@ body #ops-kitchen-workspace .ops-weekly-matrix tr>td:nth-child(n+4):not([colspan
 .ops-unit-weekly .ops-blue-qty{background:transparent!important;border:0!important;color:#174b30!important;text-align:right!important}
 
 .whatsapp-contact-link{display:inline-flex;align-items:center;white-space:nowrap;font-size:11px;font-weight:600;padding:2px 6px;border:1px solid #a0d2b1;border-radius:4px;background:#e3f3e6;color:#174b30!important;text-decoration:none}.whatsapp-contact-link:hover,.whatsapp-contact-link:focus-visible{text-decoration:underline;outline:2px solid #297b47;outline-offset:1px}
+
+/* Compact dashboard-style Kitchen tiles and a separate inline Mise en Place zone strip. */
+body.ops-unified #workspace .ops-kitchen-dashboard,.ops-kitchen-dashboard{display:flex!important;flex-wrap:nowrap!important;gap:6px;overflow-x:auto;align-items:stretch;background:transparent;position:static;padding:4px 0;margin:0;min-width:0}
+body.ops-unified #workspace .ops-kitchen-dashboard .ops-kitchen-tile,.ops-kitchen-dashboard .ops-kitchen-tile{display:grid!important;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;column-gap:8px;row-gap:2px;flex:1 0 150px;min-width:150px;min-height:56px!important;height:auto!important;padding:7px 10px!important;margin:0!important;text-align:left;border-radius:8px}
+body.ops-unified #workspace .ops-kitchen-tile .ops-module-icon,.ops-kitchen-tile .ops-module-icon{grid-row:1/3;grid-column:1;font-size:22px;line-height:1;min-height:0;margin:0;align-self:center}
+body.ops-unified #workspace .ops-kitchen-tile strong,.ops-kitchen-tile strong{grid-column:2;font-size:13px;line-height:1.2;min-height:0;margin:0;white-space:nowrap}
+body.ops-unified #workspace .ops-kitchen-tile>span:last-child,.ops-kitchen-tile>span:last-child{grid-column:2;font-size:11px;line-height:1.2;margin:0;white-space:nowrap}
+body.ops-unified #workspace .ops-kitchen-tile[aria-pressed=true],.ops-kitchen-tile[aria-pressed=true]{outline:2px solid var(--ui-action,#7952a5);outline-offset:-2px}
+body.ops-unified #workspace .ops-mise-zone-nav,.ops-mise-zone-nav{display:flex!important;flex-wrap:nowrap!important;gap:5px;overflow-x:auto;align-items:center;margin:3px 0;padding:3px 0}
+.ops-mise-zone-nav button{flex:0 0 auto;white-space:nowrap;min-height:28px;font-size:12px;padding:4px 10px}
+.ops-mise-zone-nav [data-ops-action="kitchen-dispatch:PURPLE"]{border-bottom:3px solid #8051aa}
+.ops-mise-zone-nav [data-ops-action="kitchen-dispatch:GREEN"]{border-bottom:3px solid #36834b}
+.ops-mise-zone-nav [data-ops-action="kitchen-dispatch:YELLOW"]{border-bottom:3px solid #c69d14}

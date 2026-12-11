@@ -107,7 +107,7 @@ const purchaseTabs=[
 ];
 const menuTabs=[
  ["open-food-recipes","Food Menu"],
- ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"]
+ ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"],["open-recipe-book","Recipe Book"]
 ];
 function showWorkspaceTabs(group,activeId=""){
  const nav=$("ops-workspace-tabs");if(!nav)return;
@@ -215,6 +215,7 @@ function showWorkspaceTabs(group,activeId=""){
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);}
+  else if(active==="recipe-book-workspace"){lastMenuTab="open-recipe-book";showWorkspaceTabs("menu",lastMenuTab);}
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
   else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
@@ -488,7 +489,7 @@ async function openSelectedEventTask(task,e){
  if(task==="finance"&&allowed("open-ops-finance")){showTool("ops-finance-workspace");await operations.open("finance",e.id);return;}
  if(task==="kitchen"&&allowed("open-ops-kitchen")){showTool("ops-kitchen-workspace");await operations.open("kitchen",e.id);return;}
  if(task==="staffing"&&allowed("open-staffing")){await openPlanningPanel("Staffing",e.planId||null);await planningUI?.openEventAction(e.id,"staffing");return;}
- if(task==="dispatch"&&allowed("open-stock")){showTool("ops-kitchen-workspace");await operations.open("dispatch",e.id);return;}
+ if(task==="dispatch"&&allowed("open-stock")){showTool("ops-dispatch-workspace");await operations.open("dispatch",e.id);return;}
  if(task==="print"&&allowed("open-menu-studio")&&linkedMenuAccess(signedIn,can,location.origin)){$("open-menu-studio").dataset.requestedEventId=e.id;$("open-menu-studio").click();return;}
  say("This event task is not available for your account.");
 }
@@ -534,7 +535,7 @@ async function showProfile(profile){
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";
  const purchaseEnabled=can(profile,"orders");
- const menuEnabled=can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||can(profile,"menuAdmin","view")||basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin);
+ const menuEnabled=can(profile,"menuMaster")||can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||can(profile,"menuAdmin","view")||basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin);
  $("open-purchase-group").hidden=!purchaseEnabled;
  $("open-menu-group").hidden=!menuEnabled;
  $("open-food-recipes").hidden=!can(profile,"recipeBook");
@@ -767,7 +768,7 @@ $("open-purchase-group").addEventListener("click",()=>{
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
- const target=[lastMenuTab,"open-menu-studio","open-food-recipes","open-recipes","open-drinks-packages"].find(id=>!$(id)?.hidden);
+ const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-recipe-book","open-menu-studio"].find(id=>!$(id)?.hidden);
  if(target)$(target).click();
 });
 $("open-food-recipes").addEventListener("click",async()=>{
@@ -812,7 +813,7 @@ $("open-ice").addEventListener("click",()=>openPlanningPanel("Ice"));
 $("po-history-open").addEventListener("click",()=>{$("stored-po-type").value="Drinks";});
 $("stored-po-type").addEventListener("change",e=>{if(e.target.value!=="Drinks"){selectedHistoryKind=e.target.value;openPlanningPanel("Order history");}});
 $("open-planning-report").addEventListener("click",()=>openPlanningPanel("Report"));
-$("open-stock").addEventListener("click",()=>{if($("open-stock").hidden)return;showTool("ops-kitchen-workspace");if(signedIn?.role==="Admin")dashboard.highlight("stock");operations.open("dispatch");});
+$("open-stock").addEventListener("click",()=>{if($("open-stock").hidden)return;showTool("ops-dispatch-workspace");dashboard.highlight("stock");operations.open("dispatch");});
 $("open-ops-kitchen").addEventListener("click",()=>{if($("open-ops-kitchen").hidden){if(!$("open-stock").hidden)$("open-stock").click();return;}showTool("ops-kitchen-workspace");operations.open("kitchen");});
 $("open-ops-event-sheet").addEventListener("click",async()=>{const target=$("open-ops-event-sheet");if(target.hidden)return;const id=target.dataset.requestedEventId||"",section=target.dataset.requestedEventSection||"";delete target.dataset.requestedEventId;delete target.dataset.requestedEventSection;showTool("ops-event-workspace");await operations.open("event",id);if(id&&section==="menu")$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();});
 $("open-ops-finance").addEventListener("click",()=>{showTool("ops-finance-workspace");operations.open("finance");});
@@ -834,7 +835,9 @@ $("open-recipe-book").addEventListener("click",async()=>{
  catch(e){if(profile===signedIn&&!$("recipe-book-workspace").hidden){$("recipe-book-count").textContent="Recipe Book unavailable: "+e.message;say(e.message);}}
 });
 $("recipe-book-edit").addEventListener("click",()=>{if(can(signedIn,"recipes"))document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"recipes"}}));});
-$("open-allergen-db").addEventListener("click",()=>{if(!can(signedIn,"menuMaster"))return;document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"menustudio",standalone:true}}));dashboard.highlight("allergens");});
+$("open-allergen-db").addEventListener("click",()=>{if(!can(signedIn,"menuMaster"))return;document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"menustudio",standalone:true}}));});
+ document.addEventListener("ops:allergen-tab-opened",()=>{if(!can(signedIn,"menuMaster")||$("admin-studio").hidden)return;lastMenuTab="open-allergen-db";showWorkspaceTabs("menu",lastMenuTab);});
+ document.addEventListener("ops:recipe-editor-opened",()=>{if(!can(signedIn,"recipeBook")||$("admin-studio").hidden)return;lastMenuTab="open-recipe-book";showWorkspaceTabs("menu","");});
 const newUserForm=$("new-user-form");
 accountLevelOptions(newUserForm.elements.role);
 const newPlannerPOLabel=accountNode("label","Allow Purchase Orders");
@@ -921,7 +924,7 @@ async function eventWorkspaceTask(task,e){
  if(!planningUI)throw Error("Planning editor unavailable.");
  await planningUI.openEventAction(e.id,task);
 }
-const operations=mountOperationsWorkspaces({call,say,$,getProfile:()=>signedIn,openEventTask:eventWorkspaceTask,canEventTask:eventWorkspaceTaskAllowed,navigate:mode=>{
+const operations=mountOperationsWorkspaces({call,say,$,showWorkspace:showTool,getProfile:()=>signedIn,openEventTask:eventWorkspaceTask,canEventTask:eventWorkspaceTaskAllowed,navigate:mode=>{
  if(mode.startsWith("drinksPackages:")){const [,id,...receipt]=mode.split(":");if(!$("open-drinks-packages").hidden){recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open(id,receipt.join(":"));}}
  else if(mode==="blue")openPlanningPanel("Dispatch");
  else if(mode==="stock")openPlanningPanel("Stock");

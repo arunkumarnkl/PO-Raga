@@ -230,8 +230,9 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const source=el('select');source.setAttribute('aria-label','Menu source');
  const search=el('input');search.type='search';search.placeholder='Search event or saved menu';search.setAttribute('aria-label','Search saved menus');
  const select=el('select');select.setAttribute('aria-label','Select saved menu');
- const reload=button('Refresh'),open=button('Open Design & Print');
- const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,search,select,reload,open);
+ const reload=button('Refresh'),open=button('Styling & Graphics'),print=button('Print & Format Studio');
+ open.className='primary';print.className='secondary';
+ const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,search,select,reload,open,print);
  const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
  host.append(hint,bar,status,mount);
  let events=[],temporary=[],epoch=0,busy=false,owner=null;
@@ -244,27 +245,27 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
   const q=search.value.trim().toLowerCase();
   const rows=source.value==='temporary'?temporary.filter(x=>String(x.title||'').toLowerCase().includes(q)).map(x=>[x.id,x.title+' · r'+x.revision]):filterMenuEvents(events,q).map(e=>[e.id,[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · ')]);
   select.replaceChildren(option('','Choose saved menu…'),...rows.map(([key,label])=>option(key,label)));if(rows.some(x=>x[0]===id))select.value=id;
-  open.disabled=busy||!select.value;reload.disabled=busy;
+  open.disabled=print.disabled=busy||!select.value;reload.disabled=busy;
  }
- async function launch(){
+ async function launch(workspaceMode='style'){
   if(busy||!active()||!select.value||!close())return;
   const id=select.value,kind=source.value,token=++epoch;busy=true;options(id);for(const n of [source,search,select])n.disabled=true;
   const allowed=()=>active()&&epoch===token&&source.value===kind&&select.value===id;
   status.textContent='Loading saved menu…';
   try{
    if(kind==='event'){
-    await launchEventPrint({call,id,w,mount,active:allowed});
+    await launchEventPrint({call,id,w,mount,active:allowed,workspaceMode});
    }else{
     const path=tempPath+'?id='+encodeURIComponent(id),current=await call(path);if(!allowed())return;let expected=current.revision,base=normalizeSavedDraft(current.draft);
-    await openIntegratedRenderer(async()=>{const fresh=await call(path);if(!allowed()||fresh.revision!==expected)throw Error('Basic menu changed. Reopen it.');base=normalizeSavedDraft(fresh.draft);return {...base,savedDraft:base,draftRevision:expected,temporaryMenu:true};},w,async(input,revision)=>{
+    await openIntegratedRenderer(async()=>{const fresh=await call(path);if(!allowed()||fresh.revision!==expected)throw Error('Basic menu changed. Reopen it.');base=normalizeSavedDraft(fresh.draft);return {...base,savedDraft:base,draftRevision:expected,temporaryMenu:true};},w,workspaceMode==='print'?null:async(input,revision)=>{
      if(!allowed()||revision!==expected)throw Error('Basic menu revision changed.');
      if(input.logoChange)throw Error('Temporary logo persistence is not enabled.');
      const draft=printPresentationDraft(base,input),result=await call(path,'POST',{expectedRevision:expected,draft});
      if(!result?.ok||result.revision!==expected+1)throw Error('Basic design save failed.');
      base=draft;expected=result.revision;status.textContent='Basic design saved · revision '+expected;return result;
-    },{mount,printStudio:true,temporaryMenu:true});
+    },{mount,printStudio:true,temporaryMenu:true,workspaceMode});
    }
-   if(allowed())status.textContent='Saved menu loaded. Design changes do not alter the dish master or allergen declarations.';
+   if(allowed())status.textContent=workspaceMode==='print'?'Saved menu loaded for printing. No design or dish changes are saved here.':'Saved menu loaded. Design changes do not alter the dish master or allergen declarations.';
   }catch(e){if(allowed())status.textContent=e.message;}
   finally{busy=false;for(const n of [source,search,select])n.disabled=false;options(id);}
  }
@@ -284,6 +285,6 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  }
  source.onchange=()=>{if(close()){epoch++;search.value='';options('');status.textContent='Select a saved menu.';}};
  search.oninput=()=>{if(close()){epoch++;options();}};select.onchange=()=>{if(close()){epoch++;options();}};
- reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');open.onclick=()=>void launch();
+ reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');open.onclick=()=>void launch('style');print.onclick=()=>void launch('print');
  return {open:refresh,close};
 }

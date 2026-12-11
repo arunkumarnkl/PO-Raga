@@ -3,7 +3,7 @@ export async function mountMiseEnPlace({host,week,call,active}){
  const endpoint="/api/ops/kitchen/mise-en-place?week="+encodeURIComponent(week),d=host.ownerDocument;
  const el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
  const button=(label,fn)=>{const b=el("button",label);b.type="button";b.className="secondary";b.onclick=fn;return b;};
- const zones=[["PURPLE","Purple · Kitchen equipment"],["YELLOW","Yellow · Tea, coffee, creams & Canapé accessories"],["GREEN","Green · Food preparation"]];
+ const zones=[["PURPLE","Purple · Kitchen equipment"],["YELLOW","Yellow Zone · CCLG, Tea/Coffee, Canapé Accessories & Glassware"],["GREEN","Green · Food preparation"]];
  const key=item=>item.zone+"|"+item.id,cell=(e,item)=>e.cells[key(item)]||{quantity:null,rows:[],packOverride:false};
  const status=el("p","Loading Mise en Place…");status.setAttribute("role","status");
  const tools=el("div"),wrap=el("div"),editor=el("section");

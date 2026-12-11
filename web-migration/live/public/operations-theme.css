@@ -2180,3 +2180,34 @@ body.ops-unified #workspace #ops-event-workspace
 #admin-studio .admin-formula-table td:has(.admin-matrix-cell):not([data-changed=true]):not(.formula-needs-review) small{color:#806000!important;font-weight:600}
 :root[data-po-theme=dark] #admin-studio .admin-formula-table td.formula-needs-review{background:#382725!important;color:#ffbdb0!important}
 :root[data-po-theme=dark] #admin-studio .admin-formula-table td.formula-needs-review small{color:#ffbdb0!important}
+
+/* Menu Card / Allergen Database: one compact toolbar, full-height Excel-style grid. */
+body.ops-unified #workspace #admin-studio[data-allergen-tab] .workspace-head{display:none!important}
+body.ops-unified #workspace #admin-studio[data-allergen-tab]{padding:4px 8px!important;min-width:0}
+body.ops-unified #workspace #admin-studio[data-allergen-tab] [data-admin-pane=menustudio]{padding:0!important;margin:0!important;border:0!important}
+body.ops-unified #workspace #admin-studio[data-allergen-tab] #admin-menu-dishes-panel{padding:4px!important;border:0!important;margin:0!important}
+body.ops-unified #workspace #admin-studio[data-allergen-tab] .allergen-toolbar{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;margin:0 0 5px!important;padding:0!important;overflow-x:auto}
+#admin-menu-dishes-panel .allergen-search{flex:1 0 170px;max-width:320px;margin:0!important}
+#admin-menu-dishes-panel .allergen-search .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#admin-menu-grid-toolbar,#admin-menu-grid-toolbar .dish-grid-toolbar{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:4px;margin:0!important;flex:0 0 auto;padding:0!important}
+#admin-menu-grid-toolbar small{white-space:nowrap}
+body.ops-unified #workspace #admin-menu-dishes-panel .allergen-toolbar :is(input,select,button){height:28px!important;min-height:28px!important;padding:3px 7px!important;margin:0!important;font-size:12px!important}
+#admin-menu-dishes-panel .ms-master-overview{flex:0 0 auto;gap:3px;margin:0!important;flex-wrap:nowrap}
+#admin-menu-dishes-panel .ms-master-overview span{white-space:nowrap;padding:3px 5px;font-size:11px;border-radius:4px}
+#admin-studio[data-allergen-tab] #admin-menu-list{min-height:0!important;border-radius:3px}
+#admin-studio[data-allergen-tab] #admin-menu-list .dish-grid-scroll{max-height:calc(100dvh - 190px)!important;overflow:auto!important}
+#admin-studio[data-allergen-tab] #admin-menu-list .dish-grid-table{min-width:1160px!important;table-layout:fixed}
+#admin-studio[data-allergen-tab] .dish-grid-table :is(th,td){font-size:11px!important;padding:3px 4px!important;line-height:1.25!important;vertical-align:middle!important;overflow-wrap:anywhere!important}
+#admin-studio[data-allergen-tab] .dish-grid-table thead th:nth-child(1){width:36px}
+#admin-studio[data-allergen-tab] .dish-grid-table thead th:nth-child(2){width:18%}
+#admin-studio[data-allergen-tab] .dish-grid-table thead th:nth-child(3),#admin-studio[data-allergen-tab] .dish-grid-table thead th:nth-child(4){width:10%}
+#admin-studio[data-allergen-tab] .dish-grid-table thead th:nth-child(6){width:9%}
+#admin-studio[data-allergen-tab] .dish-grid-table thead th:last-child{width:62px;right:0;z-index:3}
+#admin-studio[data-allergen-tab] .dish-grid-table td:last-child.dish-grid-actions{position:sticky;right:0;background:#fff!important;z-index:1}
+#admin-studio[data-allergen-tab] #admin-menu-list td:nth-child(3),#admin-studio[data-allergen-tab] #admin-menu-list td:nth-child(4){min-width:0!important}
+body.ops-unified #workspace .dish-grid-icon{display:inline-flex!important;align-items:center;justify-content:center;width:25px!important;min-width:25px!important;height:25px!important;min-height:25px!important;padding:0!important;margin:0 2px 0 0!important;font-size:15px!important;line-height:1}
+body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,select,textarea){width:100%!important;min-width:0!important;min-height:24px!important;padding:2px 3px!important;margin:0!important;border-radius:2px!important;font-size:11px!important;background:#fff!important;color:#172033!important}
+.dish-grid-table [data-dish-editing] td{background:#fff7dd!important}
+.dish-grid-table [data-dish-editing] textarea{resize:vertical;min-height:28px}
+.dish-grid-table [data-dish-editing] :focus{outline:2px solid #8460b0;outline-offset:-1px}
+.dish-grid-notice{font-size:11px;margin:2px 0!important}.dish-grid-notice:empty,#admin-menu-status:empty{display:none!important}

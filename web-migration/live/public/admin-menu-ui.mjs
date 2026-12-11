@@ -20,11 +20,13 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    form.elements.namedItem(name).value=(dish?.[name]||[]).join(", ");
   form.scrollIntoView({behavior:"smooth",block:"nearest"});
  }
+ const gridToolbar=$("admin-menu-grid-toolbar");
+ const setRowEditing=active=>{for(const id of ["admin-menu-search","admin-menu-refresh","admin-menu-new"])$(id).disabled=active;};
  function draw(){
-  list.replaceChildren();
+  setRowEditing(false);gridToolbar.replaceChildren();list.replaceChildren();
   if(!permission("menuMaster")){list.append(el("p","Access restricted by role permissions."));return;}
   if(!dishes.length){const p=el("p","No imported Menu Studio dishes in this database yet.");p.className="po-hint";p.style.padding="12px";list.append(p);return;}
-  list.append(renderDishGrid(dishes,{canEdit:writesEnabled&&permission("menuMaster","edit"),canDelete:writesEnabled&&permission("menuMaster","delete"),onSave:async(d,dish)=>{
+  list.append(renderDishGrid(dishes,{toolbarHost:gridToolbar,onEditing:setRowEditing,canEdit:writesEnabled&&permission("menuMaster","edit"),canDelete:writesEnabled&&permission("menuMaster","delete"),onSave:async(d,dish)=>{
    await call("/api/menu/admin/dishes/"+encodeURIComponent(d.id),"PATCH",{expectedRevision:d.revision,dish});notice(status,"Dish saved.");await loadDishes();
   },onDelete:async d=>{
    await call("/api/menu/admin/dishes/"+encodeURIComponent(d.id),"DELETE",{expectedRevision:d.revision});notice(status,"Dish archived.");await loadDishes();
@@ -36,7 +38,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
   if(!permission("menuMaster")){draw();return;}
   const q=encodeURIComponent($("admin-menu-search").value.trim()),fresh=[];
   try{
-   list.textContent="Loading Dish Master…";
+   setRowEditing(false);gridToolbar.replaceChildren();list.textContent="Loading Dish Master…";
    for(let offset=0;offset<=10000;offset+=100){
     const result=await call("/api/menu/admin/dishes?q="+q+"&limit=100&offset="+offset);
     if(ticket!==dishLoadEpoch||!permission("menuMaster"))return;
@@ -232,7 +234,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
  return {async open(tab="menustudio"){
   if(tab==="foodmenus"){await loadFoodCards();return;}
   if(tab==="menuconfig"){await loadSections();return;}
-  $("admin-menu-new").hidden=true;form.hidden=true;
+  $("admin-menu-new").hidden=true;form.hidden=true;setRowEditing(false);
   $("admin-menu-dishes-panel").hidden=!permission("menuMaster");
   await Promise.allSettled([loadDishes(),loadOverview()]);
  }};
