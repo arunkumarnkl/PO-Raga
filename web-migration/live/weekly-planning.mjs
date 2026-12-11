@@ -12,6 +12,7 @@ import {readWarehouseDispatchExtras,financeDispatchRows,financeEquipmentStockDem
 import {eventPackageRows} from "./public/drinks-package-master.mjs";
 import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation.mjs";
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
+import {duplicateStaffPairs,newDuplicateStaffPairs} from "./public/staff-directory-duplicates.mjs";
 import {hasSplitRoutes,reconcileNewSplitCCLG} from "./cclg-split-reconcile.mjs";
 import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange} from "./venue-registration.mjs";
 import {floorSessionBasis} from "./public/event-seating.mjs";
@@ -336,7 +337,7 @@ export function staffingDirectoryDiagnostics(data){
   return {id:s.id,name:s.name,role:s.role,agency:s.agency||"",agencyId:s.agencyId||"",mappedAgency:mapped?.name||"",resolved:!!mapped};
  });
  const format=map=>[...map].map(([id,refs])=>({id,references:refs.size,examples:[...refs].slice(0,5)}));
- return {agencyCount:teams.length,staffCount:staff.length,legacy,missingAgencies:format(unresolved),missingManagers:format(managerRefs)};
+ return {agencyCount:teams.length,staffCount:staff.length,legacy,missingAgencies:format(unresolved),missingManagers:format(managerRefs),duplicates:duplicateStaffPairs(data)};
 }
 function preserveStaffingDirectory(prior,incoming,explicit){
  // Ordinary workbook saves cannot modify agency masters. Only a dedicated
@@ -1428,6 +1429,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    }
    const submitted=preserveStaffingDirectory(rec.data,input,true);
    const directory=cleanStaffDirectory(submitted,rec.data);
+   if(newDuplicateStaffPairs(rec.data,directory).length)bad("Possible duplicate staff or agency profile. Review the existing active record before adding another.");
    const ids=new Set(directory.staffRecords.map(p=>p.id));
    if((rec.data.staffRecords||[]).some(p=>!ids.has(p.id)))bad("Deactivate existing staff instead of deleting them.");
    for(const old of rec.data.teams||[]){
