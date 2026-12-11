@@ -1,7 +1,8 @@
 import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
 import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
 // Staff directory management, using existing master records and a narrow API.
-export async function mountStaffProfiles({root,call,active}){
+export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title="Staff Profiles"}){
+ root.classList.add("staff-directory-inline");
  const endpoint="/api/planning/staff-profiles";
  const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=String(text);return x;};
  const button=(label,fn)=>{const b=el("button",label);b.type="button";b.className="secondary";b.onclick=fn;return b;};
@@ -17,30 +18,30 @@ export async function mountStaffProfiles({root,call,active}){
  editor.className="ops-work-panel";editor.hidden=true;grid.className="ops-work-grid";note.setAttribute("role","status");
  const iconButton=(symbol,label,fn)=>{const b=button(symbol,fn);b.title=label;b.setAttribute("aria-label",label);return b;};
  const css=el("style",`
- #staff-profiles-workspace .staff-inline-grid{width:100%;min-width:0;container-type:inline-size}
- #staff-profiles-workspace .staff-inline-table{width:100%;table-layout:fixed;min-width:0!important;border-collapse:collapse;font-size:12px}
- #staff-profiles-workspace .staff-inline-table th,#staff-profiles-workspace .staff-inline-table td{padding:4px 3px!important;min-width:0!important;overflow-wrap:anywhere;white-space:normal!important;vertical-align:top}
- #staff-profiles-workspace .staff-inline-table th{position:sticky;top:0;z-index:1;background:var(--ui-surface,#fff)}
- #staff-profiles-workspace .staff-inline-table input,#staff-profiles-workspace .staff-inline-table select{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 2px!important;min-height:25px!important;height:auto;font-size:11px!important;margin:0!important}
- #staff-profiles-workspace .staff-inline-table input[type=checkbox]{width:auto!important;min-height:0!important}
- #staff-profiles-workspace .staff-inline-table label{display:block;font-size:10px;min-width:0;white-space:normal}
- #staff-profiles-workspace .staff-inline-table fieldset{padding:2px;min-width:0;margin:0}
- #staff-profiles-workspace .staff-inline-table fieldset label{display:flex;align-items:center;gap:3px}
- #staff-profiles-workspace .staff-inline-table button{min-width:0!important;min-height:25px!important;padding:3px 5px!important;font-size:13px!important;line-height:1.1}
- #staff-profiles-workspace .staff-inline-table [data-staff-editing]{outline:1px solid var(--ui-border,#a98c55)}
- #staff-profiles-workspace .staff-inline-table .staff-actions{display:flex;flex-wrap:wrap;gap:3px}
- #staff-profiles-workspace .staff-inline-table .staff-duplicate{display:block;color:#a06000;font-weight:600;font-size:10px}
- #staff-profiles-workspace .staff-inline-table [hidden]{display:none!important}
+ .staff-directory-inline .staff-inline-grid{width:100%;min-width:0;container-type:inline-size}
+ .staff-directory-inline .staff-inline-table{width:100%;table-layout:fixed;min-width:0!important;border-collapse:collapse;font-size:12px}
+ .staff-directory-inline .staff-inline-table th,.staff-directory-inline .staff-inline-table td{padding:4px 3px!important;min-width:0!important;overflow-wrap:anywhere;white-space:normal!important;vertical-align:top;border:1px solid var(--ui-border,#d5cfe1)}
+ .staff-directory-inline .staff-inline-table th{position:sticky;top:0;z-index:1;background:var(--ui-surface,#fff)}
+ .staff-directory-inline .staff-inline-table input,.staff-directory-inline .staff-inline-table select{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 2px!important;min-height:25px!important;height:auto;font-size:11px!important;margin:0!important}
+ .staff-directory-inline .staff-inline-table input[type=checkbox]{width:auto!important;min-height:0!important}
+ .staff-directory-inline .staff-inline-table label{display:block;font-size:10px;min-width:0;white-space:normal}
+ .staff-directory-inline .staff-inline-table fieldset{padding:2px;min-width:0;margin:0}
+ .staff-directory-inline .staff-inline-table fieldset label{display:flex;align-items:center;gap:3px}
+ .staff-directory-inline .staff-inline-table button{min-width:0!important;min-height:25px!important;padding:3px 5px!important;font-size:13px!important;line-height:1.1}
+ .staff-directory-inline .staff-inline-table [data-staff-editing]{outline:1px solid var(--ui-border,#a98c55)}
+ .staff-directory-inline .staff-inline-table .staff-actions{display:flex;flex-wrap:wrap;gap:3px}
+ .staff-directory-inline .staff-inline-table .staff-duplicate{display:block;color:#a06000;font-weight:600;font-size:10px}
+ .staff-directory-inline .staff-inline-table [hidden]{display:none!important}
  @container (max-width:760px){
- #staff-profiles-workspace .staff-inline-table colgroup,#staff-profiles-workspace .staff-inline-table thead{display:none}
- #staff-profiles-workspace .staff-inline-table,#staff-profiles-workspace .staff-inline-table tbody{display:block}
- #staff-profiles-workspace .staff-inline-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px;border:1px solid var(--ui-border,#aaa);margin-bottom:6px}
- #staff-profiles-workspace .staff-inline-table td{display:block}
- #staff-profiles-workspace .staff-inline-table td::before{content:attr(data-label);display:block;font-size:10px;font-weight:600}
+ .staff-directory-inline .staff-inline-table colgroup,.staff-directory-inline .staff-inline-table thead{display:none}
+ .staff-directory-inline .staff-inline-table,.staff-directory-inline .staff-inline-table tbody{display:block}
+ .staff-directory-inline .staff-inline-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px;border:1px solid var(--ui-border,#aaa);margin-bottom:6px}
+ .staff-directory-inline .staff-inline-table td{display:block}
+ .staff-directory-inline .staff-inline-table td::before{content:attr(data-label);display:block;font-size:10px;font-weight:600}
  }
  `);
  grid.className="staff-inline-grid";
- bar.append(el("h2","Staff Profiles"),filter,search);
+ bar.append(el("h2",title),filter,search);
  root.replaceChildren(css,bar,note,editor,grid);
  function setBusy(v){busy=v;for(const b of grid.querySelectorAll("button"))b.disabled=v||!!editingRow&&!editingRow.contains(b);search.disabled=filter.disabled=v||!!editingRow;}
  async function load(){
@@ -53,7 +54,7 @@ export async function mountStaffProfiles({root,call,active}){
  async function save(directory){
   if(busy||!active())return;
   setBusy(true);
-  try{const result=await call(endpoint,"POST",{revision:data.revision,staffRecords:directory.staffRecords,teams:directory.teams});if(!active())return;data=result;editor.hidden=true;editingRow=null;note.textContent="Staff profile saved.";render();}
+  try{const result=await call(endpoint,"POST",{revision:data.revision,staffRecords:directory.staffRecords,teams:directory.teams});if(!active())return;data=result;editor.hidden=true;editingRow=null;note.textContent="Staff profile saved.";render();onSaved(result);}
   catch(e){if(active())note.textContent=e.message;}
   finally{setBusy(false);}
  }
@@ -96,7 +97,7 @@ export async function mountStaffProfiles({root,call,active}){
    if(duplicateKeys.has(JSON.stringify([p.kind,p.parent||"",p.id]))){const flag=el("small","Possible duplicate");flag.className="staff-duplicate";flag.title="Same-name profile; compare contact, role and agency before deactivating.";tr.cells[0].append(flag);}
    if(source?.archived){tr.cells[9].textContent="Deleted";wrap.append(iconButton("↶","Restore deleted profile",()=>toggleStatus(p.kind,p.id,p.parent))); }
    else{
-    wrap.append(iconButton("✎","Edit "+p.name,()=>edit(p.kind,p.id,p.parent,tr)),iconButton("◷","Rate history",()=>editRates(p.kind,p.id,p.parent)),iconButton(source?.active===false?"↶":"⊘",source?.active===false?"Restore":"Deactivate",()=>toggleStatus(p.kind,p.id,p.parent)),iconButton("⌫","Delete (retain historical record)",()=>toggleStatus(p.kind,p.id,p.parent,true)));
+    wrap.append(iconButton("✎","Edit "+p.name,()=>edit(p.kind,p.id,p.parent,tr)),iconButton("◷","Rate history",()=>editRates(p.kind,p.id,p.parent,tr)),iconButton(source?.active===false?"↶":"⊘",source?.active===false?"Restore":"Deactivate",()=>toggleStatus(p.kind,p.id,p.parent)),iconButton("⌫","Delete (retain historical record)",()=>toggleStatus(p.kind,p.id,p.parent,true)));
     if(p.kind==="agency"&&p.active)wrap.append(iconButton("+","Add agency Event Manager",()=>{const row=body.insertRow(tr.sectionRowIndex+1);edit("manager",null,p.id,row);}));
    }
    [...tr.cells].forEach((td,i)=>td.dataset.label=labels[i]);
@@ -119,9 +120,11 @@ export async function mountStaffProfiles({root,call,active}){
   if(remove)p.archived=true;else if(restore)p.archived=false;
   void save(directory);
  }
- function editRates(kind,id,parent){
+ function editRates(kind,id,parent,recordRow){
   if(busy||!data||!active()||editingRow)return;
-  const p=findProfile(data,kind,id,parent);if(!p)return;
+  const p=findProfile(data,kind,id,parent);if(!p||!recordRow?.isConnected)return;
+  grid.querySelector("[data-staff-rate-row]")?.remove();
+  const rateRow=recordRow.parentElement.insertRow(recordRow.sectionRowIndex+1);rateRow.dataset.staffRateRow="";const rateCell=rateRow.insertCell();rateCell.colSpan=11;
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const mapping=kind==="agency"?[["hourlyPence","Hourly","hourlyRate"],["porterSinglePence","Porter single","porterSingleShiftRate"],["porterDoublePence","Porter double","porterDoubleShiftRate"]]:kind==="manager"?[["singlePence","Single","singleShiftRate"],["doublePence","Double","doubleShiftRate"]]:[["hourlyPence","Hourly","rate"],["singlePence","Single","singleShiftRate"],["doublePence","Double","doubleShiftRate"],...(p.role==="Chef"?[["drivingAllowancePence","Driving allowance","drivingAllowancePence"]]:[])];
   const baseline=Object.fromEntries(mapping.map(([key,,prop])=>[key,p[prop]==null||p[prop]===""?null:Math.round(Number(p[prop])*(key==="drivingAllowancePence"?1:100))]));
@@ -146,11 +149,11 @@ export async function mountStaffProfiles({root,call,active}){
     rates[key]=n.value===""?null:Math.round(Number(n.value)*100);
    }
    setBusy(true);commit.disabled=true;
-   try{const result=await call(endpoint,"POST",{action:"append-rate",kind,profileId:id,parentId:parent||"",revision:data.revision,effectiveDate:date.value,rates});if(!active())return;data=result;note.textContent="New dated rate saved.";render();editRates(kind,id,parent);}
+   try{const result=await call(endpoint,"POST",{action:"append-rate",kind,profileId:id,parentId:parent||"",revision:data.revision,effectiveDate:date.value,rates});if(!active())return;data=result;note.textContent="New dated rate saved.";render();onSaved(result);}
    catch(e){if(active())note.textContent=e.message;}
-   finally{setBusy(false);commit.disabled=false;if(active()&&note.textContent==="New dated rate saved.")editRates(kind,id,parent);}
+   finally{setBusy(false);commit.disabled=false;}
   });
-  editor.replaceChildren(el("h3",p.name+" · Rate history"),el("p","Historical rates are preserved. Choose today or a future date after the most recently scheduled rate."),scroll,box,commit,button("Close",()=>{editor.hidden=true;}));editor.hidden=false;
+  rateCell.append(el("strong",p.name+" · Rate history"),el("p","Historical rates are preserved. Choose today or a future date after the most recently scheduled rate."),scroll,box,commit,iconButton("×","Close rate history",()=>rateRow.remove()));
  }
  function edit(kind,id,parent,tr){
   if(busy||!data||!active()||editingRow||!tr)return;
@@ -161,7 +164,7 @@ export async function mountStaffProfiles({root,call,active}){
   if(!records)return;
   const old=id?records.find(r=>r.id===id):null;if(id&&!old)return;
   const p=old||{id:crypto.randomUUID(),name:""};
-  editingRow=tr;tr.dataset.staffEditing="";editor.hidden=true;tr.replaceChildren();
+  grid.querySelector("[data-staff-rate-row]")?.remove();editingRow=tr;tr.dataset.staffEditing="";editor.hidden=true;tr.replaceChildren();
   const labels=["Name","Role / type","Contact","WhatsApp","Communication","Hourly","Single","Double","Driving allowance","Status","Actions"];
   const cells=labels.map(label=>{const td=tr.insertCell();td.dataset.label=label;return td;});
   const box=el("div");
