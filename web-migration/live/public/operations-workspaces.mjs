@@ -1255,7 +1255,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const logistics=[...form.querySelectorAll(':scope > .ops-event-logistics')];
    const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
    const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
-   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Bar & Drinks Service','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),unusedInstructions=null;
+   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Bar & Drinks Service','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368');
    const personal=makeBox('personalisation','Menu card & Signage Note','#24527a','overview'),client=makeBox('client','Client menu selection','#21634c','overview'),tastingBox=makeBox('tasting','Food Tasting Schedule & Follow-up','#21634c','overview');
    move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
    // Reference document: event details and Office to Arrange share a single compact overview.
@@ -2084,7 +2084,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
    if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
    const p=r.events?.[0];state.sectionProgress=p;
-   const map={details:['information','sessions'],menu:['food'],itinerary:['itinerary'],setup:['setup'],drinks:['drinks'],staffing:['staffing'],suppliers:['suppliers'],instructions:['instructions']};
+   const map={details:['information','sessions'],menu:['food','instructions'],itinerary:['itinerary'],setup:['setup'],drinks:['drinks'],staffing:['staffing'],suppliers:['suppliers'],instructions:['instructions']};
    const nav=root.querySelector(".ops-event-fixed-nav");
    for(const button of nav?.querySelectorAll('[data-ops-pro-tab]')||[]){
     const ids=map[button.dataset.opsProTab]||[];
