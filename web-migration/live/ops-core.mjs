@@ -204,6 +204,7 @@ function validEventSheetLogistics(data){
   obj(row)&&Object.keys(row).every(k=>Object.prototype.hasOwnProperty.call(shape,k))&&
   Object.entries(shape).every(([k,spec])=>{
    const v=row[k];if(v===undefined)return true;
+   if(spec==="setupText")return multiline(v,4000);
    if(spec==="int")return v===""||Number.isSafeInteger(v)&&v>=0&&v<=3000;
    if(spec==="time")return time(v);
    if(spec==="hidden")return typeof v==="boolean"&&typeof row.timingLink==="string"&&!!row.timingLink;
@@ -212,7 +213,7 @@ function validEventSheetLogistics(data){
    return text(v,spec)!==null;
   })));
  return rowSet("itinerary",80,{start:"time",end:"time",endDay:"endDay",timingLink:"timingLink",hidden:"hidden",activity:180,session:80,hall:100,team:80,notes:500})&&
-  rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400})&&
+  rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400,setupText:"setupText"})&&
   rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
 }
 const eventSupplierCategories=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
