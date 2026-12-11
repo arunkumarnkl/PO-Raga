@@ -2331,3 +2331,26 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .ops-itinerary-table input[aria-required=true]:placeholder-shown{border-color:#ad7b24!important}
 #ops-event-workspace .ops-timing-lock{display:block;text-align:center;font-size:12px;color:var(--ui-action,#92733d)}
 }
+
+@media screen{
+#ops-event-workspace .ops-meal-session-table{width:100%;table-layout:fixed;min-width:0}
+#ops-event-workspace .ops-meal-session-table th:nth-child(1){width:14%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(2){width:7%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(3){width:20%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(4){width:12%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(5){width:15%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(6){width:19%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(7){width:9%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(8){width:4%}
+#ops-event-workspace .ops-meal-session-table :is(td,th){padding:2px 3px!important;overflow-wrap:anywhere;vertical-align:middle}
+#ops-event-workspace .ops-meal-session-table :is(input:not([type=hidden]),select,button){min-width:0!important;max-width:100%!important;width:100%!important;box-sizing:border-box;font-size:12px!important;height:28px!important;padding:2px 3px!important}
+#ops-event-workspace .ops-meal-session-table .dp-package-status{display:block;font-size:10px!important;line-height:1.2}
+#ops-event-workspace .ops-meal-session-table [data-course-select][data-missing-courses]{border-color:#ad7b24!important;color:#795000!important}
+#ops-event-workspace .ops-course-dialog{width:min(530px,calc(100vw - 24px));max-height:86vh;overflow:auto;padding:6px;border:1px solid var(--ui-border,#b9aa8b);background:var(--ui-surface,#fff);color:var(--ui-text,#222);border-radius:5px}
+#ops-event-workspace .ops-course-dialog::backdrop{background:#0005}
+#ops-event-workspace .ops-course-options{display:grid;gap:3px;margin:5px 0}
+#ops-event-workspace .ops-course-options>label{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4px}
+#ops-event-workspace .ops-course-options select{min-width:0;width:100%}
+#ops-event-workspace .ops-course-dialog .ops-work-actions{justify-content:flex-end}
+#ops-event-workspace [data-session-service-warnings][hidden]{display:none!important}
+}
