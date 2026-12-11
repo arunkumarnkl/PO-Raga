@@ -78,6 +78,17 @@ export function appendEventCashEntry(book,input,period,entryId,actor){
  const entries=[...book.entries,entry];pettyCashSummary(book.openingPence,entries);
  return {...book,entries};
 }
+export async function eventCashbookList(request,db,{data,events}){
+ try{
+  const period=financePeriod(data.plans||[],Object.fromEntries(new URL(request.url).searchParams)),byEvent=new Map(events.map(e=>[e.id,e]));
+  const raw=(await db.prepare("SELECT event_id,plan_id,period_start,period_end,payload,revision FROM ops_finance_event_cashbooks").all()).results||[];
+  const rows=raw.filter(r=>byEvent.has(r.event_id)&&(period.mode==="plan"?r.plan_id===period.id:r.period_start<=period.end&&r.period_end>=period.start)).map(r=>{
+   const e=byEvent.get(r.event_id),book=json(r.payload),summary=pettyCashSummary(book.openingPence,book.entries);
+   return {eventId:e.id,planId:r.plan_id,date:e.date,venue:e.venue,no:e.no,status:book.status,openingPence:book.openingPence,...summary,missingReceipts:book.entries.filter(x=>["direct_expense","advance_expense"].includes(x.kind)&&!x.receiptRef).length};
+  });
+  return reply({ok:true,period,rows});
+ }catch(e){return fail(e.message||"CASHBOOK_LIST_FAILED");}
+}
 export async function eventCashbookRoute(request,db,session,{data,events,revision,editable}){
  const url=new URL(request.url),input=request.method==="POST"?await request.json():Object.fromEntries(url.searchParams);
  try{
