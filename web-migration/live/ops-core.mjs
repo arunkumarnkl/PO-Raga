@@ -32,6 +32,7 @@ import {projectAppointmentTasks,readVenueVisits,saveVenueVisit} from "./event-ap
 import {readCustomTasks,saveCustomTask,projectCustomTasks} from "./event-custom-tasks.mjs";
 import {cleanDeadlineOverride,applyDeadlineOverride,readDeadlineOverrides,saveDeadlineOverride} from "./task-deadline-overrides.mjs";
 import {readTaskDeadlines,writeTaskDeadlines,taskDeadline} from "./task-deadline-settings.mjs";
+import {validateArrangements} from "./public/event-arrangements.mjs";
 import {taskEventScope,taskDateRange,projectEventTasks,projectOperationalTasks} from "./event-task-overview.mjs";
 import {validVenueMailInput,venueMailReview,submitVenueMail} from "./venue-handover-email.mjs";
 import {venueSharingEnabled,readVenueGrant,venueGrantManagementView,validVenueGrantRevocation,issueVenueGrant,revokeVenueGrant} from "./venue-handover-grant.mjs";
@@ -350,6 +351,12 @@ async function eventQueue(db,session,access,kitchen){
   return {id:e.id,planId:e.planId||"",date:meta.date,title:meta.title,eventType:meta.eventType,venue:meta.venue,planner:meta.planner,assigned:!!e.plannerId,sessions:meta.sessions.map(s=>({name:s.name,pax:s.pax})),sheetStatus:final?"Final approved":sheet?sheet.status==="Final"?"Approval review":sheet.planner_approved_at||sheet.client_approved_at?"Awaiting approval":"Draft":"Not started",revision:sheet?.revision||0,canEdit:canPlannerEdit(session,access,e),...(canStaff?{staffing:eventQueueStaffing(e,Number(timing?.count||0),timing?.latest??null)}:{})};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.venue.localeCompare(b.venue))});
 }
+async function readArrangementTemplates(db){
+ const row=await db.prepare("SELECT revision,templates FROM ops_arrangement_templates WHERE singleton=1").first();
+ const templates=row&&validateArrangements(JSON.parse(row.templates),{templates:true});
+ if(!templates)throw Error("Arrangement template database unavailable or invalid");
+ return {revision:row.revision,templates};
+}
 export async function operationsRoute(request,env,session,csrfOkay,access){
  const db=env.DB,u=new URL(request.url),path=u.pathname,method=request.method;
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
@@ -664,6 +671,18 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(scope==="user"&&!await db.prepare("SELECT id FROM auth_users u WHERE id=? AND NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(subject).first())return fail("USER_NOT_FOUND",404);
   if(method==="GET")return reply({ok:true,...await readTaskViewPreference(db,scope,subject,view)});
   const result=await writeTaskViewPreference(db,input,session.id);return reply(result,result.ok?200:result.status||422);
+ }
+ if(path==="/api/ops/arrangement-templates"){
+  if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
+  if(method==="GET")return reply({ok:true,...await readArrangementTemplates(db)});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const input=await body(request),templates=validateArrangements(input?.templates,{templates:true});
+  if(!templates||!Number.isSafeInteger(input?.revision)||input.revision<1)return fail("INVALID_ARRANGEMENT_TEMPLATES",422);
+  const update=db.prepare("UPDATE ops_arrangement_templates SET templates=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=?").bind(JSON.stringify(templates),session.id,input.revision);
+  const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","arrangement-templates","global","updated",JSON.stringify({revision:input.revision+1,count:templates.length}),session.id);
+  const [result]=await db.batch([update,audit]);
+  if(result.meta?.changes!==1)return fail("ARRANGEMENT_TEMPLATE_REVISION_CONFLICT",409);
+  return reply({ok:true,revision:input.revision+1,templates});
  }
  if(path==="/api/ops/task-deadlines"){
   if(session.role!=="Admin"||access.role!=="OPM"||!permitted(session,"planning"))return fail("ADMIN_REQUIRED",403);
@@ -1562,13 +1581,14 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(found.event.approvedDrinksPackages)projected.approvedDrinksPackages=approvedPackageSummary(found.event.approvedDrinksPackages);
    if(!canPlannerEdit(session,access,found.event)){
     delete projected.floorAttachments;
-    delete projected.plannerArrangeNote;delete projected.plannerArrangeHidden;
+    delete projected.plannerArrangeNote;delete projected.plannerArrangeHidden;delete projected.arrangements;
     if(projected.eventInfo){const {venueContactName,venueContactPhone,clientContactName,clientContactPhone,...publicInfo}=projected.eventInfo;projected.eventInfo=publicInfo;}
     if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
    }
    let source=null;
    if(canPlannerEdit(session,access,found.event)){
     source=sheetPlanningSource(found);
+    source.arrangementTemplates=(await readArrangementTemplates(db)).templates;
     source.clientPortalSettings=eventPortalSettings(found.event);
     source.canEditPortalSettings=permitted(session,"planning","edit");
     source.portalCoverAvailable=eventArtworkStorageEnabled(u.origin,env);
@@ -1599,7 +1619,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // Derived package data is never stored from the browser.
   delete x.data.approvedDrinksPackages;
   if(x.sectionSave!==undefined){try{x.data=mergeSection(sheetData(JSON.parse(prev?.payload||"{}")),x.data,x.sectionSave,x.sessionSave,found.event);}catch{return fail("INVALID_SECTION_SAVE");}if(x.plannerApproved===true||x.clientApproved===true)return fail("SECTION_SAVE_CANNOT_APPROVE");}
-  const allowed=["brideName","groomName","welcomeNote","signageNote","plannerArrangeNote","plannerArrangeHidden","mealInstructions","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating","floorFixtures","floorAttachments"];
+  const allowed=["arrangements","brideName","groomName","welcomeNote","signageNote","plannerArrangeNote","plannerArrangeHidden","mealInstructions","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating","floorFixtures","floorAttachments"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
    const info=x.data.eventInfo;
@@ -1659,6 +1679,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     !["Awaiting selection","Received - review","Planner verified","Finalised"].includes(c.status)||
     !limited(c.reference,300)||!limited(c.notes,1500)||!limited(c.sourceId,100)))return fail("INVALID_CLIENT_MENU_REFERENCE");
   const previousRaw=JSON.parse(prev?.payload||"{}");
+  if(x.data.arrangements===undefined&&previousRaw.arrangements!==undefined)x.data.arrangements=previousRaw.arrangements;
+  if(x.data.arrangements!==undefined){const arrangements=validateArrangements(x.data.arrangements);if(!arrangements)return fail("INVALID_EVENT_ARRANGEMENTS",422);x.data.arrangements=arrangements;}
   const previousData=sheetData(previousRaw);
   if((x.plannerApproved===true||x.clientApproved===true)&&(JSON.stringify(previousData.seating||[])!==JSON.stringify(x.data.seating||[])||JSON.stringify(previousData.floorFixtures||[])!==JSON.stringify(x.data.floorFixtures||[])||JSON.stringify(previousData.floorAttachments||[])!==JSON.stringify(x.data.floorAttachments||[])))return fail("SAVE_SEATING_BEFORE_APPROVAL",409);
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
