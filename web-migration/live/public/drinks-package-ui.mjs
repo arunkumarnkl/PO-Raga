@@ -397,7 +397,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   }
   const recipeHost=make("section");recipeHost.className="ops-event-beverages ops-arrangement-card";
   const barSection=host.closest('[data-doc-section="drinks"]');(barSection||host).append(recipeHost);
-  const collectCustom=mountEventBeverages({host:recipeHost,products:master.options?.recipeProducts||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
+  const collectCustom=mountEventBeverages({host:recipeHost,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
   function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();}
   picker.addEventListener("change",markPending);
