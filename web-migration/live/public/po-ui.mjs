@@ -1599,6 +1599,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const alcPax=packageRows.filter(x=>x.alcohol).map(x=>x.pax);
   $("po-alcohol-enabled").value=alcPax.length?"yes":"no";
   $("po-alcohol-guests").value=alcPax.length?Math.max(...alcPax):"";
+  // Event-only approved recipe choices are available to OPS without any
+  // planner-entered serving count or automatic guest-count multiplication.
+  if(options?.recipes){options.recipes=options.recipes.filter(r=>!r.eventRecipeId);for(const r of e.approvedDrinksPackages?.customRecipes||[])if(!options.recipes.some(x=>x.name===r.name))options.recipes.push({name:r.name,category:r.type,eventRecipeId:r.id});}
   if(e.approvedDrinksPackages){
    standalonePackageSelection=null;
    const prefill=packagePOPrefill(e.approvedDrinksPackages,e.sessions,options);
