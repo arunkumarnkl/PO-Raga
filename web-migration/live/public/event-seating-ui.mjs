@@ -327,9 +327,10 @@ export function eventSheetPrintDocument(kind,event,sheet){
     sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
    }
-   if(internal)sections.push(boxNotes("Chef / dietary instructions","event-notes",[para("Special requests",d.specialRequests)]));
+   if(internal)sections.push(boxNotes("Meal-wise special instructions","event-notes",[...rows(d.mealInstructions).map(n=>para(n.session,n.note)),para("Unallocated special instructions",d.specialRequests)]));
    if(client)sections.push(boxNotes("Personalisation","event-overview",[para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & "))]));
   }
+  if(planner||kind==="operations")sections.push(boxNotes("Menu card & Signage Note","event-notes",[para("Menu Card Note",d.welcomeNote),para("Signage Note",d.signageNote)]),...(!d.plannerArrangeHidden?[boxNotes("Planner to Arrange","event-notes",[para("Instructions",d.plannerArrangeNote)])]:[]));
   // Selected package items are already shown once in the hall-grouped Bar Setup.
   if(internal){sections.push(boxNotes("Packages / service","event-drinks",[para("Service instructions",d.packageNotes)]),boxNotes("Staffing & briefing","event-staffing",[para("Staff briefing",d.staffingBriefing),para("Staffing / transport",d.staffingNotes)]));}
   if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes]),"event-supplier"));
