@@ -69,3 +69,19 @@ export async function mountEventCashbook({host,call,active,planId,eventId}){
  };
  await load();
 }
+
+export async function mountCashbookSummary({host,call,active,scope,followups=false}){
+ const data=await call("/api/ops/finance/cashbook-list?"+params(scope));if(!active())return;
+ const rows=data.rows;
+ if(followups){
+  const t=grid(["Event / venue","Cashbook","Missing receipts","Outstanding advances"]);
+  for(const r of rows.filter(r=>r.missingReceipts||r.outstandingAdvancePence||r.status==="open"))row(t.body,[r.date+" · "+r.venue,r.status,r.missingReceipts,money(r.outstandingAdvancePence)]);
+  host.replaceChildren(el("h3","Petty cash follow-ups"),t.wrap);
+ }else{
+  const t=grid(["Event / venue","Opening float","Cash received","Cash out","Expenses","Remaining","Advances","Status"]);
+  for(const r of rows)row(t.body,[r.date+" · "+r.venue,money(r.openingPence),money(r.cashIn),money(r.cashOut),money(r.expensePence),money(r.closingPence),money(r.outstandingAdvancePence),r.status]);
+  host.replaceChildren(el("h3","Event cashbooks"),el("p","Totals include each selected cashbook's full operational period."),t.wrap);
+  if(!rows.length)host.append(el("p","No event cashbooks opened in this period."));
+  else host.append(el("p","Total expenses: "+money(rows.reduce((n,r)=>n+r.expensePence,0))));
+ }
+}
