@@ -1745,7 +1745,7 @@ export function packagePOPrefill(plan,sessions,options){
    if(seen.has(id))continue;seen.add(id);
    alcohol.push({id,service:i.groupId==="welcome"?"Reception Only":i.groupId.startsWith("wine-")?(i.tableWine?"On Table":"From Bar"):"Bar",override:null});
   }else if(i.groupId==="table-juice"){
-   for(const meal of i.sessions)if(["Breakfast","Lunch","Dinner"].includes(meal)){
+   for(const meal of tableDrinkSessions(i.sessions))if(["Breakfast","Lunch","Dinner"].includes(meal)){
     if((options.juices||[]).some(p=>String(p.id)===id))juiceIds[meal]=id;
     else warnings.push(i.label+": no matching table juice option.");
    }
