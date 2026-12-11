@@ -1,3 +1,4 @@
+import {normalizeSessionService,sessionServiceIssues,validServiceCatalogue} from "./public/session-service.mjs";
 import {validRichNote} from "./public/rich-instructions.mjs";
 import {readManualStatus,recordManualStatus,manualDocumentReview} from "./manual-whatsapp-status.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
@@ -129,7 +130,7 @@ const evMeta=(event,venues,people)=>({
  id:event.id,no:event.no||"",date:event.date||"",venueId:event.venueId||"",
  venue:venues.find(v=>v.id===event.venueId)?.name||event.venueId||"",
  planner:people.find(p=>p.id===event.plannerId)?.name||event.plannerId||"",
- title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||""})),
+ title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||"",courseSelection:s.courseSelection||[]})),
  hall:event.hall||"",hireType:event.hireType||""
 });
 export function proposeVenueMiseenplace(event,venue,formulaRules={}){
@@ -242,7 +243,7 @@ export function eventSupplierDirectory(lookup,planning,{includeAgencyEmail=false
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
  const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",
-  pack:s.pack||"",style:s.style||"",
+  pack:s.pack||"",style:s.style||"",courseSelection:s.courseSelection||[],
   tables:Number.isSafeInteger(Number(event.cclg?.sessions?.[s.name]?.tables))&&Number(event.cclg.sessions[s.name].tables)>0?Number(event.cclg.sessions[s.name].tables):null}));
  const bookings=Object.entries(event.bookings||{}).map(([type,rec])=>({
   type,status:String(rec?.status||""),supplier:String(rec?.supplier||"")
@@ -354,6 +355,7 @@ async function eventQueue(db,session,access,kitchen){
   return {id:e.id,planId:e.planId||"",date:meta.date,title:meta.title,eventType:meta.eventType,venue:meta.venue,planner:meta.planner,assigned:!!e.plannerId,sessions:meta.sessions.map(s=>({name:s.name,pax:s.pax})),sheetStatus:final?"Final approved":sheet?sheet.status==="Final"?"Approval review":sheet.planner_approved_at||sheet.client_approved_at?"Awaiting approval":"Draft":"Not started",revision:sheet?.revision||0,canEdit:canPlannerEdit(session,access,e),...(canStaff?{staffing:eventQueueStaffing(e,Number(timing?.count||0),timing?.latest??null)}:{})};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.venue.localeCompare(b.venue))});
 }
+async function readSessionServiceCatalogue(db){const row=await db.prepare("SELECT options FROM ops_session_service_catalogue WHERE singleton=1").first();const options=row&&JSON.parse(row.options);if(!validServiceCatalogue(options))throw Error("INVALID_SERVICE_CATALOGUE");return options;}
 async function readArrangementTemplates(db){
  const row=await db.prepare("SELECT revision,templates FROM ops_arrangement_templates WHERE singleton=1").first();
  const templates=row&&validateArrangements(JSON.parse(row.templates),{templates:true});
@@ -1592,6 +1594,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(canPlannerEdit(session,access,found.event)){
     source=sheetPlanningSource(found);
     source.arrangementTemplates=(await readArrangementTemplates(db)).templates;
+    source.serviceCatalogue=await readSessionServiceCatalogue(db);
     source.clientPortalSettings=eventPortalSettings(found.event);
     source.canEditPortalSettings=permitted(session,"planning","edit");
     source.portalCoverAvailable=eventArtworkStorageEnabled(u.origin,env);
@@ -1635,9 +1638,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     text(info.venueContactName||"",80)===null||text(info.venueContactPhone||"",35)===null||
     text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||
     !Array.isArray(info.sessions)||info.sessions.length>20||
-    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack"].includes(k))||
+    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection"].includes(k))||
      text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
-     text(s.hall||"",65)===null||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
+     text(s.hall||"",65)===null||!normalizeSessionService(s)||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
     return fail("INVALID_EVENT_INFO");
   }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
@@ -1692,7 +1695,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
-  if(approving){const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
+  if(approving){const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
   if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
   const acceptance=validateClientAcceptance({approved:x.clientApproved===true,previous:prev,revised,evidence:clientEvidence,canEdit:canPlannerEdit(session,access,found.event)});
