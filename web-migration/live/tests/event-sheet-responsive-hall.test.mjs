@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {suggestEventSheet} from '../public/event-sheet-templates.mjs';
 import {drinksSessionList,hallSetupGroups,barServiceTable} from '../public/event-seating-ui.mjs';
-import {inferOvernightFinish,integratedItinerary} from '../public/run-sheet-model.mjs';
+import {inferOvernightFinish,integratedItinerary,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings} from '../public/run-sheet-model.mjs';
 
 import {halfHourChoices} from '../public/staffing-summary.mjs';
 
@@ -14,7 +14,7 @@ const end=source.indexOf('\n function reusePastEventSheet(',start);
 assert.ok(start>=0&&end>start,'Event Sheet renderer source must exist');
 // Execute the real renderer and form reader with isolated, non-persistent state.
 const common=source.slice(source.indexOf('const esc='),source.indexOf('const statusText='));
-const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish','integratedItinerary','hallSetupGroups','barServiceTable','halfHourChoices',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish,integratedItinerary,hallSetupGroups,barServiceTable,halfHourChoices);
+const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish','integratedItinerary','hallSetupGroups','barServiceTable','halfHourChoices','requiredTimeline','mandatoryTimelineKind','requiredTimelineWarnings',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish,integratedItinerary,hallSetupGroups,barServiceTable,halfHourChoices,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings);
 const sessions=[{name:'Lunch',hall:'Hall A',pax:140,pack:'Full'},{name:'Dinner',hall:'Hall B',pax:220,pack:'TableOnly'}];
 const event={id:'test',hall:'Default Hall',sessions,eventType:'Wedding'};
 const data={eventInfo:{sessions},hallSetup:[{session:'Dinner',hall:'Hall B',layout:'Round tables',tables:22,notes:'Keep entrance clear'},{session:'Breakfast',hall:'Old Hall',notes:'Saved old setup'},{session:'Lunch',hall:'Hall A',equipment:'Tray stand'},{session:'Lunch',hall:'Hall A',notes:'Extra setup'}],approvedDrinksPackages:[{name:'Gold',sessions:['Dinner'],items:[{group:'Wine',label:'Merlot'}]},{name:'Standard Soft',sessions:['Lunch'],items:[{group:'Soft Drinks',label:'Coke'}]}]};
