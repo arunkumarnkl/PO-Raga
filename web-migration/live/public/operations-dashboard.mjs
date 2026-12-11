@@ -288,6 +288,9 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
    for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));
    const heading=workspaceHeading(module,subtitle),bar=$("ops-topbar");
    const title=bar?.querySelector?.("h1"),description=bar?.querySelector?.("p");
+   // Staffing owns a compact heading alongside its period controls.
+   if(title)title.hidden=module==="staffing";
+   if(description)description.hidden=module==="staffing";
    if(title&&title.textContent!==heading.title)title.textContent=heading.title;
    if(description&&description.textContent!==heading.subtitle)description.textContent=heading.subtitle;
   }
