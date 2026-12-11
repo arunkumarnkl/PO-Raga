@@ -2382,3 +2382,22 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .ops-event-recipe-component input[readonly]{border:0;background:transparent}
 @media(max-width:600px){#ops-event-workspace .ops-event-recipe-component{grid-template-columns:minmax(0,1fr) 60px 60px 26px}#ops-event-workspace .ops-event-recipe-component input[type=search]{grid-column:1/-1}}
 }
+
+/* Custom beverages share the cocktail/mocktail category and compact PO recipe editor. */
+.dp-custom-recipes{margin:5px 0 0;padding:0;min-width:0}
+.ops-custom-beverage-table,.ops-custom-recipe-components{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.ops-custom-beverage-table th,.ops-custom-beverage-table td,.ops-custom-recipe-components th,.ops-custom-recipe-components td{padding:3px 4px;overflow-wrap:anywhere;text-align:left;vertical-align:middle;border-bottom:1px solid var(--ui-border,#d7d0c6)}
+.ops-custom-beverage-table th:first-child{width:28%}
+.ops-custom-beverage-table th:last-child{width:65px}
+.ops-custom-beverage-table button,.ops-custom-recipe-components button{min-width:25px!important;padding:2px 5px!important}
+.ops-event-beverage-dialog{box-sizing:border-box;width:min(850px,calc(100vw - 26px));max-height:88vh;overflow:auto;color:var(--ui-text,#222);background:var(--ui-surface,#fff)}
+.ops-recipe-inline-details{display:grid;grid-template-columns:minmax(0,3fr) minmax(85px,1fr);gap:6px}
+.ops-custom-recipe-components th:nth-child(1){width:16%}
+.ops-custom-recipe-components th:nth-child(2){width:20%}
+.ops-custom-recipe-components th:nth-child(4){width:12%}
+.ops-custom-recipe-components th:nth-child(5){width:10%}
+.ops-custom-recipe-components th:last-child{width:30px}
+.ops-custom-recipe-components :is(input,select),.ops-recipe-inline-details :is(input,select){box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;font-size:12px!important;min-height:27px;padding:2px 3px!important;margin:0!important}
+.ops-recipe-component-heading{font-weight:600;background:var(--ui-soft,#ede8df)}
+.ops-custom-recipe-components input[readonly]{border:0;background:transparent}
+@media(max-width:600px){.ops-custom-recipe-components th:first-child,.ops-custom-recipe-components td:first-child:not([colspan]){display:none}.ops-custom-recipe-components th:nth-child(2){width:25%}}
