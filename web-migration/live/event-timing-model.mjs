@@ -196,6 +196,23 @@ export function prepareOperationalSchedule(event,sheet,input){
  if(error)return invalid(error);
  if(Object.keys(calc).length>40)return invalid("LEGACY_TIMING_CAPACITY");
  if(itinerary.length>80)return invalid("ITINERARY_CAPACITY");
+ if(Object.hasOwn(input,"carriages")){
+  if(clockMinutes(input.carriages)===null)return invalid("CARRIAGES_TIME_REQUIRED");
+  const departure=clockMinutes(input.carriages),departureAt=departure+(departure<access?1440:0);
+  const latestBar=clusters.length?Math.max(...clusters.map(c=>c.endAt)):access;
+  const latestMeal=Math.max(access,...input.meals.map(m=>interval(m)?.endAt||access));
+  if(departureAt<Math.max(latestBar,latestMeal))return invalid("CARRIAGES_BEFORE_SERVICE_FINISH");
+  calc.eventFinish=input.carriages;
+  upsert(r=>!r.session&&["carriages","guest departure","guest departures"].includes(norm(r.activity)),{session:"",activity:"Carriages",team:"Operations",start:input.carriages,end:""});
+  if(input.clearance){
+   const c=clockMinutes(input.clearance);if(c===null)return invalid("INVALID_CLEARANCE_TIME");
+   const at=c+(c<access?1440:0);if(at<departureAt)return invalid("CLEARANCE_BEFORE_CARRIAGES");
+   calc.dinnerFinish=input.clearance;
+   upsert(r=>!r.session&&["clearance","clearance / collection","clearance and collection"].includes(norm(r.activity)),{session:"",activity:"Clearance / collection",team:"Operations",end:input.clearance});
+  }
+  if(error)return invalid(error);
+  if(Object.keys(calc).length>40||itinerary.length>80)return invalid("OPERATIONAL_TIMING_CAPACITY");
+ }
  const nextEvent={...event,calc,customMealTimings,barSessionTimings,operationalTimingVersion:1,operationalTimingSessions:scheduleSessionKey(event)};
  const nextSheet={...sheet,itinerary};
  return {ok:true,changed:JSON.stringify(nextEvent)!==JSON.stringify(event)||JSON.stringify(nextSheet)!==JSON.stringify(sheet),event:nextEvent,sheet:nextSheet};
@@ -209,6 +226,10 @@ export function operationalTimingIssues(event,sheet={}){
  if(event.operationalTimingVersion!==1||JSON.stringify(event.operationalTimingSessions||[])!==JSON.stringify(scheduleSessionKey(event)))issues.push("Confirm timings for the current meal sessions and halls.");
  const access=projection.accessTime,accessRows=rows.filter(r=>!r.session&&norm(r.activity)==="supplier access");
  if(clockMinutes(access)===null||accessRows.length!==1||accessRows[0].start!==access||accessRows[0].hidden)issues.push("Supplier access time is required and must match the itinerary.");
+ const carriageRows=rows.filter(r=>!r.session&&["carriages","guest departure","guest departures"].includes(norm(r.activity)));
+ if(carriageRows.length&&(carriageRows.length!==1||clockMinutes(carriageRows[0].start)===null||carriageRows[0].start!==projection.eventFinish||carriageRows[0].hidden))issues.push("Confirm the Carriages time in Planning and the itinerary.");
+ const clearanceRows=rows.filter(r=>!r.session&&["clearance","clearance / collection","clearance and collection"].includes(norm(r.activity)));
+ if(clearanceRows.length&&(clearanceRows.length!==1||clockMinutes(clearanceRows[0].end)===null||clearanceRows[0].end!==projection.clearanceFinish||clearanceRows[0].hidden))issues.push("Confirm the clearance / collection finish time.");
  if(!active.length)issues.push("At least one active meal session is required.");
  for(const m of projection.sessions.filter(m=>names.has(m.session))){
   const r=rows.find(r=>norm(r.session)===norm(m.session)&&norm(r.activity)===norm(m.session)+" service");
