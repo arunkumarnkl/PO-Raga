@@ -619,7 +619,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const approved=sheet.menuReview?.locked===true&&sheet.menuReview?.approvalStatus==="Final"&&eventMenuSummary(sheet.menuReview,sheet.revision).state==="draft";
    out+='<section class="ops-work-panel"><h3>Confirmed Food Menu &amp; Allergens</h3>'+
     (approved?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):table(["Session","Course","Time","Serving","Dishes"],dishRows)+'<p class="ops-warning">Legacy event: approved allergen snapshot unavailable. The source course list is not an allergen declaration. Verify against the approved Menu Studio record before service.</p>')+
-    (sheet.data?.specialRequests?'<h4>Chef / dietary instructions &amp; special requests</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+'</section>';
+    (sheet.data?.specialRequests?'<h4>Unallocated special instructions</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+(sheet.data?.mealInstructions||[]).filter(n=>n.note).map(n=>'<h4>'+esc(n.session)+' · Special instructions</h4><p class="ops-kitchen-special-requests">'+esc(n.note)+'</p>').join('')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
   out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
@@ -1255,7 +1255,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const logistics=[...form.querySelectorAll(':scope > .ops-event-logistics')];
    const getLogistics=title=>logistics.find(n=>n.querySelector('summary')?.textContent.includes(title));
    const master=form.querySelector('.ops-event-master'),masterDetails=master?.querySelector('details'),masterFields=masterDetails?.querySelector('.ops-work-fields');
-   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Bar & Drinks Service','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),instructions=makeBox('instructions','09 · Special instructions','#80452e');
+   const info=makeBox('information','01 · Event Details','#24527a'),sessions=makeBox('sessions','02 · Meal / Session & Guests','#24527a'),itinerary=makeBox('itinerary','03 · Itinerary / run sheet','#315e8d'),setup=makeBox('setup','04 · Hall setup & venue instructions','#8a531b'),food=makeBox('food','05 · Food menu & allergen summary','#21634c'),drinks=makeBox('drinks','06 · Bar & Drinks Service','#60438b'),staff=makeBox('staffing','07 · Staffing','#176b70'),suppliers=makeBox('suppliers','08 · Suppliers, entertainment & deliveries','#3d5368'),unusedInstructions=null;
    const personal=makeBox('personalisation','Menu card & Signage Note','#24527a','overview'),client=makeBox('client','Client menu selection','#21634c','overview'),tastingBox=makeBox('tasting','Food Tasting Schedule & Follow-up','#21634c','overview');
    move(info,groups.find(n=>n.querySelector('[name="eventType"]')));move(info,form.querySelector('[data-ops-couple-fields]'));move(info,masterFields);for(const n of [...(masterDetails?.querySelectorAll(":scope > .ops-event-contact-group")||[])])move(info,n);
    // Reference document: event details and Office to Arrange share a single compact overview.
@@ -1315,7 +1315,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   }
   if(form){
    const section=(id)=>form.querySelector('[data-doc-section="'+id+'"]');
-   const food=section('food');if(food){food.append(menuViews,panel);if(summary)food.append(summary);applyMenuPane();}
+   const food=section('food');if(food){food.append(menuViews,panel);if(summary)food.append(summary);const mealNotes=food.querySelector('[data-meal-instructions]');if(mealNotes)food.append(mealNotes);applyMenuPane();}
    const save=form.querySelector('.ops-event-document-toolbar');
    if(save){const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){secondary.forEach(b=>b.remove());}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
    const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
@@ -2065,8 +2065,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  function installSectionActions(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
-  const group=(name)=>[...form.querySelectorAll("summary,h4")].find(n=>n.textContent.includes(name));
-  const slots=["information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions"].map(id=>[id,form.querySelector('[data-doc-section="'+id+'"]')]);
+    const slots=["information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions"].map(id=>[id,form.querySelector('[data-doc-section="'+id+'"]')]);
   // Fallback for the existing form when the print-layout organiser is unavailable.
   if(!slots.some(x=>x[1]))return;
   for(const [id,target] of slots.filter(([,target])=>target)){
