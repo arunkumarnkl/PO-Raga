@@ -1279,9 +1279,13 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Delete user event.team",exact:true}).click();
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').click();
-  await adminPage.locator("#admin-studio .workspace-head h2").getByText("Allergen Database",{exact:true}).waitFor();
+  assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').count(),0);
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
+  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-allergen-db"]').click();
+  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-allergen-db"][aria-current="page"]').waitFor();
   await adminPage.locator('[data-admin-pane="menustudio"]').waitFor({state:"visible"});
+  assert.equal(await adminPage.locator("#admin-studio .workspace-head").isVisible(),false);
+  assert.equal(await adminPage.locator("#admin-menu-dishes-panel .allergen-toolbar").count(),1);
   const allergenOutcome=await adminPage.waitForFunction(()=>{
    const error=document.querySelector('dialog[open] [data-error-detail]');
    if(error)return {error:error.textContent};
