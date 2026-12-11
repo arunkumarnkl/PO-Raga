@@ -615,6 +615,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     for(const item of availableServices(master))service.append(new Option(/^on table$/i.test(item)?"On tables":"Bar",item));
     service.value=availableServices(master).find(v=>cleanName(v)===cleanName(choice.service)||/^bar$/i.test(choice.service)&&/^from bar$/i.test(v))||"";
     service.className="po-wine-service";
+    const approvedWine=planningContext?.event?.approvedDrinksPackages?.items?.some(i=>i.kind==="product"&&/^wine-(red|white|rose)$/.test(i.groupId)&&i.ref==="product:"+row.id);
+    if(approvedWine){service.disabled=true;service.title="Linked to the approved drinks package. Change service in Event Details.";}
     if(!wineServiceOK(choice.service))service.classList.add("po-needs-review");
     service.addEventListener("change",()=>{choice.service=service.value;choice.override=null;const savedSource=sourceOverrides[row.id];clearLineOverrides(row.id);if(savedSource)sourceOverrides[row.id]=savedSource;changedOrder();[...document.querySelectorAll("[data-po-wine]")].find(input=>input.dataset.poWine===row.id)?.focus();});
     ingredient.append(service);
@@ -1655,7 +1657,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    // quantity overrides and unrelated items; do not silently delete old selections.
    if(!planningContext?.order){alcohol=prefill.alcohol;drinks=prefill.drinks;}
    else{
-    for(const a of prefill.alcohol){const existing=alcohol.find(x=>String(x.id)===String(a.id));if(existing)existing.service=a.service;else alcohol.push(a);}
+    for(const a of prefill.alcohol){const existing=alcohol.find(x=>String(x.id)===String(a.id));if(existing){if(existing.service!==a.service)existing.override=null;existing.service=a.service;}else alcohol.push(a);}
     for(const d of prefill.drinks)if(!drinks.some(x=>x.name===d.name&&x.session===d.session))drinks.push(d);
    }
    for(const [meal,id] of Object.entries(prefill.juiceIds)){$("po-juice-"+meal).value=id;if(value("po-juice-"+meal)===id)reviewedJuices[meal]=id;}
