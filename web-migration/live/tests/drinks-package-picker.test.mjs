@@ -67,3 +67,15 @@ test("Mixer defaults are explicit, persist with a saved selection and hide only 
  assert.deepEqual(collect().alcohol.selected.beer,["A"]);
 });
 test("Client page includes the same picker and nonce-authorized stylesheet",async()=>{const html=await clientReviewPage(new Request("https://example.test/client-review")).text();assert.ok(html.includes(DRINKS_PICKER_CSS));assert.match(html,/dp-tier-grid/);assert.match(html,/function renderPackagePicker/);assert.doesNotThrow(()=>new Function(html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]));});
+
+
+test("Planner category navigation filters checklist choices, preserves selection and enforces limits",()=>{
+ const root=doc.createElement("div"),gold=makePackage("gold","alcohol","Gold",1);
+ gold.groups.push({id:"wine",name:"Wine",fixed:false,limit:1,choices:[{label:"Red"},{label:"White"}]});
+ const collect=renderPackagePicker(root,{sessions:["Dinner"],packages:[gold],categoryNavigation:true},{alcohol:{packageId:"gold",selected:{beer:["A"],wine:[]}}});
+ const nav=walk(root).find(x=>x.className==="dp-category-nav");assert.ok(nav);
+ const beer=nav.children.find(x=>x.textContent.startsWith("Beer")),wine=nav.children.find(x=>x.textContent.startsWith("Wine"));assert.equal(wine.attrs["aria-pressed"],"true");beer.onclick();assert.equal(beer.attrs["aria-pressed"],"true");
+ const beerPanel=walk(root).find(x=>x.className==="dp-group"&&x.children[0].children[0].textContent==="Beer");
+ const checks=walk(beerPanel).filter(x=>x.type==="checkbox");assert.equal(checks[0].checked,true);assert.equal(checks[1].disabled,true);
+ checks[0].checked=false;checks[0].onchange();checks[1].checked=true;checks[1].onchange();assert.deepEqual(collect().alcohol.selected.beer,["B"]);wine.onclick();assert.equal(beerPanel.hidden,true);assert.deepEqual(collect().alcohol.selected.beer,["B"]);
+});
