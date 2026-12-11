@@ -608,7 +608,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     (expanded===e.id?'<div class="ops-kitchen-staff-body"><p>'+esc(e.sessions.map(s=>s.name+": "+s.pax).join(" · "))+'</p><div data-department-staffing="kitchen" data-staffing-event="'+esc(e.id)+'"></div></div>':"")+'</section>').join(""):'<p>No accessible events in this week.</p>')+'</div>';
  }
  function kitchen(){
-  if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-mise-en-place></div>';
+  if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+tools()+'<div data-mise-en-place></div><section class="ops-work-panel"><h3>Additional item requirements · Selected event</h3>'+(state.eventId?'<div data-kitchen-requirements></div>':notes("Select an event to enter additional item requirements."))+'</section>';
   if(state.kitchenVan)return header("Kitchen Dept · Van Schedule","Weekly preparation and transport")+kitchenNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-van-schedule></div>';
   if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
@@ -623,7 +623,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
   out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
-  out+='<section class="ops-work-panel"><h3>Kitchen · Additional item requirements</h3><div data-kitchen-requirements></div></section>';
   return out;
  }
 
