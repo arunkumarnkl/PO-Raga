@@ -2007,7 +2007,7 @@ body.ops-unified #workspace #ops-event-workspace {
 & .dp-event-inline-picker .dp-premium-layout{display:block!important}
 & .dp-event-inline-picker .dp-premium-main{background:transparent!important;border:0!important;padding:0!important;margin:0!important;min-width:0!important;color:inherit!important}
 & .dp-event-inline-picker .dp-premium-main :is(h4,summary){font-family:inherit!important;font-size:12px!important;text-align:left!important;color:inherit!important;-webkit-text-fill-color:currentColor!important}
-& .dp-event-inline-picker .dp-premium-main>.dp-section, & .dp-event-inline-picker .dp-meal-details>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px!important;align-items:start}
+& .dp-event-inline-picker .dp-premium-main>.dp-section, & .dp-event-inline-picker .dp-meal-details>div{display:grid;grid-template-columns:minmax(0,1fr);gap:4px!important;align-items:start}
 & .dp-event-inline-picker :is(h4,.dp-progress,.dp-table-wine){grid-column:1/-1;margin:2px 0!important}
 & .dp-event-inline-picker .dp-group{padding:3px 5px!important;margin:0!important;border:1px solid var(--ui-border,#b6ac96)!important;border-radius:3px!important;min-width:0!important}
 & .dp-event-inline-picker .dp-dropdown-grid{display:grid!important;grid-template-columns:1fr!important;gap:3px!important}
@@ -2219,3 +2219,20 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 .dish-grid-table [data-dish-editing] textarea{resize:vertical;min-height:28px}
 .dish-grid-table [data-dish-editing] :focus{outline:2px solid #8460b0;outline-offset:-1px}
 .dish-grid-notice{font-size:11px;margin:2px 0!important}.dish-grid-notice:empty,#admin-menu-status:empty{display:none!important}
+
+@media screen{
+#ops-event-workspace .dp-category-layout{display:grid;grid-template-columns:minmax(155px,30%) minmax(0,1fr);gap:6px;align-items:start;min-width:0}
+#ops-event-workspace .dp-category-nav{display:grid;gap:2px;min-width:0;border:1px solid var(--ui-border,#b9aa8b);padding:4px;border-radius:4px}
+#ops-event-workspace .dp-category-nav button{text-align:left;white-space:normal;min-width:0;width:100%;font-size:12px!important}
+#ops-event-workspace .dp-category-nav button[aria-pressed="true"]{background:var(--ui-soft,#e8dfca)!important;border-color:var(--ui-action,#92733d)!important;font-weight:700}
+#ops-event-workspace .dp-category-body{min-width:0}
+#ops-event-workspace .dp-category-body .dp-group>summary::before{display:none}
+#ops-event-workspace .dp-checklist{display:grid;gap:4px;min-width:0}
+#ops-event-workspace .dp-checklist>input{width:100%;box-sizing:border-box}
+#ops-event-workspace .dp-checklist .dp-choice-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:4px}
+#ops-event-workspace .dp-category-layout [hidden]{display:none!important}
+#ops-event-workspace .dp-selected-drinks{flex:1 0 100%;display:grid;gap:3px;min-width:0;font-size:12px;line-height:1.35}
+#ops-event-workspace .dp-selected-drinks[data-long-list="yes"]{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
+#ops-event-workspace .dp-summary-line{min-width:0;overflow-wrap:anywhere}
+@container(max-width:650px){#ops-event-workspace .dp-category-layout,#ops-event-workspace .dp-selected-drinks[data-long-list="yes"]{grid-template-columns:minmax(0,1fr)}}
+}
