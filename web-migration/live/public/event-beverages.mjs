@@ -21,7 +21,7 @@ export function normalizeEventRecipes(input,products,masterRecipes=[]){
  const ids=new Set(),names=new Set(masterRecipes.map(r=>nameKey(r.label||r.name))),byId=new Map(products.map(p=>[String(p.id),p]));
  return input.map(r=>{
   if(!r||typeof r!=="object"||Array.isArray(r)||Object.keys(r).some(k=>!["id","name","type","ingredients","garnish","glassware","notes"].includes(k)))throw Error("INVALID_EVENT_RECIPE");
-  if(!/^[a-z0-9-]{1,64}$/i.test(r.id||"")||ids.has(r.id)||!plain(r.name,120)||!clean(r.name)||names.has(nameKey(r.name))||!["Cocktail","Mocktail"].includes(r.type)||!plain(r.notes||"",400))throw Error("INVALID_OR_DUPLICATE_EVENT_RECIPE");
+  if(!/^[a-z0-9-]{1,64}$/i.test(r.id||"")||ids.has(r.id)||!plain(r.name,120)||!clean(r.name)||names.has(nameKey(r.name))||!["Cocktail","Mocktail"].includes(r.type)||!(typeof (r.notes||"")==="string"&&(r.notes||"").length<=400&&!/[\x00-\x08\x0b\x0c\x0e-\x1f<>]/.test(r.notes||"")))throw Error("INVALID_OR_DUPLICATE_EVENT_RECIPE");
   ids.add(r.id);names.add(nameKey(r.name));
   const used=new Set();
   const components=(rows,role,max)=>{
@@ -44,7 +44,7 @@ export function normalizeEventRecipes(input,products,masterRecipes=[]){
 export function calculationRecipes(recipes){
  return (recipes||[]).map(r=>({name:r.name,category:r.type,eventRecipeId:r.id,ingredients:[...r.ingredients,...r.garnish,...r.glassware]}));
 }
-export function mountEventBeverages({host,products,initial=[],editable=true,onChange=()=>{}}){
+export function mountEventBeverages({host,products,masterRecipes=[],initial=[],editable=true,onChange=()=>{}}){
  const doc=host.ownerDocument,el=(tag,t)=>{const n=doc.createElement(tag);if(t!==undefined)n.textContent=t;return n;};
  let rows=structuredClone(initial),dialog=null;const list=el("div"),heading=el("div"),status=el("small");heading.className="ops-arrangement-head";heading.append(el("strong","Additional Beverages · Single-drink recipes"));status.className="ops-work-note";status.setAttribute("role","status");host.replaceChildren(heading,list,status);
  const btn=(label,title,fn)=>{const b=el("button",label);b.type="button";b.title=title;b.setAttribute("aria-label",title);b.onclick=fn;return b;};
@@ -92,7 +92,7 @@ export function mountEventBeverages({host,products,initial=[],editable=true,onCh
    const next={...r,name:name.value.trim(),type:type.value,notes:notes.value.trim()};
    for(const e of editors)next[e.key]=e.controls.map(c=>({id:c.pick.value,qty:Number(c.qty.value),unit:c.unit.value}));
    const proposed=original?rows.map(x=>x===original?next:x):[...rows,next];
-   rows=normalizeEventRecipes(proposed,products);close();render();onChange();
+   rows=normalizeEventRecipes(proposed,products,masterRecipes);close();render();onChange();
   }catch(e){err.textContent=e.message.replaceAll("_"," ");}}),btn("Cancel","Cancel editing",close));
   dialog.append(title,body,err,footer);host.append(dialog);dialog.addEventListener("close",()=>{dialog.remove();dialog=null;},{once:true});dialog.showModal();
  }
