@@ -19,3 +19,19 @@ test('One permission-gated Menu Studio handles styling and printing; Event Sheet
 
 
 test('Print Studio excludes summary and Event Sheet uses the shared read-only reference projection',()=>{const bridge=readFileSync(new URL('../../../scripts/menu-renderer-lab-bridge.mjs',import.meta.url),'utf8');const ws=readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');const direct=readFileSync(new URL('../public/menu-renderer-direct.mjs',import.meta.url),'utf8');assert.match(bridge,/summaryOption\.remove\(\)/);assert.match(bridge,/querySelector\('option\[value="summary"\]'\)\?\.remove\(\)/);assert.ok(ws.includes('eventMenuSummaryMarkup(display,revision,state.eventId,window.location.origin,{reference:true})'));assert.doesNotMatch(ws,/mount:native,summaryOnly:true/);assert.match(direct,/options\.summaryOnly===true\)\&\&save!==null/);});
+
+
+test('Styling and Print Studio entry actions select distinct renderer modes; printing never saves a design',async()=>{
+ const ui=readFileSync(new URL('../public/menu-linked-library.mjs',import.meta.url),'utf8');
+ assert.ok(ui.includes("open.onclick=()=>void launch('style');print.onclick=()=>void launch('print');"));
+ for(const mode of ['style','print']){
+  await launchEventPrint({call:async()=>saved,id:'e1',w:{},workspaceMode:mode,open:async(load,w,save,opts)=>{
+   assert.equal(opts.workspaceMode,mode);
+   assert.equal(opts.printStudio,true);
+   assert.equal(typeof save,mode==='style'?'function':'object');
+   if(mode==='print'){assert.equal(save,null);assert.equal(opts.generateArtwork,null);}
+   const r=await load();assert.deepEqual(r.savedDraft.snapshot.items,base.snapshot.items);
+  }});
+ }
+ await assert.rejects(launchEventPrint({call:async()=>({...saved,locked:true,approvalStatus:'Final'}),id:'e1',w:{},workspaceMode:'style'}),/approved menu is locked/);
+});
