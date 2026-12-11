@@ -15,3 +15,10 @@ test('garnish exclusion covers singular and plural names and catalogue categorie
  for(const zone of ['BLUE','YELLOW'])for(const name of ['Cocktail garnish','Cocktail garnishes','GARNISH','Fruit Garnishes'])assert.throws(()=>cleanKitchenRequirements([{zone,itemId:'',name,unit:'Each',qty:1}],catalogue,event),/Garnishes/);
  for(const category of ['Garnish','Garnishes'])assert.throws(()=>cleanKitchenRequirements([{zone:'BLUE',itemId:'mint',qty:1}],[...catalogue,{zone:'BLUE',id:'mint',name:'Mint',unit:'Each',category}],event),/Garnishes/);
 });
+
+ test('Unmapped Office items remain review-only, without an invented warehouse route',()=>{
+ const row={zone:'REVIEW',itemId:'',name:'Special equipment',unit:'Each',qty:2,session:'',hall:'Main'};
+ assert.deepEqual(cleanKitchenRequirements([row],catalogue,event),[row]);
+ assert.throws(()=>cleanKitchenRequirements([{...row,itemId:'blue-1'}],catalogue,event));
+ assert.throws(()=>cleanKitchenRequirements([{...row,name:'Water'}],catalogue,event));
+ });
