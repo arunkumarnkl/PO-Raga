@@ -2142,7 +2142,6 @@ body.ops-unified #workspace #ops-event-workspace
  #ops-event-workspace .ops-hall-note-row{border:1px solid #666!important}
  #ops-event-workspace .ops-hall-note-meal{background:#fff!important;color:#222!important;-webkit-text-fill-color:#222!important;border-right:1px solid #666}
  #ops-event-workspace .ops-hall-note-entry textarea{font-family:Arial,sans-serif!important}
- :root[data-po-theme] body.ops-unified #workspace #ops-event-workspace .reference-setup-fields{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))!important;gap:3px!important;margin:0!important}
  #ops-event-workspace .reference-linked-supplier td{font-size:11px!important}
  @container (max-width:560px){#ops-event-workspace .reference-menu-row[data-menu-columns]{grid-template-columns:1fr}}
 }
@@ -2279,4 +2278,15 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .ops-office-suggestions button{text-align:left;white-space:normal;min-width:0;width:100%;overflow-wrap:anywhere}
 #ops-event-workspace .ops-office-review{display:block;color:#806000!important;font-size:10px!important;line-height:1.2}
 #ops-event-workspace .ops-office-items-table small.ops-work-note{display:block;font-size:10px!important;margin:0}
+}
+
+@media screen{
+#ops-event-workspace .ops-hall-instruction-group{min-width:0;margin:4px 0}
+#ops-event-workspace .ops-hall-instruction-group>h5{display:flex;justify-content:space-between;align-items:center;gap:4px}
+#ops-event-workspace .ops-hall-actions{display:inline-flex;gap:3px}
+#ops-event-workspace .ops-hall-instruction-group .ops-hall-note-row{display:grid!important;grid-template-columns:minmax(90px,25%) minmax(0,1fr) 30px!important;align-items:stretch;gap:0!important;min-width:0}
+#ops-event-workspace .ops-hall-note-meal{display:flex;align-items:center;padding:3px 6px;overflow-wrap:anywhere;min-width:0}
+#ops-event-workspace .ops-hall-note-entry{padding:0!important;min-width:0}
+#ops-event-workspace .ops-hall-note-entry textarea[name="hallSetupText"]{display:block;width:100%;box-sizing:border-box;border:0!important;min-height:30px!important;height:auto;resize:vertical;field-sizing:content;overflow-wrap:anywhere;line-height:1.35!important}
+#ops-event-workspace .ops-hall-instruction-group button{min-width:26px!important;width:auto!important;padding:2px 5px!important;min-height:26px!important;align-self:center}
 }
