@@ -21,7 +21,7 @@ const headings={
  products:["Products","Product master · Supplier mappings · Prices"],
  admin:["Master Settings","Users · Permissions · Master data · Appearance"],
  routing:["Supplier Routing","Supplier allocation · Order routing"],
- stock:["Ops UNIT Prep","Blue & Yellow Zones · Packing · Dispatch"],
+ stock:["Ops UNIT Prep","Blue Zone · Packing · Dispatch"],
  cclg:["Purchase Orders","CCLG PO"],linen:["Purchase Orders","Linen PO"],furniture:["Purchase Orders","Furniture PO"],ice:["Purchase Orders","Ice PO"]
 };
 export function workspaceHeading(module,subtitle=""){
