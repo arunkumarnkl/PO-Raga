@@ -1,87 +1,147 @@
-// Dedicated shared operational Venue Profiles editor. No product/supplier permissions.
+// Dedicated venue editor. Category defaults and item overrides remain separate.
+const STATES=[["Unknown","—"],["Provided","Y"],["Not provided","N"],["Limited","LTD"]];
+const symbol=Object.fromEntries(STATES);
+const norm=value=>String(value??"").trim().toLowerCase();
+export function venueExceptionItems(field,items=[]){
+ const name=norm(field);
+ return items.filter(item=>{
+  const cat=norm(item.category),id=item.id;
+  if(name==="cclg")return cat!=="ice";
+  if(name==="glassware")return cat==="glass ware"||cat==="glassware";
+  if(name==="ramekins")return id==="C100b";
+  if(name==="bowls")return ["C100b","C100c","C100a","WHITE","COLOUR"].includes(id);
+  if(name==="jugs")return ["SG10","SG22"].includes(id);
+  if(name==="trays")return id==="SG11";
+  if(name==="thali")return id==="THALI";
+  if(name==="katori")return id==="KATORI";
+  if(name==="hot water")return ["SG20","SG21"].includes(id);
+  if(name==="chairs")return id==="FR14";
+  if(name==="tables")return ["FR12","FR13"].includes(id);
+  return cat===name;
+ });
+}
+export function venueCellState(profile,field,items){
+ return venueExceptionItems(field,items).some(i=>Object.hasOwn(profile.itemExceptions||{},i.id))?"Ex":profile.facilities?.[field]?.status||"Unknown";
+}
 export async function mountVenueProfiles({root,call,active}){
  const endpoint="/api/planning/venue-profiles";
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
- const button=(label,fn)=>{const b=el("button",label);b.type="button";b.className="secondary";b.onclick=fn;return b;};
+ const button=(label,fn,title=label)=>{const b=el("button",label);b.type="button";b.className="secondary";b.title=title;b.setAttribute("aria-label",title);b.onclick=fn;return b;};
  const input=(type,value)=>{const n=el("input");n.type=type;n.value=value??"";return n;};
- const select=(choices,value)=>{const s=el("select");for(const v of choices){const [key,label]=Array.isArray(v)?v:[v,v||"Not set"];const o=el("option",label);o.value=key;s.append(o);}s.value=value??"";return s;};
- const field=(parent,label,n)=>{const l=el("label",label+" ");l.append(n);parent.append(l);return n;};
- const symbol={Provided:"Y","Not provided":"N",Limited:"LTD",Unknown:"—"};
- let data,busy=false;
- const bar=el("div"),grid=el("div"),editor=el("section"),notice=el("p"),search=input("search",""),hireFilter=select([["","All hire types"]],"");
- bar.className="ops-work-actions";grid.className="ops-work-grid";editor.className="ops-work-panel";editor.hidden=true;notice.setAttribute("role","status");search.placeholder="Search venue or hall";search.setAttribute("aria-label","Search venues");hireFilter.setAttribute("aria-label","Hire type");
- const add=button("+ Add venue",()=>edit(null)),refresh=button("Refresh",load);
- bar.append(el("h2","Venue"),search,hireFilter,add,refresh);root.replaceChildren(bar,notice,editor,grid);
+ const select=(choices,value)=>{const s=el("select");for(const v of choices){const [key,label]=Array.isArray(v)?v:[v,v||"—"];const o=el("option",label);o.value=key;s.append(o);}s.value=value??"";return s;};
+ const style=el("style",`
+ #venue-profiles-workspace .venue-inline-grid{width:100%;max-width:100%;min-width:0}
+ #venue-profiles-workspace .venue-inline-table{table-layout:fixed;width:100%;min-width:0!important;border-collapse:collapse;font-size:11px;line-height:1.3}
+ #venue-profiles-workspace .venue-inline-table th,#venue-profiles-workspace .venue-inline-table td{padding:3px 2px!important;min-width:0!important;overflow-wrap:anywhere;vertical-align:middle;text-align:center}
+ #venue-profiles-workspace .venue-inline-table th{white-space:normal!important;position:sticky;top:0;z-index:1;background:var(--ui-surface,#fff)}
+ #venue-profiles-workspace .venue-inline-table td:first-child,#venue-profiles-workspace .venue-inline-table th:first-child{text-align:left}
+ #venue-profiles-workspace .venue-inline-table input,#venue-profiles-workspace .venue-inline-table select,#venue-profiles-workspace .venue-inline-table textarea{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 1px!important;font-size:11px!important;margin:0!important;min-height:25px!important;height:auto}
+ #venue-profiles-workspace .venue-inline-table select.venue-cell-select{appearance:none;text-align:center;font-weight:700;cursor:pointer;border:1px solid var(--ui-border,#aaa);border-radius:3px}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Provided"],#venue-profiles-workspace .venue-inline-table select[data-state="Provided"]{color:#18743a}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Not provided"],#venue-profiles-workspace .venue-inline-table select[data-state="Not provided"]{color:#ad3030}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Limited"],#venue-profiles-workspace .venue-inline-table select[data-state="Limited"]{color:#936000}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Ex"],#venue-profiles-workspace .venue-inline-table select[data-state="Ex"]{color:#68459a}
+ #venue-profiles-workspace .venue-inline-table button{padding:2px 4px!important;min-width:0!important;min-height:24px!important;font-size:12px!important;max-width:100%}
+ #venue-profiles-workspace .venue-inline-table .venue-row-actions{display:flex;flex-wrap:wrap;gap:2px;justify-content:center}
+ #venue-profiles-workspace .venue-inline-table .venue-ex-view{color:inherit;font-weight:700;background:transparent;border:0}
+ #venue-profiles-workspace .venue-inline-table tr[data-editing]{outline:1px solid var(--ui-border,#a98c55)}
+ .venue-ex-dialog{width:min(640px,calc(100vw - 30px));max-height:85vh;overflow:auto;padding:16px;border:1px solid #999;border-radius:8px;background:var(--ui-surface,#fff);color:var(--ui-text,#222)}
+ .venue-ex-dialog::backdrop{background:rgba(0,0,0,.4)}
+ .venue-ex-dialog table{width:100%;border-collapse:collapse;font-size:12px}
+ .venue-ex-dialog td,.venue-ex-dialog th{padding:4px;text-align:left}
+ .venue-ex-dialog select{min-width:100px}
+ .venue-ex-dialog .venue-ex-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+ @media(max-width:1000px){
+ #venue-profiles-workspace .venue-inline-table colgroup,#venue-profiles-workspace .venue-inline-table thead{display:none}
+ #venue-profiles-workspace .venue-inline-table,#venue-profiles-workspace .venue-inline-table tbody{display:block}
+ #venue-profiles-workspace .venue-inline-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-bottom:8px;border:1px solid var(--ui-border,#aaa);padding:4px}
+ #venue-profiles-workspace .venue-inline-table td{display:flex;flex-direction:column;gap:2px;text-align:left}
+ #venue-profiles-workspace .venue-inline-table td::before{content:attr(data-label);font-size:10px;font-weight:600}
+ #venue-profiles-workspace .venue-inline-table td:first-child{grid-column:span 2}
+ }
+ @media(max-width:520px){#venue-profiles-workspace .venue-inline-table tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ `);
+ let data,busy=false,draft=null;
+ const bar=el("div"),grid=el("div"),notice=el("p"),search=input("search",""),hireFilter=select([["","All hire types"]],"");
+ bar.className="ops-work-actions";grid.className="venue-inline-grid";notice.setAttribute("role","status");
+ search.placeholder="Search venue or hall";search.setAttribute("aria-label","Search venues");hireFilter.setAttribute("aria-label","Hire type");
+ const add=button("+ Add venue",()=>start(null)),refresh=button("Refresh",()=>{if(!draft||window.confirm("Discard unsaved venue edits?"))void load();});
+ bar.append(el("h2","Venue"),search,hireFilter,add,refresh);root.replaceChildren(style,bar,notice,grid);
+ const legend="Y = available · N = not available · LTD = limited · Ex = item exceptions · — = not recorded. Existing approved documents are protected.";
  async function load(){
-  if(busy||!active())return;busy=true;editor.hidden=true;notice.textContent="Loading venue profiles…";
-  try{data=await call(endpoint);if(!active())return;const filter=hireFilter.value;hireFilter.replaceChildren(...[["","All hire types"],...data.hireTypes.filter(Boolean).map(v=>[v,v])].map(([k,v])=>{const o=el("option",v);o.value=k;return o;}));hireFilter.value=filter;add.hidden=!data.canAdd;notice.textContent="Y = available · N = not available · LTD = limited. Blank = not recorded. Existing event records and approved documents are protected.";render();}
-  catch(e){if(active())notice.textContent=e.message;}finally{busy=false;}
+  if(busy||!active())return;busy=true;notice.textContent="Loading venue profiles…";
+  try{data=await call(endpoint);if(!active())return;draft=null;const filter=hireFilter.value;hireFilter.replaceChildren(...[["","All hire types"],...data.hireTypes.filter(Boolean).map(v=>[v,v])].map(([k,v])=>{const o=el("option",v);o.value=k;return o;}));hireFilter.value=filter;notice.textContent=legend;render();}
+  catch(e){if(active())notice.textContent=e.message;}finally{busy=false;if(active())render();}
+ }
+ function start(v){
+  if(busy||!data||!active()||v&&!data.canEdit||!v&&!data.canAdd)return;
+  if(draft&&!window.confirm("Discard unsaved venue edits?"))return;
+  draft={id:v?.id||"",name:v?.name||"",hire:v?.hire||"",band:v?.band||"",halls:(v?.halls||[]).join(", "),hallProfiles:structuredClone(v?.hallProfiles||[]),facilities:structuredClone(v?.facilities||{}),itemExceptions:structuredClone(v?.itemExceptions||{})};
+  notice.textContent="Edit the highlighted row. Save & Sync applies all changes together.";render();
+  grid.querySelector("tr[data-editing] input")?.focus();
+ }
+ function setDefault(v,field,status){v.facilities[field]={...(v.facilities[field]||{}),status};}
+ function exceptionPopup(v,field,editable){
+  const items=venueExceptionItems(field,data.items||[]);if(!items.length)return;
+  const dialog=el("dialog"),title=el("h3",v.name+" · "+field+" exceptions"),desc=el("p","Item-specific Y / N / LTD overrides. No quantities are assumed for limited availability.");
+  dialog.className="venue-ex-dialog";dialog.setAttribute("aria-label",field+" exceptions");
+  const staged={...(v.itemExceptions||{})},base=select(STATES,v.facilities?.[field]?.status||"Unknown"),baseLabel=el("label","Category default ");
+  base.disabled=!editable;base.setAttribute("aria-label",field+" category default");baseLabel.append(base);
+  const find=input("search","");find.placeholder="Search items";find.setAttribute("aria-label","Search exception items");
+  const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();["Item","Availability"].forEach(label=>head.append(el("th",label)));
+  const draw=()=>{body.replaceChildren();const q=norm(find.value);for(const item of items.filter(i=>norm(i.category+" "+i.name).includes(q)).sort((a,b)=>Number(Object.hasOwn(staged,b.id))-Number(Object.hasOwn(staged,a.id))||a.name.localeCompare(b.name))){
+   const row=body.insertRow();row.insertCell().textContent=item.category+" · "+item.name;
+   const status=select([["","Use default"],...STATES.filter(([k])=>k!=="Unknown")],staged[item.id]||"");status.disabled=!editable;status.setAttribute("aria-label",item.name+" availability");status.onchange=()=>{if(status.value)staged[item.id]=status.value;else delete staged[item.id];};row.insertCell().append(status);
+  }};find.oninput=draw;draw();
+  const actions=el("div");actions.className="venue-ex-actions";
+  if(editable)actions.append(button("Apply",()=>{v.itemExceptions=staged;setDefault(v,field,base.value);dialog.close();render();}));
+  actions.append(button(editable?"Cancel":"Close",()=>{dialog.close();render();}));
+  dialog.append(title,desc,baseLabel,find,table,actions);root.append(dialog);dialog.addEventListener("close",()=>{dialog.remove();if(active())render();},{once:true});dialog.showModal();
+ }
+ async function save(){
+  if(busy||!active()||!draft)return;
+  const v=draft;if(!v.name.trim()){notice.textContent="Enter a venue name.";return;}
+  const facilities={};for(const f of data.fields)facilities[f]={status:v.facilities[f]?.status||"Unknown",amount:v.facilities[f]?.amount??""};
+  busy=true;render();
+  try{data=await call(endpoint,"POST",{action:v.id?"edit":"add",venueId:v.id,name:v.name.trim(),revision:data.revision,profile:{hire:v.hire,band:v.band,halls:v.halls.split(",").map(x=>x.trim()).filter(Boolean),facilities,hallProfiles:v.hallProfiles,itemExceptions:v.itemExceptions}});if(!active())return;draft=null;notice.textContent="Venue profile saved & synced. "+legend;}
+  catch(e){if(active())notice.textContent=e.message;}finally{busy=false;if(active())render();}
  }
  function render(){
   if(!data||!active())return;
-  const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
-  const categories=["CCLG","Cutlery","Crockery","Glassware","Linen","Furniture","Hot water"];
-  const columns=["Venue","Hire type","Staffing tier","Halls",...categories,"Exceptions","Status",""];
-  columns.forEach(x=>head.append(el("th",x)));
-  const q=search.value.trim().toLowerCase();
-  for(const v of data.venues.filter(v=>(!hireFilter.value||v.hire===hireFilter.value)&&[v.name,...(v.halls||[])].join(" ").toLowerCase().includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)))){
-   const tr=body.insertRow();for(const x of [v.name,v.hire||"—",v.band||"—",(v.halls||[]).join(", ")||"—",...categories.map(f=>symbol[v.facilities?.[f]?.status]||"—"),Object.keys(v.itemExceptions||{}).length,v.archived?"Archived":"Active"])tr.insertCell().textContent=x;
-   if(data.canEdit&&!v.archived)tr.insertCell().append(button("Edit",()=>edit(v)));else tr.insertCell();
-  }
-  grid.replaceChildren(table);
- }
- function edit(v){
-  if(busy||!data||!active()||v&&!data.canEdit||!v&&!data.canAdd)return;
-  const box=el("div");box.className="ops-work-tools";editor.replaceChildren(el("h3",v?"Edit "+v.name:"Register venue"),box);editor.hidden=false;
-  const name=field(box,"Venue name",input("text",v?.name||""));name.maxLength=150;name.disabled=!!v;
-  const hire=field(box,"Hire type",select(data.hireTypes,v?.hire||""));
-  const band=field(box,"Staffing tier",select(["","Regular","Premium"],v?.band||""));
-  const halls=field(box,"Halls (comma separated)",input("text",(v?.halls||[]).join(", ")));
-  const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
-  ["Category / facility","Availability"].forEach(x=>head.append(el("th",x)));
-  const controls=[];
-  for(const f of data.fields){
-   const tr=body.insertRow();tr.insertCell().textContent=f;
-   const status=select([["Unknown","—"],["Provided","Y"],["Not provided","N"],["Limited","LTD"]],v?.facilities?.[f]?.status||"Unknown");status.setAttribute("aria-label",f+" availability");
-   tr.insertCell().append(status);controls.push({f,status});
-  }
-  const hallProfiles=structuredClone(v?.hallProfiles||[]),hallNote=el("p",hallProfiles.length?"Existing hall-specific profiles retained; use the existing hall profile editor for detailed changes until migration is complete.":"No hall-specific profiles saved.");
-  const wrap=el("div");wrap.className="ops-work-grid";wrap.append(table);
-  const exceptions={...(v?.itemExceptions||{})},exceptionSection=el("section"),exceptionTable=el("table"),exceptionBody=exceptionTable.createTBody(),exceptionHead=exceptionTable.createTHead().insertRow();
-  for(const title of ["Item","Availability",""])exceptionHead.append(el("th",title));
-  const picker=select([["","Choose existing item"],...(data.items||[]).map(x=>[x.id,x.category+" · "+x.name])],"");
-  picker.setAttribute("aria-label","Select existing CCLG item exception");
-  const addException=button("+ Add item exception",()=>{
-   if(!picker.value)return;
-   if(!Object.hasOwn(exceptions,picker.value))exceptions[picker.value]="Limited";
-   picker.value="";drawExceptions();
-  });
-  const drawExceptions=()=>{
-   exceptionBody.replaceChildren();
-   for(const [id,value] of Object.entries(exceptions)){
-    const item=(data.items||[]).find(x=>x.id===id),row=exceptionBody.insertRow();
-    row.insertCell().textContent=item?item.category+" · "+item.name:id;
-    const status=select([["Provided","Y"],["Not provided","N"],["Limited","LTD"]],value);
-    status.setAttribute("aria-label",(item?.name||id)+" item availability");
-    status.onchange=()=>{exceptions[id]=status.value;};
-    row.insertCell().append(status);
-    row.insertCell().append(button("Remove exception",()=>{delete exceptions[id];drawExceptions();}));
+  add.hidden=!data.canAdd;add.disabled=busy;refresh.disabled=busy;
+  const table=el("table");table.className="venue-inline-table";
+  const cols=el("colgroup"),fields=data.fields||[],fixed=[19,10,6,11],remaining=100-fixed.reduce((a,b)=>a+b,0)-6;
+  for(const width of [...fixed,...fields.map(()=>remaining/Math.max(1,fields.length)),6]){const col=el("col");col.style.width=width+"%";cols.append(col);}table.append(cols);
+  const head=table.createTHead().insertRow(),body=table.createTBody(),columns=["Venue","Hire type","Staff tier","Halls",...fields,"Actions"];
+  columns.forEach(label=>{const th=el("th",label);th.title=label;head.append(th);});
+  const q=norm(search.value);
+  const visible=data.venues.filter(v=>v.id===draft?.id||(!hireFilter.value||v.hire===hireFilter.value)&&norm([v.name,...(v.halls||[])].join(" ")).includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  if(draft&&!draft.id)visible.unshift({id:""});
+  for(const v of visible){
+   const editing=draft&&draft.id===v.id,p=editing?draft:v,tr=body.insertRow();if(editing)tr.dataset.editing="";
+   const cell=(label)=>{const td=tr.insertCell();td.dataset.label=label;return td;};
+   const valueCell=(label,key,control)=>{const td=cell(label);if(editing){control.disabled=busy;control.setAttribute("aria-label",label);control.oninput=()=>{p[key]=control.value;};td.append(control);}else td.textContent=key==="halls"?(p.halls||[]).join(", ")||"—":p[key]||"—";return td;};
+   const name=input("text",p.name);name.maxLength=150;const nameCell=valueCell("Venue","name",name);
+   if(!editing&&p.archived)nameCell.append(el("small"," · Archived"));
+   valueCell("Hire type","hire",select(data.hireTypes,p.hire));
+   valueCell("Staff tier","band",select(["","Regular","Premium"],p.band));
+   const halls=el("textarea");halls.value=editing?p.halls:(p.halls||[]).join(", ");halls.rows=1;halls.title="Halls, separated by commas";valueCell("Halls","halls",halls);
+   for(const field of fields){
+    const td=cell(field),items=venueExceptionItems(field,data.items||[]),state=venueCellState(p,field,data.items||[]);
+    td.dataset.state=state;td.title=field+": "+(state==="Ex"?"Item exceptions":state);
+    if(editing){
+     const status=select([...STATES,...(items.length?[["Ex","Ex"]]:[])],state);status.className="venue-cell-select";status.dataset.state=state;status.disabled=busy;status.setAttribute("aria-label",field+" availability");td.append(status);
+     status.onchange=()=>{if(status.value==="Ex"){exceptionPopup(p,field,true);return;}if(state==="Ex"){if(!window.confirm("Clear the item exceptions covered by "+field+" and use this category default?")){status.value=state;return;}for(const item of items)delete p.itemExceptions[item.id];}setDefault(p,field,status.value);render();};
+     status.onclick=()=>{if(status.value==="Ex"&&status.dataset.state==="Ex"){exceptionPopup(p,field,true);}};
+    }else if(state==="Ex"){const ex=button("Ex",()=>exceptionPopup(p,field,false),field+" — view item exceptions");ex.className="venue-ex-view";td.append(ex);}
+    else td.textContent=symbol[state]||"—";
    }
-   if(!exceptionBody.rows.length){const cell=exceptionBody.insertRow().insertCell();cell.colSpan=3;cell.textContent="No item exceptions. Use the category defaults.";}
-  };
-  exceptionSection.append(el("h4","Item exceptions"),el("p","Add only items that differ from the category default. LTD requires event-wise availability review; no inventory quantity is required."),picker,addException,exceptionTable);
-  drawExceptions();
-  const save=button("Save & Sync",async()=>{
-   if(busy||!active())return;
-   if(!name.value.trim()){notice.textContent="Enter a venue name.";return;}
-   const facilities={};
-   // Retain legacy amounts; the category-only interface neither edits nor deducts them.
-   for(const {f,status} of controls)facilities[f]={status:status.value,amount:v?.facilities?.[f]?.amount??""};
-   busy=true;save.disabled=true;
-   try{const next=await call(endpoint,"POST",{action:v?"edit":"add",venueId:v?.id||"",name:name.value.trim(),revision:data.revision,profile:{hire:hire.value,band:band.value,halls:halls.value.split(",").map(x=>x.trim()).filter(Boolean),facilities,hallProfiles,itemExceptions:exceptions}});if(!active())return;data=next;editor.hidden=true;notice.textContent="Venue profile saved.";render();}
-   catch(e){if(active())notice.textContent=e.message;}finally{busy=false;save.disabled=false;}
-  });
-  editor.append(hallNote,wrap,exceptionSection,save,button("Cancel",()=>{editor.hidden=true;}));
+   const actions=cell("Actions"),wrap=el("div");wrap.className="venue-row-actions";actions.append(wrap);
+   if(editing){const submit=button("✓",()=>void save(),"Save & Sync venue");submit.disabled=busy;const cancel=button("×",()=>{draft=null;notice.textContent=legend;render();},"Cancel venue edits");cancel.disabled=busy;wrap.append(submit,cancel);}
+   else if(data.canEdit&&!v.archived){const edit=button("✎",()=>start(v),"Edit "+v.name);edit.disabled=busy;wrap.append(edit);}
+  }
+  if(!body.rows.length){const td=body.insertRow().insertCell();td.colSpan=columns.length;td.textContent="No venues match the filters.";}
+  grid.replaceChildren(table);
  }
  search.oninput=render;hireFilter.onchange=render;await load();
 }
