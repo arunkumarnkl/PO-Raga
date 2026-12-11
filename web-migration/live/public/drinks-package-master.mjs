@@ -1600,8 +1600,14 @@ export function normalizePackageMaster(input){
   return {id:key(p.id),name,type:p.type,...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
  }),p=>p.id);
 }
+// Explicit package limits take precedence. Only unbounded selectable juice
+// groups receive the default maximum; fixed inclusions and mixer groups remain intact.
+export function effectivePackageGroup(group){
+ if(group.fixed||group.kind!=="product"||(group.mixerGroup??group.id==="mixers")||!/(?:^|[\s-])juices?(?:$|[\s-])/i.test(group.id+" "+group.name)||group.limit!==null)return group;
+ return {...group,limit:Math.min(2,group.choices.length),optional:true};
+}
 export function packageProjection(packages,showPrices=false){
- return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault})=>({id,name,type,duration,minGuests,included,notes,...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(({id,name,limit,fixed,optional,kind,choices,mixerGroup})=>({id,name,limit,fixed,...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{})}))}))}));
+ return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault})=>({id,name,type,duration,minGuests,included,notes,...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup})=>({id,name,limit,fixed,...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{})}))}))}));
 }
 // Master-configured mixer category; existing packages retain their stable mixer group ID.
 export const isMixerGroup=g=>g?.mixerGroup??g?.id==="mixers";
@@ -1616,7 +1622,7 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
   const mixersRequired=x.mixersRequired??p.mixersDefault;
   const selected={};
   for(const [id,values] of Object.entries(x.selected)){
-   const g=p.groups.find(g=>g.id===id);if(!g||g.fixed&&!(isMixerGroup(g)&&mixersRequired===true)||!Array.isArray(values)||values.length>100)throw Error("INVALID_GROUP_SELECTION");
+   const rawGroup=p.groups.find(g=>g.id===id),g=rawGroup&&effectivePackageGroup(rawGroup);if(!g||g.fixed&&!(isMixerGroup(g)&&mixersRequired===true)||!Array.isArray(values)||values.length>100)throw Error("INVALID_GROUP_SELECTION");
    if(isMixerGroup(g)&&mixersRequired===false)continue;
    const list=unique(values.map(v=>str(v,120)),x=>x);
    if(list.some(v=>!g.choices.some(c=>c.label===v))||g.limit!==null&&list.length>g.limit)throw Error("INVALID_SELECTION_LIMIT_OR_OPTION");
@@ -1669,8 +1675,8 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
   const p=packages.find(x=>x.id===choice.packageId);
   if(!p||!sessionList.length)throw Error("PACKAGE_SESSION_REQUIRED");
   scopes.push({packageId:p.id,name:p.name,type,sessions:sessionList,price:p.price,tableWine:choice.tableWine===true,...(choice.mixersRequired!==undefined?{mixersRequired:choice.mixersRequired}:{}),...(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?{calculationMode:SERVICE_PACKAGE_MODES[p.id]}:{})});
-  for(const g of p.groups){
-   const mixer=isMixerGroup(g);if(mixer&&choice.mixersRequired===false)continue;
+  for(const rawGroup of p.groups){
+   const g=effectivePackageGroup(rawGroup),mixer=isMixerGroup(g);if(mixer&&choice.mixersRequired===false)continue;
    const labels=g.fixed&&!(mixer&&choice.mixersRequired===true&&Object.hasOwn(choice.selected,g.id))?g.choices.map(c=>c.label):choice.selected[g.id]||[];
    if(!g.fixed&&!g.optional&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
    for(const label of labels){
