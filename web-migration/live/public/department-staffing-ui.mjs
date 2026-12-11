@@ -308,10 +308,11 @@ export function weeklyLabourPrintMarkup(data){
  return '<h2>'+xmlEscape(s.name)+'</h2><table><thead><tr>'+rows[0].map(v=>'<th>'+xmlEscape(v)+'</th>').join("")+'</tr></thead><tbody>'+rows.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+xmlEscape(typeof v==="number"&&!Number.isInteger(v)?v.toFixed(2):v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
  }).join("")+'</body></html>';
 }
-export async function mountWeeklyFinanceLabour({host,week,call,active}){
+export async function mountWeeklyFinanceLabour({host,week,scope=null,call,active}){
+ const url="/api/ops/finance/labour-week?"+(scope?new URLSearchParams(scope).toString():"week="+encodeURIComponent(week));
  const heading=el("h3","Weekly staffing & labour payments"),status=el("p","Loading weekly labour costs…");host.replaceChildren(heading,status);
  const refresh=async()=>{
-  const data=await call("/api/ops/finance/labour-week?week="+encodeURIComponent(week));if(!active())return;
+  const data=await call(url);if(!active())return;
   const money=n=>"£"+(n/100).toFixed(2),heads=["Qty","Hours","Known planned","Draft actual","Finalised actual","Review rows"];
   const values=r=>[r.quantity,(r.plannedMinutes/60).toFixed(2),money(r.plannedPence),money(r.draftActualPence),money(r.finalActualPence),r.unpricedRows+" unpriced / "+r.unrecordedRows+" unrecorded"];
   const draw=(labels,rows)=>{const {wrap,body}=grid([...labels,...heads]);for(const [keys,r] of rows){const tr=body.insertRow();[...keys,...values(r)].forEach(x=>cell(tr,x));}return wrap;};
@@ -321,10 +322,10 @@ export async function mountWeeklyFinanceLabour({host,week,call,active}){
   const detail=el("details");detail.append(el("summary","Agency / individual breakdown"),groups);
   const eventDetail=el("details");eventDetail.open=true;eventDetail.append(el("summary","Event-wise breakdown"),events);
   const reload=button("Refresh report");reload.onclick=()=>{reload.disabled=true;refresh().catch(e=>{if(active())status.textContent=e.message;}).finally(()=>reload.disabled=false);};
-  status.textContent="Week commencing "+week+" · "+data.events.length+" events. Known amounts only. Stale drafts excluded from actual pay; finalised snapshots retained.";
+  status.textContent=(data.period?data.period.start+" – "+data.period.end:"Week commencing "+week)+" · "+data.events.length+" events. Known amounts only. Stale drafts excluded from actual pay; finalised snapshots retained.";
   const excel=button("Excel (.xlsx)"),pdf=button("Print / Save PDF");
-  const fresh=async()=>{const next=await call("/api/ops/finance/labour-week?week="+encodeURIComponent(week));if(!active())throw Error("Report scope changed.");if(JSON.stringify(next)!==JSON.stringify(data))throw Error("Report changed. Refresh and review before exporting.");return next;};
-  excel.onclick=async()=>{excel.disabled=true;try{const next=await fresh(),blob=weeklyLabourWorkbook(next),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="Ragasaan-Weekly-Labour-"+week+".xlsx";host.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){if(active())status.textContent=e.message;}finally{excel.disabled=false;}};
+  const fresh=async()=>{const next=await call(url);if(!active())throw Error("Report scope changed.");if(JSON.stringify(next)!==JSON.stringify(data))throw Error("Report changed. Refresh and review before exporting.");return next;};
+  excel.onclick=async()=>{excel.disabled=true;try{const next=await fresh(),blob=weeklyLabourWorkbook(next),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="Ragasaan-Labour-"+(next.period?.start||week)+".xlsx";host.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){if(active())status.textContent=e.message;}finally{excel.disabled=false;}};
   pdf.onclick=async()=>{const popup=window.open("","_blank");if(!popup){status.textContent="Allow pop-ups to print the report.";return;}popup.opener=null;pdf.disabled=true;try{const next=await fresh();popup.document.write(weeklyLabourPrintMarkup(next));popup.document.close();const print=popup.document.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();popup.document.body.prepend(print);}catch(e){popup.close();if(active())status.textContent=e.message;}finally{pdf.disabled=false;}};
   host.replaceChildren(heading,status,reload,excel,pdf,totals,eventDetail,detail);
  };
