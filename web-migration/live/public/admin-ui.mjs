@@ -1009,27 +1009,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
  const themeChoice=$("admin-po-theme");
  let appearanceData=null;
- const reviewDensity=$("admin-review-density"),reviewSave=$("admin-review-appearance-save"),reviewStatus=$("admin-review-appearance-status");
- function lockReview(locked){for(const node of [reviewDensity,reviewSave])node.disabled=locked;}
- function showReview(data){reviewDensity.value=data.defaults.density;onAccountAppearance(data);}
- async function loadReviewAppearance(){
-  lockReview(true);reviewStatus.textContent="Loading app defaults…";
-  try{const data=await call("/api/appearance");if(!data?.defaults)throw Error("App defaults unavailable");showReview(data);reviewStatus.textContent="";lockReview(false);}
-  catch(e){reviewStatus.textContent=e.message;}
- }
- reviewSave.addEventListener("click",async()=>{
-  if(!paneAllowed("appearance")||getProfile()?.role!=="Admin")return;
-  lockReview(true);reviewStatus.textContent="Saving app defaults…";
-  try{const data=await call("/api/appearance/defaults","POST",{mode:"light",density:reviewDensity.value,accent:"#5b348e"});showReview(data);saveNotice(reviewStatus);}
-  catch(e){reviewStatus.textContent=e.message;}
-  finally{lockReview(false);}
- });
  function applyAppearanceChoice(){themeChoice.value=appearanceData?.theme==="gold"?"gold":"sage";}
  const showNavDescription=()=>$("admin-po-nav-description").textContent=navDescriptions[navChoice.value]||"";
  navChoice.addEventListener("change",showNavDescription);
  function lockAppearance(locked){for(const field of [navChoice,themeChoice,appearanceSave])field.disabled=locked;}
  async function showAppearanceSettings(){
-  void loadReviewAppearance();
   lockAppearance(true);appearanceStatus.textContent="Loading workspace appearance…";
   try{
    const state=await call("/api/po/workspace-settings");
