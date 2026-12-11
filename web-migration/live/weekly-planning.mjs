@@ -426,6 +426,7 @@ function cleanVenueItemExceptions(raw){
  }));
 }
 function cleanVenueProfile(r,fields,previous={}){return {
+  ...(previous?.name?{name:previous.name}:{}),
   ...(r.itemExceptions!==undefined||previous?.itemExceptions!==undefined?{itemExceptions:cleanVenueItemExceptions(r.itemExceptions??previous?.itemExceptions)}:{}),
   hire:select(r.hire,E.HIRE),band:select(r.band,["","Regular","Premium"]),halls:array(r.halls,30).map(s=>txt(s,65)).filter(Boolean),
   hallProfiles:unique(array(r.hallProfiles,30).map(h=>({name:txt(h.name,65)||bad(),hire:select(h.hire,E.HIRE),band:select(h.band,["","Regular","Premium"]),facilities:Object.fromEntries(fields.filter(f=>Object.hasOwn(h.facilities||{},f)).map(f=>[f,{status:select(h.facilities[f].status,E.FACILITY_STATES,"Unknown")}]))})),h=>M.norm(h.name)),
@@ -1083,7 +1084,7 @@ const sheetInputSessions=input=>{
  });
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName=""},old=null,date=""){
- const existing=[...masters.venues,...(data.temporaryVenues||[])];
+ const existing=[...masters.venues,...(data.temporaryVenues||[])].map(v=>({...v,...data.venueProfiles?.[v.id]}));
  const name=txt(venueName,150);
  if(venueName&&name===null)bad("INVALID_EVENT_VENUE_NAME");
  if(!name&&venueId){
@@ -1110,7 +1111,7 @@ export async function eventSheetCreationOptions(db,session,access){
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
  const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
  const temporary=temporaryFor(rec.data.temporaryVenues||[],visible);
- return {ok:true,venues:[...masters.venues,...temporary].filter(v=>!venueArchived(rec.data,v.id)).map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
+ return {ok:true,venues:[...masters.venues,...temporary].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
   canCreate:true,eventTypes:EVENT_TYPES,revision:rec.revision};
 }
 export async function checkEventSheetDuplicate(db,session,access,input,{excludeId=""}={}){
@@ -1490,7 +1491,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(input.action==="add"){
     const name=txt(input.name,150);
     if(!name)bad("Enter a venue name.");
-    const match=findVenueRegistration([...masters.venues,...(next.temporaryVenues||[])],"",name);
+    const match=findVenueRegistration([...masters.venues,...(next.temporaryVenues||[])].map(v=>({...v,...next.venueProfiles?.[v.id]})),"",name);
     if(match.error||match.venue)bad("Venue already exists or needs duplicate review.");
     if((next.temporaryVenues||[]).length>=1300)bad("TOO_MANY_TEMPORARY_VENUES");
     venue={id:"temp-"+crypto.randomUUID(),name,halls:[],hire:"",temporary:true,registered:true,facilities:{}};
@@ -1498,6 +1499,12 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    }else if(!venue||venueArchived(next,venue.id))return fail("VENUE_NOT_AVAILABLE",404);
    if(!input.profile||typeof input.profile!=="object"||Array.isArray(input.profile))bad("Enter a venue profile.");
    const profile=cleanVenueProfile(input.profile,fields,next.venueProfiles?.[venue.id]);
+   const currentName=next.venueProfiles?.[venue.id]?.name||venue.name;
+   const name=input.name===undefined?currentName:txt(input.name,150);
+   if(!name)bad("Enter a venue name.");
+   const match=findVenueRegistration([...masters.venues,...(next.temporaryVenues||[])].filter(v=>v.id!==venue.id).map(v=>({...v,...next.venueProfiles?.[v.id]})),"",name);
+   if(match.error||match.venue)bad("Venue already exists or needs duplicate review.");
+   if(name!==currentName||profile.name)profile.name=name;
    if(profile.hire==="Dry Hire")for(const f of fields.filter(isCCLGCoveredFacility))profile.facilities[f]={status:"Not provided",amount:""};
    next.venueProfiles={...next.venueProfiles,[venue.id]:profile};
    const affected=(next.events||[]).filter(e=>e.venueId===venue.id),refreshed=[],review=[];
