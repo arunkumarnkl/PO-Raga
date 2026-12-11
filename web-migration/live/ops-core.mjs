@@ -16,7 +16,7 @@ import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {supplierMatchingDraftRoute} from "./supplier-matching-draft.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
-import {operationalFinanceReport,eventCashbookRoute} from "./finance-operational.mjs";
+import {operationalFinanceReport,eventCashbookRoute,financePeriod} from "./finance-operational.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
@@ -458,11 +458,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(path==="/api/ops/finance/labour-week"){
   if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
   if(!["Finance","OPM"].includes(access.role)||!permitted(session,"financeStaffing")||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
-  const week=new URL(request.url).searchParams.get("week")||"",date=new Date(week+"T12:00:00Z");
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
-  date.setUTCDate(date.getUTCDate()+7);const end=date.toISOString().slice(0,10);
-  const {data}=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
-  const events=(data.events||[]).filter(e=>e.date>=week&&e.date<end&&allowedEvent(session,access,e,false));
+  const params=new URL(request.url).searchParams,{data}=await state(db);let week=params.get("week")||"",end,period=null;
+  if(params.has("planId")||params.has("month")){try{period=financePeriod(data.plans||[],Object.fromEntries(params));}catch{return fail("INVALID_FINANCE_PERIOD");}week=period.start;const d=new Date(period.end+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+1);end=d.toISOString().slice(0,10);}
+  else{const d=new Date(week+"T12:00:00Z");if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+d)||d.toISOString().slice(0,10)!==week||d.getUTCDay()!==1)return fail("INVALID_WEEK");d.setUTCDate(d.getUTCDate()+7);end=d.toISOString().slice(0,10);}
+  const lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
+  const events=(data.events||[]).filter(e=>(period?.mode==="plan"?e.planId===period.id:e.date>=week&&e.date<end)&&allowedEvent(session,access,e,false));
   const reports=[];
   for(let i=0;i<events.length;i+=50){
    const batch=events.slice(i,i+50),ids=batch.map(e=>e.id),q=ids.map(()=>"?").join(",");
@@ -481,7 +481,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const m=evMeta(e,venues,people);reports.push({id:e.id,date:e.date,title:m.title,venue:m.venue,labour,record});
    }
   }
-  return reply({ok:true,week,...weeklyLabourReport(reports)});
+  return reply({ok:true,week,...(period?{period}:{}),...weeklyLabourReport(reports)});
  }
  const kitchenMail=path.match(/^\/api\/ops\/department-staffing\/([a-z0-9-]{1,64})\/kitchen\/mail$/i);
  if(kitchenMail){
