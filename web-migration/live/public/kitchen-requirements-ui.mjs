@@ -57,3 +57,50 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
  if(editable){const section=host.closest('section'),heading=section?.querySelector(':scope > h3');if(heading){const help=el('details');help.className='ops-heading-help';const trigger=el('summary','?');trigger.setAttribute('aria-label','Kitchen requirements guidance');const content=el('div','Add catalogue or custom items. Saved requests are visible to Warehouse for review; not automatically included in packing totals.');content.className='ops-heading-help-body';help.append(trigger,content);heading.append(help);}}status.textContent=readOnly?'Additional Kitchen requests · review separately from issued PO and packing quantities.':editable?'':'Saved requirements · read-only.';
  render();
 }
+
+
+// Office entry uses the existing revisioned requirements record, not a second
+// store. The catalogue supplies the zone and unit; historical meal allocations
+// remain intact even though the compact editor does not expose a meal column.
+export async function mountOfficeRequirements({host,eventId,call,active,readOnly=false}){
+ const d=host.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const path='/api/ops/kitchen-requirements/'+encodeURIComponent(eventId);
+ const status=el('p','Loading additional requirements…');status.className='ops-work-note';status.setAttribute('role','status');host.replaceChildren(status);
+ let data,rows=[],dirty=false,busy=false;
+ host.saveRequirementsIfDirty=async()=>{if(!data)throw Error('Additional requirements have not loaded. Refresh before saving.');};
+ try{data=await call(path);}catch(e){if(active())status.textContent=e.message;return;}
+ if(!active())return;
+ rows=structuredClone(data.rows||[]);const editable=data.editable&&!readOnly;
+ const grid=el('div');grid.className='ops-office-items';host.append(grid);
+ const table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody');table.className='ops-office-items-table';for(const label of ['Item','Unit','Qty','Hall',...(editable?['']:[])])header.append(el('th',label));head.append(header);table.append(head,body);grid.append(table);
+ const cell=(tr,node)=>{const td=el('td');if(typeof node==='string')td.textContent=node;else td.append(node);tr.append(td);return td;};
+ const selectHall=(value,session='')=>{const select=el('select');select.setAttribute('aria-label','Hall');const halls=[...new Set([data.hall,...(data.sessions||[]).filter(s=>!session||s.name===session).map(s=>s.hall)].filter(Boolean))];for(const h of ['',...halls,...(value&&!halls.includes(value)?[value]:[])]){const o=el('option',h||'All halls');o.value=h;select.append(o);}select.value=value||'';return select;};
+ const qtyInput=value=>{const n=el('input');n.type='number';n.min='1';n.max='1000000';n.step='1';n.value=String(value);n.setAttribute('aria-label','Quantity');return n;};
+ const mark=()=>{dirty=true;status.textContent='Unsaved additional requirements · use Sync & Save.';};
+ let entry=null,selection=null,search=null,unit=null,quantity=null,hall=null,suggestions=null;
+ const render=()=>{body.replaceChildren();for(const row of rows){const tr=el('tr'),name=el('div',row.name);if(row.zone==='REVIEW'||!row.itemId){const warning=el('small',row.zone==='REVIEW'?'OPS review · zone not mapped':'Custom item · review');warning.className='ops-office-review';name.append(warning);}if(row.session){const prior=el('small','Existing allocation: '+row.session);prior.className='ops-work-note';name.append(prior);}cell(tr,name);cell(tr,row.unit);
+  if(editable){const qty=qtyInput(row.qty),h=selectHall(row.hall,row.session);qty.oninput=()=>{row.qty=Number(qty.value);mark();};h.onchange=()=>{row.hall=h.value;mark();};cell(tr,qty);cell(tr,h);const remove=el('button','×');remove.type='button';remove.setAttribute('aria-label','Remove '+row.name);remove.title='Remove item';remove.onclick=()=>{if(!d.defaultView.confirm('Remove '+row.name+' from additional requirements?'))return;rows=rows.filter(r=>r!==row);mark();render();};cell(tr,remove);}else{cell(tr,String(row.qty));cell(tr,row.hall||'All halls');}body.append(tr);}
+  if(entry)body.append(entry);else if(!rows.length){const tr=el('tr'),td=cell(tr,'No additional requirements.');td.colSpan=4;body.append(tr);}
+ };
+ if(editable){
+  entry=el('tr');entry.className='ops-office-entry';const picker=el('div');picker.className='ops-office-combobox';search=el('input');search.type='search';search.placeholder='Search / add item…';search.setAttribute('aria-label','Search item catalogue');search.setAttribute('autocomplete','off');suggestions=el('div');suggestions.className='ops-office-suggestions';suggestions.hidden=true;picker.append(search,suggestions);cell(entry,picker);
+  unit=el('input');unit.setAttribute('aria-label','Unit');unit.maxLength=32;unit.readOnly=true;unit.placeholder='Auto';cell(entry,unit);quantity=qtyInput(1);cell(entry,quantity);const halls=[...new Set([data.hall,...(data.sessions||[]).map(s=>s.hall)].filter(Boolean))];hall=selectHall(halls.length===1?halls[0]:'');cell(entry,hall);
+  const hide=()=>{suggestions.hidden=true;search.setAttribute('aria-expanded','false');};
+  const pick=item=>{selection=item;search.value=item.name;unit.value=item.unit||'';unit.readOnly=!!item.id;hide();quantity.focus();};
+  const find=()=>{selection=null;unit.value='';unit.readOnly=true;const q=search.value.trim().toLowerCase();suggestions.replaceChildren();for(const item of (data.catalogue||[]).filter(x=>!q||[x.name,x.category,x.unit].join(' ').toLowerCase().includes(q)).slice(0,30)){const option=el('button',item.name+' · '+item.unit);option.type='button';option.onclick=()=>pick(item);suggestions.append(option);}if(q&&!(data.catalogue||[]).some(x=>x.name.trim().toLowerCase()===q)){const option=el('button','+ Request unmapped item: '+search.value.trim());option.type='button';option.onclick=()=>pick({id:'',name:search.value.trim(),zone:'REVIEW',unit:'Each'});suggestions.append(option);}suggestions.hidden=!suggestions.childElementCount;search.setAttribute('aria-expanded',String(!suggestions.hidden));};
+  search.onfocus=()=>{if(!selection)find();};search.oninput=find;picker.addEventListener('focusout',e=>{if(!picker.contains(e.relatedTarget))hide();});search.onkeydown=e=>{if(e.key==='Escape'){hide();e.preventDefault();}if(e.key==='ArrowDown'&&!suggestions.hidden){suggestions.querySelector('button')?.focus();e.preventDefault();}if(e.key==='Enter'){suggestions.querySelector('button')?.click();e.preventDefault();}};
+  const add=el('button','+');add.type='button';add.title='Add additional item';add.setAttribute('aria-label',add.title);cell(entry,add);
+  add.onclick=()=>{try{if(busy||!selection)throw Error('Choose an item from the search results.');const qty=Number(quantity.value),name=selection.name.trim(),u=unit.value.trim();if(!name||!u||!Number.isSafeInteger(qty)||qty<1||qty>1000000)throw Error('Enter a valid unit and whole positive quantity.');if(name.length>160)throw Error('Item name is too long.');const row={zone:selection.zone,itemId:selection.id||'',name,unit:u,qty,session:'',hall:hall.value};const duplicate=rows.find(r=>r.zone===row.zone&&(r.itemId||r.name.toLowerCase())===(row.itemId||row.name.toLowerCase())&&r.session===row.session&&r.hall===row.hall);if(duplicate)throw Error('Already listed — edit its quantity.');const linked=(data.linked||[]).filter(x=>x.zone===row.zone&&(x.id===row.itemId||x.name.trim().toLowerCase()===name.toLowerCase()));if(linked.length&&!d.defaultView.confirm('This product already has a linked PO quantity. Add only the additional requirement?'))return;rows.push(row);selection=null;search.value='';unit.value='';unit.readOnly=true;quantity.value='1';hide();mark();render();}catch(e){status.textContent=e.message;}};
+ }
+ host.saveRequirementsIfDirty=async()=>{
+  if(!active())throw Error('Additional requirements editor is unavailable.');
+  if(!editable||!dirty)return true;if(busy)throw Error('Additional requirements are being saved.');
+  if(rows.some(r=>!Number.isSafeInteger(r.qty)||r.qty<1||r.qty>1000000))throw Error('Check additional item quantities before saving.');
+  busy=true;grid.inert=true;
+  try{const saved=await call(path,'POST',{expectedRevision:data.revision,rows});if(!active())throw Error('Event changed during requirements save. Reopen the event.');data.revision=saved.revision;rows=structuredClone(saved.rows);dirty=false;status.textContent='Requirements saved · Warehouse review required.';render();return true;}
+  catch(e){if(active())status.textContent='Requirements not saved: '+e.message;throw e;}
+  finally{busy=false;grid.inert=false;}
+ };
+ status.textContent=editable?'Additional quantities only. Existing approved POs remain unchanged.':'Saved additional requirements · read-only.';
+ render();
+}
