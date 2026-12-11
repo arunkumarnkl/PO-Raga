@@ -3,6 +3,7 @@ import {cleanReviewedOffers,prepareReviewedOffers} from "./po-reviewed-offers.mj
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {validPOSource,poLocations,planningWarehouseMatches} from "./warehouse-items.mjs";
 import {loadVenueOverlays} from "./venue-profile.mjs";
+import {venueMatchesName} from "./venue-registration.mjs";
 import {can} from "./public/permissions.mjs";
 import {calculateOrder,records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,isSparkling,DISPLAY_CATEGORIES,DEFAULT_GUESTS_PER_TABLE} from "./po-engine.mjs";
 import {venueOptions,contactOptions} from "./po-master-options.mjs";
@@ -20,14 +21,14 @@ export async function loadLookupMasters(db){
  }
  const missing=names.filter(name=>!Array.isArray(tables[name])||!Array.isArray(tables[name][0]));
  let venues=venueOptions(tables.venue||[]);const contacts=contactOptions(tables.contacts||[]);
- let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;venues=venues.map(v=>typeof saved.venueProfiles?.[v.id]?.name==="string"&&saved.venueProfiles[v.id].name.trim()?{...v,name:saved.venueProfiles[v.id].name}:v);}catch{}
+ let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;venues=venues.map(v=>typeof saved.venueProfiles?.[v.id]?.name==="string"&&saved.venueProfiles[v.id].name.trim()?{...v,originalName:v.name,name:saved.venueProfiles[v.id].name,previousNames:saved.venueProfiles[v.id].previousNames||[]}:v);}catch{}
  const vendors=records(tables.vendor_data||[]).map(v=>supplierWithPlanningProfile(v,profiles));
  return {venues,contacts,vendors,missing,dates,counts:{venues:venues.length,contacts:contacts.length,vendors:vendors.length}};
 }
 export async function warehouseRecipeGlasses(db,venue,lookup){
  const key=String(venue||"").trim().toLowerCase();
  if(!key)return false;
- const listed=(lookup||await loadLookupMasters(db)).venues.find(v=>v.name.toLowerCase()===key);
+ const listed=(lookup||await loadLookupMasters(db)).venues.find(v=>venueMatchesName(v,key));
  if(!listed)return false;
  const overlays=await loadVenueOverlays(db);
  return ["Full Hire","Limited Availability"].includes(overlays[listed.id]?.hire??listed.hireType);
