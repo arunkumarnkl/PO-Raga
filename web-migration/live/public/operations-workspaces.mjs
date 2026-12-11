@@ -1165,12 +1165,30 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   return '<p class="ops-work-note">Live draft timings are shown when edited; save the source to retain changes. Course finish is not assumed.</p>'+table(["Start","Finish","Activity","Meal / hall","Source"],rows)+timeline.warnings.map(w=>'<p class="ops-work-note">'+esc(w)+'</p>').join("");
  }
  let menuSummaryEpoch=0;
+ // Move the same live note controls between the summary and the fallback
+ // panel; never clone or recreate an editor during async summary refresh.
+ function parkMealNotes(root){
+  const home=root?.querySelector("[data-meal-instructions]");if(!home)return;
+  for(const label of root.querySelectorAll("[data-meal-note-slot] > [data-meal-note-control]"))home.append(label);
+  home.hidden=false;
+ }
+ function placeMealNotes(root){
+  const home=root?.querySelector("[data-meal-instructions]"),summary=root?.querySelector(".ops-saved-menu-summary");if(!home)return;
+  parkMealNotes(root);
+  if(summary&&!summary.hidden){
+   for(const slot of summary.querySelectorAll("[data-meal-note-slot]")){
+    const label=[...home.querySelectorAll("[data-meal-note-control]")].find(n=>n.dataset.mealNoteControl.trim().toLowerCase()===slot.dataset.mealNoteSlot.trim().toLowerCase());
+    if(label)slot.append(label);
+   }
+  }
+  home.hidden=![...home.children].some(n=>n.tagName==="LABEL"||n.hasAttribute("data-meal-note-control"));
+ }
  async function refreshInlineMenuSummary(){
   const region=state.mode==="event"?host()?.querySelector("[data-ops-inline-menu-summary]"):null;
   if(!region)return;
   const id=state.eventId,revision=state.sheet?.sheet?.revision||0,epoch=++menuSummaryEpoch;
   const active=()=>epoch===menuSummaryEpoch&&region.isConnected&&state.mode==="event"&&state.eventId===id&&state.sheet?.sheet?.revision===revision;
-  state.menuApprovalReview=null;
+  state.menuApprovalReview=null;parkMealNotes(host());
   if(!id||!revision){region.innerHTML=eventMenuSummaryMarkup(null,0);return;}
   region.textContent="Loading saved menu and allergen declarations…";
   try{
@@ -1184,7 +1202,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     try{display=await resolveEventMenuSummary(call,id,revision,result,{allowSourcePreview:true});}catch{/* Preserve exact saved-draft status. */}
    }
    if(active()){
-    region.innerHTML=eventMenuSummaryMarkup(display,revision,state.eventId,window.location.origin,{reference:true});
+    parkMealNotes(host());region.innerHTML=eventMenuSummaryMarkup(display,revision,state.eventId,window.location.origin,{reference:true,instructionSlots:true,selectedSessions:state.sheet?.sheet?.data?.eventInfo?.sessions||event()?.sessions||[]});placeMealNotes(host());
     const chronology=host()?.querySelector("[data-ops-chronology]");if(chronology)chronology.innerHTML=chronologyMarkup(event(),{...state.sheet.sheet,menuReview:display});
     if(eventMenuSummary(display,revision).state==="draft"&&!display.locked&&display.saved?.snapshot)syncMenuItinerary(host(),display.saved.snapshot);
     // Saved Summary uses the same revision-linked reference projection as print; no second renderer is mounted.
@@ -1224,7 +1242,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   entryView.type=summaryView.type='button';entryView.textContent='Menu entry';summaryView.textContent='Saved summary';menuViews.append(entryView,summaryView);
   const locked=()=>state.sheet?.sheet?.status==='Final'||!state.sheet?.source;
   if(locked())state.menuPane='summary';
-  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary)summary.hidden=editing;entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));};
+  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary)summary.hidden=editing;entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));placeMealNotes(root);};
   entryView.onclick=()=>{if(locked())return;state.menuPane='editor';applyMenuPane();activateMenu();};
   summaryView.onclick=()=>{if(mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return;closer.click();if(mount.firstElementChild)return;}state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();};
   banner.after(nav,panel);
@@ -1293,8 +1311,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const legacyNote=field('specialRequests')?.closest('label');if(legacyNote){legacyNote.firstChild.textContent='Unallocated / previous special instructions';}
    const mealNotes=document.createElement('div');mealNotes.className='ops-meal-instructions';mealNotes.dataset.mealInstructions='';const heading=document.createElement('h4');heading.textContent='Meal-wise special instructions';mealNotes.append(heading);
    const existing=state.sheet?.sheet?.data?.mealInstructions||[],names=[...new Set([...(state.sheet?.sheet?.data?.eventInfo?.sessions||event()?.sessions||[]).map(x=>x.name),...existing.map(x=>x.session)].filter(Boolean))];
-   for(const name of names){const label=document.createElement('label');label.textContent=name;const note=document.createElement('textarea');note.name='mealInstruction';note.dataset.instructionSession=name;note.rows=2;note.maxLength=4000;note.value=existing.find(x=>x.session===name)?.note||'';label.append(note);mealNotes.append(label);}
-   move(mealNotes,legacyNote);food.append(mealNotes);
+   for(const name of names){const label=document.createElement('label');label.dataset.mealNoteControl=name;label.textContent=name+' · Special Instructions';const note=document.createElement('textarea');note.name='mealInstruction';note.dataset.instructionSession=name;note.rows=2;note.maxLength=4000;note.value=existing.find(x=>x.session===name)?.note||'';label.append(note);mealNotes.append(label);}
+   if(legacyNote){legacyNote.dataset.mealNoteControl="";move(mealNotes,legacyNote);}food.append(mealNotes);
    const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
