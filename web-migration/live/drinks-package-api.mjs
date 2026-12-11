@@ -4,7 +4,7 @@ import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSe
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
 import {loadMasters} from "./po-api.mjs";
-import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
+import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(error,status=422)=>json({ok:false,error},status);
@@ -23,7 +23,7 @@ export async function packageOptions(db){
   const alcoholic=alcoholCats.has(cat)||["Wines","Beer","Spirits","Liqueur"].includes(categoryLabel(x))||/prosecco|sparkling.*wine|champagne|^spirits?$/.test(cat);
   return {id,label:String(x.item||""),unit:String(x.unit||"").trim(),category,role,alcoholic};
  }).filter(x=>x.unit&&x.label);
- return {products:productOptions,recipes:recipeOptions,recipeProducts};
+ return {products:productOptions,recipes:recipeOptions,recipeProducts,softPackageInclusions:softPackageInclusions(data)};
 }
 export function addRecipeChoices(packages,options){
  for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>{
