@@ -1,3 +1,4 @@
+import {validRichNote} from "./public/rich-instructions.mjs";
 import {readManualStatus,recordManualStatus,manualDocumentReview} from "./manual-whatsapp-status.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
 import {miseEnPlaceRoute} from "./mise-en-place.mjs";
@@ -206,6 +207,8 @@ function validEventSheetLogistics(data){
   Object.entries(shape).every(([k,spec])=>{
    const v=row[k];if(v===undefined)return true;
    if(spec==="setupText")return multiline(v,4000);
+   if(spec==="setupRich")return validRichNote(v,4000)&&(!v||v.text===row.setupText);
+   if(spec==="stageRich")return validRichNote(v,140)&&(!v||v.text===row.stage);
    if(spec==="int")return v===""||Number.isSafeInteger(v)&&v>=0&&v<=3000;
    if(spec==="time")return time(v);
    if(spec==="hidden")return typeof v==="boolean"&&typeof row.timingLink==="string"&&!!row.timingLink;
@@ -214,7 +217,7 @@ function validEventSheetLogistics(data){
    return text(v,spec)!==null;
   })));
  return rowSet("itinerary",80,{start:"time",end:"time",endDay:"endDay",timingLink:"timingLink",hidden:"hidden",activity:180,session:80,hall:100,team:80,notes:500})&&
-  rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400,setupText:"setupText"})&&
+  rowSet("hallSetup",40,{session:80,activity:180,hall:100,tables:"int",layout:80,seating:140,stage:140,equipment:200,notes:400,setupText:"setupText",setupRich:"setupRich",stageRich:"stageRich"})&&
   rowSet("supplierPlan",80,{kind:80,supplier:160,supplierId:80,status:80,arrival:"time",collection:"time",contact:160,phone:50,email:180,notes:400});
 }
 const eventSupplierCategories=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
@@ -1581,7 +1584,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(found.event.approvedDrinksPackages)projected.approvedDrinksPackages=approvedPackageSummary(found.event.approvedDrinksPackages);
    if(!canPlannerEdit(session,access,found.event)){
     delete projected.floorAttachments;
-    delete projected.plannerArrangeNote;delete projected.plannerArrangeHidden;delete projected.arrangements;
+    delete projected.plannerArrangeNote;delete projected.plannerArrangeRich;delete projected.plannerArrangeHidden;delete projected.arrangements;
     if(projected.eventInfo){const {venueContactName,venueContactPhone,clientContactName,clientContactPhone,...publicInfo}=projected.eventInfo;projected.eventInfo=publicInfo;}
     if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
    }
@@ -1619,7 +1622,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // Derived package data is never stored from the browser.
   delete x.data.approvedDrinksPackages;
   if(x.sectionSave!==undefined){try{x.data=mergeSection(sheetData(JSON.parse(prev?.payload||"{}")),x.data,x.sectionSave,x.sessionSave,found.event);}catch{return fail("INVALID_SECTION_SAVE");}if(x.plannerApproved===true||x.clientApproved===true)return fail("SECTION_SAVE_CANNOT_APPROVE");}
-  const allowed=["arrangements","brideName","groomName","welcomeNote","signageNote","plannerArrangeNote","plannerArrangeHidden","mealInstructions","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating","floorFixtures","floorAttachments"];
+  const allowed=["welcomeRich","signageRich","plannerArrangeRich","specialRequestsRich","runSheetRich","seatingNotesRich","venueNotesRich","packageNotesRich","supplierNotesRich","arrangements","brideName","groomName","welcomeNote","signageNote","plannerArrangeNote","plannerArrangeHidden","mealInstructions","printWording","logoUrl","mealSetup","courses","menus","specialRequests","floorPlanRef","runSheet","hallSetup","supplierNotes","financeNotes","clientApprovalEvidence","tasting","clientMenu","eventType","itinerary","seatingPlanRef","seatingNotes","venueNotes","supplierPlan","packageNotes","staffingBriefing","staffingNotes","eventInfo","seating","floorFixtures","floorAttachments"];
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
    const info=x.data.eventInfo;
@@ -1640,10 +1643,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
   const safeNote=(value,max)=>typeof value==="string"&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value);
   for(const key of ["signageNote","plannerArrangeNote"])if(x.data[key]!==undefined&&!safeNote(x.data[key],4000))return fail("INVALID_EVENT_NOTE");
+  for(const [key,plain,max] of [["welcomeRich","welcomeNote",1800],["signageRich","signageNote",4000],["plannerArrangeRich","plannerArrangeNote",4000],["specialRequestsRich","specialRequests",4000],["runSheetRich","runSheet",4000],["seatingNotesRich","seatingNotes",1800],["venueNotesRich","venueNotes",1800],["packageNotesRich","packageNotes",1800],["supplierNotesRich","supplierNotes",1800]])if(x.data[key]!==undefined&&(!validRichNote(x.data[key],max)||x.data[key]&&x.data[key].text!==x.data[plain]))return fail("INVALID_RICH_INSTRUCTIONS",422);
   if(x.data.plannerArrangeHidden!==undefined&&typeof x.data.plannerArrangeHidden!=="boolean")return fail("INVALID_EVENT_NOTE_VISIBILITY");
   if(x.data.mealInstructions!==undefined){
    const notes=x.data.mealInstructions;
-   if(!Array.isArray(notes)||notes.length>40||notes.some(n=>!obj(n)||Object.keys(n).some(k=>!["session","note"].includes(k))||!safeNote(n.session,80)||!n.session.trim()||!safeNote(n.note,4000))||new Set(notes.map(n=>n.session)).size!==notes.length)return fail("INVALID_MEAL_INSTRUCTIONS");
+   if(!Array.isArray(notes)||notes.length>40||notes.some(n=>!obj(n)||Object.keys(n).some(k=>!["session","note","rich"].includes(k))||!safeNote(n.session,80)||!n.session.trim()||!safeNote(n.note,4000)||n.rich!==undefined&&(!validRichNote(n.rich)||n.rich&&n.rich.text!==n.note))||new Set(notes.map(n=>n.session)).size!==notes.length)return fail("INVALID_MEAL_INSTRUCTIONS");
   }
   if(Array.isArray(x.data.supplierPlan)){
    const prior=JSON.parse(prev?.payload||"{}").supplierPlan||[];
