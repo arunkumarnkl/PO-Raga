@@ -1225,7 +1225,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    anchor?.scrollIntoView({block:'start',behavior:'auto'});
    for(const btn of nav.querySelectorAll('[data-ops-pro-tab]'))btn.setAttribute('aria-current',btn.dataset.opsProTab===which?'location':'false');
   }
-  function leaveMenu(which){showSection(which);}
   overview.addEventListener('click',()=>showSection('overview'));
   details.addEventListener('click',()=>showSection('details'));
   allergens.addEventListener('click',()=>showSection('summary'));
@@ -1277,7 +1276,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    // If the source panel could not be collapsed, retain every remaining field.
    for(const n of [...form.children])if(n.matches('section.ops-work-subpanel')){if(n.hasAttribute('data-tasting-panel')){n.querySelector('h4')?.remove();move(tastingBox,n);}else move(client,n);}
    move(instructions,field('specialRequests')?.closest('label'));
-   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');const back=document.createElement('button');back.type='button';back.textContent='Back to Event Overview';back.addEventListener('click',()=>leaveMenu('overview'));save.append(back);}
+   const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');}
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
    form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,instructions,personal,client,tastingBox);
@@ -1313,7 +1312,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const section=(id)=>form.querySelector('[data-doc-section="'+id+'"]');
    const food=section('food');if(food){food.append(menuViews,panel);if(summary)food.append(summary);applyMenuPane();}
    const save=form.querySelector('.ops-event-document-toolbar');
-   if(save){const back=[...save.querySelectorAll('button')].find(b=>b.textContent==='Back to Event Overview');back?.remove();const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){secondary.forEach(b=>b.remove());}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
+   if(save){const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){secondary.forEach(b=>b.remove());}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
    const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
    const action=(target,label,task)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsAction='event-workspace-task:'+task;if(canEventTask(task,event())){let actions=target.querySelector(':scope > .ops-event-task-actions');if(!actions){actions=document.createElement('div');actions.className='ops-work-actions ops-event-task-actions';target.append(actions);}actions.append(b);}};
    action(section('sessions'),'Full package planner','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
@@ -2020,7 +2019,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const note=message=>{if(status?.isConnected)status.textContent=message;};
    const active=()=>form.isConnected&&state.mode==="event"&&state.eventId===id&&profile===getProfile()&&epoch===eventLoadEpoch&&root===host()&&!root.hidden;
    if(!state.sectionProgress?.canEdit||sheet?.status==="Final")return;
-   if(busy){note("Unsaved edit — use Save Event Sheet when the current action finishes.");return;}
+   if(busy){note("Unsaved edit — use Sync & Save when the current action finishes.");return;}
    if(!target.checkValidity()){note("Check the changed field before saving.");return;}
    let data;try{data=readEventForm(form);}catch(e){note("Draft not saved: "+e.message);return;}
    busy=true;autoSaving=true;if(status)saveNotice(status,{state:"Saving…",auto:true,anchor:form.querySelector("[data-ops-sync]")});
@@ -2035,7 +2034,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     await loadSectionProgress(root);if(!active())return;
     if(status)saveNotice(status,{auto:true,anchor:form.querySelector("[data-ops-sync]")});
     if(saved.revision!==(sheet?.revision||0))void refreshInlineMenuSummary();
-   }catch(e){if(active())errorPopup("Draft save failed: "+e.message+" · Use Save Event Sheet to retry.",status);}
+   }catch(e){if(active())errorPopup("Draft save failed: "+e.message+" · Use Sync & Save to retry.",status);}
    finally{form.inert=priorInert;busy=false;autoSaving=false;}
   });
  }
@@ -3046,7 +3045,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const info=fresh?.sheet?.data?.eventInfo;if(!info)throw Error("Saved event information is unavailable for synchronisation.");
   const details={...info,eventType:fresh.sheet.data.eventType||""};
   try{const acknowledgement=await duplicateConfirmation(details,id),result=await call("/api/ops/event-sheet/sync","POST",{eventId:id,expectedRevision:state.createOptions?.revision,details,...acknowledgement});if(state.eventId===id){if(state.createOptions)state.createOptions.revision=result.revision;await loadEvents();if(state.eventId===id)state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(id));}return result;}
-  catch(e){throw Error("Event Sheet saved, but Planning synchronisation failed: "+e.message+" · Review and retry Save Event Sheet.");}
+  catch(e){throw Error("Event Sheet saved, but Planning synchronisation failed: "+e.message+" · Review and retry Sync & Save.");}
  }
  async function duplicateConfirmation(details,excludeId=""){
   const check=await call("/api/ops/event-sheet/duplicate-check","POST",{...details,excludeId});
