@@ -32,7 +32,7 @@ export async function saveDraftMealTiming(db,rec,event,prior,input,actor){
 
 async function saveOperationalSchedule(db,rec,event,prior,input,actor){
  const fail=(error,status=422)=>({ok:false,error,status});
- const keys=["kind","confirm","expectedPlanningRevision","expectedSheetRevision","expectedMenuRevision","access","meals","bars","lastOrders"];
+ const keys=["kind","confirm","expectedPlanningRevision","expectedSheetRevision","expectedMenuRevision","access","meals","bars","lastOrders","carriages","clearance"];
  if(Object.keys(input).some(k=>!keys.includes(k))||input.confirm!==true)return fail("TIMING_CONFIRMATION_REQUIRED");
  if(input.expectedPlanningRevision!==rec.revision||!prior||input.expectedSheetRevision!==prior.revision)return fail("TIMING_REVISION_CONFLICT",409);
  if(prior.status!=="Draft"||prior.planner_approved_at!=null||prior.client_approved_at!=null)return fail("TIMING_APPROVED_REVISION_LOCKED",409);
