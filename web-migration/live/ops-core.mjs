@@ -16,6 +16,7 @@ import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
 import {supplierMatchingDraftRoute} from "./supplier-matching-draft.mjs";
 import {pettyCashRoute} from "./review22-petty-cash.mjs";
+import {operationalFinanceReport,eventCashbookRoute} from "./finance-operational.mjs";
 import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
@@ -383,10 +384,22 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCatalogue"))return fail("ROLE_FORBIDDEN",403);
   return supplierCatalogueRoute(request,db,session,permitted(session,"supplierCatalogue","edit"),permitted(session,"supplierCataloguePrices"),permitted(session,"supplierCataloguePrices","edit"));
  }
+ if(["/api/ops/finance/periods","/api/ops/finance/po-report","/api/ops/finance/event-cashbook"].includes(path)){
+  if(!["OPM","Finance"].includes(access.role)||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])].map(v=>({...v,...rec.data.venueProfiles?.[v.id]}));
+  const events=(rec.data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen)).map(e=>({...e,venue:venues.find(v=>v.id===e.venueId)?.name||e.venueId||""}));
+  if(path.endsWith("/periods"))return method==="GET"?reply({ok:true,plans:(rec.data.plans||[]).map(p=>({id:p.id,start:p.start,end:p.end})),events:events.map(e=>({id:e.id,planId:e.planId,date:e.date,venue:e.venue,no:e.no||"",title:e.title||""}))}):fail("METHOD_NOT_ALLOWED",405);
+  if(path.endsWith("/po-report")){
+   if(!permitted(session,"supplierCataloguePrices"))return fail("ROLE_FORBIDDEN",403);
+   return operationalFinanceReport(request,db,session,{data:rec.data,events,revision:rec.revision,editable:permitted(session,"supplierCataloguePrices","edit")});
+  }
+  if(!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
+  return eventCashbookRoute(request,db,session,{data:rec.data,events,revision:rec.revision,editable:permitted(session,"pettyCash","edit")});
+ }
  if(path==="/api/ops/petty-cash"){
   if(!["Finance","OPM"].includes(access.role)||!permitted(session,"pettyCash"))return fail("ROLE_FORBIDDEN",403);
   const rec=await state(db);
-  return pettyCashRoute(request,db,session,rec.data.events||[],permitted(session,"pettyCash","edit"));
+  return pettyCashRoute(request,db,session,rec.data.events||[],false);
  }
  if(path==="/api/ops/kitchen/mise-en-place"){
   if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenPacking"))return fail("ROLE_FORBIDDEN",403);
@@ -1913,32 +1926,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    ]);
    return reply({ok:true,entries:rows.results||[],contract:contract||null});
   }
-  const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
-  if(!found)return fail("EVENT_NOT_FOUND",404);
-  if(!["Invoice","Payment","Credit","Supplier Bill","Supplier Payment"].includes(x.entryType)||!positive(x.amountPence,1e9)||
-     !date(x.entryDate)||text(x.reference||"",120)===null||text(x.description||"",400)===null)return fail("INVALID_LEDGER_ENTRY");
-  if(x.reference){
-   const old=await db.prepare("SELECT 1 FROM ops_finance_ledger WHERE event_id=? AND entry_type=? AND reference=?").bind(x.eventId,x.entryType,x.reference).first();
-   if(old)return fail("DUPLICATE_FINANCE_REFERENCE",409);
-  }
-  const rid=crypto.randomUUID();
-  await db.prepare("INSERT INTO ops_finance_ledger(id,event_id,entry_type,amount_pence,entry_date,reference,description,created_by) VALUES(?,?,?,?,?,?,?,?)")
-   .bind(rid,x.eventId,x.entryType,x.amountPence,x.entryDate,x.reference||"",x.description||"",session.id).run();
-  await audit(db,x.eventId,"finance-ledger",rid,"created",session.id,{entryType:x.entryType,amountPence:x.amountPence});
-  return reply({ok:true,id:rid},201);
+  return fail("LEGACY_LEDGER_READ_ONLY",410);
  }
  if(path==="/api/ops/finance/contract"&&method==="POST"){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
-  const x=await body(request),found=await eventContext(db,session,access,x?.eventId,kitchen);
-  if(!found)return fail("EVENT_NOT_FOUND",404);
-  if(!whole(x.salePence,1e11)||!whole(x.costPence,1e11)||!whole(x.expectedRevision,100000)||text(x.reference||"",120)===null||text(x.note||"",400)===null)return fail("INVALID_CONTRACT");
-  const result=await db.prepare("INSERT INTO ops_finance_contracts(event_id,original_sale_pence,original_cost_pence,reference,note,updated_by) VALUES(?,?,?,?,?,?) "+
-  "ON CONFLICT(event_id) DO UPDATE SET original_sale_pence=excluded.original_sale_pence,original_cost_pence=excluded.original_cost_pence,reference=excluded.reference,note=excluded.note,revision=revision+1,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE revision=?")
-   .bind(x.eventId,x.salePence,x.costPence,x.reference||"",x.note||"",session.id,x.expectedRevision).run();
-  if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
-  await audit(db,x.eventId,"finance-contract",x.eventId,"revised",session.id,{revision:x.expectedRevision+1});
-  return reply({ok:true,revision:x.expectedRevision+1});
+  return fail("LEGACY_CONTRACT_READ_ONLY",410);
  }
+
  if(path==="/api/ops/finance/overview"&&method==="GET"){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
   const events=await (await overview(db,session,access,kitchen)).json();
