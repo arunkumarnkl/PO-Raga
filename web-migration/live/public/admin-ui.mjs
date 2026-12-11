@@ -1189,6 +1189,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const host=$("admin-studio");host.dataset.adminMode=products?"products":"settings";host.querySelector(".workspace-head h2").textContent=products?"Products":"Master Settings";
   host.querySelector(".workspace-head .po-hint").textContent=products?"Product records, availability, routing and packing settings.":"Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.";
   const standalone=detachedMasterTabs.has(tab);
+  host.toggleAttribute("data-allergen-tab",tab==="menustudio");
   if(standalone){host.dataset.adminMode="products";host.querySelector(".workspace-head h2").textContent=tab==="menustudio"?"Allergen Database":tab==="recipes"?"Recipe Book · Manage recipes":"Menu Cards";host.querySelector(".workspace-head .po-hint").textContent=tab==="menustudio"?"Shared dish master · Allergen and dietary records":tab==="recipes"?"Shared cocktail and mocktail recipes":"Shared menu cards";}
   nav.hidden=standalone;
   groupNav.hidden=products||standalone;groupNav.replaceChildren();
@@ -1200,6 +1201,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(tab==="foodmenus"&&!$("open-food-recipes").hidden){$("open-food-recipes").click();return;}
   activeTab=tab;paintAdminNav(tab);
   for(const pane of document.querySelectorAll("[data-admin-pane]"))pane.hidden=pane.dataset.adminPane!==tab;
+  if(tab==="menustudio")document.dispatchEvent(new CustomEvent("ops:allergen-tab-opened"));
   $("admin").hidden=tab!=="users";
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.classList.toggle("active",button.dataset.adminTab===tab);
   try{
