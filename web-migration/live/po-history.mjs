@@ -353,6 +353,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   try{
    updatedPlan=validatePlan({...saved,sourceAllocation:{...saved.sourceAllocation,...changes}});
    if(saved.packagePolicy)updatedPlan.packagePolicy=saved.packagePolicy;
+   if(saved.eventCustomRecipes)updatedPlan.eventCustomRecipes=saved.eventCustomRecipes;
+   if(saved.customPORecipes)updatedPlan.customPORecipes=saved.customPORecipes;
    if(saved.standalonePackageSelection)updatedPlan.standalonePackageSelection=saved.standalonePackageSelection;
    const data=await loadMasters(env.DB);
    const locations=await orderLocations(env.DB,data.ingredients);
