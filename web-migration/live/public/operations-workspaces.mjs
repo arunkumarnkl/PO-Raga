@@ -1,3 +1,4 @@
+import {mountSessionCourseEditors,readCourseSelection} from "./session-service.mjs";
 import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
 import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
 import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
@@ -634,11 +635,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function eventMasterEditor(e,data){
   const source=state.sheet?.source||{},details=data.eventInfo||{};
   const sessions=orderMealSessions(Array.isArray(details.sessions)?details.sessions:(source.sessions||e.sessions||[]),data.itinerary||[]);
+  const catalogue=source.serviceCatalogue||[];
   const rows=sessions.map((x,i)=>'<tr data-event-session-row="'+i+'">'+
    '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
    '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
+   '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select></td>'+
+   '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
    '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
+   '<td data-bev-select-cell><span class="ops-work-note">—</span></td>'+
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
   const savedVenue=details.venueId??e.venueId??"";
   const options=state.createOptions?.venues||[];
@@ -660,7 +665,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-event-contact-group"><h4>Client Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventClientContactName" maxlength="80" value="'+esc(details.clientContactName??source.clientContactName??"")+'"></label>'+
    '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label></div></div>'+
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   table(["Meal / Session","No. of PAX","Hall","Drinks package",""],rows,"ops-event-line-table")+
+   '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Drinks Package","Bev Select",""],rows,"ops-event-line-table ops-meal-session-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
    '<p class="ops-work-note" data-event-help>PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
    '</details></section>';
@@ -671,7 +676,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    name:tr.querySelector('[name="eventSessionName"]').value.trim(),
    pax:Number(tr.querySelector('[name="eventSessionPax"]').value||0),
    hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
-   pack:tr.querySelector('[name="eventSessionPack"]').value
+   pack:tr.querySelector('[name="eventSessionPack"]').value,style:tr.querySelector('[name="eventSessionStyle"]')?.value||"",courseSelection:readCourseSelection(tr)
   }));
   if(!keepBlankSessions&&sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
@@ -1744,7 +1749,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.mode==="kitchen"&&state.kitchenVan){const target=root.querySelector("[data-van-schedule]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenVan&&state.week===week&&profile===getProfile();void import("./van-schedule-ui.mjs").then(m=>{if(active())return m.mountVanSchedule({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="dispatch"&&state.zone==="BLUE"){const target=root.querySelector("[data-legacy-unit-prep]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="dispatch"&&state.zone==="BLUE"&&state.week===week&&profile===getProfile();void import("./unit-prep-legacy-ui.mjs").then(m=>{if(active())return m.mountLegacyUnitPrep({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="event"&&!state.eventQueue){
-   installProMenuTab(root);installInstructionEditors(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void loadSectionProgress(root);
+   installProMenuTab(root);const eventForm=root.querySelector('[data-ops-form="event"]');if(eventForm)mountSessionCourseEditors(eventForm,{catalogue:state.sheet?.source?.serviceCatalogue||[],editable:!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final"&&!state.sheet?.sheet?.plannerApproved&&!state.sheet?.sheet?.clientApproved});installInstructionEditors(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void loadSectionProgress(root);
    const packageHost=root.querySelector("[data-event-package-picker]");
    if(packageHost&&state.eventId){
     const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
