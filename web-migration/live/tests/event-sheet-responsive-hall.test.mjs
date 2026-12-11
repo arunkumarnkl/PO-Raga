@@ -9,7 +9,7 @@ import {halfHourChoices} from '../public/staffing-summary.mjs';
 
 const source=readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/operations-workspaces.css',import.meta.url),'utf8');
-const start=source.indexOf(' function eventSheetLogistics(');
+const start=source.indexOf(' function hallInstructionText(');
 const end=source.indexOf('\n function reusePastEventSheet(',start);
 assert.ok(start>=0&&end>start,'Event Sheet renderer source must exist');
 // Execute the real renderer and form reader with isolated, non-persistent state.
@@ -68,8 +68,8 @@ test('compact Event Sheet sections use independent balanced columns; wide sectio
  new Function('form','section','document',markup)(form,id=>nodes[id],document);
  const stack=form.children.find(n=>n.className==='ops-event-compact-stack');
  assert.ok(stack);
- assert.deepEqual(stack.children.map(n=>n.id),['staffing','instructions','personalisation','client','orders']);
- assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','drinks','kitchen']);
+ assert.deepEqual(stack.children.map(n=>n.id),['staffing','personalisation','client','orders']);
+ assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','drinks']);
  assert.match(source,/layout\.append\(finance\)/);assert.match(source,/anchor\('Finance & Event Ledger',finance/);
  for(const n of [...form.children.filter(n=>n!==stack),...stack.children])assert.equal(n,nodes[n.id]);
  assert.match(css,/\.ops-event-compact-stack\{column-count:1;column-gap:8px;column-fill:balance/);
@@ -98,11 +98,11 @@ test('Bar service uses compact columns, meal order and a single shared table',()
  assert.equal((bar.match(/data-event-package-picker/g)||[]).length,1);
 });
 
-test('reference itinerary uses three columns but preserves all existing named controls',()=>{
+test('reference itinerary uses seven columns but preserves all existing named controls',()=>{
  const itinerary=html.slice(html.indexOf('Event Overview &amp; Itinerary'),html.indexOf('Hall Setup &amp; Venue Instructions'));
- assert.match(itinerary,/<th>Time<\/th><th>Activity \/ Hall<\/th><th>Ownership \/ Instructions<\/th>/);
+ assert.match(itinerary,/<th>Open \/ Start<\/th><th>Close \/ End<\/th><th>Activity<\/th><th>Hall<\/th><th>Ownership<\/th><th>Instructions<\/th><th>Action<\/th>/);
  for(const name of ['itinStart','itinEnd','itinActivity','itinSession','itinHall','itinTeam','itinNotes'])assert.ok(itinerary.includes('name="'+name+'"'),name);
- assert.ok(hall.includes('reference-setup-fields'));
+ assert.ok(!hall.includes('reference-setup-fields'));assert.ok(hall.includes('name="hallSetupText"'));assert.ok(hall.includes('type="hidden" name="hallTables"'));
  assert.ok(!hall.includes('More setup fields'));
 });
 test('linked supplier bookings appear in same coordination table without becoming editable supplier records',()=>{
@@ -112,4 +112,13 @@ test('linked supplier bookings appear in same coordination table without becomin
  assert.equal((section.match(/class="reference-linked-supplier"/g)||[]).length,2);
  assert.equal((section.match(/data-supplier-row=/g)||[]).length,1);
  assert.ok(section.includes('External DJ'));assert.ok(section.includes('Drinks vendor'));
+});
+
+
+test('new hall notes override legacy display without dropping stored setup fields',()=>{
+ const html=eventSheetLogistics(event,{...data,hallSetup:[{session:'Dinner',hall:'Hall B',tables:22,layout:'Round tables',setupText:'New instruction only'}]},{});
+ assert.match(html,/name="hallTables" value="22"/);
+ assert.match(html,/name="hallSetupText"[^>]*>New instruction only<\/textarea>/);
+ assert.ok(html.includes('data-hall-fixed="yes"'));
+ assert.ok(html.includes('data-ops-action="hall-location-add"'));
 });
