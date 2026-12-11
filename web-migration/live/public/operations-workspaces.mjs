@@ -1119,9 +1119,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   }
   if(tab==="po"&&poAllowed)out+='<section class="ops-work-panel" data-finance-po-report></section>';
   if(tab==="staff"&&staffAllowed)out+='<section class="ops-work-panel" data-finance-labour-week></section>'+(event()?'<section class="ops-work-panel" data-department-staffing="finance"></section>':'');
-  if(tab==="cash"&&cashAllowed)out+=state.financePeriodMode==="month"?'<p>Select an operational planning period to maintain an individual event cashbook.</p>':'<section class="ops-work-panel" data-event-cashbook></section>';
-  if(tab==="follow")out+='<section data-finance-followups></section>'+(poAllowed?'<section class="ops-work-panel" data-finance-po-followups></section>':'');
-  if(tab==="reports")out+=(poAllowed?'<section class="ops-work-panel" data-finance-po-report></section>':'')+(staffAllowed?'<section class="ops-work-panel" data-finance-labour-week></section>':'');
+  if(tab==="cash"&&cashAllowed)out+='<section class="ops-work-panel" data-finance-cash-summary></section>'+(state.financePeriodMode==="month"?'<p>Select an operational planning period to maintain an individual event cashbook.</p>':'<section class="ops-work-panel" data-event-cashbook></section>');
+  if(tab==="follow")out+='<section data-finance-followups></section>'+(poAllowed?'<section class="ops-work-panel" data-finance-po-followups></section>':'')+(cashAllowed?'<section class="ops-work-panel" data-finance-cash-followups></section>':'');
+  if(tab==="reports")out+=(poAllowed?'<section class="ops-work-panel" data-finance-po-report></section>':'')+(staffAllowed?'<section class="ops-work-panel" data-finance-labour-week></section>':'')+(cashAllowed?'<section class="ops-work-panel" data-finance-cash-summary></section>':'');
   if(tab==="archive"){
    out+='<section class="ops-work-panel"><h3>Historical event ledger · Read only</h3><p>Use the dedicated accounting system for new ledger transactions and contract records.</p>'+table(["Date","Type","Reference","Description","Amount"],state.ledger.map(x=>'<tr><td>'+esc(x.entry_date)+'</td><td>'+esc(x.entry_type)+'</td><td>'+esc(x.reference)+'</td><td>'+esc(x.description)+'</td><td>'+cash(x.amount_pence)+'</td></tr>'))+
    (state.contract?'<p>Historical contract: '+esc(state.contract.reference||"No reference")+' · Sale '+cash(state.contract.original_sale_pence)+' · Cost '+cash(state.contract.original_cost_pence)+'</p>':'')+'</section>';
@@ -1843,6 +1843,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    for(const [selector,flags] of [["[data-finance-po-report]",{}],["[data-finance-po-summary]",{summaryOnly:true}],["[data-finance-po-followups]",{followups:true}]]){
     const node=root.querySelector(selector),profile=getProfile(),scope=financeScope(),active=()=>node?.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
     if(node)void import("./finance-operational-ui.mjs").then(m=>{if(active())return m.mountFinancePOReport({host:node,call,active,scope,...flags});}).catch(e=>{if(active())node.textContent=e.message;});
+   }
+   for(const [selector,followups] of [["[data-finance-cash-summary]",false],["[data-finance-cash-followups]",true]]){
+    const node=root.querySelector(selector),profile=getProfile(),scope=financeScope(),active=()=>node?.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
+    if(node)void import("./finance-operational-ui.mjs").then(m=>{if(active())return m.mountCashbookSummary({host:node,call,active,scope,followups});}).catch(e=>{if(active())node.textContent=e.message;});
    }
    const node=root.querySelector("[data-event-cashbook]"),profile=getProfile(),planId=state.financePlanId,eventId=state.eventId,active=()=>node?.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
    if(node)void import("./finance-operational-ui.mjs").then(m=>{if(active())return m.mountEventCashbook({host:node,call,active,planId,eventId});}).catch(e=>{if(active())node.textContent=e.message;});
