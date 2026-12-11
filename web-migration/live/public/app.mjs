@@ -161,7 +161,7 @@ function showWorkspaceTabs(group,activeId=""){
  }
  // Header controls delegate to the existing visible controls; no duplicate save path.
  const pageActionSpecs={
-  "ops-event-workspace":[["Save",'button[data-ops-sync="yes"]'],["Re-use",'[data-event-reuse-top]']],
+  "ops-event-workspace":[["Sync & Save",'button[data-ops-sync="yes"]'],["Re-use",'[data-event-reuse-top]']],
   "po-workspace":[["Save & return","#po-save-return"],["Save","#po-save-draft"],["Preview & save","#po-toggle-export"]],
   "planning-workspace":[["Save PO","button[data-final]"],["Save draft","button[data-save]"],["Print",'button[data-op="print-planning"]'],["+ Event",'button[data-op="add-event"]']],
   "ops-kitchen-workspace":[["Save preparation",'button[data-ops-action="yellow-prepare"],button[data-ops-action="blue-prepare"],button[data-ops-action="zone-save"]'],["Print",'button[data-ops-action="yellow-print"],button[data-ops-action="blue-print-event"],button[data-ops-action="print-a3"]']],
