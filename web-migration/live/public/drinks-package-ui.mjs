@@ -1,4 +1,5 @@
 import {mountEventBeverages} from "./event-beverages.mjs";
+import {effectivePackageGroup} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -37,7 +38,8 @@ export function renderPackagePicker(root,model,initial={}){
   const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
   mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
   const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
-  for(const g of p.groups){
+  for(const rawGroup of p.groups){
+   const g=effectivePackageGroup(rawGroup);
    const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
    const box=make("details");box.className="dp-group";if(mixer){mixerBoxes.push(box);box.hidden=!entry.mixersRequired;}
    const summary=make("summary"),name=make("span",g.name);name.className="dp-group-name";const counter=make("span");counter.className="dp-count";summary.append(name,counter);box.append(summary);content.append(box);
@@ -46,6 +48,7 @@ export function renderPackagePicker(root,model,initial={}){
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&x.defaultSelected===true));
    const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
+   if(previous.length>limit)box.append(make("p","Previous selection exceeds the current limit. Review the choices before saving; the approved record is unchanged."));
    if(model.categoryNavigation){
     choices.className="dp-checklist";const chosen=new Set(previous.slice(0,limit)),search=make("input"),list=make("div");search.type="search";search.placeholder="Search "+g.name.toLowerCase();search.setAttribute("aria-label","Search "+g.name);list.className="dp-choice-grid";choices.append(search,list);
     const controls=labels.map(label=>{const line=make("label"),input=make("input");input.type="checkbox";input.checked=chosen.has(label);line.append(input,doc.createTextNode(label));list.append(line);return {label,line,input};});
@@ -320,6 +323,8 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     control.value=covered?"alcohol:"+alcohol.value:soft.value?"soft:"+soft.value:"";
     control.hidden=true;linked.hidden=!secondary;linked.textContent=secondary?"Shared drinks with "+primary.name:"";
     const choice=scope(current,name),saved=scope(savedSelection,name),ap=scope(approvedSelection,name);
+    const bar=row.querySelector("[data-schedule-bar-required]");
+    if(bar&&!locked){const next=choice&& !["no-drinks","table-only"].includes(choice.packageId)?"yes":"no";if(bar.value!==next){bar.value=next;bar.dispatchEvent(new Event("change",{bubbles:true}));}}
     const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice)===normalPick(saved);
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
