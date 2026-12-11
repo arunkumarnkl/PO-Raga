@@ -95,7 +95,7 @@ const changes=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaa
 async function refreshPlanning(selectedPlan=state.selected){
   const workspaceHidden=workspaceMode&&host.host?.closest("[hidden]");
   if(lifecycle.signal.aborted)return;
-  if(document.hidden||workspaceHidden||busy||refreshing||$("drawer").open){refreshNeeded=true;return;}
+  if(document.hidden||workspaceHidden||busy||refreshing||$("drawer").open||$("inline-staff-directory")?.querySelector("[data-staff-editing],[data-staff-rate-row]")){refreshNeeded=true;return;}
   refreshNeeded=false;refreshing=true;
   const requested=revision;
   try{
@@ -1744,39 +1744,17 @@ function register(kind){
     const auditMarkup=unresolved.length?'<div class="notice warning"><strong>Directory mapping needs review.</strong> Saved allocations reference missing IDs. Do not recreate agencies with new IDs. '+table(["Type","Saved ID","References","Examples"],unresolved.map(([kind,x])=>"<tr>"+[kind,x.id,x.references,x.examples.join(", ")].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</div>":"";
     const legacy=(audit.legacy||[]).filter(x=>!x.resolved);
     const legacyMarkup=legacy.length?'<details><summary>Unmapped legacy agency contacts ('+legacy.length+')</summary>'+table(["Saved contact","Role","Saved agency","Agency ID"],legacy.map(x=>"<tr>"+[x.name,x.role,x.agency,x.agencyId].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</details>":"";
-    const agencies=state.teams.map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html(x.mailGroup||"Email not set")}</div>`)}${td(html(x.roles?.join(", ")||"Not classified — review roles"))}${td(button("Edit","edit-register","Agency|"+x.id))}</tr>`).join("");
-    const independent=state.staffRecords.filter(x=>!x.agencyId&&!x.agency).map(x=>`<tr>${td(`<strong>${html(x.name)}</strong><div class="muted">${html([x.phone,x.email].filter(Boolean).join(" · ")||"Contact details not set")}</div>`)}${td(html(x.role+(x.role==="Chef"&&x.canDrive?" / Driver":"")+(x.active===false?" · Inactive":"")))}${td(button("Edit","edit-register","Staff|"+x.id)+" "+button(x.active===false?"Restore":"Deactivate","remove-staff",x.id))}</tr>`).join("");
-    return `<div class="bar"><h2>Agencies &amp; independent staff</h2><div class="tools">${button("+ Add contact","add-register","Contact","primary")}</div></div>
-      <p class="muted">Agency contacts only; no agency worker names are collected.</p>${auditMarkup}${legacyMarkup}
-      ${(window.location.hostname==="127.0.0.1"||window.location.hostname==="localhost")&&!state.teams.length&&!state.staffRecords.length?
-       '<p class="notice warning" role="status">Local test database: no staffing contacts were imported here. This does not mean your production contacts are missing. Do not overwrite the live Planning database with this local test data.</p>':""}
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;align-items:start">
-        <section class="panel" style="min-width:0;padding:12px"><h3 style="margin:0 0 8px">Staffing agencies <small>(${state.teams.length})</small></h3>
-          <div style="overflow-x:auto">${table(["Agency / email","Roles",""],agencies||empty("No agencies yet.",3))}</div></section>
-        <section class="panel" style="min-width:0;padding:12px"><h3 style="margin:0 0 8px">Independent / unassigned <small>(${state.staffRecords.filter(x=>!x.agencyId&&!x.agency).length})</small></h3>
-          <div style="overflow-x:auto">${table(["Name / contact","Role",""],independent||empty("No independent contacts yet.",3))}</div></section>
-      </div>`;
+    return auditMarkup+legacyMarkup+'<div id="inline-staff-directory"></div>';
+
   }
   const data=state.suppliers,info=["Supplier routing",["Supplier","Planning types"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
     table([...info[1],"Actions"],data.map(x=>`<tr>${info[2](x).map(v=>td(html(v))).join("")}${td(x.id!=="warehouse-unit"?button("Set planning type","edit-register",kind+"|"+x.id):"Fixed source")}</tr>`).join("")||empty("No records.",info[1].length+1));
 }
 
-function agencyManagerRow(person={}){
- return `<div class="entry panel agency-manager-row">
- <input type="hidden" name="agencyManagerId" value="${html(person.id||uid("record-"))}">
- ${field("agencyManagerName","Event Manager name",person.name||"","text",'maxlength="90"')}
- ${field("agencyManagerSingle","Single shift (£)",person.singleShiftRate??"","number",'min="0" step=".01"')}
- ${field("agencyManagerDouble","Double shift (£)",person.doubleShiftRate??"","number",'min="0" step=".01"')}
- ${button("Remove","remove-entry")}</div>`;
-}
-
 function registerEdit(kind,id){
   if(!allowed("plan:manage"))return;
-  const isNew=["Contact","KitchenContact","ManagerContact"].includes(kind),kitchenContact=kind==="KitchenContact",managerContact=kind==="ManagerContact";
-  const oldTeam=kind==="Agency"?byId(state.teams,id):null;
-  const oldPerson=(kind==="Staff"||kind==="Manager")?byId(state.staffRecords,id):null;
-  if(!isNew&&!oldTeam&&!oldPerson){
+  if(["Contact","KitchenContact","ManagerContact","Staff","Manager","Agency"].includes(kind)){tab="Staff";close();render();return;}
     // Preserve the existing supplier routing editor.
     const master=byId(state.suppliers,id),x=byId(state.supplierProfiles,id)||{id:master?.id||uid("record-"),name:master?.name||"",type:master?.type||"DRINKS"};
     form("Planning supplier",fields(field("name","Name",x.name,"text",'required maxlength="90"')+
@@ -1787,88 +1765,9 @@ function registerEdit(kind,id){
       if(!byId(state.supplierProfiles,x.id))state.supplierProfiles.push(x);
       store("Planning supplier saved.");
     });return;
-  }
-  const initial=oldTeam?"Agency":oldPerson||kitchenContact||managerContact?"Independent":"Agency";
-  const person=oldPerson||{id:uid("record-"),name:"",role:kind==="Manager"||managerContact?"Event Manager":kitchenContact?"Chef":"",phone:"",email:"",rate:"",singleShiftRate:"",doubleShiftRate:""};
-  const team=oldTeam||{id:uid("record-"),name:"",mailGroup:"",roles:kitchenContact?["Kitchen Porter"]:[],managers:[],managerProfiles:[]};
-  const agencyRoles=kitchenContact?["Kitchen Porter","Chef"]:E.STAFF;
-  const personRoles=kitchenContact?["Chef","Kitchen Porter"]:managerContact?["Event Manager"]:[...new Set([...M.ROLES,"Planner","Driver",E.canonicalStaffRole(person.role)])].filter(Boolean);
-  const typeSelect=isNew?select("contactType","Contact type",[["Agency","Staffing agency"],["Independent","Independent staff"]],initial):
-    `<input type="hidden" name="contactType" value="${initial}">`;
-  const content=typeSelect+
-    `<div data-contact-kind="Agency">`+
-    field("agencyName","Agency name",team.name,"text",'maxlength="90"')+
-    field("mailGroup","Agency email group (To)",team.mailGroup||"","text",'maxlength="2550" placeholder="bookings@example.com"')+
-    field("agencyHourly","Agency hourly rate (£)",team.hourlyRate??"","number",'min="0" step=".01"')+
-    field("porterSingle","Kitchen Porter single shift (£)",team.porterSingleShiftRate??"","number",'min="0" step=".01"')+
-    field("porterDouble","Kitchen Porter double shift (£)",team.porterDoubleShiftRate??"","number",'min="0" step=".01"')+
-    `<fieldset><legend>Roles supplied</legend>${agencyRoles.map(r=>`<label><input type="checkbox" name="agencyRole" value="${html(r)}" ${team.roles?.includes(r)?"checked":""}> ${html(r)}</label>`).join("")}</fieldset>`+
-    (kitchenContact?"":`<h4>Named agency Event Managers</h4><div id="agency-manager-rows">${(team.managerProfiles||[]).map(agencyManagerRow).join("")}</div>${button("+ Add agency Event Manager","add-agency-manager")}<p class="muted">Only named Event Managers are recorded here. Do not create individual records for other agency workers.</p>`)+`</div>`+
-    `<div data-contact-kind="Independent">`+
-    field("staffName","Staff name",person.name,"text",'maxlength="90"')+
-    select("role","Role",[["","Choose role"],...personRoles],E.canonicalStaffRole(person.role))+
-    select("plannerContactId","Linked Planner contact (Planner profiles only)",[["","Select contact"],...lookup(state.people)],person.plannerContactId||"")+
-    field("phone","Phone",person.phone||"","tel",'maxlength="35"')+field("email","Email",person.email||"","email",'maxlength="254"')+
-    field("rate","Hourly pay rate · £",person.rate,"number",'min="0" step=".01"')+
-    field("single","Planner / Manager / Chef / Porter single shift rate · £",person.singleShiftRate,"number",'min="0" step=".01"')+
-    field("double","Planner / Manager / Chef / Porter double shift rate · £",person.doubleShiftRate,"number",'min="0" step=".01"')+
-    `<div data-driver-fields>`+
-    select("canDrive","Can drive",[["yes","Yes"],["no","No"]],person.role==="Driver"||person.canDrive===true?"yes":"no")+
-    select("driverActive","Driver status",[["yes","Active"],["no","Inactive"]],person.active===false?"no":"yes")+
-    field("drivingAllowance","Chef driving allowance per event (£)",person.drivingAllowancePence==null?"":(person.drivingAllowancePence/100).toFixed(2),"number",'min="0" max="10000" step=".01"')+
-    field("driverVehicle","Assigned vehicle",person.vehicle||"","text",'maxlength="90"')+
-    field("licenceExpiry","Driving licence expiry",person.licenceExpiry||"","date")+
-    `</div>`+
-    `</div>`;
-  form(kitchenContact?"Add kitchen staffing contact":managerContact?"Add Event Manager":isNew?"Add staffing contact":"Edit staffing contact",`<div class="contact-compact">${content}</div>`,f=>{
-    const type=val(f,"contactType");
-    if(type==="Agency"){
-      const name=val(f,"agencyName");if(!name)throw Error("Enter an agency name.");
-      const profiles=f.getAll("agencyManagerId").map((id,i)=>({
-         id:String(id),name:String(f.getAll("agencyManagerName")[i]||"").trim(),
-         singleShiftRate:Number(f.getAll("agencyManagerSingle")[i]||0),doubleShiftRate:Number(f.getAll("agencyManagerDouble")[i]||0)
-       })).filter(m=>m.name);
-       if(new Set(profiles.map(m=>M.norm(m.name))).size!==profiles.length)throw Error("Use distinct Event Manager names for this agency.");
-       if(!f.getAll("agencyRole").length&&!profiles.length)throw Error("Select the roles supplied by this agency.");
-       if(kitchenContact&&profiles.length)throw Error("Create Event Manager profiles separately from kitchen agencies.");
-       Object.assign(team,{name,mailGroup:val(f,"mailGroup"),hourlyRate:val(f,"agencyHourly"),porterSingleShiftRate:val(f,"porterSingle"),porterDoubleShiftRate:val(f,"porterDouble"),roles:[...new Set([...f.getAll("agencyRole"),...(profiles.length?["Event Manager"]:[])])],managerProfiles:profiles});
-      if(!oldTeam)state.teams.push(team);
-    }else{
-      const name=val(f,"staffName");if(!name)throw Error("Enter a staff name.");
-      if(!personRoles.includes(val(f,"role")))throw Error("Choose the correct staff role.");
-      Object.assign(person,{name,agency:"",agencyId:"",role:val(f,"role"),plannerContactId:val(f,"role")==="Planner"?val(f,"plannerContactId"):"",phone:val(f,"phone"),email:val(f,"email"),
-        rate:val(f,"rate"),singleShiftRate:val(f,"single"),doubleShiftRate:val(f,"double")});
-      if(["Chef","Driver"].includes(person.role)){
-       const allowance=val(f,"drivingAllowance");
-       if(allowance!==""&&(!Number.isFinite(Number(allowance))||Number(allowance)<0||Number(allowance)>10000))throw Error("Enter a valid driving allowance.");
-       Object.assign(person,{canDrive:person.role==="Driver"||val(f,"canDrive")==="yes",active:val(f,"driverActive")!=="no",drivingAllowancePence:person.role==="Chef"&&allowance!==""?Math.round(Number(allowance)*100):null,vehicle:val(f,"driverVehicle"),licenceExpiry:val(f,"licenceExpiry")});
-      }else for(const k of ["canDrive","active","drivingAllowancePence","vehicle","licenceExpiry"])delete person[k];
-      if(!oldPerson)state.staffRecords.push(person);
-    }
-    store("Staffing contact saved.",true,true);
-  });
-  const selector=$("active-form").elements.namedItem("contactType");
-  const toggle=()=>{
-    const type=selector.value;
-    for(const group of $("active-form").querySelectorAll("[data-contact-kind]")){
-      const visible=group.dataset.contactKind===type;
-      group.hidden=!visible;
-      for(const control of group.querySelectorAll("input,select"))control.disabled=!visible;
-    }
-  };
-  const roleControl=$("active-form").elements.namedItem("role");
-  const driverFields=$("active-form").querySelector("[data-driver-fields]");
-  const toggleDriver=()=>{
-   if(!driverFields||!roleControl)return;
-   const visible=selector.value==="Independent"&&["Chef","Driver"].includes(roleControl.value);
-   driverFields.hidden=!visible;
-   for(const control of driverFields.querySelectorAll("input,select"))control.disabled=!visible;
-   const driving=$("active-form").elements.namedItem("canDrive"),allowance=$("active-form").elements.namedItem("drivingAllowance");
-   if(visible&&roleControl.value==="Driver"&&driving){driving.value="yes";driving.disabled=true;}
-   if(allowance&&roleControl.value!=="Chef")allowance.disabled=true;
-  };
-  selector.addEventListener("change",()=>{toggle();toggleDriver();});roleControl?.addEventListener("change",toggleDriver);toggle();toggleDriver();
+
 }
+
 function printShortages(){
   if(!allowed("unit:manage"))return;
   const p=plan(), rows=E.shortageRows(E.weeklyAllocation(state,p));
@@ -2210,6 +2109,10 @@ function render() {
   cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
    if(tab==="Plan"&&eventView==="planning")resizePlanningColumns();
 
+  if(tab==="Staff"){
+   const root=$("inline-staff-directory"),active=()=>!!root?.isConnected&&tab==="Staff"&&!lifecycle.signal.aborted;
+   void import("./staff-profile-ui.mjs").then(m=>{if(active())return m.mountStaffProfiles({root,active,title:"Agencies & independent staff",call:(path,method="GET",input)=>api(path,method==="GET"?undefined:input,method),onSaved:()=>{refreshNeeded=true;changes?.postMessage("staff-directory-saved");}});}).catch(e=>{if(active())root.textContent=e.message;});
+  }
   if(tab==="CCLG formulas")compareFormula();
   if(tab==="Matrix")compareStaffMatrix();
 }
@@ -2266,7 +2169,6 @@ host.addEventListener("click",ev=>{
    case "edit-event":if(e)editEvent(e);break;
    case "add-session":$("session-entries")?.insertAdjacentHTML("beforeend",sessionRow());break;
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
-   case "add-agency-manager":$("agency-manager-rows")?.insertAdjacentHTML("beforeend",agencyManagerRow());break;
     case "add-event-manager":if(e&&canEditEvent(e))$("additional-event-managers")?.insertAdjacentHTML("beforeend",additionalManagerRow());break;
     case "add-chef":{ // Open the canonical Kitchen Staffing record, never legacy chefAssignments.
      const panel=$("staff-chef-editor");if(!panel||!e||role!=="OPM"||!canEditEvent(e))break;
