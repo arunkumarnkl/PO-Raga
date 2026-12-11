@@ -2246,3 +2246,15 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .dp-event-dialog .dp-premium-main{padding:5px!important;border:0!important}
 #ops-event-workspace .dp-event-dialog .dp-category-body .dp-group>summary{pointer-events:none}
 }
+
+@media screen{
+#ops-event-workspace .ops-note-pair{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px;align-items:start}
+#ops-event-workspace .ops-note-pair>label{min-width:0;grid-column:auto!important}
+#ops-event-workspace :is(.ops-note-pair,.ops-planner-arrange,.ops-meal-instructions) textarea{display:block;width:100%;min-width:0;box-sizing:border-box;resize:vertical;white-space:pre-wrap}
+#ops-event-workspace .ops-planner-arrange{margin:5px;border:1px solid var(--ui-border,#b9aa8b);padding:4px}
+#ops-event-workspace .ops-planner-arrange>summary{font-weight:600;cursor:pointer;padding:3px}
+#ops-event-workspace .ops-meal-instructions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:start}
+#ops-event-workspace .ops-meal-instructions>h4{grid-column:1/-1;margin:0}
+#ops-event-workspace .ops-meal-instructions>label{min-width:0;display:grid;gap:2px}
+@container(max-width:580px){#ops-event-workspace .ops-note-pair,#ops-event-workspace .ops-meal-instructions{grid-template-columns:minmax(0,1fr)!important}}
+}
