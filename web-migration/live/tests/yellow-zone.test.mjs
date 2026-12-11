@@ -94,8 +94,13 @@ test("Kitchen and Operations screens keep Yellow separate from the legacy Blue p
  const ui=read("../public/operations-workspaces.mjs");
  const planning=read("../public/planning.mjs");
  const api=read("../ops-core.mjs");
- // Phase 2 routes warehouse zones through the unified Kitchen navigation.
- assert.match(ui,/"kitchen-dispatch:YELLOW"/);
+ // Blue and Yellow must be reachable through the dedicated Ops UNIT Prep host,
+ // not Kitchen Dept. Purple and Green remain Kitchen dispatch.
+ assert.doesNotMatch(ui,/"kitchen-dispatch:YELLOW"/);
+ assert.match(ui,/"zone:YELLOW"/);
+ assert.ok(ui.includes('state.mode==="dispatch"?(unitZone()?"dispatch":"kitchen"):state.mode'));
+ const app=read("../public/app.mjs");
+ assert.match(app,/showTool\("ops-dispatch-workspace"\);dashboard.highlight\("stock"\);operations.open\("dispatch"\)/);
  assert.match(ui,/if\(a\.startsWith\("kitchen-dispatch:"\)\)\{const zone=a\.split\(":"\)\[1\];[^\n]*state\.mode="dispatch";state\.zone=zone;/);
  assert.match(ui,/if\(state\.zone==="YELLOW"\)\{[\s\S]*?return out\+renderYellowDispatch\(/);
  assert.match(ui,/if\(a==="yellow-prepare"\|\|a==="yellow-print"\)\{[\s\S]*?printRoot\.innerHTML=yellowPrintMarkup\(/);
