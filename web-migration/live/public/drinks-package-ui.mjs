@@ -386,7 +386,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const x=inlineControls.find(x=>x.name===name.value);
     const detailControl=x.control.cloneNode(true),detailStatus=make("small"),detailView=make("button","✎");detailView.type="button";detailView.title="Bev Select";detailView.setAttribute("aria-label","Choose drinks for "+x.name);detailView.onclick=()=>open(x);
     detailControl.removeAttribute("name");detailControl.dataset.eventPackageMirror="";detailControl.setAttribute("aria-label",x.name+" package in Event Details");detailStatus.className="dp-package-status";
-    legacy.hidden=true;legacy.after(detailControl,detailView,detailStatus);
+    legacy.hidden=true;legacy.after(detailControl,detailStatus);const bevCell=row.querySelector('[data-bev-select-cell]');if(bevCell)bevCell.replaceChildren(detailView);else detailControl.after(detailView);
     x.detailControl=detailControl;x.detailStatus=detailStatus;x.detailName=name;x.detailView=detailView;
     detailControl.onchange=()=>{if(detailControl.disabled)return;x.control.value=detailControl.value;x.control.dispatchEvent(new Event("change",{bubbles:true}));sync();};
     name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
