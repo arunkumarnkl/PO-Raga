@@ -1599,6 +1599,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.sharedTiming=projectSharedTimings(found.event,raw);
     const timingReleased=prev?await db.prepare("SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released' LIMIT 1").bind(found.event.id).first():null;
     source.sharedTiming.planningRevision=found.planningRevision;
+    source.sharedTiming.menuDraftRevision=(await draftRow(db,found.event.id))?.revision??null;
     source.timingReview=await pendingTimingAlerts(db,found.event.id);
     source.releaseHistory=await listEventReleases(db,found.event.id);
     source.amendment=await readAmendment(db,found.event.id,prev);
