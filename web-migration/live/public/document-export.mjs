@@ -18,7 +18,36 @@ export function zipStored(entries){
 }
 const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const para=(value,kind='p')=>{const heading=/^h[1-6]$/.test(kind),size=kind==='h1'?34:heading?24:20;return '<w:p><w:pPr><w:spacing w:after="80"/>'+(heading?'<w:keepNext/>':'')+'</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="'+size+'"/>'+(heading?'<w:b/><w:color w:val="24527A"/>':'')+'</w:rPr>'+String(value??'').split(/\r?\n/).map((x,i)=>(i?'<w:br/>':'')+'<w:t xml:space="preserve">'+xml(x)+'</w:t>').join('')+'</w:r></w:p>';};
-const table=node=>'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(x=>'<w:'+x+' w:val="single" w:sz="4" w:color="B8C7D4"/>').join('')+'</w:tblBorders></w:tblPr>'+[...node.rows].map(row=>'<w:tr><w:trPr><w:cantSplit/>'+(row.parentElement.tagName==='THEAD'?'<w:tblHeader/>':'')+'</w:trPr>'+[...row.cells].map(cell=>'<w:tc><w:tcPr>'+(cell.tagName==='TH'?'<w:shd w:fill="E4EDF5"/>':'')+(cell.colSpan>1?'<w:gridSpan w:val="'+cell.colSpan+'"/>':'')+'</w:tcPr>'+para(cell.innerText||cell.textContent,cell.tagName==='TH'?'h5':'p')+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';
+// Translate restricted rich-note DOM into native editable Word paragraphs/runs.
+// Lists use editable text markers; no HTML or external references are embedded.
+export function richWordParagraphs(root){
+ const blocks=new Set(["div","p","h1","h2","h3","li","ul","ol"]),fonts=new Set(["Arial","Calibri","Georgia","Times New Roman","Verdana","Tahoma","Courier New"]);
+ const hex=value=>{const v=String(value||"").toLowerCase(),m=/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/.exec(v);return /^#[0-9a-f]{6}$/.test(v)?v.slice(1).toUpperCase():m&&m.slice(1).every(x=>+x<=255)?m.slice(1).map(x=>(+x).toString(16).padStart(2,"0")).join("").toUpperCase():"";};
+ const base={font:"Arial",size:20,align:"left",bold:false,italic:false,underline:false,strike:false,color:"",fill:""};
+ let result="",runs=[],current=base;
+ const style=(n,p)=>{const v={...p},tag=n.tagName.toLowerCase(),st=n.style||{};
+  if(["b","strong","h1","h2","h3"].includes(tag))v.bold=true;
+  if(["i","em"].includes(tag))v.italic=true;if(tag==="u")v.underline=true;if(["s","strike"].includes(tag))v.strike=true;
+  if(tag==="h1")v.size=30;if(tag==="h2")v.size=26;if(tag==="h3")v.size=22;
+  const family=String(st.fontFamily||"").split(",")[0].trim().replace(/^['"]|['"]$/g,"");if(fonts.has(family))v.font=family;
+  const size=/^(\d+(?:\.\d+)?)px$/.exec(st.fontSize||"");if(size&&+size[1]>=10&&+size[1]<=28)v.size=Math.round(+size[1]*1.5);
+  if(st.fontWeight==="bold"||st.fontWeight==="700")v.bold=true;else if(["normal","400"].includes(st.fontWeight))v.bold=false;
+  if(st.fontStyle==="italic")v.italic=true;else if(st.fontStyle==="normal")v.italic=false;
+  const dec=st.textDecoration||st.textDecorationLine||"";if(dec){v.underline=dec.includes("underline");v.strike=dec.includes("line-through");}
+  if(["left","center","right","justify"].includes(st.textAlign))v.align=st.textAlign;
+  if(hex(st.color))v.color=hex(st.color);if(hex(st.backgroundColor))v.fill=hex(st.backgroundColor);return v;
+ };
+ const run=(text,v)=>{if(!text)return;const props='<w:rFonts w:ascii="'+xml(v.font)+'" w:hAnsi="'+xml(v.font)+'"/><w:sz w:val="'+v.size+'"/>'+(v.bold?'<w:b/>':'')+(v.italic?'<w:i/>':'')+(v.underline?'<w:u w:val="single"/>':'')+(v.strike?'<w:strike/>':'')+(v.color?'<w:color w:val="'+v.color+'"/>':'')+(v.fill?'<w:shd w:val="clear" w:fill="'+v.fill+'"/>':'');runs.push('<w:r><w:rPr>'+props+'</w:rPr>'+String(text).split(/\r?\n/).map((x,i)=>(i?'<w:br/>':'')+'<w:t xml:space="preserve">'+xml(x)+'</w:t>').join('')+'</w:r>');};
+ const flush=()=>{if(!runs.length)return;result+='<w:p><w:pPr><w:spacing w:after="40"/><w:jc w:val="'+(current.align==="justify"?"both":current.align)+'"/></w:pPr>'+runs.join("")+'</w:p>';runs=[];};
+ const visit=(n,p,depth=0)=>{if(depth>40)return;if(n.nodeType===3){run(n.nodeValue,p);return;}if(n.nodeType!==1)return;const tag=n.tagName.toLowerCase();if(["script","style","button","input","textarea","select"].includes(tag)||n.hidden)return;const v=style(n,p);
+  if(tag==="br"){runs.push('<w:r><w:br/></w:r>');return;}
+  if(tag==="ul"||tag==="ol"){flush();let i=0;for(const item of n.children){if(item.tagName.toLowerCase()!=="li")continue;current=v;run(tag==="ol"?String(++i)+". ":"• ",v);for(const child of item.childNodes)visit(child,style(item,v),depth+1);flush();}return;}
+  if(blocks.has(tag)){flush();current=v;for(const child of n.childNodes)visit(child,v,depth+1);flush();current=p;}
+  else for(const child of n.childNodes)visit(child,v,depth+1);
+ };
+ for(const child of root.childNodes)visit(child,base);flush();return result||para("");
+}
+const table=node=>'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(x=>'<w:'+x+' w:val="single" w:sz="4" w:color="B8C7D4"/>').join('')+'</w:tblBorders></w:tblPr>'+[...node.rows].map(row=>'<w:tr><w:trPr><w:cantSplit/>'+(row.parentElement.tagName==='THEAD'?'<w:tblHeader/>':'')+'</w:trPr>'+[...row.cells].map(cell=>'<w:tc><w:tcPr>'+(cell.tagName==='TH'?'<w:shd w:fill="E4EDF5"/>':'')+(cell.colSpan>1?'<w:gridSpan w:val="'+cell.colSpan+'"/>':'')+'</w:tcPr>'+(cell.querySelector('.ops-rich-print')?richWordParagraphs(cell):para(cell.innerText||cell.textContent,cell.tagName==='TH'?'h5':'p'))+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>';
 const png=async(node,w)=>{
  const svg=node.tagName.toLowerCase()==='svg';
  let src=node.currentSrc||node.src,width=node.naturalWidth,height=node.naturalHeight;
@@ -34,6 +63,7 @@ export async function exportDocumentWord(doc,w=doc.defaultView){
   if(node.nodeType!==1)return;
   const tag=node.tagName.toLowerCase();
   if(node.hidden||node.classList.contains('document-toolbar')||['button','script','style','link','input','select','textarea'].includes(tag))return;
+  if(node.classList.contains('ops-rich-print')){body+=richWordParagraphs(node);return;}
   if(tag==='table'){body+=table(node);return;}
   if(tag==='svg'||tag==='img'){
    const image=await png(node,w);if(!image)throw Error('Unable to embed a document image. Use PDF or retry.');
