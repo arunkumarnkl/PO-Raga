@@ -1,3 +1,4 @@
+import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
 import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
@@ -1334,6 +1335,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    action(section('sessions'),'Full package planner','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
    action(section('staffing'),'Open Staffing Planner','staffing');
    const extra=(id,title,colour)=>{const n=document.createElement('section');n.dataset.docSection=id;n.className='ops-event-document-section';n.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;n.append(h);form.insertBefore(n,save||null);return n;};
+   const arrangements=extra('arrangements','Event Arrangements','#92733d'),arrangementHost=document.createElement('div');arrangementHost.dataset.eventArrangements='';arrangements.append(arrangementHost);
+   const arrangementTemplates=state.sheet?.source?.arrangementTemplates||[],savedArrangements=state.sheet?.sheet?.data?.arrangements;
+   mountArrangementEditor(arrangementHost,Array.isArray(savedArrangements)?savedArrangements:arrangementDefaults(arrangementTemplates),arrangementTemplates,!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final"&&!state.sheet?.sheet?.plannerApproved&&!state.sheet?.sheet?.clientApproved);
    const orders=extra('orders','Purchase Orders','#475569');
    const poSource=state.sheet?.source||{},poTypes=["Drinks","CCLG","Linen","Furniture","Ice"];
    const poRows=poTypes.flatMap(type=>{
@@ -1356,7 +1360,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Suppliers','suppliers','#3d5368'],['Menu card & Signage Note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
+   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Suppliers','suppliers','#3d5368'],['Event Arrangements','arrangements','#92733d'],['Menu card & Signage Note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
    // Wide sections retain their full width. Smaller sections flow through
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
@@ -3070,6 +3074,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   }));
   return {eventType:input("eventType"),eventInfo:readEventMasterForm(form,{keepBlankSessions}),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),signageNote:input("signageNote"),plannerArrangeNote:input("plannerArrangeNote"),plannerArrangeHidden:form.querySelector(".ops-planner-arrange")?.open===false,mealInstructions:[...form.querySelectorAll("[data-instruction-session]")].map(n=>({session:n.dataset.instructionSession,note:n.value})).filter(n=>n.note.trim()),printWording:input("printWording"),
+   ...(form.querySelector("[data-event-arrangements]")?.readArrangements?{arrangements:form.querySelector("[data-event-arrangements]").readArrangements()}:{}),
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:state.sheet?.sheet?.data?.clientMenu?.status||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
