@@ -693,13 +693,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
   const itineraryRows=itinerary.map((x,i)=>'<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'">'+
-   '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'">'+
+   '<td><input name="itinStart" type="time" aria-label="Itinerary start time" value="'+esc(x.start||"")+'"></td><td>'+
    '<div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time" value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
-   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'">'+
-   '<input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
-   '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select>'+
-   '<input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'">'+
-   '<button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button></td></tr>');
+   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
+   '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
+   '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
+   '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
+   '<td><button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'Show':'Hide'):'×')+'</button></td></tr>');
   // Both the editable and printed Bar table use the same hall grouping.
   const groups=hallSetupGroups(origin,halls,data.eventInfo?.hall||e.hall||"");
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
@@ -748,7 +748,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    timingNotices+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   table(["Time","Activity / Hall","Ownership / Instructions"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
+   table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
    '<p class="ops-work-note" data-event-help>Meal headings and hall details come from Planning. Edit drinks packages and bar service instructions in the Bar &amp; Drinks Service table.</p>'+
@@ -964,7 +964,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<label class="ops-work-full">Client tasting notes / feedback<textarea name="tastingClientNotes" rows="2">'+esc(tasting.clientNotes||"")+'</textarea></label>'+
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
-   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Save Event Sheet</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
+   '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Sync &amp; Save</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
    '<p class="ops-work-note">Version R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · Last modified: '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'})):'')+
    '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
@@ -1213,9 +1213,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary)summary.hidden=editing;entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));};
   entryView.onclick=()=>{if(locked())return;state.menuPane='editor';applyMenuPane();activateMenu();};
   summaryView.onclick=()=>{if(mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return;closer.click();if(mount.firstElementChild)return;}state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();};
-  const children=[...layout.children];const after=children.indexOf(banner);
-  const retained=new Set(children.slice(0,after+1));const detailNodes=children.filter(n=>!retained.has(n));
-  const previous=new Map(detailNodes.map(n=>[n,n.hidden]));banner.after(nav,panel);
+  banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
   let foodBox=null,applyTabVisibility=()=>{},rememberSection=()=>{};
   function showSection(which){
@@ -1362,6 +1360,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    shell.append(nav,content);layout.append(shell);content.append(main);for(const node of below)if(node!==main&&node!==panel&&node!==summary&&node!==floorPrintPanel&&node!==printOptions&&node.parentElement===layout)content.append(node);
    // Keep one live form. Visibility uses a separate attribute so existing conditional hidden states and values are not changed.
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
+   const overviewOnly=[...layout.children].filter(n=>n===banner||n===reuse||n.classList.contains('ops-work-tools'));
    const sections=[...form.querySelectorAll('[data-doc-section]')];
    const independent=()=>[...content.children].filter(n=>n!==main);
    const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
@@ -1390,6 +1389,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const chosen=tabTargets.get(which);updateRibbonGroup(which);
     shell.dataset.documentView='ribbon';
     content.removeAttribute('data-event-inactive');
+    for(const node of overviewOnly)setInactive(node,which!=='details');
     for(const node of sections)setInactive(node,tabForSection(node.dataset.docSection)!==which);
     setInactive(floorContent,which!=='floor');
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
