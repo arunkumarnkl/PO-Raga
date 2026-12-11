@@ -383,7 +383,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   }
   if(state.mode==="kitchen"){
    if(kitchenAllowed())await loadSheet();
-   if(state.kitchenYellow&&state.eventId)state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
   }
   if(state.mode==="event"){
    const epoch=++eventLoadEpoch,id=state.eventId,profile=getProfile(),root=host(),creating=state.creatingEvent;
@@ -461,7 +460,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  function dispatch(){
   const count=items().length;
-  let out=header(unitZone()?"Ops UNIT Prep":"Kitchen Dept · Dispatch",state.zone==="BLUE"?"Blue Zone · Drinks, CCLG, glassware and service equipment":"Event-wise preparation · Weekly preview")+tools()+eventBanner()+(unitZone()?'<div class="ops-work-actions ops-zone-nav">'+buttons([...(blueAllowed()?[["zone:BLUE","Blue · Drinks & CCLG",state.zone==="BLUE"]]:[]),["zone:YELLOW","Yellow · Service Equipment",state.zone==="YELLOW"]])+'</div>':kitchenNav());
+  let out=header(unitZone()?"Ops UNIT Prep":"Kitchen Dept · Dispatch",state.zone==="BLUE"?"Blue Zone · Drinks, CCLG, glassware and service equipment":state.zone==="YELLOW"?"Yellow Zone · Service equipment · Event-wise and weekly preparation":"Event-wise preparation · Weekly preview")+tools()+eventBanner()+(unitZone()?'<div class="ops-work-actions ops-zone-nav">'+buttons([...(blueAllowed()?[["zone:BLUE","Blue · Drinks & CCLG",state.zone==="BLUE"]]:[]),["zone:YELLOW","Yellow · Service Equipment",state.zone==="YELLOW"]])+'</div>':kitchenNav());
   out+='<div class="ops-work-actions ops-zone-settings-nav">'+buttons([["view:settings","Settings & Routing",state.view==="settings"]])+'</div>';
   if(state.view==="settings")return out+zoneSettings();
   if(state.eventId)out+='<section class="ops-work-panel" data-finance-warehouse-review></section>';
@@ -611,10 +610,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
   let out=header("Kitchen Dept · Menu","Confirmed menus · All permitted dispatch zones")+tools()+eventBanner()+kitchenNav();
-  if(state.kitchenYellow){
-   out+='<div class="ops-work-actions">'+buttons([["yellow-kitchen-back","Back to Kitchen Dashboard",false]])+'</div>';
-   return out+renderYellowKitchen({data:state.yellowEvent,event:event()});
-  }
   if(!e)return out;
   const rows=e.sessions.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.pax)+'</td><td>'+esc(s.hall)+'</td><td>'+esc(s.style||"From Event Sheet")+'</td></tr>');
   out+='<section class="ops-work-panel"><h3>Meal sessions / serving information</h3>'+table(["Meal","Guests","Hall","Serving style"],rows)+'</section>';
@@ -2893,7 +2888,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      return;
     }
     if(a==="menu-studio"){navigate("menu");return;}
-   if(a==="kitchen-green"||a==="kitchen-purple"){state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";navigate("dispatch");return;}
+   if(a==="kitchen-green"||a==="kitchen-purple"){if(!dispatchAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";revealHost();await refresh();return;}
    if(a==="zone-save"){
     if(busy||!state.eventId||!["GREEN","PURPLE"].includes(state.zone))return;
     const id=state.eventId,zone=state.zone,profile=getProfile(),root=host(),review=state.zoneReview;
