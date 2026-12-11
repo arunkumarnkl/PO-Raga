@@ -103,7 +103,7 @@ export async function mountStaffProfiles({root,call,active}){
   }
   if(body.rows.length===1){const td=body.insertRow().insertCell();td.colSpan=11;td.textContent="No matching profiles.";}
   note.title=dup.length?dup.length+" potential duplicate pair(s); choose Duplicates in the filter.":"";
-  grid.replaceChildren(table);
+  if(dup.length){const review=el("p",dup.length+" potential duplicate pair(s) · use Duplicates filter to compare profiles.");review.className="staff-duplicate";grid.replaceChildren(review,table);}else grid.replaceChildren(table);
  }
  function findProfile(directory,kind,id,parent){
   return (kind==="staff"?directory.staffRecords:kind==="agency"?directory.teams:directory.teams?.find(t=>t.id===parent)?.managerProfiles)?.find(p=>p.id===id);
@@ -213,7 +213,7 @@ export async function mountStaffProfiles({root,call,active}){
     if(!old){p.agency="";p.agencyId="";p.active=true;}
    }
    for(const {key,n,divisor} of payFields){if(n.disabled)continue;if(n.value!==""&&(!Number.isFinite(Number(n.value))||Number(n.value)<0)){note.textContent="Enter valid pay rates.";return;}p[key]=n.value===""?(divisor===100?null:""):Math.round(Number(n.value)*100)*divisor/100;}
-   if(!old)records.push(p);
+   if(!old&&!records.some(r=>r.id===p.id))records.push(p);
    void save(directory);
   });
   commit.textContent="✓";commit.title="Save & Sync";commit.setAttribute("aria-label","Save & Sync");
