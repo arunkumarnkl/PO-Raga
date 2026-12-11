@@ -1,5 +1,5 @@
 import {mountEventBeverages} from "./event-beverages.mjs";
-import {effectivePackageGroup} from "./drinks-package-master.mjs";
+import {effectivePackageGroup,packageTableDrinkRows} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -314,6 +314,12 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   if(overview){overviewActions=make("div");overviewActions.className="dp-overview-actions";overview.append(overviewActions);overviewActions.append(status);}
   const normalPick=(choice)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
   const scope=(selection,name)=>selection?.alcohol&&["Reception","Dinner"].includes(name)?selection.alcohol:selection?.soft?.find(x=>x.session===name);
+  const tableScope=(p,choice,name)=>({tableWine:choice?.tableWine===true,sessions:p?.type==="alcohol"?event.event.sessions.filter(n=>["Reception","Dinner"].includes(n)):[name]});
+  const groupChoices=(g,choice)=>g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice?.selected?.[g.id]||[];
+  const tableRows=(choice,name)=>{
+   const p=master.packages.find(p=>p.id===choice?.packageId);if(!p)return [];
+   return packageTableDrinkRows(tableScope(p,choice,name),p.groups.flatMap(g=>groupChoices(g,choice).map(label=>({groupId:g.id,label})))).filter(r=>r.session===name);
+  };
   const sync=()=>{
    let current;try{current=collect();}catch{current=null;}
    const shared=inlineControls.filter(x=>x.alcohol&&x.alcohol.value);
@@ -331,12 +337,24 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     view.hidden=secondary;view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
     if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;x.detailView.disabled=!control.value||x.detailName.value!==x.name;}
     const p=master.packages.find(p=>p.id===choice?.packageId),labels=[];
-    for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice.selected?.[g.id]||[];if(selected.length)labels.push({name:g.name,value:selected.join(", ")});}
+    for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=groupChoices(g,choice);if(packageTableDrinkRows(tableScope(p,choice,name),selected.map(label=>({groupId:g.id,label}))).length)continue;if(selected.length)labels.push({name:g.name,value:selected.join(", ")});}
     if(p?.included?.length)labels.push({name:"Included extras",value:p.included.join(", ")});
     if(p&&choice){const formula=master.options?.softPackageInclusions?.[p.id]?.[name]?.[String(choice.mixersRequired===true)]||[];labels.push(...formula);}
     x.drinkSummary.replaceChildren();delete x.drinkSummary.dataset.longList;
     if(secondary||!labels.length)x.drinkSummary.textContent=secondary?"See shared drinks above.":control.value?"Select / review drinks":"No drinks selected";
     else{if(labels.length>6)x.drinkSummary.dataset.longList="yes";for(const item of labels){const line=make("div");line.className="dp-summary-line";line.append(make("strong",item.name+": "),doc.createTextNode(item.value));x.drinkSummary.append(line);}}
+    const tableItems=tableRows(current?choice:ap,name),previousTableItems=tableRows(ap,name);
+    const populateTableDrinks=(target)=>{
+     target.replaceChildren();
+     if(!tableItems.length&&!previousTableItems.length)return;
+     const box=make("div");box.className="ops-table-drinks";box.append(make("strong","Table drinks"+(current&&!same?" · proposed / approval pending":"")));
+     const groups=new Map();for(const item of tableItems){if(!groups.has(item.kind))groups.set(item.kind,[]);groups.get(item.kind).push(item.label);}
+     if(!groups.size)box.append(make("div","No table drinks selected"));
+     else for(const [kind,labels] of groups)box.append(make("div",kind+": "+labels.join(", ")));
+     target.append(box);
+    };
+    if(tableItems.length||previousTableItems.length){const display=make("div");populateTableDrinks(display);x.drinkSummary.append(display);}
+    for(const target of host.closest("form")?.querySelectorAll("[data-table-drinks-session]")||[])if(target.dataset.tableDrinksSession===name)populateTableDrinks(target);
     if(x.detailSummary)x.detailSummary.replaceChildren(...[...x.drinkSummary.childNodes].map(n=>n.cloneNode(true)));
    }
    const section=host.closest('[data-doc-section="drinks"]'),nav=host.closest('#ops-event-workspace')?.querySelector('[data-ops-pro-tab="drinks"]');
