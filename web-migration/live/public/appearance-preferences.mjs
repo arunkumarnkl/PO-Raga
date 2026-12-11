@@ -19,8 +19,8 @@ export function saveAppearance(storage,username,value){
 }
 
 export function resolvedAppearance(legacy,scope,account,deviceDark,localChoice="inherit"){
- const defaults=account?.defaults,personal=account?.personal;
- const density=personal?.density==="comfortable"||personal?.density==="compact"?personal.density:defaults?.density==="comfortable"?"comfortable":"compact";
+ // Retain the stored preference schema; the screen always uses the unified compact layout.
+ const density="compact";
  const theme=resolvedPalette(legacy);return {theme,density,accent:theme==="gold"?"#b69a58":UNIFIED_ACCENT};
 }
 
