@@ -608,7 +608,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     (expanded===e.id?'<div class="ops-kitchen-staff-body"><p>'+esc(e.sessions.map(s=>s.name+": "+s.pax).join(" · "))+'</p><div data-department-staffing="kitchen" data-staffing-event="'+esc(e.id)+'"></div></div>':"")+'</section>').join(""):'<p>No accessible events in this week.</p>')+'</div>';
  }
  function kitchen(){
-  if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+tools()+'<div data-mise-en-place></div><section class="ops-work-panel"><h3>Additional item requirements · Selected event</h3>'+(state.eventId?'<div data-kitchen-requirements></div>':notes("Select an event to enter additional item requirements."))+'</section>';
+  if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+tools()+'<div data-mise-en-place></div>';
   if(state.kitchenVan)return header("Kitchen Dept · Van Schedule","Weekly preparation and transport")+kitchenNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-van-schedule></div>';
   if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
@@ -1265,7 +1265,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const office=document.createElement('aside');office.className='ops-reference-office';
    const bookings=state.sheet?.source?.bookings||[];
    office.innerHTML='<h4>Office to Arrange</h4>'+table(["Requirement","Assigned supplier","Status"],bookings.filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td></tr>'))+'<p class="ops-work-note">Linked Planning allocations · edit from the relevant PO or staffing module.</p>';
-   const arrange=document.createElement('details');arrange.className='ops-planner-arrange';arrange.open=state.sheet?.sheet?.data?.plannerArrangeHidden!==true;const arrangeTitle=document.createElement('summary');arrangeTitle.textContent='Planner to Arrange';const arrangeNote=document.createElement('textarea');arrangeNote.name='plannerArrangeNote';arrangeNote.rows=2;arrangeNote.maxLength=4000;arrangeNote.setAttribute('aria-label','Planner to Arrange');arrangeNote.value=state.sheet?.sheet?.data?.plannerArrangeNote||'';arrange.append(arrangeTitle,arrangeNote);office.append(arrange);
+   const arrange=document.createElement('details');arrange.className='ops-planner-arrange';arrange.open=state.sheet?.sheet?.data?.plannerArrangeHidden!==true;const arrangeTitle=document.createElement('summary');arrangeTitle.textContent='Planner to Arrange';const arrangeNote=document.createElement('textarea');arrangeNote.name='plannerArrangeNote';arrangeNote.rows=2;arrangeNote.maxLength=4000;arrangeNote.setAttribute('aria-label','Planner to Arrange');arrangeNote.value=state.sheet?.sheet?.data?.plannerArrangeNote||'';arrange.append(arrangeTitle,arrangeNote);const requirementsHeading=document.createElement('h4');requirementsHeading.textContent='Additional Item Requirements';const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';requirements.dataset.officeRequirements='';office.append(requirementsHeading,requirements,arrange);
    overviewGrid.append(detailsColumn,office);info.append(overviewGrid);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
    const notes=field('runSheet')?.closest('label');move(itinerary,notes);const personalGroup=field('welcomeNote')?.closest('.ops-work-fields');move(personal,personalGroup);if(personalGroup){personalGroup.classList.add('ops-note-pair');const welcome=field('welcomeNote')?.closest('label');welcome?.classList.remove('ops-work-full');const signage=document.createElement('label');signage.textContent='Signage Note';const note=document.createElement('textarea');note.name='signageNote';note.rows=2;note.maxLength=4000;note.value=state.sheet?.sheet?.data?.signageNote||'';signage.append(note);personalGroup.append(signage);}move(personal,form.querySelector('.ops-work-advanced'));
@@ -1332,7 +1332,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    });
    orders.innerHTML='<h3>Purchase Orders</h3>'+table(["Category","Allocated supplier","PO status"],poRows.map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td></tr>'),"ops-po-status-table");
    const readOnlyNote=document.createElement('small');readOnlyNote.className='ops-work-note';readOnlyNote.textContent='Read-only · linked Planning and PO allocations';orders.append(readOnlyNote);
-   const kitchen=extra('kitchen','Kitchen · Additional item requirements','#21634c');const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';kitchen.append(requirements);
    const finance=document.createElement('section');finance.className='ops-event-document-section ops-merged-finance';finance.dataset.docSection='finance';finance.style.setProperty('--doc-ink','#9d4564');
    const financeHeading=document.createElement('h3');financeHeading.textContent='Finance & Event Ledger';finance.append(financeHeading);
    const extras=layout.querySelector('[data-extra-charge-panel]');if(extras)finance.append(extras);
@@ -1346,7 +1345,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
-   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Kitchen items','kitchen','#21634c'],['Suppliers','suppliers','#3d5368'],['Menu card & Signage Note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
+   for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Suppliers','suppliers','#3d5368'],['Menu card & Signage Note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
    // Wide sections retain their full width. Smaller sections flow through
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
@@ -1355,7 +1354,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const compact=document.createElement('div');compact.className='ops-event-compact-stack';compact.dataset.docPage='details';
    for(const id of ['staffing','personalisation','client','orders']){const n=section(id);if(n)compact.append(n);}
    if(compact.children.length)form.append(compact);
-   const kitchenSection=section('kitchen');if(kitchenSection)form.append(kitchenSection);
    if(floorContent)form.append(floorContent);
    if(save)form.append(save);
    const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=document.createElement('section');p.className='ops-event-document-section';p.dataset.docSection='prints';p.style.setProperty('--doc-ink','#46458a');p.append(printOptions);if(floorPrintPanel){floorPrintPanel.hidden=false;p.append(floorPrintPanel);}layout.append(p);anchor('Event Sheet Documents',p,'#46458a');}
@@ -1797,7 +1795,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    void renderReview().catch(error=>{if(active())warehouseExtra.textContent=error.message;});
   }
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
-  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:mode==="dispatch",zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
+  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:true,zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
   const quote=root.querySelector("[data-cclg-cost-quote]");
   if(quote&&state.eventId){
    const id=state.eventId,profile=getProfile(),active=()=>quote.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.eventId===id&&getProfile()===profile;
@@ -3142,6 +3140,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }
     const packageHost=form.querySelector("[data-event-package-picker]");
     if(packageHost?.savePackageDraftIfDirty)await packageHost.savePackageDraftIfDirty();
+    await form.querySelector("[data-office-requirements]")?.saveRequirementsIfDirty?.();
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
      expectedRevision:state.sheet?.sheet?.revision||0,data,...(state.menuApprovalReview?.id===state.eventId&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(syncRequested){
