@@ -120,9 +120,7 @@ function showWorkspaceTabs(group,activeId=""){
  title.textContent=group==="purchase"?"Purchase Orders":group==="staffing"?"Staffing":"Menu Card";
  nav.append(title);
  if(group==="staffing"){
-  const note=document.createElement("span");note.className="ops-workspace-tabs-note";
-  note.textContent="Staff Planning · Event shifts · Opening / Closing · Break hours";
-  nav.append(note);nav.hidden=false;dashboard.highlight("staffing");return;
+  nav.replaceChildren();nav.hidden=true;dashboard.highlight("staffing");return;
  }
  const entries=(group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>!$(id)?.hidden);
  for(const [id,label] of entries){
