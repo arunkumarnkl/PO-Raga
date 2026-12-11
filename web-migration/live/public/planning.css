@@ -949,3 +949,15 @@ color-scheme:light!important;
 .cclg-matrix-table .matrix-cell:invalid{border-color:#b85b51}
 .cclg-matrix-table .matrix-basis{display:block;font-size:10px;overflow-wrap:anywhere}
 #matrix-settings .compact-matrix input,#matrix-settings .compact-matrix select{min-width:0;max-width:100%;box-sizing:border-box}
+
+/* Staffing: a single compact heading and period/filter control row. */
+.staffing-period-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;margin:0 0 5px;min-width:0}
+.staffing-period-bar h1{flex:0 0 auto;font-size:18px;margin:0!important;white-space:nowrap}
+.staffing-period-bar>.tools{flex:1 1 auto;justify-content:flex-end;gap:4px!important;min-width:0;flex-wrap:nowrap}
+.staffing-period-bar>.tools :is(select,input,button){min-width:0;max-width:100%;font-size:12px;padding:3px 5px;min-height:28px}
+.staffing-period-bar #staffing-search{width:145px;flex:0 1 145px}
+.staffing-period-bar #active-plan{flex:0 1 210px}
+.staffing-period-bar #staffing-status-filter{flex:0 1 155px}
+.staffing-period-bar #plan-mode{flex:0 0 auto}
+.staffing-period-bar button{white-space:nowrap}
+@media(max-width:900px){.staffing-period-bar,.staffing-period-bar>.tools{flex-wrap:wrap}.staffing-period-bar>.tools{justify-content:flex-start}}
