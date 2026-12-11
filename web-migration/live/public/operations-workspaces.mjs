@@ -699,7 +699,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
   const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,source.arrivalTime||"",e.hall||"");
-  const itinerary=requiredTimeline(rowsOr("itinerary",suggested.itinerary),origin,{menus:data.menus||[],shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],clearanceRequired:(data.supplierPlan||[]).some(s=>s.collection),barChoices:source.barChoices||{}});
+  const itinerary=requiredTimeline(rowsOr("itinerary",suggested.itinerary),origin,{menus:data.menus||[],shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],clearanceRequired:(data.supplierPlan||[]).some(s=>s.collection),barChoices:source.barChoices||data.barChoices||{}});
   const halls=rowsOr("hallSetup",[]);
   const suppliers=rowsOr("supplierPlan",[]);
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
@@ -720,7 +720,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const barControls=(x,meal,primary)=>{
    if(!primary||!meal||Number(meal.pax)<=0)return "";
    const row=timing?.barSessions?.find(t=>t.session===meal.name),candidate=row?.candidate;
-   const required=source.barChoices?.[meal.name]??(itinerary.some(r=>mandatoryTimelineKind(r)==="bar"&&r.session===meal.name)?"yes":row?.status==="not-required"||meal.pack==="No drinks"?"no":candidate?.start||candidate?.end?"yes":"");
+   const required=source.barChoices?.[meal.name]??data.barChoices?.[meal.name]??(itinerary.some(r=>mandatoryTimelineKind(r)==="bar"&&r.session===meal.name)?"yes":row?.status==="not-required"||meal.pack==="No drinks"?"no":candidate?.start||candidate?.end?"yes":"");
    return '<div data-shared-timing data-schedule-bar="'+esc(meal.name)+'" class="ops-inline-bar-timing">'+
     '<label>Bar service *<select data-schedule-bar-required aria-label="'+esc(meal.name)+' bar service required"'+timingDisabled+'>'+opt("","Choose",required)+opt("yes","Yes",required)+opt("no","No",required)+'</select></label>'+
     '</div>';
@@ -2010,7 +2010,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function scheduleComplete(schedule){const valid=v=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v||"");return valid(schedule.access)&&valid(schedule.carriages)&&schedule.meals.length>0&&schedule.meals.every(x=>valid(x.start)&&valid(x.end)&&x.start!==x.end)&&schedule.bars.every(x=>x.required===false||x.required===true&&valid(x.start)&&valid(x.end)&&x.start!==x.end)&&(!schedule.bars.some(x=>x.required)||valid(schedule.lastOrders));}
  function installOperationalSchedule(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
-  const update=()=>{const warning=form.querySelector("[data-required-timing-warning]");if(warning){const messages=requiredTimelineWarnings(readEventSheetLogistics(form).itinerary);if(Object.values(currentBarChoices(form)).some(v=>!v))messages.push("Confirm bar applicability.");warning.textContent=messages.join(" · ");warning.hidden=!messages.length;}};
+  const update=()=>{const warning=form.querySelector("[data-required-timing-warning]");if(warning){const choices=currentBarChoices(form),messages=requiredTimelineWarnings(readEventSheetLogistics(form).itinerary.filter(r=>mandatoryTimelineKind(r)!=="bar"||choices[r.session]!=="no"));if(Object.values(currentBarChoices(form)).some(v=>!v))messages.push("Confirm bar applicability.");warning.textContent=messages.join(" · ");warning.hidden=!messages.length;}};
   form.addEventListener("change",ev=>{if(ev.target.hasAttribute("data-schedule-bar-required"))syncMenuItinerary(root);update();});update();
  }
  const instructionFields={welcomeNote:"welcomeRich",signageNote:"signageRich",plannerArrangeNote:"plannerArrangeRich",specialRequests:"specialRequestsRich",runSheet:"runSheetRich",seatingNotes:"seatingNotesRich",venueNotes:"venueNotesRich",packageNotes:"packageNotesRich",supplierNotes:"supplierNotesRich"};
@@ -2252,23 +2252,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      timingClean=null;
      say(result.message||"Operational review note recorded.",true);
     }finally{busy=false;b.disabled=false;}
-    return;
-   }
-   if(a==="save-operational-schedule"){
-    if(busy)return;
-    const root=host(),id=state.eventId,profile=getProfile(),form=root?.querySelector('[data-ops-form="event"]'),timing=state.sheet?.source?.sharedTiming,sheet=state.sheet?.sheet;
-    const active=()=>state.mode==="event"&&state.eventId===id&&profile===getProfile()&&root===host()&&!root.hidden;
-    if(!active()||!form||!timing?.canSave||!sheet?.revision)throw Error("Save the Draft Event Sheet first. Approved/released timings require the amendment workflow.");
-    if(!timingClean||timingClean.id!==id||timingClean.profile!==profile||timingClean.sheet!==JSON.stringify(state.sheet)||timingClean.form!==JSON.stringify(readEventForm(form)))throw Error("Save other Event Sheet changes and reopen the event before saving timings.");
-    const schedule=operationalScheduleInput(form),valid=v=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v||"");
-    if(!valid(schedule.access)||!schedule.meals.length||schedule.meals.some(x=>!valid(x.start)||!valid(x.end)||x.start===x.end)||schedule.bars.some(x=>x.required&&(!valid(x.start)||!valid(x.end)||x.start===x.end))||schedule.bars.some(x=>x.required)&&!valid(schedule.lastOrders))throw Error("Complete supplier access, every meal opening/closing, each applicable bar opening/closing and final Last Orders.");
-    if(!window.confirm("Save these shared operational timings and review affected POs, staffing and issued documents?"))return;
-    busy=true;b.disabled=true;const priorInert=form.inert;form.inert=true;
-    try{
-     await form.querySelector("[data-event-package-picker]")?.savePackageDraftIfDirty?.();
-     const result=await call("/api/ops/shared-timing/"+encodeURIComponent(id),"POST",{kind:"schedule",confirm:true,...schedule,expectedPlanningRevision:timing.planningRevision,expectedSheetRevision:sheet.revision,...(Number.isSafeInteger(sheet.menuReview?.revision)?{expectedMenuRevision:sheet.menuReview.revision}:{})});
-     timingClean=null;if(!active())return;await refresh();say(result.message||"Operational timings saved and synchronised.",true);
-    }finally{form.inert=priorInert;busy=false;b.disabled=false;}
     return;
    }
    if(a==="save-shared-timing"){
@@ -3077,7 +3060,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   }));
   return {eventType:input("eventType"),eventInfo:readEventMasterForm(form,{keepBlankSessions}),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),signageNote:input("signageNote"),plannerArrangeNote:input("plannerArrangeNote"),plannerArrangeHidden:form.querySelector(".ops-planner-arrange")?.open===false,mealInstructions:[...form.querySelectorAll("[data-instruction-session]")].map(n=>({session:n.dataset.instructionSession,note:n.value,...(n.richNote?{rich:n.richNote}:{})})).filter(n=>n.note.trim()),...readInstructionFormats(form),printWording:input("printWording"),
    ...(form.querySelector("[data-event-arrangements]")?.readArrangements?{arrangements:form.querySelector("[data-event-arrangements]").readArrangements()}:{}),
-   logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
+   barChoices:currentBarChoices(form),logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:state.sheet?.sheet?.data?.clientMenu?.status||"Awaiting selection",reference:input("clientMenuReference"),
     notes:input("clientMenuNotes"),sourceId:state.sheet?.sheet?.data?.clientMenu?.sourceId||""},
    ...readEventSheetLogistics(form,omitHallRow),
@@ -3187,7 +3170,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       state.lastPlanningSync=result.ordersNeedReview?
        "Planning synchronised. Linked Drinks/CCLG POs and dispatch require review.":"Planning successfully synchronised.";
       let timingMessage="";
-      if(scheduleComplete(schedule)){
+      if(scheduleComplete(schedule)&&(!data.itinerary.some(r=>mandatoryTimelineKind(r)==="clearance")||!!schedule.clearance)){
        const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId));
        if(fresh.source?.sharedTiming?.canSave){
         try{const timing=await call("/api/ops/shared-timing/"+encodeURIComponent(state.eventId),"POST",{kind:"schedule",confirm:true,...schedule,expectedPlanningRevision:fresh.source.sharedTiming.planningRevision,expectedSheetRevision:fresh.sheet.revision,...(Number.isSafeInteger(fresh.source.sharedTiming.menuDraftRevision)?{expectedMenuRevision:fresh.source.sharedTiming.menuDraftRevision}:{})});timingMessage=" "+(timing.message||"Shared timings synchronised.");}catch(error){timingMessage=" Timing synchronisation failed: "+error.message+" · review before releasing dependent documents.";}
