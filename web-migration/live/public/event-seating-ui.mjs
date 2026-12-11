@@ -284,7 +284,12 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 5px}
 .bar-service-table{table-layout:fixed;width:100%;border-collapse:collapse}.bar-service-table td,.bar-service-table th{vertical-align:top;overflow-wrap:anywhere}.bar-service-table .bar-hall-heading th{background:#d5c5a0;color:#28241c;text-align:left}.bar-pax{display:inline;font-weight:400;font-size:9px}.bar-package-cell>div{margin-bottom:3px}
 @media screen{body{max-width:210mm;margin:10px auto;padding:9mm;border:1px solid #555}button{padding:6px 10px}}
 @media print{button{display:none}}
-.reference-menu-row{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));align-items:stretch}.reference-menu-row[data-menu-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.reference-menu-row[data-menu-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}.reference-menu-column{border:1px solid #555;min-width:0;text-align:center}.reference-menu-column h4,.reference-menu-column h5{background:#d5c5a0;color:#222;padding:3px;margin:0;border-bottom:1px solid #777;break-after:avoid}.reference-menu-column h5{background:#fff;text-decoration:underline;font-size:10px}.reference-menu-dish{padding:2px 4px;break-inside:avoid;overflow-wrap:anywhere}.reference-menu-dish :is(small,span){display:block;font-size:9px}.reference-menu-dish .ops-menu-declared{color:#a00000}
+.reference-menu-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:3mm}.reference-menu-row[data-menu-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}.reference-menu-stack{display:grid;gap:2mm;align-content:start;min-width:0}.reference-menu-column{border:1px solid #b9aa8b;min-width:0;text-align:left;background:#fff;margin:0}.reference-menu-column h4,.reference-menu-column h5{background:#d5c5a0;color:#222;padding:3px 5px;margin:0;border-bottom:1px solid #b9aa8b;break-after:avoid}.reference-menu-column h5{background:#E9DEC4;color:#513D20;font-size:10px}.reference-menu-dish{padding:2px 5px;break-inside:avoid;overflow-wrap:anywhere;border-bottom:1px solid #eee}.reference-menu-dish :is(small,span){display:block;font-size:9px}.reference-menu-dish .ops-menu-declared{color:#a00000}.reference-meal-note,.reference-menu-empty{padding:4px 5px;margin:0}.reference-meal-note{border-top:1px solid #b9aa8b}.reference-menu-column .ops-inline-meal-total{padding:4px 5px}.reference-menu-column .ops-inline-meal-total span{display:block}
+.reference-menu-column[data-meal-kind="breakfast"]>h4{background:#D7E4CE;color:#29462B}
+.reference-menu-column[data-meal-kind="lunch"]>h4{background:#D8E4EF;color:#244663}
+.reference-menu-column[data-meal-kind="hi-tea"]>h4{background:#EADFCB;color:#594629}
+.reference-menu-column[data-meal-kind="reception"]>h4{background:#E3D9ED;color:#58406D}
+.reference-menu-column[data-meal-kind="dinner"]>h4{background:#CBB78D;color:#513D20}
 `;
 export function eventSheetPrintDocument(kind,event,sheet){
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
@@ -324,12 +329,12 @@ export function eventSheetPrintDocument(kind,event,sheet){
    const reviewed=sheet.menuReview;
    const current=eventMenuSummary(reviewed,sheet.revision);
    if((current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final'))||(!final&&current.state==='preview')){
-    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null,{reference:true})+'</section>');
+    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null,{reference:true,mealInstructions:internal?rows(d.mealInstructions):[],selectedSessions:sessions})+'</section>');
    }else{
     sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
    }
-   if(internal)sections.push(boxNotes("Meal-wise special instructions","event-notes",[...rows(d.mealInstructions).map(n=>para(n.session,n.note,n.rich)),para("Unallocated special instructions",d.specialRequests,d.specialRequestsRich)]));
+   if(internal){const summaryShown=(current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final'))||(!final&&current.state==='preview');const included=new Set(summaryShown?[...current.meals.map(m=>m.name),...sessions.filter(s=>Number(s.pax)>0).map(s=>s.name)].map(n=>String(n).trim().toLowerCase()):[]);const remaining=rows(d.mealInstructions).filter(n=>!included.has(String(n.session).trim().toLowerCase()));sections.push(boxNotes("Additional / unallocated special instructions","event-notes",[...remaining.map(n=>para(n.session,n.note,n.rich)),para("Unallocated special instructions",d.specialRequests,d.specialRequestsRich)]));}
    if(client)sections.push(boxNotes("Personalisation","event-overview",[para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & "))]));
   }
   if(planner||kind==="operations")sections.push(boxNotes("Menu card & Signage Note","event-notes",[para("Menu Card Note",d.welcomeNote,d.welcomeRich),para("Signage Note",d.signageNote,d.signageRich)]),...(!d.plannerArrangeHidden?[boxNotes("Planner to Arrange","event-notes",[para("Instructions",d.plannerArrangeNote,d.plannerArrangeRich)])]:[]));
