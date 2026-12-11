@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS ops_session_service_catalogue (singleton INTEGER PRIMARY KEY CHECK(singleton=1), options TEXT NOT NULL);
+INSERT OR IGNORE INTO ops_session_service_catalogue(singleton,options) VALUES(1,'[{"id":"Buffet","label":"Buffet · Single"},{"id":"Buffet Multi","label":"Buffet · Course-wise"},{"id":"Plated Service","label":"Plated"},{"id":"Thali","label":"Thali"},{"id":"Bowl Food","label":"Bowl Food"},{"id":"Canapé","label":"Canapé"},{"id":"Live Station","label":"Live Station"},{"id":"Mixed","label":"Mixed"},{"id":"Other","label":"Other"}]');
