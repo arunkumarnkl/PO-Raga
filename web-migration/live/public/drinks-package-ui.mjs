@@ -49,7 +49,7 @@ export function renderPackagePicker(root,model,initial={}){
     choices.className="dp-checklist";const chosen=new Set(previous.slice(0,limit)),search=make("input"),list=make("div");search.type="search";search.placeholder="Search "+g.name.toLowerCase();search.setAttribute("aria-label","Search "+g.name);list.className="dp-choice-grid";choices.append(search,list);
     const controls=labels.map(label=>{const line=make("label"),input=make("input");input.type="checkbox";input.checked=chosen.has(label);line.append(input,doc.createTextNode(label));list.append(line);return {label,line,input};});
     const enabled=()=>!mixer||entry.mixersRequired,count=()=>chosen.size,selected=()=>labels.filter(label=>chosen.has(label));
-    const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=!c.input.checked&&chosen.size>=limit;c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
+    const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=model.readOnly===true||!c.input.checked&&chosen.size>=limit;c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
     search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
     if(!labels.length)list.append(make("p","No approved options configured; ask your planner."));
     updates.push({limit:g.fixed&&mixer?null:g.limit,optional:g.optional,count,enabled});entry.groups.push({id:g.id,selected,enabled});redraw();continue;
@@ -300,7 +300,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   host.replaceChildren(picker,actions,status);
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
-  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true},initial);
+  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked},initial);
   // One picker/collector is moved within the Bar table; no duplicate editors.
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
@@ -323,7 +323,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
     view.hidden=secondary;view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
-    if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;}
+    if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;x.detailView.disabled=!control.value||x.detailName.value!==x.name;}
     const p=master.packages.find(p=>p.id===choice?.packageId),labels=[];
     for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice.selected?.[g.id]||[];if(selected.length)labels.push({name:g.name,value:selected.join(", ")});}
     x.drinkSummary.replaceChildren();delete x.drinkSummary.dataset.longList;
@@ -344,19 +344,19 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   };
   host.refreshPackageIndicators=sync;
   if(barTable&&editorRow){
-   const details=make("details"),summary=make("summary","Close package items");details.className="dp-inline-details";details.hidden=true;details.append(summary);picker.before(details);details.append(picker);picker.classList.add("dp-event-inline-picker");picker.querySelector(":scope > h3")?.replaceChildren(doc.createTextNode("Selected drinks / item choices"));picker.querySelector(":scope > p")?.setAttribute("hidden","");
+   const dialog=make("dialog"),dialogHeader=make("header"),dialogTitle=make("strong","Bev Select"),done=make("button","×");dialog.className="dp-event-dialog";dialog.setAttribute("aria-label","Beverage selection");done.type="button";done.setAttribute("aria-label","Close beverage selection");dialogHeader.append(dialogTitle,done);dialog.append(dialogHeader,picker);host.closest("#ops-event-workspace").append(dialog);editorRow.hidden=true;picker.classList.add("dp-event-inline-picker");picker.querySelector(":scope > h3")?.replaceChildren(doc.createTextNode("Selected drinks / item choices"));picker.querySelector(":scope > p")?.setAttribute("hidden","");
    const requests=picker.querySelector(".dp-request-list")?.closest("section");if(requests){const extra=make("details"),title=make("summary","Special requests / add item");requests.before(extra);extra.append(title,requests);extra.className="dp-inline-requests";requests.querySelector("h3")?.remove();}
-   const home=editorRow.parentNode;let opened=null;
-   const close=()=>{opened=null;details.open=false;details.hidden=true;home.append(editorRow);refreshDisclosure();};
-   details.addEventListener("toggle",()=>{if(!details.open&&opened)close();});
+   let opened=null;
+   const close=()=>{opened=null;if(dialog.open)dialog.close();refreshDisclosure();};
+   done.onclick=close;dialog.addEventListener("close",()=>{opened=null;refreshDisclosure();});
    const sidebar=picker.querySelector(".dp-premium-side"),layout=picker.querySelector(".dp-premium-layout");if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
    const sources=[...picker.querySelectorAll(".dp-meal-row")],rows=[...barTable.querySelectorAll("[data-bar-package-session]")];
    const findSource=name=>sources.find(row=>row.querySelector("strong")?.textContent.trim()===name);
-   refreshDisclosure=()=>{for(const x of inlineControls){const expanded=opened===x&&details.open;x.view.textContent=expanded?"Close items":"Edit drinks";x.view.setAttribute("aria-expanded",String(expanded));} };
+   refreshDisclosure=()=>{for(const x of inlineControls){const expanded=opened===x&&dialog.open;x.view.textContent="✎";x.view.title="Edit drinks";x.view.setAttribute("aria-expanded",String(expanded));x.detailView?.setAttribute("aria-expanded",String(expanded));} };
    const open=(x,force=false)=>{
     if(!x||!x.control.value)return;const primary=x.alcohol?.value?inlineControls.find(y=>y.name==="Reception"&&y.alcohol?.value)||x:x;
-    if(!force&&opened===primary&&details.open){close();return;}
-    opened=primary;primary.row.after(editorRow);details.hidden=false;details.open=true;primary.source.querySelector('button[data-menu-view-only]')?.click();refreshDisclosure();
+    if(!force&&opened===primary&&dialog.open){close();return;}
+    opened=primary;dialogTitle.textContent="Bev Select · "+(primary.alcohol?.value&&inlineControls.some(y=>y!==primary&&y.alcohol?.value)?"Reception / Dinner":primary.name);primary.source.querySelector('button[data-menu-view-only]')?.click();if(!dialog.open)dialog.showModal();refreshDisclosure();
    };
    for(const row of rows){
     const name=row.dataset.barPackageSession,source=findSource(name),wrap=row.querySelector("[data-bar-package-control]"),[soft,alcohol]=source?[...source.querySelectorAll("select")]:[];
@@ -384,10 +384,10 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const name=row.querySelector('[name="eventSessionName"]'),legacy=row.querySelector('[name="eventSessionPack"]');
     if(!legacy||!inlineControls.some(x=>x.name===name?.value))continue;
     const x=inlineControls.find(x=>x.name===name.value);
-    const detailControl=x.control.cloneNode(true),detailStatus=make("small");
+    const detailControl=x.control.cloneNode(true),detailStatus=make("small"),detailView=make("button","✎");detailView.type="button";detailView.title="Bev Select";detailView.setAttribute("aria-label","Choose drinks for "+x.name);detailView.onclick=()=>open(x);
     detailControl.removeAttribute("name");detailControl.dataset.eventPackageMirror="";detailControl.setAttribute("aria-label",x.name+" package in Event Details");detailStatus.className="dp-package-status";
-    legacy.hidden=true;legacy.after(detailControl,detailStatus);
-    x.detailControl=detailControl;x.detailStatus=detailStatus;x.detailName=name;
+    legacy.hidden=true;legacy.after(detailControl,detailView,detailStatus);
+    x.detailControl=detailControl;x.detailStatus=detailStatus;x.detailName=name;x.detailView=detailView;
     detailControl.onchange=()=>{if(detailControl.disabled)return;x.control.value=detailControl.value;x.control.dispatchEvent(new Event("change",{bubbles:true}));sync();};
     name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
    }
@@ -400,7 +400,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   sync();
   if(overviewActions)overviewActions.append(actions);
-  if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
+  if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))if(!control.hasAttribute("data-menu-view-only")&&control.type!=="search")control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
   const settings=make("details"),settingsTitle=make("summary","Client sharing / pricing / finance options");settings.className="dp-event-package-settings";settings.append(settingsTitle);(overviewActions||host).insertBefore(settings,actions);
   const sharing=make("div");sharing.className="ops-work-actions dp-client-sharing";settings.append(sharing);
   const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
