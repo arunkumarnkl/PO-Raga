@@ -7,18 +7,42 @@ export async function mountStaffProfiles({root,call,active}){
  const button=(label,fn)=>{const b=el("button",label);b.type="button";b.className="secondary";b.onclick=fn;return b;};
  const select=(values,value)=>{const s=el("select");for(const entry of values){const [k,label]=Array.isArray(entry)?entry:[entry,entry];const o=el("option",label);o.value=k;s.append(o);}s.value=value??"";return s;};
  const input=(type,value)=>{const n=el("input");n.type=type;n.value=value??"";return n;};
- const field=(parent,label,n)=>{const l=el("label",label+" ");l.append(n);parent.append(l);return n;};
+ const field=(parent,label,n)=>{const l=el("label",label+" ");l.append(n);(parent.fieldCell?.(label)||parent).append(l);return n;};
  const money=v=>v===""||v==null||!Number.isFinite(Number(v))?"—":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(Number(v));
- let data,busy=false;
- const search=input("search",""),filter=select(["All profiles","Agencies","Chef","Kitchen Porter","Event Manager","Driver","Planner","Independent"],"All profiles");
+ let data,busy=false,editingRow=null;
+ const search=input("search",""),filter=select(["All profiles","Agencies","Chef","Kitchen Porter","Event Manager","Driver","Planner","Independent","Duplicates","Inactive","Deleted"],"All profiles");
  search.placeholder="Search name, agency or role";search.setAttribute("aria-label","Search staff profiles");filter.setAttribute("aria-label","Staff profile category");
  const bar=el("div");bar.className="ops-work-actions";
  const editor=el("section"),grid=el("div"),note=el("p");
  editor.className="ops-work-panel";editor.hidden=true;grid.className="ops-work-grid";note.setAttribute("role","status");
- const refresh=button("Refresh",()=>load()),add=button("+ Staff",()=>edit("staff")),agencyAdd=button("+ Agency",()=>edit("agency"));
- bar.append(el("h2","Staff Profiles"),filter,search,add,agencyAdd,refresh);
- root.replaceChildren(bar,note,editor,grid);
- function setBusy(v){busy=v;for(const b of [refresh,add,agencyAdd])b.disabled=v;}
+ const iconButton=(symbol,label,fn)=>{const b=button(symbol,fn);b.title=label;b.setAttribute("aria-label",label);return b;};
+ const css=el("style",`
+ #staff-profiles-workspace .staff-inline-grid{width:100%;min-width:0;container-type:inline-size}
+ #staff-profiles-workspace .staff-inline-table{width:100%;table-layout:fixed;min-width:0!important;border-collapse:collapse;font-size:12px}
+ #staff-profiles-workspace .staff-inline-table th,#staff-profiles-workspace .staff-inline-table td{padding:4px 3px!important;min-width:0!important;overflow-wrap:anywhere;white-space:normal!important;vertical-align:top}
+ #staff-profiles-workspace .staff-inline-table th{position:sticky;top:0;z-index:1;background:var(--ui-surface,#fff)}
+ #staff-profiles-workspace .staff-inline-table input,#staff-profiles-workspace .staff-inline-table select{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 2px!important;min-height:25px!important;height:auto;font-size:11px!important;margin:0!important}
+ #staff-profiles-workspace .staff-inline-table input[type=checkbox]{width:auto!important;min-height:0!important}
+ #staff-profiles-workspace .staff-inline-table label{display:block;font-size:10px;min-width:0;white-space:normal}
+ #staff-profiles-workspace .staff-inline-table fieldset{padding:2px;min-width:0;margin:0}
+ #staff-profiles-workspace .staff-inline-table fieldset label{display:flex;align-items:center;gap:3px}
+ #staff-profiles-workspace .staff-inline-table button{min-width:0!important;min-height:25px!important;padding:3px 5px!important;font-size:13px!important;line-height:1.1}
+ #staff-profiles-workspace .staff-inline-table [data-staff-editing]{outline:1px solid var(--ui-border,#a98c55)}
+ #staff-profiles-workspace .staff-inline-table .staff-actions{display:flex;flex-wrap:wrap;gap:3px}
+ #staff-profiles-workspace .staff-inline-table .staff-duplicate{display:block;color:#a06000;font-weight:600;font-size:10px}
+ #staff-profiles-workspace .staff-inline-table [hidden]{display:none!important}
+ @container (max-width:760px){
+ #staff-profiles-workspace .staff-inline-table colgroup,#staff-profiles-workspace .staff-inline-table thead{display:none}
+ #staff-profiles-workspace .staff-inline-table,#staff-profiles-workspace .staff-inline-table tbody{display:block}
+ #staff-profiles-workspace .staff-inline-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px;border:1px solid var(--ui-border,#aaa);margin-bottom:6px}
+ #staff-profiles-workspace .staff-inline-table td{display:block}
+ #staff-profiles-workspace .staff-inline-table td::before{content:attr(data-label);display:block;font-size:10px;font-weight:600}
+ }
+ `);
+ grid.className="staff-inline-grid";
+ bar.append(el("h2","Staff Profiles"),filter,search);
+ root.replaceChildren(css,bar,note,editor,grid);
+ function setBusy(v){busy=v;for(const b of grid.querySelectorAll("button"))b.disabled=v||!!editingRow&&!editingRow.contains(b);search.disabled=filter.disabled=v||!!editingRow;}
  async function load(){
   if(busy||!active())return;
   setBusy(true);note.textContent="Loading Staff Profiles…";editor.hidden=true;
@@ -29,7 +53,7 @@ export async function mountStaffProfiles({root,call,active}){
  async function save(directory){
   if(busy||!active())return;
   setBusy(true);
-  try{const result=await call(endpoint,"POST",{revision:data.revision,staffRecords:directory.staffRecords,teams:directory.teams});if(!active())return;data=result;editor.hidden=true;note.textContent="Staff profile saved.";render();}
+  try{const result=await call(endpoint,"POST",{revision:data.revision,staffRecords:directory.staffRecords,teams:directory.teams});if(!active())return;data=result;editor.hidden=true;editingRow=null;note.textContent="Staff profile saved.";render();}
   catch(e){if(active())note.textContent=e.message;}
   finally{setBusy(false);}
  }
@@ -47,38 +71,56 @@ export async function mountStaffProfiles({root,call,active}){
    if(Object.hasOwn(v,"drivingAllowancePence"))row.allowance=price("drivingAllowancePence");
   }
   const q=search.value.trim().toLowerCase(),kind=filter.value;
-  const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
-  for(const label of ["Name","Role / type","Contact","WhatsApp","Communication","Hourly","Single","Double","Driving allowance","Status","Actions"])head.append(el("th",label));
-  for(const p of rows.filter(p=>(kind==="All profiles"||kind==="Agencies"&&p.kind==="agency"||kind==="Independent"&&p.independent===true||p.roles.includes(kind))&&[p.name,p.kind,p.contact,...p.roles].join(" ").toLowerCase().includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)))){
+  const table=el("table");table.className="staff-inline-table";const cols=el("colgroup");
+  for(const w of [15,12,16,9,10,6,6,6,7,6,7]){const c=el("col");c.style.width=w+"%";cols.append(c);}table.append(cols);
+  const head=table.createTHead().insertRow(),body=table.createTBody(),labels=["Name","Role / type","Contact","WhatsApp","Communication","Hourly","Single","Double","Driving allowance","Status","Actions"];
+  for(const label of labels)head.append(el("th",label));
+  const dup=(data.audit?.duplicates||[]);
+  const duplicateKeys=new Set(dup.flatMap(d=>d.profiles.map(p=>JSON.stringify([p.kind,p.parent||"",p.id]))));
+  const addRow=body.insertRow();const addCell=addRow.insertCell();addCell.colSpan=11;
+  const type=select([["staff","Staff"],["agency","Agency"]],kind==="Agencies"?"agency":"staff");type.setAttribute("aria-label","New profile type");type.style.maxWidth="150px";
+  addCell.append(type,iconButton("+","Add selected profile type",()=>{if(editingRow)return;edit(type.value,null,null,addRow);}));
+
+  for(const p of rows.filter(p=>{
+   const source=findProfile(data,p.kind,p.id,p.parent),archived=source?.archived===true,duplicate=duplicateKeys.has(JSON.stringify([p.kind,p.parent||"",p.id]));
+   return (kind==="Deleted"?archived:!archived&&(kind==="All profiles"||kind==="Inactive"&&!p.active||kind==="Duplicates"&&duplicate||kind==="Agencies"&&p.kind==="agency"||kind==="Independent"&&p.independent===true||p.roles.includes(kind)))&&[p.name,p.kind,p.contact,...p.roles].join(" ").toLowerCase().includes(q);
+  }).sort((a,b)=>String(a.name).localeCompare(String(b.name)))){
    const tr=body.insertRow();
    for(const v of [p.name,p.kind==="agency"?"Agency · "+p.roles.join(", "):p.roles.join(" / "),p.contact||"—"])tr.insertCell().textContent=v;
    const profile=findProfile(data,p.kind,p.id,p.parent),linked=profile?.role==="Planner"?data.people?.find(x=>x.id===profile.plannerContactId):null;
    const number=whatsappContact(profile?.whatsapp,profile?.phone||linked?.phone),chat=tr.insertCell(),link=whatsappAnchor(document,number,p.name);if(link)chat.append(link);else chat.textContent="—";
    tr.insertCell().textContent=profile?.communicationMode||"Email";
    for(const v of [money(p.rate),money(p.single),money(p.double),money(p.allowance),p.active?"Active":"Inactive"])tr.insertCell().textContent=v;
-   const actions=tr.insertCell();actions.append(button("Edit",()=>edit(p.kind,p.id,p.parent)));
-   actions.append(button("Rate history",()=>editRates(p.kind,p.id,p.parent)));
+   const actions=tr.insertCell(),wrap=el("div");wrap.className="staff-actions";actions.append(wrap);
    const source=findProfile(data,p.kind,p.id,p.parent);
-   actions.append(button(source?.active===false?"Restore":"Deactivate",()=>toggleStatus(p.kind,p.id,p.parent)));
-   if(p.kind==="agency"&&p.active)actions.append(button("+ Manager",()=>edit("manager",null,p.id)));
+   if(duplicateKeys.has(JSON.stringify([p.kind,p.parent||"",p.id]))){const flag=el("small","Possible duplicate");flag.className="staff-duplicate";flag.title="Same-name profile; compare contact, role and agency before deactivating.";tr.cells[0].append(flag);}
+   if(source?.archived){tr.cells[9].textContent="Deleted";wrap.append(iconButton("↶","Restore deleted profile",()=>toggleStatus(p.kind,p.id,p.parent))); }
+   else{
+    wrap.append(iconButton("✎","Edit "+p.name,()=>edit(p.kind,p.id,p.parent,tr)),iconButton("◷","Rate history",()=>editRates(p.kind,p.id,p.parent)),iconButton(source?.active===false?"↶":"⊘",source?.active===false?"Restore":"Deactivate",()=>toggleStatus(p.kind,p.id,p.parent)),iconButton("⌫","Delete (retain historical record)",()=>toggleStatus(p.kind,p.id,p.parent,true)));
+    if(p.kind==="agency"&&p.active)wrap.append(iconButton("+","Add agency Event Manager",()=>{const row=body.insertRow(tr.sectionRowIndex+1);edit("manager",null,p.id,row);}));
+   }
+   [...tr.cells].forEach((td,i)=>td.dataset.label=labels[i]);
   }
-  if(!body.rows.length){const td=body.insertRow().insertCell();td.colSpan=11;td.textContent="No matching profiles.";}
+  if(body.rows.length===1){const td=body.insertRow().insertCell();td.colSpan=11;td.textContent="No matching profiles.";}
+  note.title=dup.length?dup.length+" potential duplicate pair(s); choose Duplicates in the filter.":"";
   grid.replaceChildren(table);
  }
  function findProfile(directory,kind,id,parent){
   return (kind==="staff"?directory.staffRecords:kind==="agency"?directory.teams:directory.teams?.find(t=>t.id===parent)?.managerProfiles)?.find(p=>p.id===id);
  }
- function toggleStatus(kind,id,parent){
+ function toggleStatus(kind,id,parent,remove=false){
   if(busy||!data||!active())return;
   const directory=structuredClone({staffRecords:data.staffRecords||[],teams:data.teams||[]}),p=findProfile(directory,kind,id,parent);
   if(!p)return;
-  const restore=p.active===false;
-  if(!window.confirm((restore?"Restore ":"Deactivate ")+p.name+"? Existing records will be retained."))return;
+  if(editingRow)return;
+  const restore=!remove&&p.active===false;
+  if(!window.confirm((remove?"Delete ":restore?"Restore ":"Deactivate ")+p.name+"? Historical records and IDs will be retained."))return;
   p.active=restore;
+  if(remove)p.archived=true;else if(restore)p.archived=false;
   void save(directory);
  }
  function editRates(kind,id,parent){
-  if(busy||!data||!active())return;
+  if(busy||!data||!active()||editingRow)return;
   const p=findProfile(data,kind,id,parent);if(!p)return;
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const mapping=kind==="agency"?[["hourlyPence","Hourly","hourlyRate"],["porterSinglePence","Porter single","porterSingleShiftRate"],["porterDoublePence","Porter double","porterDoubleShiftRate"]]:kind==="manager"?[["singlePence","Single","singleShiftRate"],["doublePence","Double","doubleShiftRate"]]:[["hourlyPence","Hourly","rate"],["singlePence","Single","singleShiftRate"],["doublePence","Double","doubleShiftRate"],...(p.role==="Chef"?[["drivingAllowancePence","Driving allowance","drivingAllowancePence"]]:[])];
@@ -110,8 +152,8 @@ export async function mountStaffProfiles({root,call,active}){
   });
   editor.replaceChildren(el("h3",p.name+" · Rate history"),el("p","Historical rates are preserved. Choose today or a future date after the most recently scheduled rate."),scroll,box,commit,button("Close",()=>{editor.hidden=true;}));editor.hidden=false;
  }
- function edit(kind,id,parent){
-  if(busy||!data||!active())return;
+ function edit(kind,id,parent,tr){
+  if(busy||!data||!active()||editingRow||!tr)return;
   const directory=structuredClone({staffRecords:data.staffRecords||[],teams:data.teams||[]});
   const team=directory.teams.find(t=>t.id===parent);
   if(team)team.managerProfiles??=[];
@@ -119,7 +161,16 @@ export async function mountStaffProfiles({root,call,active}){
   if(!records)return;
   const old=id?records.find(r=>r.id===id):null;if(id&&!old)return;
   const p=old||{id:crypto.randomUUID(),name:""};
-  const box=el("div");box.className="ops-work-tools";editor.replaceChildren(el("h3",(old?"Edit ":"Add ")+(kind==="manager"?"agency Event Manager":kind==="agency"?"agency":"staff profile")),box);editor.hidden=false;
+  editingRow=tr;tr.dataset.staffEditing="";editor.hidden=true;tr.replaceChildren();
+  const labels=["Name","Role / type","Contact","WhatsApp","Communication","Hourly","Single","Double","Driving allowance","Status","Actions"];
+  const cells=labels.map(label=>{const td=tr.insertCell();td.dataset.label=label;return td;});
+  const box=el("div");
+  box.fieldCell=label=>cells[label==="Name"?0:label==="Role"||label==="Linked Ragasaan Team contact"||label==="Can drive"?1:/^(Phone|Email|Agency email|Assigned vehicle|Licence expiry)/.test(label)?2:label==="WhatsApp number"?3:/^(Communication|WhatsApp permission)/.test(label)?4:/Hourly/.test(label)?5:/single/i.test(label)?6:/double/i.test(label)?7:/allowance/i.test(label)?8:1];
+  if(kind!=="staff")cells[1].append(el("strong",kind==="agency"?"Agency":"Agency Event Manager · "+(team?.name||"")));
+  cells[9].textContent=old?.active===false?"Inactive":"Active";
+  search.disabled=filter.disabled=true;
+  for(const b of grid.querySelectorAll("button"))if(!tr.contains(b))b.disabled=true;
+  note.textContent="Edit the highlighted row and save using ✓.";
   const name=field(box,"Name",input("text",p.name));name.maxLength=90;
   const whatsapp=field(box,"WhatsApp number",input("tel",p.whatsapp||""));whatsapp.maxLength=45;whatsapp.placeholder="+44… (optional)";
   const communication=field(box,"Communication",select(COMMUNICATION_MODES,p.communicationMode||"Email"));
@@ -131,7 +182,7 @@ export async function mountStaffProfiles({root,call,active}){
    email=field(box,"Agency email group",input("text",p.mailGroup||""));
    const roles=el("fieldset");roles.append(el("legend","Roles supplied"));
    for(const r of [...new Set([...(data.agencyRoles||[]),...(p.roles||[])])]){const n=input("checkbox","");n.checked=(p.roles||[]).includes(r);field(roles,r,n);roleChecks.push([r,n]);}
-   box.append(roles);pay("hourlyRate","Hourly £");pay("porterSingleShiftRate","Porter single £");pay("porterDoubleShiftRate","Porter double £");
+   cells[1].append(roles);pay("hourlyRate","Hourly £");pay("porterSingleShiftRate","Porter single £");pay("porterDoubleShiftRate","Porter double £");
   }else if(kind==="manager"){
    pay("singleShiftRate","Single shift £");pay("doubleShiftRate","Double shift £");
   }else{
@@ -165,7 +216,8 @@ export async function mountStaffProfiles({root,call,active}){
    if(!old)records.push(p);
    void save(directory);
   });
-  editor.append(commit,button("Cancel",()=>{editor.hidden=true;note.textContent="";}));
+  commit.textContent="✓";commit.title="Save & Sync";commit.setAttribute("aria-label","Save & Sync");
+  const actions=el("div");actions.className="staff-actions";actions.append(commit,iconButton("×","Cancel profile edits",()=>{editingRow=null;note.textContent="";search.disabled=filter.disabled=false;render();}));cells[10].append(actions);name.focus();
  }
- search.oninput=render;filter.onchange=render;await load();
+ search.oninput=()=>{if(!editingRow)render();};filter.onchange=()=>{if(!editingRow)render();};await load();
 }
