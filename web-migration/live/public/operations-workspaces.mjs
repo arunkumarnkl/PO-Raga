@@ -612,10 +612,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.kitchenVan)return header("Kitchen Dept · Van Schedule","Weekly preparation and transport")+kitchenNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-van-schedule></div>';
   if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
-  let out=header("Kitchen Dept · Menu","Confirmed menus · All permitted dispatch zones")+tools()+eventBanner()+kitchenNav();
+  let out=header("Kitchen Dept · Menu","Confirmed food menus & allergens")+kitchenNav()+tools()+eventBanner();
   if(!e)return out;
-  const rows=e.sessions.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.pax)+'</td><td>'+esc(s.hall)+'</td><td>'+esc(s.style||"From Event Sheet")+'</td></tr>');
-  out+='<section class="ops-work-panel"><h3>Meal sessions / serving information</h3>'+table(["Meal","Guests","Hall","Serving style"],rows)+'</section>';
   if(sheet?.status==="Final"){
    const dishRows=Array.isArray(menus)?menus.map(m=>'<tr><td>'+esc(m.session||"")+'</td><td>'+esc(m.course||"")+'</td><td>'+esc(m.time||"")+'</td><td>'+esc(m.servingType||"")+'</td><td>'+esc(Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes||"")+'</td></tr>'):[];
    const approved=sheet.menuReview?.locked===true&&sheet.menuReview?.approvalStatus==="Final"&&eventMenuSummary(sheet.menuReview,sheet.revision).state==="draft";
@@ -625,7 +623,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
   out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
-  if(staffingPermission(getProfile(),"kitchenStaffing"))out+='<section class="ops-work-panel" data-department-staffing="kitchen"></section>';
   out+='<section class="ops-work-panel"><h3>Kitchen · Additional item requirements</h3><div data-kitchen-requirements></div></section>';
   return out;
  }
