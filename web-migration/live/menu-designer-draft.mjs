@@ -92,9 +92,11 @@ export function buildDesignerDraft(handoff,masters){
  // a valid renderer preview or a released menu until dishes have been saved.
  const initialSnapshot=source.saved&&source.status==='Draft'&&issues.length===0&&rows.every(r=>!r.dishes?.length)&&meals.length<=50?(()=>{
   const initial=meals.filter(m=>key(m.name)!=='reception').map((m,i)=>{
-   const name=str(m.name),matching=rows.filter(r=>key(r.session)===key(name)),mode=styles.get(key(matching[0]?.servingType||m.style))|| (key(name)==='dinner'?'Plated Service':'Buffet');
+   const name=str(m.name),matching=rows.filter(r=>key(r.session)===key(name)),configured=Array.isArray(m.courseSelection)?m.courseSelection:[],courseWise=["Buffet Multi","Mixed"].includes(m.style)||m.style==="Other"&&configured.length>1;
+   const mode=styles.get(key(matching[0]?.servingType))||(courseWise?'Plated Service':styles.get(key(m.style)))|| (key(name)==='dinner'?'Plated Service':'Buffet');
+   const courseServices=mode==='Plated Service'?Object.fromEntries(configured.filter(c=>['Starter','Main Course','Dessert'].includes(c.course)&&['Plated Service','Buffet','Bowl Food','Thali'].includes(c.style)).map(c=>[c.course,c.style])):{};
    const time=str(matching.find(r=>r.time)?.time||m.time||m.start);
-   return {id:'initial-meal-'+(i+1),name,serviceMode:mode,time:/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)?time:'',courseTimes:{},courseServices:{},formatSelection:[]};
+   return {id:'initial-meal-'+(i+1),name,serviceMode:mode,time:/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)?time:'',courseTimes:{},courseServices,formatSelection:[]};
   });
   return initial.length?{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions:initial,items:[],pageTextSizes:[]}:null;
  })():null;
