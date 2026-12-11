@@ -1453,8 +1453,71 @@ async function verify(){
   await adminPage.locator("#admin-price-import-status, [data-admin-pane=vendors] .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
   assert.deepEqual(priceRequest.rows,[{ingredientId:"54",source:"vendor:19",basis:"Pack",price:9.25}]);
   await verifyPlanningHandoff(adminPage,"http://127.0.0.1:"+server.address().port);
+  await verifyLiveAcceptance(context,"http://127.0.0.1:"+server.address().port);
   await context.close();
   console.log("Live Split browser smoke test passed");
  }finally{await browser.close();}
 }
+
+// Exercise the deployed Event Sheet renderer itself, not just its Planning link.
+// A populated source-menu element and Office to Arrange table reproduce the
+// production table-shadowing defect. Use synthetic data only.
+async function verifyLiveAcceptance(context,base){
+ const page=await context.newPage();page.setDefaultTimeout(8000);
+ try{
+  await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></body></html>'}));
+  await page.goto(base+"/acceptance-harness.html");
+  await page.evaluate(async()=>{
+   const {mountOperationsWorkspaces}=await import("/operations-workspaces.mjs");
+   const $=id=>document.getElementById(id),profile={role:"Admin",username:"acceptance"};
+   const sessions=[{name:"Lunch",pax:100,hall:"Main Hall",style:"Buffet",pack:"Full"}];
+   const e={id:"acceptance-event",no:"QA-1",title:"QA event",date:"2026-12-10",venue:"Sample Hall",hall:"Main Hall",sessions,planner:"QA Planner"};
+   const sheet={ok:true,source:{sessions,bookings:[{type:"Drinks",supplier:"QA supplier",status:"Assigned"}]},sheet:{revision:1,status:"Draft",plannerApproved:false,clientApproved:false,data:{eventType:"Wedding",menus:[{session:"Lunch",course:"Single Menu",servingType:"Buffet",time:"12:00",dishes:["Sample dish"]}],seating:[],floorFixtures:[],floorAttachments:[]}}};
+   const yellow={ok:true,eventId:e.id,editable:true,items:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",unit:"Each"}],sessions,quantities:[{itemId:"YEL-1",session:"Lunch",quantity:4,revision:1}],handover:{status:"Draft"}};
+   const showWorkspace=id=>{for(const name of ["ops-event-workspace","ops-kitchen-workspace","ops-dispatch-workspace"])$(name).hidden=name!==id;};
+   const call=async(path,method="GET")=>{
+    if(method!=="GET")throw Error("Unexpected mutation in acceptance fixture: "+path);
+    if(path==="/api/ops/events")return {ok:true,events:[e]};
+    if(path==="/api/ops/event-sheet/create/options")return {canCreate:true,venues:[],revision:1};
+    if(path==="/api/ops/event-sheet/"+e.id)return sheet;
+    if(path.startsWith("/api/ops/event-sheet/copy-sources"))return {sources:[]};
+    if(path.startsWith("/api/ops/menu/dishes?"))return {available:true,items:[]};
+    if(path.startsWith("/api/ops/menu/linked?"))return {linked:false,menus:[]};
+    if(path.startsWith("/api/ops/venue-prep/"))return {fullHire:false};
+    if(path.startsWith("/api/ops/finance/extras?"))return {extras:[]};
+    if(path.startsWith("/api/ops/blue-zone?"))return {ok:true,week:"2026-12-07",events:[e],rows:[],catalog:[],canEdit:true};
+    if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
+    if(path==="/api/ops/yellow/event/"+e.id)return yellow;
+    if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
+    throw Error("Optional fixture endpoint unavailable: "+path);
+   };
+   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace});
+   window.acceptance={ops,showWorkspace,eventId:e.id};
+   await ops.open("event",e.id);
+  });
+  const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
+  assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
+  const office=page.locator("#ops-event-workspace .ops-reference-office");
+  await office.waitFor({state:"attached"});
+  assert.match(await office.innerText(),/Office to Arrange/);
+  assert.match(await office.innerText(),/QA supplier/);
+  assert.equal(await office.locator("table").count(),1);
+  assert.equal(await page.locator('#ops-event-workspace [data-ops-form="event"]').count(),1);
+  await page.evaluate(async()=>{const {ops,showWorkspace,eventId}=window.acceptance;showWorkspace("ops-kitchen-workspace");await ops.open("kitchen",eventId);});
+  await page.locator("#ops-kitchen-workspace .ops-kitchen-nav").waitFor();
+  assert.equal(await page.locator('#ops-kitchen-workspace [data-ops-action="kitchen-dispatch:YELLOW"]').count(),0);
+  await page.evaluate(async()=>{const {ops,showWorkspace,eventId}=window.acceptance;showWorkspace("ops-dispatch-workspace");await ops.open("dispatch",eventId);});
+  await page.locator('#ops-dispatch-workspace [data-ops-action="zone:YELLOW"]').click();
+  await page.locator("#ops-dispatch-workspace .ops-yellow-dispatch").waitFor();
+  assert.equal(await page.locator("#ops-kitchen-workspace").isVisible(),false);
+  assert.match(await page.locator("#ops-dispatch-workspace .ops-yellow-dispatch").innerText(),/Acceptance tray/);
+  await page.locator('#ops-dispatch-workspace [data-ops-action="yellow-open-kitchen"]').click();
+  await page.locator("#ops-dispatch-workspace .ops-yellow-kitchen").waitFor();
+  assert.equal(await page.locator("#ops-kitchen-workspace").isVisible(),false);
+  assert.equal(await page.locator('#ops-dispatch-workspace [data-yellow-qty="YEL-1"]').inputValue(),"4");
+  assert.equal(await popup.count(),0);
+  console.log("Production acceptance: Event Sheet render and separate Yellow Zone passed");
+ }finally{await page.close();}
+}
+
 verify().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());
