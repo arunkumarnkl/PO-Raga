@@ -21,11 +21,24 @@ export function renderPackagePicker(root,model,initial={}){
  const tierGrid=make("div");tierGrid.className="dp-tier-grid";tierGrid.setAttribute("role","group");tierGrid.setAttribute("aria-label","Alcohol package tier");alcoholArea.append(tierGrid);sidebar.append(alcoholArea);
  const mealArea=make("section");mealArea.className="dp-section";mealArea.append(make("h4","Soft drinks · session-wise"));sidebar.append(mealArea);
  const alcoholChoices=make("section");alcoholChoices.className="dp-section";main.append(alcoholChoices);
+ const customFallback=make("div");customFallback.className="dp-custom-fallback";
+ const fallbackSlots={};
+ for(const kind of Object.keys(model.customHosts||{})){const d=make("details");d.className="dp-group";d.open=true;d.append(make("summary",kind+"s"));const slot=make("div");d.append(slot);fallbackSlots[kind]=slot;customFallback.append(d);}
+ if(model.customHosts)main.append(customFallback);
+ function placeCustom(entry){
+  if(!model.customHosts)return;
+  for(const [kind,node] of Object.entries(model.customHosts)){
+   const slot=entry?.customSlots?.[kind]||fallbackSlots[kind];
+   if(node.parentElement!==slot)slot.append(node);
+   fallbackSlots[kind].parentElement.hidden=slot!==fallbackSlots[kind];
+  }
+  customFallback.hidden=Object.values(fallbackSlots).every(x=>x.parentElement.hidden);
+ }
  function entryValue(entry){
   return {packageId:entry.select.value,selected:Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()])),mixersRequired:entry.mixersRequired===true,...(entry.type==="alcohol"?{tableWine:entry.tableWine?.checked===true}:{})};
  }
  function render(entry,old={}){
-  const {content,type}=entry;content.replaceChildren();entry.groups=[];entry.tableWine=null;entry.mixersRequired=false;
+  const {content,type}=entry;content.replaceChildren();entry.groups=[];entry.customSlots={};entry.tableWine=null;entry.mixersRequired=false;
   const p=available(type).find(x=>x.id===entry.select.value);if(!p){content.hidden=true;return;}content.hidden=false;
   content.append(make("h4",p.name+" · category selections"));
   const terms=[...(p.duration?[p.duration/60+" hours"]:[]),...(p.minGuests?["Minimum "+p.minGuests+" guests"]:[])];
@@ -44,8 +57,11 @@ export function renderPackagePicker(root,model,initial={}){
    const box=make("details");box.className="dp-group";if(mixer){mixerBoxes.push(box);box.hidden=!entry.mixersRequired;}
    const summary=make("summary"),name=make("span",g.name);name.className="dp-group-name";const counter=make("span");counter.className="dp-count";summary.append(name,counter);box.append(summary);content.append(box);
    categoryRows.push({name:g.name,box,counter,enabled:()=>!mixer||entry.mixersRequired});
-   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);continue;}
-   const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);
+   const customKind=g.kind==="recipe"&&(/mocktail/i.test(g.id+" "+g.name)?"Mocktail":/cocktail/i.test(g.id+" "+g.name)?"Cocktail":null);
+   const customSlot=customKind&&model.customHosts?make("div"):null;
+   if(customSlot){customSlot.className="dp-custom-slot";entry.customSlots[customKind]=customSlot;}
+   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);if(customSlot)box.append(customSlot);continue;}
+   const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);if(customSlot)box.append(customSlot);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&x.defaultSelected===true));
    const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
    if(previous.length>limit)box.append(make("p","Previous selection exceeds the current limit. Review the choices before saving; the approved record is unchanged."));
@@ -111,7 +127,7 @@ export function renderPackagePicker(root,model,initial={}){
  }
  // Remember unsaved choices per tier for this view only. Changing cards never
  // writes to the server, and restoring a tier restores the user's local choices.
- function focusEntry(entry){focused=entry;for(const p of picks){const panel=p.type==="alcohol"?p.content:p.detail;if(panel)panel.dataset.menuFocused=p===entry?"yes":"no";}if(entry?.detail)entry.detail.open=true;}
+ function focusEntry(entry){focused=entry;for(const p of picks){const panel=p.type==="alcohol"?p.content:p.detail;if(panel)panel.dataset.menuFocused=p===entry?"yes":"no";}if(entry?.detail)entry.detail.open=true;placeCustom(entry);}
  function change(entry,value){
   if(entry.select.value===value){focusEntry(entry);return;}
   if(entry.select.value)entry.cache.set(entry.select.value,entryValue(entry));
@@ -138,7 +154,7 @@ export function renderPackagePicker(root,model,initial={}){
   if(model.compactAlcohol){if(["Reception","Dinner"].includes(session)){const a=select(row,session+" alcohol package",tierOptions.map(p=>[p.id,p.name]),alcohol.select.value);alcoholDropdowns.push(a);a.onchange=()=>change(alcohol,a.value);}else row.append(make("small","Alcohol: not applicable"));}
   const coverage=make("span");coverage.className="dp-coverage";row.append(coverage);
   const detail=make("details");detail.className="dp-meal-details";const summary=make("summary","Choose drinks for "+session),content=make("div");detail.append(summary,content);main.append(detail);mealArea.append(row);
-  const entry={type:"soft",session,select:s,groups:[],tableWine:null,content,cache:new Map(),coverage,detail,lastValue:s.value};picks.push(entry);const view=make("button","View menu");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{if(isCovered(entry))focusEntry(alcohol);else if(entry.select.value)focusEntry(entry);};row.append(view);entry.view=view;
+  const entry={type:"soft",session,select:s,groups:[],tableWine:null,content,cache:new Map(),coverage,detail,lastValue:s.value};picks.push(entry);const view=make("button","View menu");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{if(isCovered(entry))focusEntry(alcohol);else if(entry.select.value||model.customHosts)focusEntry(entry);};row.append(view);entry.view=view;
   s.onchange=()=>{const value=s.value;s.value=entry.lastValue;change(entry,value);entry.lastValue=s.value;detail.open=!!s.value&&!isCovered(entry);};render(entry,prior);
  }
  function isCovered(entry){return !!alcohol.select.value&&["Reception","Dinner"].includes(entry.session);}
@@ -147,7 +163,7 @@ export function renderPackagePicker(root,model,initial={}){
   for(const {id,b,selected} of tierButtons){const on=id===alcohol.select.value;b.setAttribute("aria-pressed",String(on));selected.textContent=on?"Selected":"Select";}
   for(const entry of picks.filter(x=>x.type==="soft")){
    const covered=isCovered(entry);entry.coverage.textContent=covered?"Included in alcohol package at approval"+(entry.select.value?" · soft draft retained":""):entry.select.value?"Separate soft package":"No soft package selected";
-   entry.detail.hidden=!entry.select.value||covered;entry.view.disabled=!entry.select.value&&!covered;
+   entry.detail.hidden=!entry.select.value||covered;entry.view.disabled=!entry.select.value&&!covered&&!model.customHosts;
   }
   if(!focused||!focused.select.value||focused.type==="soft"&&isCovered(focused))focusEntry(picks.find(x=>x.select.value&&(x.type==="alcohol"||!isCovered(x)))||alcohol);
  }
@@ -304,7 +320,9 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   host.replaceChildren(picker,actions,status);
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
-  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked},initial);
+  const customHosts=Object.fromEntries(["Cocktail","Mocktail"].map(kind=>{const node=make("div");node.className="ops-event-beverages dp-custom-recipes";return [kind,node];}));
+  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts},initial);
+  const collectCustom=mountEventBeverages({host:picker,typeHosts:customHosts,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   // One picker/collector is moved within the Bar table; no duplicate editors.
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
@@ -334,8 +352,8 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice)===normalPick(saved);
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
-    view.hidden=secondary;view.disabled=!control.value;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
-    if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;x.detailView.disabled=!control.value||x.detailName.value!==x.name;}
+    view.hidden=secondary;view.disabled=false;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
+    if(x.detailControl){x.detailControl.value=control.value;x.detailControl.disabled=locked||x.detailName.value!==x.name||secondary;x.detailStatus.textContent=secondary?"Shared with "+primary.name+" · "+state:state;x.detailView.disabled=x.detailName.value!==x.name;}
     const p=master.packages.find(p=>p.id===choice?.packageId),labels=[];
     for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=groupChoices(g,choice);if(packageTableDrinkRows(tableScope(p,choice,name),selected.map(label=>({groupId:g.id,label}))).length)continue;if(selected.length)labels.push({name:g.name,value:selected.join(", ")});}
     if(p?.included?.length)labels.push({name:"Included extras",value:p.included.join(", ")});
@@ -381,7 +399,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const findSource=name=>sources.find(row=>row.querySelector("strong")?.textContent.trim()===name);
    refreshDisclosure=()=>{for(const x of inlineControls){const expanded=opened===x&&dialog.open;x.view.textContent="✎";x.view.title="Edit drinks";x.view.setAttribute("aria-expanded",String(expanded));x.detailView?.setAttribute("aria-expanded",String(expanded));} };
    const open=(x,force=false)=>{
-    if(!x||!x.control.value)return;const primary=x.alcohol?.value?inlineControls.find(y=>y.name==="Reception"&&y.alcohol?.value)||x:x;
+    if(!x)return;const primary=x.alcohol?.value?inlineControls.find(y=>y.name==="Reception"&&y.alcohol?.value)||x:x;
     if(!force&&opened===primary&&dialog.open){close();return;}
     opened=primary;dialogTitle.textContent="Bev Select · "+(primary.alcohol?.value&&inlineControls.some(y=>y!==primary&&y.alcohol?.value)?"Reception / Dinner":primary.name);primary.source.querySelector('button[data-menu-view-only]')?.click();if(!dialog.open)dialog.showModal();refreshDisclosure();
    };
@@ -421,9 +439,6 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const note=make("small","New or renamed sessions must be saved first. Reception and Dinner share one alcohol package.");
    (overviewActions||host).prepend(note);
   }
-  const recipeHost=make("section");recipeHost.className="ops-event-beverages ops-arrangement-card";
-  const barSection=host.closest('[data-doc-section="drinks"]');(overviewActions||barSection||host).append(recipeHost);
-  const collectCustom=mountEventBeverages({host:recipeHost,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
   function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();}
   picker.addEventListener("change",markPending);
