@@ -5,19 +5,20 @@ import {resolvedPalette,resolvedAppearance} from "../public/appearance-preferenc
 import {defaultAppearance,defaultPersonalAppearance} from "../appearance-settings.mjs";
 const src=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Only two unified themes apply across modules, regardless of legacy and device settings",()=>{
+test("Only gold applies across modules regardless of legacy and device settings",()=>{
  const app=src("../public/app.mjs"),admin=src("../public/admin-ui.mjs"),html=src("../public/index.html");
  for(const theme of ["sage","gold","grey","dark","plum","unknown"]){
-  const expected=theme==="gold"?"gold":"sage";
+  const expected="gold";
   for(const scope of ["workspace","planning","staffing","drinks","cclg"]){
    assert.equal(resolvedAppearance({theme,sectionThemes:{staffing:"dark",planning:"plum"}},scope,{defaults:defaultAppearance,personal:{mode:"dark",density:"compact"}},true).theme,expected);
   }
  }
- assert.match(app,/resolvedAppearance\(appearanceSettings,scope,accountAppearance\)/);
+ assert.match(app,/resolvedAppearance\(\)/);
  assert.match(app,/page\.dataset\.poTheme=theme/);
  assert.match(app,/host\.dataset\.poTheme=theme/);
- assert.match(admin,/theme:themeChoice\.value,scope:"workspace"/);
- assert.match(html,/<option value="sage">Violet · White header text<\/option><option value="gold">Gold · Black text<\/option>/);
+ assert.doesNotMatch(admin,/themeChoice|admin-po-theme/);
+ assert.match(html,/<html[^>]+data-po-theme="gold"/);
+ assert.doesNotMatch(html,/admin-po-theme|Unified theme/);
  assert.doesNotMatch(html,/id="(?:personal-appearance|admin-theme-scope|admin-review-appearance|admin-review-accent)"/);
  assert.doesNotMatch(app,/deviceAppearance|personal-appearance/);
 });
@@ -33,7 +34,7 @@ test("Database migration changes appearance only and preserves existing schema c
  assert.match(old,/CHECK \(theme IN \('plum','sage','gold','grey','dark'\)\)/);
 });
 
-test("Approved Violet and Gold palette colours and readable borders",()=>{
+test("Gold screen tables keep thin borders and solid status cells",()=>{
  const css=src("../public/operations-theme.css"),planning=src("../public/planning.css");
  assert.match(css,/--ui-action:#5B348E/);
  assert.match(css,/--ui-action-text:#FFFFFF/);
@@ -44,4 +45,7 @@ test("Approved Violet and Gold palette colours and readable borders",()=>{
  assert.match(planning,/--plan-action:#5B348E;--plan-action-text:#FFFFFF/);
  assert.match(planning,/--plan-action:#D6B76A;--plan-action-text:#111111/);
  assert.match(css,/@media screen/);
+ assert.match(css,/--gold-table-line:#9b7317/);
+ assert.match(css,/border:1px solid var\(--gold-table-line\)/);
+ assert.match(css,/background:var\(--status-bg\)!important/);
 });

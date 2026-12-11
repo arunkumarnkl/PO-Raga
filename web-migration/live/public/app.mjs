@@ -217,7 +217,7 @@ function showWorkspaceTabs(group,activeId=""){
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
   else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
-  setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
+  setThemeScope();
   renderRelatedSettings(active);
   observeHeaderActions(active?$(active):null);
  }
@@ -363,23 +363,16 @@ async function start(){
  try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
  catch(e){say(e.message);}
 }
-let appearanceSettings=null,themeScope="workspace",accountAppearance=null;
-
-function setThemeScope(scope=themeScope){
- themeScope=scope;
- const {theme,density,accent}=resolvedAppearance(appearanceSettings,scope,accountAppearance);
+function setThemeScope(){
+ const {theme,density,accent}=resolvedAppearance();
  const page=document.documentElement;page.dataset.poTheme=theme;page.dataset.poDensity=density;page.style.setProperty("--review-accent",accent);
  const host=$("planning-host");if(host){host.dataset.poTheme=theme;host.dataset.poDensity=density;host.dataset.opsUnified="true";}
 }
 function applyWorkspaceAppearance(settings){
- appearanceSettings=settings;
  poUI.setNavigation(settings?.navigation);
  setThemeScope();
 }
-function showAccountAppearance(data){
- accountAppearance=data?.defaults&&data?.personal?data:null;
- setThemeScope();
-}
+setThemeScope();
 let selectedHistoryKind="CCLG",planningUI=null,planningMountPromise=null,planningEpoch=0;
 function resetPlanningWorkspace(){
  planningEpoch++;
@@ -403,7 +396,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
     planningMountPromise=(async()=>{
      const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
      if(headerActionPanel?.id==="planning-workspace"&&headerActionShadow!==shadow)observeHeaderActions(headerActionPanel);
-     host.dataset.poTheme=document.documentElement.dataset.poTheme||"sage";
+     host.dataset.poTheme=document.documentElement.dataset.poTheme||"gold";
      host.dataset.poDensity=document.documentElement.dataset.poDensity||"compact";
      host.dataset.opsUnified="true";
      if(!shadow.querySelector("link[data-planning-style]")){
@@ -451,7 +444,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   const activeButton=tab==="Build"?"open-po":tab==="Staffing"?"open-staffing":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
   for(const id of ["open-planning","open-staffing","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
   $(activeButton)?.setAttribute("aria-current","page");
-  setThemeScope(tab==="Staffing"?"staffing":tab==="CCLG"?"cclg":tab==="Linen"?"linen":tab==="Furniture"?"linen":tab==="Ice"?"linen":"planning");
+  setThemeScope();
   $("dashboard-portfolio-root").hidden=true;
   if(marker==="fresh-order")planningUI.startOrder?.(tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG");
  }catch(e){
@@ -494,15 +487,13 @@ async function showProfile(profile){
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
  // Independent authenticated startup reads.
- const [appearance,portfolioRole,opsAccess,accountPrefs]=await Promise.all([
+ const [appearance,portfolioRole,opsAccess]=await Promise.all([
   call("/api/po/workspace-settings").catch(()=>null),
   call("/api/portfolio/events").then(r=>r.role||"",()=> ""),
-  call("/api/ops/events").then(()=>true,()=>false),
-  call("/api/appearance").catch(()=>null)
+  call("/api/ops/events").then(()=>true,()=>false)
  ]);
  if(signedIn!==profile)return;
  applyWorkspaceAppearance(appearance);
- showAccountAppearance(accountPrefs);
  profile.portfolioRole=portfolioRole;
  $("open-portfolio").hidden=true;
  for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=true;
@@ -733,14 +724,14 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();signedIn=null;selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("ops-main-logout").addEventListener("click",()=>$("logout").click());
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();signedIn=null;selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-dashboard").addEventListener("click",()=>openDashboardHome());
@@ -854,7 +845,7 @@ newUserForm.addEventListener("submit",async(event)=>{
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onOpenPackages:event=>openSelectedEventTask("packages",event),onOpenQueue:()=>can(signedIn,"planning")&&can(signedIn,"orders")&&!signedIn.planningOnly?openPlanningPanel("Build"):poUI.openNew(),onReturnToPlanning:async(plan,marker)=>{const selected=selectedPlanningEvent;await openPlanningPanel("Plan",plan,marker);if(selected&&plan===selected.planId)await planningUI?.selectEvent(selected.id);}});
 const portfolioUI=mountPortfolioUI({call,$,say,getProfile:()=>signedIn});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
-mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onAccountAppearance:showAccountAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
+mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
 const dashboard=mountOperationsDashboard({call,$,can,getProfile:()=>signedIn,selectTask:(workspace,e)=>openSelectedEventTask(workspace,e),navigate:id=>$(id)?.click(),selectEvent:async e=>{rememberPlanningEvent(e);if(!$("open-planning").hidden){await openPlanningPanel("Plan",e.planId||null);await planningUI?.selectEvent(e.id);}else if(can(signedIn,"kitchenDashboard"))await openSelectedEventTask("kitchen",e);}});
 $("ops-suppliers-link").addEventListener("click",()=>{
  if(!can(signedIn,"vendors","view"))return;
