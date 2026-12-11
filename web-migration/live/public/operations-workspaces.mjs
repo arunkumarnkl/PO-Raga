@@ -1,3 +1,4 @@
+import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
 import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
 import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
@@ -620,7 +621,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const approved=sheet.menuReview?.locked===true&&sheet.menuReview?.approvalStatus==="Final"&&eventMenuSummary(sheet.menuReview,sheet.revision).state==="draft";
    out+='<section class="ops-work-panel"><h3>Confirmed Food Menu &amp; Allergens</h3>'+
     (approved?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):table(["Session","Course","Time","Serving","Dishes"],dishRows)+'<p class="ops-warning">Legacy event: approved allergen snapshot unavailable. The source course list is not an allergen declaration. Verify against the approved Menu Studio record before service.</p>')+
-    (sheet.data?.specialRequests?'<h4>Unallocated special instructions</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+(sheet.data?.mealInstructions||[]).filter(n=>n.note).map(n=>'<h4>'+esc(n.session)+' · Special instructions</h4><p class="ops-kitchen-special-requests">'+esc(n.note)+'</p>').join('')+'</section>';
+    (sheet.data?.specialRequests?'<h4>Unallocated special instructions</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+(sheet.data?.mealInstructions||[]).filter(n=>n.note).map(n=>'<h4>'+esc(n.session)+' · Special instructions</h4><p class="ops-kitchen-special-requests">'+renderRichNote(n.note,n.rich)+'</p>').join('')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
   out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
@@ -693,7 +694,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
   const label=x.session||"General / activity";
   const legacy=[["hallSession",x.session],["hallName",x.hall],["hallActivity",x.activity],["hallTables",x.tables],["hallLayout",x.layout],["hallSeating",x.seating],["hallEquipment",x.equipment],["hallNotes",x.notes],["hallOriginalStage",x.stage]].map(([k,v])=>hidden(k,v)).join("");
-  return '<div class="ops-hall-note-row" data-hall-row="'+esc(x.index)+'" data-hall-fixed="'+(x.fixed?"yes":"no")+'"><div class="ops-hall-note-meal">'+esc(label)+'</div><div class="ops-hall-note-entry">'+legacy+'<textarea name="hallSetupText" aria-label="Hall setup '+esc(label)+'" maxlength="4000" rows="1">'+esc(hallInstructionText(x))+'</textarea></div><button type="button" data-ops-action="hall-instruction-remove" aria-label="'+(x.fixed?"Clear":"Remove")+' setup instructions" title="'+(x.fixed?"Clear instructions; retain session":"Remove setup row")+'">×</button></div>';
+  return '<div class="ops-hall-note-row" data-hall-row="'+esc(x.index)+'" data-hall-fixed="'+(x.fixed?"yes":"no")+'"><div class="ops-hall-note-meal">'+esc(label)+'</div><div class="ops-hall-note-entry">'+legacy+'<textarea name="hallSetupText" aria-label="Hall setup '+esc(label)+'" maxlength="4000" rows="1" data-rich-note="'+esc(JSON.stringify(x.setupRich||null))+'">'+esc(hallInstructionText(x))+'</textarea></div><button type="button" data-ops-action="hall-instruction-remove" aria-label="'+(x.fixed?"Clear":"Remove")+' setup instructions" title="'+(x.fixed?"Clear instructions; retain session":"Remove setup row")+'">×</button></div>';
  }
  function hallInstructionGroup(hall,entries){
   return '<section class="ops-hall-instruction-group" data-hall-location="'+esc(hall)+'"><h5>'+esc(hall)+'<span class="ops-hall-actions"><button type="button" data-ops-action="hall-instruction-add" aria-label="Add setup row" title="Add setup row">+</button><button type="button" data-ops-action="hall-location-remove" aria-label="Remove optional location" title="Remove optional location">×</button></span></h5>'+entries.map(hallInstructionRow).join("")+'</section>';
@@ -729,7 +730,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     '<label>Bar service *<select data-schedule-bar-required aria-label="'+esc(meal.name)+' bar service required"'+timingDisabled+'>'+opt("","Choose",required)+opt("yes","Yes",required)+opt("no","No",required)+'</select></label>'+
     '<div data-schedule-bar-times'+(required==="yes"?"":" hidden")+'><label>Open *<input type="time" data-schedule-bar-start aria-label="'+esc(meal.name)+' bar opening" value="'+esc(candidate?.start||"")+'"'+timingDisabled+'></label><label>Close *<input type="time" data-schedule-bar-end aria-label="'+esc(meal.name)+' bar closing" value="'+esc(candidate?.end||"")+'"'+timingDisabled+'></label></div></div>';
   };
-  const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,itinerary,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" class="ops-bar-note" placeholder="Service instructions" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
+  const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,itinerary,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" class="ops-bar-note" placeholder="Service instructions" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2" data-rich-note="'+esc(JSON.stringify(x.stageRich||null))+'">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
    '<div class="ops-work-actions" data-shared-timing><label data-schedule-last-container hidden>Final bar last orders *<input type="time" data-schedule-last aria-label="Final bar last orders" value="'+esc(timing?.eventBar?.lastOrders||"")+'"'+timingDisabled+'></label><button type="button" data-ops-action="save-operational-schedule"'+timingDisabled+'>Save timings &amp; sync</button><small>Save event details and package changes first. Confirm all applicable timings together.</small></div>';
 
   const linkedBookings=(source.bookings||[]).filter(x=>x.status!=="Not required"||x.supplier);
@@ -795,7 +796,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const hallSetup=[...form.querySelectorAll("[data-hall-row]")].filter(tr=>tr!==omitHallRow).map(tr=>({
    session:value(tr,"hallSession"),activity:value(tr,"hallActivity"),hall:value(tr,"hallName"),tables:value(tr,"hallTables")===""?"":Number(value(tr,"hallTables")),
    layout:value(tr,"hallLayout"),seating:value(tr,"hallSeating"),stage:(()=>{const bar=[...form.querySelectorAll("[data-bar-row]")].find(r=>r.dataset.barRow===tr.dataset.hallRow);return bar?value(bar,"hallStage"):value(tr,"hallOriginalStage");})(),
-   equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes"),setupText:value(tr,"hallSetupText")
+   equipment:value(tr,"hallEquipment"),notes:value(tr,"hallNotes"),setupText:value(tr,"hallSetupText"),...(tr.querySelector('[name="hallSetupText"]')?.richNote?{setupRich:tr.querySelector('[name="hallSetupText"]').richNote}:{}),...((()=>{const bar=[...form.querySelectorAll("[data-bar-row]")].find(r=>r.dataset.barRow===tr.dataset.hallRow);return bar?.querySelector('[name="hallStage"]')?.richNote||null;})()?{stageRich:[...form.querySelectorAll("[data-bar-row]")].find(r=>r.dataset.barRow===tr.dataset.hallRow).querySelector('[name="hallStage"]').richNote}:{})
   })).filter(x=>x.session||x.activity||x.hall||x.notes||x.equipment||x.stage||x.seating||x.layout||x.tables!=="");
   const supplierPlan=[...form.querySelectorAll("[data-supplier-row]")].map(tr=>({
    kind:value(tr,"supplierKind"),supplier:value(tr,"supplierName"),supplierId:value(tr,"supplierId")==="__one_time__"?"":value(tr,"supplierId"),status:value(tr,"supplierStatus"),
@@ -1747,7 +1748,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.mode==="kitchen"&&state.kitchenVan){const target=root.querySelector("[data-van-schedule]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenVan&&state.week===week&&profile===getProfile();void import("./van-schedule-ui.mjs").then(m=>{if(active())return m.mountVanSchedule({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="dispatch"&&state.zone==="BLUE"){const target=root.querySelector("[data-legacy-unit-prep]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="dispatch"&&state.zone==="BLUE"&&state.week===week&&profile===getProfile();void import("./unit-prep-legacy-ui.mjs").then(m=>{if(active())return m.mountLegacyUnitPrep({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="event"&&!state.eventQueue){
-   installProMenuTab(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void loadSectionProgress(root);
+   installProMenuTab(root);installInstructionEditors(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void loadSectionProgress(root);
    const packageHost=root.querySelector("[data-event-package-picker]");
    if(packageHost&&state.eventId){
     const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
@@ -2030,6 +2031,24 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   form.addEventListener("change",ev=>{if(ev.target.closest("[data-shared-timing]"))update();});
   update();
  }
+ const instructionFields={welcomeNote:"welcomeRich",signageNote:"signageRich",plannerArrangeNote:"plannerArrangeRich",specialRequests:"specialRequestsRich",runSheet:"runSheetRich",seatingNotes:"seatingNotesRich",venueNotes:"venueNotesRich",packageNotes:"packageNotesRich",supplierNotes:"supplierNotesRich"};
+ function installInstructionEditors(root){
+  const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
+  const d=state.sheet?.sheet?.data||{},locked=!state.sheet?.source||state.sheet?.sheet?.status==="Final"||state.sheet?.sheet?.plannerApproved||state.sheet?.sheet?.clientApproved;
+  for(const n of form.querySelectorAll("textarea")){
+   let initial=null;if(n.richEditor)continue;
+   if(n.name==="hallSetupText"||n.name==="hallStage"){try{initial=JSON.parse(n.dataset.richNote||"null");}catch{}}
+   else if(n.name==="mealInstruction")initial=(d.mealInstructions||[]).find(m=>m.session===n.dataset.instructionSession)?.rich||null;
+   else if(Object.hasOwn(instructionFields,n.name))initial=d[instructionFields[n.name]]||null;
+   else continue;
+   if(locked)n.readOnly=true;mountRichNote(n,initial);
+  }
+ }
+ function readInstructionFormats(form){
+  const previous=state.sheet?.sheet?.data||{},out={};
+  for(const [name,key] of Object.entries(instructionFields)){const n=form.querySelector('textarea[name="'+name+'"]');if(n?.richNote||Object.hasOwn(previous,key))out[key]=n?.richNote||null;}
+  return out;
+ }
  function installDraftAutosave(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const editable=new Set(["information","sessions","itinerary","setup","drinks","staffing","suppliers","instructions"]);
@@ -2038,6 +2057,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    let section=sectionNode?.dataset.docSection;
    if(section==="personalisation")section="information";
    if(target.name==="mealInstruction"||target.name==="specialRequests")section="instructions";
+   if(target.name==="hallStage")section="setup";
    // Linked menu, package selection, seating and external document actions have
    // their own revision/validation contracts. Do not write those through autosave.
    if(!editable.has(section)||!target.name||target.type==="file"||target.type==="hidden"||target.closest("[data-event-package-picker]")||target.closest("[data-shared-timing]"))return;
@@ -2935,7 +2955,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const form=host()?.querySelector('[data-ops-form="event"]'),table=form?.querySelector('.ops-hall-note-table');if(!table)return;
     if(state.sheet?.sheet?.status==="Final"||!state.sheet?.source)throw Error("This Event Sheet is read-only.");
     const group=b.closest('[data-hall-location]'),row=b.closest('[data-hall-row]');
-    const remove=r=>{const fixed=r.dataset.hallFixed==="yes",bar=[...form.querySelectorAll("[data-bar-row]")].find(n=>n.dataset.barRow===r.dataset.hallRow),stage=bar?.querySelector('[name="hallStage"]')?.value||r.querySelector('[name="hallOriginalStage"]')?.value||"";if(fixed||stage){for(const n of r.querySelectorAll('[name="hallActivity"],[name="hallTables"],[name="hallLayout"],[name="hallSeating"],[name="hallEquipment"],[name="hallNotes"],[name="hallSetupText"]'))n.value="";}else{bar?.remove();r.remove();}};
+    const remove=r=>{const fixed=r.dataset.hallFixed==="yes",bar=[...form.querySelectorAll("[data-bar-row]")].find(n=>n.dataset.barRow===r.dataset.hallRow),stage=bar?.querySelector('[name="hallStage"]')?.value||r.querySelector('[name="hallOriginalStage"]')?.value||"";if(fixed||stage){for(const n of r.querySelectorAll('[name="hallActivity"],[name="hallTables"],[name="hallLayout"],[name="hallSeating"],[name="hallEquipment"],[name="hallNotes"],[name="hallSetupText"]')){n.value="";n.resetRichNote?.();}}else{bar?.remove();r.remove();}};
     if(a==="hall-instruction-remove"&&row){if(row.querySelector('[name="hallSetupText"]')?.value.trim()&&!window.confirm("Clear or remove this setup instruction?"))return;remove(row);if(group&&!group.querySelector('[data-hall-row]'))group.remove();return;}
     if(a==="hall-location-remove"&&group){const rows=[...group.querySelectorAll('[data-hall-row]')];if(rows.some(r=>r.dataset.hallFixed==="yes"))throw Error("Selected meal locations cannot be deleted. Clear individual instructions instead.");if(!window.confirm("Remove this optional setup location and its instructions? Existing bar notes are retained."))return;rows.forEach(remove);if(!group.querySelector('[data-hall-row]'))group.remove();return;}
     if(table.querySelectorAll('[data-hall-row]').length>=40)throw Error("Maximum 40 setup rows.");
@@ -2946,7 +2966,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const item={index:Math.max(-1,...indexes)+1,hall:location,session:session.trim(),setupText:"",fixed:false};
     const existing=[...table.querySelectorAll('[data-hall-location]')].find(n=>n.dataset.hallLocation===location);
     if(existing)existing.insertAdjacentHTML("beforeend",hallInstructionRow(item));else table.insertAdjacentHTML("beforeend",hallInstructionGroup(location,[item]));
-    table.querySelector('[data-hall-row="'+item.index+'"] textarea')?.focus();return;
+    const note=table.querySelector('[data-hall-row="'+item.index+'"] textarea');if(note){mountRichNote(note);note.richEditor?.focus();}return;
    }
    if(a==="apply-event-template"||["add-itinerary","remove-itinerary","toggle-itinerary","add-hall","remove-hall","add-supplier","remove-supplier"].includes(a)){
     const form=host()?.querySelector('[data-ops-form="event"]');
@@ -3073,7 +3093,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    servingType:tr.querySelector('[name="servingType"]').value,time:tr.querySelector('[name="time"]').value,
    dishes:tr.querySelector('[name="dishes"]').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   }));
-  return {eventType:input("eventType"),eventInfo:readEventMasterForm(form,{keepBlankSessions}),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),signageNote:input("signageNote"),plannerArrangeNote:input("plannerArrangeNote"),plannerArrangeHidden:form.querySelector(".ops-planner-arrange")?.open===false,mealInstructions:[...form.querySelectorAll("[data-instruction-session]")].map(n=>({session:n.dataset.instructionSession,note:n.value})).filter(n=>n.note.trim()),printWording:input("printWording"),
+  return {eventType:input("eventType"),eventInfo:readEventMasterForm(form,{keepBlankSessions}),brideName:input("brideName"),groomName:input("groomName"),welcomeNote:input("welcomeNote"),signageNote:input("signageNote"),plannerArrangeNote:input("plannerArrangeNote"),plannerArrangeHidden:form.querySelector(".ops-planner-arrange")?.open===false,mealInstructions:[...form.querySelectorAll("[data-instruction-session]")].map(n=>({session:n.dataset.instructionSession,note:n.value,...(n.richNote?{rich:n.richNote}:{})})).filter(n=>n.note.trim()),...readInstructionFormats(form),printWording:input("printWording"),
    ...(form.querySelector("[data-event-arrangements]")?.readArrangements?{arrangements:form.querySelector("[data-event-arrangements]").readArrangements()}:{}),
    logoUrl:input("logoUrl"),runSheet:input("runSheet"),specialRequests:input("specialRequests"),menus,
    clientMenu:{status:state.sheet?.sheet?.data?.clientMenu?.status||"Awaiting selection",reference:input("clientMenuReference"),
