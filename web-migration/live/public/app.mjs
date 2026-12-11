@@ -107,7 +107,7 @@ const purchaseTabs=[
 ];
 const menuTabs=[
  ["open-food-recipes","Food Menu"],
- ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"]
+ ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"],["open-recipe-book","Recipe Book"]
 ];
 function showWorkspaceTabs(group,activeId=""){
  const nav=$("ops-workspace-tabs");if(!nav)return;
@@ -215,6 +215,7 @@ function showWorkspaceTabs(group,activeId=""){
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);}
+  else if(active==="recipe-book-workspace"){lastMenuTab="open-recipe-book";showWorkspaceTabs("menu",lastMenuTab);}
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
   else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else showWorkspaceTabs(null);
@@ -767,7 +768,7 @@ $("open-purchase-group").addEventListener("click",()=>{
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
- const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-menu-studio"].find(id=>!$(id)?.hidden);
+ const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-recipe-book","open-menu-studio"].find(id=>!$(id)?.hidden);
  if(target)$(target).click();
 });
 $("open-food-recipes").addEventListener("click",async()=>{
@@ -836,6 +837,7 @@ $("open-recipe-book").addEventListener("click",async()=>{
 $("recipe-book-edit").addEventListener("click",()=>{if(can(signedIn,"recipes"))document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"recipes"}}));});
 $("open-allergen-db").addEventListener("click",()=>{if(!can(signedIn,"menuMaster"))return;document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"menustudio",standalone:true}}));});
  document.addEventListener("ops:allergen-tab-opened",()=>{if(!can(signedIn,"menuMaster")||$("admin-studio").hidden)return;lastMenuTab="open-allergen-db";showWorkspaceTabs("menu",lastMenuTab);});
+ document.addEventListener("ops:recipe-editor-opened",()=>{if(!can(signedIn,"recipeBook")||$("admin-studio").hidden)return;lastMenuTab="open-recipe-book";showWorkspaceTabs("menu","");});
 const newUserForm=$("new-user-form");
 accountLevelOptions(newUserForm.elements.role);
 const newPlannerPOLabel=accountNode("label","Allow Purchase Orders");
