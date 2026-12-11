@@ -5,15 +5,15 @@ const list=v=>Array.isArray(v)?v:[];
 const obj=v=>v&&typeof v==="object"&&!Array.isArray(v)?v:{};
 const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(o||{},k)).map(k=>[k,o[k]]));
 export const SECTIONS=[
- ["information","Event information",["eventType","brideName","groomName","welcomeNote","signageNote","plannerArrangeNote","plannerArrangeHidden","logoUrl","printWording"],["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"]],
+ ["information","Event information",["eventType","brideName","groomName","welcomeNote","welcomeRich","signageNote","signageRich","plannerArrangeNote","plannerArrangeRich","plannerArrangeHidden","logoUrl","printWording"],["Operations","Kitchen","Staffing","Bar","Warehouse","Finance","Venue"]],
  ["sessions","Meal sessions & guest counts",["mealSetup"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]],
- ["itinerary","Itinerary / run sheet",["itinerary","runSheet"],["Operations","Kitchen","Staffing","Venue"]],
- ["setup","Hall setup & venue instructions",["hallSetup","venueNotes","seatingNotes"],["Operations","Warehouse","Venue"]],
+ ["itinerary","Itinerary / run sheet",["itinerary","runSheet","runSheetRich"],["Operations","Kitchen","Staffing","Venue"]],
+ ["setup","Hall setup & venue instructions",["hallSetup","venueNotes","venueNotesRich","seatingNotes","seatingNotesRich"],["Operations","Warehouse","Venue"]],
  ["food","Food menu & allergens",["menus","courses","clientMenu","tasting"],["Kitchen","Operations"]],
- ["drinks","Drinks packages",["packageNotes"],["Bar","Operations"]],
+ ["drinks","Drinks packages",["packageNotes","packageNotesRich"],["Bar","Operations"]],
  ["staffing","Staffing & briefing",["staffingBriefing","staffingNotes"],["Staffing","Operations","Finance"]],
- ["suppliers","Suppliers & deliveries",["supplierPlan","supplierNotes"],["Operations","Warehouse"]],
- ["instructions","Special instructions",["specialRequests","mealInstructions"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]]
+ ["suppliers","Suppliers & deliveries",["supplierPlan","supplierNotes","supplierNotesRich"],["Operations","Warehouse"]],
+ ["instructions","Special instructions",["specialRequests","specialRequestsRich","mealInstructions"],["Operations","Kitchen","Staffing","Bar","Warehouse","Venue"]]
 ].map(([id,label,fields,departments])=>({id,label,fields,departments}));
 export const SESSION_SECTIONS=["sessions","itinerary","setup","food","drinks"];
 export function mergeSection(previous,submitted,id,session,event={}){
@@ -29,7 +29,7 @@ export function mergeSection(previous,submitted,id,session,event={}){
    const key=id==="itinerary"?"itinerary":"hallSetup";
    const match=r=>session===null?!r.session:r.session===session;
    next[key]=[...list(before[key]).filter(r=>!match(r)),...list(input[key]).filter(match)];
-   if(session===null)Object.assign(next,pick(input,id==="itinerary"?["runSheet"]:["venueNotes","seatingNotes"]));
+   if(session===null)Object.assign(next,pick(input,id==="itinerary"?["runSheet","runSheetRich"]:["venueNotes","venueNotesRich","seatingNotes","seatingNotesRich"]));
   }else if(id==="food"){
    // Menu Studio owns the linked menu; this only edits the legacy source rows.
    next.menus=[...list(before.menus).filter(r=>r.session!==session),...list(input.menus).filter(r=>r.session===session)];
