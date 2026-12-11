@@ -127,7 +127,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
-export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onAccountAppearance=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{},onAdditionalOpen=async()=>{},onRoutingOpen=async()=>{}}){
+export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{},onAdditionalOpen=async()=>{},onRoutingOpen=async()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","unit_inventory_qty"],
   po_rules:["meal","group","package","ingredient_id","formula","enabled","quantity_basis"],
@@ -1007,28 +1007,24 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  });
  const navChoice=$("admin-po-navigation"),appearanceSave=$("admin-po-save-appearance"),appearanceStatus=$("admin-po-appearance-status");
  const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
- const themeChoice=$("admin-po-theme");
- let appearanceData=null;
- function applyAppearanceChoice(){themeChoice.value=appearanceData?.theme==="gold"?"gold":"sage";}
  const showNavDescription=()=>$("admin-po-nav-description").textContent=navDescriptions[navChoice.value]||"";
  navChoice.addEventListener("change",showNavDescription);
- function lockAppearance(locked){for(const field of [navChoice,themeChoice,appearanceSave])field.disabled=locked;}
+ function lockAppearance(locked){for(const field of [navChoice,appearanceSave])field.disabled=locked;}
  async function showAppearanceSettings(){
-  lockAppearance(true);appearanceStatus.textContent="Loading workspace appearance…";
+  lockAppearance(true);appearanceStatus.textContent="Loading navigation…";
   try{
    const state=await call("/api/po/workspace-settings");
    navChoice.value=state.navigation;
-   appearanceData=state;
-   showNavDescription();appearanceStatus.textContent="";lockAppearance(false);applyAppearanceChoice();
+   showNavDescription();appearanceStatus.textContent="";lockAppearance(false);
   }catch(e){appearanceStatus.textContent=e.message;}
  }
  appearanceSave.addEventListener("click",async()=>{
   if(!paneAllowed("appearance"))return;
-  const request={navigation:navChoice.value,theme:themeChoice.value,scope:"workspace"};
-  lockAppearance(true);appearanceStatus.textContent="Saving appearance…";
-  try{appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);saveNotice(appearanceStatus);}
+  const request={navigation:navChoice.value,theme:"gold",scope:"workspace"};
+  lockAppearance(true);appearanceStatus.textContent="Saving navigation…";
+  try{const appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);saveNotice(appearanceStatus);}
   catch(e){appearanceStatus.textContent=e.message;}
-  finally{lockAppearance(false);applyAppearanceChoice();}
+  finally{lockAppearance(false);}
  });
  const profileFields={companyName:"admin-company-name",address:"admin-company-address",phone:"admin-company-phone",email:"admin-company-email",website:"admin-company-website",vatNumber:"admin-company-vat",registrationNumber:"admin-company-registration",purchasingContact:"admin-company-purchasing-contact",poFooter:"admin-company-footer"};
  const profileSave=$("admin-company-profile-save"),profileStatus=$("admin-company-profile-status");
@@ -1125,7 +1121,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    opsRoot.innerHTML='<link rel="stylesheet" href="/planning.css"><div id="role-label" hidden></div><nav id="navigation" hidden></nav><p id="notice" class="notice" role="status" hidden></p><div id="screen"></div><dialog id="drawer"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><div id="print-area"></div>';
   }
   target.hidden=false;target.append(opsNode);
-  opsNode.dataset.poTheme=document.documentElement.dataset.poTheme==="gold"?"gold":"sage";
+  opsNode.dataset.poTheme="gold";
   if(!opsMount)opsMount=import("./planning.mjs").then(module=>module.mountPlanning({host:opsRoot,section}));
   try{
    const panel=await opsMount;

@@ -412,6 +412,14 @@ async function verifyPlanningHandoff(page,base){
  // event action in the Date / event cell; both actions open the same drawer.
  const eventTask=page.locator('#planning-host table.weekly tr[data-plan-row="period-test"] td:first-child [data-op="event"][data-id="'+plannedEventId+'"]');
  await eventTask.waitFor({state:"visible"});
+ const planningGridStyle=await eventTask.evaluate(el=>{
+  const row=el.closest("tr"),cell=el.closest("td"),status=row.querySelector(".po-status-cell")?.closest("td");
+  const style=getComputedStyle(cell);
+  return {border:style.borderLeftWidth,color:style.borderLeftColor,status:status?getComputedStyle(status).backgroundColor:null};
+ });
+ assert.equal(planningGridStyle.border,"1px","Planning rows keep thin gridlines");
+ assert.equal(planningGridStyle.color,"rgb(155, 115, 23)","Planning uses dark-yellow borders");
+ assert.ok(["rgb(255, 235, 186)","rgb(216, 234, 210)","rgb(222, 235, 248)","rgb(246, 221, 221)","rgb(236, 233, 224)"].includes(planningGridStyle.status),"PO status colours fill the whole cell");
  await eventTask.click();
  await page.getByRole("button",{name:"Staffing Planner",exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
@@ -1397,13 +1405,13 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
   await adminPage.locator('[data-admin-tab="appearance"]').click();
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
-  await adminPage.locator("#admin-po-theme").selectOption("sage");
-  await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
+  assert.equal(await adminPage.locator("#admin-po-theme").count(),0,"Theme picker is removed");
+  await adminPage.getByRole("button",{name:"Save navigation",exact:true}).click();
   await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).waitFor();
-  assert.deepEqual(appearance,{navigation:"wizard",theme:"sage"});
+  assert.deepEqual(appearance,{navigation:"wizard",theme:"gold"});
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator('#po-form[data-po-navigation="wizard"]').waitFor();
-  assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"sage");
+  assert.equal(await adminPage.locator("html").getAttribute("data-po-theme"),"gold");
   assert.equal(await adminPage.locator("#po-build-tabs").isVisible(),false);
   await adminPage.locator("#po-b").fill("25");
   await adminPage.locator("#po-go-calc").click();
@@ -1416,8 +1424,8 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
   await adminPage.locator('[data-admin-tab="appearance"]').click();
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
-  await adminPage.locator("#admin-po-theme").selectOption("gold");
-  await adminPage.getByRole("button",{name:"Save appearance",exact:true}).click();
+  assert.equal(await adminPage.locator("#admin-po-theme").count(),0,"Theme picker is removed");
+  await adminPage.getByRole("button",{name:"Save navigation",exact:true}).click();
   await adminPage.locator("#admin-po-save-appearance + .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).waitFor();
   await openPurchaseTab(adminPage,"open-po");
   await adminPage.locator("#po-ribbon").waitFor();

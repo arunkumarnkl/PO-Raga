@@ -1,11 +1,9 @@
-// Review 15: device-aware appearance adapter. Legacy palette codes remain valid.
-// Two approved screen palettes; one shared setting for all modules and accounts. "sage" is the existing
-// stored identifier, retained for schema and client compatibility only.
-export const UNIFIED_PALETTE="sage";
-export const UNIFIED_ACCENT="#5b348e";
+// A fixed gold workspace. Keep legacy preference helpers for compatibility.
+export const UNIFIED_PALETTE="gold";
+export const UNIFIED_ACCENT="#b69a58";
 const modes=new Set(["inherit","system","light","dark"]);
 export function appearanceChoice(value){return modes.has(value)?value:"inherit";}
-export function resolvedPalette(settings){return settings?.theme==="gold"?"gold":UNIFIED_PALETTE;}
+export function resolvedPalette(){return UNIFIED_PALETTE;}
 export function preferenceKey(username){
  return typeof username==="string"&&username.trim()?"ragasaan.appearance.v1."+encodeURIComponent(username.trim().toLowerCase()):null;
 }
@@ -18,11 +16,7 @@ export function saveAppearance(storage,username,value){
  try{if(!storage)return false;if(value==="inherit")storage.removeItem(key);else storage.setItem(key,value);return true;}catch{return false;}
 }
 
-export function resolvedAppearance(legacy,scope,account,deviceDark,localChoice="inherit"){
- // Retain the stored preference schema; the screen always uses the unified compact layout.
- const density="compact";
- const theme=resolvedPalette(legacy);return {theme,density,accent:theme==="gold"?"#b69a58":UNIFIED_ACCENT};
-}
+export function resolvedAppearance(){return {theme:UNIFIED_PALETTE,density:"compact",accent:UNIFIED_ACCENT};}
 
 // Sample the dominant actual gold ink from the uploaded company logo.
 // Ignore transparent pixels, neutral backgrounds, and non-gold colours.

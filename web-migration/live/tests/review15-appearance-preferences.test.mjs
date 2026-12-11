@@ -1,18 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {logoGold,resolvedPalette,preferenceKey,readAppearance,saveAppearance} from "../public/appearance-preferences.mjs";
-test("Only the app-wide Violet or Gold theme resolves",()=>{
- assert.equal(resolvedPalette(null,"workspace","inherit",true),"sage");
+test("Only the fixed Gold theme resolves",()=>{
+ assert.equal(resolvedPalette(null,"workspace","inherit",true),"gold");
  assert.equal(resolvedPalette({theme:"gold"},"workspace","system",false),"gold");
  assert.equal(resolvedPalette({theme:"gold"},"workspace","system",true),"gold");
- assert.equal(resolvedPalette({theme:"dark"},"workspace","light",true),"sage");
- assert.equal(resolvedPalette({theme:"grey"},"workspace","dark",false),"sage");
+ assert.equal(resolvedPalette({theme:"dark"},"workspace","light",true),"gold");
+ assert.equal(resolvedPalette({theme:"grey"},"workspace","dark",false),"gold");
 });
 test("Legacy section-level themes cannot override the unified palette",()=>{
  const settings={theme:"sage",sectionThemes:{staffing:"gold"}};
- assert.equal(resolvedPalette(settings,"staffing","inherit",true),"sage");
- assert.equal(resolvedPalette(settings,"planning","inherit",true),"sage");
- assert.equal(resolvedPalette({theme:"invalid"},"workspace","invalid",true),"sage");
+ assert.equal(resolvedPalette(settings,"staffing","inherit",true),"gold");
+ assert.equal(resolvedPalette(settings,"planning","inherit",true),"gold");
+ assert.equal(resolvedPalette({theme:"invalid"},"workspace","invalid",true),"gold");
 });
 test("device preferences isolate account names and clear to admin default",()=>{
  const values=new Map();
