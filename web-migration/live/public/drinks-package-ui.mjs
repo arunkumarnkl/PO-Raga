@@ -283,7 +283,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      const name=item.name+" · "+item.sessions.map(s=>s.name).join(" / ");
      cell(tr,"td",name+(item.upgradeReview?" · upgrade review required":""));
      cell(tr,"td",classification);
-     const pax=make("input");pax.type="number";pax.min="0";pax.max="100000";pax.value=String(item.savedTerms?.pax??item.pax);pax.style.width="5em";pax.setAttribute("aria-label","Chargeable PAX for "+name);
+     const pax=make("input");pax.type="number";pax.min="0";pax.max="100000";pax.value=String(item.savedPaxOverride??item.pax);pax.style.width="5em";pax.setAttribute("aria-label","Chargeable PAX for "+name);
      const reason=make("input");reason.placeholder="Override / amendment reason";reason.value=item.savedReason||"";reason.hidden=false;reason.setAttribute("aria-label","PAX override or amendment reason");
      pax.oninput=()=>{reason.hidden=false;};
      const paxCell=cell(tr,"td",pax);paxCell.append(reason);if(item.paxReview)paxCell.append(make("small"," Different session PAX"));
