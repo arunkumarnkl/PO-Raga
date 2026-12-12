@@ -96,7 +96,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const records=await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all();
    const rows=scopes.map(scope=>{
     const old=(records.results||[]).find(x=>x.scope_type===scope.type&&x.scope_slot===scope.slot);
-    const prior=old?{...JSON.parse(old.payload),packageId:old.package_id}:null;
+    const prior=old?{...JSON.parse(old.payload),packageId:old.package_id,status:old.status}:null;
     const historic=event.approvedDrinksPackages?.scopes?.find(x=>x.type===scope.type&&(scope.type==="alcohol"||x.sessions.includes(scope.slot)));
     const terms=input.commercial?.find(x=>x.type===scope.type&&x.slot===scope.slot);
     const upgradeReview=!!(historic&&historic.packageId!==scope.packageId&&!prior);
