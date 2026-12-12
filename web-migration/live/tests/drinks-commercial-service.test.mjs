@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {saveCommercialScope,recordCommercialAcceptance,confirmCommercialScope} from "../drinks-commercial-service.mjs";
+test("commercial service projects once, confirms only on acceptance, and preserves history",async()=>{
+ const sql=new DatabaseSync(":memory:");
+ try{
+  sql.exec("PRAGMA foreign_keys=ON; CREATE TABLE auth_users(id TEXT PRIMARY KEY)");
+  const root=new URL("../migrations/",import.meta.url);
+  for(const file of ["0019_ops_kitchen_event_finance.sql","20261201_finance_extra_operational_links.sql","20261212_drinks_commercial.sql","20261212b_drinks_finance_projection.sql"])sql.exec(readFileSync(new URL(file,root),"utf8"));
+  sql.exec("INSERT INTO ops_finance_extras(id,event_id,category,description,created_by,updated_by) VALUES('legacy','evt','Drinks','Existing','p','p')");
+  const db={prepare(query){const s=sql.prepare(query);return {bind(...args){return {first:async()=>s.get(...args),run:async()=>({meta:{changes:Number(s.run(...args).changes)}})}}}}};
+  const planner={id:"p",role:"Planner"},finance={id:"f",role:"Finance"};
+  const terms={classification:"add-on",pax:300,ratePence:1500,vatBasis:"exclusive",vatBasisPoints:2000,wine:{classification:"add-on",ratePence:200}};
+  const request={eventId:"evt",type:"alcohol",slot:"Reception",packageId:"gold",terms,labels:{package:"Gold package",wine:"Wine table service"},expectedRevision:0,actor:planner};
+  const first=await saveCommercialScope(db,request);
+  const extras=()=>sql.prepare("SELECT * FROM ops_finance_extras WHERE id<>'legacy' ORDER BY description").all();
+  assert.equal(first.status,"Provisional");assert.equal(extras().length,2);
+  assert.equal(extras().reduce((n,x)=>n+x.unit_sale_pence,0),510000);assert.ok(extras().every(x=>x.client_status==="Draft"));
+  await assert.rejects(saveCommercialScope(db,request),/REVISION_CONFLICT/);
+  await assert.rejects(confirmCommercialScope(db,{id:first.id,expectedRevision:1,actor:planner}),/DRINKS_ACCEPTANCE_OR_REVISION_REQUIRED/);
+  await assert.rejects(saveCommercialScope(db,{...request,expectedRevision:1,terms:{...terms,discount:{kind:"fixed",value:1000}}}),/DRINKS_DISCOUNT_ROLE_FORBIDDEN/);
+  await recordCommercialAcceptance(db,{id:first.id,expectedRevision:1,evidenceRef:"receipt-1",actor:{id:"client",role:"Client"}});
+  await confirmCommercialScope(db,{id:first.id,expectedRevision:1,actor:planner});
+  const ids=extras().map(x=>x.id);
+  assert.ok(extras().every(x=>x.client_status==="Accepted"));
+  await saveCommercialScope(db,{...request,slot:"Dinner",expectedRevision:2,reason:"Client called",terms:{...terms,pax:350}});
+  assert.deepEqual(extras().map(x=>x.id),ids);
+  assert.equal(extras().reduce((n,x)=>n+x.unit_sale_pence,0),595000);
+  assert.equal(sql.prepare("SELECT accepted_revision FROM ops_drinks_commercial_acceptance").get().accepted_revision,1);
+  await saveCommercialScope(db,{...request,expectedRevision:3,actor:finance,reason:"Approved discount",terms:{...terms,pax:350,discount:{kind:"percent",value:1000}}});
+  assert.equal(extras()[0].unit_sale_pence,472500);
+  assert.throws(()=>sql.prepare("UPDATE ops_finance_extras SET unit_sale_pence=1 WHERE id=?").run(ids[0]),/DRINKS_MANAGED_EXTRA/);
+  sql.prepare("UPDATE ops_finance_extras SET billing_status='Invoiced' WHERE id=?").run(ids[0]);
+  await assert.rejects(saveCommercialScope(db,{...request,expectedRevision:4,reason:"PAX increased",terms:{...terms,pax:360,discount:{kind:"percent",value:1000}}}),/DRINKS_BILLED_AMENDMENT_REQUIRES_FINANCE/);
+  assert.equal(sql.prepare("SELECT revision FROM ops_drinks_commercial").get().revision,4);
+  assert.equal(sql.prepare("SELECT unit_sale_pence FROM ops_finance_extras WHERE id='legacy'").get().unit_sale_pence,0);
+ }finally{sql.close()}
+});
