@@ -128,10 +128,13 @@ test("Dedicated staffing entry retains the permission-checked event shift editor
  assert.match(planning,/const ready=saved&&validSessions\.length>0/);
  assert.match(planning,/E\.staffingCompletion\(e\)/);
  assert.match(planning,/case "bar-staffing":case "staffing":if\(e&&rights\.staffView!==false\)/);
- assert.match(planning,/state\.teams\|\|\[\]/);
+ assert.match(planning,/state\.teams\.filter\(t=>M\.agencySupportsRole\(t,role\)\)/);
  assert.match(planning,/state\.staffRecords\|\|\[\]/);
  assert.match(planning,/state\.managers\|\|\[\]/);
- assert.match(planning,/Availability is not confirmed by this list/);
+ assert.match(planning,/m\.mountStaffProfiles\(/);
+ const directory=text("../public/staff-profile-ui.mjs"),api=text("../weekly-planning.mjs");
+ assert.match(directory,/const endpoint="\/api\/planning\/staff-profiles"/);
+ assert.match(api,/staffRecords:!can\(access\.session,"staffTiming"\)\?\[\]/);
 });
 
 test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",()=>{
