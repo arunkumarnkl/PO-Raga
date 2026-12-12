@@ -265,6 +265,8 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   let quoteSerial=0;
   const invalidateQuote=()=>{quoteSerial++;quoteHost.replaceChildren();};
   picker.addEventListener("change",invalidateQuote);priceHost.addEventListener("change",invalidateQuote);
+  picker.addEventListener("click",e=>{if(e.target.closest("button")&&!e.target.closest("[data-menu-view-only]"))invalidateQuote();});
+  priceHost.addEventListener("input",invalidateQuote);
   quoteButton.onclick=async()=>{
    const serial=++quoteSerial;quoteButton.disabled=true;
    try{
@@ -291,6 +293,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross});
     }
     quoteHost.append(table);const total=make("p"),calculate=make("button","Calculate preview");calculate.type="button";quoteHost.append(calculate,total);
+    table.addEventListener("input",()=>{for(const x of controls)x.gross.textContent="—";total.textContent="Recalculate after changes.";});
     calculate.onclick=async()=>{calculate.disabled=true;try{
      const commercial=controls.map(x=>({type:x.item.type,slot:x.item.slot,classification:x.classification.value,wineClassification:x.wine?.value,vatBasis:x.vat.value,vatBasisPoints:Number(x.rate.value),...(Number(x.pax.value)!==x.item.pax?{paxOverride:Number(x.pax.value),overrideReason:x.reason.value}:{})}));
      const result=await quoteRequest({commercial});if(!active()||serial!==quoteSerial)return;
