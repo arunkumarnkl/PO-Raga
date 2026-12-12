@@ -307,7 +307,27 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const offline=make("div");offline.className="ops-work-actions";host.insertBefore(offline,actions);
   const evidence=make("input");evidence.placeholder="Client agreement reference (email / signed document)";evidence.maxLength=450;evidence.setAttribute("aria-label","Offline client acceptance evidence");
   const recordAcceptance=make("button","Record offline acceptance");recordAcceptance.type="button";
-  const showOffline=()=>{offline.replaceChildren();if(event.commercialQuote){offline.append(make("small","Saved quote: "+cash(event.commercialQuote.grossPence)),evidence,recordAcceptance);}};
+  const showOffline=()=>{
+   offline.replaceChildren();
+   if(event.commercialQuote){
+    offline.append(make("small","Saved quote: "+cash(event.commercialQuote.grossPence)),evidence,recordAcceptance);
+    for(const row of event.commercialQuote.rows.filter(r=>r.status==="Provisional")){
+     const cancel=make("button","Cancel provisional · "+row.package.label);cancel.type="button";
+     cancel.onclick=async()=>{
+      if(pending||!active())return;
+      const reason=window.prompt("Reason for cancelling this unapproved package. Unsaved package edits will be discarded.");
+      if(!reason?.trim()||!window.confirm("Cancel this saved provisional package and its unbilled Finance charge?"))return;
+      pending=true;cancel.disabled=save.disabled=approve.disabled=true;
+      try{
+       await call(endpoint,"POST",{action:"commercial-cancel-provisional",expectedRevision:event.revision,masterRevision:master.revision,commercialId:row.id,expectedCommercialRevision:row.revision,reason,confirm:true});
+       if(active()){await onApproved();if(active())await mountEventPackagePicker({host,eventId,call,active,locked,say,onApproved});}
+      }catch(e){if(active())status.textContent=e.message;}
+      finally{pending=false;if(active()){cancel.disabled=false;save.disabled=false;approve.disabled=!canApprove;}}
+     };
+     offline.append(cancel);
+    }
+   }
+  };
   showOffline();
   let pending=false,canApprove=!!draft.commercialWrite&&!approved;
   recordAcceptance.onclick=async()=>{
