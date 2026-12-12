@@ -8,7 +8,7 @@ const roleEdit=role=>["Planner","OPM","Finance"].includes(role);
 const cleanText=(v,max)=>{if(typeof v!=="string"||!v.trim()||v.length>max||/[\x00-\x1f]/.test(v))invalid();return v.trim()};
 const cleanDiscount=d=>d==null?null:{kind:d.kind,value:d.value};
 export function buildCommercialPayload(terms,labels,financeIds,reason){
- const normalized={pax:terms.pax,ratePence:terms.ratePence,classification:terms.classification,vatBasis:terms.vatBasis,vatBasisPoints:terms.vatBasisPoints,upgradeBaselinePence:terms.upgradeBaselinePence??0,discount:cleanDiscount(terms.discount),wine:terms.wine==null?null:{classification:terms.wine.classification,ratePence:terms.wine.ratePence,discount:cleanDiscount(terms.wine.discount)}};
+ const normalized={pax:terms.pax,ratePence:terms.ratePence,classification:terms.classification,vatBasis:terms.vatBasis,vatBasisPoints:terms.vatBasisPoints,upgradeBaselinePence:terms.upgradeBaselinePence??0,discount:cleanDiscount(terms.discount),wine:terms.wine==null?null:{classification:terms.wine.classification,ratePence:terms.wine.ratePence,...(terms.wine.pax!=null?{pax:terms.wine.pax}:{}),discount:cleanDiscount(terms.wine.discount)}};
  if(![0,500,2000].includes(normalized.vatBasisPoints))invalid();
  const amounts=calculateDrinksCharge(normalized);
  return {projectionVersion:1,terms:normalized,labels:{package:cleanText(labels.package,180),wine:cleanText(labels.wine,180)},financeIds,amounts,reason:reason||""};
