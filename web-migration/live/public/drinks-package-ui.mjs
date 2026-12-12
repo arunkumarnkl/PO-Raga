@@ -303,15 +303,29 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     }catch(e){if(active()&&serial===quoteSerial)total.textContent=e.message;}finally{calculate.disabled=false;}};
    }catch(e){if(active()&&serial===quoteSerial)quoteHost.replaceChildren(make("p",e.message));}finally{quoteButton.disabled=false;}
   };
-  const save=button("Save draft & sync Finance"),approve=button("Save & approve packages");
-  approve.disabled=true;approve.title="Managed commercial approval will be enabled after client acceptance is integrated."
-  let pending=false;
+  const save=button("Save draft & sync Finance"),approve=button("Approve saved packages");
+  let pending=false,canApprove=!!draft.commercialWrite&&!approved;
+  const disableApproval=()=>{canApprove=false;approve.disabled=true;};
+  approve.disabled=!canApprove;
+  approve.title="Approve the saved revision after client acceptance. Unsaved changes must be saved first.";
+  picker.addEventListener("change",disableApproval);picker.addEventListener("click",e=>{if(e.target.closest("button")&&!e.target.closest("[data-menu-view-only]"))disableApproval();});
+  priceHost.addEventListener("input",disableApproval);priceHost.addEventListener("change",disableApproval);
+  sharing.addEventListener("change",disableApproval);quoteHost.addEventListener("input",disableApproval);quoteHost.addEventListener("change",disableApproval);
   const run=async(release)=>{
    if(pending||!active())return;
    try{
     const selection=collect();
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
-    if(release&&!window.confirm(confirmNoAlcohol?"Confirm removal of the existing unverified alcohol booking and approve the current package selection?":"Save and approve this event-wide alcohol tier and all selected soft packages? Linked POs will require review."))return;
+    if(release){
+     if(!canApprove)return;
+     if(!window.confirm(confirmNoAlcohol?"Confirm removal of the existing unverified alcohol booking and approve the saved package selection?":"Approve the saved packages after client acceptance? Finance charges will be confirmed and linked POs will require review."))return;
+     pending=true;save.disabled=approve.disabled=true;
+     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol});
+     canApprove=false;if(!active())return;
+     host.dataset.packagePending="no";status.textContent="Packages approved. Finance charges confirmed. Linked PO requires review. "+(result.warnings||[]).join(" ");
+     await onApproved();if(active())say("Drinks packages approved.",true);
+     return;
+    }
     if(!collectCommercial)throw Error("Review commercial pricing and classify each package before saving.");
     if(collectExtraLink())throw Error("Existing Finance links require review before managed charging.");
     const commercial=collectCommercial();
@@ -320,16 +334,11 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const saved=await call(endpoint,"POST",{selection,priceOverrides:collectPrices(selection),commercial,expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
     if(!active())return;event.revision=saved.revision;
     host.dataset.packagePending="yes";status.textContent="Package draft and Finance charges saved · awaiting approval";
-    invalidateQuote();
-    if(!release)return;
-    const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,extraLink:collectExtraLink()});
-    if(!active())return;
-    host.dataset.packagePending="no";status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");
-    await onApproved();if(active())say("Drinks packages approved.",true);
+    invalidateQuote();canApprove=!!saved.commercialSaved;
    }catch(e){if(active()){status.textContent=e.message;if(e.details?.length){const list=make("ul");for(const detail of e.details)list.append(make("li",detail));status.append(list);}}}
-   finally{pending=false;if(active()){save.disabled=false;approve.disabled=true;}}
+   finally{pending=false;if(active()){save.disabled=false;approve.disabled=!canApprove;}}
   };
-  save.onclick=()=>run(false);
+  save.onclick=()=>run(false);approve.onclick=()=>run(true);
  }catch(e){if(active())host.replaceChildren(make("p","Package selection unavailable: "+e.message));}
 }
 
