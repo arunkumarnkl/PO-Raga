@@ -16,17 +16,17 @@ export function calculateDrinksCharge(input){
   if(d.kind==="fixed"){const p=integer(d.value,100000000000);if(p>subtotal)invalid();return p;}
   return invalid();
  };
- const line=(classification,unitRate,d)=>{
-  const subtotal=classification==="add-on"?pax*unitRate:0;
+ const line=(classification,unitRate,d,linePax=pax)=>{
+  const subtotal=classification==="add-on"?linePax*unitRate:0;
   const discountPence=discount(subtotal,d);
   if(classification!=="add-on"&&discountPence)invalid();
   const amount=subtotal-discountPence;
   const vatPence=basis==="inclusive"?Math.round(amount*vat/(10000+vat)):Math.round(amount*vat/10000);
   const netPence=basis==="inclusive"?amount-vatPence:amount;
-  return {classification,pax,ratePence:unitRate,subtotalPence:subtotal,discountPence,netPence,vatPence,grossPence:netPence+vatPence};
+  return {classification,pax:linePax,ratePence:unitRate,subtotalPence:subtotal,discountPence,netPence,vatPence,grossPence:netPence+vatPence};
  };
  const pkg=line(packageStatus,rate-baseline,input.discount);
- const wine=input.wine==null?null:line(status(input.wine.classification),integer(input.wine.ratePence,1000000),input.wine.discount);
+ const wine=input.wine==null?null:line(status(input.wine.classification),integer(input.wine.ratePence,1000000),input.wine.discount,integer(input.wine.pax??pax,100000));
  const total=key=>pkg[key]+(wine?.[key]??0);
  return {package:pkg,wine,netPence:total("netPence"),vatPence:total("vatPence"),grossPence:total("grossPence")};
 }
