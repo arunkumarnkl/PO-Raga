@@ -30,11 +30,22 @@ test("require commercial classification, override justification and upgrade base
  assert.throws(()=>previewCommercialQuote(scope,input,{packageId:"prior",terms:{}}),/DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED/);
  const [different]=commercialQuoteScopes(selection,packages,sessions.map(s=>s.name==="Dinner"?{...s,pax:250}:s));
  assert.equal(different.paxReview,true);
- assert.throws(()=>previewCommercialQuote(different,input),/DRINKS_WINE_PAX_REVIEW_REQUIRED/);
+ const split=previewCommercialQuote(different,input);assert.equal(split.package.pax,300);assert.equal(split.wine.pax,250);assert.equal(split.wine.netPence,50000);
 });
 test("no-drinks is excluded and missing master price is not treated as a free add-on",()=>{
  const rows=commercialQuoteScopes({soft:[{session:"Reception",packageId:"no-drinks"},{session:"Lunch",packageId:"table-only"}]},packages,sessions);
  assert.equal(rows.length,1);
  assert.throws(()=>previewCommercialQuote(rows[0],input),/DRINKS_PACKAGE_PRICE_REQUIRED/);
  assert.equal(previewCommercialQuote(rows[0],{...input,classification:"contract"}).grossPence,0);
+});
+
+test("upgrade charges use confirmed contract baseline and retain cumulative paid add-on basis",()=>{
+ const [scope]=commercialQuoteScopes(selection,packages,sessions);
+ const upgraded={...scope,packageId:"diamond",ratePence:2000};
+ const prior={packageId:"gold",status:"Confirmed",terms:{classification:"contract",ratePence:1500,vatBasis:"exclusive",vatBasisPoints:2000}};
+ const q=previewCommercialQuote(upgraded,input,prior);assert.equal(q.package.netPence,150000);
+ const later={...upgraded,packageId:"platinum",ratePence:2500};
+ assert.equal(previewCommercialQuote(later,input,{packageId:"diamond",status:"Confirmed",terms:{...prior.terms,classification:"add-on",ratePence:2000,upgradeBaselinePence:1500}}).package.netPence,300000);
+ assert.throws(()=>previewCommercialQuote(upgraded,{...input,vatBasis:"inclusive"},prior),/DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED/);
+ assert.throws(()=>previewCommercialQuote(upgraded,input,{...prior,status:"Provisional"}),/DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED/);
 });
