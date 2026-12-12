@@ -12,6 +12,7 @@ import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
 import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRules,saveFinanceDeadlineRule,financeCustomDueDate,financeCustomDeadlineProjection,setFinanceDeadlineMode} from "./finance-custom-deadlines.mjs";
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
+import {readDrinksReceivables,recordDrinksPayment,projectDrinksPaymentTasks} from "./drinks-commercial-payments.mjs";
 import {ownerDeadlineKeys,cleanOwnerDeadline,effectiveOwnerDeadlines,readOwnerDeadline,readOwnerDeadlines,writeOwnerDeadline} from "./task-owner-deadlines.mjs";
 import {TASK_VIEW_ROLES,TASK_VIEW_CATEGORIES,validPreferenceTarget,cleanTaskViewPreference,effectiveTaskView,readTaskViewPreference,writeTaskViewPreference} from "./task-view-preferences.mjs";
 import {summariseTaskPage,taskAlertPage} from "./public/task-overview-summary.mjs";
@@ -521,6 +522,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const visible=events.slice(page*pageSize,(page+1)*pageSize),ids=visible.map(e=>e.id);
   const maps=plannerView?await readSectionRows(db,ids):null;
   const extras=financeView?await readFinanceExtraTasks(db,ids):[];
+  const drinksReceivables=financeView?await readDrinksReceivables(db,ids):[];
   const settings=await readTaskDeadlines(db);
   const ownerRevisionBefore=await db.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(revision),0) AS rev FROM ops_task_owner_deadline").first();
   const ownerRules=await readOwnerDeadlines(db,plannerView?visible.map(e=>e.plannerId):[]);
@@ -539,7 +541,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
    const rules=effectiveOwnerDeadlines(settings.rules,ownerRules.get(JSON.stringify(["role",financeView?"Finance":"Planner"])),plannerView?ownerRules.get(JSON.stringify(["planner",e.plannerId])):null,financeView?"Finance":"Planner");
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>financeView?financeExtraProjection(task,extras.find(x=>task.key==="extra-review:"+x.id||task.key==="extra-invoice:"+x.id),rules,financeExtraRules,financeOwners,today):applyDeadlineOverride(taskDeadline(task,rules,today,{operationalWeekStart:plan?.start}),overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
-   return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
+   return [...automatic,...(financeView?projectDrinksPaymentTasks(e,drinksReceivables):[]),...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
   }))).flat();
   const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,ownerDeadlineRevision:ownerRevisionAfter.n+":"+ownerRevisionAfter.rev,readOnly:true};
   if(u.searchParams.get("notifications")==="1")return reply({...overviewMeta,alerts:taskAlertPage(tasks,{view,role:access.role,userId:session.id,today})});
@@ -1521,6 +1523,19 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   await audit(db,old.event_id,"finance-extra",old.id,"revised",session.id,{revision:old.revision+1,clientStatus:x.clientStatus||"Draft"});
   return reply({ok:true,revision:old.revision+1});
+ }
+ if(path==="/api/ops/finance/drinks-payments"&&["GET","POST"].includes(method)){
+  if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
+  const x=method==="POST"?await body(request):null;
+  const id=method==="GET"?u.searchParams.get("eventId"):x?.eventId;
+  const found=await eventContext(db,session,access,id,kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(method==="POST"){
+   try{await recordDrinksPayment(db,{eventId:id,commercialId:x.commercialId,expectedRevision:x.expectedRevision,amountPence:x.amountPence,entryDate:x.entryDate,reference:x.reference,actor:{id:session.id,role:access.role}});}
+   catch(e){const message=String(e.message||"");if(message.includes("DRINKS_PAYMENT_CONFLICT_OR_EXCESS"))return fail("DRINKS_PAYMENT_CONFLICT_OR_EXCESS",409);if(message==="INVALID_DRINKS_PAYMENT")return fail(message);throw e;}
+  }
+  const receivables=await readDrinksReceivables(db,[id]);
+  const payments=await db.prepare("SELECT l.id,l.entry_date,l.reference,l.amount_pence,a.commercial_id FROM ops_drinks_payment_allocation a JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE l.event_id=? ORDER BY l.entry_date DESC,l.created_at DESC,l.id").bind(id).all();
+  return reply({ok:true,receivables,payments:payments.results||[]});
  }
  if(path==="/api/ops/finance/ledger"&&["GET","POST"].includes(method)){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
