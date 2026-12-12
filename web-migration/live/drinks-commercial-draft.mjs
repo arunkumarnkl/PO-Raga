@@ -22,6 +22,7 @@ export function prepareCommercialDraft({event,scopes,inputs,records,legacyExtras
   const reason=input.overrideReason||"";
   if(typeof reason!=="string"||reason.length>500||/[\x00-\x1f]/.test(reason))throw Error("INVALID_DRINKS_COMMERCIAL_INPUT");
   const payload=buildCommercialPayload(terms,{package:scope.name,wine:"Wine table service · "+scope.name},prior?.financeIds||{package:crypto.randomUUID(),wine:crypto.randomUUID()},reason);
+  payload.paxOverride=input.paxOverride??null;
   if(old?.status==="Confirmed"&&JSON.stringify(payload)!==old.payload&&!reason.trim())throw Error("DRINKS_AMENDMENT_REASON_REQUIRED");
   return {id:old?.id||crypto.randomUUID(),type:scope.type,slot:scope.slot,packageId:scope.packageId,expectedRevision:old?.revision||0,status:old?.status==="Confirmed"?"Confirmed":"Provisional",payload};
  });
