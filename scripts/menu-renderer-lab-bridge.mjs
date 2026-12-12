@@ -584,7 +584,9 @@ function showEditors(){
  }
  const isSummary=selector.value==='summary';
  editor.hidden=!editing;workspace.dataset.editing=editing?'yes':'no';syncWorkTabs();
- const printPanel=printStudio&&workView==='print';workspace.dataset.studioView=printStudio?(printPanel?'print':'style'):'';canvasTools.hidden=!printStudio||isSummary;themeRail.hidden=!printStudio||printPanel||isSummary;
+ const printPanel=printStudio&&workView==='print';workspace.dataset.studioView=printStudio?(printPanel?'print':'style'):'';
+ const header=document.querySelector('#po-raga-lab > header');if(printStudio&&!printPanel&&header&&canvasTools.parentElement!==header)header.append(canvasTools);else if((!printStudio||printPanel)&&canvasTools.parentElement!==workspace.parentElement)workspace.before(canvasTools);
+ canvasTools.hidden=!printStudio||isSummary;themeRail.hidden=!printStudio||printPanel||isSummary;
  summarySlot.hidden=!isSummary&&!printPanel;styleSlot.hidden=isSummary||printPanel;
  builder.hidden=printStudio||!isSummary||linkedRevision===null;mealBox.hidden=builder.hidden;printBox.hidden=menuBuildOnly||(!isSummary&&!printPanel)||linkedRevision===null;
  if(summaryRail){const wrap=$('lab-native-details');if(wrap)wrap.hidden=printStudio;}
@@ -688,7 +690,7 @@ const canvasLabel=document.createElement('strong');canvasLabel.textContent='Live
 const zoomOut=document.createElement('button'),zoomIn=document.createElement('button'),fitBtn=document.createElement('button'),widthBtn=document.createElement('button'),expandBtn=document.createElement('button'),zoomText=document.createElement('span');
 for(const [b,label,aria] of [[zoomOut,'−','Zoom out'],[zoomIn,'+','Zoom in'],[fitBtn,'Fit Page','Fit whole page'],[widthBtn,'Fit Width','Fit available canvas width'],[expandBtn,'Expand preview','Expand preview']]){b.type='button';b.textContent=label;b.setAttribute('aria-label',aria);}
 zoomText.setAttribute('aria-live','polite');canvasTools.append(canvasLabel,zoomOut,zoomText,zoomIn,fitBtn,widthBtn,expandBtn);workspace.before(canvasTools);
-let canvasZoom=null,pageIndex=0,canvasFitMode='width';
+let canvasZoom=null,pageIndex=0,canvasFitMode='page';
 const prevPage=button('‹'),nextPage=button('›'),pageLabel=document.createElement('span');
 prevPage.setAttribute('aria-label','Previous preview page');nextPage.setAttribute('aria-label','Next preview page');pageLabel.setAttribute('aria-live','polite');
 canvasTools.append(prevPage,pageLabel,nextPage);
@@ -880,8 +882,8 @@ function capturePrintDish(n){
 paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-dish-field]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!capturePrintDish(n))status.textContent='Enter valid printed dish wording; the original dish and allergens are retained.';},true);
 paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-dish-field]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();const ok=capturePrintDish(n);draw();if(!ok)status.textContent='Invalid printed wording — previous valid value retained.';else saveStatus.textContent='Printed wording changed. Save the design to retain it. Dish identity and allergens are unchanged.';},true);
 paper.addEventListener('keydown',e=>{if(canEditCanvas()&&e.key==='Enter'&&e.target.closest('[data-print-dish-field]')){e.preventDefault();e.target.blur();}},true);
-paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!captureHeading(n))status.textContent='Use plain text up to 180 characters.';},true);
-paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!captureHeading(n))status.textContent='Heading not saved: use plain text, up to 180 characters.';draw();},true);
+paper.addEventListener('input',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();if(!captureHeading(n))status.textContent=n.dataset.printCopy==='clientWelcomeMessage'?'Use plain text up to 1800 characters.':'Use plain text up to 180 characters.';},true);
+paper.addEventListener('focusout',e=>{const n=e.target.closest('[data-print-copy]');if(!canEditCanvas()||!n)return;e.stopImmediatePropagation();const ok=captureHeading(n);draw();if(!ok)status.textContent='Invalid printed wording — previous valid value retained.';else saveStatus.textContent='Design wording changed · Save design';},true);
 paper.addEventListener('keydown',e=>{if(canEditCanvas()&&e.key==='Enter'&&e.target.closest('[data-print-copy]:not([data-print-copy="clientWelcomeMessage"])')){e.preventDefault();e.target.blur();}},true);
 let draggingPrintUid='';
 paper.addEventListener('dragstart',e=>{const h=e.target.closest('[data-preview-drag-uid]');if(!h||!canEditCanvas())return;e.stopImmediatePropagation();draggingPrintUid=h.dataset.previewDragUid;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',draggingPrintUid);},true);
@@ -1041,7 +1043,7 @@ html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-head,.lab-car
     const lockImages=()=>{for(const input of styleControls?.querySelectorAll('input[type=file]')||[]){input.disabled=true;const label=input.closest('label');if(label)label.hidden=true;}};
     lockImages();if(styleControls)new MutationObserver(lockImages).observe(styleControls,{childList:true,subtree:true});
     if(printStudio){
-     const h=document.querySelector('#po-raga-lab header h1');if(workspaceMode==='style')h?.parentElement.append(canvasTools);if(h)h.textContent='Menu Studio';
+     const h=document.querySelector('#po-raga-lab header h1');if(h)h.textContent='Menu Studio';canvasFitMode=workspaceMode==='print'?'page':'width';
      const formats=Array.from(selector.options).map(o=>o.value).filter(f=>f!=='summary');
      const eligible=f=>eventRecords.some(i=>{const m=eventSessions.find(x=>x.id===i.sessionId);return m&&ragaAllowedFormats(m,i.menuCourse).includes(f)&&(!Array.isArray(i.draftPrintFormats)||i.draftPrintFormats.includes(f));});
      lastFormat=formats.includes(initialFormat)&&eligible(initialFormat)?initialFormat:formats.find(eligible)||formats[0]||'a4';
