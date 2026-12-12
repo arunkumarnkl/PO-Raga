@@ -3,6 +3,7 @@ import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSe
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
 import {commercialQuoteScopes,previewCommercialQuote} from "./drinks-commercial-quote.mjs";
+import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
@@ -76,7 +77,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(!event||!admin&&!plannerOwnsEvent(session,event))return fail("EVENT_NOT_FOUND",404);
   const current=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
   if(method==="GET"){
-   const sales=await db.prepare("SELECT id,category,description,quantity,units,unit_sale_pence,revision FROM ops_finance_extras WHERE event_id=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1 ORDER BY created_at DESC").bind(eventId).all();
+   const sales=await db.prepare("SELECT id,category,description,quantity,units,unit_sale_pence,revision FROM ops_finance_extras WHERE event_id=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1 AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=ops_finance_extras.id) ORDER BY created_at DESC").bind(eventId).all();
    const eligibleSales=(sales.results||[]).filter(x=>!(event.appliedDrinksExtras||[]).some(a=>a.extraId===x.id));
    return json({ok:true,eligibleSales,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
   }
@@ -97,13 +98,15 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     const historic=event.approvedDrinksPackages?.scopes?.find(x=>x.type===scope.type&&(scope.type==="alcohol"||x.sessions.includes(scope.slot)));
     const terms=input.commercial?.find(x=>x.type===scope.type&&x.slot===scope.slot);
     const upgradeReview=!!(historic&&historic.packageId!==scope.packageId&&!prior);
-    return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
+    return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,savedTerms:prior?.terms||null,savedReason:prior?.reason||"",upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
    });
    return json({ok:true,rows,previewOnly:true});
   }
   if(input.action==="approve"){
    if(!current)return fail("SAVE_PACKAGE_DRAFT_FIRST",409);
    const draft=JSON.parse(current.payload);if(draft.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
+   // Managed drafts cannot bypass the future atomic client-acceptance/operational approval path.
+   if(draft.commercialWrite)return fail("DRINKS_COMMERCIAL_APPROVAL_NOT_CONNECTED",409);
    const overrides=normalizeEventPackagePrices(draft.priceOverrides||[],draft.selection,packages);
    const plan=buildApprovedPackagePlan(draft.selection,applyEventPackagePrices(packages,overrides),event.sessions,{...options,requests:requestItems(options)});
    if(plan.missing.length)return json({ok:false,error:"PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE",details:plan.missing},422);
@@ -134,9 +137,17 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const selectedIds=new Set([selection.alcohol?.packageId,...selection.soft.map(x=>x.packageId)].filter(Boolean));
   const retained=(previous?.priceOverrides||[]).filter(x=>selectedIds.has(x.packageId));
   const priceOverrides=normalizeEventPackagePrices(input.priceOverrides===undefined?retained:input.priceOverrides,selection,packages);
-  const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:input.showPrices,status:"Draft",...(priceOverrides.length||input.priceOverrides!==undefined||previous?.priceOverrides!==undefined?{priceOverrides}: {})});
+  let commercialWrite;
+  if(input.commercial!==undefined){
+   if(input.receiptId||input.sessionSave!==undefined||access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
+   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions);
+   const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
+   const legacyExtras=(await db.prepare("SELECT id FROM ops_finance_extras e WHERE e.event_id=? AND e.category IN ('Drinks','Package Upgrade') AND e.client_status<>'Rejected' AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id)").bind(eventId).all()).results||[];
+   commercialWrite=prepareCommercialDraft({event,scopes,inputs:input.commercial,records,legacyExtras,actor:{id:session.id,role:access.role},planningRevision:row.revision,draftRevision:(current?.revision||0)+1});
+  }
+  const payload=JSON.stringify({selection,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:input.showPrices,status:"Draft",...(commercialWrite?{commercialWrite}:{}),...(priceOverrides.length||input.priceOverrides!==undefined||previous?.priceOverrides!==undefined?{priceOverrides}: {})});
   const r=await db.prepare("INSERT INTO ops_drinks_package_requests(event_id,payload,revision,updated_by) VALUES(?,?,1,?) ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_requests.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_requests.revision=?").bind(eventId,payload,session.id,current?.revision||0).run();
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
-  return json({ok:true,revision:(current?.revision||0)+1,status:"Draft"});
- }catch(e){return fail(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED");}
+  return json({ok:true,revision:(current?.revision||0)+1,status:"Draft",commercialSaved:!!commercialWrite});
+ }catch(e){const guard=String(e.message||"").match(/DRINKS_(?:COMMERCIAL_[A-Z_]+|BILLED_AMENDMENT_REQUIRES_FINANCE|MANAGED_EXTRA)/)?.[0];return fail(guard||(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED"),guard?.includes("CONFLICT")||guard?.includes("STALE")?409:422);}
 }
