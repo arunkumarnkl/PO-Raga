@@ -457,7 +457,7 @@ function staffingControls(e,suggestionCell) {
    const label=staffRoleLabel(k),count=E.staffCount(s,k),agency=roleAgency(s,k);
    const saved=shifts.filter(x=>x.role===k);
    const required=kind&&!count&&!s.countReview?.[kind]?"":count;
-   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency};
+   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency&&!(k==="Wine waiter"&&M.wineStaffingSuggestion(state,e).required)};
    const initial=saved[0]||{...staffTimeSuggestion(e,k,required),role:k,agencyId:agency};
    return {group:staffGroup(k),markup:staffShiftRow(initial,primary,saved.length?"saved":"pending"),extra:saved.slice(1).map(x=>staffShiftRow(x,null,"saved")).join("")};
  });
@@ -1321,9 +1321,8 @@ function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
   const title="Staffing Planner · "+eventLabel(e),roles=E.staffRoles(s),timingFields=Object.entries(eventTimes).filter(([key])=>key!=="canapeStart").map(([key,label])=>[key,key==="receptionStart"?"Reception / Canapé starts":label]);
-  const wineScope=e.approvedDrinksPackages?.scopes?.find(x=>x.type==="alcohol"&&x.tableWine===true);
-  const winePax=wineScope?(e.sessions.find(x=>x.name==="Dinner")?.pax??Math.max(0,...e.sessions.filter(x=>x.name==="Reception").map(x=>x.pax))):0;
-  const wineHint=wineScope?'<p class="notice'+(!E.staffCount(s,"Wine waiter")?' warning':'')+'">Wine table service · '+html(String(winePax))+' guests · '+html(String(E.staffCount(s,"Wine waiter")))+' wine waiters assigned. '+(!E.staffCount(s,"Wine waiter")?"Review staffing before service.":"Verify allocation against venue and service requirements.")+'</p>':"";
+  const wine=M.wineStaffingSuggestion(state,e);
+  const wineHint=wine.required?'<p class="notice'+(wine.count==null||wine.assigned<wine.count?' warning':'')+'">Wine table service · '+html(String(wine.pax))+' guests · '+html(String(E.staffCount(s,"Wine waiter")))+' wine waiters assigned. '+(wine.count==null?"Configure wine waiter ratio and Dinner PAX in Admin calculation settings.":html(String(wine.count))+" suggested · "+html(String(wine.ratio))+" guests per waiter. "+(wine.assigned<wine.count?"Review shortfall before service.":"Allocation meets configured ratio."))+'</p>':"";
   const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`+wineHint;
   const times=timingFields.filter(([key])=>key==="arrivalTime"?e.arrivalTime:c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?e.arrivalTime:c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?e.arrivalTime:c[key])}</span>`).join("");
   const timingSummary=times?`<div class="legend">${times}</div>`:"";
@@ -1348,6 +1347,7 @@ function staffCalcPanel(e,{legacy=false}={}){
    ...(M.usesSessionStaffBasis(e)?{}:{tableService:f.has("tableService"),lunchBuffet:f.has("lunchBuffet"),guestsPerTable:val(f,"guestsPerTable"),tables:val(f,"tables")})});
   const suggestionCell=(key,candidate)=>{
     if(Object.hasOwn(M.staffingRoles,key))return suggestionMarkup(M.staffingSuggestions(state,candidate),{},key);
+    if(key==="Wine waiter"){const w=M.wineStaffingSuggestion(state,candidate);return w.required?(w.count==null?"Set ratio / PAX":html(String(w.count))+" · D"):"—";}
     return "—";
   };
   form(title,header+financeStaffExtrasHTML(e)+'<div class="staff-workbench-summary"><section><h3>Session &amp; guest summary</h3>'+table(["Session","Guests","Hall"],e.sessions.map(x=>"<tr>"+td(html(x.name))+td(x.pax)+td(html(x.hall||"—"))+"</tr>").join(""))+'</section><section><h3>Saved event timings</h3>'+(timingSummary||'<p class="muted">Timings not recorded.</p>')+'<p class="muted">Briefing: 30 minutes. Reuse and overlap checks follow existing staffing rules.</p></section></div>'+
