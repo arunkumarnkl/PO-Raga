@@ -318,7 +318,7 @@ function renderCompactMenu(){
  compactMenu.append(tabs);
  const visible=compactMealFilter?meals.filter(m=>m.id===compactMealFilter):meals,number={value:0};const all=cEl('div');all.className='lab-card-pages';
  const page=cEl('section');page.className='lab-card-page';const grid=cEl('div');grid.className='lab-card-session-grid';grid.classList.toggle('lab-single-meal',!!compactMealFilter||visible.length===1);page.append(grid);
- const kind=name=>{const n=String(name||'').trim().toLowerCase();return /^breakfast\\b/.test(n)?'breakfast':/^lunch\\b/.test(n)?'lunch':/^(hi.?tea|high.?tea|afternoon.?tea)\\b/.test(n)?'hi-tea':/^(reception|canap[eé]s?)\\b/.test(n)?'reception':/^dinner\\b/.test(n)?'dinner':'other';};
+ const kind=name=>{const n=String(name||'').trim().toLowerCase().replace(/[-\s]+/g,' ');return /^breakfast\b/.test(n)?'breakfast':/^lunch\b/.test(n)?'lunch':/^(hi tea|high tea|afternoon tea)\b/.test(n)?'hi-tea':/^(reception|canap[eé]s?)\b/.test(n)?'reception':/^dinner\b/.test(n)?'dinner':'other';};
  const day=visible.filter(m=>['breakfast','lunch','hi-tea'].includes(kind(m.name))),evening=visible.filter(m=>['reception','dinner'].includes(kind(m.name)));
  const left=cEl('div'),right=cEl('div'),other=cEl('div');left.className=right.className=other.className='lab-meal-stack';other.classList.add('lab-meal-full');
  const two=visible.length>1&&day.length>0&&(evening.length>0||day.length>1);grid.classList.toggle('lab-single-meal',!two);
