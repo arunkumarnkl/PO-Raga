@@ -23,8 +23,11 @@ test("Finance deep link remains role-gated and loads the existing Finance worksp
  assert.match(app,/workspace==="finance"&&!\$\("open-ops-finance"\)\.hidden/);
  assert.match(app,/operations\.open\("finance",planningEvent\|\|""\)/);
  const ui=read("../public/operations-workspaces.mjs");
- assert.match(ui,/header\("Finance Dashboard"/);
- assert.match(ui,/Event financial overview/);
+ assert.match(ui,/function finance\(\)/);
+ assert.match(ui,/data-finance-period-mode/);
+ assert.match(ui,/aria-label="Finance sections"/);
+ assert.match(ui,/Post-contract additions/);
+ assert.match(ui,/Historical event ledger · Read only/);
 });
 test("The backend protects Finance ledger, contracts and totals",()=>{
  const api=read("../ops-core.mjs");
