@@ -8,11 +8,11 @@ BEGIN
   
   -- Create a stable Finance identity only when there is a charge.
   INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,client_status,note,created_by,updated_by)
-  SELECT NEW.id||':package',NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.package'),1,1,0,json_extract(NEW.payload,'$.amounts.package.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
+  SELECT json_extract(NEW.payload,'$.financeIds.package'),NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.package'),1,1,0,json_extract(NEW.payload,'$.amounts.package.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
   WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.package.grossPence')>0
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='package');
   INSERT INTO ops_drinks_commercial_finance_link(commercial_id,line_kind,extra_id)
-  SELECT NEW.id,'package',NEW.id||':package' WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=NEW.id||':package')
+  SELECT NEW.id,'package',json_extract(NEW.payload,'$.financeIds.package') WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.package.grossPence')>0 AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.package'))
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='package');
   UPDATE ops_finance_extras SET
     description=json_extract(NEW.payload,'$.labels.package'),
@@ -25,11 +25,11 @@ BEGIN
   
   -- Create a stable Finance identity only when there is a charge.
   INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,client_status,note,created_by,updated_by)
-  SELECT NEW.id||':wine',NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.wine'),1,1,0,json_extract(NEW.payload,'$.amounts.wine.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
+  SELECT json_extract(NEW.payload,'$.financeIds.wine'),NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.wine'),1,1,0,json_extract(NEW.payload,'$.amounts.wine.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
   WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.wine.grossPence')>0
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='wine');
   INSERT INTO ops_drinks_commercial_finance_link(commercial_id,line_kind,extra_id)
-  SELECT NEW.id,'wine',NEW.id||':wine' WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=NEW.id||':wine')
+  SELECT NEW.id,'wine',json_extract(NEW.payload,'$.financeIds.wine') WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.wine.grossPence')>0 AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.wine'))
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='wine');
   UPDATE ops_finance_extras SET
     description=json_extract(NEW.payload,'$.labels.wine'),
@@ -48,11 +48,11 @@ BEGIN
   
   -- Create a stable Finance identity only when there is a charge.
   INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,client_status,note,created_by,updated_by)
-  SELECT NEW.id||':package',NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.package'),1,1,0,json_extract(NEW.payload,'$.amounts.package.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
+  SELECT json_extract(NEW.payload,'$.financeIds.package'),NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.package'),1,1,0,json_extract(NEW.payload,'$.amounts.package.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
   WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.package.grossPence')>0
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='package');
   INSERT INTO ops_drinks_commercial_finance_link(commercial_id,line_kind,extra_id)
-  SELECT NEW.id,'package',NEW.id||':package' WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=NEW.id||':package')
+  SELECT NEW.id,'package',json_extract(NEW.payload,'$.financeIds.package') WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.package'))
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='package');
   UPDATE ops_finance_extras SET
     description=json_extract(NEW.payload,'$.labels.package'),
@@ -65,11 +65,11 @@ BEGIN
   
   -- Create a stable Finance identity only when there is a charge.
   INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,client_status,note,created_by,updated_by)
-  SELECT NEW.id||':wine',NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.wine'),1,1,0,json_extract(NEW.payload,'$.amounts.wine.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
+  SELECT json_extract(NEW.payload,'$.financeIds.wine'),NEW.event_id,'Drinks',json_extract(NEW.payload,'$.labels.wine'),1,1,0,json_extract(NEW.payload,'$.amounts.wine.netPence'),json_extract(NEW.payload,'$.terms.vatBasisPoints'),CASE WHEN NEW.status='Confirmed' THEN 'Accepted' ELSE 'Draft' END,'Managed drinks package; see commercial record',NEW.updated_by,NEW.updated_by
   WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.wine.grossPence')>0
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='wine');
   INSERT INTO ops_drinks_commercial_finance_link(commercial_id,line_kind,extra_id)
-  SELECT NEW.id,'wine',NEW.id||':wine' WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=NEW.id||':wine')
+  SELECT NEW.id,'wine',json_extract(NEW.payload,'$.financeIds.wine') WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.wine'))
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='wine');
   UPDATE ops_finance_extras SET
     description=json_extract(NEW.payload,'$.labels.wine'),
