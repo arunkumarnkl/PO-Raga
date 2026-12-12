@@ -1036,11 +1036,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  function drinksReceivablesPanel(){
   const d=state.drinksPayments;if(!d)return "";
-  const rows=d.receivables||[],due=rows.filter(x=>x.status==="Confirmed"&&x.syncStatus==="Current"&&x.outstandingPence>0);
+  const rows=d.receivables||[],due=rows.filter(x=>x.status==="Confirmed"&&x.syncStatus==="Current"&&x.outstandingPence>0),refunds=d.refunds||[];
+  const refundable=(d.payments||[]).filter(p=>rows.some(r=>r.id===p.commercial_id&&r.syncStatus==="Current"&&r.overpaidPence>0)&&p.amount_pence>refunds.filter(r=>r.ledger_id===p.id).reduce((n,r)=>n+r.amount_pence,0));
   let out='<section class="ops-work-panel"><h3>Drinks package payments</h3><p class="ops-work-note">Additional charges including VAT. These receipts are already in the event ledger; do not post them again or add these balances to the ledger balance.</p>'+
-   table(["Package","PAX","Net","VAT","Gross","Received","Outstanding","Overpaid","Status"],rows.map(r=>'<tr><td>'+esc(r.packageName)+'</td><td>'+r.pax+'</td><td>'+cash(r.netPence)+'</td><td>'+cash(r.vatPence)+'</td><td>'+cash(r.grossPence)+'</td><td>'+cash(r.paidPence)+'</td><td>'+cash(r.outstandingPence)+'</td><td>'+cash(r.overpaidPence)+'</td><td>'+esc(r.paymentStatus)+'</td></tr>'),"raga-extras-table");
+   table(["Package","PAX","Net","VAT","Gross","Net received","Refunded","Outstanding","Overpaid","Status"],rows.map(r=>'<tr><td>'+esc(r.packageName)+'</td><td>'+r.pax+'</td><td>'+cash(r.netPence)+'</td><td>'+cash(r.vatPence)+'</td><td>'+cash(r.grossPence)+'</td><td>'+cash(r.paidPence)+'</td><td>'+cash(r.refundedPence)+'</td><td>'+cash(r.outstandingPence)+'</td><td>'+cash(r.overpaidPence)+'</td><td>'+esc(r.paymentStatus)+'</td></tr>'),"raga-extras-table");
   if(due.length)out+='<form data-ops-form="drinks-payment" class="ops-work-fields"><label>Package<select required name="commercialId">'+due.map(r=>opt(r.id,r.packageName+" · "+cash(r.outstandingPence)+" due","")).join("")+'</select></label><label>Amount received (£)<input name="amount" required type="number" step=".01" min=".01"></label><label>Received date<input name="entryDate" required type="date" value="'+currentDate()+'"></label><label>Unique payment reference<input name="reference" required maxlength="120"></label><button type="submit">Record payment</button></form>';
   if(d.payments?.length)out+=table(["Date","Package","Reference","Received"],d.payments.map(p=>'<tr><td>'+esc(p.entry_date)+'</td><td>'+esc(rows.find(r=>r.id===p.commercial_id)?.packageName||"Archived package")+'</td><td>'+esc(p.reference)+'</td><td>'+cash(p.amount_pence)+'</td></tr>'),"raga-extras-table");
+  if(refundable.length)out+='<form data-ops-form="drinks-refund" class="ops-work-fields"><label>Original receipt<select name="ledgerId" required>'+refundable.map(p=>opt(p.id,p.reference+" · "+cash(p.amount_pence),"")).join("")+'</select></label><label>Amount actually refunded (£)<input type="number" min=".01" step=".01" name="amount" required></label><label>Refund date<input type="date" name="entryDate" value="'+currentDate()+'" required></label><label>Bank refund reference<input name="reference" maxlength="120" required></label><label>Reason<input name="reason" maxlength="500" required></label><button type="submit">Record completed refund</button></form>';
+  if(refunds.length)out+=table(["Date","Reference","Amount refunded","Reason"],refunds.map(r=>'<tr><td>'+esc(r.entry_date)+'</td><td>'+esc(r.reference)+'</td><td>'+cash(r.amount_pence)+'</td><td>'+esc(r.reason)+'</td></tr>'),"raga-extras-table");
   return out+'</section>';
  }
  function finance(){
@@ -2752,6 +2755,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     if(!window.confirm("Approve this discount and update the saved quotation and Finance charge?"))return;
     await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,commercialId:row.id,expectedRevision:row.revision,expectedDraftRevision:state.drinksDiscounts.draftRevision,discount:discount(x.packageKind,x.packageValue),wineDiscount:discount(x.wineKind,x.wineValue),reason:x.reason});
     await done("Discount approved. Commercial charges updated.");
+   }else if(kind==="drinks-refund"){
+    const receipt=state.drinksPayments?.payments?.find(p=>p.id===x.ledgerId),row=state.drinksPayments?.receivables?.find(r=>r.id===receipt?.commercial_id);if(!row||!receipt)throw Error("Select the original receipt.");
+    if(!window.confirm("Record money already returned to the client? This does not send money or issue a credit note."))return;
+    await call("/api/ops/finance/drinks-payments","POST",{action:"refund",eventId:state.eventId,commercialId:row.id,ledgerId:receipt.id,expectedRevision:row.revision,amountPence:amount(x.amount),entryDate:x.entryDate,reference:x.reference,reason:x.reason});
+    await done("Refund recorded and net receipts updated.");
    }else if(kind==="drinks-payment"){
     const row=state.drinksPayments?.receivables?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a confirmed drinks package.");
     await call("/api/ops/finance/drinks-payments","POST",{eventId:state.eventId,commercialId:row.id,expectedRevision:row.revision,amountPence:amount(x.amount),entryDate:x.entryDate,reference:x.reference});
