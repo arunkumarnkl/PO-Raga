@@ -18,7 +18,7 @@ export function commercialQuoteScopes(selection,packages,sessions){
  for(const s of selection.soft||[])if(!selection.alcohol||!isEvening({name:s.session}))add(s,"soft",sessions.filter(m=>m.name===s.session));
  return scopes;
 }
-export function previewCommercialQuote(scope,input,previous=null){
+export function commercialQuoteTerms(scope,input,previous=null){
  if(!input||!["contract","add-on","complimentary"].includes(input.classification))throw Error("DRINKS_CLASSIFICATION_REQUIRED");
  const pax=input.paxOverride==null?scope.pax:input.paxOverride;
  if(input.paxOverride!=null&&!(typeof input.overrideReason==="string"&&input.overrideReason.trim()))throw Error("DRINKS_PAX_OVERRIDE_REASON_REQUIRED");
@@ -32,5 +32,8 @@ export function previewCommercialQuote(scope,input,previous=null){
  const terms={classification:input.classification,pax,ratePence:rate??0,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints,discount:priorTerms?.discount??null,upgradeBaselinePence:priorTerms?.upgradeBaselinePence??0,wine:scope.wineRatePence==null?null:{classification:input.wineClassification,ratePence:scope.wineRatePence,discount:priorTerms?.wine?.discount??null}};
  // Current calculator has a single PAX basis. Do not silently charge the wrong wine PAX.
  if(terms.wine?.classification==="add-on"&&scope.winePax!==pax)throw Error("DRINKS_WINE_PAX_REVIEW_REQUIRED");
- return buildCommercialPayload(terms,{package:scope.name,wine:"Wine table service"},{},input.overrideReason||"").amounts;
+ return terms;
+}
+export function previewCommercialQuote(scope,input,previous=null){
+ return buildCommercialPayload(commercialQuoteTerms(scope,input,previous),{package:scope.name,wine:"Wine table service"},{},input.overrideReason||"").amounts;
 }
