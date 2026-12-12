@@ -13,6 +13,8 @@ import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMail
 import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRules,saveFinanceDeadlineRule,financeCustomDueDate,financeCustomDeadlineProjection,setFinanceDeadlineMode} from "./finance-custom-deadlines.mjs";
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
 import {readDrinksReceivables,recordDrinksPayment,projectDrinksPaymentTasks} from "./drinks-commercial-payments.mjs";
+import {prepareCommercialDiscountWrite} from "./drinks-commercial-discounts.mjs";
+import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 import {ownerDeadlineKeys,cleanOwnerDeadline,effectiveOwnerDeadlines,readOwnerDeadline,readOwnerDeadlines,writeOwnerDeadline} from "./task-owner-deadlines.mjs";
 import {TASK_VIEW_ROLES,TASK_VIEW_CATEGORIES,validPreferenceTarget,cleanTaskViewPreference,effectiveTaskView,readTaskViewPreference,writeTaskViewPreference} from "./task-view-preferences.mjs";
 import {summariseTaskPage,taskAlertPage} from "./public/task-overview-summary.mjs";
@@ -1524,6 +1526,22 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   await audit(db,old.event_id,"finance-extra",old.id,"revised",session.id,{revision:old.revision+1,clientStatus:x.clientStatus||"Draft"});
   return reply({ok:true,revision:old.revision+1});
+ }
+ if(path==="/api/ops/finance/drinks-discounts"&&["GET","POST"].includes(method)){
+  if(!isFinance(access)||!["Finance","OPM"].includes(access.role))return fail("FINANCE_ROLE_REQUIRED",403);
+  const x=method==="POST"?await body(request):null,id=method==="GET"?u.searchParams.get("eventId"):x?.eventId;
+  const found=await eventContext(db,session,access,id,kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+  const draft=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(id).first();
+  const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(id).all()).results||[];
+  if(method==="GET")return reply({ok:true,draftRevision:draft?.revision||0,rows:records.filter(r=>r.status!=="Cancelled").map(r=>{const p=JSON.parse(r.payload);return {id:r.id,revision:r.revision,name:p.labels.package,status:r.status,discount:p.terms.discount||null,wine:p.terms.wine?{discount:p.terms.wine.discount||null}:null};})});
+  if(!draft||draft.revision!==x.expectedDraftRevision)return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
+  try{
+   const quote=await clientCommercialQuote(db,id,draft);if(!quote||quote.planningRevision!==found.planningRevision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
+   const next=prepareCommercialDiscountWrite({draft,records,commercialId:x.commercialId,expectedRevision:x.expectedRevision,discount:x.discount??null,wineDiscount:x.wineDiscount??null,reason:x.reason,actor:{id:session.id,role:access.role},planningRevision:found.planningRevision});
+   const result=await db.prepare("UPDATE ops_drinks_package_requests SET payload=?,revision=revision+1,updated_by=? WHERE event_id=? AND revision=? AND payload=?").bind(JSON.stringify(next),session.id,id,draft.revision,draft.payload).run();
+   if(!result.meta?.changes)return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
+   return reply({ok:true,draftRevision:draft.revision+1});
+  }catch(e){const code=String(e.message||"").match(/DRINKS_[A-Z_]+|INVALID_DRINKS_COMMERCIAL_INPUT/)?.[0];if(code)return fail(code,code.includes("CONFLICT")||code.includes("STALE")?409:422);throw e;}
  }
  if(path==="/api/ops/finance/drinks-payments"&&["GET","POST"].includes(method)){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
