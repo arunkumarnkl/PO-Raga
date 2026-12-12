@@ -1036,7 +1036,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  }
  function drinksReceivablesPanel(){
   const d=state.drinksPayments;if(!d)return "";
-  const rows=d.receivables||[],due=rows.filter(x=>x.status==="Confirmed"&&x.outstandingPence>0);
+  const rows=d.receivables||[],due=rows.filter(x=>x.status==="Confirmed"&&x.syncStatus==="Current"&&x.outstandingPence>0);
   let out='<section class="ops-work-panel"><h3>Drinks package payments</h3><p class="ops-work-note">Additional charges including VAT. These receipts are already in the event ledger; do not post them again or add these balances to the ledger balance.</p>'+
    table(["Package","PAX","Net","VAT","Gross","Received","Outstanding","Overpaid","Status"],rows.map(r=>'<tr><td>'+esc(r.packageName)+'</td><td>'+r.pax+'</td><td>'+cash(r.netPence)+'</td><td>'+cash(r.vatPence)+'</td><td>'+cash(r.grossPence)+'</td><td>'+cash(r.paidPence)+'</td><td>'+cash(r.outstandingPence)+'</td><td>'+cash(r.overpaidPence)+'</td><td>'+esc(r.paymentStatus)+'</td></tr>'),"raga-extras-table");
   if(due.length)out+='<form data-ops-form="drinks-payment" class="ops-work-fields"><label>Package<select required name="commercialId">'+due.map(r=>opt(r.id,r.packageName+" · "+cash(r.outstandingPence)+" due","")).join("")+'</select></label><label>Amount received (£)<input name="amount" required type="number" step=".01" min=".01"></label><label>Received date<input name="entryDate" required type="date" value="'+currentDate()+'"></label><label>Unique payment reference<input name="reference" required maxlength="120"></label><button type="submit">Record payment</button></form>';
