@@ -11,7 +11,7 @@ export async function clientCommercialQuote(db,eventId,draft){
   if(!c||c.status==="Cancelled"||c.package_id!==w.packageId||JSON.stringify(JSON.parse(c.payload))!==JSON.stringify(w.payload))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
   const p=JSON.parse(c.payload),sessions=event.sessions.filter(s=>c.scope_type==="alcohol"?["Reception","Dinner"].includes(s.name):s.name===c.scope_slot);
   const pax=Math.max(...sessions.map(s=>s.pax));
-  if(!sessions.length||p.terms.pax!==(p.paxOverride??pax)||p.terms.wine?.classification==="add-on"&&(sessions.find(s=>s.name==="Dinner")?.pax??pax)!==p.terms.pax)throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
+  if(!sessions.length||p.terms.pax!==(p.paxOverride??pax)||p.terms.wine?.classification==="add-on"&&(sessions.find(s=>s.name==="Dinner")?.pax??pax)!==(p.terms.wine.pax??p.terms.pax))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
   const line=(x,label)=>x?{label,classification:x.classification,pax:x.pax,ratePence:x.ratePence,discountPence:x.discountPence,netPence:x.netPence,vatPence:x.vatPence,grossPence:x.grossPence}:null;
   return {id:c.id,revision:c.revision,package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),grossPence:p.amounts.grossPence};
  });
