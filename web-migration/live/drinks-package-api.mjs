@@ -98,7 +98,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     const historic=event.approvedDrinksPackages?.scopes?.find(x=>x.type===scope.type&&(scope.type==="alcohol"||x.sessions.includes(scope.slot)));
     const terms=input.commercial?.find(x=>x.type===scope.type&&x.slot===scope.slot);
     const upgradeReview=!!(historic&&historic.packageId!==scope.packageId&&!prior);
-    return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,savedTerms:prior?.terms||null,savedReason:prior?.reason||"",upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
+    return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,savedTerms:prior?.terms||null,savedPaxOverride:prior?.paxOverride??null,savedReason:prior?.reason||"",upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
    });
    return json({ok:true,rows,previewOnly:true});
   }
