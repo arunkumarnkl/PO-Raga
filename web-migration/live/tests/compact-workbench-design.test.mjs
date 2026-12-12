@@ -33,7 +33,7 @@ test("Shared screen design preserves separate scoped staffing and PO queues and 
  assert.match(p,/class="ops-po-queue compact-po-queue"/);
  assert.match(p,/class="ops-po-queue-row compact-po-event"/);
  assert.match(p,/class="standalone-po-menu"/);
- assert.match(p,/"Description","Agency",""/);
+ assert.match(p,/"Description","Floor Staff\/Agency",""/);
  assert.doesNotMatch(p,/"Description","Role agency","Shift agency"/);
  assert.doesNotMatch(p,/class="staff-workbench-links"|id="staff-timing-preview"|id="staff-settings"/);
  assert.match(p,/form\(title,header\+staffingControls\(e,suggestionCell\)/);
