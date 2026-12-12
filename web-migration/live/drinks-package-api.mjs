@@ -2,6 +2,7 @@ import {inheritPackageChoices} from "./package-inheritance.mjs";
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
+import {commercialQuoteScopes,previewCommercialQuote} from "./drinks-commercial-quote.mjs";
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
@@ -84,6 +85,22 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
+  if(input.action==="commercial-preview"){
+   // Read-only; existing save/approval paths are unchanged until atomic writes are integrated.
+   const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
+   const overrides=normalizeEventPackagePrices(input.priceOverrides||[],selection,packages);
+   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,overrides),event.sessions);
+   const records=await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all();
+   const rows=scopes.map(scope=>{
+    const old=(records.results||[]).find(x=>x.scope_type===scope.type&&x.scope_slot===scope.slot);
+    const prior=old?{...JSON.parse(old.payload),packageId:old.package_id}:null;
+    const historic=event.approvedDrinksPackages?.scopes?.find(x=>x.type===scope.type&&(scope.type==="alcohol"||x.sessions.includes(scope.slot)));
+    const terms=input.commercial?.find(x=>x.type===scope.type&&x.slot===scope.slot);
+    const upgradeReview=!!(historic&&historic.packageId!==scope.packageId&&!prior);
+    return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
+   });
+   return json({ok:true,rows,previewOnly:true});
+  }
   if(input.action==="approve"){
    if(!current)return fail("SAVE_PACKAGE_DRAFT_FIRST",409);
    const draft=JSON.parse(current.payload);if(draft.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
