@@ -52,7 +52,7 @@ BEGIN
   WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.package.grossPence')>0
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='package');
   INSERT INTO ops_drinks_commercial_finance_link(commercial_id,line_kind,extra_id)
-  SELECT NEW.id,'package',json_extract(NEW.payload,'$.financeIds.package') WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.package'))
+  SELECT NEW.id,'package',json_extract(NEW.payload,'$.financeIds.package') WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.package.grossPence')>0 AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.package'))
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='package');
   UPDATE ops_finance_extras SET
     description=json_extract(NEW.payload,'$.labels.package'),
@@ -69,7 +69,7 @@ BEGIN
   WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.wine.grossPence')>0
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='wine');
   INSERT INTO ops_drinks_commercial_finance_link(commercial_id,line_kind,extra_id)
-  SELECT NEW.id,'wine',json_extract(NEW.payload,'$.financeIds.wine') WHERE EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.wine'))
+  SELECT NEW.id,'wine',json_extract(NEW.payload,'$.financeIds.wine') WHERE NEW.status<>'Cancelled' AND json_extract(NEW.payload,'$.amounts.wine.grossPence')>0 AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=json_extract(NEW.payload,'$.financeIds.wine'))
     AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link WHERE commercial_id=NEW.id AND line_kind='wine');
   UPDATE ops_finance_extras SET
     description=json_extract(NEW.payload,'$.labels.wine'),
