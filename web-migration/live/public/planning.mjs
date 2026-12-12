@@ -135,13 +135,13 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false)
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
+  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     if(role==="Planner"){
      const changed=clean.events.filter(e=>{
       const old=stable.events.find(x=>x.id===e.id);
       if(!old)return true;
-      const {po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,...data}=old;
+      const {po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,drinksCommercialStatus,...data}=old;
       return JSON.stringify(e)!==JSON.stringify(data);
      });
      const removed=stable.events.filter(e=>!clean.events.some(x=>x.id===e.id));
@@ -1135,7 +1135,7 @@ function planViewV2() {
       ${td(sessionStaff(e)+flag(E.staffingCompletion(e))+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)}),"event-dispatch",e.id))}
+      ${td(orderSummary(e,"Drinks")+(e.drinksCommercialStatus?'<span class="sub">'+html(e.drinksCommercialStatus.approval+" · "+e.drinksCommercialStatus.payment)+'</span>':""))}${td(orderSummary(e,"CCLG"))}${td(flag(E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)}),"event-dispatch",e.id))}
        ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
   };
   const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
@@ -1321,7 +1321,10 @@ function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
   const title="Staffing Planner · "+eventLabel(e),roles=E.staffRoles(s),timingFields=Object.entries(eventTimes).filter(([key])=>key!=="canapeStart").map(([key,label])=>[key,key==="receptionStart"?"Reception / Canapé starts":label]);
-  const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`;
+  const wineScope=e.approvedDrinksPackages?.scopes?.find(x=>x.type==="alcohol"&&x.tableWine===true);
+  const winePax=wineScope?(e.sessions.find(x=>x.name==="Dinner")?.pax??Math.max(0,...e.sessions.filter(x=>x.name==="Reception").map(x=>x.pax))):0;
+  const wineHint=wineScope?'<p class="notice'+(!E.staffCount(s,"Wine waiter")?' warning':'')+'">Wine table service · '+html(String(winePax))+' guests · '+html(String(E.staffCount(s,"Wine waiter")))+' wine waiters assigned. '+(!E.staffCount(s,"Wine waiter")?"Review staffing before service.":"Verify allocation against venue and service requirements.")+'</p>':"";
+  const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`+wineHint;
   const times=timingFields.filter(([key])=>key==="arrivalTime"?e.arrivalTime:c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?e.arrivalTime:c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?e.arrivalTime:c[key])}</span>`).join("");
   const timingSummary=times?`<div class="legend">${times}</div>`:"";
   const suggestionMarkup=(preview,_staged={},onlyKind="")=>{
