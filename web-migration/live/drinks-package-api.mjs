@@ -105,6 +105,36 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    });
    return json({ok:true,rows,previewOnly:true});
   }
+  if(input.action==="commercial-cancel-provisional"){
+   if(access.role!=="Planner"||!current)return fail("ROLE_FORBIDDEN",403);
+   const reason=typeof input.reason==="string"?input.reason.trim():"";
+   if(!reason||reason.length>500||/[\x00-\x1f]/.test(reason)||input.confirm!==true)return fail("DRINKS_CANCELLATION_REASON_REQUIRED");
+   const draft=JSON.parse(current.payload);
+   if(draft.commercialWrite?.version!==1||draft.masterRevision!==master.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
+   const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
+   const target=records.find(r=>r.id===input.commercialId);
+   if(!target||target.revision!==input.expectedCommercialRevision||target.status!=="Provisional")return fail("DRINKS_CONFIRMED_CANCELLATION_REQUIRES_FINANCE",409);
+   if(event.approvedDrinksPackages?.scopes?.some(s=>s.type===target.scope_type&&(target.scope_type==="alcohol"||s.sessions.includes(target.scope_slot))))return fail("DRINKS_CONFIRMED_CANCELLATION_REQUIRES_FINANCE",409);
+   const savedRows=draft.commercialWrite.rows;
+   if(!savedRows.some(w=>w.id===target.id)||savedRows.some(w=>{const r=records.find(r=>r.id===w.id);return !r||r.status==="Cancelled"||r.package_id!==w.packageId||JSON.stringify(JSON.parse(r.payload))!==JSON.stringify(w.payload);}))return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
+   const proposed=structuredClone(draft.selection);
+   if(target.scope_type==="alcohol")proposed.alcohol=null;
+   else proposed.soft=proposed.soft.filter(s=>s.session!==target.scope_slot);
+   const selection=normalizePackageRequest(proposed,packages,event.sessions.map(s=>s.name),requestItems(options));
+   const selectedIds=new Set([selection.alcohol?.packageId,...selection.soft.map(s=>s.packageId)].filter(Boolean));
+   const priceOverrides=normalizeEventPackagePrices((draft.priceOverrides||[]).filter(p=>selectedIds.has(p.packageId)),selection,packages);
+   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions);
+   const remaining=savedRows.filter(w=>w.id!==target.id).map(w=>{const r=records.find(r=>r.id===w.id);return {...w,status:r.status,expectedRevision:r.revision};});
+   if(scopes.length!==remaining.length||scopes.some(s=>!remaining.some(r=>r.type===s.type&&r.slot===s.slot&&r.packageId===s.packageId)))return fail("DRINKS_CANCELLATION_SELECTION_REVIEW_REQUIRED",409);
+   const nextPayload=JSON.stringify({...draft,selection,priceOverrides,commercialWrite:{version:1,planningRevision:row.revision,draftRevision:current.revision+1,rows:remaining}});
+   const cancelledPayload=JSON.stringify({...JSON.parse(target.payload),cancellation:{reason,previousRevision:target.revision}});
+   // Both writes share a transaction. A paid, billed, approved or stale scope is never cancelled here.
+   const cancel=db.prepare("UPDATE ops_drinks_commercial SET status='Cancelled',payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND event_id=? AND revision=? AND status='Provisional' AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=? AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_history WHERE commercial_id=? AND status='Confirmed') AND NOT EXISTS(SELECT 1 FROM ops_drinks_payment_allocation WHERE commercial_id=?) AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l JOIN ops_finance_extras e ON e.id=l.extra_id WHERE l.commercial_id=? AND e.billing_status<>'Unbilled')").bind(cancelledPayload,session.id,target.id,eventId,target.revision,eventId,current.revision,current.payload,row.revision,master.revision,eventId,target.id,target.id,target.id);
+   const save=db.prepare("UPDATE ops_drinks_package_requests SET payload=?,revision=revision+1,updated_by=? WHERE event_id=? AND revision=? AND payload=? AND changes()=1 AND EXISTS(SELECT 1 FROM ops_drinks_commercial WHERE id=? AND status='Cancelled' AND revision=?)").bind(nextPayload,session.id,eventId,current.revision,current.payload,target.id,target.revision+1);
+   const [cancelResult,saveResult]=await db.batch([cancel,save]);
+   if(cancelResult.meta?.changes!==1||saveResult.meta?.changes!==1)return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
+   return json({ok:true,revision:current.revision+1,status:"Provisional package cancelled"});
+  }
   if(input.action==="commercial-offline-accept"){
    if(access.role!=="Planner"||!current)return fail("ROLE_FORBIDDEN",403);
    const evidence=typeof input.evidence==="string"?input.evidence.trim():"";
