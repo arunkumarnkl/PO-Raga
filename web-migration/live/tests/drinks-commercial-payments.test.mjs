@@ -6,9 +6,9 @@ import {drinksPaymentSummary,readDrinksReceivables,recordDrinksPayment,projectDr
 test("partial payments use the existing ledger once and close automatic follow-up on settlement",async()=>{
  const sql=new DatabaseSync(":memory:");
  try{
-  sql.exec("PRAGMA foreign_keys=ON; CREATE TABLE auth_users(id TEXT PRIMARY KEY)");
+  sql.exec("PRAGMA foreign_keys=ON; CREATE TABLE auth_users(id TEXT PRIMARY KEY); CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,payload TEXT NOT NULL,revision INTEGER,updated_by TEXT);");
   const root=new URL("../migrations/",import.meta.url);
-  for(const f of ["0019_ops_kitchen_event_finance.sql","20261212_drinks_commercial.sql","20261212e_drinks_payments.sql"])sql.exec(readFileSync(new URL(f,root),"utf8"));
+  for(const f of ["0019_ops_kitchen_event_finance.sql","20261127c_drinks_package_master.sql","20261212_drinks_commercial.sql","20261212e_drinks_payments.sql","20261212f_drinks_pax_sync.sql"])sql.exec(readFileSync(new URL(f,root),"utf8"));
   const db={prepare(query){return {bind(...args){return {all:async()=>({results:sql.prepare(query).all(...args)}),execute:()=>sql.prepare(query).run(...args)}}}},async batch(statements){sql.exec("BEGIN");try{const result=statements.map(s=>s.execute());sql.exec("COMMIT");return result;}catch(e){sql.exec("ROLLBACK");throw e;}}};
   const commercialId="00000000-0000-4000-8000-000000000001",eventId="evt";
   const payload=JSON.stringify({labels:{package:"Gold"},terms:{pax:100},amounts:{netPence:100000,vatPence:20000,grossPence:120000}});
