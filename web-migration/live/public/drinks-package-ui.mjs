@@ -258,6 +258,47 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const collectPrices=mountPlannerPackagePrices({host:priceHost,packages:master.packages,initial:draft.priceOverrides||event.approved?.priceOverrides||[]});
   const collectExtraLink=mountDrinksExtraLink({host:priceHost,event,packages:master.packages});
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
+  const quoteHost=make("div");host.insertBefore(quoteHost,actions);
+  const quoteButton=button("Review commercial pricing");
+  const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
+  const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
+  let quoteSerial=0;
+  const invalidateQuote=()=>{quoteSerial++;quoteHost.replaceChildren();};
+  picker.addEventListener("change",invalidateQuote);priceHost.addEventListener("change",invalidateQuote);
+  quoteButton.onclick=async()=>{
+   const serial=++quoteSerial;quoteButton.disabled=true;
+   try{
+    const data=await quoteRequest({});if(!active()||serial!==quoteSerial)return;
+    quoteHost.replaceChildren(make("p","Commercial pricing preview · no charges are saved by this panel."));
+    const table=make("table");table.className="ops-work-table";table.style.borderCollapse="collapse";
+    const cell=(row,tag,value)=>{const td=make(tag);td.style.border="1px solid #b38b25";td.style.padding="4px";if(typeof value==="string")td.textContent=value;else td.append(value);row.append(td);return td;};
+    const header=make("tr");for(const label of ["Package / session","Classification","PAX","Rate / PAX","Wine service","VAT","Gross"])cell(header,"th",label);table.append(header);
+    const controls=[];
+    const select=(items,current)=>{const el=make("select");for(const [v,l] of items){const opt=make("option",l);opt.value=v;el.append(opt);}el.value=current||"";return el;};
+    const types=[["","Choose"],["contract","Contract"],["add-on","New add-on"],["complimentary","Complimentary"]];
+    for(const item of data.rows){
+     const tr=make("tr"),classification=select(types,item.classification),wine=item.wineRatePence==null?null:select(types,item.wineClassification),vat=select([["exclusive","Excl."],["inclusive","Incl."]],"exclusive"),rate=select([["2000","20%"],["500","5%"],["0","0%"]],"2000");
+     const name=item.name+" · "+item.sessions.map(s=>s.name).join(" / ");
+     cell(tr,"td",name+(item.upgradeReview?" · upgrade review required":""));
+     cell(tr,"td",classification);
+     const pax=make("input");pax.type="number";pax.min="0";pax.max="100000";pax.value=String(item.pax);pax.style.width="5em";pax.setAttribute("aria-label","Chargeable PAX for "+name);
+     const reason=make("input");reason.placeholder="Override reason";reason.hidden=true;reason.setAttribute("aria-label","PAX override reason");
+     pax.oninput=()=>{reason.hidden=Number(pax.value)===item.pax;};
+     const paxCell=cell(tr,"td",pax);paxCell.append(reason);if(item.paxReview)paxCell.append(make("small"," Different session PAX"));
+     cell(tr,"td",cash(item.ratePence));
+     const wineCell=cell(tr,"td",wine||"—");if(wine)wineCell.append(make("small",cash(item.wineRatePence)+"/PAX"));
+     const vatCell=cell(tr,"td",vat);vatCell.append(rate);
+     const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross});
+    }
+    quoteHost.append(table);const total=make("p"),calculate=make("button","Calculate preview");calculate.type="button";quoteHost.append(calculate,total);
+    calculate.onclick=async()=>{calculate.disabled=true;try{
+     const commercial=controls.map(x=>({type:x.item.type,slot:x.item.slot,classification:x.classification.value,wineClassification:x.wine?.value,vatBasis:x.vat.value,vatBasisPoints:Number(x.rate.value),...(Number(x.pax.value)!==x.item.pax?{paxOverride:Number(x.pax.value),overrideReason:x.reason.value}:{})}));
+     const result=await quoteRequest({commercial});if(!active()||serial!==quoteSerial)return;
+     let sum=0,review=false;for(const x of controls){const q=result.rows.find(r=>r.type===x.item.type&&r.slot===x.item.slot)?.quote;x.gross.textContent=q?cash(q.grossPence):"Review required";if(q)sum+=q.grossPence;else review=true;}
+     total.textContent=review?"Some charges require review; calculated subtotal "+cash(sum):"Total additional charge incl. VAT: "+cash(sum);
+    }catch(e){if(active()&&serial===quoteSerial)total.textContent=e.message;}finally{calculate.disabled=false;}};
+   }catch(e){if(active()&&serial===quoteSerial)quoteHost.replaceChildren(make("p",e.message));}finally{quoteButton.disabled=false;}
+  };
   const save=button("Save package draft"),approve=button("Save & approve packages");
   let pending=false;
   const run=async(release)=>{
