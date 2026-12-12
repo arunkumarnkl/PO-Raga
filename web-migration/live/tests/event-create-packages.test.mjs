@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {readCourseSelection} from "../public/session-service.mjs";
 import {newEventPackageInput} from "../public/operations-workspaces.mjs";
 const packages={revision:7,packages:[{id:"no-drinks",type:"soft",enabled:true},{id:"standard-soft",type:"soft",enabled:true},{id:"table-only",type:"soft",enabled:true},{id:"premium-soft",type:"soft",enabled:true},{id:"gold",type:"alcohol",enabled:true,groups:[{id:"wine",fixed:false,choices:[{label:"Red",defaultSelected:true},{label:"White"}]}]},{id:"retired",type:"soft",enabled:false}]};
 const meal=(name,pack)=>({name,pax:100,hall:"Hall A",pack});
@@ -28,9 +29,11 @@ test("both form readers retain unfinished rows during add/remove and validate no
  assert.equal(readNew(a,{keepBlankSessions:true}).sessions.length,2);
  assert.throws(()=>readNew(a),/Enter the meal/);
  const bstart=source.indexOf("function readEventMasterForm("),bend=source.indexOf("function eventSheetLogistics(",bstart);
- const readExisting=new Function(source.slice(bstart,bend)+";return readEventMasterForm;")();
+ const readExisting=new Function("readCourseSelection",source.slice(bstart,bend)+";return readEventMasterForm;")(readCourseSelection);
  const b=fakeForm("eventSession","[data-event-session-row]",[{Name:"",Pax:"5",Hall:"A",Pack:"No drinks"},{Name:"Dinner",Pax:"100",Hall:"A",Pack:"Full"}]);
  assert.equal(readExisting(b,{keepBlankSessions:true}).sessions.length,2);
+ const complete=fakeForm("eventSession","[data-event-session-row]",[{Name:"Dinner",Pax:"100",Hall:"A",Pack:"Full",Style:"Plated Service",Courses:JSON.stringify([{course:"Main Course",style:"Plated Service"}])}]);
+ assert.deepEqual(readExisting(complete).sessions[0].courseSelection,[{course:"Main Course",style:"Plated Service"}]);
  assert.throws(()=>readExisting(b),/Enter the meal/);
  assert.ok(source.includes('readNewEventForm(form,{keepBlankSessions:true})'));
 });
