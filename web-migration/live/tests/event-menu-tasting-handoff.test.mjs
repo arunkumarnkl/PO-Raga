@@ -55,11 +55,15 @@ test("Event Sheet stores food tasting follow-up and client selection as revision
  assert.match(api,/INVALID_CLIENT_MENU_REFERENCE/);
 });
 
-test("Sage contrast and local staffing data notice do not claim a live data migration",()=>{
+test("Readable contrast and shared staffing directory do not imply a live data migration",()=>{
  const css=read("../public/operations-workspaces.css"),plan=read("../public/planning.css");
  const planning=read("../public/planning.mjs");
  assert.match(css,/ops-work-source/);
  assert.match(css,/color:var\(--ui-muted/);
  assert.match(plan,/topbar \.sub/);
- assert.match(planning,/Local test database: no staffing contacts were imported here/);
+ const directory=read("../public/staff-profile-ui.mjs");
+ assert.match(planning,/m\.mountStaffProfiles\(/);
+ assert.match(directory,/const endpoint="\/api\/planning\/staff-profiles"/);
+ assert.match(directory,/await call\(endpoint\)/);
+ assert.match(directory,/Existing profiles retain their IDs and legacy baseline rates/);
 });
