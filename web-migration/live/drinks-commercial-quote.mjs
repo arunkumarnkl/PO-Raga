@@ -27,11 +27,17 @@ export function commercialQuoteTerms(scope,input,previous=null){
  // No upgrade baseline is inferred from today's catalogue or unclassified historic records.
  // Upgrades must be resolved against the stored agreed baseline by the write adapter.
  const priorTerms=previous?.terms;
- if(priorTerms&&previous.packageId!==scope.packageId)throw Error("DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED");
+ let baseline=priorTerms?.upgradeBaselinePence??0;
+ if(priorTerms&&previous.packageId!==scope.packageId){
+  // A previously confirmed contracted package supplies the agreed baseline.
+  // For an existing paid add-on keep the original contract baseline; receipts
+  // remain attached to this scope, so only the incremental balance increases.
+  if(previous.status!=="Confirmed"||input.classification!=="add-on"||!["contract","add-on"].includes(priorTerms.classification)||!Number.isSafeInteger(priorTerms.ratePence)||priorTerms.ratePence<=0||rate==null||rate<priorTerms.ratePence||input.vatBasis!==priorTerms.vatBasis||input.vatBasisPoints!==priorTerms.vatBasisPoints)throw Error("DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED");
+  baseline=priorTerms.classification==="contract"?priorTerms.ratePence:baseline;
+ }
  if(scope.wineRatePence!=null&&!["contract","add-on","complimentary"].includes(input.wineClassification))throw Error("DRINKS_WINE_CLASSIFICATION_REQUIRED");
- const terms={classification:input.classification,pax,ratePence:rate??0,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints,discount:priorTerms?.discount??null,upgradeBaselinePence:priorTerms?.upgradeBaselinePence??0,wine:scope.wineRatePence==null?null:{classification:input.wineClassification,ratePence:scope.wineRatePence,discount:priorTerms?.wine?.discount??null}};
- // Current calculator has a single PAX basis. Do not silently charge the wrong wine PAX.
- if(terms.wine?.classification==="add-on"&&scope.winePax!==pax)throw Error("DRINKS_WINE_PAX_REVIEW_REQUIRED");
+ const terms={classification:input.classification,pax,ratePence:rate??0,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints,discount:priorTerms?.discount??null,upgradeBaselinePence:baseline,wine:scope.wineRatePence==null?null:{classification:input.wineClassification,ratePence:scope.wineRatePence,pax:scope.winePax,discount:priorTerms?.wine?.discount??null}};
+
  return terms;
 }
 export function previewCommercialQuote(scope,input,previous=null){
