@@ -4,6 +4,7 @@ import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
 import {commercialQuoteScopes,previewCommercialQuote} from "./drinks-commercial-quote.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
+import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
@@ -41,7 +42,8 @@ export async function clientDrinksModel(db,eventId,sessions){
  const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
  const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
  const overrides=normalizeEventPackagePrices(saved.priceOverrides||[],saved.selection,packages);
- return {packages:packageProjection(applyEventPackagePrices(packages,overrides),saved.showPrices===true),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection};
+ const commercialQuote=await clientCommercialQuote(db,eventId,draft);
+ return {packages:packageProjection(applyEventPackagePrices(packages,overrides),saved.showPrices===true),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection,...(commercialQuote?{commercialQuote}: {})};
 }
 export async function drinksPackageRoute(request,env,session,csrfOkay,access){
  const db=env.DB,method=request.method,admin=session.role==="Admin",editor=admin||access.role==="Planner"&&can(session,"eventSheets","edit");
