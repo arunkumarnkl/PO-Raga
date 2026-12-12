@@ -278,8 +278,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  async function loadFinance(){
   const x=await call("/api/ops/finance/overview");state.finance=x.events||[];
   await loadExtras();
-  state.drinksPayments=null;
-  if(state.eventId){const id=encodeURIComponent(state.eventId);const [l,d]=await Promise.all([call("/api/ops/finance/ledger?eventId="+id),call("/api/ops/finance/drinks-payments?eventId="+id)]);state.ledger=l.entries||[];state.contract=l.contract;state.drinksPayments=d;}
+  state.drinksPayments=null;state.drinksDiscounts=null;
+  if(state.eventId){const id=encodeURIComponent(state.eventId);const [l,d,discounts]=await Promise.all([call("/api/ops/finance/ledger?eventId="+id),call("/api/ops/finance/drinks-payments?eventId="+id),call("/api/ops/finance/drinks-discounts?eventId="+id).catch(()=>null)]);state.ledger=l.entries||[];state.contract=l.contract;state.drinksPayments=d;state.drinksDiscounts=discounts;}
  }
  async function loadRouting(){
   const [rules,master]=await Promise.all([call("/api/ops/routing"),call("/api/ops/routing/options")]);
@@ -1028,6 +1028,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(release)release.disabled=true;
   const status=panel?.querySelector("[data-extra-grid-status]");if(status)status.textContent="Unsaved changes";
  }
+ function drinksDiscountPanel(){
+  const d=state.drinksDiscounts;if(!d?.rows?.length)return "";
+  const field=(name,v)=>'<select aria-label="'+esc(name+" type")+'" name="'+name+'Kind">'+[["none","None"],["percent","%"],["fixed","£"]].map(([k,l])=>opt(k,l,v?.kind||"none")).join("")+'</select> <input aria-label="'+esc(name+" amount")+'" name="'+name+'Value" type="number" min="0" step=".01" value="'+((v?.value||0)/100).toFixed(2)+'" style="width:5em">';
+  const forms=d.rows.map(r=>'<form class="ops-work-fields" data-ops-form="drinks-discount"><input type="hidden" name="commercialId" value="'+esc(r.id)+'"><strong>'+esc(r.name)+'</strong><label>Package discount '+field("package",r.discount)+'</label>'+(r.wine?'<label>Wine discount '+field("wine",r.wine.discount)+'</label>':'')+'<label>Approval reason<input required name="reason" maxlength="500"></label><button type="submit">Approve discount</button></form>');
+  return '<section class="ops-work-panel"><h3>Drinks discounts · Finance / OPM approval</h3><p class="ops-work-note">Approved changes update the commercial charge and preserve acceptance history. A revised provisional quote requires client acceptance.</p>'+forms.join("")+'</section>';
+ }
  function drinksReceivablesPanel(){
   const d=state.drinksPayments;if(!d)return "";
   const rows=d.receivables||[],due=rows.filter(x=>x.status==="Confirmed"&&x.outstandingPence>0);
@@ -1047,7 +1053,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
   if(staffingPermission(getProfile(),"pettyCash"))out+='<section class="ops-work-panel" data-petty-cash></section>';
   if(!event())return out;
-  out+=drinksReceivablesPanel();
+  out+=drinksReceivablesPanel()+drinksDiscountPanel();
   if(staffingPermission(getProfile(),"supplierCataloguePrices"))out+='<section class="ops-work-panel" data-cclg-cost-quote></section>';
   if(staffingPermission(getProfile(),"financeStaffing"))out+='<section class="ops-work-panel" data-department-staffing="finance"></section>';
   out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3><p>Planner handover: '+esc(state.extraRelease?.status||"Not released")+'</p>'+extrasTable();
@@ -2740,6 +2746,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     await call("/api/ops/finance/contract","POST",{eventId:state.eventId,salePence:amount(x.sale),costPence:amount(x.cost),
       reference:x.reference||"",note:x.note||"",expectedRevision:state.contract?.revision||0});
     await done("Original contract recorded separately from accepted extras.");
+   }else if(kind==="drinks-discount"){
+    const row=state.drinksDiscounts?.rows?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a drinks package.");
+    const discount=(kind,value)=>!kind||kind==="none"?null:{kind,value:amount(value)};
+    if(!window.confirm("Approve this discount and update the saved quotation and Finance charge?"))return;
+    await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,commercialId:row.id,expectedRevision:row.revision,expectedDraftRevision:state.drinksDiscounts.draftRevision,discount:discount(x.packageKind,x.packageValue),wineDiscount:discount(x.wineKind,x.wineValue),reason:x.reason});
+    await done("Discount approved. Commercial charges updated.");
    }else if(kind==="drinks-payment"){
     const row=state.drinksPayments?.receivables?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a confirmed drinks package.");
     await call("/api/ops/finance/drinks-payments","POST",{eventId:state.eventId,commercialId:row.id,expectedRevision:row.revision,amountPence:amount(x.amount),entryDate:x.entryDate,reference:x.reference});
