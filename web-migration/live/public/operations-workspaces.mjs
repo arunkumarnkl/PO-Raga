@@ -278,7 +278,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
  async function loadFinance(){
   const x=await call("/api/ops/finance/overview");state.finance=x.events||[];
   await loadExtras();
-  if(state.eventId){const l=await call("/api/ops/finance/ledger?eventId="+encodeURIComponent(state.eventId));state.ledger=l.entries||[];state.contract=l.contract;}
+  state.drinksPayments=null;
+  if(state.eventId){const id=encodeURIComponent(state.eventId);const [l,d]=await Promise.all([call("/api/ops/finance/ledger?eventId="+id),call("/api/ops/finance/drinks-payments?eventId="+id)]);state.ledger=l.entries||[];state.contract=l.contract;state.drinksPayments=d;}
  }
  async function loadRouting(){
   const [rules,master]=await Promise.all([call("/api/ops/routing"),call("/api/ops/routing/options")]);
@@ -963,7 +964,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
    '<button type="button" data-ops-action="apply-guest-extra">Apply guests</button></details>';
  }
  function extraRow(x=null,category="Other"){
-  const existing=!!x,editable=!existing||x.client_status!=="Accepted"&&x.billing_status==="Unbilled";
+  const existing=!!x,editable=!existing||!x.drinks_managed&&x.client_status!=="Accepted"&&x.billing_status==="Unbilled";
   const rowId=existing?x.id:"new-"+crypto.randomUUID();
   const unit=existing?x.units:1;
   const v=x||{category,description:category==="Guests"?"Additional Guests":"",quantity:1,unit_cost_pence:0,unit_sale_pence:0,vat_basis_points:2000,note:"",client_status:"Draft",billing_status:"Unbilled"};
@@ -1027,6 +1028,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   if(release)release.disabled=true;
   const status=panel?.querySelector("[data-extra-grid-status]");if(status)status.textContent="Unsaved changes";
  }
+ function drinksReceivablesPanel(){
+  const d=state.drinksPayments;if(!d)return "";
+  const rows=d.receivables||[],due=rows.filter(x=>x.status==="Confirmed"&&x.outstandingPence>0);
+  let out='<section class="ops-work-panel"><h3>Drinks package payments</h3><p class="ops-work-note">Additional charges including VAT. These receipts are already in the event ledger; do not post them again or add these balances to the ledger balance.</p>'+
+   table(["Package","PAX","Net","VAT","Gross","Received","Outstanding","Overpaid","Status"],rows.map(r=>'<tr><td>'+esc(r.packageName)+'</td><td>'+r.pax+'</td><td>'+cash(r.netPence)+'</td><td>'+cash(r.vatPence)+'</td><td>'+cash(r.grossPence)+'</td><td>'+cash(r.paidPence)+'</td><td>'+cash(r.outstandingPence)+'</td><td>'+cash(r.overpaidPence)+'</td><td>'+esc(r.paymentStatus)+'</td></tr>'),"raga-extras-table");
+  if(due.length)out+='<form data-ops-form="drinks-payment" class="ops-work-fields"><label>Package<select required name="commercialId">'+due.map(r=>opt(r.id,r.packageName+" · "+cash(r.outstandingPence)+" due","")).join("")+'</select></label><label>Amount received (£)<input name="amount" required type="number" step=".01" min=".01"></label><label>Received date<input name="entryDate" required type="date" value="'+currentDate()+'"></label><label>Unique payment reference<input name="reference" required maxlength="120"></label><button type="submit">Record payment</button></form>';
+  if(d.payments?.length)out+=table(["Date","Package","Reference","Received"],d.payments.map(p=>'<tr><td>'+esc(p.entry_date)+'</td><td>'+esc(rows.find(r=>r.id===p.commercial_id)?.packageName||"Archived package")+'</td><td>'+esc(p.reference)+'</td><td>'+cash(p.amount_pence)+'</td></tr>'),"raga-extras-table");
+  return out+'</section>';
+ }
  function finance(){
   const list=state.finance||[];
   const totals=(k)=>list.reduce((a,e)=>a+(e[k]||0),0);
@@ -1036,10 +1046,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
   out+='<section class="ops-work-panel"><h3>Event financial overview</h3>'+table(["Event No","Date","Venue","Planner","Original contract","Accepted extras","Revised sale","Outstanding"],rows)+'</section>';
   if(staffingPermission(getProfile(),"pettyCash"))out+='<section class="ops-work-panel" data-petty-cash></section>';
   if(!event())return out;
+  out+=drinksReceivablesPanel();
   if(staffingPermission(getProfile(),"supplierCataloguePrices"))out+='<section class="ops-work-panel" data-cclg-cost-quote></section>';
   if(staffingPermission(getProfile(),"financeStaffing"))out+='<section class="ops-work-panel" data-department-staffing="finance"></section>';
   out+='<section class="ops-work-panel"><h3>Planner additions for '+esc(event().no||event().id)+'</h3><p>Planner handover: '+esc(state.extraRelease?.status||"Not released")+'</p>'+extrasTable();
-  out+='<form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
+  out+='<form data-ops-form="approval" class="ops-work-fields"><label>Extra to review<select name="extraId">'+state.extras.filter(x=>!x.drinks_managed).map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></label>'+
    '<label>Client status<select name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></label>'+
    '<label>Written acceptance / rejection evidence<input name="evidence" required placeholder="Email/date or signed agreement reference"></label><button type="submit">Record Client Status</button></form></section>';
   out+='<section class="ops-work-panel"><h3>Original Contract</h3><form data-ops-form="contract" class="ops-work-fields">'+
@@ -2728,6 +2739,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,getProfile,openEv
     await call("/api/ops/finance/contract","POST",{eventId:state.eventId,salePence:amount(x.sale),costPence:amount(x.cost),
       reference:x.reference||"",note:x.note||"",expectedRevision:state.contract?.revision||0});
     await done("Original contract recorded separately from accepted extras.");
+   }else if(kind==="drinks-payment"){
+    const row=state.drinksPayments?.receivables?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a confirmed drinks package.");
+    await call("/api/ops/finance/drinks-payments","POST",{eventId:state.eventId,commercialId:row.id,expectedRevision:row.revision,amountPence:amount(x.amount),entryDate:x.entryDate,reference:x.reference});
+    await done("Payment recorded and outstanding balance updated.");
    }else if(kind==="ledger"){
     await call("/api/ops/finance/ledger","POST",{eventId:state.eventId,entryType:x.entryType,amountPence:amount(x.amount),
       entryDate:x.entryDate,reference:x.reference||"",description:x.description||""});
