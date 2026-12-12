@@ -1,0 +1,27 @@
+// Additional drinks receivables are derived from commercial gross totals and actual
+// allocated receipts, not from the original contract or a second ledger.
+export function drinksPaymentSummary(row){
+ const p=JSON.parse(row.payload),gross=row.status==="Cancelled"?0:p.amounts.grossPence,paid=Number(row.paid_pence||0),confirmed=row.status==="Confirmed",balance=confirmed||row.status==="Cancelled"?gross-paid:0;
+ return {id:row.id,eventId:row.event_id,revision:row.revision,packageName:p.labels.package,status:row.status,pax:p.terms.pax,netPence:row.status==="Cancelled"?0:p.amounts.netPence,vatPence:row.status==="Cancelled"?0:p.amounts.vatPence,grossPence:gross,paidPence:paid,provisionalPence:row.status==="Provisional"?gross:0,outstandingPence:Math.max(0,balance),overpaidPence:Math.max(0,-balance),paymentStatus:row.status==="Provisional"?"Provisional":balance<0?"Overpaid":balance===0?(gross===0?"No charge":"Paid"):paid?"Part paid":"Unpaid"};
+}
+export async function readDrinksReceivables(db,ids){
+ if(!ids.length)return [];
+ const rows=await db.prepare("SELECT c.*,COALESCE((SELECT SUM(l.amount_pence) FROM ops_drinks_payment_allocation a JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE a.commercial_id=c.id),0) AS paid_pence FROM ops_drinks_commercial c WHERE c.event_id IN ("+ids.map(()=>"?").join(",")+") ORDER BY c.event_id,c.scope_type,c.scope_slot").bind(...ids).all();
+ return (rows.results||[]).map(drinksPaymentSummary);
+}
+export async function recordDrinksPayment(db,{eventId,commercialId,expectedRevision,amountPence,entryDate,reference,actor}){
+ if(!["Finance","OPM"].includes(actor?.role)||!actor.id)throw Error("FINANCE_ROLE_REQUIRED");
+ if(typeof commercialId!=="string"||!/^[a-f0-9-]{36}$/i.test(commercialId)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||!Number.isSafeInteger(amountPence)||amountPence<1||amountPence>1e9||typeof reference!=="string"||!reference.trim()||reference.length>120||/[\x00-\x1f]/.test(reference)||typeof entryDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)||!Number.isFinite(Date.parse(entryDate+"T00:00:00Z"))||new Date(entryDate+"T00:00:00Z").toISOString().slice(0,10)!==entryDate)throw Error("INVALID_DRINKS_PAYMENT");
+ const id=crypto.randomUUID(),ref=reference.trim();
+ const ledger=db.prepare("INSERT INTO ops_finance_ledger(id,event_id,entry_type,amount_pence,entry_date,reference,description,created_by) VALUES(?,?,'Payment',?,?,?,?,?)").bind(id,eventId,amountPence,entryDate,ref,"Drinks package payment",actor.id);
+ const allocation=db.prepare("INSERT INTO ops_drinks_payment_allocation(ledger_id,commercial_id,charge_revision,allocated_by) VALUES(?,?,?,?)").bind(id,commercialId,expectedRevision,actor.id);
+ const audit=db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),eventId,"drinks-payment",id,"recorded",JSON.stringify({commercialId,expectedRevision,amountPence,reference:ref,entryDate}),actor.id);
+ await db.batch([ledger,allocation,audit]);
+ return {id};
+}
+export function projectDrinksPaymentTasks(event,receivables){
+ return receivables.filter(r=>r.eventId===event.id&&(r.outstandingPence>0||r.overpaidPence>0)).map(r=>{
+  const key="drinks-payment:"+r.id;
+  return {id:JSON.stringify([event.id,key]),eventId:event.id,eventNo:event.no||event.id,eventDate:event.date,plannerId:"",key,label:(r.overpaidPence?"Review overpayment · ":"Follow up drinks payment · ")+r.packageName+" · £"+((r.overpaidPence||r.outstandingPence)/100).toFixed(2),status:r.overpaidPence?"Needs review":"Pending",owner:"Finance",workspace:"finance",dueDate:null,overdue:false,canEditDeadline:false};
+ });
+}
