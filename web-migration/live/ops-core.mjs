@@ -1582,7 +1582,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    db.prepare("SELECT event_id,entry_type,amount_pence FROM ops_finance_ledger").all(),
    db.prepare("SELECT event_id,original_sale_pence,original_cost_pence FROM ops_finance_contracts").all()
   ]);
+  const drinksByEvent=new Map();
+  for(let i=0;i<events.events.length;i+=40){const ids=events.events.slice(i,i+40).map(e=>e.id);for(const row of await readDrinksReceivables(db,ids)){const list=drinksByEvent.get(row.eventId)||[];list.push(row);drinksByEvent.set(row.eventId,list);}}
   const calc=events.events.map(e=>{
+   const drinks=drinksByEvent.get(e.id)||[],drinksSum=k=>drinks.reduce((n,r)=>n+r[k],0);
    const ex=(extras.results||[]).filter(x=>x.event_id===e.id),entries=(ledger.results||[]).filter(x=>x.event_id===e.id),contract=(contracts.results||[]).find(x=>x.event_id===e.id);
    const accepted=ex.filter(x=>x.client_status==="Accepted").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
    const pending=ex.filter(x=>x.client_status!=="Accepted"&&x.client_status!=="Rejected").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
@@ -1591,7 +1594,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
      revisedSalePence:(contract?.original_sale_pence||0)+accepted,
      invoicePence:sum("Invoice"),paymentsPence:sum("Payment"),creditsPence:sum("Credit"),
      outstandingPence:sum("Invoice")-sum("Payment")-sum("Credit"),
-     supplierBillsPence:sum("Supplier Bill"),supplierPaidPence:sum("Supplier Payment")};
+     supplierBillsPence:sum("Supplier Bill"),supplierPaidPence:sum("Supplier Payment"),drinksProvisionalPence:drinksSum("provisionalPence"),drinksReceivedPence:drinksSum("paidPence"),drinksOutstandingPence:drinksSum("outstandingPence"),drinksOverpaidPence:drinksSum("overpaidPence")};
   });
   return reply({ok:true,events:calc});
  }
