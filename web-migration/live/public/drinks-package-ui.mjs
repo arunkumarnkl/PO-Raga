@@ -288,7 +288,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      pax.oninput=()=>{reason.hidden=false;};
      const paxCell=cell(tr,"td",pax);paxCell.append(reason);if(item.paxReview)paxCell.append(make("small"," Different session PAX"));
      cell(tr,"td",cash(item.ratePence));
-     const wineCell=cell(tr,"td",wine||"—");if(wine)wineCell.append(make("small",cash(item.wineRatePence)+"/PAX"));
+     const wineCell=cell(tr,"td",wine||"—");if(wine)wineCell.append(make("small",cash(item.wineRatePence)+"/PAX · "+item.winePax+" guests"));
      const vatCell=cell(tr,"td",vat);vatCell.append(rate);
      const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross});
     }
@@ -304,7 +304,20 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    }catch(e){if(active()&&serial===quoteSerial)quoteHost.replaceChildren(make("p",e.message));}finally{quoteButton.disabled=false;}
   };
   const save=button("Save draft & sync Finance"),approve=button("Approve saved packages");
+  const offline=make("div");offline.className="ops-work-actions";host.insertBefore(offline,actions);
+  const evidence=make("input");evidence.placeholder="Client agreement reference (email / signed document)";evidence.maxLength=450;evidence.setAttribute("aria-label","Offline client acceptance evidence");
+  const recordAcceptance=make("button","Record offline acceptance");recordAcceptance.type="button";
+  const showOffline=()=>{offline.replaceChildren();if(event.commercialQuote){offline.append(make("small","Saved quote: "+cash(event.commercialQuote.grossPence)),evidence,recordAcceptance);}};
+  showOffline();
   let pending=false,canApprove=!!draft.commercialWrite&&!approved;
+  recordAcceptance.onclick=async()=>{
+   if(pending||!active()||!event.commercialQuote||!evidence.value.trim())return;
+   if(!window.confirm("Confirm the client accepted this exact saved quote and the reference is correct?"))return;
+   pending=true;recordAcceptance.disabled=true;save.disabled=approve.disabled=true;
+   try{const result=await call(endpoint,"POST",{action:"commercial-offline-accept",expectedRevision:event.revision,masterRevision:master.revision,evidence:evidence.value,confirm:true,rows:event.commercialQuote.rows.map(r=>({id:r.id,revision:r.revision}))});if(active())status.textContent=result.status;}
+   catch(e){if(active())status.textContent=e.message;}
+   finally{pending=false;if(active()){recordAcceptance.disabled=false;save.disabled=false;approve.disabled=!canApprove;}}
+  };
   const disableApproval=()=>{canApprove=false;approve.disabled=true;};
   approve.disabled=!canApprove;
   approve.title="Approve the saved revision after client acceptance. Unsaved changes must be saved first.";
@@ -335,6 +348,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     if(!active())return;event.revision=saved.revision;
     host.dataset.packagePending="yes";status.textContent="Package draft and Finance charges saved · awaiting approval";
     invalidateQuote();canApprove=!!saved.commercialSaved;
+    const updated=await call(endpoint);if(!active())return;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;showOffline();
    }catch(e){if(active()){status.textContent=e.message;if(e.details?.length){const list=make("ul");for(const detail of e.details)list.append(make("li",detail));status.append(list);}}}
    finally{pending=false;if(active()){save.disabled=false;approve.disabled=!canApprove;}}
   };
