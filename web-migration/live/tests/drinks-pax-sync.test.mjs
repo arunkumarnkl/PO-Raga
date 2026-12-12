@@ -9,7 +9,7 @@ test("Planning PAX reprices eligible drafts atomically and retains Finance ident
  try{
   db.exec("PRAGMA foreign_keys=ON; CREATE TABLE auth_users(id TEXT PRIMARY KEY); CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,payload TEXT NOT NULL,revision INTEGER,updated_by TEXT)");
   const root=new URL("../migrations/",import.meta.url);
-  for(const f of ["0019_ops_kitchen_event_finance.sql","20261127c_drinks_package_master.sql","20261201_finance_extra_operational_links.sql","20261212_drinks_commercial.sql","20261212b_drinks_finance_projection.sql","20261212c_drinks_atomic_draft.sql","20261212e_drinks_payments.sql","20261212f_drinks_pax_sync.sql"])db.exec(readFileSync(new URL(f,root),"utf8"));
+  for(const f of ["0019_ops_kitchen_event_finance.sql","20261127c_drinks_package_master.sql","20261201_finance_extra_operational_links.sql","20261212_drinks_commercial.sql","20261212b_drinks_finance_projection.sql","20261212c_drinks_atomic_draft.sql","20261212e_drinks_payments.sql","20261212f_drinks_pax_sync.sql","20261212g_drinks_refunds.sql"])db.exec(readFileSync(new URL(f,root),"utf8"));
   const event=(rec,dinner)=>({events:[{id:"evt",sessions:[{name:"Reception",pax:rec},{name:"Dinner",pax:dinner}]}]});
   db.prepare("INSERT INTO weekly_planning_state VALUES(1,?,1,'p')").run(JSON.stringify(event(300,250)));
   const terms={classification:"add-on",pax:300,ratePence:1500,vatBasis:"inclusive",vatBasisPoints:2000,discount:{kind:"percent",value:725},wine:{classification:"add-on",pax:250,ratePence:200,discount:{kind:"fixed",value:100}}};
