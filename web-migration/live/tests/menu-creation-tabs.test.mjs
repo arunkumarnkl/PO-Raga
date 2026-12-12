@@ -35,8 +35,10 @@ test('compact editor filters sessions; printed summary retains four-session page
  assert.match(bridge,/summaryBox\(native,items.map/);
  assert.match(bridge,/compactAddDish\(meal,course,station,id\)/);
  assert.match(bridge,/createBuilderDish\(dishCatalogue,id,current,course,eventRecords,eventUid\(\),station\?\.id\)/);
- assert.match(bridge,/saveButton.textContent='Save & Sync'/);
+ assert.match(bridge,/saveButton.textContent='Sync & Save'/);
  assert.match(bridge,/saveMealButton.hidden=true/);
+ assert.match(bridge,/if\(envelope.liveSave===true&&menuBuildOnly&&!printReviewOnly\)/);
+ assert.match(bridge,/if\(!liveSave\|\|!active\|\|linkedRevision===null\|\|printReviewOnly/);
  assert.match(css,/\.lab-card-session-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
  assert.match(css,/groups.slice\(offset,offset\+4\)/);
  assert.match(css,/if\(entry\?\.rows.length>1\)/);
