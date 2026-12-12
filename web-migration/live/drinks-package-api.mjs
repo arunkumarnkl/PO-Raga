@@ -107,8 +107,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(input.action==="approve"){
    if(!current)return fail("SAVE_PACKAGE_DRAFT_FIRST",409);
    const draft=JSON.parse(current.payload);if(draft.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
-   // Managed drafts cannot bypass the future atomic client-acceptance/operational approval path.
-   if(draft.commercialWrite)return fail("DRINKS_COMMERCIAL_APPROVAL_NOT_CONNECTED",409);
+   const managed=draft.commercialWrite?await clientCommercialQuote(db,eventId,current):null;
+   if(managed&&(access.role!=="Planner"||input.extraLink))return fail("DRINKS_COMMERCIAL_APPROVAL_ROLE_OR_LINK",403);
+   if(managed&&managed.planningRevision!==row.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
+   const managedGuard=managed?" AND NOT EXISTS(SELECT 1 FROM json_each(?,'$.rows') j WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_commercial c WHERE c.id=json_extract(j.value,'$.id') AND c.revision=json_extract(j.value,'$.revision') AND c.event_id=? AND (c.status='Confirmed' OR (c.status='Provisional' AND EXISTS(SELECT 1 FROM ops_drinks_commercial_acceptance a WHERE a.commercial_id=c.id AND a.accepted_revision=c.revision)))))":"";
+   const managedArgs=managed?[JSON.stringify(managed),eventId]:[];
    const overrides=normalizeEventPackagePrices(draft.priceOverrides||[],draft.selection,packages);
    const plan=buildApprovedPackagePlan(draft.selection,applyEventPackagePrices(packages,overrides),event.sessions,{...options,requests:requestItems(options)});
    if(plan.missing.length)return json({ok:false,error:"PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE",details:plan.missing},422);
@@ -124,8 +127,15 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(linked.application)target.appliedDrinksExtras=linked.history;
    target.drinkPackages=Object.fromEntries(eventPackageRows(target).map(s=>[s.session,{base:s.mode==="Full"?"Soft Drink Package":s.mode==="TableOnly"?"Table Drink Package":"No drinks",alcohol:s.alcohol,...(s.packageIds.length?{packageId:s.packageIds[0],softTier:s.label}:{}),...(s.alcohol?{tier:s.label}:{})}]));
    target.readyRevision=0;target.readyStamp="";if(target.dispatch==="Printed")target.dispatch="Needs reprint";else if(target.dispatch==="Prepared")target.dispatch="Needs review";
-   const r=await db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=?"+(link?" AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1)":"")).bind(JSON.stringify(state),session.id,row.revision,eventId,current.revision,current.payload,eventId,master.revision,...(link?[extra.id,eventId,extra.revision]:[])).run();
-   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
+   const statePayload=JSON.stringify(state);
+   const write=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=?"+(link?" AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1)":"")+managedGuard).bind(statePayload,session.id,row.revision,eventId,current.revision,current.payload,eventId,master.revision,...(link?[extra.id,eventId,extra.revision]:[]),...managedArgs);
+   let r;
+   if(managed){
+    // D1 batch is transactional. The commercial confirmation cannot run if the planning CAS failed.
+    const confirm=db.prepare("UPDATE ops_drinks_commercial SET status='Confirmed',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND status='Provisional' AND id IN (SELECT json_extract(value,'$.id') FROM json_each(?,'$.rows')) AND changes()=1 AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)").bind(session.id,eventId,JSON.stringify(managed),row.revision+1,statePayload);
+    [r]=await db.batch([write,confirm]);
+   }else r=await write.run();
+   if(!r.meta?.changes)return fail(managed?"DRINKS_CLIENT_ACCEPTANCE_OR_REVISION_REQUIRED":"REVISION_CONFLICT",409);
    return json({ok:true,status:"Approved",warnings:plan.warnings,extraApplication:linked.application});
   }
   let raw=input.selection;
