@@ -256,7 +256,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",draft.showPrices);
   const priceHost=make("div");host.insertBefore(priceHost,actions);
   const collectPrices=mountPlannerPackagePrices({host:priceHost,packages:master.packages,initial:draft.priceOverrides||event.approved?.priceOverrides||[]});
-  const collectExtraLink=mountDrinksExtraLink({host:priceHost,event,packages:master.packages});
+  if(event.eligibleSales?.length)priceHost.append(make("p","Existing manually recorded Finance drinks charges require review before creating managed add-on charges."));
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
   const quoteHost=make("div");host.insertBefore(quoteHost,actions);
   const quoteButton=button("Review commercial pricing");
@@ -360,7 +360,6 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      return;
     }
     if(!collectCommercial)throw Error("Review commercial pricing and classify each package before saving.");
-    if(collectExtraLink())throw Error("Existing Finance links require review before managed charging.");
     const commercial=collectCommercial();
     if(!window.confirm("Save package draft and update provisional Finance charges?"))return;
     pending=true;save.disabled=approve.disabled=true;
