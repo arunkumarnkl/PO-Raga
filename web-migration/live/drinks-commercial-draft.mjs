@@ -12,7 +12,7 @@ export function prepareCommercialDraft({event,scopes,inputs,records,legacyExtras
   const input=found[0],old=records.find(x=>x.scope_type===scope.type&&x.scope_slot===scope.slot);
   if(input.expectedCommercialRevision!==(old?.revision||0))throw Error("DRINKS_COMMERCIAL_REVISION_CONFLICT");
   if(old?.status==="Cancelled")throw Error("DRINKS_CANCELLED_SCOPE_REVIEW_REQUIRED");
-  const prior=old?{...JSON.parse(old.payload),packageId:old.package_id}:null;
+  const prior=old?{...JSON.parse(old.payload),packageId:old.package_id,status:old.status}:null;
   if(prior&&prior.projectionVersion!==1)throw Error("LEGACY_COMMERCIAL_REVIEW_REQUIRED");
   const historic=event.approvedDrinksPackages?.scopes?.find(x=>x.type===scope.type&&(scope.type==="alcohol"||x.sessions.includes(scope.slot)));
   if(!old&&historic&&historic.packageId!==scope.packageId&&input.classification==="add-on")throw Error("DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED");
