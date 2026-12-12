@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {buildCommercialPayload} from "../drinks-commercial-service.mjs";
+import {prepareCommercialDiscountWrite} from "../drinks-commercial-discounts.mjs";
+test("Finance and OPM alone can revise package and wine discounts without changing selection",()=>{
+ const terms={classification:"add-on",pax:300,ratePence:1500,vatBasis:"exclusive",vatBasisPoints:2000,wine:{classification:"add-on",pax:250,ratePence:200}};
+ const payload={...buildCommercialPayload(terms,{package:"Gold",wine:"Wine"},{package:"p",wine:"w"},""),paxOverride:null};
+ const records=[{id:"c",revision:2,package_id:"gold",status:"Confirmed",payload:JSON.stringify(payload)}];
+ const saved={selection:{alcohol:{packageId:"gold"}},masterRevision:1,commercialWrite:{version:1,planningRevision:9,draftRevision:1,rows:[{id:"c",type:"alcohol",slot:"shared",packageId:"gold",payload,expectedRevision:0,status:"Provisional"}]}};
+ const input={draft:{revision:1,payload:JSON.stringify(saved)},records,commercialId:"c",expectedRevision:2,discount:{kind:"percent",value:1000},wineDiscount:{kind:"fixed",value:5000},reason:"Approved discount",actor:{id:"f",role:"Finance"},planningRevision:9};
+ const result=prepareCommercialDiscountWrite(input);
+ assert.deepEqual(result.selection,saved.selection);
+ assert.equal(result.commercialWrite.draftRevision,2);
+ const row=result.commercialWrite.rows[0];
+ assert.equal(row.status,"Confirmed");assert.equal(row.expectedRevision,2);
+ assert.equal(row.payload.amounts.package.netPence,405000);assert.equal(row.payload.amounts.wine.netPence,45000);
+ assert.equal(row.payload.amounts.grossPence,540000);assert.deepEqual(row.payload.financeIds,payload.financeIds);
+ assert.throws(()=>prepareCommercialDiscountWrite({...input,actor:{id:"p",role:"Planner"}}),/DRINKS_DISCOUNT_ROLE_FORBIDDEN/);
+ assert.throws(()=>prepareCommercialDiscountWrite({...input,expectedRevision:1}),/DRINKS_COMMERCIAL_REVISION_CONFLICT/);
+ assert.throws(()=>prepareCommercialDiscountWrite({...input,reason:""}),/DRINKS_DISCOUNT_REASON_REQUIRED/);
+ assert.throws(()=>prepareCommercialDiscountWrite({...input,wineDiscount:{kind:"fixed",value:100000}}),/INVALID_DRINKS_COMMERCIAL_INPUT/);
+ assert.equal(prepareCommercialDiscountWrite({...input,actor:{id:"o",role:"OPM"}}).commercialWrite.rows[0].payload.amounts.grossPence,540000);
+});
