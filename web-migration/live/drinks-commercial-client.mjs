@@ -2,7 +2,7 @@
 export async function clientCommercialQuote(db,eventId,draft){
  const saved=JSON.parse(draft.payload);
  if(!saved.commercialWrite)return null;
- const planning=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
+ const planning=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
  const event=JSON.parse(planning?.payload||"{}").events?.find(e=>e.id===eventId);
  if(!event)throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
  const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=? ORDER BY scope_type,scope_slot").bind(eventId).all()).results||[];
@@ -16,10 +16,10 @@ export async function clientCommercialQuote(db,eventId,draft){
   return {id:c.id,revision:c.revision,package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),grossPence:p.amounts.grossPence};
  });
  if(records.some(c=>c.status!=="Cancelled"&&!rows.some(r=>r.id===c.id)))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
- return {draftRevision:draft.revision,masterRevision:saved.masterRevision,rows,grossPence:rows.reduce((n,r)=>n+r.grossPence,0)};
+ return {draftRevision:draft.revision,masterRevision:saved.masterRevision,planningRevision:planning.revision,rows,grossPence:rows.reduce((n,r)=>n+r.grossPence,0)};
 }
 export function commercialReceiptEvidence(model,decision,proposals){
  const q=model.drinks?.commercialQuote;
  if(!q||decision!=="accept"||proposals.drinks||proposals.guestCounts.length)return null;
- return {draftRevision:q.draftRevision,masterRevision:q.masterRevision,rows:q.rows.map(r=>({id:r.id,revision:r.revision})),grossPence:q.grossPence};
+ return {draftRevision:q.draftRevision,masterRevision:q.masterRevision,planningRevision:q.planningRevision,rows:q.rows.map(r=>({id:r.id,revision:r.revision})),grossPence:q.grossPence};
 }
