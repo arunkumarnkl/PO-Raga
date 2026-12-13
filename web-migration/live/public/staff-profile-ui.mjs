@@ -41,14 +41,20 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title=
  }
  `);
  grid.className="staff-inline-grid";
- bar.append(el("h2",title),filter,search);
+ const reload=button("↻",()=>load());reload.title="Reload Staff Profiles";reload.setAttribute("aria-label","Reload Staff Profiles");
+ bar.append(el("h2",title),filter,search,reload);
  root.replaceChildren(css,bar,note,editor,grid);
- function setBusy(v){busy=v;for(const b of grid.querySelectorAll("button"))b.disabled=v||!!editingRow&&!editingRow.contains(b);search.disabled=filter.disabled=v||!!editingRow;}
+ function setBusy(v){busy=v;for(const b of grid.querySelectorAll("button"))b.disabled=v||!!editingRow&&!editingRow.contains(b);search.disabled=filter.disabled=reload.disabled=v||!!editingRow;}
  async function load(){
   if(busy||!active())return;
   setBusy(true);note.textContent="Loading Staff Profiles…";editor.hidden=true;
-  try{const result=await call(endpoint);if(!active())return;data=result;note.textContent="Existing profiles retain their IDs and legacy baseline rates. Use Rate history for dated changes.";render();}
-  catch(e){if(active())note.textContent=e.message;}
+  let phase="request";
+  try{const result=await call(endpoint);if(!active())return;
+   if(!Array.isArray(result.staffRecords)||!Array.isArray(result.teams))throw Error("STAFF_DIRECTORY_RESPONSE_INVALID");
+   phase="render";data=result;render();
+   note.textContent=result.staffRecords.length+" staff · "+result.teams.length+" agencies. Existing IDs and baseline rates retained.";
+   if(!result.staffRecords.length&&!result.teams.length)note.textContent+=" No staff or agency records are stored in this environment.";
+  }catch(e){if(active()){note.textContent=(phase==="render"?"Unable to display staff directory: ":"Unable to load staff directory: ")+(e.message||"Unknown error")+". Use Reload Staff Profiles to retry.";note.setAttribute("role","alert");}}
   finally{setBusy(false);}
  }
  async function save(directory){
