@@ -375,12 +375,20 @@ async function verifyPlanningHandoff(page,base){
  await packagePanel.getByRole("button",{name:/^Gold/}).click();
  const juiceGroup=packagePanel.locator(".dp-group").filter({has:page.locator(".dp-group-name").filter({hasText:/^Fruit juice choices$/})});
  await juiceGroup.locator("summary").click();
- await juiceGroup.getByRole("button",{name:"Remove Lychee from Fruit juice choices",exact:true}).click();
- assert.equal(await juiceGroup.locator(".dp-count").innerText(),"2 selected");
- assert.equal(await juiceGroup.getByRole("combobox").count(),3,"Only one blank add slot remains");
- await juiceGroup.getByRole("combobox",{name:"Fruit juice choices choice 3",exact:true}).selectOption("Mango");
- assert.equal(await juiceGroup.locator(".dp-count").innerText(),"3 selected");
- await juiceGroup.getByRole("button",{name:"Remove Mango from Fruit juice choices",exact:true}).click();
+ // An unspecified juice limit now defaults to an optional maximum of two.
+ // The fixture deliberately has three defaults to exercise review of legacy choices.
+ assert.equal(await juiceGroup.locator(".dp-count").innerText(),"2 / 2 selected (optional)");
+ assert.equal(await juiceGroup.getByRole("combobox").count(),2,"No third juice slot");
+ assert.equal(await juiceGroup.getByRole("button",{name:"Remove Lychee from Fruit juice choices",exact:true}).count(),0);
+ await juiceGroup.getByText(/Previous selection exceeds the current limit/).waitFor();
+ await juiceGroup.getByRole("button",{name:"Remove Apple from Fruit juice choices",exact:true}).click();
+ assert.equal(await juiceGroup.locator(".dp-count").innerText(),"1 / 2 selected (optional)");
+ const juiceSlot=juiceGroup.getByRole("combobox",{name:"Fruit juice choices choice 2",exact:true});
+ assert.equal(await juiceSlot.inputValue(),"");
+ assert.equal(await juiceSlot.locator('option[value="Orange"]').isDisabled(),true,"Duplicate choice is disabled");
+ await juiceSlot.selectOption("Mango");
+ assert.equal(await juiceGroup.locator(".dp-count").innerText(),"2 / 2 selected (optional)");
+ assert.equal(await juiceGroup.getByRole("combobox").count(),2,"Replacement cannot create a third slot");
  const cocktailGroup=packagePanel.locator(".dp-group").filter({has:page.locator(".dp-group-name").filter({hasText:/^Cocktail choices$/})});
  await cocktailGroup.locator("summary").click();
  await cocktailGroup.getByRole("button",{name:"Remove Martini from Cocktail choices",exact:true}).click();
@@ -390,7 +398,7 @@ async function verifyPlanningHandoff(page,base){
  await packagePanel.getByRole("button",{name:"Save planner draft (all sessions & shared alcohol)",exact:true}).click();
  await packagePanel.getByText("Draft saved. Not released to PO.",{exact:true}).waitFor();
  assert.equal(packageDraft.alcohol.packageId,"gold");
- assert.deepEqual(packageDraft.alcohol.selected.juice,["Orange","Apple"],"Deleted fruit juice must not return in saved draft");
+ assert.deepEqual(packageDraft.alcohol.selected.juice,["Orange","Mango"],"Replacement is saved within the juice limit; removed defaults do not return");
  assert.deepEqual(packageDraft.alcohol.selected.cocktail,["Mojito","Daiquiri"],"Limited group saves replacement without removed item");
  assert.deepEqual(packageDraft.soft.map(x=>x.session),["Breakfast","Lunch"]);
  assert.equal(packageApproval,null,"Draft save must not approve");
