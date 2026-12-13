@@ -320,6 +320,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   state.financeMonth||=currentDate().slice(0,7);
   if(!financeEvents().some(e=>e.id===state.eventId))state.eventId=financeEvents()[0]?.id||"";
   await loadExtras();
+  state.drinksPayments=null;state.drinksDiscounts=null;
+  if(state.eventId&&state.financeTab==="event"){const id=encodeURIComponent(state.eventId);const [d,discounts]=await Promise.all([call("/api/ops/finance/drinks-payments?eventId="+id),call("/api/ops/finance/drinks-discounts?eventId="+id)]);state.drinksPayments=d;state.drinksDiscounts=discounts;}
   state.ledger=[];state.contract=null;
   if(state.eventId&&state.financeTab==="archive"){const l=await call("/api/ops/finance/ledger?eventId="+encodeURIComponent(state.eventId));state.ledger=l.entries||[];state.contract=l.contract;}
  }
@@ -1039,7 +1041,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<button type="button" data-ops-action="apply-guest-extra">Apply guests</button></details>';
  }
  function extraRow(x=null,category="Other"){
-  const existing=!!x,editable=!existing||x.client_status!=="Accepted"&&x.billing_status==="Unbilled";
+  const existing=!!x,editable=!existing||!x.drinks_managed&&x.client_status!=="Accepted"&&x.billing_status==="Unbilled";
   const rowId=existing?x.id:"new-"+crypto.randomUUID();
   const unit=existing?x.units:1;
   const v=x||{category,description:category==="Guests"?"Additional Guests":"",quantity:1,unit_cost_pence:0,unit_sale_pence:0,vat_basis_points:2000,note:"",client_status:"Draft",billing_status:"Unbilled"};
@@ -1103,6 +1105,24 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(release)release.disabled=true;
   const status=panel?.querySelector("[data-extra-grid-status]");if(status)status.textContent="Unsaved changes";
  }
+ function drinksDiscountPanel(){
+  const d=state.drinksDiscounts;if(!d?.rows?.length)return "";
+  const field=(name,v)=>'<select aria-label="'+esc(name+" type")+'" name="'+name+'Kind">'+[["none","None"],["percent","%"],["fixed","£"]].map(([k,l])=>opt(k,l,v?.kind||"none")).join("")+'</select> <input aria-label="'+esc(name+" amount")+'" name="'+name+'Value" type="number" min="0" step=".01" value="'+((v?.value||0)/100).toFixed(2)+'" style="width:5em">';
+  const forms=d.rows.map(r=>'<form class="ops-work-fields" data-ops-form="drinks-discount"><input type="hidden" name="commercialId" value="'+esc(r.id)+'"><strong>'+esc(r.name)+'</strong><label>Package discount '+field("package",r.discount)+'</label>'+(r.wine?'<label>Wine discount '+field("wine",r.wine.discount)+'</label>':'')+'<label>Approval reason<input required name="reason" maxlength="500"></label><button type="submit">Approve discount</button></form>');
+  return '<section class="ops-work-panel"><h3>Drinks discounts · Finance / OPM approval</h3><p class="ops-work-note">Approved changes update the commercial charge and preserve acceptance history. A revised provisional quote requires client acceptance.</p>'+forms.join("")+'</section>';
+ }
+ function drinksReceivablesPanel(){
+  const d=state.drinksPayments;if(!d)return "";
+  const rows=d.receivables||[],due=rows.filter(x=>x.status==="Confirmed"&&x.syncStatus==="Current"&&x.outstandingPence>0),refunds=d.refunds||[];
+  const refundable=(d.payments||[]).filter(p=>rows.some(r=>r.id===p.commercial_id&&r.syncStatus==="Current"&&r.overpaidPence>0)&&p.amount_pence>refunds.filter(r=>r.ledger_id===p.id).reduce((n,r)=>n+r.amount_pence,0));
+  let out='<section class="ops-work-panel"><h3>Drinks package payments</h3><p class="ops-work-note">Additional charges including VAT. These receipts are already in the event ledger; do not post them again or add these balances to the ledger balance.</p>'+
+   table(["Package","PAX","Net","VAT","Gross","Net received","Refunded","Outstanding","Overpaid","Status"],rows.map(r=>'<tr><td>'+esc(r.packageName)+'</td><td>'+r.pax+'</td><td>'+cash(r.netPence)+'</td><td>'+cash(r.vatPence)+'</td><td>'+cash(r.grossPence)+'</td><td>'+cash(r.paidPence)+'</td><td>'+cash(r.refundedPence)+'</td><td>'+cash(r.outstandingPence)+'</td><td>'+cash(r.overpaidPence)+'</td><td>'+esc(r.paymentStatus)+'</td></tr>'),"raga-extras-table");
+  if(due.length)out+='<form data-ops-form="drinks-payment" class="ops-work-fields"><label>Package<select required name="commercialId">'+due.map(r=>opt(r.id,r.packageName+" · "+cash(r.outstandingPence)+" due","")).join("")+'</select></label><label>Amount received (£)<input name="amount" required type="number" step=".01" min=".01"></label><label>Received date<input name="entryDate" required type="date" value="'+currentDate()+'"></label><label>Unique payment reference<input name="reference" required maxlength="120"></label><button type="submit">Record payment</button></form>';
+  if(d.payments?.length)out+=table(["Date","Package","Reference","Received"],d.payments.map(p=>'<tr><td>'+esc(p.entry_date)+'</td><td>'+esc(rows.find(r=>r.id===p.commercial_id)?.packageName||"Archived package")+'</td><td>'+esc(p.reference)+'</td><td>'+cash(p.amount_pence)+'</td></tr>'),"raga-extras-table");
+  if(refundable.length)out+='<form data-ops-form="drinks-refund" class="ops-work-fields"><label>Original receipt<select name="ledgerId" required>'+refundable.map(p=>opt(p.id,p.reference+" · "+cash(p.amount_pence),"")).join("")+'</select></label><label>Amount actually refunded (£)<input type="number" min=".01" step=".01" name="amount" required></label><label>Refund date<input type="date" name="entryDate" value="'+currentDate()+'" required></label><label>Bank refund reference<input name="reference" maxlength="120" required></label><label>Reason<input name="reason" maxlength="500" required></label><button type="submit">Record completed refund</button></form>';
+  if(refunds.length)out+=table(["Date","Reference","Amount refunded","Reason"],refunds.map(r=>'<tr><td>'+esc(r.entry_date)+'</td><td>'+esc(r.reference)+'</td><td>'+cash(r.amount_pence)+'</td><td>'+esc(r.reason)+'</td></tr>'),"raga-extras-table");
+  return out+'</section>';
+ }
  function finance(){
   const events=financeEvents(),ids=new Set(events.map(e=>e.id)),list=(state.finance||[]).filter(e=>ids.has(e.id)),tab=state.financeTab,range=financeRange(),profile=getProfile();
   const poAllowed=staffingPermission(profile,"supplierCataloguePrices"),staffAllowed=staffingPermission(profile,"financeStaffing")&&staffingPermission(profile,"planning"),cashAllowed=staffingPermission(profile,"pettyCash");
@@ -1115,7 +1135,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(tab==="overview")out+='<div class="ops-finance-kpis">'+[["Accepted extras",cash(total("acceptedExtrasPence"))],["Proposed extras",cash(total("pendingExtrasPence"))],["Events",String(events.length)]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>').join("")+'</div>'+(poAllowed?'<section class="ops-work-panel" data-finance-po-summary></section>':'');
    const rows=list.map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+esc(e.planner)+'</td><td>'+cash(e.acceptedExtrasPence)+'</td><td>'+cash(e.pendingExtrasPence)+'</td><td><button type="button" data-ops-action="finance-event" data-event-id="'+esc(e.id)+'" title="Open event finance">▤</button></td></tr>');
    out+='<section class="ops-work-panel">'+table(["Event","Date","Venue","Planner","Accepted extras","Proposed extras",""],rows)+'</section>';
-   if(tab==="event"&&event())out+='<section class="ops-work-panel"><h3>Post-contract additions · '+esc(event().no||event().id)+'</h3><p>Planner handover: '+esc(state.extraRelease?.status||"Not released")+'</p>'+extrasTable()+'</section>'+eventFinanceDetails();
+  if(tab==="overview")out+='<section class="ops-work-panel"><h3>Drinks additional-charge overview · VAT inclusive</h3>'+table(["Event","Provisional","Received","Outstanding","Overpaid"],list.filter(e=>e.drinksProvisionalPence||e.drinksReceivedPence||e.drinksOutstandingPence||e.drinksOverpaidPence).map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+cash(e.drinksProvisionalPence)+'</td><td>'+cash(e.drinksReceivedPence)+'</td><td>'+cash(e.drinksOutstandingPence)+'</td><td>'+cash(e.drinksOverpaidPence)+'</td></tr>'),"raga-extras-table")+'</section>';
+   if(tab==="event"&&event())out+='<section class="ops-work-panel"><h3>Post-contract additions · '+esc(event().no||event().id)+'</h3><p>Planner handover: '+esc(state.extraRelease?.status||"Not released")+'</p>'+extrasTable()+'</section>'+eventFinanceDetails()+drinksReceivablesPanel()+drinksDiscountPanel();
   }
   if(tab==="po"&&poAllowed)out+='<section class="ops-work-panel" data-finance-po-report></section>';
   if(tab==="staff"&&staffAllowed)out+='<section class="ops-work-panel" data-finance-labour-week></section>'+(event()?'<section class="ops-work-panel" data-department-staffing="finance"></section>':'');
@@ -1132,10 +1153,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function syncFinanceExtraOptions(root){
   const select=root?.querySelector('.ops-merged-finance [data-ops-form="approval"] [name="extraId"]');
   if(!select)return;
-  const prior=select.value;select.innerHTML=state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,prior)).join("");
+  const prior=select.value;select.innerHTML=state.extras.filter(x=>!x.drinks_managed).map(x=>opt(x.id,x.description+" · "+x.client_status,prior)).join("");
  }
  function eventFinanceDetails(){
-  let out='<section class="ops-work-panel"><h3>Client acceptance</h3><form data-ops-form="approval" class="ops-finance-row-scroll"><table class="ops-finance-inline-table"><thead><tr><th>Extra to review</th><th>Client status</th><th>Written evidence</th><th></th></tr></thead><tbody><tr><td><select aria-label="Extra to review" name="extraId">'+state.extras.map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></td>'+
+  let out='<section class="ops-work-panel"><h3>Client acceptance</h3><form data-ops-form="approval" class="ops-finance-row-scroll"><table class="ops-finance-inline-table"><thead><tr><th>Extra to review</th><th>Client status</th><th>Written evidence</th><th></th></tr></thead><tbody><tr><td><select aria-label="Extra to review" name="extraId">'+state.extras.filter(x=>!x.drinks_managed).map(x=>opt(x.id,x.description+" · "+x.client_status,"")).join("")+'</select></td>'+
    '<td><select aria-label="Client status" name="clientStatus">'+["Sent","Accepted","Rejected"].map(t=>opt(t,t,"Sent")).join("")+'</select></td>'+
    '<td><input aria-label="Written acceptance / rejection evidence" name="evidence" required placeholder="Email/date or signed agreement reference"></td><td><button type="submit" class="ops-floor-icon" aria-label="Record Client Status" title="Record Client Status">✓</button></td></tr></tbody></table></form></section>';
   return out;
@@ -3262,6 +3283,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const extra=state.extras.find(e=>e.id===x.extraId);if(!extra)throw Error("Choose an extra.");
     await call("/api/ops/finance/extras/"+encodeURIComponent(extra.id),"PATCH",{expectedRevision:extra.revision,clientStatus:x.clientStatus,evidence:x.evidence||""});
     await done("Client agreement status recorded with evidence reference.");
+   }else if(kind==="drinks-discount"){
+    const row=state.drinksDiscounts?.rows?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a drinks package.");
+    const discount=(kind,value)=>!kind||kind==="none"?null:{kind,value:amount(value)};
+    if(!window.confirm("Approve this discount and update the saved quotation and Finance charge?"))return;
+    await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,commercialId:row.id,expectedRevision:row.revision,expectedDraftRevision:state.drinksDiscounts.draftRevision,discount:discount(x.packageKind,x.packageValue),wineDiscount:discount(x.wineKind,x.wineValue),reason:x.reason});
+    await done("Discount approved. Commercial charges updated.");
+   }else if(kind==="drinks-refund"){
+    const receipt=state.drinksPayments?.payments?.find(p=>p.id===x.ledgerId),row=state.drinksPayments?.receivables?.find(r=>r.id===receipt?.commercial_id);if(!row||!receipt)throw Error("Select the original receipt.");
+    if(!window.confirm("Record money already returned to the client? This does not send money or issue a credit note."))return;
+    await call("/api/ops/finance/drinks-payments","POST",{action:"refund",eventId:state.eventId,commercialId:row.id,ledgerId:receipt.id,expectedRevision:row.revision,amountPence:amount(x.amount),entryDate:x.entryDate,reference:x.reference,reason:x.reason});
+    await done("Refund recorded and net receipts updated.");
+   }else if(kind==="drinks-payment"){
+    const row=state.drinksPayments?.receivables?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a confirmed drinks package.");
+    await call("/api/ops/finance/drinks-payments","POST",{eventId:state.eventId,commercialId:row.id,expectedRevision:row.revision,amountPence:amount(x.amount),entryDate:x.entryDate,reference:x.reference});
+    await done("Payment recorded and outstanding balance updated.");
    }else if(kind==="routing"){
     const existing=state.routeRules.find(r=>r.id===state.routeEdit);
     await call("/api/ops/routing","POST",{...(existing?{action:"update",id:existing.id,expected:existing}:{}),productSku:x.productSku,venueId:x.venueId||"",hireType:x.hireType||"",
