@@ -159,6 +159,24 @@ const server=http.createServer(async(req,res)=>{
    const {buildPlanningMail}=await import("../planning-mail.mjs");
    return json({ok:true,...await buildPlanningMail(data,planningState,planningState.venues,{vendors:[]}),directMail:false});
   }
+  if(p==="/api/planning/staff-profiles"){
+   const admin=Boolean(req.headers.cookie?.includes("test-admin=1"));
+   if(!admin){res.statusCode=403;return json({ok:false,error:"ROLE_FORBIDDEN"});}
+   await import("../public/planning-engine.mjs");
+   await import("../public/planning-method.mjs");
+   const agencyRoles=globalThis.WeeklyMethod.ROLES;
+   if(req.method==="POST"){
+    assert.equal(data.revision,planningWrites,"Staff directory saves use the current Planning revision");
+    assert.ok(Array.isArray(data.staffRecords)&&Array.isArray(data.teams));
+    assert.ok(planningState.teams.every(t=>data.teams.some(x=>x.id===t.id)),"Existing agency IDs are retained");
+    assert.ok(planningState.staffRecords.every(t=>data.staffRecords.some(x=>x.id===t.id)),"Existing staff IDs are retained");
+    assert.equal(data.action,undefined,"This scenario creates a profile; it does not overwrite historical rates");
+    planningState.teams=structuredClone(data.teams);
+    planningState.staffRecords=structuredClone(data.staffRecords);
+    planningWrites++;
+   }else assert.equal(req.method,"GET");
+   return json({ok:true,revision:planningWrites,teams:planningState.teams,staffRecords:planningState.staffRecords,roles:[...new Set([...agencyRoles,"Planner","Driver"])],agencyRoles,people:planningState.people,audit:{duplicates:[]}});
+  }
   if(p==="/api/planning"){
    const admin=Boolean(req.headers.cookie?.includes("test-admin=1"));
    if(!planningState)return json({error:"TEST_NOT_SEEDED"});
@@ -489,20 +507,32 @@ async function verifyPlanningHandoff(page,base){
  await page.goto(base+"/?workspace=admin&section=staffing");
  const settings=page.locator("#admin-staffing-ops");
  await settings.getByRole("heading",{name:"Agencies & independent staff",exact:true}).waitFor();
- await settings.getByRole("button",{name:"+ Add contact",exact:true}).click();
- const settingsDrawer=settings.locator("#drawer");
- await settingsDrawer.getByLabel("Agency name",{exact:true}).fill("Example Agency");
- await settingsDrawer.getByLabel("Agency email group (To)",{exact:true}).fill("bookings@example.test");
- await settingsDrawer.getByLabel("Bar staff",{exact:true}).check();
- await settingsDrawer.getByLabel("Kitchen Porter",{exact:true}).check();
- await settingsDrawer.getByLabel("Chef",{exact:true}).check();
- await settingsDrawer.getByLabel("Agency hourly rate (£)",{exact:true}).fill("15.50");
- await settingsDrawer.getByLabel("Kitchen Porter single shift (£)",{exact:true}).fill("80");
- await settingsDrawer.getByLabel("Kitchen Porter double shift (£)",{exact:true}).fill("150");
- assert.equal(await settingsDrawer.getByLabel("Bartender",{exact:true}).count(),0);
- await settingsDrawer.getByRole("button",{name:"Save",exact:true}).click();
- await settings.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
- assert.match(await settings.locator("#screen").innerText(),/Example Agency.*Bar staff/s);
+ const directory=settings.locator(".staff-directory-inline");
+ await directory.getByLabel("New profile type",{exact:true}).selectOption("agency");
+ await directory.getByRole("button",{name:"Add selected profile type",exact:true}).click();
+ const row=directory.locator("[data-staff-editing]");
+ await row.getByLabel("Name",{exact:true}).fill("Example Agency");
+ await row.getByLabel("Agency email group",{exact:true}).fill("bookings@example.test");
+ await row.getByLabel("Bar staff",{exact:true}).check();
+ await row.getByLabel("Kitchen Porter",{exact:true}).check();
+ await row.getByLabel("Chef",{exact:true}).check();
+ await row.getByLabel("Hourly £",{exact:true}).fill("15.50");
+ await row.getByLabel("Porter single £",{exact:true}).fill("80");
+ await row.getByLabel("Porter double £",{exact:true}).fill("150");
+ assert.equal(await row.getByLabel("Bartender",{exact:true}).count(),0);
+ const profileSaved=page.waitForResponse(response=>response.url().endsWith("/api/planning/staff-profiles")&&response.request().method()==="POST");
+ await row.getByRole("button",{name:"Save & Sync",exact:true}).click();
+ assert.equal((await profileSaved).ok(),true);
+ await directory.getByText("Staff profile saved.",{exact:true}).waitFor();
+ const agencyRecord=directory.locator("tr").filter({has:page.getByRole("cell",{name:"Example Agency",exact:true})});
+ assert.match(await agencyRecord.innerText(),/Example Agency.*Bar staff/s);
+ assert.equal(planningState.teams.length,1);
+ assert.equal(planningState.teams[0].mailGroup,"bookings@example.test");
+ assert.equal(planningState.teams[0].hourlyRate,15.5);
+ assert.equal(planningState.teams[0].porterSingleShiftRate,80);
+ assert.equal(planningState.teams[0].porterDoubleShiftRate,150);
+ assert.ok(["Bar staff","Kitchen Porter","Chef"].every(role=>planningState.teams[0].roles.includes(role)));
+ assert.equal(planningWrites,4,"The profile is saved through the shared revisioned directory");
  assert.equal(await page.getByRole("button",{name:"Teams",exact:true}).count(),0);
  await page.goto(base+"/planning.html");
  const agency=page.locator("#planning-host #drawer");
