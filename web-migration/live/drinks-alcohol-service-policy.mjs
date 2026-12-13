@@ -1,0 +1,50 @@
+// Pure validation and routing foundation. Not wired into live draft or PO routes until end-to-end acceptance.
+export function normalizeEventAlcoholService(input,{sessions=[],products=[],recipes=[],customRecipes=[],alcoholPackage=false}={}){
+ const bad=code=>{throw Error(code);};
+ const object=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
+ const sources=["ragasaan","client","external","none"];
+ if(!object(input)||Object.keys(input).some(k=>!["source","overrides","cocktailMax","mocktailMax","cocktails","mocktails","earlyExceptions"].includes(k))||!sources.includes(input.source))bad("INVALID_ALCOHOL_SERVICE_POLICY");
+ if(alcoholPackage&&input.source!=="ragasaan")bad("ALCOHOL_PACKAGE_REQUIRES_RAGASAAN_DEFAULT");
+ const names=[...new Set(sessions.map(s=>typeof s==="string"?s:s.name))];
+ const shared=names.filter(n=>["Reception","Dinner"].includes(n));
+ const exceptions=input.earlyExceptions??[];
+ if(!Array.isArray(exceptions)||new Set(exceptions).size!==exceptions.length||exceptions.some(n=>!["Breakfast","Lunch"].includes(n)||!names.includes(n)))bad("INVALID_EARLY_DRINKS_EXCEPTION");
+ const eligible=[...shared,...exceptions];
+ const byProduct=new Map(products.map(p=>[String(p.id),p]));
+ const seen=new Set(),rawOverrides=input.overrides??[];
+ if(!Array.isArray(rawOverrides)||rawOverrides.length>200)bad("INVALID_ALCOHOL_PRODUCT_OVERRIDES");
+ const overrides=rawOverrides.map(r=>{
+  if(!object(r)||Object.keys(r).some(k=>!["productId","source"].includes(k))||typeof r.productId!=="string"||!byProduct.get(r.productId)?.alcoholic||seen.has(r.productId)||!sources.includes(r.source)||r.source===input.source)bad("INVALID_ALCOHOL_PRODUCT_OVERRIDE");
+  seen.add(r.productId);return {productId:r.productId,source:r.source};
+ });
+ const max=v=>{if(!Number.isSafeInteger(v)||v<0||v>30)bad("INVALID_DRINK_CHOICE_LIMIT");return v;};
+ const cocktailMax=max(input.cocktailMax??0),mocktailMax=max(input.mocktailMax??0);
+ const cocktailCategories=new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]);
+ const types=new Map();
+ for(const r of recipes){const category=String(r.category||"").trim().toLowerCase(),type=["mocktail","mocktails"].includes(category)?"Mocktail":cocktailCategories.has(category)?"Cocktail":null;if(type&&typeof r.id==="string")types.set(r.id,type);}
+ const choices=(raw,type,limit)=>{
+  if(!Array.isArray(raw)||new Set(raw).size!==raw.length||raw.some(id=>typeof id!=="string"||types.get(id)!==type))bad("INVALID_DRINK_RECIPE_CHOICE");
+  if(raw.length+customRecipes.filter(r=>r.type===type).length>limit)bad("DRINK_CHOICE_LIMIT_EXCEEDED");
+  return [...raw];
+ };
+ const cocktails=choices(input.cocktails??[],"Cocktail",cocktailMax),mocktails=choices(input.mocktails??[],"Mocktail",mocktailMax);
+ if(!eligible.length&&(cocktailMax||mocktailMax||cocktails.length||mocktails.length||customRecipes.length))bad("DRINK_SERVICE_SESSION_REQUIRED");
+ if(input.source==="none"&&!overrides.some(r=>r.source!=="none")&&(cocktailMax||cocktails.length||customRecipes.some(r=>r.type==="Cocktail")))bad("COCKTAIL_ALCOHOL_SOURCE_REQUIRED");
+ return {version:1,source:input.source,overrides,cocktailMax,mocktailMax,cocktails,mocktails,earlyExceptions:exceptions,sharedSessions:shared};
+}
+export function partitionAlcoholRequirements(requirements,products,policy){
+ const byProduct=new Map(products.map(p=>[String(p.id),p]));
+ const overrides=new Map(policy.overrides.map(r=>[r.productId,r.source]));
+ const procurement=[],external=[],unassigned=[];
+ for(const row of requirements){
+  const product=byProduct.get(String(row.productId));
+  if(!product||typeof product.alcoholic!=="boolean")throw Error("UNVERIFIED_DRINK_PRODUCT");
+  if(!product.alcoholic){procurement.push(row);continue;}
+  const source=overrides.get(String(row.productId))??policy.source;
+  if(source==="ragasaan")procurement.push(row);
+  else if(source==="client"||source==="external")external.push({...row,supplySource:source});
+  else if(source==="none")unassigned.push({...row,supplySource:source});
+  else throw Error("UNVERIFIED_ALCOHOL_SUPPLY_SOURCE");
+ }
+ return {procurement,external,unassigned};
+}
