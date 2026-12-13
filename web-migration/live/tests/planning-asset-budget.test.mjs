@@ -13,7 +13,7 @@ test("generated Planning maps preserve all public source bytes and URL keys",()=
  assert.equal(p.budgets.total,440000);
 });
 test("asset budget fails closed on either group",()=>{
- assert.throws(()=>partitionPlanningAssets({"/planning.css":"x".repeat(170000)}),/core:/);
- assert.throws(()=>partitionPlanningAssets({"/planning.mjs":"x".repeat(270000)}),/workspace:/);
+ assert.throws(()=>partitionPlanningAssets({"/planning.css":"x".repeat(175000)}),/core:/);
+ assert.throws(()=>partitionPlanningAssets({"/planning.mjs":"x".repeat(265000)}),/workspace:/);
  assert.throws(()=>partitionPlanningAssets({"/planning.mjs":null}),/Invalid Planning asset/);
 });

@@ -961,3 +961,48 @@ color-scheme:light!important;
 .staffing-period-bar #plan-mode{flex:0 0 auto}
 .staffing-period-bar button{white-space:nowrap}
 @media(max-width:900px){.staffing-period-bar,.staffing-period-bar>.tools{flex-wrap:wrap}.staffing-period-bar>.tools{justify-content:flex-start}}
+
+/* CONSOLIDATED GOLD PLANNING GRID */
+@media screen {
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen table {
+  border-collapse:collapse;
+  border-spacing:0;
+  border:1px solid #9b7317!important;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen table :is(th,td) {
+  border:1px solid #9b7317!important;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen table th {
+  background-color:#f4e8c8!important;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge) {
+  --status-bg:#ffebba;
+  --status-ink:#634500;
+  background:var(--status-bg)!important;
+  color:var(--status-ink)!important;
+  box-shadow:none!important;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.green) {
+  --status-bg:#d8ead2;
+  --status-ink:#245532;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.blue) {
+  --status-bg:#deebf8;
+  --status-ink:#183f64;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.red) {
+  --status-bg:#f6dddd;
+  --status-ink:#722823;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.grey) {
+  --status-bg:#ece9e0;
+  --status-ink:#393633;
+ }
+ :host([data-po-theme="gold"][data-ops-unified="true"]) #screen .po-status-cell > .badge {
+  background:transparent!important;
+  color:var(--status-ink,inherit)!important;
+  border-color:transparent!important;
+  box-shadow:none!important;
+  text-shadow:none!important;
+ }
+}
