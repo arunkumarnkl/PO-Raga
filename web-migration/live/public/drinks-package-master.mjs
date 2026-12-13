@@ -1547,11 +1547,13 @@ const num=(x,max)=>{if(typeof x!=="number"||!Number.isFinite(x)||x<0||x>max)thro
 const integer=(x,max)=>{num(x,max);if(!Number.isInteger(x))throw Error("INVALID_PACKAGE_NUMBER");return x;};
 const unique=(xs,fn)=>{if(new Set(xs.map(fn)).size!==xs.length)throw Error("DUPLICATE_PACKAGE_ENTRY");return xs;};
 // Compatibility package identities; no invented prices or procurement rates.
-export const SERVICE_PACKAGE_MODES=Object.freeze({"no-drinks":"None","table-only":"TableOnly","standard-soft":"Full"});
+export const SERVICE_PACKAGE_MODES=Object.freeze({"no-drinks":"None","table-only":"TableOnly","standard-soft":"Full","soft-drinks-mixers":"Full"});
 export const SERVICE_PACKAGE_DEFAULTS=[
  {id:"no-drinks",name:"No Drinks",type:"soft",price:null,duration:0,minGuests:0,enabled:true,groups:[],included:[],notes:"No automatic package drinks.",mealAddOn:0,tableWineAddOn:0},
  {id:"table-only",name:"Table Only",type:"soft",price:null,duration:0,minGuests:0,enabled:true,groups:[],included:[],notes:"Existing water and table juice calculation rules.",mealAddOn:0,tableWineAddOn:0},
- {id:"standard-soft",name:"Standard Soft",type:"soft",price:null,duration:0,minGuests:0,enabled:true,groups:[],included:[],notes:"Existing full soft drink calculation rules; breakfast exclusions retained.",mealAddOn:0,tableWineAddOn:0}
+ {id:"standard-soft",name:"Standard Soft",type:"soft",price:null,duration:0,minGuests:0,enabled:true,groups:[],included:[],notes:"Existing full soft drink calculation rules; breakfast exclusions retained.",mealAddOn:0,tableWineAddOn:0},
+ // Disabled until service-policy, client selection and PO acceptance are complete.
+ {id:"soft-drinks-mixers",name:"Soft Drinks + Mixers",type:"soft",price:null,duration:0,minGuests:0,enabled:false,mixersDefault:true,groups:[],included:[],notes:"Soft drinks and mixers; cocktail service included. Alcohol supply and recipe choice limits are event-specific.",mealAddOn:0,tableWineAddOn:0}
 ];
 export function withServicePackages(packages){
  const existing=new Set(packages.map(p=>p.id));return [...SERVICE_PACKAGE_DEFAULTS.filter(p=>!existing.has(p.id)).map(p=>JSON.parse(JSON.stringify(p))),...packages];
@@ -1619,7 +1621,8 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
   if(!obj(x)||!obj(x.selected))throw Error("INVALID_SELECTION");
   const p=available.find(p=>p.id===x.packageId&&p.type===type);if(!p)throw Error("INVALID_PACKAGE");
   if(x.mixersRequired!==undefined&&typeof x.mixersRequired!=="boolean")throw Error("INVALID_MIXERS_REQUIRED");
-  const mixersRequired=x.mixersRequired??p.mixersDefault;
+  if(p.id==="soft-drinks-mixers"&&x.mixersRequired===false)throw Error("MIXERS_REQUIRED_FOR_PACKAGE");
+  const mixersRequired=p.id==="soft-drinks-mixers"?true:x.mixersRequired??p.mixersDefault;
   const selected={};
   for(const [id,values] of Object.entries(x.selected)){
    const rawGroup=p.groups.find(g=>g.id===id),g=rawGroup&&effectivePackageGroup(rawGroup);if(!g||g.fixed&&!(isMixerGroup(g)&&mixersRequired===true)||!Array.isArray(values)||values.length>100)throw Error("INVALID_GROUP_SELECTION");
