@@ -1547,6 +1547,9 @@ async function verifyLiveAcceptance(context,base){
   assert.match(await office.innerText(),/Office to Arrange/);
   assert.match(await office.innerText(),/QA supplier/);
   assert.equal(await office.locator("table").count(),1);
+   const officeRequirements=page.locator("#ops-event-workspace .ops-office-extras [data-office-requirements][data-kitchen-requirements]");
+   assert.equal(await officeRequirements.count(),1,"Additional requirements are edited once in the Event Sheet Office to Arrange section");
+   assert.equal(await page.locator("#ops-event-workspace [data-kitchen-requirements]").count(),1,"No duplicate requirements editor on Event Sheet");
   assert.equal(await page.locator('#ops-event-workspace [data-ops-form="event"]').count(),1);
   await page.evaluate(async()=>{const {ops,showWorkspace,eventId}=window.acceptance;showWorkspace("ops-kitchen-workspace");await ops.open("kitchen",eventId);});
   const kitchen=page.locator("#ops-kitchen-workspace");
@@ -1559,9 +1562,12 @@ async function verifyLiveAcceptance(context,base){
   await tiles.getByRole("button",{name:/Mise en Place/}).click();
   await kitchen.locator(".ops-mise-zone-nav").waitFor();
   assert.deepEqual(await kitchen.locator(".ops-mise-zone-nav button").allTextContents(),["All zones","Purple Zone","Green Zone","Yellow Zone"]);
-  assert.equal(await kitchen.locator("[data-kitchen-requirements]").count(),1);
+  assert.equal(await kitchen.locator("[data-mise-en-place]").count(),1,"All zones shows the weekly Mise en Place overview");
+   assert.equal(await kitchen.locator("[data-kitchen-requirements]").count(),0,"No duplicate requirements editor in the all-zones overview");
   await kitchen.locator('[data-ops-action="kitchen-dispatch:YELLOW"]').click();
   await kitchen.locator(".ops-yellow-dispatch").waitFor();
+   assert.equal(await kitchen.locator("[data-kitchen-requirements][data-zone-filter=YELLOW]").count(),1,"Yellow Zone retains its zone-filtered operational requests");
+   assert.equal(await kitchen.locator("[data-office-requirements]").count(),0,"Kitchen must not expose the Office requirements editor");
   assert.equal(await page.locator("#ops-dispatch-workspace").isVisible(),false);
   assert.match(await kitchen.locator(".ops-yellow-dispatch").innerText(),/Acceptance tray/);
   await kitchen.locator('[data-ops-action="yellow-open-kitchen"]').click();
@@ -1569,6 +1575,8 @@ async function verifyLiveAcceptance(context,base){
   assert.equal(await kitchen.locator('[data-yellow-qty="YEL-1"]').inputValue(),"4");
   await page.evaluate(async()=>{const {ops,showWorkspace,eventId}=window.acceptance;showWorkspace("ops-dispatch-workspace");await ops.open("dispatch",eventId);});
   await page.locator("#ops-dispatch-workspace [data-dispatch-zone=BLUE]").waitFor();
+   assert.equal(await page.locator("#ops-dispatch-workspace [data-kitchen-requirements][data-zone-filter=BLUE]").count(),1,"UNIT Prep retains its Blue Zone operational requests");
+   assert.equal(await page.locator("#ops-dispatch-workspace [data-office-requirements]").count(),0);
   assert.equal(await page.locator("#ops-kitchen-workspace").isVisible(),false);
   assert.equal(await page.locator("#ops-dispatch-workspace .ops-mise-zone-nav").count(),0);
   assert.equal(await popup.count(),0);
