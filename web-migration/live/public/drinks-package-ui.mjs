@@ -655,7 +655,14 @@ export async function mountPackageMaster({host,call,active=()=>true}){
     const settings=make("div");settings.className="ops-work-fields";section.append(settings);
     input(settings,"Category name",g.name,update(g,"name"));input(settings,"Fixed inclusion",g.fixed,update(g,"fixed"),"checkbox");input(settings,"Mixer category",g.mixerGroup??g.id==="mixers",update(g,"mixerGroup"),"checkbox");
     const kind=select(settings,"Item source",[["product","Product Master"],["recipe","Recipe Book"]],g.kind,v=>{g.kind=v;g.choices=[];g.formula={method:"existing-po",servingsPerGuest:null};changed();drawGroups();});kind.disabled=g.choices.length>0;
-    const lim=input(settings,"Selection limit (blank = unrestricted)",g.limit,update(g,"limit"),"number",true);lim.step="1";lim.max="100";
+    const effective=effectivePackageGroup(g);
+    const mode=effective.limit===null?"unlimited":effective.optional?"maximum":"exact";
+    select(settings,"Choice rule",[["unlimited","Unlimited"],["maximum","Maximum"],["exact","Exact selection"]],mode,v=>{
+     if(v==="unlimited"){g.limit=null;g.unrestricted=true;delete g.optional;}
+     else{g.limit=effective.limit??Math.min(1,g.choices.length);delete g.unrestricted;g.optional=v==="maximum";}
+     changed();drawGroups();
+    }).disabled=g.fixed;
+    const lim=input(settings,"Selection limit",effective.limit,v=>{g.limit=v;g.unrestricted=v===null;g.optional=v!==null&&mode==="maximum";changed();},"number",true);lim.step="1";lim.max="100";lim.disabled=g.fixed||mode==="unlimited";
     select(settings,"Calculation method",[["existing-po","Existing PO rules"],...(g.kind==="recipe"?[["servings-per-guest","Recipe servings per guest"]]:[]),["manual-review","Manual review"]],g.formula.method,update(g.formula,"method"));
     input(settings,"Servings per guest",g.formula.servingsPerGuest,update(g.formula,"servingsPerGuest"),"number",true);
     const options=g.kind==="recipe"?packageRecipeOptions(g,data.options.recipes):data.options.products;
@@ -677,7 +684,7 @@ export async function mountPackageMaster({host,call,active=()=>true}){
     btn(section,"Remove category",()=>{if(confirm("Remove this category from the next master version? Approved event snapshots are retained.")){p.groups.splice(p.groups.indexOf(g),1);changed();drawGroups();}});
    }
   }
-  btn(editor,"+ Add category",()=>{p.groups.push({id:newId("group"),name:"New category",limit:null,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});
+  btn(editor,"+ Add category",()=>{p.groups.push({id:newId("group"),name:"New category",limit:null,unrestricted:true,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});
   drawGroups();
  }
  draw();
