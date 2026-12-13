@@ -28,9 +28,12 @@ export function renderPackagePicker(root,model,initial={}){
  function placeCustom(entry){
   if(!model.customHosts)return;
   for(const [kind,node] of Object.entries(model.customHosts)){
-   const slot=entry?.customSlots?.[kind]||fallbackSlots[kind];
+   const selected=entry?.select?.value,bar=entry?.type==="alcohol"||["Reception","Dinner"].includes(entry?.session);
+   const allowed=!!selected&&bar&&!["no-drinks","table-only"].includes(selected)&&(kind!=="Cocktail"||entry?.type==="alcohol");
+   const slot=allowed&&entry?.customSlots?.[kind]||fallbackSlots[kind];
    if(node.parentElement!==slot)slot.append(node);
-   fallbackSlots[kind].parentElement.hidden=slot!==fallbackSlots[kind];
+   node.hidden=!allowed;
+   fallbackSlots[kind].parentElement.hidden=!allowed||slot!==fallbackSlots[kind];
   }
   customFallback.hidden=Object.values(fallbackSlots).every(x=>x.parentElement.hidden);
  }
@@ -39,17 +42,29 @@ export function renderPackagePicker(root,model,initial={}){
  }
  function render(entry,old={}){
   const {content,type}=entry;content.replaceChildren();entry.groups=[];entry.customSlots={};entry.tableWine=null;entry.mixersRequired=false;
-  const p=available(type).find(x=>x.id===entry.select.value);if(!p){content.hidden=true;return;}content.hidden=false;
+  const p=available(type).find(x=>x.id===entry.select.value);if(!p){content.hidden=!model.customHosts||type==="alcohol";if(!content.hidden)content.append(make("p","No drinks package selected. Choose a package to view the configured drinks."));return;}content.hidden=false;
   content.append(make("h4",p.name+" · category selections"));
   const terms=[...(p.duration?[p.duration/60+" hours"]:[]),...(p.minGuests?["Minimum "+p.minGuests+" guests"]:[])];
   if(typeof p.mealAddOn==="number"&&p.mealAddOn)terms.push("Breakfast/lunch add-on £"+p.mealAddOn.toFixed(2)+" + VAT");
   content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",p.notes));
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
   const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
+  const inclusions=make("div");inclusions.className="dp-configured-inclusions";content.append(inclusions);
+  const showInclusions=()=>{
+   inclusions.replaceChildren();
+   const rows=model.softPackageInclusions?.[p.id]?.[entry.session]?.[String(entry.mixersRequired===true)]||[];
+   inclusions.hidden=!rows.length;
+   if(!rows.length)return;
+   const table=make("table");table.className="ops-work-table";
+   const header=table.createTHead().insertRow();header.append(make("th","Category"),make("th","Configured inclusions"));
+   const body=table.createTBody();for(const item of rows){const row=body.insertRow();row.insertCell().textContent=item.name;row.insertCell().textContent=item.value;}
+   inclusions.append(table,make("small","Formula-based inclusions. Confirm quantities and default juice in Drinks PO."));
+  };
   const supportsMixers=!["no-drinks","table-only"].includes(p.id);
   entry.mixersRequired=supportsMixers&&(old.mixersRequired??p.mixersDefault??(type==="alcohol"))===true;
   const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
-  mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
+  mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();showInclusions();};
+  showInclusions();
   const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
   for(const rawGroup of p.groups){
    const g=effectivePackageGroup(rawGroup);
@@ -163,9 +178,9 @@ export function renderPackagePicker(root,model,initial={}){
   for(const {id,b,selected} of tierButtons){const on=id===alcohol.select.value;b.setAttribute("aria-pressed",String(on));selected.textContent=on?"Selected":"Select";}
   for(const entry of picks.filter(x=>x.type==="soft")){
    const covered=isCovered(entry);entry.coverage.textContent=covered?"Included in alcohol package at approval"+(entry.select.value?" · soft draft retained":""):entry.select.value?"Separate soft package":"No soft package selected";
-   entry.detail.hidden=!entry.select.value||covered;entry.view.disabled=!entry.select.value&&!covered&&!model.customHosts;
+   entry.detail.hidden=covered||(!entry.select.value&&!model.customHosts);entry.view.disabled=!entry.select.value&&!covered&&!model.customHosts;
   }
-  if(!focused||!focused.select.value||focused.type==="soft"&&isCovered(focused))focusEntry(picks.find(x=>x.select.value&&(x.type==="alcohol"||!isCovered(x)))||alcohol);
+  if(!focused||!focused.select.value&&(!model.customHosts||focused.type==="alcohol")||focused.type==="soft"&&isCovered(focused))focusEntry(picks.find(x=>x.select.value&&(x.type==="alcohol"||!isCovered(x)))||picks.find(x=>x.type==="soft"&&!isCovered(x))||alcohol);
  }
  render(alcohol,initialAlcohol||{});refreshCoverage();
  if(alcohol.select.value&&!sessions.some(s=>["Reception","Dinner"].includes(s)))root.append(make("p","Alcohol package requires a Reception or Dinner session for approval."));
@@ -321,7 +336,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
   const customHosts=Object.fromEntries(["Cocktail","Mocktail"].map(kind=>{const node=make("div");node.className="ops-event-beverages dp-custom-recipes";return [kind,node];}));
-  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts},initial);
+  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts,softPackageInclusions:master.options?.softPackageInclusions},initial);
   const collectCustom=mountEventBeverages({host:picker,typeHosts:customHosts,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   // One picker/collector is moved within the Bar table; no duplicate editors.
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
@@ -391,7 +406,9 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   if(barTable&&editorRow){
    const dialog=make("dialog"),dialogHeader=make("header"),dialogTitle=make("strong","Bev Select"),done=make("button","×");dialog.className="dp-event-dialog";dialog.setAttribute("aria-label","Beverage selection");done.type="button";done.setAttribute("aria-label","Close beverage selection");dialogHeader.append(dialogTitle,done);dialog.append(dialogHeader,picker);host.closest("#ops-event-workspace").append(dialog);editorRow.hidden=true;picker.classList.add("dp-event-inline-picker");picker.querySelector(":scope > h3")?.replaceChildren(doc.createTextNode("Selected drinks / item choices"));picker.querySelector(":scope > p")?.setAttribute("hidden","");
    const requests=picker.querySelector(".dp-request-list")?.closest("section");if(requests){const extra=make("details"),title=make("summary","Special requests / add item");requests.before(extra);extra.append(title,requests);extra.className="dp-inline-requests";requests.querySelector("h3")?.remove();}
+   const packageField=make("label","Drinks package "),packageSelect=make("select");packageSelect.setAttribute("aria-label","Package in beverage selection");packageSelect.disabled=locked;packageField.append(packageSelect);dialogHeader.after(packageField);
    let opened=null;
+   packageSelect.onchange=()=>{if(!opened||locked)return;opened.control.value=packageSelect.value;opened.control.dispatchEvent(new Event("change",{bubbles:true}));};
    const close=()=>{opened=null;if(dialog.open)dialog.close();refreshDisclosure();};
    done.onclick=close;dialog.addEventListener("close",()=>{opened=null;refreshDisclosure();});
    const sidebar=picker.querySelector(".dp-premium-side"),layout=picker.querySelector(".dp-premium-layout");if(sidebar)sidebar.hidden=true;if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
@@ -401,7 +418,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const open=(x,force=false)=>{
     if(!x)return;const primary=x.alcohol?.value?inlineControls.find(y=>y.name==="Reception"&&y.alcohol?.value)||x:x;
     if(!force&&opened===primary&&dialog.open){close();return;}
-    opened=primary;dialogTitle.textContent="Bev Select · "+(primary.alcohol?.value&&inlineControls.some(y=>y!==primary&&y.alcohol?.value)?"Reception / Dinner":primary.name);primary.source.querySelector('button[data-menu-view-only]')?.click();if(!dialog.open)dialog.showModal();refreshDisclosure();
+    opened=primary;packageSelect.replaceChildren(...[...primary.control.options].map(o=>o.cloneNode(true)));packageSelect.value=primary.control.value;dialogTitle.textContent="Bev Select · "+(primary.alcohol?.value&&inlineControls.some(y=>y!==primary&&y.alcohol?.value)?"Reception / Dinner":primary.name);primary.source.querySelector('button[data-menu-view-only]')?.click();if(!dialog.open)dialog.showModal();refreshDisclosure();
    };
    for(const row of rows){
     const name=row.dataset.barPackageSession,source=findSource(name),wrap=row.querySelector("[data-bar-package-control]"),[soft,alcohol]=source?[...source.querySelectorAll("select")]:[];
@@ -421,7 +438,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
       if(alcohol?.value)change(alcohol,"");
       change(soft,selected.startsWith("soft:")?selected.slice(5):"");
      }
-     markPending();sync();close();
+     markPending();sync();if(dialog.open)open(x,true);else close();
     };
     view.onclick=()=>open(x);
    }
