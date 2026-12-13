@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeEventAlcoholService,partitionAlcoholRequirements} from "../drinks-alcohol-service-policy.mjs";
+import {normalizeEventAlcoholService,partitionAlcoholRequirements,validateSavedAlcoholService,resolveDraftAlcoholService,validateAlcoholServicePackage} from "../drinks-alcohol-service-policy.mjs";
 
 const products=[{id:"vodka",alcoholic:true},{id:"gin",alcoholic:true},{id:"juice",alcoholic:false}];
 const recipes=[{id:"recipe:A",category:"Vodka"},{id:"recipe:B",category:"Mocktails"}];
@@ -41,4 +41,24 @@ test("unassigned alcohol must remain visible for review, never silently ordered"
  const result=partitionAlcoholRequirements([{productId:"vodka",quantity:3}],products,policy);
  assert.deepEqual(result.procurement,[]);
  assert.deepEqual(result.unassigned,[{productId:"vodka",quantity:3,supplySource:"none"}]);
+});
+
+test("canonical draft policy round trips without altering existing events",()=>{
+ const policy=normalizeEventAlcoholService(draft,ctx);
+ assert.deepEqual(validateSavedAlcoholService(JSON.parse(JSON.stringify(policy)),ctx),policy);
+ assert.deepEqual(resolveDraftAlcoholService({previous:policy,context:ctx,planner:false}),policy);
+ assert.equal(resolveDraftAlcoholService({context:ctx,planner:false}),null);
+ assert.throws(()=>validateSavedAlcoholService(policy,{...ctx,sessions:["Reception"]}),/DRINK_SERVICE_SESSIONS_CHANGED/);
+ assert.throws(()=>resolveDraftAlcoholService({input:draft,context:ctx,planner:false}),/PLANNER_ALCOHOL_SERVICE_REQUIRED/);
+ assert.throws(()=>resolveDraftAlcoholService({input:draft,context:ctx,planner:true,partialSave:true}),/PLANNER_ALCOHOL_SERVICE_REQUIRED/);
+ assert.throws(()=>resolveDraftAlcoholService({input:null,previous:policy,context:ctx,planner:true}),/ALCOHOL_SERVICE_REMOVAL_REQUIRES_REVIEW/);
+});
+test("mixer service covers all Reception and Dinner sessions and needs a policy",()=>{
+ const policy=normalizeEventAlcoholService(draft,ctx);
+ const row=session=>({session,packageId:"soft-drinks-mixers",mixersRequired:true});
+ const selection={alcohol:null,soft:[row("Reception"),row("Dinner")]};
+ assert.doesNotThrow(()=>validateAlcoholServicePackage(selection,policy,ctx.sessions));
+ assert.throws(()=>validateAlcoholServicePackage(selection,null,ctx.sessions),/ALCOHOL_SERVICE_CONFIGURATION_REQUIRED/);
+ assert.throws(()=>validateAlcoholServicePackage({...selection,soft:[row("Dinner")]},policy,ctx.sessions),/SHARED_RECEPTION_DINNER_SERVICE_REQUIRED/);
+ assert.throws(()=>validateAlcoholServicePackage({...selection,soft:[row("Breakfast")]},policy,ctx.sessions),/INVALID_MIXER_SERVICE_SESSION/);
 });
