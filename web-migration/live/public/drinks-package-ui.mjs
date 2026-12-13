@@ -452,10 +452,56 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",false);prices.disabled=true;prices.closest("label").hidden=true;
   const priceHost=make("div");settings.append(priceHost);
   const collectPrices=mountPlannerPackagePrices({host:priceHost,packages:master.packages,initial:draft.priceOverrides||event.approved?.priceOverrides||[]});
-  const collectExtraLink=mountDrinksExtraLink({host:priceHost,event,packages:master.packages});
+  if(event.eligibleSales?.length)priceHost.append(make("p","Existing manual drinks charges require Finance review before managed add-ons."));
   sharing.addEventListener("change",markPending);priceHost.addEventListener("change",markPending);priceHost.addEventListener("input",markPending);
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
-  const save=button("Save package draft"),approve=button("Save & approve packages"),review=button("Review changes");
+  const quoteHost=make("div");settings.append(quoteHost);
+  const quoteButton=button("Review commercial pricing");
+  const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
+  const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
+  let quoteSerial=0,collectCommercial=null;
+  const invalidateQuote=()=>{quoteSerial++;collectCommercial=null;quoteHost.replaceChildren();};
+  picker.addEventListener("change",invalidateQuote);priceHost.addEventListener("change",invalidateQuote);
+  picker.addEventListener("click",e=>{if(e.target.closest("button")&&!e.target.closest("[data-menu-view-only]"))invalidateQuote();});
+  priceHost.addEventListener("input",invalidateQuote);
+  quoteButton.onclick=async()=>{
+   const serial=++quoteSerial;quoteButton.disabled=true;settings.open=true;
+   try{
+    const data=await quoteRequest({});if(!active()||serial!==quoteSerial)return;
+    quoteHost.replaceChildren(make("p","Commercial pricing · saving the package draft posts provisional charges to Finance."));
+    const table=make("table");table.className="ops-work-table";table.style.borderCollapse="collapse";
+    const cell=(row,tag,value)=>{const td=make(tag);td.style.border="1px solid #b38b25";td.style.padding="4px";if(typeof value==="string")td.textContent=value;else td.append(value);row.append(td);return td;};
+    const header=make("tr");for(const label of ["Package / session","Classification","PAX","Rate / PAX","Wine service","VAT","Gross"])cell(header,"th",label);table.append(header);
+    const controls=[];
+    const select=(items,current)=>{const el=make("select");for(const [v,l] of items){const opt=make("option",l);opt.value=v;el.append(opt);}el.value=current||"";return el;};
+    const types=[["","Choose"],["contract","Contract"],["add-on","New add-on"],["complimentary","Complimentary"]];
+    for(const item of data.rows){
+     const tr=make("tr"),classification=select(types,item.classification),wine=item.wineRatePence==null?null:select(types,item.wineClassification),vat=select([["exclusive","Excl."],["inclusive","Incl."]],item.savedTerms?.vatBasis||"exclusive"),rate=select([["2000","20%"],["500","5%"],["0","0%"]],String(item.savedTerms?.vatBasisPoints??2000));
+     const name=item.name+" · "+item.sessions.map(s=>s.name).join(" / ");
+     cell(tr,"td",name+(item.upgradeReview?" · upgrade review required":""));
+     cell(tr,"td",classification);
+     const pax=make("input");pax.type="number";pax.min="0";pax.max="100000";pax.value=String(item.savedPaxOverride??item.pax);pax.style.width="5em";pax.setAttribute("aria-label","Chargeable PAX for "+name);
+     const reason=make("input");reason.placeholder="Override / amendment reason";reason.value=item.savedReason||"";reason.hidden=false;reason.setAttribute("aria-label","PAX override or amendment reason");
+     pax.oninput=()=>{reason.hidden=false;};
+     const paxCell=cell(tr,"td",pax);paxCell.append(reason);if(item.paxReview)paxCell.append(make("small"," Different session PAX"));
+     cell(tr,"td",cash(item.ratePence));
+     const wineCell=cell(tr,"td",wine||"—");if(wine)wineCell.append(make("small",cash(item.wineRatePence)+"/PAX · "+item.winePax+" guests"));
+     const vatCell=cell(tr,"td",vat);vatCell.append(rate);
+     const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross});
+    }
+    quoteHost.append(table);const total=make("p"),calculate=make("button","Calculate preview");calculate.type="button";quoteHost.append(calculate,total);
+    table.addEventListener("input",()=>{markPending();for(const x of controls)x.gross.textContent="—";total.textContent="Recalculate after changes.";});
+    table.addEventListener("change",markPending);
+    collectCommercial=()=>controls.map(x=>{if(x.pax.value.trim()==="")throw Error("Enter chargeable PAX.");return {type:x.item.type,slot:x.item.slot,expectedCommercialRevision:x.item.revision,classification:x.classification.value,wineClassification:x.wine?.value,vatBasis:x.vat.value,vatBasisPoints:Number(x.rate.value),overrideReason:x.reason.value,...(Number(x.pax.value)!==x.item.pax?{paxOverride:Number(x.pax.value)}:{})};});
+    calculate.onclick=async()=>{calculate.disabled=true;try{
+     const commercial=collectCommercial();
+     const result=await quoteRequest({commercial});if(!active()||serial!==quoteSerial)return;
+     let sum=0,review=false;for(const x of controls){const q=result.rows.find(r=>r.type===x.item.type&&r.slot===x.item.slot)?.quote;x.gross.textContent=q?cash(q.grossPence):"Review required";if(q)sum+=q.grossPence;else review=true;}
+     total.textContent=review?"Some charges require review; calculated subtotal "+cash(sum):"Total additional charge incl. VAT: "+cash(sum);
+    }catch(e){if(active()&&serial===quoteSerial)total.textContent=e.message;}finally{calculate.disabled=false;}};
+   }catch(e){if(active()&&serial===quoteSerial)quoteHost.replaceChildren(make("p",e.message));}finally{quoteButton.disabled=false;}
+  };
+  const save=button("Save draft & sync Finance"),approve=button("Approve saved packages"),review=button("Review changes");
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
@@ -472,25 +518,65 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    body.append(make("p","Approval updates the event package and flags linked POs for review. OPS must confirm recipe servings."));
    close.onclick=()=>dialog.close();accept.onclick=()=>{dialog.close();approve.click();};dialog.append(heading,body,close,accept);(host.closest("#ops-event-workspace")||host).append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
   };
-  let pending=false;
+  const offline=make("div");offline.className="ops-work-actions";settings.append(offline);
+  const evidence=make("input");evidence.placeholder="Client agreement reference (email / signed document)";evidence.maxLength=450;evidence.setAttribute("aria-label","Offline client acceptance evidence");
+  const recordAcceptance=make("button","Record offline acceptance");recordAcceptance.type="button";
+  const showOffline=()=>{
+   offline.replaceChildren();
+   if(event.commercialQuote){
+    offline.append(make("small","Saved quote: "+cash(event.commercialQuote.grossPence)),evidence,recordAcceptance);
+    for(const row of event.commercialQuote.rows.filter(r=>r.status==="Provisional")){
+     const cancel=make("button","Cancel provisional · "+row.package.label);cancel.type="button";
+     cancel.onclick=async()=>{
+      if(pending||!active())return;
+      const reason=window.prompt("Reason for cancelling this unapproved package. Unsaved package edits will be discarded.");
+      if(!reason?.trim()||!window.confirm("Cancel this saved provisional package and its unbilled Finance charge?"))return;
+      pending=true;cancel.disabled=save.disabled=approve.disabled=true;
+      try{
+       await call(endpoint,"POST",{action:"commercial-cancel-provisional",expectedRevision:event.revision,masterRevision:master.revision,commercialId:row.id,expectedCommercialRevision:row.revision,reason,confirm:true});
+       if(active()){await onApproved();if(active())status.textContent="Cancelled. Reopen the package editor to refresh the selection.";save.disabled=approve.disabled=true;host.savePackageDraftIfDirty=()=>Promise.reject(Error("Reopen the package editor after cancellation."));}
+      }catch(e){if(active())status.textContent=e.message;}
+      finally{pending=false;if(active()){cancel.disabled=false;}}
+     };
+     offline.append(cancel);
+    }
+   }
+  };
+  showOffline();
+  let pending=false,canApprove=!!draft.commercialWrite&&!approved;
+  recordAcceptance.onclick=async()=>{
+   if(pending||!active()||!event.commercialQuote||!evidence.value.trim())return;
+   if(!window.confirm("Confirm the client accepted this exact saved quote and the reference is correct?"))return;
+   pending=true;recordAcceptance.disabled=true;save.disabled=approve.disabled=true;
+   try{const result=await call(endpoint,"POST",{action:"commercial-offline-accept",expectedRevision:event.revision,masterRevision:master.revision,evidence:evidence.value,confirm:true,rows:event.commercialQuote.rows.map(r=>({id:r.id,revision:r.revision}))});if(active())status.textContent=result.status;}
+   catch(e){if(active())status.textContent=e.message;}
+   finally{pending=false;if(active()){recordAcceptance.disabled=false;save.disabled=false;approve.disabled=!canApprove;}}
+  };
   const run=async(release,propagate=false)=>{
    if(pending||!active()){if(propagate)throw Error("Package editor is busy or unavailable");return false;}
    try{
     const selection=collect();
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
-    if(release&&!window.confirm(confirmNoAlcohol?"Confirm removal of the existing unverified alcohol booking and approve the current package selection?":"Save and approve this event-wide alcohol tier and all selected soft packages? Linked POs will require review."))return;
+    if(release){
+     if(dirty||!canApprove)throw Error("Save classified commercial details first, then obtain client acceptance of the saved quote.");
+     if(!window.confirm(confirmNoAlcohol?"Confirm removal of existing unverified alcohol booking?":"Approve saved packages after client acceptance? Linked POs require review."))return false;
+     pending=true;save.disabled=approve.disabled=true;
+     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol});
+     if(!active())return false;
+     canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent="Packages approved. Finance confirmed. Linked PO requires review. "+(result.warnings||[]).join(" ");sync();
+     await onApproved();if(active())say("Drinks packages approved.",true);return true;
+    }
+    if(!collectCommercial)throw Error("Review commercial pricing and classify every selected package before saving.");
     pending=true;save.disabled=approve.disabled=true;
-    const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
-    if(!active())return;event.revision=saved.revision;
-    savedSelection=structuredClone(selection);dirty=false;host.dataset.packagePending="yes";status.textContent="Package draft saved · not approved";sync();
-    if(!release)return true;
-    const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,extraLink:collectExtraLink()});
-    if(!active())return;
-    approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent="Packages approved. Linked PO requires review. "+(result.warnings||[]).join(" ");sync();
-    await onApproved();if(active())say("Drinks packages approved.",true);return true;
+    const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),commercial:collectCommercial(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
+    if(!active())return false;event.revision=saved.revision;
+    savedSelection=structuredClone(selection);dirty=false;host.dataset.packagePending="yes";status.textContent="Package and Finance draft saved · awaiting acceptance";sync();
+    invalidateQuote();canApprove=!!saved.commercialSaved;
+    const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;showOffline();return true;
    }catch(e){if(active())errorPopup([e.message,...(e.details||[])].join("\n"),status);if(propagate)throw e;return false;}
-   finally{pending=false;if(active())save.disabled=approve.disabled=false;}
+   finally{pending=false;if(active()){save.disabled=false;approve.disabled=!canApprove||dirty;}}
   };
+  approve.disabled=!canApprove||dirty;
   save.onclick=()=>run(false);approve.onclick=()=>run(true);
   host.savePackageDraftIfDirty=()=>dirty?run(false,true):Promise.resolve(true);
  }catch(e){if(active())host.replaceChildren(make("p","Package selection unavailable: "+e.message));}
