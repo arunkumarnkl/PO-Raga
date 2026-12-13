@@ -156,13 +156,13 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false)
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
+  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     if(role==="Planner"){
      const changed=clean.events.filter(e=>{
       const old=stable.events.find(x=>x.id===e.id);
       if(!old)return true;
-      const {po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,...data}=old;
+      const {po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...data}=old;
       return JSON.stringify(e)!==JSON.stringify(data);
      });
      const removed=stable.events.filter(e=>!clean.events.some(x=>x.id===e.id));
@@ -483,7 +483,7 @@ function staffingControls(e,suggestionCell) {
    const saved=shifts.filter(x=>x.role===k);
    const required=kind&&!count&&!s.countReview?.[kind]?"":count;
    const suggested=kind&&required===""?M.staffingSuggestions(state,{...e,sessions:e.sessions||[]})[kind]?.count:null;
-   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency&&!suggested};
+   const primary={role:k,index:i,kind,label,required,agency,suggestion:suggestionCell(kind||k,e),hidden:staffGroup(k)==="other"&&!count&&!saved.length&&!agency&&!suggested&&!(k==="Wine waiter"&&M.wineStaffingSuggestion(state,e).required)};
    const initial=saved[0]||{...staffTimeSuggestion(e,k,required===""?suggested:required),role:k,agencyId:agency};
    return {group:staffGroup(k),markup:staffShiftRow(initial,primary,saved.length?"saved":"pending"),extra:saved.slice(1).map(x=>staffShiftRow(x,null,"saved")).join("")};
  });
@@ -1188,7 +1188,7 @@ function planViewV2() {
       ${td(sessionStaff(e)+flag([floorReview,barReview].includes("stale")?"Review staffing":e.mailStatus?.Staffing==="Submitted"?"PE":e.mailStatus?.Staffing||E.staffingCompletion(e),"staffing",e.id)+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(orderSummary(e,"Drinks"))}${td(orderSummary(e,"CCLG"))}${td(flag(dispatchLabel,"event-dispatch",e.id))}
+      ${td(orderSummary(e,"Drinks")+(e.drinksCommercialStatus?'<span class="sub">'+html(e.drinksCommercialStatus.approval+" · "+e.drinksCommercialStatus.payment)+'</span>':""))}${td(orderSummary(e,"CCLG"))}${td(flag(dispatchLabel,"event-dispatch",e.id))}
        ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
   };
   const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
@@ -1374,7 +1374,9 @@ function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
   const title="Staffing Planner · "+eventLabel(e),roles=E.staffRoles(s),timingFields=Object.entries(eventTimes).filter(([key])=>key!=="canapeStart").map(([key,label])=>[key,key==="receptionStart"?"Reception / Canapé starts":label]);
-  const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`;
+  const wine=M.wineStaffingSuggestion(state,e);
+  const wineHint=wine.required?'<p class="notice'+(wine.count==null||wine.assigned<wine.count?' warning':'')+'">Wine table service · '+html(String(wine.pax))+' guests · '+html(String(E.staffCount(s,"Wine waiter")))+' wine waiters assigned. '+(wine.count==null?"Configure wine waiter ratio and Dinner PAX in Admin calculation settings.":html(String(wine.count))+" suggested · "+html(String(wine.ratio))+" guests per waiter. "+(wine.assigned<wine.count?"Review shortfall before service.":"Allocation meets configured ratio."))+'</p>':"";
+  const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`+wineHint;
   const times=timingFields.filter(([key])=>key==="arrivalTime"?e.arrivalTime:c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?e.arrivalTime:c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?e.arrivalTime:c[key])}</span>`).join("");
   const timingSummary=times?`<div class="legend">${times}</div>`:"";
   const suggestionMarkup=(preview,_staged={},onlyKind="")=>{
@@ -1396,6 +1398,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   // Itinerary and calculation inputs are maintained at their source; staffing edits never erase them.
   const configFrom=()=>M.staffingTimingConfig({...e.calc});
   const suggestionCell=(key,candidate)=>{
+    if(key==="Wine waiter"){const w=M.wineStaffingSuggestion(state,candidate);return w.required?(w.count==null?"Set ratio / PAX":html(String(w.count))+" · D"):"—";}
     if(!Object.hasOwn(M.staffingRoles,key))return "";
     const preview=M.staffingSuggestions(state,candidate),rec=preview[key];if(rec?.count==null)return rec?.missing?.length?'<span title="'+html(rec.missing.join(" · "))+'">Check floor plan / service</span>':"Suggestion pending";const per=staffingSessionSuggestions(M,candidate,preview)[key];return "Suggested: "+html(rec.count)+(key==="floor"?" · B/L/D "+html(per.join("/")):"");
   };
