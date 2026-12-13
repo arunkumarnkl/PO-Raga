@@ -1,4 +1,4 @@
-// Pure validation and routing foundation. Not wired into live draft or PO routes until end-to-end acceptance.
+// Pure validation, draft persistence and procurement partition. Approval remains gated until full integration.
 export function normalizeEventAlcoholService(input,{sessions=[],products=[],recipes=[],customRecipes=[],alcoholPackage=false}={}){
  const bad=code=>{throw Error(code);};
  const object=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
@@ -47,4 +47,29 @@ export function partitionAlcoholRequirements(requirements,products,policy){
   else throw Error("UNVERIFIED_ALCOHOL_SUPPLY_SOURCE");
  }
  return {procurement,external,unassigned};
+}
+
+// Persist only server-validated fields, in the existing revisioned package draft.
+// Existing drafts without a policy are left untouched.
+export function validateSavedAlcoholService(raw,context){
+ if(raw===undefined||raw===null)return null;
+ if(raw.version!==1||!Array.isArray(raw.sharedSessions))throw Error("INVALID_SAVED_ALCOHOL_SERVICE");
+ const {version,sharedSessions,...input}=raw;
+ const canonical=normalizeEventAlcoholService(input,context);
+ if(JSON.stringify(canonical.sharedSessions)!==JSON.stringify(sharedSessions))throw Error("DRINK_SERVICE_SESSIONS_CHANGED");
+ return canonical;
+}
+export function resolveDraftAlcoholService({input,previous,context,planner,partialSave=false}){
+ if(input!==undefined&&(!planner||partialSave))throw Error("PLANNER_ALCOHOL_SERVICE_REQUIRED");
+ if(input===null&&previous)throw Error("ALCOHOL_SERVICE_REMOVAL_REQUIRES_REVIEW");
+ if(input!==undefined)return normalizeEventAlcoholService(input,context);
+ return validateSavedAlcoholService(previous,context);
+}
+export function validateAlcoholServicePackage(selection,policy,sessions){
+ const evening=sessions.map(s=>typeof s==="string"?s:s.name).filter(n=>["Reception","Dinner"].includes(n));
+ const special=selection.soft.filter(s=>s.packageId==="soft-drinks-mixers");
+ if(!special.length)return;
+ if(selection.alcohol||!policy||!["client","external","none","ragasaan"].includes(policy.source))throw Error("ALCOHOL_SERVICE_CONFIGURATION_REQUIRED");
+ if(special.some(s=>s.mixersRequired!==true||!evening.includes(s.session)&&!policy.earlyExceptions.includes(s.session)))throw Error("INVALID_MIXER_SERVICE_SESSION");
+ if(evening.some(n=>special.some(s=>evening.includes(s.session))&&!special.some(s=>s.session===n)))throw Error("SHARED_RECEPTION_DINNER_SERVICE_REQUIRED");
 }
