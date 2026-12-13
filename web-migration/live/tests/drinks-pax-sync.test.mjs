@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {buildCommercialPayload} from "../drinks-commercial-service.mjs";
+import {calculateDrinksCharge} from "../drinks-package-commercial.mjs";
+test("Planning PAX reprices eligible drafts atomically and retains Finance identity",()=>{
+ const db=new DatabaseSync(":memory:");
+ try{
+  db.exec("PRAGMA foreign_keys=ON; CREATE TABLE auth_users(id TEXT PRIMARY KEY); CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,payload TEXT NOT NULL,revision INTEGER,updated_by TEXT)");
+  const root=new URL("../migrations/",import.meta.url);
+  for(const f of ["0019_ops_kitchen_event_finance.sql","20261127c_drinks_package_master.sql","20261201_finance_extra_operational_links.sql","20261212_drinks_commercial.sql","20261212b_drinks_finance_projection.sql","20261212c_drinks_atomic_draft.sql","20261212e_drinks_payments.sql","20261212f_drinks_pax_sync.sql","20261212g_drinks_refunds.sql"])db.exec(readFileSync(new URL(f,root),"utf8"));
+  const event=(rec,dinner)=>({events:[{id:"evt",sessions:[{name:"Reception",pax:rec},{name:"Dinner",pax:dinner}]}]});
+  db.prepare("INSERT INTO weekly_planning_state VALUES(1,?,1,'p')").run(JSON.stringify(event(300,250)));
+  const terms={classification:"add-on",pax:300,ratePence:1500,vatBasis:"inclusive",vatBasisPoints:2000,discount:{kind:"percent",value:725},wine:{classification:"add-on",pax:250,ratePence:200,discount:{kind:"fixed",value:100}}};
+  const payload={...buildCommercialPayload(terms,{package:"Gold",wine:"Wine service"},{package:"00000000-0000-4000-8000-000000000001",wine:"00000000-0000-4000-8000-000000000002"},""),paxOverride:null};
+  const id="00000000-0000-4000-8000-000000000003";
+  const draft={masterRevision:0,selection:{alcohol:{packageId:"gold",tableWine:true},soft:[],special:[]},commercialWrite:{version:1,planningRevision:1,draftRevision:1,rows:[{id,type:"alcohol",slot:"shared",packageId:"gold",expectedRevision:0,status:"Provisional",payload}]}};
+  db.prepare("INSERT INTO ops_drinks_package_requests VALUES('evt',?,1,'p')").run(JSON.stringify(draft));
+  const commercial=()=>db.prepare("SELECT * FROM ops_drinks_commercial WHERE id=?").get(id);
+  const extras=()=>db.prepare("SELECT * FROM ops_finance_extras ORDER BY id").all();
+  const oldIds=extras().map(x=>x.id);
+  const update=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by='p' WHERE singleton=1");
+  update.run(JSON.stringify(event(320,275)));
+  const expected=calculateDrinksCharge({...terms,pax:320,wine:{...terms.wine,pax:275}});
+  assert.deepEqual(JSON.parse(commercial().payload).amounts,expected);
+  assert.equal(commercial().revision,2);
+  assert.deepEqual(extras().map(x=>x.id),oldIds);
+  assert.equal(extras().reduce((n,x)=>n+x.unit_sale_pence,0),expected.netPence);
+  assert.equal(db.prepare("SELECT revision FROM ops_drinks_package_requests").get().revision,2);
+  assert.equal(db.prepare("SELECT sync_status FROM ops_drinks_pax_state").get().sync_status,"Current");
+  update.run(JSON.stringify({...event(320,275),other:"unrelated"}));
+  assert.equal(commercial().revision,2);
+  db.exec("INSERT INTO ops_event_sheet(event_id,status,updated_by) VALUES('evt','Final','p')");
+  update.run(JSON.stringify(event(330,280)));
+  assert.equal(commercial().revision,2);
+  assert.equal(db.prepare("SELECT sync_status FROM ops_drinks_pax_state").get().sync_status,"PAX changed");
+  db.exec("UPDATE ops_event_sheet SET status='Draft' WHERE event_id='evt'; UPDATE ops_finance_extras SET billing_status='Invoiced'");
+  update.run(JSON.stringify(event(340,290)));
+  assert.equal(commercial().revision,2);
+  assert.equal(db.prepare("SELECT sync_status FROM ops_drinks_pax_state").get().sync_status,"PAX changed");
+ }finally{db.close()}
+});

@@ -10,6 +10,7 @@ import {cleanPlannerPay,preserveLegacyKitchenStaffing} from "./review22-staffing
 import {readOperationalExtras,projectExtraDemand} from "./finance-extra-operational.mjs";
 import {readWarehouseDispatchExtras,financeDispatchRows,financeEquipmentStockDemand} from "./finance-warehouse-review.mjs";
 import {eventPackageRows} from "./public/drinks-package-master.mjs";
+import {readDrinksReceivables} from "./drinks-commercial-payments.mjs";
 import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation.mjs";
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
 import {duplicateStaffPairs,newDuplicateStaffPairs} from "./public/staff-directory-duplicates.mjs";
@@ -616,6 +617,8 @@ async function projected(db,rec,access,masters){
  const sheetRows=[];
  for(const ids of batches(visible.map(e=>e.id))){const r=await db.prepare("SELECT event_id,status,revision,payload FROM ops_event_sheet WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();sheetRows.push(...(r.results||[]));}
  const savedSheets=new Map(sheetRows.map(r=>[r.event_id,r]));
+ const drinksCommercialByEvent=new Map();
+ if(admin||planner||finance||access.role==="GM")for(const ids of batches(visible.map(e=>e.id))){for(const r of await readDrinksReceivables(db,ids)){const rows=drinksCommercialByEvent.get(r.eventId)||[];rows.push(r);drinksCommercialByEvent.set(r.eventId,rows);}}
  const extrasByEvent=new Map();
  if(admin||planner){for(const ids of batches(visible.map(e=>e.id))){const r=await db.prepare("SELECT id,event_id,operational_key,operational_target,description,quantity,units,client_status,revision FROM ops_finance_extras WHERE operational_key<>\'\' AND event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();for(const row of r.results||[]){const list=extrasByEvent.get(row.event_id)||[];list.push(row);extrasByEvent.set(row.event_id,list);}}}
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
@@ -646,6 +649,8 @@ async function projected(db,rec,access,masters){
    return {id:String(row.id),sessions:Object.fromEntries(Object.entries(row.sessionQuantities||{}).map(([k,v])=>[k,Math.ceil(v*factor-1e-8)]))};
   });
   const {ownerAccountId,blueDispatchOverrides,bluePrintedQuantities,bluePrintedAt,...event}=e;
+  const commercial=drinksCommercialByEvent.get(e.id)||[];
+  if(commercial.length)event.drinksCommercialStatus={approval:commercial.some(x=>x.syncStatus!=="Current")?"Needs review":commercial.some(x=>x.status==="Provisional")?"Provisional":commercial.some(x=>x.status==="Confirmed")?"Confirmed":"Cancelled",payment:commercial.some(x=>x.syncStatus!=="Current"||x.overpaidPence>0)?"Needs review":commercial.some(x=>x.outstandingPence>0)?commercial.some(x=>x.paidPence>0)?"Part paid":"Unpaid":commercial.some(x=>x.provisionalPence>0)?"Awaiting approval":commercial.some(x=>x.paidPence>0)?"Paid":"No extra charge"};
   const sheet=savedSheets.get(e.id),floorBasis=sheet?floorSessionBasis(e,JSON.parse(sheet.payload||"{}")):null;
   if(floorBasis&&can(access.session,"staffTiming"))event.floorBasis=floorBasis;
   if(sheet&&(admin||planner||access.role==="GM"))event.sheetStatus=sheet.status;

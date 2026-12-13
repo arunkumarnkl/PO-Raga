@@ -27,6 +27,9 @@ import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";
 import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRules,saveFinanceDeadlineRule,financeCustomDueDate,financeCustomDeadlineProjection,setFinanceDeadlineMode} from "./finance-custom-deadlines.mjs";
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
+import {readDrinksReceivables,recordDrinksPayment,recordDrinksRefund,projectDrinksPaymentTasks} from "./drinks-commercial-payments.mjs";
+import {prepareCommercialDiscountWrite} from "./drinks-commercial-discounts.mjs";
+import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 import {ownerDeadlineKeys,cleanOwnerDeadline,effectiveOwnerDeadlines,readOwnerDeadline,readOwnerDeadlines,writeOwnerDeadline} from "./task-owner-deadlines.mjs";
 import {TASK_VIEW_ROLES,TASK_VIEW_CATEGORIES,validPreferenceTarget,cleanTaskViewPreference,effectiveTaskView,readTaskViewPreference,writeTaskViewPreference} from "./task-view-preferences.mjs";
 import {summariseTaskPage,taskAlertPage} from "./public/task-overview-summary.mjs";
@@ -782,6 +785,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const visible=events.slice(page*pageSize,(page+1)*pageSize),ids=visible.map(e=>e.id);
   const maps=plannerView?await readSectionRows(db,ids):null;
   const extras=financeView?await readFinanceExtraTasks(db,ids):[];
+  const drinksReceivables=financeView?await readDrinksReceivables(db,ids):[];
   const settings=await readTaskDeadlines(db);
   const ownerRevisionBefore=await db.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(revision),0) AS rev FROM ops_task_owner_deadline").first();
   const ownerRules=await readOwnerDeadlines(db,plannerView?visible.map(e=>e.plannerId):[]);
@@ -800,7 +804,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
    const rules=effectiveOwnerDeadlines(settings.rules,ownerRules.get(JSON.stringify(["role",financeView?"Finance":"Planner"])),plannerView?ownerRules.get(JSON.stringify(["planner",e.plannerId])):null,financeView?"Finance":"Planner");
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>financeView?financeExtraProjection(task,extras.find(x=>task.key==="extra-review:"+x.id||task.key==="extra-invoice:"+x.id),rules,financeExtraRules,financeOwners,today):applyDeadlineOverride(taskDeadline(task,rules,today,{operationalWeekStart:plan?.start}),overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
-   return [...automatic,...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
+   return [...automatic,...(financeView?projectDrinksPaymentTasks(e,drinksReceivables):[]),...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
   }))).flat();
   const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,ownerDeadlineRevision:ownerRevisionAfter.n+":"+ownerRevisionAfter.rev,readOnly:true};
   if(u.searchParams.get("notifications")==="1")return reply({...overviewMeta,alerts:taskAlertPage(tasks,{view,role:access.role,userId:session.id,today})});
@@ -1840,7 +1844,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const found=await eventContext(db,session,access,id,kitchen);
   if(!found||!(isFinance(access)||canPlannerEdit(session,access,found.event)))return fail("EVENT_NOT_FOUND",404);
   if(method==="GET"){
-   const rows=await db.prepare("SELECT * FROM ops_finance_extras WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
+   const rows=await db.prepare("SELECT e.*,EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id) AS drinks_managed FROM ops_finance_extras e WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
    const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points,...(e.operational_key?[e.operational_key,e.operational_target]:[])]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
@@ -1892,6 +1896,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!old)return fail("ADDITION_NOT_FOUND",404);
   const found=await eventContext(db,session,access,old.event_id,kitchen);
   if(!found||!canPlannerEdit(session,access,found.event)&&!isFinance(access))return fail("ROLE_FORBIDDEN",403);
+  if(await db.prepare("SELECT 1 FROM ops_drinks_commercial_finance_link WHERE extra_id=?").bind(old.id).first())return fail("DRINKS_MANAGED_EXTRA",409);
   const x=await body(request);
   if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==old.revision)return fail("REVISION_CONFLICT",409);
   const changingValues=x.values!==undefined;
@@ -1916,6 +1921,41 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   await audit(db,old.event_id,"finance-extra",old.id,"revised",session.id,{revision:old.revision+1,clientStatus:x.clientStatus||"Draft"});
   return reply({ok:true,revision:old.revision+1});
+ }
+ if(path==="/api/ops/finance/drinks-discounts"&&["GET","POST"].includes(method)){
+  if(!isFinance(access)||!["Finance","OPM"].includes(access.role))return fail("FINANCE_ROLE_REQUIRED",403);
+  const x=method==="POST"?await body(request):null,id=method==="GET"?u.searchParams.get("eventId"):x?.eventId;
+  const found=await eventContext(db,session,access,id,kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+  const draft=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(id).first();
+  const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(id).all()).results||[];
+  if(method==="GET")return reply({ok:true,draftRevision:draft?.revision||0,rows:records.filter(r=>r.status!=="Cancelled").map(r=>{const p=JSON.parse(r.payload);return {id:r.id,revision:r.revision,name:p.labels.package,status:r.status,discount:p.terms.discount||null,wine:p.terms.wine?{discount:p.terms.wine.discount||null}:null};})});
+  if(!draft||draft.revision!==x.expectedDraftRevision)return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
+  try{
+   const quote=await clientCommercialQuote(db,id,draft);if(!quote||quote.planningRevision!==found.planningRevision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
+   const next=prepareCommercialDiscountWrite({draft,records,commercialId:x.commercialId,expectedRevision:x.expectedRevision,discount:x.discount??null,wineDiscount:x.wineDiscount??null,reason:x.reason,actor:{id:session.id,role:access.role},planningRevision:found.planningRevision});
+   const result=await db.prepare("UPDATE ops_drinks_package_requests SET payload=?,revision=revision+1,updated_by=? WHERE event_id=? AND revision=? AND payload=?").bind(JSON.stringify(next),session.id,id,draft.revision,draft.payload).run();
+   if(!result.meta?.changes)return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
+   return reply({ok:true,draftRevision:draft.revision+1});
+  }catch(e){const code=String(e.message||"").match(/DRINKS_[A-Z_]+|INVALID_DRINKS_COMMERCIAL_INPUT/)?.[0];if(code)return fail(code,code.includes("CONFLICT")||code.includes("STALE")?409:422);throw e;}
+ }
+ if(path==="/api/ops/finance/drinks-payments"&&["GET","POST"].includes(method)){
+  if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
+  const x=method==="POST"?await body(request):null;
+  const id=method==="GET"?u.searchParams.get("eventId"):x?.eventId;
+  const found=await eventContext(db,session,access,id,kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
+  if(method==="POST"){
+   try{
+    const input={eventId:id,commercialId:x.commercialId,expectedRevision:x.expectedRevision,amountPence:x.amountPence,entryDate:x.entryDate,reference:x.reference,actor:{id:session.id,role:access.role}};
+    if(x.action==="refund")await recordDrinksRefund(db,{...input,ledgerId:x.ledgerId,reason:x.reason});
+    else if(x.action===undefined||x.action==="payment")await recordDrinksPayment(db,input);
+    else return fail("INVALID_DRINKS_PAYMENT");
+   }
+   catch(e){const message=String(e.message||"");if(message.includes("DRINKS_PAYMENT_CONFLICT_OR_EXCESS"))return fail("DRINKS_PAYMENT_CONFLICT_OR_EXCESS",409);if(message.includes("DRINKS_COMMERCIAL_PAX_REVIEW_REQUIRED"))return fail("DRINKS_COMMERCIAL_PAX_REVIEW_REQUIRED",409);if(message.includes("DRINKS_REFUND_CONFLICT_OR_EXCESS")||message.includes("ops_drinks_payment_refund.reference"))return fail("DRINKS_REFUND_CONFLICT_OR_EXCESS",409);if(message==="INVALID_DRINKS_PAYMENT"||message==="INVALID_DRINKS_REFUND")return fail(message);throw e;}
+  }
+  const receivables=await readDrinksReceivables(db,[id]);
+  const payments=await db.prepare("SELECT l.id,l.entry_date,l.reference,l.amount_pence,a.commercial_id FROM ops_drinks_payment_allocation a JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE l.event_id=? ORDER BY l.entry_date DESC,l.created_at DESC,l.id").bind(id).all();
+  const refunds=await db.prepare("SELECT r.id,r.ledger_id,r.entry_date,r.reference,r.amount_pence,r.reason,a.commercial_id FROM ops_drinks_payment_refund r JOIN ops_drinks_payment_allocation a ON a.ledger_id=r.ledger_id JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE l.event_id=? ORDER BY r.entry_date DESC,r.recorded_at DESC,r.id").bind(id).all();
+  return reply({ok:true,receivables,payments:payments.results||[],refunds:refunds.results||[]});
  }
  if(path==="/api/ops/finance/ledger"&&["GET","POST"].includes(method)){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
@@ -1942,16 +1982,19 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    db.prepare("SELECT event_id,entry_type,amount_pence FROM ops_finance_ledger").all(),
    db.prepare("SELECT event_id,original_sale_pence,original_cost_pence FROM ops_finance_contracts").all()
   ]);
+  const drinksByEvent=new Map();
+  for(let i=0;i<events.events.length;i+=40){const ids=events.events.slice(i,i+40).map(e=>e.id);for(const row of await readDrinksReceivables(db,ids)){const list=drinksByEvent.get(row.eventId)||[];list.push(row);drinksByEvent.set(row.eventId,list);}}
   const calc=events.events.map(e=>{
+   const drinks=drinksByEvent.get(e.id)||[],drinksSum=k=>drinks.reduce((n,r)=>n+r[k],0);
    const ex=(extras.results||[]).filter(x=>x.event_id===e.id),entries=(ledger.results||[]).filter(x=>x.event_id===e.id),contract=(contracts.results||[]).find(x=>x.event_id===e.id);
    const accepted=ex.filter(x=>x.client_status==="Accepted").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
    const pending=ex.filter(x=>x.client_status!=="Accepted"&&x.client_status!=="Rejected").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
    const sum=t=>entries.filter(x=>x.entry_type===t).reduce((n,x)=>n+x.amount_pence,0);
    return {...e,originalSalePence:contract?.original_sale_pence??null,acceptedExtrasPence:accepted,pendingExtrasPence:pending,
      revisedSalePence:(contract?.original_sale_pence||0)+accepted,
-     invoicePence:sum("Invoice"),paymentsPence:sum("Payment"),creditsPence:sum("Credit"),
-     outstandingPence:sum("Invoice")-sum("Payment")-sum("Credit"),
-     supplierBillsPence:sum("Supplier Bill"),supplierPaidPence:sum("Supplier Payment")};
+     invoicePence:sum("Invoice"),paymentsPence:sum("Payment")-drinksSum("refundedPence"),creditsPence:sum("Credit"),
+     outstandingPence:sum("Invoice")-sum("Payment")+drinksSum("refundedPence")-sum("Credit"),
+     supplierBillsPence:sum("Supplier Bill"),supplierPaidPence:sum("Supplier Payment"),drinksProvisionalPence:drinksSum("provisionalPence"),drinksReceivedPence:drinksSum("paidPence"),drinksRefundedPence:drinksSum("refundedPence"),drinksOutstandingPence:drinksSum("outstandingPence"),drinksOverpaidPence:drinksSum("overpaidPence")};
   });
   return reply({ok:true,events:calc});
  }

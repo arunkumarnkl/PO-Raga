@@ -306,14 +306,15 @@ const STAFF_MATRIX=Object.freeze({
  breakfastGuests:30,breakfastMinutes:120,lunchGuests:20,lunchMinutes:255,
  regularNearRatio:0.5,regularFarRatio:2/3,premiumRatio:2/3,
  dinnerServiceMinutes:360,regularSetupMinutes:30,premiumSetupMinutes:40,regularClearMinutes:15,premiumClearMinutes:20,
- barFirstGuests:250,barFirstCount:2,barSecondGuests:350,barSecondCount:3
+ barFirstGuests:250,barFirstCount:2,barSecondGuests:350,barSecondCount:3,
+ wineWaiterGuestsPerStaff:0
 });
 function cleanStaffMatrix(raw={}){
  const ratios=new Set(["regularNearRatio","regularFarRatio","premiumRatio"]);
  const matrix=Object.fromEntries(Object.entries(STAFF_MATRIX).map(([key,fallback])=>{
   const n=raw[key]===undefined?fallback:Number(raw[key]);
   const ratio=ratios.has(key),isGuests=key.endsWith("Guests");
-  if(!Number.isFinite(n)||n>(ratio?10:key.startsWith("bar")&&isGuests?100000:isGuests?10000:1440)||n<(ratio?0.01:isGuests?1:0)||(!ratio&&!Number.isInteger(n)))
+  if(!Number.isFinite(n)||n>(ratio?10:key.startsWith("bar")&&isGuests?100000:isGuests||key==="wineWaiterGuestsPerStaff"?10000:1440)||n<(ratio?0.01:isGuests?1:0)||(!ratio&&!Number.isInteger(n)))
    throw Error("Enter a valid staffing matrix value for "+key+".");
   return [key,Math.round(n*100)/100];
  }));
@@ -519,6 +520,14 @@ function specialistShift(e,role,matrix={}){
  const clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,"0")).join(":");
  return {role,count,start:clock(start),end:clock(end),minutes,reason:cloak?"Until bar close/end of event":"Through dessert service; maximum 6 hours"};
 }
+// Zero means no approved ratio configured; never invent a headcount.
+function wineStaffingSuggestion(s,e){
+ const scope=e.approvedDrinksPackages?.scopes?.find(x=>x.type==="alcohol"&&x.tableWine===true);
+ const pax=scope?Math.max(0,...(e.sessions||[]).filter(x=>x.name==="Dinner").map(x=>Number(x.pax)||0)):0;
+ const ratio=cleanStaffMatrix(s.staffMatrix).wineWaiterGuestsPerStaff;
+ const assigned=E.staffCount(e.staffing,"Wine waiter");
+ return {required:!!scope,pax,ratio,assigned,count:!scope?null:ratio>0&&pax>0?Math.ceil(pax/ratio):null};
+}
 function staffingSuggestions(s,e,calculated=null){
  const matrix=cleanStaffMatrix(s.staffMatrix);
  // Reuse a calculation only within the same synchronous render, never across state changes.
@@ -561,6 +570,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,wineStaffingSuggestion,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);
