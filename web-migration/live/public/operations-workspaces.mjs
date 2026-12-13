@@ -2873,7 +2873,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
        }
        if(receipt.proposals?.drinks){const link=document.createElement('button');link.type='button';link.textContent='Review drinks request in package planner';link.onclick=()=>navigate('drinksPackages:'+id+':'+receipt.id);region.append(link);}}
      }else region.textContent='Review links revoked.';
-    }catch(e){feedback('Portal action failed: '+(e.message||String(e)));if(state.eventId===id&&region.isConnected)showError(e);}
+    }catch(e){const message=String(e.message||e);const stale=message.includes('CLIENT_REVIEW_STALE');const explanation=stale?'Client Portal is not ready: reload the Event Sheet, review the saved menu against its current revision and check that the event date is in the future. Existing client acceptance is not changed.':message;feedback('Portal action failed: '+explanation);if(state.eventId===id&&region.isConnected)showError(stale?Error(explanation):e);}
     finally{b.disabled=false;}
     return;
    }
