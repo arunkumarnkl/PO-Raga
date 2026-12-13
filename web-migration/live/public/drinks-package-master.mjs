@@ -1592,7 +1592,9 @@ export function normalizePackageMaster(input){
    const rate=f.servingsPerGuest==null?null:num(f.servingsPerGuest,20);
    if(f.method==="servings-per-guest"&&(g.kind!=="recipe"||rate===null||rate<=0))throw Error("RECIPE_RATE_REQUIRED");
    if(g.mixerGroup!==undefined&&typeof g.mixerGroup!=="boolean")throw Error("INVALID_MIXER_GROUP");
-   return {id:key(g.id),name,limit,fixed:g.fixed,...(g.mixerGroup!==undefined?{mixerGroup:g.mixerGroup}:{}),...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
+   if(g.unrestricted!==undefined&&typeof g.unrestricted!=="boolean")throw Error("INVALID_SELECTION_RULE");
+   if(g.unrestricted===true&&limit!==null)throw Error("UNRESTRICTED_GROUP_HAS_LIMIT");
+   return {id:key(g.id),name,limit,fixed:g.fixed,...(g.mixerGroup!==undefined?{mixerGroup:g.mixerGroup}:{}),...(g.unrestricted===true?{unrestricted:true}:{}),...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
   }),g=>g.id);
   const costMethod=p.costMethod??"mapped";if(!["mapped","manual"].includes(costMethod))throw Error("INVALID_PACKAGE_COST_METHOD");
   const manualCost=p.manualCost==null?null:num(p.manualCost,10000);if(costMethod==="manual"&&manualCost===null)throw Error("MANUAL_PACKAGE_COST_REQUIRED");
@@ -1600,14 +1602,15 @@ export function normalizePackageMaster(input){
   return {id:key(p.id),name,type:p.type,...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
  }),p=>p.id);
 }
-// Explicit package limits take precedence. Only unbounded selectable juice
-// groups receive the default maximum; fixed inclusions and mixer groups remain intact.
+// Legacy additional-juice groups without a configured limit retain their old optional cap.
+// Explicit Admin rules (including unlimited), table juice, recipes and mixers are independent.
+const isTableJuiceGroup=g=>g.id==="table-juice"||/^table[ -]+juices?$/i.test(g.name.trim());
 export function effectivePackageGroup(group){
- if(group.fixed||group.kind!=="product"||(group.mixerGroup??group.id==="mixers")||!/(?:^|[\s-])juices?(?:$|[\s-])/i.test(group.id+" "+group.name)||group.limit!==null)return group;
+ if(group.fixed||group.unrestricted===true||group.kind!=="product"||isTableJuiceGroup(group)||(group.mixerGroup??group.id==="mixers")||!/(?:^|[\s-])juices?(?:$|[\s-])/i.test(group.id+" "+group.name)||group.limit!==null)return group;
  return {...group,limit:Math.min(2,group.choices.length),optional:true};
 }
 export function packageProjection(packages,showPrices=false){
- return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault})=>({id,name,type,duration,minGuests,included,notes,...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup})=>({id,name,limit,fixed,...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{})}))}))}));
+ return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault})=>({id,name,type,duration,minGuests,included,notes,...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup,unrestricted})=>({id,name,limit,fixed,...(unrestricted===true?{unrestricted:true}:{}),...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{})}))}))}));
 }
 // Master-configured mixer category; existing packages retain their stable mixer group ID.
 export const isMixerGroup=g=>g?.mixerGroup??g?.id==="mixers";
