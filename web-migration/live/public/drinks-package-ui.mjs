@@ -476,28 +476,38 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     quoteHost.replaceChildren(make("p","Commercial pricing · saving the package draft posts provisional charges to Finance."));
     const table=make("table");table.className="ops-work-table";table.style.borderCollapse="collapse";
     const cell=(row,tag,value)=>{const td=make(tag);td.style.border="1px solid #b38b25";td.style.padding="4px";if(typeof value==="string")td.textContent=value;else td.append(value);row.append(td);return td;};
-    const header=make("tr");for(const label of ["Package / session","Classification","PAX","Rate / PAX","Wine service","VAT","Gross"])cell(header,"th",label);table.append(header);
+    const header=make("tr");for(const label of ["Package / session","Classification","PAX","Rate / PAX","Wine service","Discounts","VAT","Gross"])cell(header,"th",label);table.append(header);
     const controls=[];
     const select=(items,current)=>{const el=make("select");for(const [v,l] of items){const opt=make("option",l);opt.value=v;el.append(opt);}el.value=current||"";return el;};
     const types=[["","Choose"],["contract","Contract"],["add-on","New add-on"],["complimentary","Complimentary"]];
+    const discountControl=(label,saved)=>{
+     const box=make("label"),kind=select([["none","None"],["percent","%"],["fixed","£"]],saved?.kind||"none"),amount=make("input");
+     box.style.display="grid";box.style.gap="3px";kind.setAttribute("aria-label",label+" discount type");amount.setAttribute("aria-label",label+" discount amount");
+     amount.type="number";amount.min="0";amount.step="0.01";amount.value=saved?String(saved.value/100):"";amount.placeholder="Amount";
+     const toggle=()=>{amount.hidden=kind.value==="none";amount.max=kind.value==="percent"?"100":"1000000";};kind.addEventListener("change",toggle);toggle();
+     box.append(make("small",label),kind,amount);
+     return {box,read:()=>{if(kind.value==="none")return null;const raw=amount.value.trim();if(!/^\\d+(?:\\.\\d{1,2})?$/.test(raw))throw Error("Enter a valid discount amount (up to two decimals).");const value=Math.round(Number(raw)*100);if(!Number.isSafeInteger(value)||value<=0||kind.value==="percent"&&value>10000)throw Error("Invalid discount amount.");return {kind:kind.value,value};}};
+    };
     for(const item of data.rows){
      const tr=make("tr"),classification=select(types,item.classification),wine=item.wineRatePence==null?null:select(types,item.wineClassification),vat=select([["exclusive","Excl."],["inclusive","Incl."]],item.savedTerms?.vatBasis||"exclusive"),rate=select([["2000","20%"],["500","5%"],["0","0%"]],String(item.savedTerms?.vatBasisPoints??2000));
      const name=item.name+" · "+item.sessions.map(s=>s.name).join(" / ");
      cell(tr,"td",name+(item.upgradeReview?" · upgrade review required":""));
      cell(tr,"td",classification);
      const pax=make("input");pax.type="number";pax.min="0";pax.max="100000";pax.value=String(item.savedPaxOverride??item.pax);pax.style.width="5em";pax.setAttribute("aria-label","Chargeable PAX for "+name);
-     const reason=make("input");reason.placeholder="Override / amendment reason";reason.value=item.savedReason||"";reason.hidden=false;reason.setAttribute("aria-label","PAX override or amendment reason");
+     const reason=make("input");reason.placeholder="Override / discount / amendment reason";reason.value=item.savedReason||"";reason.hidden=false;reason.setAttribute("aria-label","PAX override or amendment reason");
      pax.oninput=()=>{reason.hidden=false;};
      const paxCell=cell(tr,"td",pax);paxCell.append(reason);if(item.paxReview)paxCell.append(make("small"," Different session PAX"));
      cell(tr,"td",cash(item.ratePence));
      const wineCell=cell(tr,"td",wine||"—");if(wine)wineCell.append(make("small",cash(item.wineRatePence)+"/PAX · "+item.winePax+" guests"));
+     const packageDiscount=discountControl("Package",item.savedTerms?.discount),wineDiscount=wine?discountControl("Wine",item.savedTerms?.wine?.discount):null;
+     const discountCell=cell(tr,"td",packageDiscount.box);if(wineDiscount)discountCell.append(wineDiscount.box);
      const vatCell=cell(tr,"td",vat);vatCell.append(rate);
-     const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross});
+     const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross,packageDiscount,wineDiscount});
     }
     quoteHost.append(table);const total=make("p"),calculate=make("button","Calculate preview");calculate.type="button";quoteHost.append(calculate,total);
     table.addEventListener("input",()=>{markPending();for(const x of controls)x.gross.textContent="—";total.textContent="Recalculate after changes.";});
     table.addEventListener("change",markPending);
-    collectCommercial=()=>controls.map(x=>{if(x.pax.value.trim()==="")throw Error("Enter chargeable PAX.");return {type:x.item.type,slot:x.item.slot,expectedCommercialRevision:x.item.revision,classification:x.classification.value,wineClassification:x.wine?.value,vatBasis:x.vat.value,vatBasisPoints:Number(x.rate.value),overrideReason:x.reason.value,...(Number(x.pax.value)!==x.item.pax?{paxOverride:Number(x.pax.value)}:{})};});
+    collectCommercial=()=>controls.map(x=>{if(x.pax.value.trim()==="")throw Error("Enter chargeable PAX.");return {type:x.item.type,slot:x.item.slot,expectedCommercialRevision:x.item.revision,classification:x.classification.value,wineClassification:x.wine?.value,vatBasis:x.vat.value,vatBasisPoints:Number(x.rate.value),overrideReason:x.reason.value,discount:x.packageDiscount.read(),...(x.wineDiscount?{wineDiscount:x.wineDiscount.read()}:{}),...(Number(x.pax.value)!==x.item.pax?{paxOverride:Number(x.pax.value)}:{})};});
     calculate.onclick=async()=>{calculate.disabled=true;try{
      const commercial=collectCommercial();
      const result=await quoteRequest({commercial});if(!active()||serial!==quoteSerial)return;
