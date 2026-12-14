@@ -73,3 +73,33 @@ export function validateAlcoholServicePackage(selection,policy,sessions){
  if(special.some(s=>s.mixersRequired!==true||!evening.includes(s.session)&&!policy.earlyExceptions.includes(s.session)))throw Error("INVALID_MIXER_SERVICE_SESSION");
  if(evening.some(n=>special.some(s=>evening.includes(s.session))&&!special.some(s=>s.session===n)))throw Error("SHARED_RECEPTION_DINNER_SERVICE_REQUIRED");
 }
+
+// Client-safe catalogue. Supply overrides, ingredients, rates and internal notes
+// are deliberately absent. Custom drinks are fixed Planner selections.
+export function projectClientAlcoholService(policy,recipes,customRecipes=[]){
+ const types={cocktails:new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]),mocktails:new Set(["mocktail","mocktails"])};
+ const group=(key,type,limit)=>{
+  const custom=customRecipes.filter(r=>r.type===type).map(r=>String(r.name));
+  const options=recipes.filter(r=>types[key].has(String(r.category||"").trim().toLowerCase())).map(r=>({id:r.id,label:String(r.label||r.name||"")}));
+  const selected=[...policy[key]];
+  if(!Number.isInteger(limit)||limit<0||limit>30||custom.length+selected.length>limit||selected.some(id=>!options.some(r=>r.id===id)))throw Error("ALCOHOL_SERVICE_CHOICES_STALE");
+  return {maximum:limit,custom,options,selected};
+ };
+ return {sessions:[...policy.sharedSessions,...policy.earlyExceptions],cocktails:group("cocktails","Cocktail",policy.cocktailMax),mocktails:group("mocktails","Mocktail",policy.mocktailMax)};
+}
+export function normalizeClientAlcoholChoices(raw,model){
+ if(raw===undefined)return null;
+ if(!model||!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).length!==2||Object.keys(raw).some(k=>!["cocktails","mocktails"].includes(k)))throw Error("INVALID_CLIENT_ALCOHOL_CHOICES");
+ const result={};
+ for(const key of ["cocktails","mocktails"]){
+  const group=model[key],ids=raw[key];
+  if(!group||!Array.isArray(ids)||ids.some(id=>typeof id!=="string")||new Set(ids).size!==ids.length||ids.length+group.custom.length>group.maximum||ids.some(id=>!group.options.some(r=>r.id===id)))throw Error("INVALID_CLIENT_ALCOHOL_CHOICES");
+  // Canonical catalogue order ensures comparison does not depend on click order.
+  result[key]=group.options.filter(r=>ids.includes(r.id)).map(r=>r.id);
+ }
+ return result;
+}
+export function clientAlcoholChoicesChanged(choices,model){
+ if(!choices)return false;
+ return ["cocktails","mocktails"].some(key=>choices[key].length!==model[key].selected.length||choices[key].some(id=>!model[key].selected.includes(id)));
+}
