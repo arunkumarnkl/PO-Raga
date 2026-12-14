@@ -36,7 +36,16 @@ test("Package name belongs to overview; Bar prints item choices and instructions
  assert.match(h,/<th>Drinks package<\/th>/);
  assert.match(h,/Test Platinum/);assert.match(bar,/<th>Selected drinks<\/th>/);assert.match(bar,/Test Merlot/);assert.match(bar,/Main bar/);assert.doesNotMatch(bar,/Test Platinum/);
  const ui=readFileSync(new URL("../public/drinks-package-ui.mjs",import.meta.url),"utf8");
- assert.ok(ui.includes("control.hidden=true"));assert.ok(ui.includes("overviewActions.append(actions)"));assert.ok(ui.includes("x.drinkSummary.textContent"));
+ // The Event Details table retains the selector only; editing and commercial
+ // actions now belong to the Drinks section, not the overview.
+ assert.ok(ui.includes("control.hidden=true"));
+ assert.ok(ui.includes("legacy.after(detailControl)"));
+ assert.ok(ui.includes("host.closest('[data-doc-section=\"drinks\"]')"));
+ assert.ok(ui.includes("drinksActions.append(actions)"));
+ assert.ok(ui.includes("x.drinkSummary.textContent"));
+ assert.ok(!ui.includes("overviewActions.append(actions)"));
+ assert.ok(!ui.includes("x.detailSummary"));
+ assert.ok(!ui.includes("x.detailView"));
 });
 
 test("Unclassified legacy supplier inherits only a unique matching saved planning profile",()=>{
