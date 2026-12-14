@@ -1082,7 +1082,8 @@ function orderSummary(e,kind){
  const saved=kind==="Drinks"?po&&po.status!=="Deleted":po&&(po.finalised||po.deliveries?.length||po.lines);
  const review=po?.status==="Needs review"||!!po?.routingUpdates?.length;
  const mail=e.mailStatus?.[kind];
- const message=review?"Review PO":mail==="Submitted"?"PE":mail||E.orderCompletion(e,kind);
+ const iceReview=kind==="Ice"?E.iceAvailabilityReview(e,E.venueFor(state,e)):null;
+ const message=review?"Review PO":iceReview&&!iceReview.ordered&&(iceReview.needsOrder||iceReview.needsCheck)?(iceReview.needsOrder?"Ice order required":"Check ice availability"):mail==="Submitted"?"PE":mail||E.orderCompletion(e,kind);
  const where=kind==="Drinks"?e.id:e.id+"|"+(kind==="CCLG"?"CCG":kind);
  return `<div class="po-status-cell">${button(name,kind==="Drinks"?"assign-drinks-supplier":"booking",where,"quiet")}${flag(message,kind==="Drinks"?"drinks-package":"booking",where)}</div>`;
 }
@@ -1229,13 +1230,15 @@ function bookingV2(e,k) {
   const b=e.bookings[k];if(!b)return;
   const type=M.supplierType(k), title=`${k==="CCG"?"CCLG PO":k} · ${eventLabel(e)}`, profile=profileHTML(E.venueFor(state,e));
   const explicit=b.userSet||b.status!=="Not required",current=explicit?b.status:M.bookingDefault(state,e,k);
+  const iceReview=k==="Ice"?E.iceAvailabilityReview(e,E.venueFor(state,e)):null;
+  const iceNotice=iceReview?.halls.length?`<p class="notice warning">${html(iceReview.label)} · ${html(iceReview.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | "))}. Enter cubed and crushed ice bags separately in Ice PO; Planner reviews any additional charge.</p>`:"";
   const note=k==="Furniture"?"Furniture uses a separate supplier and PO. Dry Hire venues do not provide CCLG or furniture.":k==="Linen"?"Linen uses the assigned CCLG supplier by default but keeps its own PO status. Change supplier to override.":k==="Ice"?"Choose Raga-Unit, Venue provided or an ICE supplier. Unit ice is dispatched without a warehouse stock count.":"Check the venue facilities and select the CCLG supplier.";
   const choices=[["","No supplier"],...(k==="Ice"?[["Warehouse / Unit","Raga-Unit"],["Venue provided","Venue provided"]]:[]),...(k==="Linen"?[["__inherit__","Use CCLG supplier (default)"]]:[]),...M.contactsFor(state,type).map(x=>[x.name,x.name])];
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
-  if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>`);return;}
+  if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}${iceNotice}<p>${html(note)}</p>`);return;}
   const unitBody=k==="CCG"&&allowed("unit:manage")&&(e.cclg?.finalised||e.cclg?.deliveries?.length)?'<p class="notice">This event’s Unit items come from its saved CCLG PO. Edit the CCLG PO to update the dispatch list.</p>':k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
   form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,k==="Linen"&&!b.supplierOverridden?"__inherit__":b.supplier)+(k==="Ice"?field("iceQty","Ice bags to dispatch from Unit",b.unitQty||"","number",'min="0" max="100000" step="1"'):""))+
-    profile+`<p class="muted">${html(note)}</p>`+unitBody,f=>{
+    profile+iceNotice+`<p class="muted">${html(note)}</p>`+unitBody,f=>{
       const status=val(f,"status"),entered=val(f,"supplier"),supplier=k==="Linen"&&entered==="__inherit__"?e.bookings.CCG?.supplier||"":entered;
        const iceQty=k==="Ice"?E.quantity(f.get("iceQty")):0;
        if(k==="Ice"&&supplier==="Warehouse / Unit"&&status!=="Not required"&&!iceQty)throw Error("Enter the quantity of ice bags to send from Unit.");
