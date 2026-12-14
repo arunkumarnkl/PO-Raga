@@ -24,12 +24,24 @@ export function cleanKitchenRequirements(input,catalogue,event){
   return {zone:row.zone,itemId,name,unit,qty:row.qty,session,hall};
  });
 }
+// Saved Yellow quantities share the existing catalogue identifiers. Keep them
+// separate from linked PO allocations so the planner can review overlaps.
+export async function kitchenRequirementLinks(db,event){
+ const [po,yellow,qty]=await Promise.all([kitchenLinkedUnitView(db,event),yellowCatalog(db),db.prepare("SELECT item_id AS itemId,session_name AS session,quantity FROM ops_blue_accessory_qty WHERE event_id=?").bind(event.id).all()]);
+ const catalog=new Map(yellow.map(x=>[x.id,x])),rows=new Map();
+ for(const x of qty.results||[]){const item=catalog.get(x.itemId);if(!item||!Number.isSafeInteger(x.quantity)||x.quantity<=0)continue;
+  if(!rows.has(item.id))rows.set(item.id,{id:item.id,zone:"YELLOW",name:item.name,unit:item.unit,pack:1,qty:0,halls:[],source:"Yellow Zone",review:false});
+  const row=rows.get(item.id);row.qty+=x.quantity;const hall=(event.sessions||[]).find(v=>v.name===x.session)?.hall||event.hall||"";
+  if(hall){const existing=row.halls.find(h=>h.hall===hall);if(existing)existing.qty+=x.quantity;else row.halls.push({hall,qty:x.quantity});}
+ }
+ return [...po,...rows.values()];
+}
 export async function kitchenRequirementsRoute({db,request,found,session,canEdit,plannerEdit}){
  const id=found.event.id;
  const result=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store'}});
- if(request.method==='GET'&&new URL(request.url).searchParams.get('linked')==='1')return result({ok:true,eventId:id,linked:await kitchenLinkedUnitView(db,found.event)});
+ if(request.method==='GET'&&new URL(request.url).searchParams.get('linked')==='1')return result({ok:true,eventId:id,linked:await kitchenRequirementLinks(db,found.event)});
  const existing=await db.prepare('SELECT revision,payload FROM r22_kitchen_requirements WHERE event_id=?').bind(id).first();
- const [blue,yellow,sheet,linked]=await Promise.all([kitchenBlueCatalogue(db),yellowCatalog(db),db.prepare('SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?').bind(id).first(),kitchenLinkedUnitView(db,found.event)]);
+ const [blue,yellow,sheet,linked]=await Promise.all([kitchenBlueCatalogue(db),yellowCatalog(db),db.prepare('SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?').bind(id).first(),kitchenRequirementLinks(db,found.event)]);
  const catalogue=[...blue.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'BLUE'})),...yellow.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'YELLOW'}))].filter(i=>!/\bgarnish(?:es)?\b/i.test(i.category+' '+i.name));
  const editable=canEdit&&(!plannerEdit||!!sheet&&sheet.status!=='Final'&&!sheet.planner_approved_at&&!sheet.client_approved_at);
  if(request.method==='GET')return result({ok:true,eventId:id,revision:existing?.revision||0,rows:existing?JSON.parse(existing.payload):[],linked,editable,catalogue:editable?catalogue:[],sessions:(found.event.sessions||[]).map(s=>({name:s.name,hall:s.hall||found.event.hall||''})),hall:found.event.hall||''});
