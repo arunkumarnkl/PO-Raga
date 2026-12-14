@@ -334,7 +334,7 @@ const mixedHalls=!!(halls.Reception||halls.Dinner)&&hallKey(halls.Reception)!==h
 const groupedDrinks={Breakfast:[],Lunch:[],Reception:[],Dinner:[]};
 for(const drink of input.drinks||[]){
  if(servicePolicy){
-  const allowedSessions=[...servicePolicy.sharedSessions||["Reception","Dinner"],...servicePolicy.earlyExceptions||[]];
+  const allowedSessions=[...(servicePolicy.sharedSessions||["Reception","Dinner"]),...(servicePolicy.earlyExceptions||[])];
   if(drink.session&&allowedSessions.includes(drink.session)){groupedDrinks[drink.session].push(drink);continue;}
   if(drink.session){m.issues.push(drink.name+": recipe session not approved.");continue;}
   const evening=allowedSessions.filter(s=>s==="Reception"||s==="Dinner");
@@ -349,7 +349,7 @@ for(const drink of input.drinks||[]){
  groupedDrinks.Dinner.push({...drink,servings:n(drink.servings)-reception});
 }
 const cocktails=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,!!servicePolicy||input.alcoholPackage===true,softEnabled)]));
-const c={raw:sumParts(...Object.values(cocktails).map(p=>p.raw)),names:{},issues:[...new Set(Object.values(cocktails).flatMap(p=>p.issues))],excluded:[...new Set(Object.values(cocktails).flatMap(p=>p.excluded))]};
+const c={raw:Object.values(cocktails).reduce((total,p)=>sumParts(total,p.raw),{}),names:{},issues:[...new Set(Object.values(cocktails).flatMap(p=>p.issues))],excluded:[...new Set(Object.values(cocktails).flatMap(p=>p.excluded))]};
 for(const part of Object.values(cocktails))for(const [iid,names] of Object.entries(part.names))c.names[iid]=[...new Set([c.names[iid],names].filter(Boolean))].join(" · ");
 const tableWineScope=input.packagePolicy?.scopes?.find(s=>s.type==="alcohol"&&s.tableWine===true);
 const tableWineSession=input.packagePolicy?.tableWineSession||tableDrinkSessions(tableWineScope?.sessions)[0];
