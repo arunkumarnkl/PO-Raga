@@ -47,9 +47,12 @@ export function renderPackagePicker(root,model,initial={}){
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
   const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
   const supportsMixers=!["no-drinks","table-only"].includes(p.id);
-  entry.mixersRequired=supportsMixers&&(old.mixersRequired??p.mixersDefault??(type==="alcohol"))===true;
-  const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
-  mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
+  const automaticMixers=type==="alcohol"&&!model.readOnly;
+  entry.mixersRequired=automaticMixers||supportsMixers&&(old.mixersRequired??p.mixersDefault??(type==="alcohol"))===true;
+  if(type!=="alcohol"){
+   const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
+   mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
+  }
   const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
   for(const rawGroup of p.groups){
    const g=effectivePackageGroup(rawGroup);
@@ -60,6 +63,7 @@ export function renderPackagePicker(root,model,initial={}){
    const customKind=g.kind==="recipe"&&(/mocktail/i.test(g.id+" "+g.name)?"Mocktail":/cocktail/i.test(g.id+" "+g.name)?"Cocktail":null);
    const customSlot=customKind&&model.customHosts?make("div"):null;
    if(customSlot){customSlot.className="dp-custom-slot";entry.customSlots[customKind]=customSlot;}
+   if(mixer&&automaticMixers){const labels=g.choices.map(c=>c.label);counter.textContent="Regular · included";counter.dataset.complete="yes";const list=make("p",labels.join(", ")||"Regular mixer products need Admin configuration.");list.className="dp-fixed";box.append(list);entry.groups.push({id:g.id,selected:()=>labels,enabled:()=>true});continue;}
    if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);if(customSlot)box.append(customSlot);continue;}
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);if(customSlot)box.append(customSlot);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&choiceDefaultForSession(x,entry.session)));
@@ -636,7 +640,8 @@ export async function mountPackageMaster({host,call,active=()=>true}){
   const name=input(base,"Package name",p.name,update(p,"name"));name.disabled=p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id);
   input(base,"Enabled",p.enabled,update(p,"enabled"),"checkbox");
   if(p.type==="soft"&&!serviceIds.has(p.id))select(base,"Soft drink format",[["","Not specified"],...SOFT_DRINK_FORMATS.map(v=>[v,v])],p.format,v=>{if(v)p.format=v;else delete p.format;changed();});
-  input(base,"Mixers required by default",p.mixersDefault??p.type==="alcohol",update(p,"mixersDefault"),"checkbox");
+  if(p.type==="alcohol")base.append(make("p","Regular mixers are automatically included. Map their products in the mixer category."));
+  else input(base,"Mixers required by default",p.mixersDefault??false,update(p,"mixersDefault"),"checkbox");
   input(base,"Price per guest ex VAT",p.price,update(p,"price"),"number",serviceIds.has(p.id));
   const duration=input(base,"Duration (minutes)",p.duration,update(p,"duration"),"number");duration.step="1";
   const min=input(base,"Minimum guests",p.minGuests,update(p,"minGuests"),"number");min.step="1";
