@@ -432,8 +432,11 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     if(!legacy||!inlineControls.some(x=>x.name===name?.value))continue;
     const x=inlineControls.find(x=>x.name===name.value);
     const detailControl=x.control.cloneNode(true);
+    // The Bar-side source is deliberately hidden. A DOM clone inherits that
+    // attribute, so explicitly expose the real selector in Event Details.
+    detailControl.hidden=false;
     detailControl.removeAttribute("name");detailControl.dataset.eventPackageMirror="";detailControl.setAttribute("aria-label",x.name+" package in Event Details");
-    legacy.hidden=true;legacy.after(detailControl);
+    legacy.after(detailControl);legacy.hidden=true;
     x.detailControl=detailControl;x.detailName=name;
     detailControl.onchange=()=>{if(detailControl.disabled)return;x.control.value=detailControl.value;x.control.dispatchEvent(new Event("change",{bubbles:true}));sync();};
     name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
