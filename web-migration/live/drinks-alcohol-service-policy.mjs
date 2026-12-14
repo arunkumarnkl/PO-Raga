@@ -1,0 +1,105 @@
+// Pure validation, draft persistence and procurement partition. Approval remains gated until full integration.
+export function normalizeEventAlcoholService(input,{sessions=[],products=[],recipes=[],customRecipes=[],alcoholPackage=false}={}){
+ const bad=code=>{throw Error(code);};
+ const object=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
+ const sources=["ragasaan","client","external","none"];
+ if(!object(input)||Object.keys(input).some(k=>!["source","overrides","cocktailMax","mocktailMax","cocktails","mocktails","earlyExceptions"].includes(k))||!sources.includes(input.source))bad("INVALID_ALCOHOL_SERVICE_POLICY");
+ if(alcoholPackage&&input.source!=="ragasaan")bad("ALCOHOL_PACKAGE_REQUIRES_RAGASAAN_DEFAULT");
+ const names=[...new Set(sessions.map(s=>typeof s==="string"?s:s.name))];
+ const shared=names.filter(n=>["Reception","Dinner"].includes(n));
+ const exceptions=input.earlyExceptions??[];
+ if(!Array.isArray(exceptions)||new Set(exceptions).size!==exceptions.length||exceptions.some(n=>!["Breakfast","Lunch"].includes(n)||!names.includes(n)))bad("INVALID_EARLY_DRINKS_EXCEPTION");
+ const eligible=[...shared,...exceptions];
+ const byProduct=new Map(products.map(p=>[String(p.id),p]));
+ const seen=new Set(),rawOverrides=input.overrides??[];
+ if(!Array.isArray(rawOverrides)||rawOverrides.length>200)bad("INVALID_ALCOHOL_PRODUCT_OVERRIDES");
+ const overrides=rawOverrides.map(r=>{
+  if(!object(r)||Object.keys(r).some(k=>!["productId","source"].includes(k))||typeof r.productId!=="string"||!byProduct.get(r.productId)?.alcoholic||seen.has(r.productId)||!sources.includes(r.source)||r.source===input.source)bad("INVALID_ALCOHOL_PRODUCT_OVERRIDE");
+  seen.add(r.productId);return {productId:r.productId,source:r.source};
+ });
+ const max=v=>{if(!Number.isSafeInteger(v)||v<0||v>30)bad("INVALID_DRINK_CHOICE_LIMIT");return v;};
+ const cocktailMax=max(input.cocktailMax??0),mocktailMax=max(input.mocktailMax??0);
+ const cocktailCategories=new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]);
+ const types=new Map();
+ for(const r of recipes){const category=String(r.category||"").trim().toLowerCase(),type=["mocktail","mocktails"].includes(category)?"Mocktail":cocktailCategories.has(category)?"Cocktail":null;if(type&&typeof r.id==="string")types.set(r.id,type);}
+ const choices=(raw,type,limit)=>{
+  if(!Array.isArray(raw)||new Set(raw).size!==raw.length||raw.some(id=>typeof id!=="string"||types.get(id)!==type))bad("INVALID_DRINK_RECIPE_CHOICE");
+  if(raw.length+customRecipes.filter(r=>r.type===type).length>limit)bad("DRINK_CHOICE_LIMIT_EXCEEDED");
+  return [...raw];
+ };
+ const cocktails=choices(input.cocktails??[],"Cocktail",cocktailMax),mocktails=choices(input.mocktails??[],"Mocktail",mocktailMax);
+ if(!eligible.length&&(cocktailMax||mocktailMax||cocktails.length||mocktails.length||customRecipes.length))bad("DRINK_SERVICE_SESSION_REQUIRED");
+ if(input.source==="none"&&!overrides.some(r=>r.source!=="none")&&(cocktailMax||cocktails.length||customRecipes.some(r=>r.type==="Cocktail")))bad("COCKTAIL_ALCOHOL_SOURCE_REQUIRED");
+ return {version:1,source:input.source,overrides,cocktailMax,mocktailMax,cocktails,mocktails,earlyExceptions:exceptions,sharedSessions:shared};
+}
+export function partitionAlcoholRequirements(requirements,products,policy){
+ const byProduct=new Map(products.map(p=>[String(p.id),p]));
+ const overrides=new Map(policy.overrides.map(r=>[r.productId,r.source]));
+ const procurement=[],external=[],unassigned=[];
+ for(const row of requirements){
+  const product=byProduct.get(String(row.productId));
+  if(!product||typeof product.alcoholic!=="boolean")throw Error("UNVERIFIED_DRINK_PRODUCT");
+  if(!product.alcoholic){procurement.push(row);continue;}
+  const source=overrides.get(String(row.productId))??policy.source;
+  if(source==="ragasaan")procurement.push(row);
+  else if(source==="client"||source==="external")external.push({...row,supplySource:source});
+  else if(source==="none")unassigned.push({...row,supplySource:source});
+  else throw Error("UNVERIFIED_ALCOHOL_SUPPLY_SOURCE");
+ }
+ return {procurement,external,unassigned};
+}
+
+// Persist only server-validated fields, in the existing revisioned package draft.
+// Existing drafts without a policy are left untouched.
+export function validateSavedAlcoholService(raw,context){
+ if(raw===undefined||raw===null)return null;
+ if(raw.version!==1||!Array.isArray(raw.sharedSessions))throw Error("INVALID_SAVED_ALCOHOL_SERVICE");
+ const {version,sharedSessions,...input}=raw;
+ const canonical=normalizeEventAlcoholService(input,context);
+ if(JSON.stringify(canonical.sharedSessions)!==JSON.stringify(sharedSessions))throw Error("DRINK_SERVICE_SESSIONS_CHANGED");
+ return canonical;
+}
+export function resolveDraftAlcoholService({input,previous,context,planner,partialSave=false}){
+ if(input!==undefined&&(!planner||partialSave))throw Error("PLANNER_ALCOHOL_SERVICE_REQUIRED");
+ if(input===null&&previous)throw Error("ALCOHOL_SERVICE_REMOVAL_REQUIRES_REVIEW");
+ if(input!==undefined)return normalizeEventAlcoholService(input,context);
+ return validateSavedAlcoholService(previous,context);
+}
+export function validateAlcoholServicePackage(selection,policy,sessions){
+ const evening=sessions.map(s=>typeof s==="string"?s:s.name).filter(n=>["Reception","Dinner"].includes(n));
+ const special=selection.soft.filter(s=>s.packageId==="soft-drinks-mixers");
+ if(!special.length)return;
+ if(selection.alcohol||!policy||!["client","external","none","ragasaan"].includes(policy.source))throw Error("ALCOHOL_SERVICE_CONFIGURATION_REQUIRED");
+ if(special.some(s=>s.mixersRequired!==true||!evening.includes(s.session)&&!policy.earlyExceptions.includes(s.session)))throw Error("INVALID_MIXER_SERVICE_SESSION");
+ if(evening.some(n=>special.some(s=>evening.includes(s.session))&&!special.some(s=>s.session===n)))throw Error("SHARED_RECEPTION_DINNER_SERVICE_REQUIRED");
+}
+
+// Client-safe catalogue. Supply overrides, ingredients, rates and internal notes
+// are deliberately absent. Custom drinks are fixed Planner selections.
+export function projectClientAlcoholService(policy,recipes,customRecipes=[]){
+ const types={cocktails:new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]),mocktails:new Set(["mocktail","mocktails"])};
+ const group=(key,type,limit)=>{
+  const custom=customRecipes.filter(r=>r.type===type).map(r=>String(r.name));
+  const options=recipes.filter(r=>types[key].has(String(r.category||"").trim().toLowerCase())).map(r=>({id:r.id,label:String(r.label||r.name||"")}));
+  const selected=[...policy[key]];
+  if(!Number.isInteger(limit)||limit<0||limit>30||custom.length+selected.length>limit||selected.some(id=>!options.some(r=>r.id===id)))throw Error("ALCOHOL_SERVICE_CHOICES_STALE");
+  return {maximum:limit,custom,options,selected};
+ };
+ return {sessions:[...policy.sharedSessions,...policy.earlyExceptions],cocktails:group("cocktails","Cocktail",policy.cocktailMax),mocktails:group("mocktails","Mocktail",policy.mocktailMax)};
+}
+export function normalizeClientAlcoholChoices(raw,model){
+ if(raw===undefined)return null;
+ if(!model||!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).length!==2||Object.keys(raw).some(k=>!["cocktails","mocktails"].includes(k)))throw Error("INVALID_CLIENT_ALCOHOL_CHOICES");
+ const result={};
+ for(const key of ["cocktails","mocktails"]){
+  const group=model[key],ids=raw[key];
+  if(!group||!Array.isArray(ids)||ids.some(id=>typeof id!=="string")||new Set(ids).size!==ids.length||ids.length+group.custom.length>group.maximum||ids.some(id=>!group.options.some(r=>r.id===id)))throw Error("INVALID_CLIENT_ALCOHOL_CHOICES");
+  // Canonical catalogue order ensures comparison does not depend on click order.
+  result[key]=group.options.filter(r=>ids.includes(r.id)).map(r=>r.id);
+ }
+ return result;
+}
+export function clientAlcoholChoicesChanged(choices,model){
+ if(!choices)return false;
+ return ["cocktails","mocktails"].some(key=>choices[key].length!==model[key].selected.length||choices[key].some(id=>!model[key].selected.includes(id)));
+}
