@@ -736,6 +736,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const event=planningContext?.event,packageRows=event?eventPackageRows(event):[];
   const values={Breakfast:number("po-b"),Lunch:number("po-l"),Reception:event?.sessions?.find(s=>s.name==="Reception")?.pax??null,Dinner:number("po-d")};
   for(const session of columns){const row=packageRows.find(s=>s.session===session),group=el("div");group.className="po-session-mini";group.append(el("strong",session+" · "+(values[session]===null?"Guest count not recorded":values[session]+" guests")),el("small",(standalonePackageSelection&&!event?.approvedDrinksPackages?((standalonePackageSelection.selection.alcohol&&["Reception","Dinner"].includes(session)?standalonePackageSelection.selection.alcohol.packageId:standalonePackageSelection.selection.soft.find(x=>x.session===session)?.packageId)||"no-drinks").split("-").map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(" "):row?.label)||(session==="Reception"?(alcoholOn()?"Alcohol tier review required":"Not selected"):{Full:"Standard Soft",TableOnly:"Table Only",None:"No Drinks"}[packageMode(session)])));host.append(group);}
+  const ice=planningContext?.iceReview;if(ice?.halls?.length){const note=el("p",ice.label+" · "+ice.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | ")+". Confirm manual cubed/crushed quantities in Ice PO. Planner to review charges.");note.className="notice warning";note.setAttribute("role","status");host.append(note);}
  }
  function renderResult(result){
   last=result;removedLines.clear();
