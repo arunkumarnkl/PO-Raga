@@ -1,7 +1,6 @@
 // Canonical commercial identity for the shared soft drinks + mixers service.
 // The service can cover both evening sessions, but its selling charge is once.
-// This helper is isolated until the commercial quote, client projection and
-// persisted PAX synchronisation can be integrated on the consolidated branch.
+// Shared identity for quotation, client projection, cancellation and persisted PAX.
 export const SHARED_SOFT_PACKAGE="soft-drinks-mixers";
 export const SHARED_SOFT_SLOT="shared";
 const evening=name=>name==="Reception"||name==="Dinner";
@@ -17,6 +16,6 @@ export function sharedSoftCommercialScope(selection,sessions){
 // Existing confirmed/split scopes require an explicit finance amendment.
 // Never overwrite the historic Reception or Dinner commercial record.
 export function assertSharedSoftTransition(scope,records=[]){
- if(!scope)return;
+ if(!scope||scope.type!=="soft"||scope.slot!==SHARED_SOFT_SLOT)return;
  if(records.some(r=>r.scope_type==="soft"&&evening(r.scope_slot)&&r.status!=="Cancelled"))throw Error("DRINKS_SHARED_SOFT_EXISTING_SCOPE_REVIEW_REQUIRED");
 }
