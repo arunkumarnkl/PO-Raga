@@ -1048,7 +1048,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const v=x||{category,description:category==="Guests"?"Additional Guests":"",quantity:1,unit_cost_pence:0,unit_sale_pence:0,vat_basis_points:2000,note:"",client_status:"Draft",billing_status:"Unbilled"};
   const label=existing&&!editable?' data-extra-locked="yes"':'';
   const fields=editable?[
-   '<select aria-label="Category" name="category">'+extraCategories.map(t=>opt(t,extraCategoryLabel(t),v.category)).join("")+'</select>',
+   '<select aria-label="Category" name="category">'+extraCategories.filter(t=>!x?.iceChargeManaged||t==="Ice").map(t=>opt(t,extraCategoryLabel(t),v.category)).join("")+'</select>',
    '<input aria-label="Addition or upgrade" name="description" required maxlength="180" value="'+esc(v.description)+'">',
    '<input aria-label="Quantity" name="quantity" required type="number" min="1" max="10000" step="1" value="'+v.quantity+'">',
    '<input aria-label="Unit cost excluding VAT" name="cost" required type="number" min="0" step=".01" value="'+(v.unit_cost_pence/100).toFixed(2)+'">',
@@ -1064,7 +1064,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const editable=!!state.sheet?.source;
   const header='<header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>';
   if(!editable)return '<section class="ops-work-panel" data-extra-charge-panel>'+header+extrasTable()+'</section>';
-  return '<section class="ops-work-panel" data-extra-charge-panel>'+header+
+  const ice=state.extras.find(x=>x.iceChargeManaged),otherIce=state.extras.some(x=>x.category==="Ice"&&!x.iceChargeManaged&&x.client_status!=="Rejected");
+  const icePanel='<details class="ops-work-panel"><summary>Ice · Planner charging decision</summary><p>Use Ice PO for bag quantities and routing. Only add a charge where it is outside the agreed package or contract. This finance-only entry creates no extra stock demand.</p>'+(ice?'<p>'+esc(ice.description+" · "+cash(ice.unit_sale_pence)+" ex VAT · "+ice.client_status)+'</p>'+(["Draft","Sent"].includes(ice.client_status)&&ice.billing_status==="Unbilled"?'<form data-ops-form="ice-confirm"><label>Client agreement / authority reference <input name="evidence" required maxlength="500" placeholder="Email, agreed contract or authority reference"></label><button type="submit">Confirm agreed ice charge</button></form>':'<p>Confirmed or historical charge — amendments require Finance review.</p>'):otherIce?'<p>Existing ice extra found. Review it before creating any additional charge.</p>':'<form data-ops-form="ice-charge"><label>Estimated cost ex VAT £ <input name="cost" type="number" min="0" step=".01" required value="0"></label><label>Client charge ex VAT £ <input name="sale" type="number" min=".01" step=".01" required></label><label>VAT <select name="vat">'+[2000,500,0].map(t=>opt(String(t),t/100+"%","2000")).join("")+'</select></label><button type="submit">Save ice charge draft</button></form>')+'</details>';
+  return '<section class="ops-work-panel" data-extra-charge-panel>'+header+icePanel+
    '<form data-ops-form="extras-grid">'+table(["Category","Item / upgrade","No. / Qty","Unit cost £","Unit sale £","Total ex VAT","VAT","Notes","Client status","Billing",""],state.extras.map(x=>extraRow(x)),"raga-extras-table")+
    '<div class="ops-work-actions"><button type="button" data-ops-action="add-extra-row">+ Add item</button><button type="button" data-ops-action="add-extra-guests">+ Additional Guests</button><button type="submit" class="primary">Save Extras</button></div><p data-extra-grid-status role="status"></p></form>'+
    '<details class="ops-work-panel"><summary>Add operational extra / item routing</summary>'+
@@ -3255,6 +3257,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       status:x.status,recipient:x.recipient||""
     });
     await done("Venue Mis-en-place reviewed draft saved. No email has been sent.");
+   }else if(kind==="ice-charge"){
+    await call("/api/ops/finance/extras","POST",{eventId:state.eventId,iceCharge:true,category:"Ice",description:"Additional ice provision",quantity:1,units:1,unitCostPence:amount(x.cost),unitSalePence:amount(x.sale),vatBasisPoints:Number(x.vat),note:"Planner-selected additional ice charge; procurement remains in Ice PO."});
+    await done("Ice charge saved as Draft. Confirm agreement separately.");
+   }else if(kind==="ice-confirm"){
+    const ice=state.extras.find(r=>r.iceChargeManaged);if(!ice)throw Error("Reload the saved ice charge.");
+    if(!window.confirm("Confirm that this additional ice charge is agreed and you are authorised to record it? This does not issue an invoice or record payment."))return;
+    await call("/api/ops/finance/extras/"+encodeURIComponent(ice.id),"PATCH",{expectedRevision:ice.revision,plannerIceConfirmation:true,confirm:true,evidence:x.evidence});
+    await done("Agreed ice charge recorded. Release extras to Finance for billing review.");
    }else if(kind==="extras-grid"){
     const eventId=state.eventId,profile=getProfile(),root=host(),active=()=>form.isConnected&&state.eventId===eventId&&profile===getProfile()&&root===host();
     const rows=extraEdits(form).map(row=>({row,old:state.extras.find(x=>x.id===row.dataset.extraRow),values:extraValues(row)}));
