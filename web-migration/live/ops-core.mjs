@@ -1625,6 +1625,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
     const venue=(lookup.venues||[]).find(v=>v.id===found.event.venueId);
+    const iceVenue=[...(lookup.venues||[]),...(found.data.temporaryVenues||[])].find(v=>v.id===found.event.venueId);
+    source.iceReview=globalThis.WeeklyPlanning.iceAvailabilityReview(found.event,iceVenue?{...iceVenue,...found.data.venueProfiles?.[iceVenue.id]}:null);
     source.venueContactName=clean(venue?.contactName,80);source.venueContactPhone=clean(venue?.contactPhone,35);
     source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
     source.supplierDirectory=eventSupplierDirectory(lookup,found.data,{includeAgencyEmail:session.role==="Admin"});
