@@ -174,7 +174,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   $("po-drinks-none").setAttribute("aria-pressed",String(drinksNone));
   if(!drinks.length)target.append(el("p",drinksNone?"No cocktails or mocktails needed":"Nothing selected"));
   const split=separateDrinkHalls();
-  for(const recipe of options?.recipes?.filter(r=>r.eventRecipeId)||[]){
+  const service=planningContext?.event?.approvedDrinksPackages?.alcoholService;
+  const approvedNames=new Set([...(service?.cocktails||[]),...(service?.mocktails||[])].map(ref=>ref.replace(/^recipe:/,"")));
+  for(const recipe of options?.recipes?.filter(r=>r.eventRecipeId||approvedNames.has(r.name))||[]){
    if(drinkGroups().has(recipe.name))continue;
    const row=el("div"),add=el("button","Enter servings");row.className="selection";row.append(el("span",recipe.name+" · "+recipe.category+" · Event recipe · servings pending"));
    add.type="button";add.className="secondary";add.disabled=!canSave();add.onclick=()=>{endDrinkEdit();$("po-drink-filter").value=recipe.name;$("po-drink-servings").value="";$("po-drink-reception").value="";$("po-drink-dinner").value="";updateReview();$(split?"po-drink-reception":"po-drink-servings").focus();};row.append(add);target.append(row);
@@ -427,7 +429,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(!byId.has(id))byId.set(id,{id,ingredient:master?.name||item.name,category:master?.category||item.category,source:liveCategory(master?.category||item.category)==="Garnish"?"Unit":sourceOverrides[id]||master?.source||item.source,pending:true,net:0});
   }
   const categoryOf=row=>liveCategory(catalogItem(row.id)?.category||alcoholItem(row.id)?.category||row.category,warehouseSource(row.source)?"Unit List":"Others");
-  const rows=[...byId.values()].filter(row=>row.ingredient&&(alcoholOn()||!alcoholItem(row.id)));
+  const supplyPolicy=planningContext?.event?.approvedDrinksPackages?.alcoholService;
+  const excluded=new Set(last?.excludedSupplyProductIds||[]);
+  const supplyFor=id=>supplyPolicy?.overrides?.find(r=>String(r.productId)===String(id))?.source??supplyPolicy?.source;
+  const rows=[...byId.values()].filter(row=>row.ingredient&&!excluded.has(String(row.id))&&(supplyPolicy?(!alcoholItem(row.id)||supplyFor(row.id)==="ragasaan"):(alcoholOn()||!alcoholItem(row.id))));
   const visible=rows.filter(row=>(!source||row.source===source)&&(!category||categoryOf(row)===category)&&(!search||cleanName(row.id+" "+row.ingredient+" "+categoryText(categoryOf(row))).includes(search))&&poSessionMatches(row,sessionFilter));
   const groupNames=[...new Set(["Supplier","Majestics","Unit",...rows.map(row=>row.source)])];
   for(const item of options.catalog||[])for(const loc of item.locations||[])routeMap.set(loc.source,loc.name);
@@ -736,6 +741,21 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const event=planningContext?.event,packageRows=event?eventPackageRows(event):[];
   const values={Breakfast:number("po-b"),Lunch:number("po-l"),Reception:event?.sessions?.find(s=>s.name==="Reception")?.pax??null,Dinner:number("po-d")};
   for(const session of columns){const row=packageRows.find(s=>s.session===session),group=el("div");group.className="po-session-mini";group.append(el("strong",session+" · "+(values[session]===null?"Guest count not recorded":values[session]+" guests")),el("small",(standalonePackageSelection&&!event?.approvedDrinksPackages?((standalonePackageSelection.selection.alcohol&&["Reception","Dinner"].includes(session)?standalonePackageSelection.selection.alcohol.packageId:standalonePackageSelection.selection.soft.find(x=>x.session===session)?.packageId)||"no-drinks").split("-").map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(" "):row?.label)||(session==="Reception"?(alcoholOn()?"Alcohol tier review required":"Not selected"):{Full:"Standard Soft",TableOnly:"Table Only",None:"No Drinks"}[packageMode(session)])));host.append(group);}
+  const service=event?.approvedDrinksPackages?.alcoholService;
+  if(service||Array.isArray(last?.externalAlcoholRequirements)){
+   const section=el("section");section.className="po-planning-review";
+   section.append(el("h4","Client / external alcohol requirements — not for procurement"),el("p","Display only. These quantities are excluded from supplier and Warehouse orders and procurement cost."));
+   const table=el("table"),head=table.createTHead().insertRow();
+   for(const heading of ["Product","Required","Unit","Supplied by"])head.append(el("th",heading));
+   const body=table.createTBody();
+   for(const item of last?.externalAlcoholRequirements||[]){
+    const row=body.insertRow();for(const value of [item.ingredient,item.requiresQuantityReview?"Quantity review required":String(item.quantity),item.unit,item.supplySource==="client"?"Client":"External supplier"])row.insertCell().textContent=value;
+   }
+   if(!body.rows.length){const row=body.insertRow(),cell=row.insertCell();cell.colSpan=4;cell.textContent="No external quantities calculated yet.";}
+   section.append(table);
+   if(last?.unassignedAlcoholRequirements?.length)section.append(el("p","Resolve unassigned alcohol supply before saving: "+last.unassignedAlcoholRequirements.map(r=>r.ingredient).join(", ")));
+   host.append(section);
+  }
   const ice=planningContext?.iceReview;if(ice?.halls?.length){const note=el("p",ice.label+" · "+ice.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | ")+". Confirm manual cubed/crushed quantities in Ice PO. Planner to review charges.");note.className="notice warning";note.setAttribute("role","status");host.append(note);}
  }
  function renderResult(result){
@@ -751,7 +771,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   renderTable();
   $("po-total").textContent="All suppliers · Net £"+result.totals.net.toFixed(2)+" · VAT £"+result.totals.vat.toFixed(2)+" · Gross £"+result.totals.gross.toFixed(2)+(result.totals.unpriced?" · Excludes "+result.totals.unpriced+" unpriced line(s)":"");
   const issues=$("po-issues");issues.textContent=(result.issues||[]).join(" · ");issues.hidden=!issues.textContent;
-  $("po-no-alcohol-note").textContent=result.excludedAlcohol?.length?
+  $("po-no-alcohol-note").textContent=Array.isArray(result.externalAlcoholRequirements)?"Full recipe quantities calculated; client/external alcohol excluded from procurement. See requirements above.":result.excludedAlcohol?.length?
    "Alcohol package off. Excluded from recipes: "+result.excludedAlcohol.join(", ")+".":"Alcohol package off. Alcoholic ingredients are excluded.";
 
  }
