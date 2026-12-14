@@ -478,7 +478,33 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const mixerVAT=mixerSelect("VAT basis",[["exclusive","Excluding VAT"],["inclusive","Including VAT"]]);
   const mixerTax=mixerSelect("VAT rate",[["2000","20%"],["500","5%"],["0","0%"]]);
   const mixerPreview=make("button","Preview additional charge");mixerPreview.type="button";mixerFields.append(mixerPreview);
-  let mixerSerial=0,mixerPackage="";
+  let mixerSerial=0,mixerPackage="",savedMixer=event.mixerUpgrade||null,mixerBusy=false;
+  const mixerSaved=make("div");mixerSaved.className="ops-work-fields";mixerPanel.append(mixerSaved);
+  const mixerAction=async(action,extra,serial)=>{
+   if(mixerBusy)return;
+   mixerBusy=true;
+   try{
+    const data=await call(endpoint,"POST",{action,expectedRevision:event.revision,masterRevision:master.revision,mixerRevision:savedMixer?.revision||0,...extra});
+    if(!active())return;
+    savedMixer=data.mixerUpgrade;
+    renderSavedMixer();
+    if(serial===mixerSerial)resetMixerQuote();
+   }catch(e){if(active())mixerSaved.append(make("p",e.message));}
+   finally{mixerBusy=false;}
+  };
+  function renderSavedMixer(){
+   mixerSaved.replaceChildren();
+   if(!savedMixer)return;
+   const q=savedMixer.quote;
+   const stale=savedMixer.draftRevision!==event.revision||savedMixer.masterRevision!==master.revision;
+   mixerSaved.append(make("strong",q.format+" · "+cash(q.grossPence)+" · "+savedMixer.status+" · rev "+savedMixer.revision),make("small",stale?"Package changed. Requote before accepting.":"Separate provisional charge. Regular mixers remain in the PO."));
+   if(savedMixer.status==="Cancelled")return;
+   const evidence=make("input");evidence.placeholder="Client acceptance / cancellation reference";evidence.maxLength=450;mixerSaved.append(evidence);
+   if(savedMixer.status==="Draft"&&!stale){
+    const accept=make("button","Record client acceptance");accept.type="button";accept.onclick=()=>{if(!evidence.value.trim()||dirty)return;mixerAction("mixer-upgrade-accept",{evidence:evidence.value.trim(),confirm:true},mixerSerial);};mixerSaved.append(accept);
+   }
+   const cancel=make("button","Cancel upgrade");cancel.type="button";cancel.onclick=()=>{if(!evidence.value.trim())return;mixerAction("mixer-upgrade-cancel",{evidence:evidence.value.trim()},mixerSerial);};mixerSaved.append(cancel);
+  }
   const resetMixerQuote=()=>{
    mixerSerial++;mixerResult.replaceChildren(make("p",mixerFormat.value==="Regular"?"Regular mixers included in the alcohol package.":"Additional charge applies · client approval required. Preview only; no order or Finance charge is created."));
    mixerPreview.disabled=mixerFormat.value==="Regular";mixerVAT.disabled=mixerTax.disabled=mixerFormat.value==="Regular";
@@ -486,7 +512,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const refreshMixerFormats=()=>{
    let selected;try{selected=collect().alcohol;}catch{selected=null;}
    const p=master.packages.find(x=>x.id===selected?.packageId&&x.type==="alcohol");
-   mixerPanel.hidden=!p;
+   mixerPanel.hidden=!p&&!savedMixer;
    const old=mixerPackage===p?.id?mixerFormat.value:"Regular";mixerPackage=p?.id||"";
    const formats=["Regular",...new Set(p?.mixerFormats||p?.mixerUpgrades?.map(x=>x.format)||[])].filter(x=>SOFT_DRINK_FORMATS.includes(x));
    mixerFormat.replaceChildren();
@@ -505,10 +531,14 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const q=data.quote;
     mixerResult.replaceChildren(make("strong",q.format+" · Additional charge "+cash(q.grossPence)+" including VAT"),make("p",q.pax+" guests · "+(q.priceBasis==="fixed"?"Fixed event charge":cash(q.incrementPence)+" per guest")+" · VAT "+cash(q.vatPence)),make("p","Client approval required. Regular mixers remain in the approved package and PO."));
     const list=make("ul");for(const item of q.replacements)list.append(make("li",item.regularName+" → "+item.premiumName));mixerResult.append(list);
+    const saveMixer=make("button","Save provisional mixer quote");saveMixer.type="button";saveMixer.disabled=dirty;
+    if(dirty)mixerResult.append(make("small","Save package draft first, then preview the upgrade again."));
+    saveMixer.onclick=()=>{if(serial!==mixerSerial||dirty)return;mixerAction("mixer-upgrade-save",{quote:q,planningRevision:data.planningRevision,format:q.format,vatBasis:q.vatBasis,vatBasisPoints:q.vatBasisPoints},serial);};
+    mixerResult.append(saveMixer);
    }catch(e){if(active()&&serial===mixerSerial)mixerResult.textContent=e.message;}
    finally{if(active()&&serial===mixerSerial)mixerPreview.disabled=mixerFormat.value==="Regular";}
   };
-  refreshMixerFormats();
+  refreshMixerFormats();renderSavedMixer();
   let quoteSerial=0,collectCommercial=null;
   const invalidateQuote=()=>{quoteSerial++;collectCommercial=null;quoteHost.replaceChildren();};
   picker.addEventListener("change",invalidateQuote);priceHost.addEventListener("change",invalidateQuote);
@@ -619,7 +649,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     if(!collectCommercial)throw Error("Review commercial pricing and classify every selected package before saving.");
     pending=true;save.disabled=approve.disabled=true;
     const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),commercial:collectCommercial(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
-    if(!active())return false;event.revision=saved.revision;
+    if(!active())return false;event.revision=saved.revision;renderSavedMixer();resetMixerQuote();
     savedSelection=structuredClone(selection);dirty=false;host.dataset.packagePending="yes";status.textContent="Package and Finance draft saved · awaiting acceptance";sync();
     invalidateQuote();canApprove=!!saved.commercialSaved;
     const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;showOffline();return true;
