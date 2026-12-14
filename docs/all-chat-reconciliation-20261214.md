@@ -13,7 +13,11 @@ Preserve all 19 commits after 428c213b, including visible Drinks package selecto
 - PRs 101,102,103,104,109,111,115,116,117: source head ancestry already included in production baseline (not proof of individual functional acceptance).
 
 ## Staged foundation
-Exact missing pure policy modules drinks-alcohol-service-policy.mjs and ice-charge-policy.mjs and their two corresponding focused tests copied from fix/staging-beverage-session-20261213. No operational wiring or migration yet. Tests not executed on this branch.
+Exact missing pure policy modules drinks-alcohol-service-policy.mjs, ice-charge-policy.mjs and drinks-shared-soft-scope.mjs with corresponding focused tests copied from fix/staging-beverage-session-20261213. No operational wiring or migration yet for these three modules.
+
+First functional change: Planner discount approval in the existing atomic commercial draft path. Server checks authenticated Planner event ownership and eventSheets edit permission; lower-level authorisation defaults to denying unverified Planner changes. Quote UI includes package and separate wine discount controls; percentage and fixed amounts, persisted prior values and explicit reason on change. Existing provisional/confirmed lifecycle and Finance payment authority unchanged. New regression file: all-chat-planner-discount.test.mjs.
+
+Stage 1 validation pending: full regression and browser suite on candidate branch. Do not deploy. Next reconcile commercial shared-soft scope across draft, cancellation, acceptance, client quote, Finance projection, PAX sync and migration guards; then integrate alcohol/ice policy and remaining UI/API changes without overwriting latest Event Sheet fixes.
 
 ## Binding requirements
 - Event-wide alcohol responsibility with product overrides; client-provided alcohol not ordered by Ragasaan. Drinks service inclusions remain in applicable packages. Preserve existing warehouse/UNIT routing for garnish and equipment.
