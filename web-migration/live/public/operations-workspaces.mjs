@@ -1317,7 +1317,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const contacts=document.createElement('section');contacts.className='ops-reference-contacts ops-reference-card';const contactTitle=document.createElement('h4');contactTitle.textContent='Contact Details';contacts.append(contactTitle);
    for(const node of [...info.children]){if(node.matches('.ops-event-contact-group'))contacts.append(node);else if(node.matches('.ops-work-fields'))detailsColumn.append(node);}
    const day=document.createElement('div');day.className='ops-event-contact-group';const dayTitle=document.createElement('h4');dayTitle.textContent='Contact on the day';const dayFields=document.createElement('div');dayFields.className='ops-work-fields';
-   for(const name of ['eventDayName','eventDayPhone']){const label=field(name)?.closest('label');if(label)dayFields.append(label);}
+   for(const name of ['eventDayName','eventDayPhone']){const label=detailsColumn.querySelector('[name="'+name+'"]')?.closest('label');if(label)dayFields.append(label);}
    day.append(dayTitle,dayFields);contacts.append(day);
    const office=document.createElement('aside');office.className='ops-reference-office ops-reference-card';
    const sourceData=state.sheet?.source||{},bookings=sourceData.bookings||[];
