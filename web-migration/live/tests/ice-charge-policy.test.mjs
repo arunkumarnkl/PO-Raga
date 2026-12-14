@@ -23,6 +23,6 @@ test("confirmation requires authorised Planner, evidence and an unbilled draft",
 });
 test("client sees only confirmed sale amount, VAT and gross; never internal costs or evidence",()=>{
  assert.equal(projectIceCharge(row),null);
- assert.deepEqual(projectIceCharge({...row,client_status:"Accepted"}),{label:"Additional ice provision",netPence:5000,vatPence:1000,grossPence:6000});
+ assert.deepEqual(projectIceCharge({...row,client_status:"Accepted"}),{label:"Ice Charges (Unlimited, including delivery)",netPence:5000,vatPence:1000,grossPence:6000});
  assert.equal(projectIceCharge({...row,client_status:"Accepted",operational_target:"Ice"}),null);
 });
