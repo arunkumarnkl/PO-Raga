@@ -1531,7 +1531,7 @@ async function verifyLiveAcceptance(context,base){
    const call=async(path,method="GET")=>{
     if(method!=="GET")throw Error("Unexpected mutation in acceptance fixture: "+path);
     if(path==="/api/ops/events")return {ok:true,events:[e]};
-    if(path==="/api/drinks-packages")return {ok:true,canSelect:true,revision:1,requests:[],packages:[{id:"qa-soft",name:"QA soft package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-lemonade",label:"QA lemonade"}]}]}]};
+    if(path==="/api/drinks-packages")return {ok:true,canSelect:true,revision:1,requests:[],packages:[{id:"qa-soft",name:"QA soft package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-lemonade",label:"QA lemonade"}]}]},{id:"qa-alternate",name:"QA alternate package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-cola",label:"QA cola"}]}]}]};
     if(path==="/api/drinks-packages/event/"+e.id)return {ok:true,revision:1,event:{sessions:["Lunch"]},draft:{selection:{soft:[{session:"Lunch",packageId:"qa-soft",selected:{},mixersRequired:false}],special:[]}},packageRows:[]};
     if(path==="/api/ops/event-sheet/create/options")return {canCreate:true,venues:[],revision:1};
     if(path==="/api/ops/event-sheet/"+e.id)return sheet;
@@ -1559,22 +1559,31 @@ async function verifyLiveAcceptance(context,base){
   await office.waitFor({state:"attached"});
   assert.match(await office.innerText(),/Office to Arrange/);
   assert.match(await office.innerText(),/QA supplier/);
-  assert.equal(await office.locator("table").count(),1);
-  assert.equal(await office.locator("table input,table select,table textarea").count(),0,"Office allocations are read-only");
-  assert.match(await office.locator("table").innerText(),/CCLG/);
+  const allocationTable=office.locator(".ops-office-allocation-table");
+  assert.equal(await allocationTable.count(),1);
+  assert.equal(await allocationTable.locator("input,select,textarea").count(),0,"Office allocations are read-only");
+  assert.match(await allocationTable.innerText(),/CCLG/);
   const overview=page.locator(".ops-reference-overview");
   assert.equal(await overview.locator(":scope > .ops-reference-card").count(),3,"Event Details has three separate boxes");
   assert.deepEqual(await overview.locator(":scope > .ops-reference-card > h4").allTextContents(),["Event Information","Contact Details","Office to Arrange"]);
   const contacts=overview.locator(".ops-reference-contacts");
   assert.equal(await contacts.locator('[name="eventDayName"],[name="eventDayPhone"],[name="eventVenueContactName"],[name="eventVenueContactPhone"],[name="eventClientContactName"],[name="eventClientContactPhone"]').count(),6,"All contact fields are in the middle box");
-  assert.equal(await office.locator("input,select,textarea").count(),0,"Office to Arrange box contains linked read-only allocations only");
+  assert.equal(await overview.locator(":scope > .ops-office-extras").count(),0,"No separate full-width requirements section");
+  assert.equal(await office.locator(".ops-office-extras [data-office-requirements]").count(),1,"Additional item editor is inside the Office box");
+  assert.equal(await office.locator('textarea[name="plannerArrangeNote"]').count(),1,"Existing persisted planner note is inside Office");
   const mealTable=page.locator(".ops-meal-session-table"),mirror=mealTable.locator("[data-event-package-mirror]");
-  await mirror.waitFor({state:"attached"});
+  await mirror.waitFor({state:"visible"});
+  assert.equal(await mirror.isEnabled(),true,"Planner package selector must be usable, not a hidden clone");
   assert.equal(await mirror.inputValue(),"soft:qa-soft");
+  assert.equal(await mirror.locator('option[value="soft:qa-alternate"]').count(),1,"Catalogue alternatives are available");
+  await mirror.selectOption("soft:qa-alternate");
+  assert.equal(await mirror.inputValue(),"soft:qa-alternate");
   assert.equal(await mealTable.locator('[data-bev-select-cell],.dp-selected-drinks,button[aria-label^="Choose drinks for"]').count(),0,"Meal table has no beverage editing or copied item summary");
   const drinksSection=page.locator('[data-doc-section="drinks"]');
   await drinksSection.locator(".dp-drinks-actions").waitFor({state:"attached"});
-  assert.match(await drinksSection.locator(".dp-selected-drinks").textContent(),/QA lemonade/);
+  assert.match(await drinksSection.locator(".dp-selected-drinks").textContent(),/QA cola/,"Changing visible package selector refreshes Drinks item list");
+  await mirror.selectOption("soft:qa-soft");
+  assert.match(await drinksSection.locator(".dp-selected-drinks").textContent(),/QA lemonade/,"Switching back restores the original package");
   // The Drinks section is inactive while the Event Details tab is selected.
   // Exercise the actual navigation and editor rather than counting hidden roles.
   await page.locator('[data-ops-pro-tab="drinks"]').click();
@@ -1592,7 +1601,8 @@ async function verifyLiveAcceptance(context,base){
   await page.locator('[data-ops-pro-tab="details"]').click();
   await overview.waitFor({state:"visible"});
   assert.equal(await drinksSection.isVisible(),false,"Drinks list is hidden in Event Details");
-   const officeRequirements=page.locator("#ops-event-workspace .ops-office-extras [data-office-requirements][data-kitchen-requirements]");
+  assert.equal(await mirror.isVisible(),true,"Package dropdown remains visible after navigation");
+   const officeRequirements=office.locator(".ops-office-extras [data-office-requirements][data-kitchen-requirements]");
    assert.equal(await officeRequirements.count(),1,"Additional requirements are edited once in the Event Sheet Office to Arrange section");
    assert.equal(await page.locator("#ops-event-workspace [data-kitchen-requirements]").count(),1,"No duplicate requirements editor on Event Sheet");
   assert.equal(await page.locator('#ops-event-workspace [data-ops-form="event"]').count(),1);
