@@ -1531,6 +1531,8 @@ async function verifyLiveAcceptance(context,base){
    const call=async(path,method="GET")=>{
     if(method!=="GET")throw Error("Unexpected mutation in acceptance fixture: "+path);
     if(path==="/api/ops/events")return {ok:true,events:[e]};
+    if(path==="/api/drinks-packages")return {ok:true,canSelect:true,revision:1,requests:[],packages:[{id:"qa-soft",name:"QA soft package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-lemonade",label:"QA lemonade"}]}]}]};
+    if(path==="/api/drinks-packages/event/"+e.id)return {ok:true,revision:1,event:{sessions:["Lunch"]},draft:{selection:{soft:[{session:"Lunch",packageId:"qa-soft",selected:{},mixersRequired:false}],special:[]}},packageRows:[]};
     if(path==="/api/ops/event-sheet/create/options")return {canCreate:true,venues:[],revision:1};
     if(path==="/api/ops/event-sheet/"+e.id)return sheet;
     if(path.startsWith("/api/ops/event-sheet/copy-sources"))return {sources:[]};
@@ -1561,7 +1563,15 @@ async function verifyLiveAcceptance(context,base){
   assert.equal(await office.locator("table input,table select,table textarea").count(),0,"Office allocations are read-only");
   assert.match(await office.locator("table").innerText(),/CCLG/);
   assert.equal(await office.locator('[name="eventDayName"],[name="eventVenueContactName"],[name="eventClientContactName"]').count(),3,"Contacts occupy the right-hand column");
-  assert.equal(await page.locator('.ops-meal-session-table [data-bev-select-cell],.ops-meal-session-table .dp-selected-drinks').count(),0,"Meal table has no beverage editing or copied item summary");
+  const mealTable=page.locator(".ops-meal-session-table"),mirror=mealTable.locator("[data-event-package-mirror]");
+  await mirror.waitFor({state:"attached"});
+  assert.equal(await mirror.inputValue(),"soft:qa-soft");
+  assert.equal(await mealTable.locator('[data-bev-select-cell],.dp-selected-drinks,button[aria-label^="Choose drinks for"]').count(),0,"Meal table has no beverage editing or copied item summary");
+  const drinksSection=page.locator('[data-doc-section="drinks"]');
+  await drinksSection.locator(".dp-drinks-actions").waitFor({state:"attached"});
+  assert.match(await drinksSection.locator(".dp-selected-drinks").textContent(),/QA lemonade/);
+  assert.equal(await drinksSection.getByRole("button",{name:"Choose drinks for Lunch",exact:true}).count(),1);
+  assert.equal(await page.locator('[data-doc-section="sessions"] .dp-event-package-actions').count(),0,"Commercial actions belong to Drinks");
    const officeRequirements=page.locator("#ops-event-workspace .ops-office-extras [data-office-requirements][data-kitchen-requirements]");
    assert.equal(await officeRequirements.count(),1,"Additional requirements are edited once in the Event Sheet Office to Arrange section");
    assert.equal(await page.locator("#ops-event-workspace [data-kitchen-requirements]").count(),1,"No duplicate requirements editor on Event Sheet");
