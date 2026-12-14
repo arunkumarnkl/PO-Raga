@@ -77,3 +77,29 @@ test("Sparkling water, juices and cocktail syrups are not alcoholic",()=>{
  for(const category of ["Sparkling Water","Juices","Cocktail Juices","Puree","Syrups","Mixers","Garnish"])assert.equal(isAlcoholProduct({category}),false,category);
  for(const category of ["Vodka","Beer","Wines","Prosecco","Sparkling Wine / Champagne","Liqueur","Spirits"])assert.equal(isAlcoholProduct({category}),true,category);
 });
+
+test("same hall retains explicit Dinner servings in the client alcohol requirement",()=>{
+ const input=plan();
+ input.halls={Default:"Main"};
+ input.packagePolicy.alcoholService.sharedSessions=["Reception","Dinner"];
+ input.drinks=[{name:"Test cocktail",session:"Dinner",servings:100}];
+ const result=calculateOrder(data,input);
+ const vodka=result.externalAlcoholRequirements.find(r=>r.productId==="1");
+ assert.equal(vodka.quantity,4);
+ assert.equal(vodka.sessionQuantities.Reception,0);
+ assert.equal(vodka.sessionQuantities.Dinner,4);
+ assert.ok(!result.order.some(r=>r.id==="1"));
+});
+test("explicit early meal exception calculates recipe ingredients in that meal",()=>{
+ const input=plan();
+ input.guests.Breakfast=100;
+ input.mealPackages.Breakfast="Full";
+ input.packagePolicy.alcoholService.sharedSessions=["Reception","Dinner"];
+ input.packagePolicy.alcoholService.earlyExceptions=["Breakfast"];
+ input.drinks=[{name:"Test cocktail",session:"Breakfast",servings:100}];
+ const result=calculateOrder(data,input);
+ const vodka=result.externalAlcoholRequirements.find(r=>r.productId==="1");
+ assert.equal(vodka.sessionQuantities.Breakfast,4);
+ assert.equal(vodka.sessionQuantities.Reception,0);
+ assert.ok(result.order.some(r=>r.id==="3"));
+});
