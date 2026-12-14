@@ -23,12 +23,13 @@ Exact missing pure policy modules drinks-alcohol-service-policy.mjs and ice-char
 - Client portal secure link only, versioned updates on same link, max-only meal selection, add-ons only, unpriced requests blocked, section and final approvals, planner release after validation; payment display only, planner submits and Finance confirms.
 - Keep latest gold UI, auto-hide navigation, data-driven suppliers, one authoritative implementation per workflow. Preserve historical approvals and records; supersede only obsolete presentation/instructions.
 
-## Decisions requiring owner confirmation
-1. Dec 11 Finance/OPM-only drinks discounts vs Dec 13 planner-authorised portal discounts. Suggested: authorised planner can set pre-release quotation override/discount; Finance/OPM approves financial discount before posting; no change to historic receipts. Confirm authority.
-2. Shared Reception/Dinner billable PAX when counts differ: staged source proposes max PAX + review flag, not sum. Confirm default and override.
-3. Planner amendment without client reconfirmation vs versioned approval and premium upgrades: suggested internal/no-charge edits preserve client acceptance; increased charges or material package/dish changes require affected section reconfirmation on same link. Confirm.
-4. Additional requirements: suggested automatic warehouse/draft PO adjustment with deduplication; approved supplier order requires explicit amendment/reissue; confirm.
-5. Older rules that are unambiguously superseded must not be restored (package item list/actions in Event Details, duplicate menu views, separate full-width Office requirements, old theme/density controls). 
+## Owner-approved binding decisions — 2026-12-14
+1. Authorised Planner can approve discounts directly. Enforce server-side event-scoped authorisation; preserve audit history, revisions and historic receipts; Finance retains payment confirmation.
+2. Shared Reception/Dinner charge once at higher PAX, with authorised override. Retain both actual session guest counts and audit the override.
+3. Planner decides whether client reconfirmation is required. Record decision and reason on revision; never manufacture client acceptance or mark an unaccepted increased charge as paid. Keep same secure link and preserve prior acceptance evidence.
+4. Automatically sync additional requirements to warehouse and draft POs, with stable source identity and no duplicate quantities. Approved supplier POs require explicit amendment/reissue; preserve historical orders.
+5. Do not restore superseded layout or duplicate controls. Latest verified Event Sheet layout is authoritative.
+Owner approved consolidation, code cleanup, full validation and deployment stages. No further approval needed for these four decisions.
 
 ## Release gates
 Review every unique diff, resolve shared API/renderer conflicts with current source as authority, update stale assertions while retaining stronger behavioural tests. Keep new helper modules wired once and remove obsolete call paths only after checking references. Check all prior approved module requirements, including full Client Portal settings and supplier details; confirm Finance charge/receipt and PAX projection, approval and refunds; add PO/ice/warehouse routing regression tests. Test syntax, full regression, browser interactions, print output, role access and migration dry-run; validate in isolated staging with real representative event fixtures. Production database backup and explicit migration review before deployment. Never deploy this incomplete candidate. No rollback or data writes performed during this audit.
