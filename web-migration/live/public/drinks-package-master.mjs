@@ -1626,15 +1626,18 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
   if(!obj(x)||!obj(x.selected))throw Error("INVALID_SELECTION");
   const p=available.find(p=>p.id===x.packageId&&p.type===type);if(!p)throw Error("INVALID_PACKAGE");
   if(x.mixersRequired!==undefined&&typeof x.mixersRequired!=="boolean")throw Error("INVALID_MIXERS_REQUIRED");
-  const mixersRequired=x.mixersRequired??p.mixersDefault;
+  // Alcohol packages always include the configured regular mixers. Legacy saved
+  // approvals are immutable; this rule applies on new draft validation/approval.
+  const mixersRequired=type==="alcohol"?true:x.mixersRequired??p.mixersDefault;
   const selected={};
   for(const [id,values] of Object.entries(x.selected)){
    const rawGroup=p.groups.find(g=>g.id===id),g=rawGroup&&effectivePackageGroup(rawGroup);if(!g||g.fixed&&!(isMixerGroup(g)&&mixersRequired===true)||!Array.isArray(values)||values.length>100)throw Error("INVALID_GROUP_SELECTION");
    if(isMixerGroup(g)&&mixersRequired===false)continue;
    const list=unique(values.map(v=>str(v,120)),x=>x);
-   if(list.some(v=>!g.choices.some(c=>c.label===v))||g.limit!==null&&list.length>g.limit)throw Error("INVALID_SELECTION_LIMIT_OR_OPTION");
+   if(list.some(v=>!g.choices.some(c=>c.label===v))||!(type==="alcohol"&&isMixerGroup(g)&&g.kind==="product")&&g.limit!==null&&list.length>g.limit)throw Error("INVALID_SELECTION_LIMIT_OR_OPTION");
    selected[id]=list;
   }
+  if(type==="alcohol")for(const g of p.groups.filter(g=>isMixerGroup(g)&&g.kind==="product"))selected[g.id]=g.choices.map(c=>c.label);
   return {packageId:p.id,selected,...(mixersRequired!==undefined?{mixersRequired}:{})};
  };
  const alcohol=raw.alcohol==null?null:{...pick(raw.alcohol,"alcohol"),tableWine:raw.alcohol.tableWine===true};
@@ -1684,8 +1687,10 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
   scopes.push({packageId:p.id,name:packageDisplayName(p),type,sessions:sessionList,price:p.price,tableWine:choice.tableWine===true,...(choice.mixersRequired!==undefined?{mixersRequired:choice.mixersRequired}:{}),...(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?{calculationMode:SERVICE_PACKAGE_MODES[p.id]}:{})});
   for(const rawGroup of p.groups){
    const g=effectivePackageGroup(rawGroup),mixer=isMixerGroup(g);if(mixer&&choice.mixersRequired===false)continue;
-   const labels=g.fixed&&!(mixer&&choice.mixersRequired===true&&Object.hasOwn(choice.selected,g.id))?g.choices.map(c=>c.label):choice.selected[g.id]||[];
-   if(!g.fixed&&!g.optional&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
+   const includedMixer=type==="alcohol"&&mixer&&g.kind==="product";
+   const labels=includedMixer||g.fixed&&!(mixer&&choice.mixersRequired===true&&Object.hasOwn(choice.selected,g.id))?g.choices.map(c=>c.label):choice.selected[g.id]||[];
+   if(includedMixer&&!labels.length)missing.push(p.name+" / "+g.name+": configure regular mixer products in Admin");
+   if(!includedMixer&&!g.fixed&&!g.optional&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
    for(const label of labels){
     const c=g.choices.find(x=>x.label===label);
     const pool=g.kind==="recipe"?options.recipes:options.products;
