@@ -1578,6 +1578,33 @@ export function legacyPackageDraft(event){
 export const SOFT_DRINK_FORMATS=Object.freeze(["Regular","Canned","Glass Btl"]);
 export const packageDisplayName=p=>p.format&&!p.name.toLowerCase().includes(p.format.toLowerCase())?p.name+" · "+p.format:p.name;
 export const choiceDefaultForSession=(choice,session)=>session&&Array.isArray(choice.defaultSessions)?choice.defaultSessions.includes(session):choice.defaultSelected===true;
+// Premium formats replace regular products one-for-one. Keep the configured
+// incremental charge separate from the contracted alcohol package rate.
+export function normalizeMixerUpgrades(input,groups){
+ if(input===undefined)return undefined;
+ if(!Array.isArray(input)||input.length>2)throw Error("INVALID_MIXER_UPGRADES");
+ const regular=groups.filter(g=>isMixerGroup(g)&&g.kind==="product").flatMap(g=>g.choices.map(c=>({groupId:g.id,label:c.label,ref:c.ref})));
+ return unique(input.map(u=>{
+  if(!obj(u)||!["Canned","Glass Btl"].includes(u.format)||!["per-guest","fixed"].includes(u.priceBasis)||!Number.isSafeInteger(u.incrementPence)||u.incrementPence<=0||u.incrementPence>1000000||!Array.isArray(u.mappings)||!regular.length||u.mappings.length!==regular.length)throw Error("INVALID_MIXER_UPGRADE");
+  const mappings=unique(u.mappings.map(m=>{
+   if(!obj(m))throw Error("INVALID_MIXER_FORMAT_MAPPING");
+   const groupId=key(m.groupId),label=str(m.label,120),ref=str(m.ref,120);
+   const base=regular.find(c=>c.groupId===groupId&&c.label===label);
+   if(!base||!/^product:.+/.test(ref)||ref===base.ref)throw Error("INVALID_MIXER_FORMAT_MAPPING");
+   return {groupId,label,ref};
+  }),m=>JSON.stringify([m.groupId,m.label]));
+  if(new Set(mappings.map(m=>m.ref)).size!==mappings.length)throw Error("DUPLICATE_MIXER_FORMAT_PRODUCT");
+  return {format:u.format,priceBasis:u.priceBasis,incrementPence:u.incrementPence,mappings};
+ }),u=>u.format);
+}
+// Pure quotation basis, not a Finance posting or an approval.
+export function mixerUpgradeIncrement(packageDefinition,format,pax){
+ if(format==="Regular")return 0;
+ if(!Number.isSafeInteger(pax)||pax<0||pax>100000)throw Error("INVALID_MIXER_UPGRADE_PAX");
+ const upgrade=packageDefinition.mixerUpgrades?.find(u=>u.format===format);
+ if(!upgrade)throw Error("MIXER_FORMAT_NOT_CONFIGURED");
+ return upgrade.incrementPence*(upgrade.priceBasis==="per-guest"?pax:1);
+}
 export function normalizePackageMaster(input){
  if(!Array.isArray(input)||!input.length||input.length>30)throw Error("INVALID_PACKAGE_MASTER");
  return unique(input.map(p=>{
@@ -1600,10 +1627,12 @@ export function normalizePackageMaster(input){
    if(g.unrestricted===true&&limit!==null)throw Error("UNRESTRICTED_GROUP_HAS_LIMIT");
    return {id:key(g.id),name,limit,fixed:g.fixed,...(g.mixerGroup!==undefined?{mixerGroup:g.mixerGroup}:{}),...(g.unrestricted===true?{unrestricted:true}:{}),...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
   }),g=>g.id);
+  if(p.mixerUpgrades!==undefined&&p.type!=="alcohol")throw Error("INVALID_MIXER_UPGRADES");
+  const mixerUpgrades=normalizeMixerUpgrades(p.mixerUpgrades,groups);
   const costMethod=p.costMethod??"mapped";if(!["mapped","manual"].includes(costMethod))throw Error("INVALID_PACKAGE_COST_METHOD");
   const manualCost=p.manualCost==null?null:num(p.manualCost,10000);if(costMethod==="manual"&&manualCost===null)throw Error("MANUAL_PACKAGE_COST_REQUIRED");
   if(p.mixersDefault!==undefined&&typeof p.mixersDefault!=="boolean")throw Error("INVALID_MIXER_DEFAULT");
-  return {id:key(p.id),name,type:p.type,...(p.format?{format:p.format}:{}),...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
+  return {id:key(p.id),name,type:p.type,...(p.format?{format:p.format}:{}),...(mixerUpgrades!==undefined?{mixerUpgrades}:{}),...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
  }),p=>p.id);
 }
 // Legacy additional-juice groups without a configured limit retain their old optional cap.
