@@ -36,7 +36,8 @@ export function commercialQuoteTerms(scope,input,previous=null){
   baseline=priorTerms.classification==="contract"?priorTerms.ratePence:baseline;
  }
  if(scope.wineRatePence!=null&&!["contract","add-on","complimentary"].includes(input.wineClassification))throw Error("DRINKS_WINE_CLASSIFICATION_REQUIRED");
- const terms={classification:input.classification,pax,ratePence:rate??0,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints,discount:priorTerms?.discount??null,upgradeBaselinePence:baseline,wine:scope.wineRatePence==null?null:{classification:input.wineClassification,ratePence:scope.wineRatePence,pax:scope.winePax,discount:priorTerms?.wine?.discount??null}};
+ const terms={classification:input.classification,pax,ratePence:rate??0,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints,discount:Object.hasOwn(input,"discount")?input.discount:priorTerms?.discount??null,upgradeBaselinePence:baseline,wine:scope.wineRatePence==null?null:{classification:input.wineClassification,ratePence:scope.wineRatePence,pax:scope.winePax,discount:Object.hasOwn(input,"wineDiscount")?input.wineDiscount:priorTerms?.wine?.discount??null}};
+ if(scope.wineRatePence==null&&input.wineDiscount!=null)throw Error("DRINKS_WINE_CLASSIFICATION_REQUIRED");
 
  return terms;
 }
