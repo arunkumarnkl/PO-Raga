@@ -652,7 +652,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
    '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
-   '<td data-bev-select-cell><span class="ops-work-note">—</span></td>'+
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
   const savedVenue=details.venueId??e.venueId??"";
   const options=state.createOptions?.venues||[];
@@ -674,7 +673,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-event-contact-group"><h4>Client Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventClientContactName" maxlength="80" value="'+esc(details.clientContactName??source.clientContactName??"")+'"></label>'+
    '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label></div></div>'+
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Drinks Package","Bev Select",""],rows,"ops-event-line-table ops-meal-session-table")+
+   '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Drinks Package",""],rows,"ops-event-line-table ops-meal-session-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
    '<p class="ops-work-note" data-event-help>PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
    '</details></section>';
