@@ -652,7 +652,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
    '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
-   '<td data-bev-select-cell><span class="ops-work-note">—</span></td>'+
+
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
   const savedVenue=details.venueId??e.venueId??"";
   const options=state.createOptions?.venues||[];
@@ -674,7 +674,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-event-contact-group"><h4>Client Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventClientContactName" maxlength="80" value="'+esc(details.clientContactName??source.clientContactName??"")+'"></label>'+
    '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label></div></div>'+
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Drinks Package","Bev Select",""],rows,"ops-event-line-table ops-meal-session-table")+
+   '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Drinks Package",""],rows,"ops-event-line-table ops-meal-session-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
    '<p class="ops-work-note" data-event-help>PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
    '</details></section>';
@@ -1314,10 +1314,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    // Reference document: event details and Office to Arrange share a single compact overview.
    const overviewGrid=document.createElement('div');overviewGrid.className='ops-reference-overview';
    const detailsColumn=document.createElement('div');detailsColumn.className='ops-reference-details';
-   for(const node of [...info.children])if(node.matches('.ops-work-fields,.ops-event-contact-group'))detailsColumn.append(node);
+   const contacts=document.createElement('div');contacts.className='ops-reference-contacts';
+   for(const node of [...info.children]){if(node.matches('.ops-event-contact-group'))contacts.append(node);else if(node.matches('.ops-work-fields'))detailsColumn.append(node);}
+   const day=document.createElement('div');day.className='ops-event-contact-group';const dayTitle=document.createElement('h4');dayTitle.textContent='Contact on the day';const dayFields=document.createElement('div');dayFields.className='ops-work-fields';
+   for(const name of ['eventDayName','eventDayPhone']){const label=field(name)?.closest('label');if(label)dayFields.append(label);}
+   day.append(dayTitle,dayFields);contacts.append(day);
    const office=document.createElement('aside');office.className='ops-reference-office';
-   const bookings=state.sheet?.source?.bookings||[];
-   office.innerHTML='<h4>Office to Arrange</h4>'+table(["Requirement","Assigned supplier","Status"],bookings.filter(x=>x.status!=="Not required"||x.supplier).map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td></tr>'))+'<p class="ops-work-note">Linked Planning allocations · edit from the relevant PO or staffing module.</p>';
+   const sourceData=state.sheet?.source||{},bookings=sourceData.bookings||[];
+   const canonical=v=>String(v||'').trim().replace(/\s+PO$/i,'').toLowerCase();
+   const allocationTypes=[['Drinks',['drinks']],['Bar staff',['bar staff','bar staffing']],['CCLG',['cclg','cutlery crockery','cutlery & crockery']],['Linen',['linen']],['Ice',['ice']],['Furniture',['furniture']]];
+   const used=new Set(),allocationRows=allocationTypes.flatMap(([label,aliases])=>{
+    const matches=bookings.filter(x=>aliases.includes(canonical(x.type)));matches.forEach(x=>used.add(x));
+    if(label==='Drinks'&&!matches.some(x=>x.supplier)&&(sourceData.drinkSupplier||sourceData.drinkOrder))return [{type:label,supplier:sourceData.drinkSupplier||'',status:sourceData.drinkOrder||''}];
+    return matches.length?matches.map(x=>({...x,type:label})):[{type:label,supplier:'',status:''}];
+   });
+   allocationRows.push(...bookings.filter(x=>!used.has(x)&&(x.status!=='Not required'||x.supplier)));
+   office.innerHTML='<h4>Office to Arrange</h4>'+table(["Requirement","Allocation"],allocationRows.map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||(x.status==="Not required"?"Not required":"Not assigned"))+(x.supplier&&x.status?' <small>· '+esc(x.status)+'</small>':'')+'</td></tr>'))+'<p class="ops-work-note">Linked Planning allocations · edit in originating module.</p>';office.append(contacts);
    const arrange=document.createElement('details');arrange.className='ops-planner-arrange';arrange.open=state.sheet?.sheet?.data?.plannerArrangeHidden!==true;const arrangeTitle=document.createElement('summary');arrangeTitle.textContent='Planner to Arrange';const arrangeNote=document.createElement('textarea');arrangeNote.name='plannerArrangeNote';arrangeNote.rows=2;arrangeNote.maxLength=4000;arrangeNote.setAttribute('aria-label','Planner to Arrange');arrangeNote.value=state.sheet?.sheet?.data?.plannerArrangeNote||'';arrange.append(arrangeTitle,arrangeNote);const requirementsHeading=document.createElement('h4');requirementsHeading.textContent='Additional Item Requirements';const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';requirements.dataset.officeRequirements='';const officeExtras=document.createElement('div');officeExtras.className='ops-office-extras';officeExtras.append(requirementsHeading,requirements,arrange);
    overviewGrid.append(detailsColumn,office,officeExtras);info.append(overviewGrid);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
