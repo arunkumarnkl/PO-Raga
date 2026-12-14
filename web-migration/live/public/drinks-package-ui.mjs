@@ -1,4 +1,4 @@
-import {mountEventBeverages} from "./event-beverages.mjs";
+import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
 import {effectivePackageGroup,packageTableDrinkRows} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
@@ -340,6 +340,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const collectCustom=mountEventBeverages({host:picker,typeHosts:customHosts,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   // One picker/collector is moved within the Bar table; no duplicate editors.
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
+  let refreshService=()=>{};
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
   const inlineControls=[];
   let refreshDisclosure=()=>{},overviewActions=null;
@@ -457,7 +458,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    (overviewActions||host).prepend(note);
   }
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
-  function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();}
+  function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();refreshService();}
   picker.addEventListener("change",markPending);
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   sync();
@@ -474,6 +475,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
   const quoteHost=make("div");settings.append(quoteHost);
   const quoteButton=button("Review commercial pricing");
+  const serviceHost=make("div");settings.prepend(serviceHost);
   const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
   const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
   let quoteSerial=0,collectCommercial=null;
@@ -519,6 +521,11 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    }catch(e){if(active()&&serial===quoteSerial)quoteHost.replaceChildren(make("p",e.message));}finally{quoteButton.disabled=false;}
   };
   const save=button("Save draft & sync Finance"),approve=button("Approve saved packages"),review=button("Review changes");
+  const serviceEditable=event.canConfigureAlcoholService===true&&!draft.commercialWrite&&!event.approved;
+  const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
+  if(!serviceEditable)serviceHost.append(make("small","New service policy editing is restricted to authorised Planners without existing approved or commercial records during integration."));
+  refreshService=service.refresh;
+  function updateServiceControls(){const on=service.enabled();save.textContent=on?"Save service configuration draft":"Save draft & sync Finance";quoteButton.disabled=on;if(on)approve.disabled=true;else approve.disabled=!canApprove||dirty;}
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
@@ -573,6 +580,14 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    if(pending||!active()){if(propagate)throw Error("Package editor is busy or unavailable");return false;}
    try{
     const selection=collect();
+    if(service.enabled()){
+     if(release||!serviceEditable)throw Error("Alcohol service configuration cannot be approved until the full Client Portal, PO and Finance integration passes.");
+     if(share.checked)throw Error("Turn off client package sharing before saving this development draft.");
+     pending=true;save.disabled=approve.disabled=true;
+     const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:false,showPrices:false});
+     if(!active())return false;
+     event.revision=saved.revision;savedSelection=structuredClone(selection);dirty=false;canApprove=false;host.dataset.packagePending="yes";status.textContent="Service configuration draft saved · no Finance posting · release blocked pending integration";sync();return true;
+    }
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
     if(release){
      if(dirty||!canApprove)throw Error("Save classified commercial details first, then obtain client acceptance of the saved quote.");
@@ -591,9 +606,9 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     invalidateQuote();canApprove=!!saved.commercialSaved;
     const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;showOffline();return true;
    }catch(e){if(active())errorPopup([e.message,...(e.details||[])].join("\n"),status);if(propagate)throw e;return false;}
-   finally{pending=false;if(active()){save.disabled=false;approve.disabled=!canApprove||dirty;}}
+   finally{pending=false;if(active()){save.disabled=false;updateServiceControls();}}
   };
-  approve.disabled=!canApprove||dirty;
+  updateServiceControls();
   save.onclick=()=>run(false);approve.onclick=()=>run(true);
   host.savePackageDraftIfDirty=()=>dirty?run(false,true):Promise.resolve(true);
  }catch(e){if(active())host.replaceChildren(make("p","Package selection unavailable: "+e.message));}
