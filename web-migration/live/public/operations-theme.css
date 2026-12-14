@@ -2095,7 +2095,7 @@ body.ops-unified #workspace #ops-event-workspace
  :root[data-po-theme] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-content .ops-event-document-section table :is(th,td){border:1px solid #666!important;padding:3px 5px!important;color:#222!important;-webkit-text-fill-color:#222!important}
  :root[data-po-theme] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-content .ops-event-document-section table th{background:#e8dfca!important}
  :root[data-po-theme] body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-content .ops-event-document-section table td{background:#fff!important}
- .ops-reference-overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0;align-items:start}
+ .ops-reference-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;align-items:start}
  .ops-reference-details,.ops-reference-office{min-width:0;border:1px solid #666;background:#fff;color:#222}
  .ops-reference-office h4,.ops-reference-details .ops-event-contact-group h4{background:#d5c5a0!important;color:#222!important;-webkit-text-fill-color:#222!important;font-size:12px!important;margin:0!important;padding:4px 6px!important}
  :root[data-po-theme] body.ops-unified #workspace #ops-event-workspace .ops-reference-details .ops-work-fields{display:flex!important;flex-direction:column!important;gap:0!important;margin:0!important}
@@ -2351,9 +2351,8 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 #ops-event-workspace .ops-meal-session-table th:nth-child(3){width:20%}
 #ops-event-workspace .ops-meal-session-table th:nth-child(4){width:12%}
 #ops-event-workspace .ops-meal-session-table th:nth-child(5){width:15%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(6){width:19%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(7){width:9%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(8){width:4%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(6){width:28%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(7){width:4%}
 #ops-event-workspace .ops-meal-session-table :is(td,th){padding:2px 3px!important;overflow-wrap:anywhere;vertical-align:middle}
 #ops-event-workspace .ops-meal-session-table :is(input:not([type=hidden]),select,button){min-width:0!important;max-width:100%!important;width:100%!important;box-sizing:border-box;font-size:12px!important;height:28px!important;padding:2px 3px!important}
 #ops-event-workspace .ops-meal-session-table .dp-package-status{display:block;font-size:10px!important;line-height:1.2}
@@ -2414,4 +2413,21 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
  html[data-po-theme="gold"] body.ops-unified #workspace#workspace td:not(:is(.print-preview,.print-sheet,.document-preview) td):has(> :is(.badge,.ops-status-pill).red:only-child,> .po-status-cell > .badge.red){--status-bg:#f6dddd;--status-ink:#722823}
  html[data-po-theme="gold"] body.ops-unified #workspace#workspace td:not(:is(.print-preview,.print-sheet,.document-preview) td):has(> :is(.badge,.ops-status-pill).grey:only-child,> .po-status-cell > .badge.grey){--status-bg:#ece9e0;--status-ink:#393633}
  html[data-po-theme="gold"] body.ops-unified #workspace#workspace td:not(:is(.print-preview,.print-sheet,.document-preview) td) > :is(.badge,.ops-status-pill):only-child,html[data-po-theme="gold"] body.ops-unified #workspace#workspace td:not(:is(.print-preview,.print-sheet,.document-preview) td) > .po-status-cell > .badge{background:transparent!important;color:var(--status-ink,inherit)!important;-webkit-text-fill-color:currentColor!important;border-color:transparent!important;box-shadow:none!important;text-shadow:none!important;border-radius:0}
+}
+
+/* Single Event Sheet menu and compact, linked overview. */
+@media screen {
+ #ops-event-workspace .ops-reference-contacts{min-width:0;border-top:1px solid var(--ui-border,#b9aa8b)}
+ :root[data-po-theme] body.ops-unified #workspace #ops-event-workspace .ops-reference-contacts .ops-work-fields{display:flex!important;flex-direction:column!important;gap:0!important;margin:0!important}
+ #ops-event-workspace .ops-reference-contacts .ops-work-fields>label{display:grid!important;grid-template-columns:minmax(86px,38%) minmax(0,1fr);gap:4px;align-items:center;padding:2px 5px;margin:0!important;border-bottom:1px solid var(--ui-border,#b9aa8b)}
+ #ops-event-workspace .ops-reference-contacts .ops-work-fields>label>*{min-width:0;width:100%;box-sizing:border-box}
+ #ops-event-workspace .ops-reference-contacts .ops-event-contact-group{padding:0!important;margin:0!important}
+ #ops-event-workspace .ops-reference-office td:first-child{width:38%;font-weight:600}
+ #ops-event-workspace .ops-reference-office td small{font-size:10px;white-space:normal}
+ #ops-event-workspace .ops-menu-source[hidden],#ops-event-workspace [data-ops-menu-review][hidden]{display:none!important}
+ #ops-event-workspace .dp-drinks-actions{min-width:0;display:grid;gap:4px;margin:6px 0}
+ #ops-event-workspace .dp-drinks-actions>p{margin:0}
+ #ops-event-workspace .ops-office-combobox input{padding-right:20px!important}
+ #ops-event-workspace .ops-office-combobox:after{content:"▾";position:absolute;right:6px;top:5px;pointer-events:none;color:var(--ui-muted,#666)}
+ @media(max-width:760px){#ops-event-workspace .ops-reference-overview{grid-template-columns:minmax(0,1fr)}}
 }
