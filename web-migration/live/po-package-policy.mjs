@@ -1,4 +1,5 @@
 import {normalizeEventRecipes,calculationRecipes} from "./public/event-beverages.mjs";
+import {validateSavedAlcoholService,validateAlcoholServicePackage} from "./drinks-alcohol-service-policy.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
 import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
@@ -53,7 +54,27 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   plan.eventCustomRecipes=calculationRecipes(custom);
   for(const r of custom)requiredRecipes.push({name:r.name,session:"Reception / Dinner",custom:true});
  }
- plan.packagePolicy.requiredRecipes=requiredRecipes;
+ // New service policy is never accepted from browser PO inputs.
+ // Only a revision-checked approved event snapshot can supply it.
+ if(approved.alcoholService){
+  if(!body.planningEventId)throw Error("APPROVED_EVENT_REQUIRED_FOR_ALCOHOL_SERVICE");
+  const opts=await packageOptions(db),custom=normalizeEventRecipes(approved.customRecipes||[],opts.recipeProducts,opts.recipes);
+  const service=validateSavedAlcoholService(approved.alcoholService,{sessions,products:opts.recipeProducts,recipes:opts.recipes,customRecipes:custom,alcoholPackage:tier});
+  validateAlcoholServicePackage(approved.selection,service,sessions);
+  const eligible=[...service.sharedSessions,...service.earlyExceptions].filter(name=>sessions.some(s=>s.name===name&&Number(s.pax)>0));
+  const full=eligible.filter(name=>plan.packagePolicy.scopes.some(s=>s.sessions.includes(name)&&s.mixersRequired===true&&(s.calculationMode||SERVICE_PACKAGE_MODES[s.packageId]||"Full")==="Full"));
+  if(eligible.some(name=>!full.includes(name)))throw Error("ALCOHOL_SERVICE_REQUIRES_FULL_SOFT_MIXER_COVERAGE");
+  const allowed=[...service.cocktails,...service.mocktails].map(ref=>opts.recipes.find(r=>r.id===ref)?.label).concat(custom.map(r=>r.name));
+  if(allowed.some(name=>!name)||new Set(allowed).size!==allowed.length)throw Error("ALCOHOL_SERVICE_RECIPE_MAPPING_INCOMPLETE");
+  if(plan.drinks.some(d=>Number(d.servings)>0&&(!allowed.includes(d.name)||d.session&&!full.includes(d.session))))throw Error("RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION");
+  if(plan.manualItems?.some(r=>!r.catalogId))throw Error("USE_CATALOGUE_PRODUCTS_FOR_ALCOHOL_SERVICE");
+  if(plan.alcohol.some(r=>!opts.recipeProducts.some(p=>p.id===r.id&&p.alcoholic)))throw Error("UNVERIFIED_ALCOHOL_PRODUCT");
+  plan.packagePolicy.alcoholService=service;
+  plan.packagePolicy.alcoholServiceProductFlags=Object.fromEntries(opts.recipeProducts.map(p=>[p.id,p.alcoholic]));
+  plan.packagePolicy.requiredRecipes=allowed.map(name=>({name,session:full.join(" / "),sessions:full}));
+  plan.eventCustomRecipes=calculationRecipes(custom);
+  plan.alcoholGuests=Math.max(0,...sessions.filter(s=>service.sharedSessions.includes(s.name)).map(s=>Number(s.pax)||0));
+ }else plan.packagePolicy.requiredRecipes=requiredRecipes;
  if(tier&&body.planningEventId)plan.alcoholGuests=Math.max(0,...sessions.filter(s=>s.name==="Reception"||s.name==="Dinner").map(s=>Number(s.pax)||0));
  // Preserve explicit guide overrides, and auto-select approved alcohol products.
  const selectedAlcohol=plan.packagePolicy.items.filter(x=>x.kind==="product"&&/^(welcome|beer|wine-(red|white|rose)|spirits|shots(?:-\d+)?)$/.test(x.groupId));
