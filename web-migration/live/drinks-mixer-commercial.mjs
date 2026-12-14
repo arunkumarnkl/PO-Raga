@@ -30,3 +30,32 @@ export function previewMixerUpgrade({selection,packages,sessions,products,format
  const {package:line}=calculateDrinksCharge({classification:"add-on",pax:billableUnits,ratePence:upgrade.incrementPence,vatBasis,vatBasisPoints});
  return {...base,priceBasis:upgrade.priceBasis,incrementPence:upgrade.incrementPence,billableUnits,netPence:line.netPence,vatPence:line.vatPence,grossPence:line.grossPence,replacements,approvalRequired:true,previewOnly:true};
 }
+
+export async function readMixerUpgradeDraft(db,eventId){
+ const row=await db.prepare("SELECT event_id,revision,status,payload FROM ops_mixer_upgrade_draft WHERE event_id=?").bind(eventId).first();
+ return row?{revision:row.revision,status:row.status,...JSON.parse(row.payload)}:null;
+}
+
+// Every write is compare-and-swap against the exact server-generated quotation,
+// package draft, master and planning revisions. No client-supplied monetary values.
+export async function writeMixerUpgradeDraft({db,eventId,actor,action,input,quote,draft,masterRevision,planningRevision}){
+ const old=await readMixerUpgradeDraft(db,eventId);
+ if(!Number.isSafeInteger(input.mixerRevision)||input.mixerRevision!==(old?.revision||0))throw Error("MIXER_UPGRADE_REVISION_CONFLICT");
+ const guard="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=? AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL))";
+ const args=[planningRevision,eventId,draft.revision,draft.payload,masterRevision,eventId];
+ let result;
+ if(action==="mixer-upgrade-save"){
+  if(!quote?.approvalRequired||quote.grossPence<=0||JSON.stringify(input.quote)!==JSON.stringify(quote)||input.planningRevision!==planningRevision)throw Error("MIXER_UPGRADE_QUOTE_CHANGED");
+  const payload=JSON.stringify({quote,masterRevision,draftRevision:draft.revision});
+  result=await db.prepare("INSERT INTO ops_mixer_upgrade_draft(event_id,finance_extra_id,revision,status,payload,evidence,updated_by) SELECT ?,?,1,'Draft',?,'',? WHERE "+guard+" ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,status='Draft',evidence='',revision=ops_mixer_upgrade_draft.revision+1,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_mixer_upgrade_draft.revision=?").bind(eventId,crypto.randomUUID(),payload,actor,...args,input.mixerRevision).run();
+ }else{
+  if(!old||old.status==="Cancelled")throw Error("MIXER_UPGRADE_DRAFT_REQUIRED");
+  const accept=action==="mixer-upgrade-accept";
+  if(accept&&(old.status!=="Draft"||old.masterRevision!==masterRevision||old.draftRevision!==draft.revision||JSON.stringify(old.quote)!==JSON.stringify(quote)||input.confirm!==true))throw Error("MIXER_UPGRADE_QUOTE_CHANGED");
+  const evidence=typeof input.evidence==="string"?input.evidence.trim():"";
+  if(!evidence||evidence.length>450||/[\x00-\x1f]/.test(evidence))throw Error("MIXER_UPGRADE_EVIDENCE_REQUIRED");
+  result=await db.prepare("UPDATE ops_mixer_upgrade_draft SET status=?,evidence=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND "+guard).bind(accept?"Client accepted":"Cancelled",evidence,actor,eventId,input.mixerRevision,...args).run();
+ }
+ if(!result.meta?.changes)throw Error("MIXER_UPGRADE_REVISION_CONFLICT");
+ return readMixerUpgradeDraft(db,eventId);
+}
