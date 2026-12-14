@@ -21,7 +21,7 @@ export function projectIceCharge(row){
  if(!row||row.category!=="Ice"||row.client_status!=="Accepted"||row.operational_key||row.operational_target)return null;
  validateIceCharge({category:row.category,description:row.description,quantity:row.quantity,units:row.units,unitSalePence:row.unit_sale_pence,unitCostPence:row.unit_cost_pence,vatBasisPoints:row.vat_basis_points});
  const netPence=row.unit_sale_pence,vatPence=Math.round(netPence*row.vat_basis_points/10000);
- return {label:"Additional ice provision",netPence,vatPence,grossPence:netPence+vatPence};
+ return {label:"Ice Charges (Unlimited, including delivery)",netPence,vatPence,grossPence:netPence+vatPence};
 }
 export async function readClientIceCharge(db,eventId){
  const row=await db.prepare("SELECT category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,client_status,operational_key,operational_target FROM ops_finance_extras WHERE id=? AND event_id=?").bind(await iceChargeId(eventId),eventId).first();
