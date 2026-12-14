@@ -9,7 +9,7 @@ import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 
 import {loadMasters} from "./po-api.mjs";
-import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions} from "./po-engine.mjs";
+import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(error,status=422)=>json({ok:false,error},status);
@@ -21,11 +21,11 @@ export async function packageOptions(db){
  const data=await loadMasters(db),products=indexIngredients(records(data.ingredients));
  const productOptions=Object.entries(products).map(([id,x])=>({id:"product:"+id,label:String(x.item||""),category:String(x.category||"")}));
  const recipeOptions=recipeMatrix(data.recipe,products).recipes.map(x=>({id:"recipe:"+x.name,label:x.name,category:x.category}));
- const alcoholCats=new Set(records(data.po_alcohol_matrix).map(x=>String(x.category||"").trim().toLowerCase()));
+ const alcoholMatrix=records(data.po_alcohol_matrix);
  const recipeProducts=Object.entries(products).map(([id,x])=>{
   const category=String(x.category||"").trim(),cat=category.toLowerCase();
   const role=cat==="glasses"?"glassware":cat==="garnish"?"garnish":"ingredient";
-  const alcoholic=alcoholCats.has(cat)||["Wines","Beer","Spirits","Liqueur"].includes(categoryLabel(x))||/prosecco|sparkling.*wine|champagne|^spirits?$/.test(cat);
+  const alcoholic=isAlcoholProduct(x,alcoholMatrix);
   return {id,label:String(x.item||""),unit:String(x.unit||"").trim(),category,role,alcoholic};
  }).filter(x=>x.unit&&x.label);
  return {products:productOptions,recipes:recipeOptions,recipeProducts,softPackageInclusions:softPackageInclusions(data)};
