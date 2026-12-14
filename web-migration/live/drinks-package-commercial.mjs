@@ -31,11 +31,11 @@ export function calculateDrinksCharge(input){
  return {package:pkg,wine,netPence:total("netPence"),vatPence:total("vatPence"),grossPence:total("grossPence")};
 }
 
-export function authorizeDrinksDiscountChange(role,previous,next){
+export function authorizeDrinksDiscountChange(role,previous,next,{plannerAuthorised=false}={}){
  // The caller must supply the authenticated role and persisted previous values, never client claims.
  const key=d=>d==null?"none":JSON.stringify([d.kind,d.value]);
  if(key(previous?.discount)!==key(next?.discount)||key(previous?.wine?.discount)!==key(next?.wine?.discount)){
-  if(!["Finance","OPM"].includes(role))throw Error("DRINKS_DISCOUNT_ROLE_FORBIDDEN");
+  if(!["Finance","OPM"].includes(role)&&!(role==="Planner"&&plannerAuthorised===true))throw Error("DRINKS_DISCOUNT_ROLE_FORBIDDEN");
  }
  return true;
 }
