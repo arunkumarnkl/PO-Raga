@@ -94,7 +94,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const sales=await db.prepare("SELECT id,category,description,quantity,units,unit_sale_pence,revision FROM ops_finance_extras WHERE event_id=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1 AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=ops_finance_extras.id) ORDER BY created_at DESC").bind(eventId).all();
    const eligibleSales=(sales.results||[]).filter(x=>!(event.appliedDrinksExtras||[]).some(a=>a.extraId===x.id));
    let commercialQuote=null;let commercialQuoteError="";if(current&&JSON.parse(current.payload).commercialWrite){try{commercialQuote=await clientCommercialQuote(db,eventId,current);}catch(e){commercialQuoteError=e.message;}}
-   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
+   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,canConfigureAlcoholService:access.role==="Planner",event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
@@ -217,7 +217,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   validateAlcoholServicePackage(selection,alcoholService,event.sessions);
   // Development gate: draft policy may be stored, but may not post new charges
   // or be shared/released until procurement and portal adapters are complete.
-  if(alcoholService&&(input.shareWithClient||input.commercial!==undefined||previous?.commercialWrite||event.approvedDrinksPackages))return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
+  if(alcoholService){
+   if(input.shareWithClient||input.commercial!==undefined||previous?.commercialWrite||event.approvedDrinksPackages)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
+   const existing=await db.prepare("SELECT id FROM ops_drinks_commercial WHERE event_id=? AND status<>'Cancelled' LIMIT 1").bind(eventId).first();
+   if(existing)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
+  }
   let commercialWrite;
   if(input.commercial!==undefined){
    if(input.receiptId||input.sessionSave!==undefined||access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
