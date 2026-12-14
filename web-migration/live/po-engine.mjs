@@ -1,6 +1,7 @@
 import {warehouseSource} from "./warehouse-items.mjs";
 import {mergeHybridMealDetails} from "./hybrid-engine.mjs";
 import {tableDrinkSessions} from "./public/drinks-package-master.mjs";
+import {partitionAlcoholRequirements} from "./drinks-alcohol-service-policy.mjs";
 // Ragasaan purchasing engine — port of po_logic.py, po_v2_logic.py,
 // po_v3_logic.py and po_v34_features.py. No hardcoded ingredient quantities.
 // Input datasets retain the GitHub matrix headings.
@@ -69,6 +70,14 @@ export function categoryLabel(master){const c=String(master.category||"").toLowe
 // UI ordering is independent of the legacy purchase-order calculation/category rules.
 // Match the master category, even if a row is rerouted to Warehouse.
 export const isSoftPackageProduct=master=>String(master?.category||"").trim().toLowerCase()!=="cocktail juices"&&["Water","Juices","Soft Beverages","Mixers"].includes(categoryLabel({category:String(master?.category||"").trim()}));
+// Consistent with the ingredient master and alcohol guide. A water/soft-drink
+// category must never be treated as alcohol merely because it says sparkling.
+export function isAlcoholProduct(master,matrix=[]){
+ const category=String(master?.category||"").trim().toLowerCase();
+ const normalized=categoryLabel({category});
+ if(!category||isSoftPackageProduct(master)||["Water","Juices","Soft Beverages","Mixers","Puree & Syrups"].includes(normalized)||/\b(water|juice|puree|syrup|garnish|glassware)\b/.test(category))return false;
+ return matrix.some(row=>String(row.category||"").trim().toLowerCase()===category)||["Wines","Beer","Spirits","Liqueur"].includes(normalized)||/prosecco|champagne|sparkling.*wine|^spirits?$|^shots?$|^tequila$|^liqueurs?$|^aperitifs?$/.test(category);
+}
 const softPackageGroup=group=>/^(?:water|small bottled water|juices|juice mixers|soft drinks|mixers)$/i.test(String(group||"").trim());
 function packageAllows(input,meal,group,master){
  // Breakfast never auto-orders cola or lemonade. This excludes package
@@ -98,7 +107,7 @@ function withBreakfastSoftRules(rules){
 export function softPackageInclusions(data){
  const masters=indexIngredients(records(data.ingredients)),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));
  const rules=withBreakfastSoftRules(effectiveMealRules(records(data.po_rules))),result={};
- for(const [packageId,mode] of [["standard-soft","Full"],["table-only","TableOnly"]]){
+ for(const [packageId,mode] of [["standard-soft","Full"],["table-only","TableOnly"],["soft-drinks-mixers","Full"]]){
   result[packageId]={};
   for(const meal of MEALS){
    result[packageId][meal]={};
@@ -311,19 +320,27 @@ export function reconcilePackageMeals(policy,details,masters,input){
  }
  return {details:filtered,manual:[...manual.values()],issues,named:[...named]};
 }
-export function calculateOrder(data,input){const masters=indexIngredients(records(data.ingredients)),softEnabled=!!input.mealPackages||input.softPackage!=="None";const importedRules=effectiveMealRules(records(data.po_rules)),rules=input.mealPackages?withBreakfastSoftRules(importedRules):importedRules,settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const matrix=records(data.po_alcohol_matrix),prices=records(data.po_supplier_prices);const guests=Object.fromEntries(MEALS.map(x=>[x,Math.max(0,n(input.guests?.[x]))]));const tables=Object.fromEntries(MEALS.map(x=>[x,input.tables?.[x]===null||input.tables?.[x]===undefined?ceil(guests[x]/guestsPerTable(input.guestsPerTable)):Math.max(0,n(input.tables[x]))]));const juiceIds=Object.fromEntries(MEALS.map(x=>[x,id(input.juiceIds?.[x]||settings[x+"_Juice_ID"])]));const originalMeals=mealDemand({rules,guests,tables,juiceIds,mealPackages:input.mealPackages,packagePolicy:input.packagePolicy,smallWater:input.smallWater,softPackage:input.softPackage||"Regular",mixerPackage:input.mixerPackage||"Regular"},masters);const m=mergeHybridMealDetails(originalMeals.details,(data.hybridGuides||[]).filter(guide=>packageAllows(input,guide.meal,"Hybrid",masters[id(guide.ingredient_id)])),masters,{...input,guests,tables},packFactor,purchaseUnit);m.issues.unshift(...originalMeals.issues);m.details.push(...packageGarnish({...input,guests},masters));const packageReview=reconcilePackageMeals(input.packagePolicy,m.details,masters,input);m.details=packageReview.details;m.issues.push(...packageReview.issues);for(const item of input.packagePolicy?.requiredRecipes||[]){if(item.unsupported||!(input.drinks||[]).some(d=>d.name===item.name&&Number(d.servings)>0))m.issues.push(item.name+" / "+item.session+": confirm recipe servings in Cocktails & Mocktails.");}const parsed=recipeMatrix(data.recipe,masters),halls=resolveHalls(input.halls);
+export function calculateOrder(data,input){const servicePolicy=input.packagePolicy?.alcoholService||null;const masters=indexIngredients(records(data.ingredients)),softEnabled=!!input.mealPackages||input.softPackage!=="None";const importedRules=effectiveMealRules(records(data.po_rules)),rules=input.mealPackages?withBreakfastSoftRules(importedRules):importedRules,settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const matrix=records(data.po_alcohol_matrix),prices=records(data.po_supplier_prices);const guests=Object.fromEntries(MEALS.map(x=>[x,Math.max(0,n(input.guests?.[x]))]));const tables=Object.fromEntries(MEALS.map(x=>[x,input.tables?.[x]===null||input.tables?.[x]===undefined?ceil(guests[x]/guestsPerTable(input.guestsPerTable)):Math.max(0,n(input.tables[x]))]));const juiceIds=Object.fromEntries(MEALS.map(x=>[x,id(input.juiceIds?.[x]||settings[x+"_Juice_ID"])]));const originalMeals=mealDemand({rules,guests,tables,juiceIds,mealPackages:input.mealPackages,packagePolicy:input.packagePolicy,smallWater:input.smallWater,softPackage:input.softPackage||"Regular",mixerPackage:input.mixerPackage||"Regular"},masters);const m=mergeHybridMealDetails(originalMeals.details,(data.hybridGuides||[]).filter(guide=>packageAllows(input,guide.meal,"Hybrid",masters[id(guide.ingredient_id)])),masters,{...input,guests,tables},packFactor,purchaseUnit);m.issues.unshift(...originalMeals.issues);m.details.push(...packageGarnish({...input,guests},masters));const packageReview=reconcilePackageMeals(input.packagePolicy,m.details,masters,input);m.details=packageReview.details;m.issues.push(...packageReview.issues);for(const item of input.packagePolicy?.requiredRecipes||[]){if(item.unsupported||!(input.drinks||[]).some(d=>d.name===item.name&&Number(d.servings)>0))m.issues.push(item.name+" / "+item.session+": confirm recipe servings in Cocktails & Mocktails.");}const parsed=recipeMatrix(data.recipe,masters),halls=resolveHalls(input.halls);
  // Event recipes are supplied only by the server's revision-checked package
  // policy. Keep permanent catalogue recipes unchanged and reject collisions.
  const eventRecipes=Array.isArray(input.eventCustomRecipes)?input.eventCustomRecipes:[],names=new Set(parsed.recipes.map(r=>r.name.trim().toLowerCase()));
  for(const r of eventRecipes){const key=r.name.trim().toLowerCase();if(names.has(key)){m.issues.push(r.name+": event recipe name collides with permanent catalogue");continue;}names.add(key);parsed.recipes.push(r);
-  if(input.alcoholPackage!==true&&(input.drinks||[]).some(d=>d.name===r.name&&Number(d.servings)>0)){
+  if(!servicePolicy&&input.alcoholPackage!==true&&(input.drinks||[]).some(d=>d.name===r.name&&Number(d.servings)>0)){
    const cats=new Set(matrix.map(x=>String(x.category||"").trim().toLowerCase()));
    if(r.ingredients.some(c=>{const p=masters[id(c.id)]||{},cat=String(p.category||"").trim().toLowerCase();return cats.has(cat)||isSparkling(cat)||["Wines","Beer","Spirits","Liqueur"].includes(categoryLabel(p));}))m.issues.push(r.name+": alcoholic ingredients require an authorised alcohol package or OPS procurement review.");
   }
  }
 const mixedHalls=!!(halls.Reception||halls.Dinner)&&hallKey(halls.Reception)!==hallKey(halls.Dinner);
-const groupedDrinks={Reception:[],Dinner:[]};
+const groupedDrinks={Breakfast:[],Lunch:[],Reception:[],Dinner:[]};
 for(const drink of input.drinks||[]){
+ if(servicePolicy){
+  const allowedSessions=[...(servicePolicy.sharedSessions||["Reception","Dinner"]),...(servicePolicy.earlyExceptions||[])];
+  if(drink.session&&allowedSessions.includes(drink.session)){groupedDrinks[drink.session].push(drink);continue;}
+  if(drink.session){m.issues.push(drink.name+": recipe session not approved.");continue;}
+  const evening=allowedSessions.filter(s=>s==="Reception"||s==="Dinner");
+  if(evening.length===1){groupedDrinks[evening[0]].push(drink);continue;}
+  if(!evening.length){m.issues.push(drink.name+": enter an explicit approved meal session.");continue;}
+ }
  if(!mixedHalls){groupedDrinks.Reception.push(drink);continue;}
  if(drink.session==="Reception"||drink.session==="Dinner"){groupedDrinks[drink.session].push(drink);continue;}
  // An unallocated total splits into whole servings; Reception gets the odd serving.
@@ -331,13 +348,13 @@ for(const drink of input.drinks||[]){
  groupedDrinks.Reception.push({...drink,servings:reception});
  groupedDrinks.Dinner.push({...drink,servings:n(drink.servings)-reception});
 }
-const cocktails=Object.fromEntries(["Reception","Dinner"].map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,input.alcoholPackage===true,softEnabled)]));
-const c={raw:sumParts(cocktails.Reception.raw,cocktails.Dinner.raw),names:{},issues:[...new Set([...cocktails.Reception.issues,...cocktails.Dinner.issues])],excluded:[...new Set([...cocktails.Reception.excluded,...cocktails.Dinner.excluded])]};
+const cocktails=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,!!servicePolicy||input.alcoholPackage===true,softEnabled)]));
+const c={raw:Object.values(cocktails).reduce((total,p)=>sumParts(total,p.raw),{}),names:{},issues:[...new Set(Object.values(cocktails).flatMap(p=>p.issues))],excluded:[...new Set(Object.values(cocktails).flatMap(p=>p.excluded))]};
 for(const part of Object.values(cocktails))for(const [iid,names] of Object.entries(part.names))c.names[iid]=[...new Set([c.names[iid],names].filter(Boolean))].join(" · ");
 const tableWineScope=input.packagePolicy?.scopes?.find(s=>s.type==="alcohol"&&s.tableWine===true);
 const tableWineSession=input.packagePolicy?.tableWineSession||tableDrinkSessions(tableWineScope?.sessions)[0];
 const tableWineGuests=input.packagePolicy?.tableWineGuests??(tableWineSession==="Dinner"?guests.Dinner:tableWineSession==="Reception"?input.alcoholGuests:undefined);
-const a=input.alcoholPackage===true?alcoholDemand((input.alcohol||[]).filter(item=>softEnabled||!isSoftPackageProduct(masters[id(item.id)])),matrix,masters,input.alcoholGuests??guests.Dinner,[n(settings.Alcohol_First_Variant_Share,0.7),n(settings.Alcohol_Second_Variant_Share,0.3)],{session:tableWineSession,guests:tableWineGuests}):{raw:{},display:[],issues:[],missingGuides:{},sessions:{}};
+const a=(input.alcoholPackage===true||servicePolicy&&servicePolicy.source!=="none"||servicePolicy?.overrides?.some(x=>x.source!=="none"))?alcoholDemand((input.alcohol||[]).filter(item=>softEnabled||!isSoftPackageProduct(masters[id(item.id)])),matrix,masters,input.alcoholGuests??guests.Dinner,[n(settings.Alcohol_First_Variant_Share,0.7),n(settings.Alcohol_Second_Variant_Share,0.3)],{session:tableWineSession,guests:tableWineGuests}):{raw:{},display:[],issues:[],missingGuides:{},sessions:{}};
 const packageManualKeys=new Set(packageReview.manual.map(x=>x.iid+"|"+x.session));
 const overrideMeals=input.mealOverrides||{};const appliedOverrides=new Set();
 const merged=m.details.map(x=>{
@@ -369,7 +386,7 @@ for(const [iid,amount] of Object.entries(a.raw))componentRow(iid).Alcohol+=amoun
 for(const [iid,patch] of Object.entries(input.componentOverrides||{})){
  if(!masters[iid]||!patch)continue;
  const factor=packFactor(masters[iid]);
- for(const key of ["RecDrinks","Alcohol"])if(patch[key]!==undefined&&patch[key]!==null&&(key==="RecDrinks"?Object.hasOwn(c.raw,iid):input.alcoholPackage===true&&Object.hasOwn(a.raw,iid))){
+ for(const key of ["RecDrinks","Alcohol"])if(patch[key]!==undefined&&patch[key]!==null&&(key==="RecDrinks"?Object.hasOwn(c.raw,iid):(input.alcoholPackage===true||!!servicePolicy)&&Object.hasOwn(a.raw,iid))){
   const amount=Math.max(0,n(patch[key]))*factor;
   componentRow(iid)[key]=amount;
   if(key==="RecDrinks")c.raw[iid]=amount;
@@ -382,13 +399,12 @@ const remarks={...c.names};
 for(const [iid,text] of Object.entries(manualRemarks))remarks[iid]=[remarks[iid],text].filter(Boolean).join(" · ");
 const sessionsByIngredient={},manualDelta={},beerIds=new Set(),mealKeys=new Set(merged.map(line=>line.id+"|"+line.meal));
 for(const [iid,parts] of Object.entries(components)){
- const sessions={Breakfast:parts.Breakfast,Lunch:parts.Lunch,Reception:cocktails.Reception.raw[iid]||0,Dinner:parts.Dinner+(cocktails.Dinner.raw[iid]||0)};
- const originalRecipe=(cocktails.Reception.raw[iid]||0)+(cocktails.Dinner.raw[iid]||0);
+ const meals={Breakfast:parts.Breakfast,Lunch:parts.Lunch,Reception:0,Dinner:parts.Dinner};
+ const sessions=Object.fromEntries(SERVICE_SESSIONS.map(s=>[s,meals[s]+(cocktails[s].raw[iid]||0)]));
+ const originalRecipe=Object.values(cocktails).reduce((sum,p)=>sum+(p.raw[iid]||0),0);
  if(parts.RecDrinks!==originalRecipe){
   if(originalRecipe>0){
-   const reception=(cocktails.Reception.raw[iid]||0)/originalRecipe*parts.RecDrinks;
-   sessions.Reception=reception;
-   sessions.Dinner=parts.Dinner+parts.RecDrinks-reception;
+   for(const session of SERVICE_SESSIONS)sessions[session]=meals[session]+(cocktails[session].raw[iid]||0)/originalRecipe*parts.RecDrinks;
   }else sessions.Reception=parts.RecDrinks;
  }
  const beer=Object.hasOwn(a.raw,iid)&&isBeer(masters[iid].category);
@@ -409,9 +425,29 @@ for(const [iid,parts] of Object.entries(components)){
  sessionsByIngredient[iid]={sessions,editable};
 }
 const finalExtras=sumParts(extras,manualDelta);
+// Do not let client-supplied alcohol enter the supplier/warehouse order,
+// even via manual lines, existing PO overrides, source allocations or offers.
+// The service policy is supplied by the server-owned approved package resolver.
+let excludedSupplyIds=new Set(),externalAlcoholRequirements=[],unassignedAlcoholRequirements=[];
+if(servicePolicy){
+ const flags=input.packagePolicy.alcoholServiceProductFlags;
+ const productRows=Object.entries(masters).map(([productId,master])=>({productId,id:productId,alcoholic:flags?.[productId]===true||isAlcoholProduct(master,matrix)}));
+ const requirements=Object.entries(sessionsByIngredient).map(([iid,entry])=>{
+  const rawDemand=Math.max(0,Object.values(entry.sessions).reduce((sum,value)=>sum+value,extras[iid]||0));
+  const master=masters[iid];
+  const bottle=/^(ml|millilitre|milliliter|l|litre|liter)$/i.test(String(master.unit||"").trim());
+  return {productId:iid,ingredient:String(master.item||""),category:displayCategory(master),rawDemand:round(rawDemand),quantity:ceil(rawDemand),unit:bottle?"Bottle":"Unit",sessionQuantities:Object.fromEntries(Object.entries(entry.sessions).map(([key,value])=>[key,round(value)])),manualQuantity:round(extras[iid]||0),remarks:remarks[iid]||""};
+ });
+ const divided=partitionAlcoholRequirements(requirements,productRows,servicePolicy);
+ excludedSupplyIds=new Set([...divided.external,...divided.unassigned].map(r=>r.productId));
+ externalAlcoholRequirements=divided.external.filter(r=>r.rawDemand>0||a.missingGuides[r.productId]).map(r=>({...r,requiresQuantityReview:!!a.missingGuides[r.productId]}));
+ unassignedAlcoholRequirements=divided.unassigned.filter(r=>r.rawDemand>0);
+ for(const item of unassignedAlcoholRequirements)m.issues.push(item.ingredient+": alcohol supply responsibility is unassigned; review before ordering.");
+}
+const procurementOnly=rows=>Object.fromEntries(Object.entries(rows).filter(([iid])=>!excludedSupplyIds.has(iid)));
 const autoRecipeGlass=new Set(input.warehouseRecipeGlasses?Object.keys(c.raw).filter(iid=>c.raw[iid]>0&&masters[iid]&&displayCategory(masters[iid])==="Glassware"):[]);
 const sources={...Object.fromEntries([...autoRecipeGlass].map(iid=>[iid,"Unit"])),...input.sourceOverrides};
-const baseOrder=finalOrders(merged,c.raw,a.raw,masters,remarks,sources,input.quantityOverrides||{},prices,finalExtras,{sessions:sessionsByIngredient,halls,extras,defaultHall:input.halls?.Default||""},data.reviewedSupplierOffers||{});
+const baseOrder=finalOrders(merged.filter(row=>!excludedSupplyIds.has(row.id)),procurementOnly(c.raw),procurementOnly(a.raw),masters,remarks,sources,input.quantityOverrides||{},prices,procurementOnly(finalExtras),{sessions:sessionsByIngredient,halls,extras,defaultHall:input.halls?.Default||""},data.reviewedSupplierOffers||{});
 const routeIssues=[];
 for(const row of baseOrder)if(row.supplierOffer&&row.quantity*row.packFactor<row.supplierOffer.minimum)routeIssues.push(row.ingredient+": quantity below reviewed supplier minimum.");
 const {routed:order,partsById}=input.sourceAllocation&&Object.keys(input.sourceAllocation).length?
@@ -422,7 +458,7 @@ const editableMeals={};
 for(const detail of merged)(editableMeals[detail.id]??=new Set()).add(detail.meal);
 const editableRecipes=new Set(Object.keys(c.raw));
 const editableAlcohol=new Set(Object.keys(a.raw));
-const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[iid]&&(Object.values(columns).some(x=>x>0)||extras[iid]>0||a.missingGuides[iid]||Object.hasOwn(a.raw,iid)||input.mealColumnOverrides?.[iid]||input.componentOverrides?.[iid]||input.quantityOverrides?.[iid]!==undefined||packageReview.manual.some(x=>x.iid===iid))).map(([iid,columns])=>{
+const breakdownRows=Object.entries(components).filter(([iid,columns])=>!excludedSupplyIds.has(iid)&&masters[iid]&&(Object.values(columns).some(x=>x>0)||extras[iid]>0||a.missingGuides[iid]||Object.hasOwn(a.raw,iid)||input.mealColumnOverrides?.[iid]||input.componentOverrides?.[iid]||input.quantityOverrides?.[iid]!==undefined||packageReview.manual.some(x=>x.iid===iid))).map(([iid,columns])=>{
  const master=masters[iid],factor=packFactor(master),source=sourceOf(master,sources[iid]);
  const offer=data.reviewedSupplierOffers?.[iid],orderFactor=offer?.packSize||packFactor(master,source);
  const rawDemand=Math.max(0,Object.values(sessionsByIngredient[iid].sessions).reduce((sum,value)=>sum+value,extras[iid]||0));
@@ -443,4 +479,4 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>masters[i
   priceMissing:partsById.has(iid)?partsById.get(iid).some(r=>r.priceMissing):item?.priceMissing??false,
   ...(partsById.has(iid)?{routeParts:partsById.get(iid).map(({source,quantity,unit})=>({source,quantity,unit}))}:{}),remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
 }).sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.ingredient.localeCompare(b.ingredient)||a.id.localeCompare(b.id));
-return {order,breakdownRows,mealRows:pivot,originalMealRows:originalPivot,alcoholGuide:a.display,excludedAlcohol:c.excluded,unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues,...routeIssues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
+return {order,breakdownRows,mealRows:pivot.filter(r=>!excludedSupplyIds.has(r.id)),originalMealRows:originalPivot.filter(r=>!excludedSupplyIds.has(r.id)),alcoholGuide:a.display,excludedAlcohol:[...new Set([...c.excluded,...externalAlcoholRequirements.map(r=>r.ingredient)])],...(servicePolicy?{externalAlcoholRequirements,unassignedAlcoholRequirements,excludedSupplyProductIds:[...excludedSupplyIds]}:{}),unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues,...routeIssues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
