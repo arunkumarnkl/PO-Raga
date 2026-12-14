@@ -104,3 +104,124 @@ export function mountEventBeverages({host,products,masterRecipes=[],initial=[],e
  }
  render();return ()=>structuredClone(rows);
 }
+
+/** Draft-only Planner editor. Commercial release remains gated by the server. */
+export function mountAlcoholServiceEditor({host,sessions=[],products=[],recipes=[],initial=null,collectCustom=()=>[],onChange=()=>{},editable=true}){
+ const doc=host.ownerDocument,el=(tag,text)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
+ const names=[...new Set(sessions.map(s=>typeof s==="string"?s:s.name))];
+ const shared=names.filter(n=>["Reception","Dinner"].includes(n));
+ const sources=[["ragasaan","Ragasaan"],["client","Client"],["external","External supplier"],["none","No alcohol"]];
+ const select=(options,value)=>{const node=el("select");for(const [id,label] of options){const option=el("option",label);option.value=id;node.append(option);}node.value=value;return node;};
+ const label=(name,control)=>{const node=el("label",name+" ");node.append(control);return node;};
+ const btn=(text,fn)=>{const node=el("button",text);node.type="button";node.dataset.menuViewOnly="yes";node.onclick=fn;return node;};
+ const details=el("details");details.className="dp-event-package-settings";details.open=!!initial;
+ details.append(el("summary","Alcohol supply / cocktail & mocktail allowance"));
+ const enabled=el("input");enabled.type="checkbox";enabled.checked=!!initial;enabled.disabled=!editable||!!initial;
+ details.append(label("Configure event-wide service",enabled));
+ const body=el("div");body.hidden=!enabled.checked;details.append(body);
+ const note=el("small","Shared Reception / Dinner: "+(shared.join(" / ")||"none")+" · OPS enters servings in Drinks PO. Draft configuration only; release is blocked until integration passes.");
+ body.append(note);
+ const table=el("table");table.className="ops-work-table";const cell=(row,content)=>{const td=row.insertCell();if(typeof content==="string")td.textContent=content;else td.append(content);return td;};
+ const h=table.createTHead().insertRow();for(const t of ["Setting","Selection"])h.append(el("th",t));
+ const tbody=table.createTBody(),row=(name,value)=>{const tr=tbody.insertRow();cell(tr,name);cell(tr,value);};
+ const source=select(sources,initial?.source||"client");source.setAttribute("aria-label","Default alcohol supplier");row("Alcohol supply",source);
+ const exceptions=[];
+ const early=el("div");for(const meal of names.filter(n=>["Breakfast","Lunch"].includes(n))){const box=el("input");box.type="checkbox";box.checked=!!initial?.earlyExceptions?.includes(meal);exceptions.push([meal,box]);early.append(label(meal,box));}if(exceptions.length)row("Early meal exceptions",early);
+ const cocktails=new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]);
+ const kinds=[["Cocktail","cocktailMax","cocktails",r=>cocktails.has(String(r.category||"").trim().toLowerCase())],["Mocktail","mocktailMax","mocktails",r=>["mocktail","mocktails"].includes(String(r.category||"").trim().toLowerCase())]];
+ const recipeControls=[];
+ for(const [type,maxKey,listKey,match] of kinds){
+  const wrap=el("div"),max=el("input");max.type="number";max.min="0";max.max="30";max.step="1";max.value=String(initial?.[maxKey]??0);max.setAttribute("aria-label",type+" maximum choices");
+  const search=el("input");search.type="search";search.placeholder="Search "+type.toLowerCase()+" recipes";search.setAttribute("aria-label",search.placeholder);
+  const pool=recipes.filter(match).sort((a,b)=>String(a.label).localeCompare(String(b.label)));
+  const chosen=new Set(initial?.[listKey]||[]),list=el("div"),count=el("small");list.style.maxHeight="160px";list.style.overflow="auto";
+  const render=()=>{
+   const custom=collectCustom().filter(r=>r.type===type).length,limit=Number(max.value),total=chosen.size+custom;
+   count.textContent=total+" / "+max.value+" selected"+(custom?" (including "+custom+" custom)":"");
+   list.replaceChildren();
+   const q=search.value.trim().toLowerCase();
+   for(const recipe of pool.filter(r=>chosen.has(r.id)||String(r.label).toLowerCase().includes(q))){
+    const box=el("input");box.type="checkbox";box.checked=chosen.has(recipe.id);box.disabled=!editable||!box.checked&&(!Number.isInteger(limit)||total>=limit);
+    box.onchange=()=>{if(box.checked)chosen.add(recipe.id);else chosen.delete(recipe.id);render();onChange();};
+    const entry=label(recipe.label,box);entry.style.display="block";list.append(entry);
+   }
+   if(!list.children.length)list.append(el("small","No matching recipes."));
+   const missing=[...chosen].filter(id=>!pool.some(r=>r.id===id));if(missing.length)list.append(el("small","A saved recipe is no longer in the master. Review before saving."));
+  };
+  max.oninput=()=>{render();onChange();};search.oninput=render;
+  wrap.append(label("Maximum",max),search,count,list);row(type+" choices",wrap);
+  const customSlot=el("div");customSlot.className="dp-service-custom-slot";wrap.append(customSlot);
+  recipeControls.push({type,maxKey,listKey,max,chosen,render,customSlot});render();
+ }
+ row("Cocktail service pricing","Included in soft drinks package");
+ body.append(table);
+ const overrides=el("table");overrides.className="ops-work-table";
+ const oh=overrides.createTHead().insertRow();for(const t of ["Alcohol product","Supplied by",""])oh.append(el("th",t));
+ const ob=overrides.createTBody(),overrideControls=[];
+ const alcoholProducts=products.filter(p=>p.alcoholic===true).sort((a,b)=>String(a.label).localeCompare(String(b.label)));
+ function addOverride(prior={}){
+  const tr=ob.insertRow(),product=select([["","Choose product"],...alcoholProducts.map(p=>[String(p.id),p.label])],prior.productId||"");
+  if(prior.productId&&!product.value){const missing=el("option","Unavailable product · review");missing.value=prior.productId;product.append(missing);product.value=prior.productId;}
+  product.setAttribute("aria-label","Override alcohol product");
+  const supply=select(sources,prior.source||"ragasaan");supply.setAttribute("aria-label","Product supply responsibility");
+  const entry={product,supply,tr};overrideControls.push(entry);cell(tr,product);cell(tr,supply);cell(tr,btn("×",()=>{overrideControls.splice(overrideControls.indexOf(entry),1);tr.remove();onChange();}));
+  product.onchange=supply.onchange=onChange;
+ }
+ for(const item of initial?.overrides||[])addOverride(item);
+ const add=btn("+ Product override",()=>{if(overrideControls.length<200){addOverride();onChange();}});
+ body.append(el("strong","Individual alcohol product overrides"),overrides,add);
+ enabled.onchange=()=>{body.hidden=!enabled.checked;onChange();};source.onchange=onChange;
+ for(const [,box] of exceptions)box.onchange=onChange;
+ if(!editable){for(const control of body.querySelectorAll("input,select,button"))control.disabled=true;}
+ host.append(details);
+ return {enabled:()=>enabled.checked,lockEnabled:()=>{enabled.disabled=true;},customSlots:Object.fromEntries(recipeControls.map(r=>[r.type,r.customSlot])),canShowCustom(type){return enabled.checked&&(shared.length>0||exceptions.some(([,box])=>box.checked))&&(type!=="Cocktail"||source.value!=="none"||overrideControls.some(r=>r.product.value&&r.supply.value!=="none"));},refresh:()=>{for(const r of recipeControls){r.render();const n=Number(r.max.value),total=r.chosen.size+collectCustom().filter(x=>x.type===r.type).length;for(const b of r.customSlot.querySelectorAll("button"))if(b.getAttribute("aria-label")?.startsWith("Add custom"))b.disabled=!editable||total>=n||!Number.isInteger(n);}},collect(){
+  if(!enabled.checked)return undefined;
+  const values={source:source.value,earlyExceptions:exceptions.filter(([,box])=>box.checked).map(([meal])=>meal),overrides:overrideControls.map(r=>({productId:r.product.value,source:r.supply.value}))};
+  for(const r of recipeControls){
+   const n=Number(r.max.value);if(!r.max.value.trim()||!Number.isInteger(n)||n<0||n>30)throw Error("Enter a maximum between 0 and 30.");
+   values[r.maxKey]=n;values[r.listKey]=[...r.chosen];
+  }
+  if(values.overrides.some(r=>!r.productId||r.source===values.source)||new Set(values.overrides.map(r=>r.productId)).size!==values.overrides.length)throw Error("Review alcohol product overrides: select unique products and a different supply source.");
+  return values;
+ }};
+}
+
+// Standalone browser function: the public portal embeds its source in a nonce
+// protected script. Never includes purchase costs, ingredients or supply rules.
+export function renderClientAlcoholChoices(root,model,{initial=null,readOnly=false}={}){
+ const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ root.replaceChildren();
+ root.append(el("h3","Your cocktail and mocktail choices"),el("p","Shared service: "+(model.sessions.join(" / ")||"Not configured")+". Select up to the allowance set by your planner. Your selections are requests until reviewed."));
+ const groups=[];
+ for(const [key,title] of [["cocktails","Cocktails"],["mocktails","Mocktails"]]){
+  const group=model[key],chosen=new Set(initial?.[key]??group.selected);
+  const section=el("section");section.className="selection-panel";
+  const header=el("h3",title),status=el("p"),search=el("input"),list=el("div");
+  status.setAttribute("aria-live","polite");search.type="search";search.placeholder="Search "+title.toLowerCase();search.setAttribute("aria-label",search.placeholder);
+  section.append(header,status);
+  if(group.custom.length)section.append(el("p","Planner-selected custom drinks: "+group.custom.join(", ")));
+  if(!readOnly)section.append(search);
+  section.append(list);root.append(section);
+  function render(){
+   const count=chosen.size+group.custom.length;status.textContent=count+" of "+group.maximum+" maximum selected";
+   list.replaceChildren();const q=search.value.trim().toLowerCase();
+   for(const item of group.options){
+    if(readOnly&&!chosen.has(item.id)||!readOnly&&!chosen.has(item.id)&&!item.label.toLowerCase().includes(q))continue;
+    const label=el("label"),box=el("input");box.type="checkbox";box.checked=chosen.has(item.id);
+    box.disabled=readOnly||!box.checked&&count>=group.maximum;
+    box.onchange=()=>{if(box.checked){if(chosen.size+group.custom.length<group.maximum)chosen.add(item.id);}else chosen.delete(item.id);render();};
+    label.append(box,doc.createTextNode(" "+item.label));list.append(label);
+   }
+   if(!list.children.length)list.append(el("small",readOnly?"No selections.":"No matching choices."));
+  }
+  search.oninput=render;render();groups.push({key,group,chosen});
+ }
+ return ()=>{
+  const values={};
+  for(const {key,group,chosen} of groups){
+   if(chosen.size+group.custom.length>group.maximum||[...chosen].some(id=>!group.options.some(r=>r.id===id)))throw Error("Review drink choices against the current allowance.");
+   values[key]=group.options.filter(r=>chosen.has(r.id)).map(r=>r.id);
+  }
+  return groups.some(({key,group})=>values[key].length!==group.selected.length||values[key].some(id=>!group.selected.includes(id)))?values:undefined;
+ };
+}
