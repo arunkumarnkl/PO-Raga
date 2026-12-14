@@ -150,7 +150,8 @@ export function mountAlcoholServiceEditor({host,sessions=[],products=[],recipes=
   };
   max.oninput=()=>{render();onChange();};search.oninput=render;
   wrap.append(label("Maximum",max),search,count,list);row(type+" choices",wrap);
-  recipeControls.push({maxKey,listKey,max,chosen,render});render();
+  const customSlot=el("div");customSlot.className="dp-service-custom-slot";wrap.append(customSlot);
+  recipeControls.push({type,maxKey,listKey,max,chosen,render,customSlot});render();
  }
  row("Cocktail service pricing","Included in soft drinks package");
  body.append(table);
@@ -173,7 +174,7 @@ export function mountAlcoholServiceEditor({host,sessions=[],products=[],recipes=
  for(const [,box] of exceptions)box.onchange=onChange;
  if(!editable){for(const control of body.querySelectorAll("input,select,button"))control.disabled=true;}
  host.append(details);
- return {enabled:()=>enabled.checked,refresh:()=>recipeControls.forEach(r=>r.render()),collect(){
+ return {enabled:()=>enabled.checked,lockEnabled:()=>{enabled.disabled=true;},customSlots:Object.fromEntries(recipeControls.map(r=>[r.type,r.customSlot])),canShowCustom(type){return enabled.checked&&(shared.length>0||exceptions.some(([,box])=>box.checked))&&(type!=="Cocktail"||source.value!=="none"||overrideControls.some(r=>r.product.value&&r.supply.value!=="none"));},refresh:()=>{for(const r of recipeControls){r.render();const n=Number(r.max.value),total=r.chosen.size+collectCustom().filter(x=>x.type===r.type).length;for(const b of r.customSlot.querySelectorAll("button"))if(b.getAttribute("aria-label")?.startsWith("Add custom"))b.disabled=!editable||total>=n||!Number.isInteger(n);}},collect(){
   if(!enabled.checked)return undefined;
   const values={source:source.value,earlyExceptions:exceptions.filter(([,box])=>box.checked).map(([meal])=>meal),overrides:overrideControls.map(r=>({productId:r.product.value,source:r.supply.value}))};
   for(const r of recipeControls){
