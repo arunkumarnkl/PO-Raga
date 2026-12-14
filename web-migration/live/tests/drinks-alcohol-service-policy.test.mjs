@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeEventAlcoholService,partitionAlcoholRequirements,validateSavedAlcoholService,resolveDraftAlcoholService,validateAlcoholServicePackage} from "../drinks-alcohol-service-policy.mjs";
+import {normalizeEventAlcoholService,partitionAlcoholRequirements,validateSavedAlcoholService,resolveDraftAlcoholService,validateAlcoholServicePackage,projectClientAlcoholService,normalizeClientAlcoholChoices,clientAlcoholChoicesChanged} from "../drinks-alcohol-service-policy.mjs";
 
 const products=[{id:"vodka",alcoholic:true},{id:"gin",alcoholic:true},{id:"juice",alcoholic:false}];
 const recipes=[{id:"recipe:A",category:"Vodka"},{id:"recipe:B",category:"Mocktails"}];
@@ -61,4 +61,26 @@ test("mixer service covers all Reception and Dinner sessions and needs a policy"
  assert.throws(()=>validateAlcoholServicePackage(selection,null,ctx.sessions),/ALCOHOL_SERVICE_CONFIGURATION_REQUIRED/);
  assert.throws(()=>validateAlcoholServicePackage({...selection,soft:[row("Dinner")]},policy,ctx.sessions),/SHARED_RECEPTION_DINNER_SERVICE_REQUIRED/);
  assert.throws(()=>validateAlcoholServicePackage({...selection,soft:[row("Breakfast")]},policy,ctx.sessions),/INVALID_MIXER_SERVICE_SESSION/);
+});
+
+test("client projection excludes procurement and supply fields; fixed custom recipes consume allowance",()=>{
+ const master=recipes.map(r=>({...r,label:r.id,privateCost:100,ingredients:[{id:"vodka"}]}));
+ const policy=normalizeEventAlcoholService(draft,ctx);
+ const custom=[{type:"Cocktail",name:"Planner special",ingredients:[{id:"vodka",qty:50}],notes:"internal"}];
+ const model=projectClientAlcoholService(policy,master,custom);
+ assert.deepEqual(Object.keys(model).sort(),["cocktails","mocktails","sessions"]);
+ assert.deepEqual(model.cocktails.custom,["Planner special"]);
+ assert.deepEqual(model.cocktails.options,[{id:"recipe:A",label:"recipe:A"}]);
+ assert.deepEqual(model.sessions,["Reception","Dinner"]);
+ for(const secret of ["privateCost","ingredients","notes","overrides","ragasaan","productId"])assert.ok(!JSON.stringify(model).includes(secret));
+ assert.deepEqual(normalizeClientAlcoholChoices({cocktails:[],mocktails:["recipe:B"]},model),{cocktails:[],mocktails:["recipe:B"]});
+ assert.throws(()=>normalizeClientAlcoholChoices({cocktails:["recipe:A","recipe:A"],mocktails:[]},model),/INVALID_CLIENT_ALCOHOL_CHOICES/);
+ assert.throws(()=>normalizeClientAlcoholChoices({cocktails:["recipe:B"],mocktails:[]},model),/INVALID_CLIENT_ALCOHOL_CHOICES/);
+ assert.throws(()=>normalizeClientAlcoholChoices({cocktails:[],mocktails:[],source:"ragasaan"},model),/INVALID_CLIENT_ALCOHOL_CHOICES/);
+ assert.throws(()=>normalizeClientAlcoholChoices({cocktails:[],mocktails:[]},null),/INVALID_CLIENT_ALCOHOL_CHOICES/);
+ assert.equal(clientAlcoholChoicesChanged({cocktails:["recipe:A"],mocktails:["recipe:B"]},model),false);
+ assert.equal(clientAlcoholChoicesChanged({cocktails:[],mocktails:["recipe:B"]},model),true);
+ const extra={id:"recipe:C",category:"Gin",label:"Second cocktail"};
+ const expanded=projectClientAlcoholService(policy,[...master,extra],custom);
+ assert.throws(()=>normalizeClientAlcoholChoices({cocktails:["recipe:A","recipe:C"],mocktails:[]},expanded),/INVALID_CLIENT_ALCOHOL_CHOICES/);
 });
