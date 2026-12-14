@@ -4,7 +4,7 @@ import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSe
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
 import {commercialQuoteScopes,previewCommercialQuote} from "./drinks-commercial-quote.mjs";
-import {previewMixerUpgrade} from "./drinks-mixer-commercial.mjs";
+import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft} from "./drinks-mixer-commercial.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 
@@ -93,10 +93,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(!event||!admin&&!plannerOwnsEvent(session,event))return fail("EVENT_NOT_FOUND",404);
   const current=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
   if(method==="GET"){
-   const sales=await db.prepare("SELECT id,category,description,quantity,units,unit_sale_pence,revision FROM ops_finance_extras WHERE event_id=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1 AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=ops_finance_extras.id) ORDER BY created_at DESC").bind(eventId).all();
+   const sales=await db.prepare("SELECT id,category,description,quantity,units,unit_sale_pence,revision FROM ops_finance_extras WHERE event_id=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1 AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=ops_finance_extras.id) AND NOT EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft m WHERE m.finance_extra_id=ops_finance_extras.id) ORDER BY created_at DESC").bind(eventId).all();
    const eligibleSales=(sales.results||[]).filter(x=>!(event.appliedDrinksExtras||[]).some(a=>a.extraId===x.id));
    let commercialQuote=null;let commercialQuoteError="";if(current&&JSON.parse(current.payload).commercialWrite){try{commercialQuote=await clientCommercialQuote(db,eventId,current);}catch(e){commercialQuoteError=e.message;}}
-   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
+   const mixerUpgrade=await readMixerUpgradeDraft(db,eventId);
+   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,mixerUpgrade,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
@@ -107,6 +108,21 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
    const quote=previewMixerUpgrade({selection,packages,sessions:event.sessions,products:options.products,format:input.format,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints});
    return json({ok:true,quote,masterRevision:master.revision,draftRevision:current?.revision||0,planningRevision:row.revision});
+  }
+  if(["mixer-upgrade-save","mixer-upgrade-accept","mixer-upgrade-cancel"].includes(input.action)){
+   if(access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
+   if(!current)return fail("SAVE_PACKAGE_DRAFT_FIRST",409);
+   const saved=JSON.parse(current.payload);
+   const old=await readMixerUpgradeDraft(db,eventId);
+   let quote=null;
+   if(input.action!=="mixer-upgrade-cancel"){
+    if(saved.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
+    const source=input.action==="mixer-upgrade-save"?input:old?.quote;
+    if(!source)return fail("MIXER_UPGRADE_DRAFT_REQUIRED",409);
+    quote=previewMixerUpgrade({selection:normalizePackageRequest(saved.selection,packages,event.sessions.map(s=>s.name),requestItems(options)),packages,sessions:event.sessions,products:options.products,format:source.format,vatBasis:source.vatBasis,vatBasisPoints:source.vatBasisPoints});
+   }
+   const mixerUpgrade=await writeMixerUpgradeDraft({db,eventId,actor:session.id,action:input.action,input,quote,draft:current,masterRevision:master.revision,planningRevision:row.revision});
+   return json({ok:true,mixerUpgrade});
   }
   if(input.action==="commercial-preview"){
    // Read-only; existing save/approval paths are unchanged until atomic writes are integrated.
@@ -224,7 +240,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(input.receiptId||input.sessionSave!==undefined||access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
    const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions);
    const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
-   const legacyExtras=(await db.prepare("SELECT id FROM ops_finance_extras e WHERE e.event_id=? AND e.category IN ('Drinks','Package Upgrade') AND e.client_status<>'Rejected' AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id)").bind(eventId).all()).results||[];
+   const legacyExtras=(await db.prepare("SELECT id FROM ops_finance_extras e WHERE e.event_id=? AND e.category IN ('Drinks','Package Upgrade') AND e.client_status<>'Rejected' AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id) AND NOT EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft m WHERE m.finance_extra_id=e.id)").bind(eventId).all()).results||[];
    commercialWrite=prepareCommercialDraft({event,scopes,inputs:input.commercial,records,legacyExtras,actor:{id:session.id,role:access.role},planningRevision:row.revision,draftRevision:(current?.revision||0)+1});
   }
   const payload=JSON.stringify({selection,customRecipes,masterRevision:master.revision,shareWithClient:input.shareWithClient,showPrices:false,status:"Draft",...(commercialWrite?{commercialWrite}:{}),...(priceOverrides.length||input.priceOverrides!==undefined||previous?.priceOverrides!==undefined?{priceOverrides}: {})});
