@@ -3,7 +3,8 @@ import {inheritPackageChoices} from "./package-inheritance.mjs";
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
-import {commercialQuoteScopes,previewCommercialQuote} from "./drinks-commercial-quote.mjs";
+import {commercialQuoteScopes,previewCommercialQuote,commercialScopeMatchesPlan} from "./drinks-commercial-quote.mjs";
+import {assertSharedSoftTransition,SHARED_SOFT_PACKAGE} from "./drinks-shared-soft-scope.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 
@@ -105,9 +106,10 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,overrides),event.sessions);
    const records=await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all();
    const rows=scopes.map(scope=>{
+    assertSharedSoftTransition(scope,records.results||[]);
     const old=(records.results||[]).find(x=>x.scope_type===scope.type&&x.scope_slot===scope.slot);
     const prior=old?{...JSON.parse(old.payload),packageId:old.package_id,status:old.status}:null;
-    const historic=event.approvedDrinksPackages?.scopes?.find(x=>x.type===scope.type&&(scope.type==="alcohol"||x.sessions.includes(scope.slot)));
+    const historic=event.approvedDrinksPackages?.scopes?.find(x=>commercialScopeMatchesPlan(scope,x));
     const terms=input.commercial?.find(x=>x.type===scope.type&&x.slot===scope.slot);
     const upgradeReview=!!(historic&&historic.packageId!==scope.packageId&&!prior);
     return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,savedTerms:prior?.terms||null,savedPaxOverride:prior?.paxOverride??null,savedReason:prior?.reason||"",upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
@@ -123,11 +125,12 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
    const target=records.find(r=>r.id===input.commercialId);
    if(!target||target.revision!==input.expectedCommercialRevision||target.status!=="Provisional")return fail("DRINKS_CONFIRMED_CANCELLATION_REQUIRES_FINANCE",409);
-   if(event.approvedDrinksPackages?.scopes?.some(s=>s.type===target.scope_type&&(target.scope_type==="alcohol"||s.sessions.includes(target.scope_slot))))return fail("DRINKS_CONFIRMED_CANCELLATION_REQUIRES_FINANCE",409);
+   if(event.approvedDrinksPackages?.scopes?.some(s=>s.type===target.scope_type&&(target.scope_type==="alcohol"||(target.scope_slot==="shared"?s.sessions.some(n=>["Reception","Dinner"].includes(n)):s.sessions.includes(target.scope_slot)))))return fail("DRINKS_CONFIRMED_CANCELLATION_REQUIRES_FINANCE",409);
    const savedRows=draft.commercialWrite.rows;
    if(!savedRows.some(w=>w.id===target.id)||savedRows.some(w=>{const r=records.find(r=>r.id===w.id);return !r||r.status==="Cancelled"||r.package_id!==w.packageId||JSON.stringify(JSON.parse(r.payload))!==JSON.stringify(w.payload);}))return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
    const proposed=structuredClone(draft.selection);
    if(target.scope_type==="alcohol")proposed.alcohol=null;
+   else if(target.scope_slot==="shared")proposed.soft=proposed.soft.filter(s=>!(s.packageId===SHARED_SOFT_PACKAGE&&["Reception","Dinner"].includes(s.session)));
    else proposed.soft=proposed.soft.filter(s=>s.session!==target.scope_slot);
    const selection=normalizePackageRequest(proposed,packages,event.sessions.map(s=>s.name),requestItems(options));
    const selectedIds=new Set([selection.alcohol?.packageId,...selection.soft.map(s=>s.packageId)].filter(Boolean));
