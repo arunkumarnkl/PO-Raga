@@ -18,9 +18,12 @@ export function prepareCommercialDraft({event,scopes,inputs,records,legacyExtras
   if(!old&&historic&&historic.packageId!==scope.packageId&&input.classification==="add-on")throw Error("DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED");
   const terms=commercialQuoteTerms(scope,input,prior);
   if(!old&&(terms.classification==="add-on"||terms.wine?.classification==="add-on")&&legacyExtras.length)throw Error("DRINKS_EXISTING_FINANCE_EXTRA_REVIEW_REQUIRED");
-  authorizeDrinksDiscountChange(actor.role,prior?.terms,terms);
+  authorizeDrinksDiscountChange(actor.role,prior?.terms,terms,{plannerAuthorised:actor.plannerDiscountAuthorised===true});
   const reason=input.overrideReason||"";
   if(typeof reason!=="string"||reason.length>500||/[\x00-\x1f]/.test(reason))throw Error("INVALID_DRINKS_COMMERCIAL_INPUT");
+  const discountKey=d=>d==null?"none":JSON.stringify([d.kind,d.value]);
+  const changedDiscount=discountKey(prior?.terms?.discount)!==discountKey(terms.discount)||discountKey(prior?.terms?.wine?.discount)!==discountKey(terms.wine?.discount);
+  if(changedDiscount&&!reason.trim())throw Error("DRINKS_DISCOUNT_REASON_REQUIRED");
   const payload=buildCommercialPayload(terms,{package:scope.name,wine:"Wine table service · "+scope.name},prior?.financeIds||{package:crypto.randomUUID(),wine:crypto.randomUUID()},reason);
   payload.paxOverride=input.paxOverride??null;
   if(old?.status==="Confirmed"&&JSON.stringify(payload)!==old.payload&&!reason.trim())throw Error("DRINKS_AMENDMENT_REASON_REQUIRED");
