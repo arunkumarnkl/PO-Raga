@@ -2829,6 +2829,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       for(const meal of model.menu)section(meal.name,meal.dishes.map(d=>[d.name,d.course,d.dietary,'Declared: '+(d.declared.join(', ')||'Verify with catering team'),'May contain: '+(d.may.join(', ')||'Verify with catering team')].filter(Boolean).join(' · ')));
       if(model.drinks?.alcoholService){const choices=make('section','');choices.className='raga-client-preview-section';preview.append(choices);renderClientAlcoholChoices(choices,model.drinks.alcoholService,{readOnly:!['edit','review'].includes(model.permissions?.drinks)});if(model.drinks.previewOnly)preview.append(make('small','Service configuration preview only. No client release or commercial posting is permitted yet.'));}
       else if(model.drinks)section('Available drinks packages',model.drinks.packages.map(p=>p.name+(typeof p.price==='number'?' · £'+p.price.toFixed(2)+' + VAT / guest':'')));
+      if(model.iceCharge)section('Additional ice charge',[model.iceCharge.label,'Net '+cash(model.iceCharge.netPence)+' · VAT '+cash(model.iceCharge.vatPence)+' · Total '+cash(model.iceCharge.grossPence),'Planner-confirmed · display only']);
       preview.append(make('small','Client-safe content preview · no invitation created or response submitted.'));
      }else if(action==='receipts'){
       if(!response.receipts?.length&&!response.drafts?.length)region.textContent='No client responses recorded.';
