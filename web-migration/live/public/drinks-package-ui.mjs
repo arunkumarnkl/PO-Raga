@@ -29,14 +29,16 @@ export function renderPackagePicker(root,model,initial={}){
   if(!model.customHosts)return;
   for(const [kind,node] of Object.entries(model.customHosts)){
    const selected=entry?.select?.value,bar=entry?.type==="alcohol"||["Reception","Dinner"].includes(entry?.session);
-   const allowed=!!selected&&bar&&!["no-drinks","table-only"].includes(selected)&&(kind!=="Cocktail"||entry?.type==="alcohol");
-   const slot=allowed&&entry?.customSlots?.[kind]||fallbackSlots[kind];
+   const service=model.serviceEditor,serviceActive=service?.enabled()===true;
+   const allowed=serviceActive?service.canShowCustom(kind):!!selected&&bar&&!["no-drinks","table-only"].includes(selected)&&(kind!=="Cocktail"||entry?.type==="alcohol");
+   const slot=allowed&&(serviceActive?service.customSlots[kind]:entry?.customSlots?.[kind])||fallbackSlots[kind];
    if(node.parentElement!==slot)slot.append(node);
    node.hidden=!allowed;
    fallbackSlots[kind].parentElement.hidden=!allowed||slot!==fallbackSlots[kind];
   }
   customFallback.hidden=Object.values(fallbackSlots).every(x=>x.parentElement.hidden);
  }
+ root.refreshCustomPlacement=()=>placeCustom(focused);
  function entryValue(entry){
   return {packageId:entry.select.value,selected:Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()])),mixersRequired:entry.mixersRequired===true,...(entry.type==="alcohol"?{tableWine:entry.tableWine?.checked===true}:{})};
  }
@@ -336,7 +338,8 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
   const customHosts=Object.fromEntries(["Cocktail","Mocktail"].map(kind=>{const node=make("div");node.className="ops-event-beverages dp-custom-recipes";return [kind,node];}));
-  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts,softPackageInclusions:master.options?.softPackageInclusions},initial);
+  const pickerModel={packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts,softPackageInclusions:master.options?.softPackageInclusions};
+  const collect=renderPackagePicker(picker,pickerModel,initial);
   const collectCustom=mountEventBeverages({host:picker,typeHosts:customHosts,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   // One picker/collector is moved within the Bar table; no duplicate editors.
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
@@ -524,8 +527,8 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const serviceEditable=event.canConfigureAlcoholService===true&&!draft.commercialWrite&&!event.approved;
   const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
   if(!serviceEditable)serviceHost.append(make("small","New service policy editing is restricted to authorised Planners without existing approved or commercial records during integration."));
-  refreshService=service.refresh;
-  function updateServiceControls(){const on=service.enabled();save.textContent=on?"Save service configuration draft":"Save draft & sync Finance";quoteButton.disabled=on;if(on)approve.disabled=true;else approve.disabled=!canApprove||dirty;}
+  pickerModel.serviceEditor=service;refreshService=service.refresh;
+  function updateServiceControls(){picker.refreshCustomPlacement?.();service.refresh();const on=service.enabled();save.textContent=on?"Save service configuration draft":"Save draft & sync Finance";quoteButton.disabled=on;if(on)approve.disabled=true;else approve.disabled=!canApprove||dirty;}
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
@@ -586,7 +589,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      pending=true;save.disabled=approve.disabled=true;
      const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:false,showPrices:false});
      if(!active())return false;
-     event.revision=saved.revision;savedSelection=structuredClone(selection);dirty=false;canApprove=false;host.dataset.packagePending="yes";status.textContent="Service configuration draft saved · no Finance posting · release blocked pending integration";sync();return true;
+     event.revision=saved.revision;service.lockEnabled();savedSelection=structuredClone(selection);dirty=false;canApprove=false;host.dataset.packagePending="yes";status.textContent="Service configuration draft saved · no Finance posting · release blocked pending integration";sync();return true;
     }
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
     if(release){
