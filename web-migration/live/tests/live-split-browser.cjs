@@ -1575,8 +1575,23 @@ async function verifyLiveAcceptance(context,base){
   const drinksSection=page.locator('[data-doc-section="drinks"]');
   await drinksSection.locator(".dp-drinks-actions").waitFor({state:"attached"});
   assert.match(await drinksSection.locator(".dp-selected-drinks").textContent(),/QA lemonade/);
-  assert.equal(await drinksSection.getByRole("button",{name:"Choose drinks for Lunch",exact:true}).count(),1);
+  // The Drinks section is inactive while the Event Details tab is selected.
+  // Exercise the actual navigation and editor rather than counting hidden roles.
+  await page.locator('[data-ops-pro-tab="drinks"]').click();
+  await drinksSection.waitFor({state:"visible"});
+  const chooseDrinks=drinksSection.getByRole("button",{name:"Choose drinks for Lunch",exact:true});
+  await chooseDrinks.waitFor({state:"visible"});
+  assert.equal(await chooseDrinks.count(),1,"Exactly one beverage editor in the active Drinks section");
+  assert.equal(await mealTable.isVisible(),false,"Meal table is inactive in Drinks view");
+  await chooseDrinks.click();
+  const beverageDialog=page.getByRole("dialog",{name:"Beverage selection",exact:true});
+  await beverageDialog.waitFor({state:"visible"});
+  await beverageDialog.getByRole("button",{name:"Close beverage selection",exact:true}).click();
+  await beverageDialog.waitFor({state:"hidden"});
   assert.equal(await page.locator('[data-doc-section="sessions"] .dp-event-package-actions').count(),0,"Commercial actions belong to Drinks");
+  await page.locator('[data-ops-pro-tab="details"]').click();
+  await overview.waitFor({state:"visible"});
+  assert.equal(await drinksSection.isVisible(),false,"Drinks list is hidden in Event Details");
    const officeRequirements=page.locator("#ops-event-workspace .ops-office-extras [data-office-requirements][data-kitchen-requirements]");
    assert.equal(await officeRequirements.count(),1,"Additional requirements are edited once in the Event Sheet Office to Arrange section");
    assert.equal(await page.locator("#ops-event-workspace [data-kitchen-requirements]").count(),1,"No duplicate requirements editor on Event Sheet");
