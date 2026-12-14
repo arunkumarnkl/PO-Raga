@@ -57,7 +57,7 @@ export async function clientDrinksModel(db,eventId,sessions,{plannerPreview=fals
  const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
  const overrides=normalizeEventPackagePrices(saved.priceOverrides||[],saved.selection,packages);
  const commercialQuote=await clientCommercialQuote(db,eventId,draft);
- const customRecipes=normalizeEventRecipes(saved.customRecipes||[],options.recipeProducts,options.recipes);
+ const customRecipes=saved.alcoholService?normalizeEventRecipes(saved.customRecipes||[],options.recipeProducts,options.recipes):[];
  const policy=saved.alcoholService?validateSavedAlcoholService(saved.alcoholService,{sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!saved.selection.alcohol}):null;
  const alcoholService=policy?projectClientAlcoholService(policy,options.recipes,customRecipes):null;
  return {packages:packageProjection(applyEventPackagePrices(packages,overrides),false),sessions,requests:policy?[]:requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection,...(commercialQuote?{commercialQuote}: {}),...(alcoholService?{alcoholService,previewOnly:true}: {})};
