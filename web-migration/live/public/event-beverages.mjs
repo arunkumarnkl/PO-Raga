@@ -185,3 +185,43 @@ export function mountAlcoholServiceEditor({host,sessions=[],products=[],recipes=
   return values;
  }};
 }
+
+// Standalone browser function: the public portal embeds its source in a nonce
+// protected script. Never includes purchase costs, ingredients or supply rules.
+export function renderClientAlcoholChoices(root,model,{initial=null,readOnly=false}={}){
+ const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ root.replaceChildren();
+ root.append(el("h3","Your cocktail and mocktail choices"),el("p","Shared service: "+(model.sessions.join(" / ")||"Not configured")+". Select up to the allowance set by your planner. Your selections are requests until reviewed."));
+ const groups=[];
+ for(const [key,title] of [["cocktails","Cocktails"],["mocktails","Mocktails"]]){
+  const group=model[key],chosen=new Set(initial?.[key]??group.selected);
+  const section=el("section");section.className="selection-panel";
+  const header=el("h3",title),status=el("p"),search=el("input"),list=el("div");
+  status.setAttribute("aria-live","polite");search.type="search";search.placeholder="Search "+title.toLowerCase();search.setAttribute("aria-label",search.placeholder);
+  section.append(header,status);
+  if(group.custom.length)section.append(el("p","Planner-selected custom drinks: "+group.custom.join(", ")));
+  if(!readOnly)section.append(search);
+  section.append(list);root.append(section);
+  function render(){
+   const count=chosen.size+group.custom.length;status.textContent=count+" of "+group.maximum+" maximum selected";
+   list.replaceChildren();const q=search.value.trim().toLowerCase();
+   for(const item of group.options){
+    if(readOnly&&!chosen.has(item.id)||!readOnly&&!chosen.has(item.id)&&!item.label.toLowerCase().includes(q))continue;
+    const label=el("label"),box=el("input");box.type="checkbox";box.checked=chosen.has(item.id);
+    box.disabled=readOnly||!box.checked&&count>=group.maximum;
+    box.onchange=()=>{if(box.checked){if(chosen.size+group.custom.length<group.maximum)chosen.add(item.id);}else chosen.delete(item.id);render();};
+    label.append(box,doc.createTextNode(" "+item.label));list.append(label);
+   }
+   if(!list.children.length)list.append(el("small",readOnly?"No selections.":"No matching choices."));
+  }
+  search.oninput=render;render();groups.push({key,group,chosen});
+ }
+ return ()=>{
+  const values={};
+  for(const {key,group,chosen} of groups){
+   if(chosen.size+group.custom.length>group.maximum||[...chosen].some(id=>!group.options.some(r=>r.id===id)))throw Error("Review drink choices against the current allowance.");
+   values[key]=group.options.filter(r=>chosen.has(r.id)).map(r=>r.id);
+  }
+  return groups.some(({key,group})=>values[key].length!==group.selected.length||values[key].some(id=>!group.selected.includes(id)))?values:undefined;
+ };
+}
