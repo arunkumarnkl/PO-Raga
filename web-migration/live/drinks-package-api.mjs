@@ -4,6 +4,7 @@ import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSe
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
 import {commercialQuoteScopes,previewCommercialQuote} from "./drinks-commercial-quote.mjs";
+import {previewMixerUpgrade} from "./drinks-mixer-commercial.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 
@@ -102,6 +103,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
+  if(input.action==="mixer-upgrade-preview"){
+   const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
+   const quote=previewMixerUpgrade({selection,packages,sessions:event.sessions,products:options.products,format:input.format,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints});
+   return json({ok:true,quote,masterRevision:master.revision,draftRevision:current?.revision||0,planningRevision:row.revision});
+  }
   if(input.action==="commercial-preview"){
    // Read-only; existing save/approval paths are unchanged until atomic writes are integrated.
    const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
