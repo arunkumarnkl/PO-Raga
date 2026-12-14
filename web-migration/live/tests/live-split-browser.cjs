@@ -1571,6 +1571,9 @@ async function verifyLiveAcceptance(context,base){
   assert.equal(await overview.locator(":scope > .ops-office-extras").count(),0,"No separate full-width requirements section");
   assert.equal(await office.locator(".ops-office-extras [data-office-requirements]").count(),1,"Additional item editor is inside the Office box");
   assert.equal(await office.locator('textarea[name="plannerArrangeNote"]').count(),1,"Existing persisted planner note is inside Office");
+  const plannerNote=office.getByRole("textbox",{name:"Planner to Arrange",exact:true});
+  await plannerNote.waitFor({state:"visible"});
+  assert.equal(await plannerNote.getAttribute("contenteditable"),"true","Free-text Office note is editable for the planner");
   const mealTable=page.locator(".ops-meal-session-table"),mirror=mealTable.locator("[data-event-package-mirror]");
   await mirror.waitFor({state:"visible"});
   assert.equal(await mirror.isEnabled(),true,"Planner package selector must be usable, not a hidden clone");
