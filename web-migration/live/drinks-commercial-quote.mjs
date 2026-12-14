@@ -1,21 +1,28 @@
 import {buildCommercialPayload} from "./drinks-commercial-service.mjs";
+import {sharedSoftCommercialScope,SHARED_SOFT_PACKAGE} from "./drinks-shared-soft-scope.mjs";
 
-// Shared alcohol is priced once at the maximum Reception/Dinner PAX.
-// This is a proposed default; differing headcounts are explicitly flagged.
+export function commercialScopeMatchesPlan(scope,planScope){
+ return planScope.type===scope.type&&(scope.type==="alcohol"||scope.sessions.some(s=>planScope.sessions?.includes(s.name)));
+}
+
+// Owner-approved: shared evening alcohol and soft/mixer services each use
+// one commercial identity, maximum PAX and a reasoned authorised override.
 export function commercialQuoteScopes(selection,packages,sessions){
  const scopes=[];
- const add=(choice,type,covered)=>{
+ const add=(choice,type,covered,slot=type==="alcohol"?"shared":covered[0]?.name)=>{
   const p=packages.find(x=>x.id===choice.packageId&&x.type===type&&x.enabled!==false);
   if(!p||!covered.length)throw Error("INVALID_DRINKS_COMMERCIAL_SCOPE");
   if(p.id==="no-drinks")return;
   if(covered.some(s=>!Number.isSafeInteger(s.pax)||s.pax<0))throw Error("INVALID_DRINKS_COMMERCIAL_PAX");
   const pax=Math.max(...covered.map(s=>s.pax));
   const dinner=covered.find(s=>s.name==="Dinner");
-  scopes.push({type,slot:type==="alcohol"?"shared":covered[0].name,packageId:p.id,name:p.name,sessions:covered.map(s=>({name:s.name,pax:s.pax})),pax,paxReview:new Set(covered.map(s=>s.pax)).size>1,ratePence:p.price==null?null:Math.round(p.price*100),wineRatePence:type==="alcohol"&&choice.tableWine?Math.round((p.tableWineAddOn||0)*100):null,winePax:dinner?.pax??pax});
+  scopes.push({type,slot,packageId:p.id,name:p.name,sessions:covered.map(s=>({name:s.name,pax:s.pax})),pax,paxReview:new Set(covered.map(s=>s.pax)).size>1,ratePence:p.price==null?null:Math.round(p.price*100),wineRatePence:type==="alcohol"&&choice.tableWine?Math.round((p.tableWineAddOn||0)*100):null,winePax:dinner?.pax??pax});
  };
  const isEvening=s=>s.name==="Reception"||s.name==="Dinner";
+ const shared=sharedSoftCommercialScope(selection,sessions);
  if(selection.alcohol)add(selection.alcohol,"alcohol",sessions.filter(isEvening));
- for(const s of selection.soft||[])if(!selection.alcohol||!isEvening({name:s.session}))add(s,"soft",sessions.filter(m=>m.name===s.session));
+ if(shared)add({packageId:SHARED_SOFT_PACKAGE},"soft",shared.sessions,"shared");
+ for(const s of selection.soft||[])if((!selection.alcohol||!isEvening({name:s.session}))&&!(shared&&isEvening({name:s.session})&&s.packageId===SHARED_SOFT_PACKAGE))add(s,"soft",sessions.filter(m=>m.name===s.session));
  return scopes;
 }
 export function commercialQuoteTerms(scope,input,previous=null){
