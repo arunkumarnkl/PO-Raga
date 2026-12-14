@@ -12,7 +12,7 @@ function approvalResultMessage(result,fallback){if(result?.status!=="Final")retu
 import {makeRendererPreviewPackage,validateRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
 import {recoverMenuDraft} from "./menu-saved-draft.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
-import {designerReviewPanel,designerReviewMarkup} from "./menu-designer-review.mjs";
+import {designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
 import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings} from "./run-sheet-model.mjs";
@@ -411,7 +411,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    state.createOptions=data.options;
    if(creating){const master=await call("/api/drinks-packages").catch(()=>null);if(!active())return;state.createPackageMaster=master?.canSelect?master:null;}
    if(!creating){
-    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";state.menuPane="editor";}
+    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";state.menuPane="summary";}
     state.sheet=data.sheet;
     state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
     state.savedDrinksEventId=id;
@@ -965,11 +965,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><input type="hidden" name="floorPlanRef" value="'+esc(d.floorPlanRef||"")+'"><input type="hidden" name="seatingPlanRef" value="'+esc(d.seatingPlanRef||"")+'">'+
    (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[],d.floorFixtures||[]):"")+
    (state.sheet?.source&&sheet.status!=="Final"?'<button type="submit" class="primary">Save Floor Plan (Event Sheet revision)</button>':"")+'</section>'+
-   '<h4>Meal / Course Setup</h4><p>Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search the Dish Master or type dish names.</p>'+
+   '<details class="ops-menu-source" hidden><summary>Initial Event Sheet menu source / repair</summary><h4>Meal / Course Setup</h4><p>Use only to repair the source handoff when Menu Entry cannot open. Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search the Dish Master or type dish names.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
    '<datalist id="ops-menu-dishes">'+state.dishCatalog.map(x=>'<option value="'+esc(x.name)+'">'+esc([x.category,x.subcategory].filter(Boolean).join(" · "))+'</option>').join("")+'</datalist>'+
    menuMealMarkup+
-   '<div class="ops-work-actions">'+(mealOrder.length?"":buttons([["add-menu","Add course",false]]))+'<button type="submit" class="secondary" data-ops-menu-save="yes"'+finalSaveAttributes+'>Save menu draft</button></div><div data-ops-menu-review>'+designerReviewPanel()+'</div>'+
+   '<div class="ops-work-actions">'+(mealOrder.length?"":buttons([["add-menu","Add course",false]]))+'<button type="submit" class="secondary" data-ops-menu-save="yes"'+finalSaveAttributes+'>Save menu draft</button></div></details><div data-ops-menu-review><div data-ops-designer-review role="status" aria-live="polite"></div><section class="ops-work-subpanel"><h4>Menu &amp; Allergen Summary</h4><div data-ops-inline-menu-summary role="status" aria-live="polite"></div></section></div>'+
    '<section class="ops-work-subpanel"><h4>Client menu selection / confirmation</h4>'+
    '<p class="ops-work-note">A legacy client menu-card link is not automatically authenticated by this app. Only explicitly mapped approved Menu Studio records can be proposed for draft import; their approval does not prove client acceptance.</p>'+
    '<p class="ops-work-source">'+esc(linked?.message||"No confirmed Menu Studio link for this Planning event.")+'</p>'+
@@ -1263,9 +1263,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const menuViews=document.createElement('div');menuViews.className='ops-work-actions ops-menu-view-switch';
   const entryView=document.createElement('button'),summaryView=document.createElement('button');
   entryView.type=summaryView.type='button';entryView.textContent='Menu entry';summaryView.textContent='Saved summary';menuViews.append(entryView,summaryView);
+  const source=root.querySelector('.ops-menu-source');
   const locked=()=>state.sheet?.sheet?.status==='Final'||!state.sheet?.source;
-  if(locked())state.menuPane='summary';
-  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary)summary.hidden=editing;entryView.disabled=locked();entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));placeMealNotes(root);};
+  if(locked()||!state.sheet?.sheet?.revision)state.menuPane='summary';
+  const applyMenuPane=()=>{const editing=state.menuPane!=='summary'&&!locked();panel.hidden=!editing;if(summary)summary.hidden=editing;
+   if(!editing&&source){source.hidden=true;source.open=false;}
+   entryView.disabled=locked()||!state.sheet?.sheet?.revision;entryView.setAttribute('aria-pressed',String(editing));summaryView.setAttribute('aria-pressed',String(!editing));placeMealNotes(root);};
   entryView.onclick=()=>{if(locked())return;state.menuPane='editor';applyMenuPane();activateMenu();};
   summaryView.onclick=()=>{if(mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return;closer.click();if(mount.firstElementChild)return;}state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();};
   banner.after(nav,panel);
@@ -1288,17 +1291,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(!mount.isConnected||state.eventSectionView!=='menu'||state.menuPane==='summary'||locked()||!state.sheet?.sheet?.revision||mount.firstElementChild||openMenu.disabled)return;
    openMenu.click();
   };
-  menu.addEventListener('click',()=>{if(!locked())state.menuPane='editor';showSection('menu');applyMenuPane();activateMenu();});
+  menu.addEventListener('click',()=>{showSection('menu');applyMenuPane();activateMenu();});
   const watchMenu=new MutationObserver(()=>{
-   if(!mount.firstElementChild){const wasReady=mount.hasAttribute('data-native-editor-ready');mount.removeAttribute('data-native-editor-ready');openMenu.hidden=false;if(wasReady&&state.eventSectionView==='menu'&&state.menuPane!=='summary'&&mount.isConnected){state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();}}
+   if(!mount.firstElementChild){const wasReady=mount.hasAttribute('data-native-editor-ready');mount.removeAttribute('data-native-editor-ready');review.hidden=false;openMenu.hidden=false;if(wasReady&&state.eventSectionView==='menu'&&state.menuPane!=='summary'&&mount.isConnected){state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();}}
   });
   watchMenu.observe(mount,{childList:true});
-  // The older source form is retained solely to prepare or repair the Event
-  // Sheet handoff, never as a parallel copy of the saved designer draft.
-  const sourceTable=root.querySelector('[data-menu-source-layout],table.ops-event-menu-table');
-  if(sourceTable){const tableWrap=sourceTable.closest('.ops-table-scroll')||sourceTable;const heading=[...root.querySelectorAll('h4')].find(n=>n.textContent==='Meal / Course Setup');
-   if(heading&&heading.parentElement===tableWrap.parentElement){const source=document.createElement('details');source.className='ops-menu-source';const label=document.createElement('summary');label.textContent='Initial Event Sheet menu source / repair';source.append(label);heading.before(source);let n=heading;while(n&&n!==tableWrap){const next=n.nextSibling;source.append(n);n=next;}source.append(tableWrap);const actions=source.nextElementSibling;if(actions?.classList.contains('ops-work-actions'))source.append(actions);}
-  }
+  // The source controls are rendered once inside a hidden recovery panel in the original form.
   // Reuse the same fields and selectors. Never clone inputs or recreate the
   // form when moving between overview and the print-style document.
   const form=main?.querySelector('[data-ops-form="event"]');
@@ -1370,7 +1368,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   }
   if(form){
    const section=(id)=>form.querySelector('[data-doc-section="'+id+'"]');
-   const food=section('food');if(food){food.append(menuViews,panel);if(summary)food.append(summary);const mealNotes=food.querySelector('[data-meal-instructions]');if(mealNotes)food.append(mealNotes);applyMenuPane();}
+   const food=section('food');if(food){food.append(menuViews,panel);if(summary)food.append(summary);if(source)food.append(source);const mealNotes=food.querySelector('[data-meal-instructions]');if(mealNotes)food.append(mealNotes);applyMenuPane();}
    const save=form.querySelector('.ops-event-document-toolbar');
    if(save){const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){secondary.forEach(b=>b.remove());}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
    const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
@@ -2883,6 +2881,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      b.disabled=true;b.hidden=true;
      const root=host(),mount=root?.querySelector("[data-ops-pro-editor]"),profile=getProfile(),warning=root?.querySelector("[data-menu-recovery-warning]");
      const active=()=>state.mode==="event"&&state.eventId===id&&state.eventSectionView==="menu"&&state.menuPane!=="summary"&&mount?.isConnected&&state.sheet?.sheet?.revision===revision&&root===host()&&!root.hidden&&profile===getProfile();
+     const review=root?.querySelector("[data-ops-menu-review]"),region=root?.querySelector("[data-ops-designer-review]"),repair=root?.querySelector(".ops-menu-source");
+     if(review)review.hidden=false;
+     if(region){region.hidden=false;region.replaceChildren();}
+     if(repair){repair.hidden=true;repair.open=false;}
      if(warning)warning.textContent="Opening saved menu…";
      try{
       const draftPath="/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1";
@@ -2897,8 +2899,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(!active()||result&&result.source?.revision!==revision)throw Error("Saved Event Sheet revision changed. Reopen the event.");
       const initialEmptyDraft=!recovered&&saved.revision===0&&result?.initialSnapshot&&result.source?.saved&&result.source.status==='Draft'&&result.printApproval===false;
       if(!recovered&&!initialEmptyDraft&&result?.readyForDesignerDraft!==true){
-       const source=root.querySelector(".ops-menu-source");if(source)source.open=true;
-       const region=root.querySelector("[data-ops-designer-review]");
+       if(repair){repair.hidden=false;repair.open=true;}
        const empty=Array.isArray(result?.issues)&&result.issues.length>0&&result.issues.every(x=>["NO_SUPPORTED_MEALS","NO_MATCHED_DISHES"].includes(x.code));
        if(region)region.innerHTML=empty?"":designerReviewMarkup(result);
        if(warning)warning.textContent=empty?"Select dishes and save the menu draft to open Menu Builder.":"Review the meal or dish mapping and save the corrected menu.";
@@ -2926,7 +2927,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
        const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
       },Object.assign({mount,menuBuildOnly:true},{onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}}));
-      if(active()&&mount?.firstElementChild){mount.dataset.nativeEditorReady="";const repair=root.querySelector(".ops-menu-source");if(repair){repair.open=false;repair.hidden=true;}const review=root.querySelector("[data-ops-designer-review]");if(review)review.hidden=true;}
+      if(active()&&mount?.firstElementChild){mount.dataset.nativeEditorReady="";if(repair){repair.open=false;repair.hidden=true;}if(region){region.replaceChildren();region.hidden=true;}if(review)review.hidden=true;}
       say(message||"Current menu loaded. Editing does not alter the approved handover.",!message);
      }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));throw e;}}finally{b.disabled=false;}
      return;
@@ -2948,14 +2949,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      return;
     }
     if(a==="review-designer-draft"){
-     const id=state.eventId,region=host()?.querySelector("[data-ops-designer-review]");
-     if(!id||!region)return;
-     b.disabled=true;region.textContent="Checking the saved Event Sheet revision…";
-     try{
-      const result=await call("/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft");
-      if(state.eventId===id&&region.isConnected){region.innerHTML=designerReviewMarkup(result);if(host()?.querySelector('[data-ops-pro-tab="menu"][aria-current="location"]'))region.querySelector('[data-ops-action="open-local-renderer"]')?.click();}
-     }catch(e){if(region.isConnected)region.textContent="Menu review unavailable: "+(e.message||String(e));}
-     finally{b.disabled=false;}
+     // The legacy action must never mount a second full preview.
+     const open=host()?.querySelector('[data-ops-menu-review] > [data-ops-action="open-local-renderer"]');
+     if(state.eventSectionView==="menu"&&state.menuPane!=="summary"&&open&&!open.disabled)open.click();
      return;
     }
     if(a==="menu-studio"){navigate("menu");return;}
