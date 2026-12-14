@@ -1,3 +1,5 @@
+import {sharedSoftCommercialScope,assertSharedSoftTransition} from "./drinks-shared-soft-scope.mjs";
+
 // Client-facing quote is an allowlisted view: no internal actor, cost, or Finance IDs.
 export async function clientCommercialQuote(db,eventId,draft){
  const saved=JSON.parse(draft.payload);
@@ -9,7 +11,13 @@ export async function clientCommercialQuote(db,eventId,draft){
  const rows=saved.commercialWrite.rows.map(w=>{
   const c=records.find(x=>x.id===w.id);
   if(!c||c.status==="Cancelled"||c.package_id!==w.packageId||JSON.stringify(JSON.parse(c.payload))!==JSON.stringify(w.payload))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
-  const p=JSON.parse(c.payload),sessions=event.sessions.filter(s=>c.scope_type==="alcohol"?["Reception","Dinner"].includes(s.name):s.name===c.scope_slot);
+  const p=JSON.parse(c.payload);
+  let sessions;
+  if(c.scope_type==="soft"&&c.scope_slot==="shared"){
+   let shared;try{shared=sharedSoftCommercialScope(saved.selection,event.sessions);assertSharedSoftTransition(shared,records);}catch{throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");}
+   if(!shared||shared.packageId!==c.package_id)throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
+   sessions=shared.sessions;
+  }else sessions=event.sessions.filter(s=>c.scope_type==="alcohol"?["Reception","Dinner"].includes(s.name):s.name===c.scope_slot);
   const pax=Math.max(...sessions.map(s=>s.pax));
   if(!sessions.length||p.terms.pax!==(p.paxOverride??pax)||p.terms.wine?.classification==="add-on"&&(sessions.find(s=>s.name==="Dinner")?.pax??pax)!==(p.terms.wine.pax??p.terms.pax))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
   const line=(x,label)=>x?{label,classification:x.classification,pax:x.pax,ratePence:x.ratePence,discountPence:x.discountPence,netPence:x.netPence,vatPence:x.vatPence,grossPence:x.grossPence}:null;
