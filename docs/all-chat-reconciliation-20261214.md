@@ -17,7 +17,11 @@ Exact missing pure policy modules drinks-alcohol-service-policy.mjs, ice-charge-
 
 First functional change: Planner discount approval in the existing atomic commercial draft path. Server checks authenticated Planner event ownership and eventSheets edit permission; lower-level authorisation defaults to denying unverified Planner changes. Quote UI includes package and separate wine discount controls; percentage and fixed amounts, persisted prior values and explicit reason on change. Existing provisional/confirmed lifecycle and Finance payment authority unchanged. New regression file: all-chat-planner-discount.test.mjs.
 
-Stage 1 validation pending: full regression and browser suite on candidate branch. Do not deploy. Next reconcile commercial shared-soft scope across draft, cancellation, acceptance, client quote, Finance projection, PAX sync and migration guards; then integrate alcohol/ice policy and remaining UI/API changes without overwriting latest Event Sheet fixes.
+Stage 1 browser smoke test reported passed. Full regression totals not yet separately confirmed.
+
+Stage 2 source changes: shared soft/mixer quotation, commercial draft identity, historic split-scope guard, client quote stale-context guard and provisional cancellation handling. Existing shared alcohol maximum-PAX rule retained, separate Dinner wine PAX retained. Added forward migration 20261214_shared_soft_commercial_pax.sql to update canonical PAX view without backfill; existing Finance projection/payment/PAX triggers retained. Added all-chat-shared-commercial.test.mjs for shared pricing, override, legacy scope guard, client quote and isolated SQLite view migration. Validation pending. The new soft/mixer package catalogue and actual PO/OPS selection/routing are not yet enabled; next stage must integrate those with the alcohol service policy and mixer workflows.
+
+Do not deploy candidate before all remaining release gates. No production database migration applied.
 
 ## Binding requirements
 - Event-wide alcohol responsibility with product overrides; client-provided alcohol not ordered by Ragasaan. Drinks service inclusions remain in applicable packages. Preserve existing warehouse/UNIT routing for garnish and equipment.
