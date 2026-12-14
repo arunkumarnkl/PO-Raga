@@ -1,4 +1,5 @@
-import {commercialQuoteTerms} from "./drinks-commercial-quote.mjs";
+import {commercialQuoteTerms,commercialScopeMatchesPlan} from "./drinks-commercial-quote.mjs";
+import {assertSharedSoftTransition} from "./drinks-shared-soft-scope.mjs";
 import {buildCommercialPayload} from "./drinks-commercial-service.mjs";
 import {authorizeDrinksDiscountChange} from "./drinks-package-commercial.mjs";
 
@@ -7,6 +8,7 @@ export function prepareCommercialDraft({event,scopes,inputs,records,legacyExtras
  if(!Array.isArray(inputs)||inputs.length!==scopes.length)throw Error("DRINKS_CLASSIFICATION_REQUIRED");
  const matches=(x,s)=>x.type===s.type&&x.slot===s.slot;
  const rows=scopes.map(scope=>{
+  assertSharedSoftTransition(scope,records);
   const found=inputs.filter(x=>x&&matches(x,scope));
   if(found.length!==1)throw Error("DRINKS_CLASSIFICATION_REQUIRED");
   const input=found[0],old=records.find(x=>x.scope_type===scope.type&&x.scope_slot===scope.slot);
@@ -14,7 +16,7 @@ export function prepareCommercialDraft({event,scopes,inputs,records,legacyExtras
   if(old?.status==="Cancelled")throw Error("DRINKS_CANCELLED_SCOPE_REVIEW_REQUIRED");
   const prior=old?{...JSON.parse(old.payload),packageId:old.package_id,status:old.status}:null;
   if(prior&&prior.projectionVersion!==1)throw Error("LEGACY_COMMERCIAL_REVIEW_REQUIRED");
-  const historic=event.approvedDrinksPackages?.scopes?.find(x=>x.type===scope.type&&(scope.type==="alcohol"||x.sessions.includes(scope.slot)));
+  const historic=event.approvedDrinksPackages?.scopes?.find(x=>commercialScopeMatchesPlan(scope,x));
   if(!old&&historic&&historic.packageId!==scope.packageId&&input.classification==="add-on")throw Error("DRINKS_UPGRADE_BASELINE_REVIEW_REQUIRED");
   const terms=commercialQuoteTerms(scope,input,prior);
   if(!old&&(terms.classification==="add-on"||terms.wine?.classification==="add-on")&&legacyExtras.length)throw Error("DRINKS_EXISTING_FINANCE_EXTRA_REVIEW_REQUIRED");
