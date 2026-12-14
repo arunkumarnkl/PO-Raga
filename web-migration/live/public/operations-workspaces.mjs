@@ -1,4 +1,5 @@
 import {mountSessionCourseEditors,readCourseSelection} from "./session-service.mjs";
+import {renderClientAlcoholChoices} from "./event-beverages.mjs";
 import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
 import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
 import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
@@ -2824,7 +2825,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(model.permissions?.guests!=="hidden")section('Meal sessions',model.event.sessions.map(s=>[s.name,s.guests===null?'':s.guests+' guests',s.hall].filter(Boolean).join(' · ')));
       if(model.portal?.itinerary){section('Itinerary',model.portal.itinerary.map(r=>[r.start,r.end,r.activity,r.hall].filter(Boolean).join(' · ')));}if(model.portal?.hallSetup){section('Hall setup',model.portal.hallSetup.map(r=>[r.session,r.hall,r.tables===null?'':r.tables+' tables',r.layout,r.seating].filter(Boolean).join(' · ')));}
       for(const meal of model.menu)section(meal.name,meal.dishes.map(d=>[d.name,d.course,d.dietary,'Declared: '+(d.declared.join(', ')||'Verify with catering team'),'May contain: '+(d.may.join(', ')||'Verify with catering team')].filter(Boolean).join(' · ')));
-      if(model.drinks)section('Available drinks packages',model.drinks.packages.map(p=>p.name+(typeof p.price==='number'?' · £'+p.price.toFixed(2)+' + VAT / guest':'')));
+      if(model.drinks?.alcoholService){const choices=make('section','');choices.className='raga-client-preview-section';preview.append(choices);renderClientAlcoholChoices(choices,model.drinks.alcoholService,{readOnly:!['edit','review'].includes(model.permissions?.drinks)});if(model.drinks.previewOnly)preview.append(make('small','Service configuration preview only. No client release or commercial posting is permitted yet.'));}
+      else if(model.drinks)section('Available drinks packages',model.drinks.packages.map(p=>p.name+(typeof p.price==='number'?' · £'+p.price.toFixed(2)+' + VAT / guest':'')));
       preview.append(make('small','Client-safe content preview · no invitation created or response submitted.'));
      }else if(action==='receipts'){
       if(!response.receipts?.length&&!response.drafts?.length)region.textContent='No client responses recorded.';
