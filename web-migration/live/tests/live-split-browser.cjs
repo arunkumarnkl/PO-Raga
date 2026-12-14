@@ -1562,7 +1562,12 @@ async function verifyLiveAcceptance(context,base){
   assert.equal(await office.locator("table").count(),1);
   assert.equal(await office.locator("table input,table select,table textarea").count(),0,"Office allocations are read-only");
   assert.match(await office.locator("table").innerText(),/CCLG/);
-  assert.equal(await office.locator('[name="eventDayName"],[name="eventVenueContactName"],[name="eventClientContactName"]').count(),3,"Contacts occupy the right-hand column");
+  const overview=page.locator(".ops-reference-overview");
+  assert.equal(await overview.locator(":scope > .ops-reference-card").count(),3,"Event Details has three separate boxes");
+  assert.deepEqual(await overview.locator(":scope > .ops-reference-card > h4").allTextContents(),["Event Information","Contact Details","Office to Arrange"]);
+  const contacts=overview.locator(".ops-reference-contacts");
+  assert.equal(await contacts.locator('[name="eventDayName"],[name="eventDayPhone"],[name="eventVenueContactName"],[name="eventVenueContactPhone"],[name="eventClientContactName"],[name="eventClientContactPhone"]').count(),6,"All contact fields are in the middle box");
+  assert.equal(await office.locator("input,select,textarea").count(),0,"Office to Arrange box contains linked read-only allocations only");
   const mealTable=page.locator(".ops-meal-session-table"),mirror=mealTable.locator("[data-event-package-mirror]");
   await mirror.waitFor({state:"attached"});
   assert.equal(await mirror.inputValue(),"soft:qa-soft");
