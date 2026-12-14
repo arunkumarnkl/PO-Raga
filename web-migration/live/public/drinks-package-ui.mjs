@@ -704,6 +704,50 @@ export async function mountPackageMaster({host,call,active=()=>true}){
   }
   btn(editor,"+ Add category",()=>{p.groups.push({id:newId("group"),name:"New category",limit:null,unrestricted:true,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});
   drawGroups();
+  if(p.type==="alcohol"){
+   const panel=make("fieldset");panel.append(make("legend","Premium mixer format mapping"),make("p","Regular mixers are included. Configure the replacement products and incremental selling charge for each premium format. Event selection and Finance approval integration are not enabled yet."));
+   editor.append(panel);
+   const body=make("div");panel.append(body);
+   const drawPremium=()=>{
+    body.replaceChildren();
+    const regular=p.groups.filter(g=>(g.mixerGroup??g.id==="mixers")&&g.kind==="product").flatMap(g=>g.choices.filter(c=>c.label.trim()).map(c=>({groupId:g.id,label:c.label,ref:c.ref})));
+    const options=data.options.products.filter(x=>/mixer/i.test(x.category));
+    for(const format of SOFT_DRINK_FORMATS.filter(x=>x!=="Regular")){
+     const section=make("fieldset");section.append(make("legend",format));body.append(section);
+     const config=p.mixerUpgrades?.find(u=>u.format===format);
+     const enabled=input(section,"Configure format",!!config,v=>{
+      p.mixerUpgrades=(p.mixerUpgrades||[]).filter(u=>u.format!==format);
+      if(v)p.mixerUpgrades.push({format,priceBasis:"per-guest",incrementPence:0,mappings:regular.map(c=>({groupId:c.groupId,label:c.label,ref:""}))});
+      changed();drawPremium();
+     },"checkbox");
+     enabled.disabled=!regular.length&&!config;
+     if(!config)continue;
+     const fields=make("div");fields.className="ops-work-fields";section.append(fields);
+     select(fields,"Additional charge basis",[["per-guest","Per guest"],["fixed","Fixed event charge"]],config.priceBasis,v=>{config.priceBasis=v;changed();});
+     input(fields,"Additional selling charge (£)",config.incrementPence/100,v=>{config.incrementPence=Math.round(v*100);changed();},"number");
+     const table=make("table"),head=make("tr"),thead=make("thead"),tbody=make("tbody");
+     for(const name of ["Included regular mixer","Premium replacement product"])head.append(make("th",name));
+     thead.append(head);table.append(thead,tbody);section.append(table);
+     const current=(c)=>config.mappings.find(m=>m.groupId===c.groupId&&m.label===c.label);
+     const valid=config.mappings.length===regular.length&&regular.every(c=>current(c));
+     if(!valid)section.append(make("p","Regular mixer choices changed. Rebuild the format mappings and review before saving."));
+     btn(section,"Refresh product mappings",()=>{
+      config.mappings=regular.map(c=>({groupId:c.groupId,label:c.label,ref:current(c)?.ref||""}));changed();drawPremium();
+     });
+     for(const c of regular){
+      const tr=make("tr"),name=make("td",c.label),cell=make("td");tr.append(name,cell);tbody.append(tr);
+      const existing=current(c);
+      const choices=[["","Choose replacement"],...options.filter(x=>x.id!==c.ref).map(x=>[x.id,x.label])];
+      if(existing?.ref&&!choices.some(x=>x[0]===existing.ref))choices.push([existing.ref,"Existing mapping — review required"]);
+      select(cell,"Replacement",choices,existing?.ref,v=>{
+       if(existing)existing.ref=v;else config.mappings.push({groupId:c.groupId,label:c.label,ref:v});
+       changed();
+      });
+     }
+    }
+   };
+   btn(panel,"Refresh included mixer list",drawPremium);drawPremium();
+  }
  }
  draw();
 }
