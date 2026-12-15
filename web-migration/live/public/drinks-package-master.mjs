@@ -1577,39 +1577,75 @@ export function eventPackageRows(event){
 export function legacyPackageDraft(event){
  return {alcohol:null,soft:eventPackageRows(event).filter(x=>!x.approved&&x.packageIds.length).map(x=>({session:x.session,packageId:x.packageIds[0],selected:{}})),special:[]};
 }
+export const SOFT_DRINK_FORMATS=Object.freeze(["Regular","Canned","Glass Btl"]);
+export const packageDisplayName=p=>p.format&&!p.name.toLowerCase().includes(p.format.toLowerCase())?p.name+" · "+p.format:p.name;
+export const choiceDefaultForSession=(choice,session)=>session&&Array.isArray(choice.defaultSessions)?choice.defaultSessions.includes(session):choice.defaultSelected===true;
+// Premium formats replace regular products one-for-one. Keep the configured
+// incremental charge separate from the contracted alcohol package rate.
+export function normalizeMixerUpgrades(input,groups){
+ if(input===undefined)return undefined;
+ if(!Array.isArray(input)||input.length>2)throw Error("INVALID_MIXER_UPGRADES");
+ const regular=groups.filter(g=>isMixerGroup(g)&&g.kind==="product").flatMap(g=>g.choices.map(c=>({groupId:g.id,label:c.label,ref:c.ref})));
+ return unique(input.map(u=>{
+  if(!obj(u)||!["Canned","Glass Btl"].includes(u.format)||!["per-guest","fixed"].includes(u.priceBasis)||!Number.isSafeInteger(u.incrementPence)||u.incrementPence<=0||u.incrementPence>1000000||!Array.isArray(u.mappings)||!regular.length||u.mappings.length!==regular.length)throw Error("INVALID_MIXER_UPGRADE");
+  const mappings=unique(u.mappings.map(m=>{
+   if(!obj(m))throw Error("INVALID_MIXER_FORMAT_MAPPING");
+   const groupId=key(m.groupId),label=str(m.label,120),ref=str(m.ref,120);
+   const base=regular.find(c=>c.groupId===groupId&&c.label===label);
+   if(!base||!/^product:.+/.test(ref)||ref===base.ref)throw Error("INVALID_MIXER_FORMAT_MAPPING");
+   return {groupId,label,ref};
+  }),m=>JSON.stringify([m.groupId,m.label]));
+  if(new Set(mappings.map(m=>m.ref)).size!==mappings.length)throw Error("DUPLICATE_MIXER_FORMAT_PRODUCT");
+  return {format:u.format,priceBasis:u.priceBasis,incrementPence:u.incrementPence,mappings};
+ }),u=>u.format);
+}
+// Pure quotation basis, not a Finance posting or an approval.
+export function mixerUpgradeIncrement(packageDefinition,format,pax){
+ if(format==="Regular")return 0;
+ if(!Number.isSafeInteger(pax)||pax<0||pax>100000)throw Error("INVALID_MIXER_UPGRADE_PAX");
+ const upgrade=packageDefinition.mixerUpgrades?.find(u=>u.format===format);
+ if(!upgrade)throw Error("MIXER_FORMAT_NOT_CONFIGURED");
+ return upgrade.incrementPence*(upgrade.priceBasis==="per-guest"?pax:1);
+}
 export function normalizePackageMaster(input){
  if(!Array.isArray(input)||!input.length||input.length>30)throw Error("INVALID_PACKAGE_MASTER");
  return unique(input.map(p=>{
   if(!obj(p)||!["soft","alcohol"].includes(p.type)||typeof p.enabled!=="boolean"||!Array.isArray(p.groups)||p.groups.length>40||!Array.isArray(p.included)||p.included.length>60)throw Error("INVALID_PACKAGE");
   const name=str(p.name,80);if(!name)throw Error("INVALID_PACKAGE_NAME");
+  if(p.format!==undefined&&(!SOFT_DRINK_FORMATS.includes(p.format)||p.type!=="soft"))throw Error("INVALID_SOFT_DRINK_FORMAT");
   if(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)&&(p.type!=="soft"||p.groups.length))throw Error("INVALID_SERVICE_PACKAGE");
   const groups=unique(p.groups.map(g=>{
    if(!obj(g)||!["product","recipe"].includes(g.kind)||typeof g.fixed!=="boolean"||!Array.isArray(g.choices)||g.choices.length>150)throw Error("INVALID_PACKAGE_GROUP");
    const name=str(g.name,80);if(!name)throw Error("INVALID_GROUP_NAME");
    const limit=g.limit===null?null:integer(g.limit,100);
-   const choices=unique(g.choices.map(c=>{if(!obj(c))throw Error("INVALID_CHOICE");const label=str(c.label,120);if(!label)throw Error("INVALID_CHOICE");if(c.defaultSelected!==undefined&&typeof c.defaultSelected!=="boolean")throw Error("INVALID_DEFAULT_SELECTION");return {label,ref:str(c.ref||"",120),...(c.defaultSelected===true?{defaultSelected:true}:{})};}),c=>c.label.toLowerCase());
+   const choices=unique(g.choices.map(c=>{if(!obj(c))throw Error("INVALID_CHOICE");const label=str(c.label,120);if(!label)throw Error("INVALID_CHOICE");if(c.defaultSelected!==undefined&&typeof c.defaultSelected!=="boolean")throw Error("INVALID_DEFAULT_SELECTION");let defaultSessions;if(c.defaultSessions!==undefined){if(p.type!=="soft"||!Array.isArray(c.defaultSessions)||c.defaultSessions.length>20)throw Error("INVALID_DEFAULT_SESSIONS");defaultSessions=unique(c.defaultSessions.map(s=>{const value=str(s,48);if(!value)throw Error("INVALID_DEFAULT_SESSIONS");return value;}),x=>x);}return {label,ref:str(c.ref||"",120),...(c.defaultSelected===true?{defaultSelected:true}:{}),...(defaultSessions!==undefined?{defaultSessions}:{})};}),c=>c.label.toLowerCase());
    if(limit!==null&&g.kind==="product"&&limit>choices.length)throw Error("LIMIT_EXCEEDS_OPTIONS");
-   if(!g.fixed&&limit!==null&&choices.filter(c=>c.defaultSelected).length>limit)throw Error("DEFAULT_SELECTION_EXCEEDS_LIMIT");
+   if(!g.fixed){const effective=effectivePackageGroup({...g,choices,limit});const sessions=new Set(choices.flatMap(c=>c.defaultSessions||[]));if(limit!==null&&choices.filter(c=>c.defaultSelected).length>limit)throw Error("DEFAULT_SELECTION_EXCEEDS_LIMIT");if(effective.limit!==null&&[...sessions].some(session=>choices.filter(c=>choiceDefaultForSession(c,session)).length>effective.limit))throw Error("SESSION_DEFAULT_SELECTION_EXCEEDS_LIMIT");}
    const f=g.formula||{};if(!["existing-po","servings-per-guest","manual-review"].includes(f.method))throw Error("INVALID_FORMULA");
    const rate=f.servingsPerGuest==null?null:num(f.servingsPerGuest,20);
    if(f.method==="servings-per-guest"&&(g.kind!=="recipe"||rate===null||rate<=0))throw Error("RECIPE_RATE_REQUIRED");
    if(g.mixerGroup!==undefined&&typeof g.mixerGroup!=="boolean")throw Error("INVALID_MIXER_GROUP");
-   return {id:key(g.id),name,limit,fixed:g.fixed,...(g.mixerGroup!==undefined?{mixerGroup:g.mixerGroup}:{}),...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
+   if(g.unrestricted!==undefined&&typeof g.unrestricted!=="boolean")throw Error("INVALID_SELECTION_RULE");
+   if(g.unrestricted===true&&limit!==null)throw Error("UNRESTRICTED_GROUP_HAS_LIMIT");
+   return {id:key(g.id),name,limit,fixed:g.fixed,...(g.mixerGroup!==undefined?{mixerGroup:g.mixerGroup}:{}),...(g.unrestricted===true?{unrestricted:true}:{}),...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
   }),g=>g.id);
+  if(p.mixerUpgrades!==undefined&&p.type!=="alcohol")throw Error("INVALID_MIXER_UPGRADES");
+  const mixerUpgrades=normalizeMixerUpgrades(p.mixerUpgrades,groups);
   const costMethod=p.costMethod??"mapped";if(!["mapped","manual"].includes(costMethod))throw Error("INVALID_PACKAGE_COST_METHOD");
   const manualCost=p.manualCost==null?null:num(p.manualCost,10000);if(costMethod==="manual"&&manualCost===null)throw Error("MANUAL_PACKAGE_COST_REQUIRED");
   if(p.mixersDefault!==undefined&&typeof p.mixersDefault!=="boolean")throw Error("INVALID_MIXER_DEFAULT");
-  return {id:key(p.id),name,type:p.type,...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
+  return {id:key(p.id),name,type:p.type,...(p.format?{format:p.format}:{}),...(mixerUpgrades!==undefined?{mixerUpgrades}:{}),...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
  }),p=>p.id);
 }
-// Explicit package limits take precedence. Only unbounded selectable juice
-// groups receive the default maximum; fixed inclusions and mixer groups remain intact.
+// Legacy additional-juice groups without a configured limit retain their old optional cap.
+// Explicit Admin rules (including unlimited), table juice, recipes and mixers are independent.
+const isTableJuiceGroup=g=>g.id==="table-juice"||/^table[ -]+juices?$/i.test(g.name.trim());
 export function effectivePackageGroup(group){
- if(group.fixed||group.kind!=="product"||(group.mixerGroup??group.id==="mixers")||!/(?:^|[\s-])juices?(?:$|[\s-])/i.test(group.id+" "+group.name)||group.limit!==null)return group;
+ if(group.fixed||group.unrestricted===true||group.kind!=="product"||isTableJuiceGroup(group)||(group.mixerGroup??group.id==="mixers")||!/(?:^|[\s-])juices?(?:$|[\s-])/i.test(group.id+" "+group.name)||group.limit!==null)return group;
  return {...group,limit:Math.min(2,group.choices.length),optional:true};
 }
 export function packageProjection(packages,showPrices=false){
- return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault})=>({id,name,type,duration,minGuests,included,notes,...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup})=>({id,name,limit,fixed,...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{})}))}))}));
+ return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault,format,mixerUpgrades})=>({id,name,type,duration,minGuests,included,notes,...(format?{format}:{}),...(showPrices&&type==="alcohol"?{mixerFormats:(mixerUpgrades||[]).map(u=>u.format)}:{}),...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup,unrestricted})=>({id,name,limit,fixed,...(unrestricted===true?{unrestricted:true}:{}),...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.defaultSelected===true?{defaultSelected:true}:{}),...(Array.isArray(c.defaultSessions)?{defaultSessions:[...c.defaultSessions]}:{})}))}))}));
 }
 // Master-configured mixer category; existing packages retain their stable mixer group ID.
 export const isMixerGroup=g=>g?.mixerGroup??g?.id==="mixers";
@@ -1621,16 +1657,19 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
   if(!obj(x)||!obj(x.selected))throw Error("INVALID_SELECTION");
   const p=available.find(p=>p.id===x.packageId&&p.type===type);if(!p)throw Error("INVALID_PACKAGE");
   if(x.mixersRequired!==undefined&&typeof x.mixersRequired!=="boolean")throw Error("INVALID_MIXERS_REQUIRED");
+  // Alcohol packages always include the configured regular mixers. Legacy saved
+  // approvals are immutable; this rule applies on new draft validation/approval.
   if(p.id==="soft-drinks-mixers"&&x.mixersRequired===false)throw Error("MIXERS_REQUIRED_FOR_PACKAGE");
-  const mixersRequired=p.id==="soft-drinks-mixers"?true:x.mixersRequired??p.mixersDefault;
+  const mixersRequired=type==="alcohol"||p.id==="soft-drinks-mixers"?true:x.mixersRequired??p.mixersDefault;
   const selected={};
   for(const [id,values] of Object.entries(x.selected)){
    const rawGroup=p.groups.find(g=>g.id===id),g=rawGroup&&effectivePackageGroup(rawGroup);if(!g||g.fixed&&!(isMixerGroup(g)&&mixersRequired===true)||!Array.isArray(values)||values.length>100)throw Error("INVALID_GROUP_SELECTION");
    if(isMixerGroup(g)&&mixersRequired===false)continue;
    const list=unique(values.map(v=>str(v,120)),x=>x);
-   if(list.some(v=>!g.choices.some(c=>c.label===v))||g.limit!==null&&list.length>g.limit)throw Error("INVALID_SELECTION_LIMIT_OR_OPTION");
+   if(list.some(v=>!g.choices.some(c=>c.label===v))||!(type==="alcohol"&&isMixerGroup(g)&&g.kind==="product")&&g.limit!==null&&list.length>g.limit)throw Error("INVALID_SELECTION_LIMIT_OR_OPTION");
    selected[id]=list;
   }
+  if(type==="alcohol")for(const g of p.groups.filter(g=>isMixerGroup(g)&&g.kind==="product"))selected[g.id]=g.choices.map(c=>c.label);
   return {packageId:p.id,selected,...(mixersRequired!==undefined?{mixersRequired}:{})};
  };
  const alcohol=raw.alcohol==null?null:{...pick(raw.alcohol,"alcohol"),tableWine:raw.alcohol.tableWine===true};
@@ -1677,11 +1716,13 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
  const push=(choice,type,sessionList)=>{
   const p=packages.find(x=>x.id===choice.packageId);
   if(!p||!sessionList.length)throw Error("PACKAGE_SESSION_REQUIRED");
-  scopes.push({packageId:p.id,name:p.name,type,sessions:sessionList,price:p.price,tableWine:choice.tableWine===true,...(choice.mixersRequired!==undefined?{mixersRequired:choice.mixersRequired}:{}),...(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?{calculationMode:SERVICE_PACKAGE_MODES[p.id]}:{})});
+  scopes.push({packageId:p.id,name:packageDisplayName(p),type,sessions:sessionList,price:p.price,tableWine:choice.tableWine===true,...(choice.mixersRequired!==undefined?{mixersRequired:choice.mixersRequired}:{}),...(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?{calculationMode:SERVICE_PACKAGE_MODES[p.id]}:{})});
   for(const rawGroup of p.groups){
    const g=effectivePackageGroup(rawGroup),mixer=isMixerGroup(g);if(mixer&&choice.mixersRequired===false)continue;
-   const labels=g.fixed&&!(mixer&&choice.mixersRequired===true&&Object.hasOwn(choice.selected,g.id))?g.choices.map(c=>c.label):choice.selected[g.id]||[];
-   if(!g.fixed&&!g.optional&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
+   const includedMixer=type==="alcohol"&&mixer&&g.kind==="product";
+   const labels=includedMixer||g.fixed&&!(mixer&&choice.mixersRequired===true&&Object.hasOwn(choice.selected,g.id))?g.choices.map(c=>c.label):choice.selected[g.id]||[];
+   if(includedMixer&&!labels.length)missing.push(p.name+" / "+g.name+": configure regular mixer products in Admin");
+   if(!includedMixer&&!g.fixed&&!g.optional&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
    for(const label of labels){
     const c=g.choices.find(x=>x.label===label);
     const pool=g.kind==="recipe"?options.recipes:options.products;
