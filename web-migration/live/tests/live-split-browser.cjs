@@ -438,11 +438,20 @@ async function verifyPlanningHandoff(page,base){
  // event action in the Date / event cell; both actions open the same drawer.
  const eventTask=page.locator('#planning-host table.weekly tr[data-plan-row="period-test"] td:first-child [data-op="event"][data-id="'+plannedEventId+'"]');
  await eventTask.waitFor({state:"visible"});
- const planningGridStyle=await eventTask.evaluate(el=>{
-  const row=el.closest("tr"),cell=el.closest("td"),status=row.querySelector(".po-status-cell")?.closest("td");
-  const style=getComputedStyle(cell);
-  return {border:style.borderLeftWidth,color:style.borderLeftColor,status:status?getComputedStyle(status).backgroundColor:null};
- });
+ // Planning can replace its rows while the asynchronous workspace refresh settles.
+ // Re-resolve the locator if Chromium returns an empty style from a detached row.
+ // Never accept a nonempty incorrect border or status colour.
+ let planningGridStyle;
+ for(let attempt=0;attempt<20;attempt++){
+  planningGridStyle=await eventTask.evaluate(el=>{
+   const row=el.closest("tr"),cell=el.closest("td"),status=row?.querySelector(".po-status-cell")?.closest("td");
+   if(!cell?.isConnected||!el.isConnected)return {border:"",color:"",status:null};
+   const style=getComputedStyle(cell);
+   return {border:style.borderLeftWidth,color:style.borderLeftColor,status:status?getComputedStyle(status).backgroundColor:null};
+  });
+  if(planningGridStyle.border&&planningGridStyle.color&&planningGridStyle.status)break;
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
  assert.equal(planningGridStyle.border,"1px","Planning rows keep thin gridlines");
  assert.equal(planningGridStyle.color,"rgb(155, 115, 23)","Planning uses dark-yellow borders");
  assert.ok(["rgb(255, 235, 186)","rgb(216, 234, 210)","rgb(222, 235, 248)","rgb(246, 221, 221)","rgb(236, 233, 224)"].includes(planningGridStyle.status),"PO status colours fill the whole cell");
