@@ -11,6 +11,7 @@ import {sha256Hex} from "./auth.mjs";
 import {cleanVenueRecipient} from "./venue-handover-recipient.mjs";
 import {reviewVenuePrepMail,submitVenuePrepMail} from "./venue-prep-mail.mjs";
 import {readOperationalExtras} from "./finance-extra-operational.mjs";
+import {iceChargeId,validateIceCharge,validatePlannerIceConfirmation} from "./ice-charge-policy.mjs";
 import {kitchenRequirementsRoute} from './review22-kitchen-requirements.mjs';
 import {cclgCostQuoteRoute} from "./review22-cclg-cost-quote.mjs";
 import {supplierCatalogueRoute} from "./review22-supplier-catalogue.mjs";
@@ -1629,6 +1630,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const lookup=await loadLookupMasters(db);
     const clean=(v,max)=>String(v??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,max);
     const venue=(lookup.venues||[]).find(v=>v.id===found.event.venueId);
+    const iceVenue=[...(lookup.venues||[]),...(found.data.temporaryVenues||[])].find(v=>v.id===found.event.venueId);
+    source.iceReview=globalThis.WeeklyPlanning.iceAvailabilityReview(found.event,iceVenue?{...iceVenue,...found.data.venueProfiles?.[iceVenue.id]}:null);
     source.venueContactName=clean(venue?.contactName,80);source.venueContactPhone=clean(venue?.contactPhone,35);
     source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
     source.supplierDirectory=eventSupplierDirectory(lookup,found.data,{includeAgencyEmail:session.role==="Admin"});
@@ -1845,17 +1848,26 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!found||!(isFinance(access)||canPlannerEdit(session,access,found.event)))return fail("EVENT_NOT_FOUND",404);
   if(method==="GET"){
    const rows=await db.prepare("SELECT e.*,(EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id) OR EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft m WHERE m.finance_extra_id=e.id)) AS drinks_managed FROM ops_finance_extras e WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
-   const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points,...(e.operational_key?[e.operational_key,e.operational_target]:[])]));
+   const list=rows.results||[],managedIceId=await iceChargeId(id),fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points,...(e.operational_key?[e.operational_key,e.operational_target]:[])]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
-   return reply({ok:true,extras:list.map(x=>({...x,guestApplication:(found.event.appliedGuestExtras||[]).find(a=>a.extraId===x.id)||null,drinksApplication:(found.event.appliedDrinksExtras||[]).find(a=>a.extraId===x.id)||null})),release,catalog:canPlannerEdit(session,access,found.event)?await financeExtraCatalog(db):[],operationalDemand:projectExtraDemand(list),customCategories:customExtraCategories});
+   return reply({ok:true,extras:list.map(x=>({...x,iceChargeManaged:x.id===managedIceId,guestApplication:(found.event.appliedGuestExtras||[]).find(a=>a.extraId===x.id)||null,drinksApplication:(found.event.appliedDrinksExtras||[]).find(a=>a.extraId===x.id)||null})),release,catalog:canPlannerEdit(session,access,found.event)?await financeExtraCatalog(db):[],operationalDemand:projectExtraDemand(list),customCategories:customExtraCategories});
   }
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
   let link;try{link=resolveExtraLink(x.operationalKey,x.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
+  const managedIceId=await iceChargeId(id);
+  if(x.iceCharge===true){
+   try{validateIceCharge(extra);if(link)throw Error("ICE_CHARGE_MUST_BE_FINANCE_ONLY");}catch(e){return fail(e.message,422);}
+   const result=await db.prepare("INSERT OR IGNORE INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by,operational_key,operational_target) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'','' WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND NOT EXISTS(SELECT 1 FROM ops_finance_extras WHERE event_id=? AND category='Ice' AND client_status<>'Rejected')").bind(managedIceId,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id,found.planningRevision,id).run();
+   if(!result.meta?.changes)return fail("ICE_CHARGE_EXISTS_OR_EVENT_CHANGED",409);
+   await audit(db,id,"finance-extra",managedIceId,"ice-charge-created",session.id,{category:"Ice"});
+   return reply({ok:true,id:managedIceId,status:"Draft"},201);
+  }
   const rid=crypto.randomUUID();
-  await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by,operational_key,operational_target) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-   .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id,link?.key||"",link?.target||"").run();
+  const insert=await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by,operational_key,operational_target) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ?<>'Ice' OR NOT EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND client_status<>'Rejected')")
+   .bind(rid,id,extra.category,extra.description,extra.quantity,extra.units,extra.unitCostPence,extra.unitSalePence,extra.vatBasisPoints,extra.note,session.id,session.id,link?.key||"",link?.target||"",extra.category,managedIceId,id).run();
+  if(!insert.meta?.changes)return fail("ICE_CHARGE_EXISTS",409);
   await audit(db,id,"finance-extra",rid,"created",session.id,{category:extra.category,description:extra.description});
   return reply({ok:true,id:rid,status:"Draft"},201);
  }
@@ -1899,13 +1911,24 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(await db.prepare("SELECT 1 FROM ops_drinks_commercial_finance_link WHERE extra_id=? UNION ALL SELECT 1 FROM ops_mixer_upgrade_draft WHERE finance_extra_id=?").bind(old.id,old.id).first())return fail("DRINKS_MANAGED_EXTRA",409);
   const x=await body(request);
   if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==old.revision)return fail("REVISION_CONFLICT",409);
+  const managedIceId=await iceChargeId(old.event_id),managedIce=old.id===managedIceId;
+  if(x.plannerIceConfirmation===true){
+   if(!managedIce)return fail("ICE_CHARGE_REVIEW_REQUIRED",409);
+   let evidence;try{evidence=validatePlannerIceConfirmation(old,{authorised:canPlannerEdit(session,access,found.event),confirmed:x.confirm,evidence:x.evidence});}catch(e){return fail(e.message,e.message==="ROLE_FORBIDDEN"?403:409);}
+   const res=await db.prepare("UPDATE ops_finance_extras SET client_status='Accepted',note=note||?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=? AND billing_status='Unbilled' AND client_status IN ('Draft','Sent') AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind("\nPlanner-authorised client agreement: "+evidence,session.id,old.id,old.revision,found.planningRevision).run();
+   if(!res.meta?.changes)return fail("REVISION_CONFLICT",409);
+   await audit(db,old.event_id,"finance-extra",old.id,"ice-charge-confirmed",session.id,{revision:old.revision+1});
+   return reply({ok:true,revision:old.revision+1});
+  }
   const changingValues=x.values!==undefined;
+  if(managedIce&&!changingValues)return fail("USE_PLANNER_ICE_CONFIRMATION_OR_FINANCE_AMENDMENT",409);
   if(changingValues){
    if(!canPlannerEdit(session,access,found.event)||old.client_status==="Accepted"||old.billing_status!=="Unbilled")return fail("APPROVED_EXTRA_LOCKED",409);
    const v=cleanExtra(x.values);if(!v)return fail("INVALID_ADDITION");
+   if(managedIce){try{validateIceCharge(v);if(x.values.operationalKey)throw Error("ICE_CHARGE_MUST_BE_FINANCE_ONLY");}catch(e){return fail(e.message,422);}}
    let link={key:old.operational_key,target:old.operational_target};if(Object.hasOwn(x.values,"operationalKey"))try{link=resolveExtraLink(x.values.operationalKey,x.values.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
-   const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,operational_key=?,operational_target=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=?")
-    .bind(v.category,v.description,v.quantity,v.units,v.unitCostPence,v.unitSalePence,v.vatBasisPoints,v.note,link?.key||"",link?.target||"",session.id,old.id,old.revision).run();
+   const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,operational_key=?,operational_target=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=? AND (?<>'Ice' OR id=? OR NOT EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND client_status<>'Rejected'))")
+    .bind(v.category,v.description,v.quantity,v.units,v.unitCostPence,v.unitSalePence,v.vatBasisPoints,v.note,link?.key||"",link?.target||"",session.id,old.id,old.revision,v.category,managedIceId,managedIceId).run();
    if(!res.meta?.changes)return fail("REVISION_CONFLICT",409);
   }else{
    if(!isFinance(access))return fail("FINANCE_APPROVAL_REQUIRED",403);
