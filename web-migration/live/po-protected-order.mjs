@@ -31,3 +31,16 @@ export function assertProtectedSavedOrder(plan,snapshot,link,orderId){
  assertProtectedPlanningQuantities(plan,link.event);
  assertProtectedProcurementSnapshot(plan,snapshot);
 }
+
+// Explicit amendment approval authorises an operational revision only.
+// Commercial configuration changes still require a separate accepted quote.
+export function protectedPOAmendment(previous,input,{revision,actor,kind="order",at=0}={}){
+ if(!protectedPO(previous))return null;
+ const reason=typeof input?.amendmentReason==="string"?input.amendmentReason.trim():"";
+ if(input?.confirmAmendment!==true||!reason||reason.length>500||/[\x00-\x1f]/.test(reason))conflict("PROTECTED_PO_AMENDMENT_REASON_REQUIRED");
+ if(!Number.isSafeInteger(revision)||revision<1||!actor||!["order","routing"].includes(kind))conflict("PROTECTED_PO_AMENDMENT_REVIEW_REQUIRED");
+ return {version:1,previousRevision:revision,reason,actor,kind,recordedAt:at};
+}
+export function assertProtectedArchive(plan){
+ if(protectedPO(plan))conflict("PROTECTED_PO_CANCELLATION_REVIEW_REQUIRED");
+}
