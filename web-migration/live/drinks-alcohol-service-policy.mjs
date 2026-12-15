@@ -147,3 +147,24 @@ export function assertAlcoholServiceFirstRelease({policy,managed,approved,hasLin
  if(approved||hasLinkedOrder)throw Error("ALCOHOL_SERVICE_AMENDMENT_REQUIRED");
  if(!managed?.rows?.length||managed.rows.some(r=>r.status!=="Provisional"))throw Error("ALCOHOL_SERVICE_COMMERCIAL_SAVE_REQUIRED");
 }
+
+// Cancel the complete unapproved service quotation, never an isolated evening
+// scope. Independent meals require separate review rather than silent removal.
+export function prepareAlcoholServiceCancellation({draft,records,expectedRows,reason,approved,hasLinkedOrder,plannerAuthorised,planningRevision}){
+ if(!plannerAuthorised)throw Error("PLANNER_ALCOHOL_SERVICE_REQUIRED");
+ if(approved||hasLinkedOrder)throw Error("ALCOHOL_SERVICE_AMENDMENT_REQUIRED");
+ if(typeof reason!=="string"||!reason.trim()||reason.length>500||/[\x00-\x1f]/.test(reason))throw Error("DRINKS_CANCELLATION_REASON_REQUIRED");
+ const saved=JSON.parse(draft.payload),policy=saved.alcoholService,rows=saved.commercialWrite?.rows;
+ if(!policy||!Array.isArray(rows)||!rows.length)throw Error("ALCOHOL_SERVICE_COMMERCIAL_SAVE_REQUIRED");
+ const eligible=new Set([...policy.sharedSessions,...policy.earlyExceptions]);
+ if(saved.selection.alcohol||saved.selection.soft.some(s=>!eligible.has(s.session)))throw Error("ALCOHOL_SERVICE_INDEPENDENT_MEAL_REVIEW_REQUIRED");
+ const active=records.filter(r=>r.status!=="Cancelled");
+ if(active.length!==rows.length||active.some(r=>r.status!=="Provisional"))throw Error("ALCOHOL_SERVICE_CANCELLATION_REVIEW_REQUIRED");
+ const exact=rows.map(w=>{
+  const r=active.find(c=>c.id===w.id);
+  if(!r||r.package_id!==w.packageId||JSON.stringify(JSON.parse(r.payload))!==JSON.stringify(w.payload))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
+  return {id:r.id,revision:r.revision};
+ });
+ if(JSON.stringify(expectedRows)!==JSON.stringify(exact))throw Error("DRINKS_COMMERCIAL_REVISION_CONFLICT");
+ return {selection:{alcohol:null,soft:[],special:[]},customRecipes:[],priceOverrides:[],masterRevision:saved.masterRevision,shareWithClient:false,showPrices:false,status:"Draft",serviceCancellation:{version:1,reason:reason.trim(),draftRevision:draft.revision,planningRevision,rows:exact,prior:saved}};
+}
