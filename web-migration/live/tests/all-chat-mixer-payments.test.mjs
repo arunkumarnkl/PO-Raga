@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {readMixerReceivables,recordMixerPayment,readMixerPayments} from "../drinks-mixer-payments.mjs";
+import {readMixerReceivables,recordMixerPayment,readMixerPayments,recordMixerInvoice} from "../drinks-mixer-payments.mjs";
 
 test("Activated mixer receipts use one ledger, prevent duplicate or excess payments, and reject stale PAX",async()=>{
  const sql=new DatabaseSync(":memory:");
@@ -15,7 +15,7 @@ test("Activated mixer receipts use one ledger, prevent duplicate or excess payme
  CREATE TABLE ops_drinks_payment_refund(reference TEXT);
  CREATE TABLE ops_operations_audit(id TEXT PRIMARY KEY,event_id TEXT,record_type TEXT,record_id TEXT,action TEXT,payload TEXT,actor_id TEXT);
  INSERT INTO weekly_planning_state VALUES(1,1,'{"events":[{"id":"event-1"}]}');`);
- for(const name of ["20261214_mixer_upgrade_drafts.sql","20261215_mixer_activation.sql","20261216_mixer_payments.sql"])sql.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
+ for(const name of ["20261214_mixer_upgrade_drafts.sql","20261215_mixer_activation.sql","20261216_mixer_payments.sql","20261216b_mixer_invoice.sql"])sql.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
  const db={prepare(query){return {bind(...args){return {all:async()=>({results:sql.prepare(query).all(...args)}),first:async()=>sql.prepare(query).get(...args),execute:()=>sql.prepare(query).run(...args)}}}},async batch(statements){sql.exec("BEGIN");try{const result=statements.map(s=>s.execute());sql.exec("COMMIT");return result;}catch(e){sql.exec("ROLLBACK");throw e;}}};
  const extraId="00000000-0000-4000-8000-000000000001",eventId="event-1",sessions=[{name:"Reception",pax:100},{name:"Dinner",pax:120}];
  const quote={format:"Canned",packageId:"gold",approvalRequired:true,pax:120,grossPence:36000,netPence:30000,vatPence:6000,vatBasisPoints:2000,sessions};
@@ -28,6 +28,15 @@ test("Activated mixer receipts use one ledger, prevent duplicate or excess payme
  sql.prepare("UPDATE weekly_planning_state SET payload=?,revision=2").run(JSON.stringify({events:[event]}));
  sql.prepare("INSERT INTO ops_mixer_upgrade_activation(event_id,mixer_revision,payload,approved_by) VALUES(?,?,?,?)").run(eventId,2,JSON.stringify(activation),"planner");
  let [r]=await readMixerReceivables(db,[eventId]);assert.equal(r.outstandingPence,36000);assert.equal(r.syncStatus,"Current");
+ const invoice={...request,reference:"INV-MIX-1",confirm:true};
+ await assert.rejects(recordMixerInvoice(db,{...invoice,confirm:false}),/INVALID_MIXER_INVOICE/);
+ await assert.rejects(recordMixerInvoice(db,{...invoice,actor:{id:"planner",role:"Planner"}}),/FINANCE_ROLE_REQUIRED/);
+ assert.throws(()=>sql.exec("UPDATE ops_finance_extras SET billing_status=\'Invoiced\'"),/MIXER_UPGRADE_MANAGED_EXTRA/);
+ await recordMixerInvoice(db,invoice);
+ [r]=await readMixerReceivables(db,[eventId]);assert.equal(r.billingStatus,"Invoiced");assert.equal(r.invoiceReference,"INV-MIX-1");
+ await assert.rejects(recordMixerInvoice(db,invoice),/MIXER_INVOICE_CONFLICT/);
+ assert.equal(sql.prepare("SELECT sum(amount_pence) n FROM ops_finance_ledger WHERE entry_type=\'Invoice\'").get().n,36000);
+ assert.throws(()=>sql.exec("DELETE FROM ops_finance_ledger WHERE entry_type=\'Invoice\'"),/MIXER_INVOICE_IMMUTABLE/);
  await recordMixerPayment(db,request);
  [r]=await readMixerReceivables(db,[eventId]);assert.equal(r.paidPence,10000);assert.equal(r.outstandingPence,26000);
  await assert.rejects(recordMixerPayment(db,request),/DRINKS_PAYMENT_CONFLICT_OR_EXCESS/);
@@ -42,8 +51,8 @@ test("Activated mixer receipts use one ledger, prevent duplicate or excess payme
  await recordMixerPayment(db,{...request,reference:"MIX-2",amountPence:26000});
  [r]=await readMixerReceivables(db,[eventId]);assert.equal(r.paymentStatus,"Paid");assert.equal(r.outstandingPence,0);
  assert.equal((await readMixerPayments(db,eventId)).length,2);
- assert.equal(sql.prepare("SELECT sum(amount_pence) n FROM ops_finance_ledger").get().n,36000);
+ assert.equal(sql.prepare("SELECT sum(amount_pence) n FROM ops_finance_ledger WHERE entry_type=\'Payment\'").get().n,36000);
  assert.equal(sql.prepare("SELECT count(*) n FROM ops_finance_extras").get().n,1);
- assert.throws(()=>sql.exec("DELETE FROM ops_finance_ledger"),/DRINKS_PAYMENT_IMMUTABLE/);
+ assert.throws(()=>sql.exec("DELETE FROM ops_finance_ledger WHERE entry_type=\'Payment\'"),/DRINKS_PAYMENT_IMMUTABLE/);
  }finally{sql.close();}
 });
