@@ -472,40 +472,78 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const quoteButton=button("Review commercial pricing");
   const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
   const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
-  // Preview is deliberately isolated from package approval and Finance posting.
-  const mixerPanel=make("fieldset");mixerPanel.append(make("legend","Mixer format · quotation preview"));settings.append(mixerPanel);
-  const mixerControls=make("div");mixerControls.className="ops-work-actions";mixerPanel.append(mixerControls);
-  const mixerSelect=(label,values)=>{const l=make("label",label+" "),el=make("select");el.setAttribute("aria-label",label);for(const [v,t] of values){const o=make("option",t);o.value=v;el.append(o);}l.append(el);mixerControls.append(l);return el;};
+  const mixerPanel=make("fieldset"),mixerFields=make("div"),mixerResult=make("div");
+  mixerPanel.append(make("legend","Mixer format upgrade"),mixerFields,mixerResult);
+  mixerFields.className="ops-work-fields";
+  mixerResult.setAttribute("role","status");
+  settings.append(mixerPanel);
+  const mixerSelect=(label,items)=>{const l=make("label",label),el=make("select");el.setAttribute("aria-label",label);for(const [v,t] of items){const o=make("option",t);o.value=v;el.append(o);}l.append(el);mixerFields.append(l);return el;};
   const mixerFormat=mixerSelect("Mixer format",[["Regular","Regular · included"]]);
-  const mixerVAT=mixerSelect("Mixer VAT basis",[["exclusive","Excl."],["inclusive","Incl."]]);
-  const mixerTax=mixerSelect("Mixer VAT rate",[["2000","20%"],["500","5%"],["0","0%"]]);
-  const mixerPreview=make("button","Preview mixer upgrade");mixerPreview.type="button";mixerControls.append(mixerPreview);
-  const mixerResult=make("div");mixerResult.setAttribute("role","status");mixerPanel.append(mixerResult);
-  let mixerSerial=0,mixerPackageId="";
-  const resetMixer=()=>{
-   mixerSerial++;
-   const choice=collect().alcohol,p=master.packages.find(p=>p.id===choice?.packageId&&p.type==="alcohol");
-   mixerPanel.hidden=!p;
-   const prior=mixerPackageId===p?.id?mixerFormat.value:"Regular";mixerPackageId=p?.id||"";
-   const formats=["Regular",...new Set(p?.mixerFormats||p?.mixerUpgrades?.map(u=>u.format)||[])].filter(f=>SOFT_DRINK_FORMATS.includes(f));
-   mixerFormat.replaceChildren();for(const f of formats){const o=make("option",f==="Regular"?"Regular · included":f+" · additional charge");o.value=f;mixerFormat.append(o);}mixerFormat.value=formats.includes(prior)?prior:"Regular";
-   mixerPreview.disabled=mixerVAT.disabled=mixerTax.disabled=mixerFormat.value==="Regular";
-   mixerResult.replaceChildren(make("p",mixerFormat.value==="Regular"?"Regular mixers included in the alcohol package.":"Additional charge applies. Quotation only — no Finance charge or procurement substitution yet."));
+  const mixerVAT=mixerSelect("VAT basis",[["exclusive","Excluding VAT"],["inclusive","Including VAT"]]);
+  const mixerTax=mixerSelect("VAT rate",[["2000","20%"],["500","5%"],["0","0%"]]);
+  const mixerPreview=make("button","Preview additional charge");mixerPreview.type="button";mixerFields.append(mixerPreview);
+  let mixerSerial=0,mixerPackage="",savedMixer=event.mixerUpgrade||null,mixerBusy=false;
+  const mixerSaved=make("div");mixerSaved.className="ops-work-fields";mixerPanel.append(mixerSaved);
+  const mixerAction=async(action,extra,serial)=>{
+   if(mixerBusy)return;
+   mixerBusy=true;
+   try{
+    const data=await call(endpoint,"POST",{action,expectedRevision:event.revision,masterRevision:master.revision,mixerRevision:savedMixer?.revision||0,...extra});
+    if(!active())return;
+    savedMixer=data.mixerUpgrade;
+    renderSavedMixer();
+    if(serial===mixerSerial)resetMixerQuote();
+   }catch(e){if(active())mixerSaved.append(make("p",e.message));}
+   finally{mixerBusy=false;}
   };
-  mixerFormat.onchange=mixerVAT.onchange=mixerTax.onchange=resetMixer;
-  picker.addEventListener("change",resetMixer);
-  picker.addEventListener("click",e=>{if(e.target.closest("button")&&!e.target.closest("[data-menu-view-only]"))resetMixer();});
-  resetMixer();
+  function renderSavedMixer(){
+   mixerSaved.replaceChildren();
+   if(!savedMixer)return;
+   const q=savedMixer.quote;
+   const stale=savedMixer.draftRevision!==event.revision||savedMixer.masterRevision!==master.revision;
+   mixerSaved.append(make("strong",q.format+" · "+cash(q.grossPence)+" · "+savedMixer.status+" · rev "+savedMixer.revision),make("small",stale?"Package changed. Requote before accepting.":"Separate provisional, non-payable charge. Regular mixers remain in the PO."));
+   if(savedMixer.status==="Cancelled")return;
+   const evidence=make("input");evidence.placeholder="Client acceptance / cancellation reference";evidence.maxLength=450;mixerSaved.append(evidence);
+   if(savedMixer.status==="Draft"&&!stale){
+    const accept=make("button","Record client acceptance");accept.type="button";accept.onclick=()=>{if(!evidence.value.trim()||dirty||!window.confirm("Record verified client agreement for this quote? It will remain non-payable until final upgrade activation."))return;mixerAction("mixer-upgrade-accept",{evidence:evidence.value.trim(),confirm:true},mixerSerial);};mixerSaved.append(accept);
+   }
+   const cancel=make("button","Cancel upgrade");cancel.type="button";cancel.onclick=()=>{if(!evidence.value.trim()||!window.confirm("Cancel this provisional upgrade?"))return;mixerAction("mixer-upgrade-cancel",{evidence:evidence.value.trim()},mixerSerial);};mixerSaved.append(cancel);
+  }
+  const resetMixerQuote=()=>{
+   mixerSerial++;mixerResult.replaceChildren(make("p",mixerFormat.value==="Regular"?"Regular mixers included in the alcohol package.":"Additional charge applies · client approval required. Preview only; no order or Finance charge is created."));
+   mixerPreview.disabled=mixerFormat.value==="Regular";mixerVAT.disabled=mixerTax.disabled=mixerFormat.value==="Regular";
+  };
+  const refreshMixerFormats=()=>{
+   let selected;try{selected=collect().alcohol;}catch{selected=null;}
+   const p=master.packages.find(x=>x.id===selected?.packageId&&x.type==="alcohol");
+   mixerPanel.hidden=!p&&!savedMixer;
+   const old=mixerPackage===p?.id?mixerFormat.value:"Regular";mixerPackage=p?.id||"";
+   const formats=["Regular",...new Set(p?.mixerFormats||p?.mixerUpgrades?.map(x=>x.format)||[])].filter(x=>SOFT_DRINK_FORMATS.includes(x));
+   mixerFormat.replaceChildren();
+   for(const f of formats){const o=make("option",f==="Regular"?"Regular · included":f+" · additional charge");o.value=f;mixerFormat.append(o);}
+   mixerFormat.value=formats.includes(old)?old:"Regular";resetMixerQuote();
+  };
+  mixerFormat.onchange=mixerVAT.onchange=mixerTax.onchange=resetMixerQuote;
+  picker.addEventListener("change",refreshMixerFormats);
+  picker.addEventListener("click",e=>{if(e.target.closest("button")&&!e.target.closest("[data-menu-view-only]"))refreshMixerFormats();});
+  for(const x of inlineControls)x.control.addEventListener("change",refreshMixerFormats);
   mixerPreview.onclick=async()=>{
    const serial=++mixerSerial;mixerPreview.disabled=true;
+   mixerResult.textContent="Calculating additional charge…";
    try{
     const data=await call(endpoint,"POST",{action:"mixer-upgrade-preview",selection:collect(),format:mixerFormat.value,vatBasis:mixerVAT.value,vatBasisPoints:Number(mixerTax.value),expectedRevision:event.revision,masterRevision:master.revision});
     if(!active()||serial!==mixerSerial)return;
-    const q=data.quote;mixerResult.replaceChildren(make("p",q.format+" · "+q.billableUnits+" "+(q.priceBasis==="fixed"?"fixed charge":"billable guests")+" · Net "+cash(q.netPence)+" · VAT "+cash(q.vatPence)+" · Total "+cash(q.grossPence)),make("p","Additional charge applies. Preview only; regular procurement remains unchanged."));
-    for(const m of q.replacements||[])mixerResult.append(make("p",m.regularName+" → "+m.premiumName));
-   }catch(e){if(active()&&serial===mixerSerial)mixerResult.replaceChildren(make("p",e.message));}
+    const q=data.quote;
+    mixerResult.replaceChildren(make("strong",q.format+" · Additional charge "+cash(q.grossPence)+" including VAT"),make("p",q.pax+" guests · "+(q.priceBasis==="fixed"?"Fixed event charge":cash(q.incrementPence)+" per guest")+" · VAT "+cash(q.vatPence)),make("p","Client approval required. Regular mixers remain in the approved package and PO."));
+    const list=make("ul");for(const item of q.replacements)list.append(make("li",item.regularName+" → "+item.premiumName));mixerResult.append(list);
+    const saveMixer=make("button","Save provisional mixer quote");saveMixer.type="button";saveMixer.disabled=dirty;
+    if(dirty)mixerResult.append(make("small","Save package draft first, then preview the upgrade again."));
+    saveMixer.onclick=()=>{if(serial!==mixerSerial||dirty)return;mixerAction("mixer-upgrade-save",{quote:q,planningRevision:data.planningRevision,format:q.format,vatBasis:q.vatBasis,vatBasisPoints:q.vatBasisPoints},serial);};
+    mixerResult.append(saveMixer);
+   }catch(e){if(active()&&serial===mixerSerial)mixerResult.textContent=e.message;}
    finally{if(active()&&serial===mixerSerial)mixerPreview.disabled=mixerFormat.value==="Regular";}
   };
+  refreshMixerFormats();renderSavedMixer();
   let quoteSerial=0,collectCommercial=null;
   const invalidateQuote=()=>{quoteSerial++;collectCommercial=null;quoteHost.replaceChildren();};
   picker.addEventListener("change",invalidateQuote);priceHost.addEventListener("change",invalidateQuote);
@@ -629,7 +667,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     if(!active())return false;event.revision=saved.revision;
     savedSelection=structuredClone(selection);dirty=false;host.dataset.packagePending="yes";status.textContent="Package and Finance draft saved · awaiting acceptance";sync();
     invalidateQuote();canApprove=!!saved.commercialSaved;
-    const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;showOffline();return true;
+    const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;savedMixer=updated.mixerUpgrade||null;refreshMixerFormats();renderSavedMixer();showOffline();return true;
    }catch(e){if(active())errorPopup([e.message,...(e.details||[])].join("\n"),status);if(propagate)throw e;return false;}
    finally{pending=false;if(active()){save.disabled=false;approve.disabled=!canApprove||dirty;}}
   };
