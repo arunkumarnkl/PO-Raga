@@ -179,6 +179,36 @@
     });
     return { hire, cclgToOrder: ["Dry Hire", "Only Linen"].includes(hire) || facilities.some(x => x.name === "CCLG" && x.status === "Not provided"), facilities };
   }
+  // Venue ice review is advisory. Never infer bag quantities, suppliers,
+  // chargeable extras or approval from a venue availability flag.
+  function iceAvailabilityReview(event,venue){
+    const scopes=event?.approvedDrinksPackages?.scopes;
+    const booking=event?.bookings?.Ice||{};
+    const active=(event?.sessions||[]).filter(s=>{
+      if(!(Number(s.pax)>0))return false;
+      if(Array.isArray(scopes))return scopes.some(p=>p.sessions?.includes(s.name)&&!["no-drinks","table-only"].includes(p.packageId)&&!["None","TableOnly"].includes(p.calculationMode));
+      return !["","no drinks","none","table drinks","table only","table drink package"].includes(String(s.pack||"").trim().toLowerCase());
+    });
+    const manualOrder=!!event?.ice?.deliveries?.length||Number(booking.unitQty)>0||!!booking.supplier;
+    const groups=new Map();
+    for(const s of active.length?active:manualOrder?[{name:"Ice order",hall:event?.hall||""}]:[]){
+      const hall=String(s.hall||event?.hall||"").trim();
+      const key=hall.toLowerCase().replace(/\s+/g," ");
+      if(!groups.has(key))groups.set(key,{hall,sessions:[]});
+      groups.get(key).sessions.push(s.name);
+    }
+    const halls=[...groups.values()].map(group=>{
+      const profile=hallVenue(venue,group.hall),record=profile?.facilities?.Ice;
+      const override=profile?.itemExceptions?.IC10;
+      const status=["Provided","Not provided","Limited"].includes(override)?override:["Provided","Not provided","Limited"].includes(record?.status)?record.status:"Unknown";
+      return {...group,status,exception:!!override,action:status==="Not provided"?"Arrange Ice PO":status==="Provided"?"Confirm sufficient ice":"Confirm venue availability and any shortage"};
+    });
+    const needsOrder=halls.some(h=>h.status==="Not provided");
+    const needsCheck=halls.some(h=>h.status==="Limited"||h.status==="Unknown");
+    const ordered=!!event?.ice?.finalised&&!!event?.ice?.deliveries?.length;
+    const label=!halls.length?"":needsOrder?"Ice order required":needsCheck?"Ice availability review":"Venue ice provided — confirm sufficient quantity";
+    return {halls,needsOrder,needsCheck,ordered,manualOrder,label};
+  }
   function drinkLines(state, event) {
     return event.po?.lines || [];
   }
@@ -403,6 +433,6 @@
   }
   const api = { workflows,tones,workflowRows,statusDefault,availableStatuses, STAFF, LEGACY_STAFF, canonicalStaffRole, roleKeys, staffCount, staffAssignment, staffRoles, autoRange, nextPeriod, datePlan, planForDate, fiveWeekGroups, DRINKS, ACCESSORIES, CATEGORIES, PACKAGES, HIRE, FACILITY_STATES, BOOKING_TYPES, BOOKING_STATES, STAFF_STATES, ORDER_STATES, ROUTES,
     own, quantity, clone, can, parseDay, addDays, deliveryBeforeArrival, periodLength, periodRange, contains, eventList, blankPO, blankEvent, markChange, moveEvent,
-    itemList, venueFor, hallVenue, facilityProfile, venueDisplayFields, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
+    itemList, venueFor, hallVenue, facilityProfile, venueDisplayFields, iceAvailabilityReview, drinkLines, cclgUnitLines, weeklyAllocation, ccgCoversGlassware, countsStock, shortageRows, unitInventoryAlerts, stockCategory, routeRows, canRoute, stockMatch, taskTone, dueLabel,completionCode,staffingCompletion,orderCompletion,dispatchCompletion };
   root.WeeklyPlanning = api;
 })(globalThis);
