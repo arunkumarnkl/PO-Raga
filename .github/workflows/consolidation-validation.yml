@@ -23,4 +23,4 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.66.0
       - run: npx playwright install --with-deps chromium
       - run: node web-migration/live/tests/live-split-browser.cjs
-      - run: npm run build:unified
+      - run: npm run build:unified -- production
