@@ -101,7 +101,7 @@ const blueEvents=(data,id="")=>(data?.events||[]).filter(e=>(!id||e.id===id)&&(d
 const blueHalls=line=>(line?.halls||[]).map(h=>esc(h.hall)+" · "+esc(blueQty(h.qty))).join(" / ");
 const blueNote=s=>'<p class="ops-work-note">'+esc(s)+'</p>';
 const blueEdit=(data,row,e,line)=>{
- if(row.financeExtra||!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
+ if(row.financeExtra||row.officeRequirement||!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
  return '<input class="ops-qty-input ops-blue-qty" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="—" data-blue-qty="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" value="'+esc(line?.qty??"")+'" aria-label="'+esc(row.name+" "+(e.no||e.id)+" final packing quantity")+'">'+
  (line?.manual||line?.staleOverride?'<small class="ops-blue-detail">Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+'</small><button type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Reset to source quantity">Reset</button>':"");
 };
@@ -120,6 +120,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
  blueNote("Saved PO quantities populate automatically. Edit final packing quantities here; source POs and supplier orders stay unchanged. Reset restores source demand. Blank means no allocation; stock picked and shortages are recalculated for Blue Zone. Yellow Zone items remain separate.")+
  '<div class="ops-work-actions">'+buttons([["blue-filter:all","All warehouse products",!allocatedOnly],["blue-filter:allocated","Allocated items only",allocatedOnly]])+'</div>';
  for(const e of scope.filter(e=>e.financeWarnings?.length))out+=blueNote("Finance extra review required: "+e.financeWarnings.map(w=>w.name+" · "+w.status).join(" / "));
+ for(const e of scope.filter(e=>e.officeWarnings?.length))out+=blueNote("Additional requirements review: "+e.officeWarnings.map(w=>w.name+" · "+w.status).join(" / "));
  const outdated=scope.filter(e=>["Needs review","Needs reprint"].includes(e.dispatch)||e.drinksPOStatus==="Needs review"||e.staleOverrides);
  if(outdated.length)out+='<div class="ops-blue-warning" role="alert"><strong>Warehouse dispatch review required</strong>'+outdated.map(e=>'<div>'+esc((e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: check the revised allocations and prepare again."))+'</div>').join("")+'</div>';
  for(const e of scope.filter(e=>e.staleOverrides))out+='<div class="ops-blue-warning" role="alert">'+esc((e.no||e.id)+" · "+e.staleOverrides+" manual packing adjustment(s) became outdated after a source change. Reset or re-enter the quantities before preparing.")+(data.canEdit?'<button type="button" data-ops-action="blue-reset-overrides" data-blue-event="'+esc(e.id)+'">Reset all event adjustments</button>':"")+'</div>';
@@ -154,6 +155,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
 export function blueDispatchPrint(data,id=""){
  if(!data?.ok)throw Error("Load Blue Zone allocations before printing.");
  if((data.events||[]).some(e=>(!id||e.id===id)&&e.financeWarnings?.length))throw Error("Review changed or outstanding Finance additions before printing.");
+ if((data.events||[]).some(e=>(!id||e.id===id)&&e.officeWarnings?.length))throw Error("Review unmapped additional requirements before printing.");
  if((data.events||[]).some(e=>(!id||e.id===id)&&e.staleOverrides))throw Error("Review outdated manual packing adjustments before printing.");
  const events=blueEvents(data,id);
  if(!events.length)throw Error("No Blue Zone items to print.");
