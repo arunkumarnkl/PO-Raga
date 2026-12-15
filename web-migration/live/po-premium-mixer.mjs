@@ -31,12 +31,13 @@ export function preparePremiumMixerProcurement({quote,policy,masters,input,categ
  // Existing source/product overrides or manual demand cannot be silently
  // transferred to a different SKU, case size, price, or supplier.
  const affected=new Set([...mapping.keys(),...targets]);
- for(const key of ["mealOverrides","mealColumnOverrides","componentOverrides","quantityOverrides","sourceOverrides","sourceAllocation","supplierOffers","reviewedSupplierOffers"]){
+ for(const key of ["mealOverrides","componentOverrides","quantityOverrides","sourceOverrides","sourceAllocation","supplierOffers","reviewedSupplierOffers"]){
   if(Object.entries(input[key]||{}).some(([id,value])=>affected.has(id)&&supplied(value)))fail("MIXER_EXISTING_OVERRIDE_REVIEW_REQUIRED");
  }
  if((input.manualItems||[]).some(x=>affected.has(String(x.catalogId))))fail("MIXER_EXISTING_OVERRIDE_REVIEW_REQUIRED");
  if((input.drinks||[]).some(x=>Number(x.servings)>0&&x.session&&!evening.has(x.session)))fail("MIXER_SCOPE_REVIEW_REQUIRED");
  const inScope=session=>sessions.includes(session);
+ if(Object.entries(input.mealColumnOverrides||{}).some(([id,value])=>mapping.has(id)&&supplied(value)))fail("MIXER_EXISTING_OVERRIDE_REVIEW_REQUIRED");
  function convertMealDetails(details){
   if(details.some(x=>inScope(x.meal)&&targets.has(x.id)))fail("MIXER_TARGET_ALREADY_IN_DEMAND");
   return details.map(line=>{
@@ -63,9 +64,25 @@ export function preparePremiumMixerProcurement({quote,policy,masters,input,categ
  }
  // A missing regular quantity guide (notably Reception) is not evidence
  // of zero demand. Preserve the review requirement on the replacement SKU.
- function convertManualRows(rows){return rows.map(row=>{
-  const change=inScope(row.session)&&mapping.get(row.iid);
-  return change?{...row,iid:change.to}:row;
- });}
- return {convertMealDetails,convertRecipeDemand,convertManualRows};
+ function convertManualReview(review){
+  const allowed=new Set(),resolved=new Set(),relabels=new Map();
+  const manual=review.manual.map(row=>{
+   const change=inScope(row.session)&&mapping.get(row.iid);
+   if(!change)return row;
+   const selected=policy.items.find(i=>productId(i.ref)===row.iid&&i.sessions.includes(row.session));
+   const issue=(selected?.label||masters[row.iid].item)+" / "+row.session+": enter selected package quantity (purchase units).";
+   const label=String(masters[change.to].item)+" / "+row.session+": enter selected package quantity (purchase units).";
+   allowed.add(change.to+"|"+row.session);
+   relabels.set(issue,label);
+   const override=input.mealColumnOverrides?.[change.to]?.[row.session];
+   if(supplied(override)){
+    if(!Number.isFinite(Number(override))||Number(override)<0)fail("MIXER_MANUAL_QUANTITY_REVIEW_REQUIRED");
+    resolved.add(issue);
+   }
+   return {...row,iid:change.to};
+  });
+  for(const [id,values] of Object.entries(input.mealColumnOverrides||{}))if(targets.has(id))for(const [session,value] of Object.entries(values||{}))if(supplied(value)&&!allowed.has(id+"|"+session))fail("MIXER_EXISTING_OVERRIDE_REVIEW_REQUIRED");
+  return {...review,manual,issues:review.issues.filter(x=>!resolved.has(x)).map(x=>relabels.get(x)||x)};
+ }
+ return {convertMealDetails,convertRecipeDemand,convertManualReview};
 }
