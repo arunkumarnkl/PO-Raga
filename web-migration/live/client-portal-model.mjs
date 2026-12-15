@@ -58,6 +58,7 @@ export function projectPortalPermissions(model,permissions){
  if(p.food==="hidden")result.menu=[];
  if(!portalCanRequest(result,"food"))delete result.catalogue;
  if(p.drinks==="hidden")delete result.drinks;
+ if(p.extras==="hidden")delete result.iceCharge;
  return result;
 }
 
