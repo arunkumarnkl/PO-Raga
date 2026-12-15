@@ -1,4 +1,4 @@
-import {mountEventBeverages} from "./event-beverages.mjs";
+import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
 import {effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
 import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
@@ -28,12 +28,16 @@ export function renderPackagePicker(root,model,initial={}){
  function placeCustom(entry){
   if(!model.customHosts)return;
   for(const [kind,node] of Object.entries(model.customHosts)){
-   const slot=entry?.customSlots?.[kind]||fallbackSlots[kind];
+   const service=model.serviceEditor,serviceActive=service?.enabled()===true;
+   const allowed=!serviceActive||service.canShowCustom(kind);
+   const slot=(serviceActive&&allowed?service.customSlots[kind]:entry?.customSlots?.[kind])||fallbackSlots[kind];
    if(node.parentElement!==slot)slot.append(node);
-   fallbackSlots[kind].parentElement.hidden=slot!==fallbackSlots[kind];
+   node.hidden=!allowed;
+   fallbackSlots[kind].parentElement.hidden=!allowed||slot!==fallbackSlots[kind];
   }
   customFallback.hidden=Object.values(fallbackSlots).every(x=>x.parentElement.hidden);
  }
+ root.refreshCustomPlacement=()=>placeCustom(focused);
  function entryValue(entry){
   return {packageId:entry.select.value,selected:Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()])),mixersRequired:entry.mixersRequired===true,...(entry.type==="alcohol"?{tableWine:entry.tableWine?.checked===true}:{})};
  }
@@ -329,11 +333,13 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
   const customHosts=Object.fromEntries(["Cocktail","Mocktail"].map(kind=>{const node=make("div");node.className="ops-event-beverages dp-custom-recipes";return [kind,node];}));
-  const collect=renderPackagePicker(picker,{packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts},initial);
+  const pickerModel={packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts};
+  const collect=renderPackagePicker(picker,pickerModel,initial);
   const collectCustom=mountEventBeverages({host:picker,typeHosts:customHosts,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   // One picker/collector is moved within the Bar table; no duplicate editors.
   const barTable=host.closest("[data-bar-service-table]"),editorRow=host.closest("[data-bar-editor-row]");
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
+  let refreshService=()=>{};
   const inlineControls=[];
   let refreshDisclosure=()=>{},drinksActions=null;
   // Keep the meal table package-only. The editor, commercial controls and
@@ -453,7 +459,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    (drinksActions||host).prepend(note);
   }
   host.dataset.packagePending=event.draft&&!approved?"yes":"no";
-  function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();}
+  function markPending(){dirty=true;host.dataset.packagePending="yes";status.textContent="Package changes not approved";sync();refreshService();}
   picker.addEventListener("change",markPending);
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   sync();
@@ -597,6 +603,12 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    }catch(e){if(active()&&serial===quoteSerial)quoteHost.replaceChildren(make("p",e.message));}finally{quoteButton.disabled=false;}
   };
   const save=button("Save draft & sync Finance"),approve=button("Approve saved packages"),review=button("Review changes");
+  const serviceHost=make("div");settings.prepend(serviceHost);
+  let serviceEditable=event.canConfigureAlcoholService===true&&!draft.commercialWrite&&!event.approved&&!event.mixerUpgrade;
+  const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
+  if(!serviceEditable)serviceHost.append(make("small","Service configuration changes are restricted while existing commercial, mixer or approved records require reconciliation."));
+  pickerModel.serviceEditor=service;refreshService=service.refresh;
+  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?"Save service configuration draft":"Save draft & sync Finance";quoteButton.disabled=on;share.disabled=on;if(on)share.checked=false;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=on||!canApprove||dirty;}
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
@@ -640,17 +652,24 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   showOffline();
   let pending=false,canApprove=!!draft.commercialWrite&&!approved;
   recordAcceptance.onclick=async()=>{
-   if(pending||!active()||!event.commercialQuote||!evidence.value.trim())return;
+   if(pending||!active()||service.enabled()||!event.commercialQuote||!evidence.value.trim())return;
    if(!window.confirm("Confirm the client accepted this exact saved quote and the reference is correct?"))return;
    pending=true;recordAcceptance.disabled=true;save.disabled=approve.disabled=true;
    try{const result=await call(endpoint,"POST",{action:"commercial-offline-accept",expectedRevision:event.revision,masterRevision:master.revision,evidence:evidence.value,confirm:true,rows:event.commercialQuote.rows.map(r=>({id:r.id,revision:r.revision}))});if(active())status.textContent=result.status;}
    catch(e){if(active())status.textContent=e.message;}
-   finally{pending=false;if(active()){recordAcceptance.disabled=false;save.disabled=false;approve.disabled=!canApprove;}}
+   finally{pending=false;if(active()){recordAcceptance.disabled=false;save.disabled=false;updateServiceControls();}}
   };
   const run=async(release,propagate=false)=>{
    if(pending||!active()){if(propagate)throw Error("Package editor is busy or unavailable");return false;}
    try{
     const selection=collect();
+    if(service.enabled()){
+     if(release||!serviceEditable)throw Error("Alcohol service is draft-only until client approval and procurement activation are reconciled.");
+     pending=true;save.disabled=approve.disabled=true;
+     const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:false,showPrices:false});
+     if(!active())return false;
+     event.revision=saved.revision;service.lockEnabled();savedSelection=structuredClone(selection);dirty=false;canApprove=false;host.dataset.packagePending="yes";status.textContent="Alcohol service draft saved · no Finance posting or PO release";sync();return true;
+    }
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
     if(release){
      if(dirty||!canApprove)throw Error("Save classified commercial details first, then obtain client acceptance of the saved quote.");
@@ -669,9 +688,9 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     invalidateQuote();canApprove=!!saved.commercialSaved;
     const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;savedMixer=updated.mixerUpgrade||null;refreshMixerFormats();renderSavedMixer();showOffline();return true;
    }catch(e){if(active())errorPopup([e.message,...(e.details||[])].join("\n"),status);if(propagate)throw e;return false;}
-   finally{pending=false;if(active()){save.disabled=false;approve.disabled=!canApprove||dirty;}}
+   finally{pending=false;if(active()){save.disabled=false;updateServiceControls();}}
   };
-  approve.disabled=!canApprove||dirty;
+  updateServiceControls();
   save.onclick=()=>run(false);approve.onclick=()=>run(true);
   host.savePackageDraftIfDirty=()=>dirty?run(false,true):Promise.resolve(true);
  }catch(e){if(active())host.replaceChildren(make("p","Package selection unavailable: "+e.message));}
