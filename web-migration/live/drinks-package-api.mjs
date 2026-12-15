@@ -10,6 +10,7 @@ import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
 import {preparePremiumMixerProcurement} from "./po-premium-mixer.mjs";
+import {createDrinksAmendmentRequest,readDrinksAmendmentRequests} from "./drinks-amendment-request.mjs";
 
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct,packFactor,purchaseUnit} from "./po-engine.mjs";
@@ -100,12 +101,17 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const eligibleSales=(sales.results||[]).filter(x=>!(event.appliedDrinksExtras||[]).some(a=>a.extraId===x.id));
    let commercialQuote=null;let commercialQuoteError="";if(current&&JSON.parse(current.payload).commercialWrite){try{commercialQuote=await clientCommercialQuote(db,eventId,current);}catch(e){commercialQuoteError=e.message;}}
    const mixerUpgrade=access.role==="Planner"?await readMixerUpgradeDraft(db,eventId):null;
-   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,mixerUpgrade,canConfigureAlcoholService:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
+   const amendmentRequests=event.approvedDrinksPackages&&access.role==="Planner"?await readDrinksAmendmentRequests(db,eventId):[];
+   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,mixerUpgrade,amendmentRequests,canConfigureAlcoholService:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
+  if(input.action==="amendment-request"){
+   const result=await createDrinksAmendmentRequest(db,{eventId,event,planning:row,current,masterRevision:master.revision,actor:{id:session.id,authorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},input});
+   return json({ok:true,...result});
+  }
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
-  const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
   if(event.approvedDrinksPackages?.mixerActivation&&!["commercial-preview","mixer-upgrade-preview"].includes(input.action))return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
   if(event.approvedDrinksPackages?.alcoholService&&input.action!=="commercial-preview")return fail("ALCOHOL_SERVICE_AMENDMENT_REQUIRED",409);
   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
