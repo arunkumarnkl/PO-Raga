@@ -130,3 +130,20 @@ export function assertAlcoholServiceCommercialTransition({previous,approved,reco
  if(active.some(r=>r.status==="Confirmed")||active.length&&(!previous?.alcoholService||!previous?.commercialWrite))throw Error("ALCOHOL_SERVICE_EXISTING_COMMERCIAL_REVIEW_REQUIRED");
  if(previous?.commercialWrite&&!commercial)throw Error("ALCOHOL_SERVICE_COMMERCIAL_SAVE_REQUIRED");
 }
+
+// Bind verified offline acceptance to the full saved service draft and actual
+// session PAX, not merely the commercial price or the chargeable PAX override.
+// A revised draft requires a new acceptance even when its total is unchanged.
+export async function alcoholServiceAcceptancePrefix({eventId,draft,sessions}){
+ if(!draft||!Number.isSafeInteger(draft.revision)||typeof draft.payload!=="string"||!JSON.parse(draft.payload).alcoholService)throw Error("ALCOHOL_SERVICE_ACCEPTANCE_REQUIRED");
+ const sessionPax=sessions.map(s=>({name:s.name,pax:s.pax}));
+ const bytes=new TextEncoder().encode(JSON.stringify([eventId,draft.revision,draft.payload,sessionPax]));
+ const digest=await crypto.subtle.digest("SHA-256",bytes);
+ return "Service agreement "+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("")+": ";
+}
+export function assertAlcoholServiceFirstRelease({policy,managed,approved,hasLinkedOrder,plannerAuthorised}){
+ if(!policy)return;
+ if(!plannerAuthorised)throw Error("PLANNER_ALCOHOL_SERVICE_REQUIRED");
+ if(approved||hasLinkedOrder)throw Error("ALCOHOL_SERVICE_AMENDMENT_REQUIRED");
+ if(!managed?.rows?.length||managed.rows.some(r=>r.status!=="Provisional"))throw Error("ALCOHOL_SERVICE_COMMERCIAL_SAVE_REQUIRED");
+}
