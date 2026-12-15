@@ -99,7 +99,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const eligibleSales=(sales.results||[]).filter(x=>!(event.appliedDrinksExtras||[]).some(a=>a.extraId===x.id));
    let commercialQuote=null;let commercialQuoteError="";if(current&&JSON.parse(current.payload).commercialWrite){try{commercialQuote=await clientCommercialQuote(db,eventId,current);}catch(e){commercialQuoteError=e.message;}}
    const mixerUpgrade=access.role==="Planner"?await readMixerUpgradeDraft(db,eventId):null;
-   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,mixerUpgrade,event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
+   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,mixerUpgrade,canConfigureAlcoholService:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
@@ -241,7 +241,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const priceOverrides=normalizeEventPackagePrices(input.priceOverrides===undefined?retained:input.priceOverrides,selection,packages);
   if((input.receiptId||input.sessionSave!==undefined)&&input.customRecipes!==undefined)return fail("SAVE_EVENT_RECIPES_WITH_FULL_PLANNER_DRAFT");
   const customRecipes=normalizeEventRecipes(input.customRecipes??previous?.customRecipes??event.approvedDrinksPackages?.customRecipes??[],options.recipeProducts,options.recipes);
-  const alcoholService=resolveDraftAlcoholService({input:input.alcoholService,previous:previous?.alcoholService??event.approvedDrinksPackages?.alcoholService,context:{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!selection.alcohol},planner:access.role==="Planner",partialSave:!!input.receiptId||input.sessionSave!==undefined});
+  const alcoholService=resolveDraftAlcoholService({input:input.alcoholService,previous:previous?.alcoholService??event.approvedDrinksPackages?.alcoholService,context:{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!selection.alcohol},planner:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),partialSave:!!input.receiptId||input.sessionSave!==undefined});
   validateAlcoholServicePackage(selection,alcoholService,event.sessions);
   // Keep activation gated until portal, Finance and planner service controls are reconciled.
   if(alcoholService){
