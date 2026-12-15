@@ -1,4 +1,5 @@
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
+import {readOfficeWarehouseDemand,officeDispatchRows} from "./office-warehouse-demand.mjs";
 import {normalizeSessionService} from "./public/session-service.mjs";
 import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
@@ -585,6 +586,7 @@ export async function operationalTaskSources(db,rec,events){
  const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
  const view={...d,venues};
  const financeDispatch=await readWarehouseDispatchExtras(db,events,"BLUE");
+ const officeDemand=await readOfficeWarehouseDemand(db,events,blueCatalogueRows(rec,masters).filter(i=>i.category!=="Garnishes"));
  // Use the same venue/overlay source as the confirmation and Planning mail routes.
  const lookup=await loadLookupMasters(db);
  const mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
@@ -597,7 +599,8 @@ export async function operationalTaskSources(db,rec,events){
   const hasUnit=allLines.some(x=>x.toUnit&&x.qty)||E.cclgUnitLines(e).length>0||[...(e.extras||[]),...(e.cclg?.finalised||e.cclg?.deliveries?.length?[]:e.ccgUnit||[])].some(x=>x.qty);
   const sourceProof=await sha256Hex(JSON.stringify([po?.status==="Draft"&&current?po.revision:0,e.extras,e.ccgUnit,e.bookings?.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
   const overrides=e.blueDispatchOverrides||{},baseProof=Object.keys(overrides).length?await sha256Hex(JSON.stringify([sourceProof,overrides])):sourceProof;
-  const extra=financeDispatch.get(e.id),proof=extra?.allocations.length||extra?.warnings.length?await sha256Hex(JSON.stringify([baseProof,extra])):baseProof;
+  const extra=financeDispatch.get(e.id),office=officeDemand.get(e.id),financeProof=extra?.allocations.length||extra?.warnings.length?await sha256Hex(JSON.stringify([baseProof,extra])):baseProof;
+  const proof=office?await sha256Hex(JSON.stringify([financeProof,office])):financeProof;
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
   const bookingStatus=Object.fromEntries(["CCG","Linen","Furniture","Ice"].map(k=>[k,effectiveBooking(view,e,k)]));
   const drinkStatus=po?(po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":po.status==="Draft"?"Draft":"Needs review"):null;
@@ -607,7 +610,7 @@ export async function operationalTaskSources(db,rec,events){
   for(const [kind,field] of [["CCLG","cclg"],["Linen","linen"],["Furniture","furniture"],["Ice","ice"]]){
    const order=e[field];externalOrders[kind]=!!order?.finalised&&!(order.routingUpdates||[]).length&&(order.deliveries||[]).some(x=>Number(x.qty)>0&&externalSource(x.source));
   }
-  return [e.id,{bookingStatus,drinkStatus,hasUnit:hasUnit||!!extra?.allocations.length,dispatch,externalOrders,supplierTasks:supplierStates.get(e.id)}];
+  return [e.id,{bookingStatus,drinkStatus,hasUnit:hasUnit||!!extra?.allocations.length||!!office?.allocations.some(a=>a.zone==="BLUE"),dispatch,externalOrders,supplierTasks:supplierStates.get(e.id)}];
  })));
 }
 async function projected(db,rec,access,masters){
@@ -625,6 +628,7 @@ async function projected(db,rec,access,masters){
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
  const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
  const financeDispatch=admin?await readWarehouseDispatchExtras(db,visible,"BLUE"):new Map();
+ const officeDemand=await readOfficeWarehouseDemand(db,visible,blueCatalogueRows(rec,masters).filter(i=>i.category!=="Garnishes"));
  let mailStatus=new Map(),mailStatusUnavailable=false;
  if(admin||planner)try{
   const lookup=await loadLookupMasters(db),mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
@@ -641,7 +645,8 @@ async function projected(db,rec,access,masters){
   const sourceProof=await sha256Hex(JSON.stringify([po?.status==="Draft"&&current?po.revision:0,e.extras,e.ccgUnit,e.bookings.CCG,e.planId,e.no,e.date,e.venueId,e.hall,...(e.cclg?.finalised||e.cclg?.deliveries?.length?[E.cclgUnitLines(e)]:[])]));
   const overrides=e.blueDispatchOverrides||{};
   const baseProof=Object.keys(overrides).length?await sha256Hex(JSON.stringify([sourceProof,overrides])):sourceProof;
-  const extra=financeDispatch.get(e.id),proof=extra?.allocations.length||extra?.warnings.length?await sha256Hex(JSON.stringify([baseProof,extra])):baseProof;
+  const extra=financeDispatch.get(e.id),office=officeDemand.get(e.id),financeProof=extra?.allocations.length||extra?.warnings.length?await sha256Hex(JSON.stringify([baseProof,extra])):baseProof;
+  const proof=office?await sha256Hex(JSON.stringify([financeProof,office])):financeProof;
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
   const snapshot=po?.status==="Draft"&&current?JSON.parse(po.snapshot_json):null;
   const glassIds=new Set((snapshot?.order||[]).filter(row=>row.recipeGlass).map(row=>String(row.id)));
@@ -658,7 +663,7 @@ async function projected(db,rec,access,masters){
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
   if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","specialShifts","financeStaffShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
-  return {...event,...(admin||planner?{mailStatus:mailStatus.get(e.id)||{},mailStatusUnavailable}:{}),bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit:hasUnit||!!extra?.allocations.length,packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,...(admin||planner?{mailStatus:mailStatus.get(e.id)||{},mailStatusUnavailable}:{}),bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit:hasUnit||!!extra?.allocations.length||!!office?.allocations.some(a=>a.zone==="BLUE"),packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    reportDrinkRoutes:[...new Set(allLines.map(line=>line.source))],
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
@@ -789,6 +794,9 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
   }
  }
  const financeBlue=await readWarehouseDispatchExtras(db,ev,"BLUE"),financeYellow=await readWarehouseDispatchExtras(db,ev,"YELLOW");
+ const office=await readOfficeWarehouseDemand(db,ev,catalog.filter(i=>i.category!=="Garnishes"));
+ for(const r of officeDispatchRows(office,"BLUE"))merge(blue,r);
+ for(const r of officeDispatchRows(office,"YELLOW"))merge(yellow,{...r,yellowCategory:"Warehouse CCLG & service equipment"});
  for(const r of financeDispatchRows(financeBlue,"Finance additions"))merge(blue,r);
  for(const r of financeDispatchRows(financeYellow,"Finance additions"))merge(yellow,{...r,yellowCategory:"Warehouse CCLG & service equipment"});
  const blueRows=[...blue.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
@@ -798,7 +806,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  const result={ok:true,week,weekEnd:end,rows:blueRows,yellowRows,catalog,inventoryAlerts,financeInventoryUnmatched:view.financeInventory?.unmatched.filter(r=>allowedIds.has(r.eventId))||[],canEdit:can(session,"planning","edit"),
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
    dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",halls:blueHallsFor(e,null),
-   financeWarnings:financeBlue.get(e.id)?.warnings||[],yellowFinanceWarnings:financeYellow.get(e.id)?.warnings||[],staleOverrides:stale.get(e.id)||0,manualCount:Object.keys(e.blueDispatchOverrides||{}).length,
+   officeWarnings:office.get(e.id)?.warnings||[],financeWarnings:financeBlue.get(e.id)?.warnings||[],yellowFinanceWarnings:financeYellow.get(e.id)?.warnings||[],staleOverrides:stale.get(e.id)||0,manualCount:Object.keys(e.blueDispatchOverrides||{}).length,
    bluePrintedAt:printedByEvent.get(e.id)?.bluePrintedAt||null,blueQuantityChanges:dispatchQuantityChanges(printedByEvent.get(e.id)?.bluePrintedQuantities,dispatchQuantitySnapshot(blueRows,e.id)),
    blueItemCount:blueRows.filter(r=>Number(r.events[e.id]?.qty)>0).length,
    yellowItemCount:yellowRows.filter(r=>Number(r.events[e.id]?.qty)>0).length}))};
@@ -815,7 +823,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
   if(action.action==="reset-overrides"){for(const id of Object.keys(overrides))delete overrides[id];}
   else {
    const id=action.itemId;
-   if(typeof id!=="string"||id.length>180||id.startsWith("finance-extra-"))return {ok:false,error:"INVALID_BLUE_ITEM",status:422};
+   if(typeof id!=="string"||id.length>180||(id.startsWith("finance-extra-")||id.startsWith("office-requirement:")))return {ok:false,error:"INVALID_BLUE_ITEM",status:422};
    if(action.quantity===null){
     if(!Object.hasOwn(overrides,id))return {ok:false,error:"INVALID_BLUE_ITEM",status:422};
     delete overrides[id];
@@ -834,6 +842,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
   if(!write.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
   return {ok:true,changed:1};
  }
+ if(result.events.some(e=>(!action.eventId||e.id===action.eventId)&&e.officeWarnings?.length))return {ok:false,error:"OFFICE_REQUIREMENTS_REVIEW_REQUIRED",status:409};
  if(result.events.some(e=>(!action.eventId||e.id===action.eventId)&&e.financeWarnings.length))return {ok:false,error:"FINANCE_WAREHOUSE_REVIEW_REQUIRED",status:409};
  if(result.events.some(e=>(!action.eventId||e.id===action.eventId)&&e.staleOverrides))return {ok:false,error:"BLUE_OVERRIDES_NEED_REVIEW",status:409};
  const selected=ev.filter(e=>(!action.eventId||e.id===action.eventId)&&(result.rows.some(r=>Number(r.events[e.id]?.qty)>0)||Object.keys(e.blueDispatchOverrides||{}).length));
