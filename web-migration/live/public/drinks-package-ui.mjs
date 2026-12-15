@@ -635,7 +635,26 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    offline.replaceChildren();
    if(event.commercialQuote){
     offline.append(make("small","Saved quote: "+cash(event.commercialQuote.grossPence)));
-    if(service.enabled()){if(!event.approved?.alcoholService){evidence.maxLength=400;offline.append(make("small","Verify the saved service configuration, selections and quoted charges with the client before recording acceptance."),evidence,recordAcceptance);}else offline.append(make("small","Service approved · further changes require an amendment."));return;}
+    if(service.enabled()){
+     if(!event.approved?.alcoholService){
+      evidence.maxLength=400;offline.append(make("small","Verify the saved service configuration, selections and quoted charges with the client before recording acceptance."),evidence,recordAcceptance);
+      if(event.commercialQuote.rows.length&&event.commercialQuote.rows.every(r=>r.status==="Provisional")){
+       const cancel=make("button","Cancel entire provisional service");cancel.type="button";
+       cancel.onclick=async()=>{
+        if(pending||!active()||dirty)return;
+        const reason=window.prompt("Reason for cancelling the complete unapproved alcohol service quotation.");
+        if(!reason?.trim()||!window.confirm("Cancel every scope of this provisional service and reverse its unbilled Finance charges? Independent meal packages and existing orders require review."))return;
+        pending=true;cancel.disabled=save.disabled=approve.disabled=true;
+        try{
+         await call(endpoint,"POST",{action:"service-cancel-provisional",expectedRevision:event.revision,masterRevision:master.revision,rows:event.commercialQuote.rows.map(r=>({id:r.id,revision:r.revision})),reason,confirm:true});
+         if(active()){await onApproved();if(active()){status.textContent="Service cancelled. Reopen the editor to refresh the saved configuration.";save.disabled=approve.disabled=true;host.savePackageDraftIfDirty=()=>Promise.reject(Error("Reopen the package editor after cancellation."));}}
+        }catch(e){if(active()){status.textContent=e.message;save.disabled=false;updateServiceControls();}}
+        finally{pending=false;if(active())cancel.disabled=false;}
+       };offline.append(cancel);
+      }
+     }else offline.append(make("small","Service approved · further changes require an amendment."));
+     return;
+    }
     offline.append(evidence,recordAcceptance);
     for(const row of event.commercialQuote.rows.filter(r=>r.status==="Provisional")){
      const cancel=make("button","Cancel provisional · "+row.package.label);cancel.type="button";
