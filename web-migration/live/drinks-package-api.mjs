@@ -8,6 +8,7 @@ import {commercialQuoteScopes,previewCommercialQuote,commercialScopeMatchesPlan}
 import {assertSharedSoftTransition,SHARED_SOFT_PACKAGE} from "./drinks-shared-soft-scope.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
+import {previewMixerUpgrade} from "./drinks-mixer-commercial.mjs";
 
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct} from "./po-engine.mjs";
@@ -79,6 +80,10 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(packages.some(p=>p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id)&&p.name.toLowerCase()!==p.id))return fail("FIXED_ALCOHOL_TIER_NAME");
 
    for(const p of packages)for(const g of p.groups)for(const c of g.choices)if(c.ref&&!(g.kind==="product"?options.products:options.recipes).some(x=>x.id===c.ref))return fail("UNKNOWN_PRODUCT_OR_RECIPE_REFERENCE");
+   for(const p of packages)for(const u of p.mixerUpgrades||[])for(const m of u.mappings){
+    const product=options.products.find(x=>x.id===m.ref);
+    if(!product||categoryLabel(product)!=="Mixers")return fail("INVALID_MIXER_FORMAT_PRODUCT_REFERENCE");
+   }
    const payload=JSON.stringify(packages);if(payload.length>250000)return fail("PACKAGE_MASTER_TOO_LARGE");
    const r=await db.prepare("INSERT INTO ops_drinks_package_master(singleton,payload,revision,updated_by) VALUES(1,?,1,?) ON CONFLICT(singleton) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_master.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_master.revision=?").bind(payload,session.id,master.revision).run();
    if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
@@ -100,6 +105,13 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
+  if(input.action==="mixer-upgrade-preview"){
+   if(access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
+   const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
+   const quote=previewMixerUpgrade({selection,packages,sessions:event.sessions,products:options.products,format:input.format,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints});
+   return json({ok:true,quote,masterRevision:master.revision,draftRevision:current?.revision||0,planningRevision:row.revision});
+  }
+  if(["mixer-upgrade-save","mixer-upgrade-accept","mixer-upgrade-cancel"].includes(input.action))return fail("MIXER_UPGRADE_INTEGRATION_PENDING",409);
   if(input.action==="commercial-preview"){
    // Read-only; existing save/approval paths are unchanged until atomic writes are integrated.
    const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
