@@ -507,7 +507,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    if(!savedMixer)return;
    const q=savedMixer.quote;
    const stale=savedMixer.draftRevision!==event.revision||savedMixer.masterRevision!==master.revision;
-   mixerSaved.append(make("strong",q.format+" · "+cash(q.grossPence)+" · "+savedMixer.status+" · rev "+savedMixer.revision),make("small",stale?"Package changed. Requote before accepting.":"Separate provisional, non-payable charge. Regular mixers remain in the PO."));
+   mixerSaved.append(make("strong",q.format+" · "+cash(q.grossPence)+" · "+savedMixer.status+" · rev "+savedMixer.revision),make("small",event.approved?.mixerActivation?"Finance charge confirmed. New POs use the approved format.":stale?"Package changed. Requote before accepting.":"Separate provisional, non-payable charge. Regular mixers remain in the PO."));
    if(event.approved?.mixerActivation){mixerSaved.append(make("p","Premium format activated · further changes require an amendment."));return;}
    if(savedMixer.status==="Cancelled")return;
    const evidence=make("input");evidence.placeholder="Client acceptance / cancellation reference";evidence.maxLength=450;mixerSaved.append(evidence);
@@ -609,7 +609,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
   if(!serviceEditable)serviceHost.append(make("small","Service configuration changes are restricted while existing commercial, mixer or approved records require reconciliation."));
   pickerModel.serviceEditor=service;refreshService=service.refresh;
-  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?"Save service configuration draft":"Save draft & sync Finance";quoteButton.disabled=on;share.disabled=on;if(on)share.checked=false;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=on||!canApprove||dirty;}
+  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?"Save service configuration draft":"Save draft & sync Finance";quoteButton.disabled=on;share.disabled=on;if(on)share.checked=false;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=on||!canApprove||dirty||!!event.approved?.mixerActivation;if(event.approved?.mixerActivation){save.disabled=true;quoteButton.disabled=true;}}
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
