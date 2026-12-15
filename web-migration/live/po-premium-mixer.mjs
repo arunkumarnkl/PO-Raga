@@ -37,8 +37,7 @@ export function preparePremiumMixerProcurement({quote,policy,masters,input,categ
  if((input.manualItems||[]).some(x=>affected.has(String(x.catalogId))))fail("MIXER_EXISTING_OVERRIDE_REVIEW_REQUIRED");
  if((input.drinks||[]).some(x=>Number(x.servings)>0&&x.session&&!evening.has(x.session)))fail("MIXER_SCOPE_REVIEW_REQUIRED");
  const inScope=session=>sessions.includes(session);
- function convertMealDetails(details,manual=[]){
-  if(manual.some(x=>inScope(x.session)&&affected.has(x.iid)))fail("MIXER_MANUAL_QUANTITY_REVIEW_REQUIRED");
+ function convertMealDetails(details){
   if(details.some(x=>inScope(x.meal)&&targets.has(x.id)))fail("MIXER_TARGET_ALREADY_IN_DEMAND");
   return details.map(line=>{
    const change=inScope(line.meal)&&mapping.get(line.id);
@@ -62,5 +61,11 @@ export function preparePremiumMixerProcurement({quote,policy,masters,input,categ
   }
   return {...parts,raw,names};
  }
- return {convertMealDetails,convertRecipeDemand};
+ // A missing regular quantity guide (notably Reception) is not evidence
+ // of zero demand. Preserve the review requirement on the replacement SKU.
+ function convertManualRows(rows){return rows.map(row=>{
+  const change=inScope(row.session)&&mapping.get(row.iid);
+  return change?{...row,iid:change.to}:row;
+ });}
+ return {convertMealDetails,convertRecipeDemand,convertManualRows};
 }
