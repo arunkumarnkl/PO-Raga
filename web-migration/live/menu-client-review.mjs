@@ -317,8 +317,9 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   const old=await db.prepare("SELECT id,token_hash,label,expires_at FROM ms_client_links WHERE id=? AND menu_event_id=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')").bind(x.linkId,menuId).first();
   if(!old)return error('CLIENT_REVIEW_STALE');
   const previous=JSON.parse(old.label);if(previous.sharePortal!==true||previous.revisionReview||!tokenPattern.test(old.token_hash)||!tokenPattern.test(previous.accessCodeHash))return error('INVALID_PORTAL_REPUBLISH');
-  const comparable=Object.fromEntries(Object.keys(releaseLabel).map(k=>[k,previous[k]]));
-  if(JSON.stringify(comparable)===JSON.stringify(releaseLabel)&&!['catalogueHash','drinksHash','iceHash'].some(k=>previous[k]&&!releaseLabel[k]))return error('PORTAL_REVISION_UNCHANGED');
+  // An already-open client tab must never submit against a different release
+  // carrying the same revision numbers. Require a material saved revision change.
+  if(previous.sheetRevision===model.sheetRevision&&previous.menuRevision===model.menuRevision)return error('PORTAL_REVISION_UNCHANGED');
   const id=prefix+crypto.randomUUID(),archivedHash=await clientTokenHash(random()),nextExpiry=new Date(Math.min(Date.parse(old.expires_at),Date.parse(expires))).toISOString();
   // Archive the entire previous invitation, including its draft and receipts.
   // Transfer the credential digest to a fresh logical invitation in one D1 batch.
