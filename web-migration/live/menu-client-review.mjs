@@ -10,7 +10,7 @@ import {commercialReceiptEvidence} from './drinks-commercial-client.mjs';
 import {normalizePackageRequest} from './public/drinks-package-master.mjs';
 import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.mjs';
 import {effectivePackageGroup,isTableJuiceGroup,packageDisplayName,choiceDefaultForSession} from './public/drinks-package-master.mjs';
-import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings,normalizePortalBranding,updateEventPortalBranding,portalAcceptanceSections,normalizePortalAcceptance} from './client-portal-model.mjs';
+import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings,normalizePortalBranding,updateEventPortalBranding,portalAcceptanceSections,normalizePortalAcceptance,revisedPortalInvitation} from './client-portal-model.mjs';
 import {getEventLogo,logoKey,putEventLogo} from './menu-logo-storage.mjs';
 import {clientMenuPreview,normalizeClientMenuLogo,applyClientMenuLogo} from './client-menu-design.mjs';
 import {artworkBucket as menuArtworkBucket} from './menu-ai-artwork.mjs';
@@ -316,15 +316,12 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
  if(x.action==='republish'){
   const old=await db.prepare("SELECT id,token_hash,label,expires_at FROM ms_client_links WHERE id=? AND menu_event_id=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')").bind(x.linkId,menuId).first();
   if(!old)return error('CLIENT_REVIEW_STALE');
-  const previous=JSON.parse(old.label);if(previous.sharePortal!==true||previous.revisionReview||!tokenPattern.test(old.token_hash)||!tokenPattern.test(previous.accessCodeHash))return error('INVALID_PORTAL_REPUBLISH');
-  // An already-open client tab must never submit against a different release
-  // carrying the same revision numbers. Require a material saved revision change.
-  if(previous.sheetRevision===model.sheetRevision&&previous.menuRevision===model.menuRevision)return error('PORTAL_REVISION_UNCHANGED');
-  const id=prefix+crypto.randomUUID(),archivedHash=await clientTokenHash(random()),nextExpiry=new Date(Math.min(Date.parse(old.expires_at),Date.parse(expires))).toISOString();
+  let next;try{if(!tokenPattern.test(old.token_hash))throw Error('INVALID_PORTAL_REPUBLISH');next=revisedPortalInvitation(JSON.parse(old.label),releaseLabel,old.expires_at,expires);}catch(e){return error(e.message);}
+  const id=prefix+crypto.randomUUID(),archivedHash=await clientTokenHash(random()),nextExpiry=next.expiresAt;
   // Archive the entire previous invitation, including its draft and receipts.
   // Transfer the credential digest to a fresh logical invitation in one D1 batch.
   const archive=db.prepare(`UPDATE ms_client_links SET token_hash=?,revoked_at=CURRENT_TIMESTAMP WHERE id=? AND menu_event_id=? AND token_hash=? AND label=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)`).bind(archivedHash,old.id,menuId,old.token_hash,old.label,...guardArgs(row,menuId),portalPlanning.revision,portalPlanning.payload);
-  const insert=db.prepare("INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,menuId,old.token_hash,JSON.stringify({...releaseLabel,accessCodeHash:previous.accessCodeHash,previousLinkId:old.id}),nextExpiry,actor);
+  const insert=db.prepare("INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,menuId,old.token_hash,JSON.stringify({...next.label,previousLinkId:old.id}),nextExpiry,actor);
   const results=await db.batch([archive,insert]);if(results[0]?.meta?.changes!==1||results[1]?.meta?.changes!==1)return error('CLIENT_REVIEW_STALE');
   return json({ok:true,republished:true,expiresAt:nextExpiry,message:'Revised portal released. Existing link and access code remain valid; previous responses are retained.'});
  }
