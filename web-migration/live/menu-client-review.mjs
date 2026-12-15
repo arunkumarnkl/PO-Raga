@@ -99,6 +99,24 @@ const REVISION_GUARD=CURRENT_GUARD.replace("s.status='Draft' AND s.planner_appro
 const guardArgs=(r,id)=>[id,r.menu_revision,r.event_json,r.sheet_revision,r.sheet_payload];
 async function boundedBody(request,max=10000){const reader=request.body?.getReader();if(!reader)throw Error('INVALID_CLIENT_REQUEST');const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,raw='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max*4){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}raw+=decoder.decode(value,{stream:true});if(raw.length>max){await reader.cancel();throw Error('INVALID_CLIENT_REQUEST');}}raw+=decoder.decode();if(raw.length>max)throw Error('INVALID_CLIENT_REQUEST');return JSON.parse(raw);}finally{reader.releaseLock();}}
 // Called by the existing CSRF and assigned-event protected operations route.
+// Verify an online acceptance against the saved Draft, not a client-supplied reference.
+export async function verifyPortalAcceptance(db,eventId,receiptId,sheetRevision,menuRevision,event){
+ if(typeof receiptId!=='string'||!receiptId.startsWith(prefix)||!int(sheetRevision)||!int(menuRevision))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');
+ const menuId='unified-draft:'+eventId;
+ const receipt=await db.prepare("SELECT d.id,d.design_json,l.id AS link_id,l.label FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.status='submitted' AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now')").bind(receiptId,menuId).first();
+ if(!receipt)throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');
+ const label=JSON.parse(receipt.label),evidence=JSON.parse(receipt.design_json),row=await db.prepare(CURRENT).bind(menuId,eventId).first(),model=reviewProjection(row);
+ if(label.sharePortal!==true||label.revisionReview||label.sheetRevision!==sheetRevision||label.menuRevision!==menuRevision||model.sheetRevision!==sheetRevision||model.menuRevision!==menuRevision||evidence.sheetRevision!==sheetRevision||evidence.menuRevision!==menuRevision||evidence.decision!=='accept'||evidence.reviewed!==true)throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');
+ const settings=eventPortalSettings(event);
+ if(JSON.stringify(normalizePortalPermissions(label.permissions))!==JSON.stringify(settings.permissions)||JSON.stringify(normalizePortalBranding(label.branding))!==JSON.stringify(normalizePortalBranding(settings.branding)))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');
+ model.portal=portalEventDetails(JSON.parse(row.sheet_payload));
+ if(label.catalogueHash){const catalogue=await clientCatalogue(db,label.cuisineCards===true);if(!catalogue.length||!constantDigestEqual(label.catalogueHash,await clientTokenHash(JSON.stringify(catalogue))))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');model.catalogue=catalogue;}
+ if(label.drinksHash){const drinks=await clientDrinksModel(db,eventId,model.event.sessions.map(s=>s.name));if(!drinks||!constantDigestEqual(label.drinksHash,await clientTokenHash(drinksHashInput(drinks))))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');model.drinks=drinks;}
+ if(label.iceHash&&label.permissions?.extras!=='hidden'){const ice=await readClientIceCharge(db,eventId);if(!constantDigestEqual(label.iceHash,await clientTokenHash(JSON.stringify(ice))))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');if(ice)model.iceCharge=ice;}
+ const projected=projectPortalPermissions(model,label.permissions);
+ if(label.sectionReviewRequired===true)normalizePortalAcceptance(evidence.acceptedSections,projected);
+ return {evidence:'Online Client Portal acceptance · '+receipt.id,guard:{sql:" AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='submitted' AND l.id=? AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))",args:[receipt.id,menuId,receipt.design_json,receipt.link_id,receipt.label]}};
+}
 export async function manageClientReview(request,db,eventId,actor,{canEditPlanning=false,authorizedPlanningRevision,artworkBucket=null}={}){
  if(request.method!=='POST'||!idPattern.test(eventId))return error('INVALID_CLIENT_REQUEST',400);
  let x;try{x=await boundedBody(request);}catch{return error('INVALID_CLIENT_REQUEST',400);}
