@@ -276,7 +276,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  const alcoholOn=()=>value("po-alcohol-enabled")==="yes";
  const alcoholItem=id=>options?.alcohol?.find(item=>String(item.id)===String(id));
  const catalogItem=id=>options?.catalog?.find(item=>String(item.id)===String(id));
- const availableCatalog=()=>options?.catalog?.filter(item=>alcoholOn()||!alcoholItem(item.id))||[];
+ const procurementAllowed=(id)=>isProcurementProduct(id,{service:servicePolicy(),excludedIds:last?.excludedSupplyProductIds||[],alcoholic:!!alcoholItem(id),alcoholEnabled:alcoholOn()});
+ const availableCatalog=()=>options?.catalog?.filter(item=>procurementAllowed(item.id))||[];
  function liveCategory(category,fallback="Others"){
   const c=cleanName(category);
   if(/^(cocktail seasonings|coffee|tea|cream)$/.test(c))return "Unit List";
@@ -298,13 +299,13 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  function clearLineOverrides(id){
   for(const map of [mealOverrides,mealColumnOverrides,componentOverrides,quantityOverrides,sourceOverrides])delete map[id];
  }
- function showAlcohol(){$("po-no-alcohol-note").hidden=alcoholOn();}
+ function showAlcohol(){$("po-no-alcohol-note").hidden=alcoholOn()&&!servicePolicy();}
  function changedOrder(){markUnsaved();renderTable();scheduleCalculation();}
  function addCategoryProduct(id,focusKey){
   if(!id)return;
   removedLines.delete(id);
   const spirit=alcoholItem(id),item=catalogItem(id);
-  if(spirit&&alcoholOn()){
+  if(spirit&&procurementAllowed(id)){
    if(alcohol.some(line=>line.id===id))return;
    if(alcohol.length>=200)return say("A purchase order can hold up to 200 alcohol products.");
    const service=isWine(spirit)?"":availableServices(spirit)[0]||"Bar";
@@ -411,7 +412,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const garnish=row=>liveCategory(catalogItem(row.id)?.category||row.category)==="Garnish";
   const latest=(last?.breakdownRows||[]).filter(row=>!removedLines.has(row.id)).map(row=>({...row,source:garnish(row)?"Unit":sourceOverrides[row.id]||row.autoSource||row.source}));
   const byId=new Map(latest.map(row=>[row.id,row]));
-  if(alcoholOn())for(const selection of alcohol){
+  if(alcoholOn()||servicePolicy())for(const selection of alcohol){
+   if(!procurementAllowed(selection.id))continue;
    const item=alcoholItem(selection.id);
    if(!item)continue;
    if(!byId.has(selection.id)||isWine(item)&&!wineServiceOK(selection.service)){
@@ -423,7 +425,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(!byId.has(id))byId.set(id,{id,ingredient:master?.name||item.name,category:master?.category||item.category,source:liveCategory(master?.category||item.category)==="Garnish"?"Unit":sourceOverrides[id]||master?.source||item.source,pending:true,net:0});
   }
   const categoryOf=row=>liveCategory(catalogItem(row.id)?.category||alcoholItem(row.id)?.category||row.category,warehouseSource(row.source)?"Unit List":"Others");
-  const rows=[...byId.values()].filter(row=>row.ingredient&&(alcoholOn()||!alcoholItem(row.id)));
+  const rows=[...byId.values()].filter(row=>row.ingredient&&procurementAllowed(row.id));
   const visible=rows.filter(row=>(!source||row.source===source)&&(!category||categoryOf(row)===category)&&(!search||cleanName(row.id+" "+row.ingredient+" "+categoryText(categoryOf(row))).includes(search))&&poSessionMatches(row,sessionFilter));
   const groupNames=[...new Set(["Supplier","Majestics","Unit",...rows.map(row=>row.source)])];
   for(const item of options.catalog||[])for(const loc of item.locations||[])routeMap.set(loc.source,loc.name);
@@ -482,7 +484,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    return picker;
   }
   const catalog=new Map(availableCatalog().map(item=>[item.id,item]));
-  if(alcoholOn())for(const item of options.alcohol||[]){
+  if(alcoholOn()||servicePolicy())for(const item of options.alcohol||[]){
+   if(!procurementAllowed(item.id))continue;
    if(!catalog.has(item.id))catalog.set(item.id,{...item,source:"Supplier"});
   }
   for(const group of groupNames){
@@ -732,6 +735,22 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const event=planningContext?.event,packageRows=event?eventPackageRows(event):[];
   const values={Breakfast:number("po-b"),Lunch:number("po-l"),Reception:event?.sessions?.find(s=>s.name==="Reception")?.pax??null,Dinner:number("po-d")};
   for(const session of columns){const row=packageRows.find(s=>s.session===session),group=el("div");group.className="po-session-mini";group.append(el("strong",session+" · "+(values[session]===null?"Guest count not recorded":values[session]+" guests")),el("small",(standalonePackageSelection&&!event?.approvedDrinksPackages?((standalonePackageSelection.selection.alcohol&&["Reception","Dinner"].includes(session)?standalonePackageSelection.selection.alcohol.packageId:standalonePackageSelection.selection.soft.find(x=>x.session===session)?.packageId)||"no-drinks").split("-").map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(" "):row?.label)||(session==="Reception"?(alcoholOn()?"Alcohol tier review required":"Not selected"):{Full:"Standard Soft",TableOnly:"Table Only",None:"No Drinks"}[packageMode(session)])));host.append(group);}
+  const service=servicePolicy();
+  if(service||Array.isArray(last?.externalAlcoholRequirements)){
+   const section=el("section");section.className="po-planning-review";
+   section.append(el("h4","Client / external alcohol requirements — not for procurement"),el("p","Display only. These quantities are excluded from supplier and Warehouse orders and procurement cost."));
+   const table=el("table"),head=table.createTHead().insertRow();
+   for(const heading of ["Product","Required","Unit","Supplied by"])head.append(el("th",heading));
+   const body=table.createTBody();
+   for(const item of last?.externalAlcoholRequirements||[]){
+    const row=body.insertRow();for(const value of [item.ingredient,item.requiresQuantityReview?"Quantity review required":String(item.quantity),item.unit,item.supplySource==="client"?"Client":"External supplier"])row.insertCell().textContent=value;
+   }
+   if(!body.rows.length){const row=body.insertRow(),cell=row.insertCell();cell.colSpan=4;cell.textContent="No external quantities calculated yet.";}
+   section.append(table);
+   if(last?.unassignedAlcoholRequirements?.length)section.append(el("p","Resolve unassigned alcohol supply before saving: "+last.unassignedAlcoholRequirements.map(r=>r.ingredient).join(", ")));
+   host.append(section);
+  }
+
  }
  function renderResult(result){
   last=result;removedLines.clear();
@@ -746,7 +765,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   renderTable();
   $("po-total").textContent="All suppliers · Net £"+result.totals.net.toFixed(2)+" · VAT £"+result.totals.vat.toFixed(2)+" · Gross £"+result.totals.gross.toFixed(2)+(result.totals.unpriced?" · Excludes "+result.totals.unpriced+" unpriced line(s)":"");
   const issues=$("po-issues");issues.textContent=(result.issues||[]).join(" · ");issues.hidden=!issues.textContent;
-  $("po-no-alcohol-note").textContent=result.excludedAlcohol?.length?
+  $("po-no-alcohol-note").textContent=Array.isArray(result.externalAlcoholRequirements)?"Full recipe quantities calculated; client/external alcohol excluded from procurement. See requirements above.":result.excludedAlcohol?.length?
    "Alcohol package off. Excluded from recipes: "+result.excludedAlcohol.join(", ")+".":"Alcohol package off. Alcoholic ingredients are excluded.";
 
  }
@@ -809,7 +828,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    else add("calc",editingDrink?"Apply the servings update for "+typed:"Add "+typed+" to the order","po-add-drink");
   }else if(!drinks.length&&!drinksNone)add("calc","Choose cocktails or mocktails, or confirm none needed","po-drink-filter");
   if(activeServiceSessions()){for(const row of drinkGroups().values())if(row.unallocated||SERVICE_DRINK_SESSIONS.some(s=>row[s]>0&&!activeServiceSessions().includes(s)))add("calc","Review session allocation for "+row.name,"po-drink-filter");for(const recipe of allowedRecipes())if(!drinkGroups().has(recipe.name))add("calc","Enter approved recipe servings for "+recipe.name,"po-drink-filter");}
-  if(alcoholOn())for(const item of alcohol){
+  if(alcoholOn()||servicePolicy())for(const item of alcohol){
+   if(!procurementAllowed(item.id))continue;
    const master=alcoholItem(item.id);
    if(isWine(master)&&!wineServiceOK(item.service))add("calc","Choose Bar or On tables for "+master.name,null,item.id);
   }
