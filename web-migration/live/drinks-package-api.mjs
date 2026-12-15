@@ -1,5 +1,5 @@
 import {normalizeEventRecipes} from "./public/event-beverages.mjs";
-import {resolveDraftAlcoholService,validateAlcoholServicePackage,validateAlcoholServiceCommercialPlan,assertAlcoholServiceCommercialTransition} from "./drinks-alcohol-service-policy.mjs";
+import {resolveDraftAlcoholService,validateAlcoholServicePackage,validateAlcoholServiceCommercialPlan,assertAlcoholServiceCommercialTransition,validateSavedAlcoholService,alcoholServiceAcceptancePrefix,assertAlcoholServiceFirstRelease} from "./drinks-alcohol-service-policy.mjs";
 import {inheritPackageChoices} from "./package-inheritance.mjs";
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
@@ -107,6 +107,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
   if(event.approvedDrinksPackages?.mixerActivation&&!["commercial-preview","mixer-upgrade-preview"].includes(input.action))return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
+  if(event.approvedDrinksPackages?.alcoholService&&input.action!=="commercial-preview")return fail("ALCOHOL_SERVICE_AMENDMENT_REQUIRED",409);
   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
   if(input.action==="mixer-upgrade-preview"){
    if(access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
@@ -181,9 +182,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   }
   if(input.action==="commercial-offline-accept"){
    if(access.role!=="Planner"||!current)return fail("ROLE_FORBIDDEN",403);
-   if(JSON.parse(current.payload).alcoholService)return fail("ALCOHOL_SERVICE_ACCEPTANCE_INTEGRATION_PENDING",409);
+   const serviceDraft=JSON.parse(current.payload).alcoholService;
+   if(serviceDraft&&input.confirmService!==true)return fail("ALCOHOL_SERVICE_ACCEPTANCE_REQUIRED",409);
+   const acceptancePrefix=serviceDraft?await alcoholServiceAcceptancePrefix({eventId,draft:current,sessions:event.sessions}):"Offline client agreement: ";
    const evidence=typeof input.evidence==="string"?input.evidence.trim():"";
-   if(!evidence||evidence.length>450||/[\x00-\x1f]/.test(evidence)||input.confirm!==true)return fail("DRINKS_CLIENT_EVIDENCE_REQUIRED");
+   if(!evidence||evidence.length>(serviceDraft?400:450)||/[\x00-\x1f]/.test(evidence)||input.confirm!==true)return fail("DRINKS_CLIENT_EVIDENCE_REQUIRED");
    const quote=await clientCommercialQuote(db,eventId,current);
    if(!quote||quote.planningRevision!==row.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
    // Require the exact displayed commercial revision list, not a free-form amount.
@@ -191,25 +194,36 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(JSON.stringify(input.rows)!==JSON.stringify(expected))return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
    const scope=JSON.stringify(expected);
    const sql="INSERT INTO ops_drinks_commercial_acceptance(commercial_id,accepted_revision,evidence_ref,recorded_by) SELECT c.id,c.revision,?,? FROM ops_drinks_commercial c JOIN json_each(?) j ON c.id=json_extract(j.value,'$.id') AND c.revision=json_extract(j.value,'$.revision') WHERE c.event_id=? AND c.status='Provisional' AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=? AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM json_each(?) q WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_commercial s WHERE s.id=json_extract(q.value,'$.id') AND s.revision=json_extract(q.value,'$.revision') AND s.event_id=? AND s.status IN ('Confirmed','Provisional'))) ON CONFLICT(commercial_id,accepted_revision) DO NOTHING";
-   const result=await db.prepare(sql).bind("Offline client agreement: "+evidence,session.id,scope,eventId,eventId,current.revision,current.payload,row.revision,master.revision,eventId,scope,eventId).run();
+   const result=await db.prepare(sql).bind(acceptancePrefix+evidence,session.id,scope,eventId,eventId,current.revision,current.payload,row.revision,master.revision,eventId,scope,eventId).run();
    if(!result.meta?.changes)return fail("DRINKS_ACCEPTANCE_STALE_OR_ALREADY_RECORDED",409);
    return json({ok:true,status:"Client acceptance recorded · planner approval pending"});
   }
   if(input.action==="approve"){
    if(!current)return fail("SAVE_PACKAGE_DRAFT_FIRST",409);
    const draft=JSON.parse(current.payload);if(draft.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
-   if(draft.alcoholService||draft.selection?.soft?.some(s=>s.packageId===SHARED_SOFT_PACKAGE))return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
+   if(!draft.alcoholService&&draft.selection?.soft?.some(s=>s.packageId===SHARED_SOFT_PACKAGE))return fail("ALCOHOL_SERVICE_CONFIGURATION_REQUIRED",409);
+   if(draft.alcoholService&&input.approveService!==true)return fail("ALCOHOL_SERVICE_EXPLICIT_APPROVAL_REQUIRED",409);
    const managed=draft.commercialWrite?await clientCommercialQuote(db,eventId,current):null;
    if(managed&&(access.role!=="Planner"||input.extraLink))return fail("DRINKS_COMMERCIAL_APPROVAL_ROLE_OR_LINK",403);
    if(managed&&managed.planningRevision!==row.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
-   const managedGuard=managed?" AND NOT EXISTS(SELECT 1 FROM json_each(?,'$.rows') j WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_commercial c WHERE c.id=json_extract(j.value,'$.id') AND c.revision=json_extract(j.value,'$.revision') AND c.event_id=? AND (c.status='Confirmed' OR (c.status='Provisional' AND EXISTS(SELECT 1 FROM ops_drinks_commercial_acceptance a WHERE a.commercial_id=c.id AND a.accepted_revision=c.revision)))))":"";
-   const managedArgs=managed?[JSON.stringify(managed),eventId]:[];
+   const servicePrefix=draft.alcoholService?await alcoholServiceAcceptancePrefix({eventId,draft:current,sessions:event.sessions}):null;
+   const serviceGuard=servicePrefix?" AND substr(a.evidence_ref,1,length(?))=?":"";
+   const managedGuard=managed?" AND NOT EXISTS(SELECT 1 FROM json_each(?,'$.rows') j WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_commercial c WHERE c.id=json_extract(j.value,'$.id') AND c.revision=json_extract(j.value,'$.revision') AND c.event_id=? AND (c.status='Confirmed' OR (c.status='Provisional' AND EXISTS(SELECT 1 FROM ops_drinks_commercial_acceptance a WHERE a.commercial_id=c.id AND a.accepted_revision=c.revision"+serviceGuard+")))))":"";
+   const managedArgs=managed?[JSON.stringify(managed),eventId,...(servicePrefix?[servicePrefix,servicePrefix]:[])]:[];
    const overrides=normalizeEventPackagePrices(draft.priceOverrides||[],draft.selection,packages);
    const customRecipes=normalizeEventRecipes(draft.customRecipes||[],options.recipeProducts,options.recipes);
-   if(customRecipes.length&&!event.sessions.some(s=>["Reception","Dinner"].includes(s.name)&&Number(s.pax)>0))return fail("EVENT_RECIPE_REQUIRES_BAR_SESSION");
+   if(customRecipes.length&&!draft.alcoholService&&!event.sessions.some(s=>["Reception","Dinner"].includes(s.name)&&Number(s.pax)>0))return fail("EVENT_RECIPE_REQUIRES_BAR_SESSION");
    const plan=buildApprovedPackagePlan(draft.selection,applyEventPackagePrices(packages,overrides),event.sessions,{...options,requests:requestItems(options)});
    if(customRecipes.length){plan.customRecipes=customRecipes;plan.warnings.push("Event-specific recipes require OPS servings review in Drinks PO.");}
    if(plan.missing.length)return json({ok:false,error:"PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE",details:plan.missing},422);
+   if(draft.alcoholService){
+    const policy=validateSavedAlcoholService(draft.alcoholService,{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!plan.selection.alcohol});
+    const hasLinkedOrder=!!(await db.prepare("SELECT 1 FROM weekly_planning_po_links WHERE event_id=? LIMIT 1").bind(eventId).first());
+    assertAlcoholServiceFirstRelease({policy,managed,approved:event.approvedDrinksPackages,hasLinkedOrder,plannerAuthorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)});
+    validateAlcoholServiceCommercialPlan({selection:plan.selection,policy,plan,sessions:event.sessions,customRecipes});
+    plan.alcoholService=policy;
+    plan.alcoholServiceAcceptedPax=event.sessions.map(s=>({name:s.name,pax:s.pax}));
+   }
    if(!event.approvedDrinksPackages&&eventPackageRows(event).some(x=>x.label.includes("Alcohol tier review required"))&&!plan.selection.alcohol&&input.confirmNoAlcohol!==true)return fail("CONFIRM_LEGACY_ALCOHOL_REMOVAL",409);
    if((plan.selection.special.length||customRecipes.length)&&input.reviewedSpecial!==true)return fail("REVIEW_SPECIAL_REQUESTS_FIRST");
    const link=input.extraLink??null;
@@ -219,6 +233,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const mixer=await readMixerUpgradeDraft(db,eventId);
    let mixerActivation=null;
    if(mixer&&mixer.status!=="Cancelled"){
+    if(draft.alcoholService)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
     if(event.approvedDrinksPackages?.mixerActivation)return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
     if(input.activateMixer!==true||!managed||link)return fail("MIXER_EXPLICIT_APPROVAL_REQUIRED",409);
     const quote=previewMixerUpgrade({selection:plan.selection,packages,sessions:event.sessions,products:options.products,format:mixer.quote.format,vatBasis:mixer.quote.vatBasis,vatBasisPoints:mixer.quote.vatBasisPoints});
@@ -234,7 +249,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    target.drinkPackages=Object.fromEntries(eventPackageRows(target).map(s=>[s.session,{base:s.mode==="Full"?"Soft Drink Package":s.mode==="TableOnly"?"Table Drink Package":"No drinks",alcohol:s.alcohol,...(s.packageIds.length?{packageId:s.packageIds[0],softTier:s.label}:{}),...(s.alcohol?{tier:s.label}:{})}]));
    target.readyRevision=0;target.readyStamp="";if(target.dispatch==="Printed")target.dispatch="Needs reprint";else if(target.dispatch==="Prepared")target.dispatch="Needs review";
    const statePayload=JSON.stringify(state);
-   const write=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=?"+(link?" AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1)":"")+managedGuard).bind(statePayload,session.id,row.revision,eventId,current.revision,current.payload,eventId,master.revision,...(link?[extra.id,eventId,extra.revision]:[]),...managedArgs);
+   const write=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=?"+(link?" AND EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND event_id=? AND revision=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1)":"")+managedGuard+(servicePrefix?" AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id=?)":"")).bind(statePayload,session.id,row.revision,eventId,current.revision,current.payload,eventId,master.revision,...(link?[extra.id,eventId,extra.revision]:[]),...managedArgs,...(servicePrefix?[eventId]:[]));
    let r;
    if(managed){
     // D1 batch is transactional. The commercial confirmation cannot run if the planning CAS failed.
@@ -246,7 +261,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     const results=await db.batch(statements);r=results[0];
    }else r=await write.run();
    if(!r.meta?.changes)return fail(managed?"DRINKS_CLIENT_ACCEPTANCE_OR_REVISION_REQUIRED":"REVISION_CONFLICT",409);
-   return json({ok:true,status:"Approved",warnings:plan.warnings,extraApplication:linked.application,mixerActivated:!!mixerActivation});
+   return json({ok:true,status:"Approved",warnings:plan.warnings,extraApplication:linked.application,mixerActivated:!!mixerActivation,alcoholServiceApproved:!!draft.alcoholService});
   }
   let raw=input.selection;
   if(input.sessionSave!==undefined){if(input.receiptId)return fail("INVALID_SESSION");const previous=current?JSON.parse(current.payload):null;if(previous&&previous.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);raw=mergePackageSession(previous?.selection,raw,input.sessionSave,event.sessions.map(s=>s.name));}
