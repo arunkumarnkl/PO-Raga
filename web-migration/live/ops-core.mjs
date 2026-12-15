@@ -29,7 +29,7 @@ import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMail
 import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRules,saveFinanceDeadlineRule,financeCustomDueDate,financeCustomDeadlineProjection,setFinanceDeadlineMode} from "./finance-custom-deadlines.mjs";
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
 import {readDrinksReceivables,recordDrinksPayment,recordDrinksRefund,projectDrinksPaymentTasks} from "./drinks-commercial-payments.mjs";
-import {isMixerReceivable,readMixerReceivables,readMixerPayments,recordMixerPayment} from "./drinks-mixer-payments.mjs";
+import {isMixerReceivable,readMixerReceivables,readMixerPayments,recordMixerPayment,recordMixerInvoice} from "./drinks-mixer-payments.mjs";
 const allDrinksReceivables=async(db,ids)=>[...await readDrinksReceivables(db,ids),...await readMixerReceivables(db,ids)];
 import {prepareCommercialDiscountWrite} from "./drinks-commercial-discounts.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
@@ -1979,11 +1979,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method==="POST"){
    try{
     const input={eventId:id,commercialId:x.commercialId,expectedRevision:x.expectedRevision,amountPence:x.amountPence,entryDate:x.entryDate,reference:x.reference,actor:{id:session.id,role:access.role}};
-    if(x.action==="refund"){if(isMixerReceivable(x.commercialId))return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);await recordDrinksRefund(db,{...input,ledgerId:x.ledgerId,reason:x.reason});}
+    if(x.action==="invoice")await recordMixerInvoice(db,{...input,confirm:x.confirm});
+    else if(x.action==="refund"){if(isMixerReceivable(x.commercialId))return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);await recordDrinksRefund(db,{...input,ledgerId:x.ledgerId,reason:x.reason});}
     else if(x.action===undefined||x.action==="payment"){if(isMixerReceivable(x.commercialId))await recordMixerPayment(db,input);else await recordDrinksPayment(db,input);}
     else return fail("INVALID_DRINKS_PAYMENT");
    }
-   catch(e){const message=String(e.message||"");if(message.includes("DRINKS_PAYMENT_CONFLICT_OR_EXCESS"))return fail("DRINKS_PAYMENT_CONFLICT_OR_EXCESS",409);if(message.includes("DRINKS_COMMERCIAL_PAX_REVIEW_REQUIRED"))return fail("DRINKS_COMMERCIAL_PAX_REVIEW_REQUIRED",409);if(message.includes("DRINKS_REFUND_CONFLICT_OR_EXCESS")||message.includes("ops_drinks_payment_refund.reference"))return fail("DRINKS_REFUND_CONFLICT_OR_EXCESS",409);if(message==="INVALID_DRINKS_PAYMENT"||message==="INVALID_DRINKS_REFUND")return fail(message);throw e;}
+   catch(e){const message=String(e.message||"");if(message.includes("MIXER_INVOICE_CONFLICT")||message.includes("ops_mixer_invoice.event_id"))return fail("MIXER_INVOICE_CONFLICT",409);if(message==="INVALID_MIXER_INVOICE")return fail(message);if(message.includes("DRINKS_PAYMENT_CONFLICT_OR_EXCESS"))return fail("DRINKS_PAYMENT_CONFLICT_OR_EXCESS",409);if(message.includes("DRINKS_COMMERCIAL_PAX_REVIEW_REQUIRED"))return fail("DRINKS_COMMERCIAL_PAX_REVIEW_REQUIRED",409);if(message.includes("DRINKS_REFUND_CONFLICT_OR_EXCESS")||message.includes("ops_drinks_payment_refund.reference"))return fail("DRINKS_REFUND_CONFLICT_OR_EXCESS",409);if(message==="INVALID_DRINKS_PAYMENT"||message==="INVALID_DRINKS_REFUND")return fail(message);throw e;}
   }
   const receivables=await allDrinksReceivables(db,[id]);
   const payments=await db.prepare("SELECT l.id,l.entry_date,l.reference,l.amount_pence,a.commercial_id FROM ops_drinks_payment_allocation a JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE l.event_id=? ORDER BY l.entry_date DESC,l.created_at DESC,l.id").bind(id).all();
