@@ -206,8 +206,16 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(JSON.stringify(input.rows)!==JSON.stringify(expected))return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
    const scope=JSON.stringify(expected);
    const sql="INSERT INTO ops_drinks_commercial_acceptance(commercial_id,accepted_revision,evidence_ref,recorded_by) SELECT c.id,c.revision,?,? FROM ops_drinks_commercial c JOIN json_each(?) j ON c.id=json_extract(j.value,'$.id') AND c.revision=json_extract(j.value,'$.revision') WHERE c.event_id=? AND c.status='Provisional' AND EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=? AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM json_each(?) q WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_commercial s WHERE s.id=json_extract(q.value,'$.id') AND s.revision=json_extract(q.value,'$.revision') AND s.event_id=? AND s.status IN ('Confirmed','Provisional'))) ON CONFLICT(commercial_id,accepted_revision) DO NOTHING";
-   const result=await db.prepare(sql).bind(acceptancePrefix+evidence,session.id,scope,eventId,eventId,current.revision,current.payload,row.revision,master.revision,eventId,scope,eventId).run();
-   if(!result.meta?.changes)return fail("DRINKS_ACCEPTANCE_STALE_OR_ALREADY_RECORDED",409);
+   const acceptance=db.prepare(sql).bind(acceptancePrefix+evidence,session.id,scope,eventId,eventId,current.revision,current.payload,row.revision,master.revision,eventId,scope,eventId);
+   if(serviceDraft){
+    if(!quote.rows.length||quote.rows.some(r=>r.status!=="Provisional"))return fail("ALCOHOL_SERVICE_ACCEPTANCE_REQUIRED",409);
+    const receipt=db.prepare("INSERT INTO ops_alcohol_service_acceptance(event_id,draft_revision,proof,rows_json,evidence_ref,recorded_by) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND revision=? AND payload=?) AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=? AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_acceptance a WHERE a.commercial_id=json_extract(j.value,'$.id') AND a.accepted_revision=json_extract(j.value,'$.revision'))) ON CONFLICT(event_id,draft_revision,proof) DO NOTHING").bind(eventId,current.revision,acceptancePrefix,scope,evidence,session.id,eventId,current.revision,current.payload,row.revision,master.revision,scope);
+    const results=await db.batch([acceptance,receipt]);
+    if(!results[1]?.meta?.changes)return fail("DRINKS_ACCEPTANCE_STALE_OR_ALREADY_RECORDED",409);
+   }else{
+    const result=await acceptance.run();
+    if(!result.meta?.changes)return fail("DRINKS_ACCEPTANCE_STALE_OR_ALREADY_RECORDED",409);
+   }
    return json({ok:true,status:"Client acceptance recorded · planner approval pending"});
   }
   if(input.action==="approve"){
@@ -219,9 +227,9 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(managed&&(access.role!=="Planner"||input.extraLink))return fail("DRINKS_COMMERCIAL_APPROVAL_ROLE_OR_LINK",403);
    if(managed&&managed.planningRevision!==row.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
    const servicePrefix=draft.alcoholService?await alcoholServiceAcceptancePrefix({eventId,draft:current,sessions:event.sessions}):null;
-   const serviceGuard=servicePrefix?" AND substr(a.evidence_ref,1,length(?))=?":"";
+   const serviceGuard=servicePrefix?" AND EXISTS(SELECT 1 FROM ops_alcohol_service_acceptance sa WHERE sa.event_id=c.event_id AND sa.draft_revision=? AND sa.proof=? AND sa.rows_json=?)":"";
    const managedGuard=managed?" AND NOT EXISTS(SELECT 1 FROM json_each(?,'$.rows') j WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_commercial c WHERE c.id=json_extract(j.value,'$.id') AND c.revision=json_extract(j.value,'$.revision') AND c.event_id=? AND (c.status='Confirmed' OR (c.status='Provisional' AND EXISTS(SELECT 1 FROM ops_drinks_commercial_acceptance a WHERE a.commercial_id=c.id AND a.accepted_revision=c.revision"+serviceGuard+")))))":"";
-   const managedArgs=managed?[JSON.stringify(managed),eventId,...(servicePrefix?[servicePrefix,servicePrefix]:[])]:[];
+   const managedArgs=managed?[JSON.stringify(managed),eventId,...(servicePrefix?[current.revision,servicePrefix,JSON.stringify(managed.rows.map(r=>({id:r.id,revision:r.revision})))]:[])]:[];
    const overrides=normalizeEventPackagePrices(draft.priceOverrides||[],draft.selection,packages);
    const customRecipes=normalizeEventRecipes(draft.customRecipes||[],options.recipeProducts,options.recipes);
    if(customRecipes.length&&!draft.alcoholService&&!event.sessions.some(s=>["Reception","Dinner"].includes(s.name)&&Number(s.pax)>0))return fail("EVENT_RECIPE_REQUIRES_BAR_SESSION");
