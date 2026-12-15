@@ -76,6 +76,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   const allowed=[...service.cocktails,...service.mocktails].map(ref=>opts.recipes.find(r=>r.id===ref)?.label).concat(custom.map(r=>r.name));
   if(allowed.some(name=>!name)||new Set(allowed).size!==allowed.length)throw Error("ALCOHOL_SERVICE_RECIPE_MAPPING_INCOMPLETE");
   if(plan.drinks.some(d=>Number(d.servings)>0&&(!allowed.includes(d.name)||d.session&&!full.includes(d.session))))throw Error("RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION");
+  if(full.length!==1&&plan.drinks.some(d=>Number(d.servings)>0&&!d.session))throw Error("ALCOHOL_SERVICE_RECIPE_SESSION_REQUIRED");
   if(plan.manualItems?.some(r=>!r.catalogId))throw Error("USE_CATALOGUE_PRODUCTS_FOR_ALCOHOL_SERVICE");
   if(plan.alcohol.some(r=>!opts.recipeProducts.some(p=>p.id===r.id&&p.alcoholic)))throw Error("UNVERIFIED_ALCOHOL_PRODUCT");
   plan.packagePolicy.alcoholService=service;
