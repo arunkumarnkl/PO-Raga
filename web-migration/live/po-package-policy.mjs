@@ -1,6 +1,7 @@
 import {normalizeEventRecipes,calculationRecipes} from "./public/event-beverages.mjs";
 import {validateSavedAlcoholService,validateAlcoholServicePackage} from "./drinks-alcohol-service-policy.mjs";
 import {validateActivatedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
+import {assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
 import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
@@ -13,6 +14,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   if(!link||session.planningRole==="Planner"&&!plannerOwnsEvent(session,link.event))throw Error("PLANNING_EVENT_NOT_FOUND");
   if(link.stamp!==body.planningInputStamp)throw Object.assign(Error("PLANNING_EVENT_CHANGED_OR_LINKED"),{status:409});
   approved=link.event.approvedDrinksPackages;sessions=link.event.sessions||[];
+  assertProtectedPlanningQuantities(plan,link.event);
  }
  if(!approved&&body.standalonePackageSelection){
   const raw=body.standalonePackageSelection,master=await packageMaster(db),options=await packageOptions(db);
