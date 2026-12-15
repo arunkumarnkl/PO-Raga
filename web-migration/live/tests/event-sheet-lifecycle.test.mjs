@@ -141,7 +141,7 @@ function portalFixture({status="Draft",saved=true,confirm=true,serverError="SAVE
  const region={isConnected:true},button={disabled:false},messages=[],errors=[],calls=[];
  const state={eventId:"test-event",sheet:{sheet:{status,revision:2}},menuApprovalReview:{id:"test-event",revision:2,result:{saved,revision:3}}};
  const root={querySelector:()=>region,querySelectorAll:()=>[]};
- const run=()=>portalHandler()("client-review-drinks",button,state,()=>root,{confirm:()=>confirm},async(...args)=>{calls.push(args);throw Error(serverError);},(_button,message)=>messages.push(message),e=>errors.push(e.message));
+ const run=()=>portalHandler()("client-review-drinks",button,state,()=>root,{confirm:message=>typeof confirm==="function"?confirm(message):confirm},async(...args)=>{calls.push(args);throw Error(serverError);},(_button,message)=>messages.push(message),e=>errors.push(e.message));
  return {run,button,messages,errors,calls};
 }
 
@@ -165,10 +165,15 @@ test("Share Portal reports server errors inline and restores the button for retr
  const f=portalFixture();await f.run();
  assert.equal(f.calls.length,1);
  assert.equal(f.calls[0][0],"/api/ops/client-review/test-event");
- assert.deepEqual(f.calls[0][2],{action:"create",shareCatalogue:true,shareDrinks:true,sharePortal:true,permissions:{},sheetRevision:2,menuRevision:3});
+ assert.deepEqual(f.calls[0][2],{action:"create",shareCatalogue:true,shareDrinks:true,sharePortal:true,permissions:{},sharePayments:true,sheetRevision:2,menuRevision:3});
  assert.ok(f.messages.includes("Creating client link…"));
  assert.equal(f.messages.at(-1),"Portal action failed: SAVE_PORTAL_PERMISSIONS_FIRST");
  assert.equal(f.button.disabled,false);
+});
+
+test("Declining optional payment sharing still creates a portal without payment scope",async()=>{
+ const f=portalFixture({confirm:message=>!message.startsWith("Also share recorded payment balances")});await f.run();
+ assert.equal(f.calls.length,1);assert.equal(f.calls[0][2].sharePayments,false);assert.equal(f.calls[0][2].sharePortal,true);assert.equal(f.button.disabled,false);
 });
 
 test("Portal feedback uses a reusable local status element and ignores detached controls",()=>{
