@@ -751,6 +751,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    host.append(section);
   }
 
+  const ice=planningContext?.iceReview;
+  if(ice?.halls?.length){const note=el("p",ice.label+" · "+ice.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | ")+". Confirm manual cubed/crushed quantities in Ice PO. Planner to review charges.");note.className="notice warning";note.setAttribute("role","status");host.append(note);}
+
  }
  function renderResult(result){
   last=result;removedLines.clear();
