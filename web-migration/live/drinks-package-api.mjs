@@ -1,5 +1,5 @@
 import {normalizeEventRecipes} from "./public/event-beverages.mjs";
-import {resolveDraftAlcoholService,validateAlcoholServicePackage,validateAlcoholServiceCommercialPlan,assertAlcoholServiceCommercialTransition,validateSavedAlcoholService,alcoholServiceAcceptancePrefix,assertAlcoholServiceFirstRelease} from "./drinks-alcohol-service-policy.mjs";
+import {resolveDraftAlcoholService,validateAlcoholServicePackage,validateAlcoholServiceCommercialPlan,assertAlcoholServiceCommercialTransition,validateSavedAlcoholService,alcoholServiceAcceptancePrefix,assertAlcoholServiceFirstRelease,prepareAlcoholServiceCancellation} from "./drinks-alcohol-service-policy.mjs";
 import {inheritPackageChoices} from "./package-inheritance.mjs";
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
@@ -147,6 +147,18 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,savedTerms:prior?.terms||null,savedPaxOverride:prior?.paxOverride??null,savedReason:prior?.reason||"",upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
    });
    return json({ok:true,rows,previewOnly:true});
+  }
+  if(input.action==="service-cancel-provisional"){
+   if(access.role!=="Planner"||!current||!can(session,"eventSheets","edit")||!plannerOwnsEvent(session,event))return fail("ROLE_FORBIDDEN",403);
+   if(input.confirm!==true)return fail("DRINKS_CANCELLATION_REASON_REQUIRED");
+   const draft=JSON.parse(current.payload);
+   if(draft.masterRevision!==master.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
+   const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
+   const hasLinkedOrder=!!(await db.prepare("SELECT 1 FROM weekly_planning_po_links WHERE event_id=? LIMIT 1").bind(eventId).first());
+   const next=prepareAlcoholServiceCancellation({draft:current,records,expectedRows:input.rows,reason:input.reason,approved:event.approvedDrinksPackages,hasLinkedOrder,plannerAuthorised:true,planningRevision:row.revision});
+   const result=await db.prepare("UPDATE ops_drinks_package_requests SET payload=?,revision=revision+1,updated_by=? WHERE event_id=? AND revision=? AND payload=?").bind(JSON.stringify(next),session.id,eventId,current.revision,current.payload).run();
+   if(result.meta?.changes!==1)return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
+   return json({ok:true,revision:current.revision+1,status:"Provisional service cancelled; unbilled charges reversed"});
   }
   if(input.action==="commercial-cancel-provisional"){
    if(access.role!=="Planner"||!current)return fail("ROLE_FORBIDDEN",403);
@@ -301,5 +313,5 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const r=await db.prepare("INSERT INTO ops_drinks_package_requests(event_id,payload,revision,updated_by) VALUES(?,?,1,?) ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_requests.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_requests.revision=?").bind(eventId,payload,session.id,current?.revision||0).run();
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
   return json({ok:true,revision:(current?.revision||0)+1,status:"Draft",commercialSaved:!!commercialWrite});
- }catch(e){const guard=String(e.message||"").match(/(?:DRINKS_(?:COMMERCIAL_[A-Z_]+|BILLED_AMENDMENT_REQUIRES_FINANCE|MANAGED_EXTRA)|MIXER_[A-Z_]+)/)?.[0];return fail(guard||(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED"),guard?.includes("CONFLICT")||guard?.includes("STALE")?409:422);}
+ }catch(e){const guard=String(e.message||"").match(/(?:DRINKS_(?:COMMERCIAL_[A-Z_]+|BILLED_AMENDMENT_REQUIRES_FINANCE|MANAGED_EXTRA)|MIXER_[A-Z_]+|ALCOHOL_SERVICE_[A-Z_]+)/)?.[0];return fail(guard||(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED"),guard?.includes("CONFLICT")||guard?.includes("STALE")?409:422);}
 }
