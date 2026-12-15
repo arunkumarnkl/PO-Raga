@@ -106,6 +106,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
+  if(event.approvedDrinksPackages?.mixerActivation&&!["commercial-preview","mixer-upgrade-preview"].includes(input.action))return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
   if(input.action==="mixer-upgrade-preview"){
    if(access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
