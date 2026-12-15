@@ -29,6 +29,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   const opts=await packageOptions(db),custom=normalizeEventRecipes(body.customPORecipes,opts.recipeProducts,opts.recipes);
   plan.customPORecipes=custom;plan.eventCustomRecipes=calculationRecipes(custom);
  }
+ if(plan.drinks.some(d=>["Breakfast","Lunch"].includes(d.session))&&!approved?.alcoholService)throw Error("RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION");
  if(!approved)return;
  plan.packagePolicy={scopes:approved.scopes||[],items:approved.items||[]};
  if(approved.mixerActivation){
@@ -65,6 +66,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  // Only a revision-checked approved event snapshot can supply it.
  if(approved.alcoholService){
   if(!body.planningEventId)throw Error("APPROVED_EVENT_REQUIRED_FOR_ALCOHOL_SERVICE");
+  if(JSON.stringify(approved.alcoholServiceAcceptedPax)!==JSON.stringify(sessions.map(s=>({name:s.name,pax:s.pax}))))throw Error("ALCOHOL_SERVICE_PAX_CHANGED_REQUIRES_AMENDMENT");
   const opts=await packageOptions(db),custom=normalizeEventRecipes(approved.customRecipes||[],opts.recipeProducts,opts.recipes);
   const service=validateSavedAlcoholService(approved.alcoholService,{sessions,products:opts.recipeProducts,recipes:opts.recipes,customRecipes:custom,alcoholPackage:tier});
   validateAlcoholServicePackage(approved.selection,service,sessions);
