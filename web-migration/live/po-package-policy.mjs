@@ -1,5 +1,6 @@
 import {normalizeEventRecipes,calculationRecipes} from "./public/event-beverages.mjs";
 import {validateSavedAlcoholService,validateAlcoholServicePackage} from "./drinks-alcohol-service-policy.mjs";
+import {validateActivatedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
 import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
@@ -30,6 +31,12 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  }
  if(!approved)return;
  plan.packagePolicy={scopes:approved.scopes||[],items:approved.items||[]};
+ if(approved.mixerActivation){
+  if(!body.planningEventId)throw Error("MIXER_ACTIVATION_REVIEW_REQUIRED");
+  const active=await db.prepare("SELECT mixer_revision,payload FROM ops_mixer_upgrade_activation WHERE event_id=?").bind(String(body.planningEventId)).first();
+  if(!active||active.mixer_revision!==approved.mixerActivation.revision||JSON.stringify(JSON.parse(active.payload))!==JSON.stringify(approved.mixerActivation))throw Error("MIXER_ACTIVATION_REVIEW_REQUIRED");
+  plan.packagePolicy.premiumMixerUpgrade=validateActivatedMixerSnapshot(approved.mixerActivation,sessions);
+ }
  plan.mealPackages=Object.fromEntries(["Breakfast","Lunch","Dinner"].map(name=>{
   const scope=plan.packagePolicy.scopes.find(s=>s.sessions.includes(name));
   return [name,scope?(scope.calculationMode||SERVICE_PACKAGE_MODES[scope.packageId]||"Full"):"None"];
