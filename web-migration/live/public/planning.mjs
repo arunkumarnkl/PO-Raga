@@ -595,7 +595,7 @@ function allocateStock(e,preset={}){
  const groups=["All items",...new Set(rows.map(r=>r.group))];
  form("Allocate PO · "+eventLabel(e),`<p>Each line keeps its total quantity. Enter how many warehouse packs to send and pick a supplier for the remainder. Quantities over counted stock appear as shortages unless they are garnishes, which are warehouse-only and cannot be moved here.</p>
  <div class="tools">${select("allocationGroup","Apply bulk change to",groups,"All items")}<button type="button" id="route-all-unit">Entire quantity from Warehouse</button><button type="button" id="route-all-direct">Entire quantity direct</button></div>
- <p id="allocation-bulk-note" class="muted" aria-live="polite"></p>${body}`,async f=>{
+ <p id="allocation-bulk-note" class="muted" aria-live="polite"></p>${body}<label>Amendment reason (required for protected Drinks POs)<input name="amendmentReason" maxlength="500"></label><label><input type="checkbox" name="confirmAmendment"> Confirm revised PO; existing suppliers may receive amendment notifications</label>`,async f=>{
   const routingChanges={};
   for(const [i,r] of rows.entries()){
     const warehouseQty=Number(val(f,"w"+i)),directSource=val(f,"s"+i);
@@ -607,7 +607,7 @@ function allocateStock(e,preset={}){
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
   try{
-    const result=await api("/api/po/orders/"+encodeURIComponent(e.po.id)+"/routing",{eventId:e.id,expectedRevision:e.po.revision,changes:routingChanges});
+    const result=await api("/api/po/orders/"+encodeURIComponent(e.po.id)+"/routing",{eventId:e.id,expectedRevision:e.po.revision,changes:routingChanges,amendmentReason:val(f,"amendmentReason"),confirmAmendment:f.elements.confirmAmendment.checked});
     changes?.postMessage("po-updated");
     close();
     try{load(await api(),selected);render();say(result.routingAlert||("PO "+result.order.number+" updated to revision "+result.order.revision+"."));}
