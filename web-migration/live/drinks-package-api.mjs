@@ -50,7 +50,7 @@ const requestItems=options=>options.products.filter(x=>isSoftPackageProduct(x)||
 export async function clientDrinksModel(db,eventId,sessions){
  const draft=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
  if(!draft)return null;
- const saved=JSON.parse(draft.payload);if(saved.alcoholService)throw Error("ALCOHOL_SERVICE_INTEGRATION_PENDING");if(!saved.shareWithClient)return null;
+ const saved=JSON.parse(draft.payload);if(!saved.shareWithClient)return null;if(saved.alcoholService)throw Error("ALCOHOL_SERVICE_INTEGRATION_PENDING");
  const master=await packageMaster(db);if(saved.masterRevision!==master.revision)throw Error("DRINKS_MASTER_CHANGED");
  const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
  const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
