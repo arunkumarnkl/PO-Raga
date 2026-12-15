@@ -103,3 +103,30 @@ export function clientAlcoholChoicesChanged(choices,model){
  if(!choices)return false;
  return ["cocktails","mocktails"].some(key=>choices[key].length!==model[key].selected.length||choices[key].some(id=>!model[key].selected.includes(id)));
 }
+
+// Before posting a service quotation, require the same complete coverage that
+// the approved PO resolver will require. Draft-only edits can precede this check.
+export function validateAlcoholServiceCommercialPlan({selection,policy,plan,sessions,customRecipes=[]}){
+ if(!policy)throw Error("ALCOHOL_SERVICE_CONFIGURATION_REQUIRED");
+ validateAlcoholServicePackage(selection,policy,sessions);
+ const eligible=[...policy.sharedSessions,...policy.earlyExceptions].filter(name=>sessions.some(s=>s.name===name&&Number(s.pax)>0));
+ if(!eligible.length)throw Error("DRINK_SERVICE_SESSION_REQUIRED");
+ if(plan.missing?.length)throw Error("PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE");
+ if(eligible.some(name=>!plan.scopes.some(s=>s.sessions.includes(name)&&s.mixersRequired===true&&(s.calculationMode==="Full"||s.type==="alcohol"))))throw Error("ALCOHOL_SERVICE_REQUIRES_FULL_SOFT_MIXER_COVERAGE");
+ // Service recipe choices are the authority; package selections may not
+ // introduce an unapproved cocktail or mocktail via another category.
+ const allowed=new Set([...policy.cocktails,...policy.mocktails]);
+ if(plan.items.some(i=>i.kind==="recipe"&&(!allowed.has(i.ref)||i.sessions.some(name=>!eligible.includes(name)))))throw Error("RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION");
+ if(customRecipes.length&&!eligible.length)throw Error("DRINK_SERVICE_SESSION_REQUIRED");
+ if(selection.special?.length)throw Error("UNPRICED_SERVICE_REQUEST_REVIEW_REQUIRED");
+ return eligible;
+}
+
+// Until amendments are implemented, a service quotation can be introduced
+// only on an unapproved event with no unrelated active commercial records.
+export function assertAlcoholServiceCommercialTransition({previous,approved,records=[],mixer,shareWithClient=false,partialSave=false,commercial=false}){
+ if(shareWithClient||partialSave||approved||mixer&&mixer.status!=="Cancelled")throw Error("ALCOHOL_SERVICE_INTEGRATION_PENDING");
+ const active=records.filter(r=>r.status!=="Cancelled");
+ if(active.some(r=>r.status==="Confirmed")||active.length&&(!previous?.alcoholService||!previous?.commercialWrite))throw Error("ALCOHOL_SERVICE_EXISTING_COMMERCIAL_REVIEW_REQUIRED");
+ if(previous?.commercialWrite&&!commercial)throw Error("ALCOHOL_SERVICE_COMMERCIAL_SAVE_REQUIRED");
+}
