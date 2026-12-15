@@ -1,5 +1,5 @@
 import {normalizeEventRecipes} from "./public/event-beverages.mjs";
-import {resolveDraftAlcoholService,validateAlcoholServicePackage} from "./drinks-alcohol-service-policy.mjs";
+import {resolveDraftAlcoholService,validateAlcoholServicePackage,validateAlcoholServiceCommercialPlan,assertAlcoholServiceCommercialTransition} from "./drinks-alcohol-service-policy.mjs";
 import {inheritPackageChoices} from "./package-inheritance.mjs";
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
@@ -152,6 +152,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const reason=typeof input.reason==="string"?input.reason.trim():"";
    if(!reason||reason.length>500||/[\x00-\x1f]/.test(reason)||input.confirm!==true)return fail("DRINKS_CANCELLATION_REASON_REQUIRED");
    const draft=JSON.parse(current.payload);
+   if(draft.alcoholService)return fail("ALCOHOL_SERVICE_CANCELLATION_REVIEW_REQUIRED",409);
    if(draft.commercialWrite?.version!==1||draft.masterRevision!==master.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
    const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
    const target=records.find(r=>r.id===input.commercialId);
@@ -180,6 +181,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   }
   if(input.action==="commercial-offline-accept"){
    if(access.role!=="Planner"||!current)return fail("ROLE_FORBIDDEN",403);
+   if(JSON.parse(current.payload).alcoholService)return fail("ALCOHOL_SERVICE_ACCEPTANCE_INTEGRATION_PENDING",409);
    const evidence=typeof input.evidence==="string"?input.evidence.trim():"";
    if(!evidence||evidence.length>450||/[\x00-\x1f]/.test(evidence)||input.confirm!==true)return fail("DRINKS_CLIENT_EVIDENCE_REQUIRED");
    const quote=await clientCommercialQuote(db,eventId,current);
@@ -261,13 +263,16 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const customRecipes=normalizeEventRecipes(input.customRecipes??previous?.customRecipes??event.approvedDrinksPackages?.customRecipes??[],options.recipeProducts,options.recipes);
   const alcoholService=resolveDraftAlcoholService({input:input.alcoholService,previous:previous?.alcoholService??event.approvedDrinksPackages?.alcoholService,context:{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!selection.alcohol},planner:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),partialSave:!!input.receiptId||input.sessionSave!==undefined});
   validateAlcoholServicePackage(selection,alcoholService,event.sessions);
-  // Keep activation gated until portal, Finance and planner service controls are reconciled.
+  // Allow provisional commercial records on a first-release service draft.
+  // Client publication and procurement approval remain independently gated.
   if(alcoholService){
-   if(input.shareWithClient||input.commercial!==undefined||previous?.commercialWrite||event.approvedDrinksPackages)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
-   const existing=await db.prepare("SELECT id FROM ops_drinks_commercial WHERE event_id=? AND status<>\'Cancelled\' LIMIT 1").bind(eventId).first();
-   if(existing)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
+   const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
    const mixer=await readMixerUpgradeDraft(db,eventId);
-   if(mixer&&mixer.status!=="Cancelled")return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
+   assertAlcoholServiceCommercialTransition({previous,approved:event.approvedDrinksPackages,records,mixer,shareWithClient:input.shareWithClient,partialSave:!!input.receiptId||input.sessionSave!==undefined,commercial:input.commercial!==undefined});
+   if(input.commercial!==undefined){
+    const plan=buildApprovedPackagePlan(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions,{...options,requests:requestItems(options)});
+    validateAlcoholServiceCommercialPlan({selection,policy:alcoholService,plan,sessions:event.sessions,customRecipes});
+   }
   }
   let commercialWrite;
   if(input.commercial!==undefined){
