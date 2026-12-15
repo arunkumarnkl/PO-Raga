@@ -1,3 +1,4 @@
+import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 import {normalizeSessionService} from "./public/session-service.mjs";
 import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
@@ -902,6 +903,8 @@ function syncPOEvent(event,plan,venue,create=false){
  if(plan.contactOnDayId&&!event.dayContactId)event.dayContactId=optionalKey(plan.contactOnDayId);
  if(plan.contactOnDayName&&!event.dayName)event.dayName=txt(plan.contactOnDayName,80);
  if(plan.contactOnDayPhone&&!event.dayPhone)event.dayPhone=txt(plan.contactOnDayPhone,35);
+ // Approved service PAX and session coverage originate in Planning.
+ if(protectedEvent(event))return before!==JSON.stringify(event);
  for(const incoming of incomingSessions){
   const current=event.sessions.find(s=>matchText(s.name)===matchText(incoming.name));
   if(current){current.pax=incoming.pax;if(incoming.hall)current.hall=incoming.hall;current.pack=incoming.pack;}
@@ -997,6 +1000,10 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
  if(linked&&!alreadyLinked)return {status:"review",message:"This planning event already has a linked PO. Open the existing PO instead of creating another.",candidates:[candidateSummary(selected,venue,linked)]};
  const target=rec.data.events.find(e=>e.id===selected.id);
  if(planner&&!plannerOwnsEvent(planner,target))return {status:"unmatched",message:"This event is not assigned to this Planner."};
+ if(protectedEvent(target)){
+  if(!protectedPO(plan)||plan.planningEventId!==target.id||JSON.stringify(plan.packagePolicy.alcoholService||null)!==JSON.stringify(target.approvedDrinksPackages.alcoholService||null)||JSON.stringify(plan.packagePolicy.premiumMixerUpgrade||null)!==JSON.stringify(target.approvedDrinksPackages.mixerActivation?.quote||null))return {status:"review",message:"Build the PO from the approved event service or premium format before linking."};
+  assertProtectedPlanningQuantities(plan,target);
+ }
  const changed=syncPOEvent(target,plan,venue,false);
  // A changed saved warehouse allocation needs review even if no sheet was printed.
  const dispatchChanged=alreadyLinked&&warehouseChanged;
