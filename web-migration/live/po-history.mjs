@@ -3,6 +3,7 @@ import {normalizeWhatsApp,manualPOText,renderManualTemplate} from "./public/what
 import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
+import {protectedPO,assertProtectedPOEdit,assertProtectedProcurementSnapshot,assertProtectedSavedOrder} from "./po-protected-order.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {validPOSource,warehouseSource,namedVendorId,routingChanges,routingAlert} from "./warehouse-items.mjs";
 import {vendorMailGroup,warehouseMailGroup,sendSavedPO,sendRoutedMail,getLiveMailSettings} from "./email-routing.mjs";
@@ -173,13 +174,14 @@ const display=r=>({id:r.id,number:r.po_number,eventName:r.event_name,eventDate:r
 async function readJSON(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const s=await request.text();if(s.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(s);}
 export async function calculateSnapshot(env,input,session=null){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);
  await resolvePOPackagePolicy(env.DB,input,plan,session);
+ if(protectedPO(plan)){plan.planningEventId=String(input.planningEventId);plan.planningInputStamp=input.planningInputStamp;}
  const lookup=await loadLookupMasters(env.DB);
  const venue=lookup.venues.find(v=>v.name.trim().toLowerCase()===meta.venue.trim().toLowerCase());
  const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
  if(await warehouseRecipeGlasses(env.DB,meta.venue,lookup))plan.warehouseRecipeGlasses=true;
  validateOrderLocations(plan,data.ingredients,await orderLocations(env.DB,data.ingredients,lookup.vendors));
  await prepareReviewedOffers(env.DB,data,plan,meta.eventDate);
- Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Object.assign(Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED"),{details:result.issues});const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
+ Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);assertProtectedProcurementSnapshot(plan,result);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Object.assign(Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED"),{details:result.issues});const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 // Auto-send only to an exact previously submitted source/vendor pair.
 export function drinksAmendmentLogistics(previous,saved,oldSaved,record){
  const p=previous.logistics||{},changed=k=>JSON.stringify(saved[k]??"")!==JSON.stringify(oldSaved[k]??"");
@@ -299,7 +301,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
   if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
   const savedPlan=JSON.parse(record.plan_json||"{}");
-  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{planner});
+  if(protectedPO(savedPlan))return refuse("PROTECTED_PO_PLANNING_REVIEW_REQUIRED",409);
+   const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{planner});
   if(!["linked","created"].includes(sync.status)){
    const publicSync=Object.fromEntries(Object.entries(sync).filter(([key])=>key!=="statements"));
    return send({ok:true,order:{id,number:record.po_number,revision:record.revision,status:"Draft"},planningSync:publicSync});
@@ -322,7 +325,8 @@ export async function historyRoute(request,env,session,csrfOkay){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_LINK_REQUEST",422);}
   if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
   const savedPlan=JSON.parse(record.plan_json||"{}");
-  const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{eventId:String(input.eventId||""),planner});
+  if(protectedPO(savedPlan))return refuse("PROTECTED_PO_PLANNING_REVIEW_REQUIRED",409);
+   const sync=await syncPlanningFromPO(env.DB,savedPlan,id,session.id,{eventId:String(input.eventId||""),planner});
   if(sync.status!=="linked")return send({ok:false,error:"PLANNING_LINK_REVIEW",message:sync.message||"The event could not be linked.",candidates:sync.candidates||[]},409);
   savedPlan.planningEventId=sync.eventId;savedPlan.planningInputStamp=sync.stamp;
   const next=record.revision+1,ts=clock(),p=JSON.stringify(savedPlan);
@@ -347,12 +351,16 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(linked?.order?.id!==id)return refuse("PLANNING_EVENT_NOT_LINKED",409);
   if(linked.order.stale)return refuse("APPLY_LATEST_PLANNING_DETAILS_FIRST",409);
   const before=JSON.parse(record.snapshot_json),saved=JSON.parse(record.plan_json);
+   try{assertProtectedSavedOrder(saved,before,linked,id);}catch(e){return refuse(e.message,409);}
   const oldRows=new Map(before.order.map(row=>[String(row.id),row]));
   if(!Object.keys(changes).length||Object.keys(changes).some(key=>!oldRows.has(key)||/garnish/i.test(oldRows.get(key).category)))return refuse("INVALID_SOURCE_ALLOCATION",422);
   let updatedPlan,snapshot;
   try{
    updatedPlan=validatePlan({...saved,sourceAllocation:{...saved.sourceAllocation,...changes}});
-   if(saved.packagePolicy)updatedPlan.packagePolicy=saved.packagePolicy;
+   if(protectedPO(saved)){
+     await resolvePOPackagePolicy(env.DB,saved,updatedPlan,session);
+     assertProtectedPOEdit(saved,saved,updatedPlan);
+    }else if(saved.packagePolicy)updatedPlan.packagePolicy=saved.packagePolicy;
    if(saved.eventCustomRecipes)updatedPlan.eventCustomRecipes=saved.eventCustomRecipes;
    if(saved.customPORecipes)updatedPlan.customPORecipes=saved.customPORecipes;
    if(saved.standalonePackageSelection)updatedPlan.standalonePackageSelection=saved.standalonePackageSelection;
@@ -361,8 +369,8 @@ export async function historyRoute(request,env,session,csrfOkay){
    validateOrderLocations({sourceOverrides:Object.fromEntries(Object.entries(changes).filter(([,x])=>x.warehouseQty>0).map(([id])=>[id,"Unit"]))},data.ingredients,locations);
    if(saved.warehouseRecipeGlasses===true)updatedPlan.warehouseRecipeGlasses=true;
    await prepareReviewedOffers(env.DB,data,updatedPlan,saved.eventDate);
-   snapshot=calculateOrder(data,updatedPlan);
-  }catch(e){return refuse(e?.status===503||e.message==="PRODUCT_NOT_AVAILABLE_AT_LOCATION"?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
+   snapshot=calculateOrder(data,updatedPlan);assertProtectedProcurementSnapshot(updatedPlan,snapshot);
+  }catch(e){if(e?.status===409)return refuse(e.message,409);return refuse(e?.status===503||e.message==="PRODUCT_NOT_AVAILABLE_AT_LOCATION"?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
   if(snapshot.issues.length||snapshot.unresolvedGuides.length)
    return send({ok:false,error:"ROUTING_REQUIRES_REVIEW",message:snapshot.issues[0]||"Open Build PO and check the existing quantities before allocating."},422);
   const totals=rows=>{
@@ -411,6 +419,17 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
   const mailOutcomes=await notifyDrinksAmendments(env,session,{...record,revision:next},record,snapshot,updatedPlan);
   return send({ok:true,mailOutcomes,order:{id,number:record.po_number,revision:next,status:"Draft"},snapshot,routingAlert:routingAlert(changesForNotice),dispatchAlert:warehouseAllocationChanged(before,snapshot)?dispatchNotice:""});
+ }
+ // A protected historical snapshot remains viewable, but cannot be issued
+ // against a stale or missing Planning link or altered service policy.
+ if(segments.length===4&&["export-options","routing-email","preview","docx","send-mail","whatsapp"].includes(segments[3])){
+  const saved=JSON.parse(record.plan_json||"{}");
+  if(protectedPO(saved)){
+   try{
+    const link=saved.planningEventId?await getPlanningEvent(env.DB,saved.planningEventId):null;
+    assertProtectedSavedOrder(saved,JSON.parse(record.snapshot_json),link,id);
+   }catch(e){return refuse(e.message||"PROTECTED_PO_PLANNING_REVIEW_REQUIRED",409);}
+  }
  }
  if(segments.length===4&&segments[3]==="export-options"&&method==="GET"){
   if(record.status!=="Draft")return refuse("ONLY_ACTIVE_DRAFTS_CAN_EXPORT",409);
@@ -536,7 +555,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422,e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.details:undefined);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);assertProtectedPOEdit(previous,input);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);assertProtectedPOEdit(previous,input,calculated.plan);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422,e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.details:undefined);}
   const warehouseChanged=warehouseAllocationChanged(JSON.parse(record.snapshot_json),calculated.snapshot);
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){
