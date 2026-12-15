@@ -2837,6 +2837,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(model.portal?.itinerary){section('Itinerary',model.portal.itinerary.map(r=>[r.start,r.end,r.activity,r.hall].filter(Boolean).join(' · ')));}if(model.portal?.hallSetup){section('Hall setup',model.portal.hallSetup.map(r=>[r.session,r.hall,r.tables===null?'':r.tables+' tables',r.layout,r.seating].filter(Boolean).join(' · ')));}
       for(const meal of model.menu)section(meal.name,meal.dishes.map(d=>[d.name,d.course,d.dietary,'Declared: '+(d.declared.join(', ')||'Verify with catering team'),'May contain: '+(d.may.join(', ')||'Verify with catering team')].filter(Boolean).join(' · ')));
       if(model.drinks)section('Available drinks packages',model.drinks.packages.map(p=>p.name+(typeof p.price==='number'?' · £'+p.price.toFixed(2)+' + VAT / guest':'')));
+      if(model.iceCharge)section('Ice Charges',[model.iceCharge.label,'Total including VAT '+cash(model.iceCharge.grossPence),'Agreed charge · display only']);
       preview.append(make('small','Client-safe content preview · no invitation created or response submitted.'));
      }else if(action==='receipts'){
       if(!response.receipts?.length&&!response.drafts?.length)region.textContent='No client responses recorded.';
