@@ -8,10 +8,11 @@ import {commercialQuoteScopes,previewCommercialQuote,commercialScopeMatchesPlan}
 import {assertSharedSoftTransition,SHARED_SOFT_PACKAGE} from "./drinks-shared-soft-scope.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
-import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft} from "./drinks-mixer-commercial.mjs";
+import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
+import {preparePremiumMixerProcurement} from "./po-premium-mixer.mjs";
 
 import {loadMasters} from "./po-api.mjs";
-import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct} from "./po-engine.mjs";
+import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct,packFactor,purchaseUnit} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(error,status=422)=>json({ok:false,error},status);
@@ -212,7 +213,18 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(link&&(typeof link!=="object"||Array.isArray(link)||!/^[a-f0-9-]{36}$/i.test(link.extraId||"")))return fail("INVALID_DRINKS_EXTRA_SCOPE");
    const extra=link?await db.prepare("SELECT * FROM ops_finance_extras WHERE id=? AND event_id=?").bind(link.extraId,eventId).first():null;
    const linked=linkDrinksExtra(event,plan,extra,link);
-   const snapshot={...linked.plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision};
+   const mixer=await readMixerUpgradeDraft(db,eventId);
+   let mixerActivation=null;
+   if(mixer&&mixer.status!=="Cancelled"){
+    if(event.approvedDrinksPackages?.mixerActivation)return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
+    if(input.activateMixer!==true||!managed||link)return fail("MIXER_EXPLICIT_APPROVAL_REQUIRED",409);
+    const quote=previewMixerUpgrade({selection:plan.selection,packages,sessions:event.sessions,products:options.products,format:mixer.quote.format,vatBasis:mixer.quote.vatBasis,vatBasisPoints:mixer.quote.vatBasisPoints});
+    const linkedOrder=await db.prepare("SELECT 1 FROM weekly_planning_po_links WHERE event_id=? LIMIT 1").bind(eventId).first();
+    mixerActivation=approvedMixerSnapshot({saved:mixer,quote,draftRevision:current.revision,masterRevision:master.revision,plannerAuthorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),hasLinkedOrder:!!linkedOrder});
+    const masters=indexIngredients(records((await loadMasters(db)).ingredients));
+    preparePremiumMixerProcurement({quote,policy:linked.plan,masters,input:{},categoryLabel,packFactor,purchaseUnit});
+   }else if(event.approvedDrinksPackages?.mixerActivation)return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
+   const snapshot={...linked.plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision,...(mixerActivation?{mixerActivation}:{})};
    const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
    target.approvedDrinksPackages=snapshot;
    if(linked.application)target.appliedDrinksExtras=linked.history;
@@ -224,10 +236,14 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(managed){
     // D1 batch is transactional. The commercial confirmation cannot run if the planning CAS failed.
     const confirm=db.prepare("UPDATE ops_drinks_commercial SET status='Confirmed',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND status='Provisional' AND id IN (SELECT json_extract(value,'$.id') FROM json_each(?,'$.rows')) AND changes()=1 AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)").bind(session.id,eventId,JSON.stringify(managed),row.revision+1,statePayload);
-    [r]=await db.batch([write,confirm]);
+    const statements=[write,confirm];
+    if(mixerActivation){
+     statements.push(db.prepare("INSERT INTO ops_mixer_upgrade_activation(event_id,mixer_revision,payload,approved_by) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)").bind(eventId,mixerActivation.revision,JSON.stringify(mixerActivation),session.id,row.revision+1,statePayload));
+    }
+    const results=await db.batch(statements);r=results[0];
    }else r=await write.run();
    if(!r.meta?.changes)return fail(managed?"DRINKS_CLIENT_ACCEPTANCE_OR_REVISION_REQUIRED":"REVISION_CONFLICT",409);
-   return json({ok:true,status:"Approved",warnings:plan.warnings,extraApplication:linked.application});
+   return json({ok:true,status:"Approved",warnings:plan.warnings,extraApplication:linked.application,mixerActivated:!!mixerActivation});
   }
   let raw=input.selection;
   if(input.sessionSave!==undefined){if(input.receiptId)return fail("INVALID_SESSION");const previous=current?JSON.parse(current.payload):null;if(previous&&previous.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);raw=mergePackageSession(previous?.selection,raw,input.sessionSave,event.sessions.map(s=>s.name));}
