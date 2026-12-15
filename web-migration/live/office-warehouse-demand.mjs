@@ -1,0 +1,37 @@
+import {yellowCatalog} from "./yellow-ops.mjs";
+// Explicit additional quantities only: source identity does not depend on qty.
+// Keep a separate packing line, never merge into an issued purchase order.
+export function officeWarehouseDemand(rows,event,catalogue){
+ const allocations=[],warnings=[],seen=new Set();
+ const halls=new Set([event.hall,...(event.sessions||[]).map(s=>s.hall)].filter(Boolean));
+ for(const r of rows||[]){
+  const item=catalogue.find(x=>x.zone===r.zone&&x.id===r.itemId);
+  const key=JSON.stringify([event.id,r.zone,r.itemId||r.name,r.session||"",r.hall||""]);
+  if(seen.has(key)){warnings.push({name:r.name,status:"Duplicate additional requirement"});continue;}seen.add(key);
+  if(!item||!Number.isSafeInteger(r.qty)||r.qty<=0||r.qty>1000000||r.unit!==item.unit||r.hall&&!halls.has(r.hall)||r.session&&!(event.sessions||[]).some(s=>s.name===r.session&&(!r.hall||r.hall===(s.hall||event.hall)))){
+   warnings.push({name:r.name,status:"Review unmapped item, unit or allocation"});continue;
+  }
+  allocations.push({key,zone:r.zone,itemId:r.itemId,name:item.name,unit:item.unit,pack:Number(item.pack)||1,quantity:r.qty,hall:r.hall||((event.sessions||[]).find(s=>s.name===r.session)?.hall||""),session:r.session||""});
+ }
+ return {allocations,warnings};
+}
+export async function readOfficeWarehouseDemand(db,events,blueCatalogue){
+ const entries=new Map();
+ if(!events.length)return entries;
+ const yellow=await yellowCatalog(db);
+ const catalogue=[...blueCatalogue.map(x=>({...x,zone:"BLUE"})),...yellow.map(x=>({...x,zone:"YELLOW",pack:1}))];
+ for(let i=0;i<events.length;i+=50){
+  const group=events.slice(i,i+50),ids=group.map(e=>e.id);
+  const result=await db.prepare("SELECT event_id,revision,payload FROM r22_kitchen_requirements WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
+  for(const e of group){const row=(result.results||[]).find(r=>r.event_id===e.id);if(row){const entry=officeWarehouseDemand(JSON.parse(row.payload),e,catalogue);entries.set(e.id,{...entry,revision:row.revision});}}
+ }
+ return entries;
+}
+export function officeDispatchRows(entries,zone){
+ const result=[];
+ for(const [eventId,entry] of entries)for(const a of entry.allocations.filter(x=>x.zone===zone)){
+  const halls=a.hall?[{hall:a.hall,qty:a.quantity}]:[];
+  result.push({id:"office-requirement:"+encodeURIComponent(a.key),name:a.name+" · Additional requirement",category:"Office requirements",unit:a.unit,pack:a.pack,stockTracked:false,officeRequirement:true,events:{[eventId]:{qty:a.quantity,sourceQty:a.quantity,halls,sourceHalls:halls,picked:0,topup:0,topupKnown:false}}});
+ }
+ return result;
+}
