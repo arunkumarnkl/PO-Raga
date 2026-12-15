@@ -508,6 +508,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const q=savedMixer.quote;
    const stale=savedMixer.draftRevision!==event.revision||savedMixer.masterRevision!==master.revision;
    mixerSaved.append(make("strong",q.format+" · "+cash(q.grossPence)+" · "+savedMixer.status+" · rev "+savedMixer.revision),make("small",stale?"Package changed. Requote before accepting.":"Separate provisional, non-payable charge. Regular mixers remain in the PO."));
+   if(event.approved?.mixerActivation){mixerSaved.append(make("p","Premium format activated · further changes require an amendment."));return;}
    if(savedMixer.status==="Cancelled")return;
    const evidence=make("input");evidence.placeholder="Client acceptance / cancellation reference";evidence.maxLength=450;mixerSaved.append(evidence);
    if(savedMixer.status==="Draft"&&!stale){
@@ -517,7 +518,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   }
   const resetMixerQuote=()=>{
    mixerSerial++;mixerResult.replaceChildren(make("p",mixerFormat.value==="Regular"?"Regular mixers included in the alcohol package.":"Additional charge applies · client approval required. Preview only; no order or Finance charge is created."));
-   mixerPreview.disabled=mixerFormat.value==="Regular";mixerVAT.disabled=mixerTax.disabled=mixerFormat.value==="Regular";
+   mixerPreview.disabled=mixerFormat.value==="Regular"||!!event.approved?.mixerActivation;mixerVAT.disabled=mixerTax.disabled=mixerFormat.value==="Regular"||!!event.approved?.mixerActivation;
   };
   const refreshMixerFormats=()=>{
    let selected;try{selected=collect().alcohol;}catch{selected=null;}
@@ -673,11 +674,13 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
     if(release){
      if(dirty||!canApprove)throw Error("Save classified commercial details first, then obtain client acceptance of the saved quote.");
-     if(!window.confirm(confirmNoAlcohol?"Confirm removal of existing unverified alcohol booking?":"Approve saved packages after client acceptance? Linked POs require review."))return false;
+     const activateMixer=!!savedMixer&&savedMixer.status!=="Cancelled";
+     if(activateMixer&&savedMixer.status!=="Client accepted")throw Error("Record client acceptance or cancel the premium mixer quotation before approval.");
+     if(!window.confirm(activateMixer?"Approve the accepted package and premium mixer quotation? The additional Finance charge will be confirmed. Existing linked POs require an amendment first.":confirmNoAlcohol?"Confirm removal of existing unverified alcohol booking?":"Approve saved packages after client acceptance? Linked POs require review."))return false;
      pending=true;save.disabled=approve.disabled=true;
-     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol});
+     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,...(activateMixer?{activateMixer:true}:{})});
      if(!active())return false;
-     canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent="Packages approved. Finance confirmed. Linked PO requires review. "+(result.warnings||[]).join(" ");sync();
+     canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent=(result.mixerActivated?"Packages and premium mixer format approved. Finance confirmed. ":"Packages approved. Finance confirmed. Linked PO requires review. ")+(result.warnings||[]).join(" ");sync();
      await onApproved();if(active())say("Drinks packages approved.",true);return true;
     }
     if(!collectCommercial)throw Error("Review commercial pricing and classify every selected package before saving.");
