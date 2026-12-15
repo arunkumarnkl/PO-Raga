@@ -61,3 +61,12 @@ test("Same-link republish resets preliminary section progress",()=>{
  const result=revisedPortalInvitation({...previous,sectionProgress:{revision:1,sections:["food"]}},revised,oldExpiry,later,now);
  assert.equal(result.label.sectionProgress,undefined);
 });
+
+test("Planner online acceptance verification rejects missing or out-of-scope receipts",async()=>{
+ const {verifyPortalAcceptance}=await import("../menu-client-review.mjs");
+ await assert.rejects(()=>verifyPortalAcceptance(null,"event-a","invalid",1,1,{}),/CLIENT_PORTAL_ACCEPTANCE_STALE/);
+ let bind;
+ const db={prepare:sql=>({bind:(...args)=>{bind=args;assert.match(sql,/d.status='submitted'/);assert.match(sql,/l.revoked_at IS NULL/);return {first:async()=>null};}})};
+ await assert.rejects(()=>verifyPortalAcceptance(db,"event-a","unified-client-review:old",1,1,{}),/CLIENT_PORTAL_ACCEPTANCE_STALE/);
+ assert.deepEqual(bind,["unified-client-review:old","unified-draft:event-a"]);
+});
