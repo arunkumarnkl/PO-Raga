@@ -1639,7 +1639,7 @@ export function normalizePackageMaster(input){
 }
 // Legacy additional-juice groups without a configured limit retain their old optional cap.
 // Explicit Admin rules (including unlimited), table juice, recipes and mixers are independent.
-const isTableJuiceGroup=g=>g.id==="table-juice"||/^table[ -]+juices?$/i.test(g.name.trim());
+export const isTableJuiceGroup=g=>g.id==="table-juice"||/^table[ -]+juices?$/i.test(g.name.trim());
 export function effectivePackageGroup(group){
  if(group.fixed||group.unrestricted===true||group.kind!=="product"||isTableJuiceGroup(group)||(group.mixerGroup??group.id==="mixers")||!/(?:^|[\s-])juices?(?:$|[\s-])/i.test(group.id+" "+group.name)||group.limit!==null)return group;
  return {...group,limit:Math.min(2,group.choices.length),optional:true};
