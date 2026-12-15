@@ -472,6 +472,40 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const quoteButton=button("Review commercial pricing");
   const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
   const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
+  // Preview is deliberately isolated from package approval and Finance posting.
+  const mixerPanel=make("fieldset");mixerPanel.append(make("legend","Mixer format · quotation preview"));settings.append(mixerPanel);
+  const mixerControls=make("div");mixerControls.className="ops-work-actions";mixerPanel.append(mixerControls);
+  const mixerSelect=(label,values)=>{const l=make("label",label+" "),el=make("select");el.setAttribute("aria-label",label);for(const [v,t] of values){const o=make("option",t);o.value=v;el.append(o);}l.append(el);mixerControls.append(l);return el;};
+  const mixerFormat=mixerSelect("Mixer format",[["Regular","Regular · included"]]);
+  const mixerVAT=mixerSelect("Mixer VAT basis",[["exclusive","Excl."],["inclusive","Incl."]]);
+  const mixerTax=mixerSelect("Mixer VAT rate",[["2000","20%"],["500","5%"],["0","0%"]]);
+  const mixerPreview=make("button","Preview mixer upgrade");mixerPreview.type="button";mixerControls.append(mixerPreview);
+  const mixerResult=make("div");mixerResult.setAttribute("role","status");mixerPanel.append(mixerResult);
+  let mixerSerial=0,mixerPackageId="";
+  const resetMixer=()=>{
+   mixerSerial++;
+   const choice=collect().alcohol,p=master.packages.find(p=>p.id===choice?.packageId&&p.type==="alcohol");
+   mixerPanel.hidden=!p;
+   const prior=mixerPackageId===p?.id?mixerFormat.value:"Regular";mixerPackageId=p?.id||"";
+   const formats=["Regular",...new Set(p?.mixerFormats||p?.mixerUpgrades?.map(u=>u.format)||[])].filter(f=>SOFT_DRINK_FORMATS.includes(f));
+   mixerFormat.replaceChildren();for(const f of formats){const o=make("option",f==="Regular"?"Regular · included":f+" · additional charge");o.value=f;mixerFormat.append(o);}mixerFormat.value=formats.includes(prior)?prior:"Regular";
+   mixerPreview.disabled=mixerVAT.disabled=mixerTax.disabled=mixerFormat.value==="Regular";
+   mixerResult.replaceChildren(make("p",mixerFormat.value==="Regular"?"Regular mixers included in the alcohol package.":"Additional charge applies. Quotation only — no Finance charge or procurement substitution yet."));
+  };
+  mixerFormat.onchange=mixerVAT.onchange=mixerTax.onchange=resetMixer;
+  picker.addEventListener("change",resetMixer);
+  picker.addEventListener("click",e=>{if(e.target.closest("button")&&!e.target.closest("[data-menu-view-only]"))resetMixer();});
+  resetMixer();
+  mixerPreview.onclick=async()=>{
+   const serial=++mixerSerial;mixerPreview.disabled=true;
+   try{
+    const data=await call(endpoint,"POST",{action:"mixer-upgrade-preview",selection:collect(),format:mixerFormat.value,vatBasis:mixerVAT.value,vatBasisPoints:Number(mixerTax.value),expectedRevision:event.revision,masterRevision:master.revision});
+    if(!active()||serial!==mixerSerial)return;
+    const q=data.quote;mixerResult.replaceChildren(make("p",q.format+" · "+q.billableUnits+" "+(q.priceBasis==="fixed"?"fixed charge":"billable guests")+" · Net "+cash(q.netPence)+" · VAT "+cash(q.vatPence)+" · Total "+cash(q.grossPence)),make("p","Additional charge applies. Preview only; regular procurement remains unchanged."));
+    for(const m of q.replacements||[])mixerResult.append(make("p",m.regularName+" → "+m.premiumName));
+   }catch(e){if(active()&&serial===mixerSerial)mixerResult.replaceChildren(make("p",e.message));}
+   finally{if(active()&&serial===mixerSerial)mixerPreview.disabled=mixerFormat.value==="Regular";}
+  };
   let quoteSerial=0,collectCommercial=null;
   const invalidateQuote=()=>{quoteSerial++;collectCommercial=null;quoteHost.replaceChildren();};
   picker.addEventListener("change",invalidateQuote);priceHost.addEventListener("change",invalidateQuote);
