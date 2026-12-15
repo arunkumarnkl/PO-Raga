@@ -221,6 +221,8 @@ const server=http.createServer(async(req,res)=>{
    assert.equal(data.eventId,plannedEventId);
    assert.equal(data.expectedRevision,2);
    assert.deepEqual(data.changes,{"54":{warehouseQty:1,directSource:"Supplier"}});
+   assert.equal(data.amendmentReason,"Reviewed warehouse stock allocation");
+   assert.equal(data.confirmAmendment,true);
    const po=planningState.events[0].po,old=po.lines.find(x=>x.productId==="54");
    po.lines=[{...old,qty:1},{...old,qty:1,source:"Unit",toUnit:true},...po.lines.filter(x=>x.productId!=="54")];
    po.revision=3;
@@ -771,6 +773,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByText("Best matches by category",{exact:true}).waitFor();
  await agency.getByRole("button",{name:"Review suggested allocation",exact:true}).first().click();
  assert.equal(await agency.getByLabel("Warehouse quantity for Still Water",{exact:true}).inputValue(),"1");
+ await agency.getByLabel("Amendment reason (required for protected Drinks POs)",{exact:true}).fill("Reviewed warehouse stock allocation");
+ await agency.getByLabel("Confirm revised PO; existing suppliers may receive amendment notifications",{exact:true}).check();
  await agency.getByRole("button",{name:"Save allocation to PO",exact:true}).click();
  await page.getByText("PO "+plannedOrder.number+" updated to revision 3.",{exact:true}).waitFor();
  assert.match(await page.locator("#screen").innerText(),/Supplier · 1 case.*Raga-Unit · 1 case/s);
