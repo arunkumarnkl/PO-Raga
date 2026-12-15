@@ -128,3 +128,12 @@ export function revisedPortalInvitation(previous,release,oldExpiry,newExpiry,now
  if(!Number.isFinite(end)||end<=now)throw Error("CLIENT_REVIEW_STALE");
  return {label:{...release,accessCodeHash:previous.accessCodeHash},expiresAt:new Date(end).toISOString()};
 }
+
+ // Partial review is a mutable progress record, never a final approval.
+ // It belongs to the exact invitation; a republish creates a fresh record.
+export function portalSectionProgress(input,model,previous,expectedRevision,now=new Date().toISOString()){
+ const required=portalAcceptanceSections(model).map(s=>s.key),revision=previous?.revision??0;
+ if(!required.length||!Number.isSafeInteger(revision)||revision<0||expectedRevision!==revision||revision>=Number.MAX_SAFE_INTEGER)throw Error("CLIENT_SECTION_REVIEW_CONFLICT");
+ if(!Array.isArray(input)||input.length>required.length||new Set(input).size!==input.length||input.some(k=>typeof k!=="string"||!required.includes(k)))throw Error("CLIENT_SECTION_REVIEW_REQUIRED");
+ return {revision:revision+1,sections:required.filter(k=>input.includes(k)),savedAt:now};
+}
