@@ -92,3 +92,28 @@ export function updateEventPortalBranding(event,expectedRevision,input){
  const settings={...current,revision:current.revision+1,branding};
  return {event:{...event,clientPortalSettings:settings},settings,changed:true};
 }
+
+ // Explicit client confirmations of the released projection, not departmental
+ // handover approvals. The server derives this list; hidden sections cannot
+ // be approved and the acceptance cannot omit a released section.
+export function portalAcceptanceSections(model){
+ if(!model?.portal)return [];
+ const p=normalizePortalPermissions(model.permissions),v=model.portal;
+ const sections=[["eventDetails","Event details"]];
+ if(p.contact!=="hidden"&&v.clientContact)sections.push(["contact","Client contact"]);
+ if(p.guests!=="hidden")sections.push(["guests","Meal sessions and guest counts"]);
+ if(p.itinerary!=="hidden"&&v.itinerary)sections.push(["itinerary","Itinerary"]);
+ if(p.hallSetup!=="hidden"&&v.hallSetup)sections.push(["hallSetup","Hall setup"]);
+ if(p.floorPlan!=="hidden"&&v.floorPlan)sections.push(["floorPlan","Floor plan"]);
+ if(p.dietary!=="hidden"&&v.dietaryTables)sections.push(["dietary","Dietary requirements"]);
+ if(p.personalisation!=="hidden"&&v.personalisation)sections.push(["personalisation","Menu personalisation"]);
+ if(p.food!=="hidden")sections.push(["food","Food menu"]);
+ if(p.drinks!=="hidden"&&model.drinks)sections.push(["drinks","Drinks packages and displayed charges"]);
+ if(p.extras!=="hidden"&&model.iceCharge)sections.push(["extras","Ice charges"]);
+ return sections.map(([key,label])=>({key,label}));
+}
+export function normalizePortalAcceptance(input,model){
+ const required=portalAcceptanceSections(model).map(s=>s.key);
+ if(!required.length||!Array.isArray(input)||input.length!==required.length||new Set(input).size!==required.length||input.some(k=>typeof k!=="string"||!required.includes(k)))throw Error("CLIENT_SECTION_REVIEW_REQUIRED");
+ return required;
+}
