@@ -38,6 +38,8 @@ test("Premium mixer converts only covered evening meal and recipe volumes, then 
  assert.equal(regular.rawDemand,5);assert.equal(regular.quantity,1);
  assert.equal(premium.rawDemand,60);assert.equal(premium.quantity,3);assert.equal(premium.packFactor,24);assert.equal(premium.net,72);
  assert.equal(result.order.find(r=>r.id==="3").rawDemand,10);
+ assert.ok(result.issues.some(x=>x.includes("Tonic / Reception: enter selected package quantity")),"Missing Reception formula still requires OPS review");
+ assert.ok(result.breakdownRows.find(r=>r.id==="2").warning,"Missing quantity is reviewed against the premium product");
  assert.deepEqual(input,before);assert.deepEqual(data,masterBefore);
  const legacy=plan();delete legacy.packagePolicy.premiumMixerUpgrade;
  const original=calculateOrder(data,legacy);
