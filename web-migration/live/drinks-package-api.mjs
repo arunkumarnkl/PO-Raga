@@ -119,6 +119,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const old=await readMixerUpgradeDraft(db,eventId);
    let quote=null;
    if(input.action!=="mixer-upgrade-cancel"){
+    if(saved.alcoholService)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
     if(saved.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);
     const source=input.action==="mixer-upgrade-save"?input:old?.quote;
     if(!source)return fail("MIXER_UPGRADE_DRAFT_REQUIRED",409);
@@ -248,6 +249,8 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(input.shareWithClient||input.commercial!==undefined||previous?.commercialWrite||event.approvedDrinksPackages)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
    const existing=await db.prepare("SELECT id FROM ops_drinks_commercial WHERE event_id=? AND status<>\'Cancelled\' LIMIT 1").bind(eventId).first();
    if(existing)return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
+   const mixer=await readMixerUpgradeDraft(db,eventId);
+   if(mixer&&mixer.status!=="Cancelled")return fail("ALCOHOL_SERVICE_INTEGRATION_PENDING",409);
   }
   let commercialWrite;
   if(input.commercial!==undefined){
