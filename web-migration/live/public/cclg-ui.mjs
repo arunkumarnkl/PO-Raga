@@ -43,10 +43,12 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  for(const [id,[cat,,varieties,reusable]] of rows){
   if(order.lines[id])continue;
   const isGlass=cat==="Glass Ware",matchPattern=patterns[Number(id.slice(1))-100],matches=isGlass?products.filter(p=>matchPattern?.test(p.name)):[];
-  order.lines[id]={source:"",autoRoute:true,variety:"",sku:matches.length===1?matches[0].id:"",reuse:reusable};
+  order.lines[id]={source:ice?assignedSupplier||"":"",autoRoute:!ice,variety:"",sku:matches.length===1?matches[0].id:"",reuse:reusable};
  }
  const mapped=id=>productLinks[id]||null;
  const variantCandidates=id=>mapped(id)||(items[id]?.[0]==="Glass Ware"?products.filter(p=>patterns[Number(id.slice(1))-100]?.test(p.name)):id==="THALI"||id==="KATORI"?equipmentProducts.filter(p=>String(p.name||"").toLowerCase().includes(id==="THALI"?"thali":"katori")):[]);
+ const iceTypes=[["","Choose ice type"],["Cubed","Cubed ice"],["Crushed","Crushed ice"]];
+ const iceTypeOptions=value=>options([...iceTypes,...(value&&!iceTypes.some(([id])=>id===value)?[[value,value+" (legacy — review)"]]:[])],value||"");
  const variantHint=id=>items[id]?.[0]==="Linen"?"e.g. White, Damask":"e.g. Gold, Silver, Black";
  const explicitReview=new Set(["C100b","G101","G102","G104","G106","G112","IC10"]);
  const assignedGlassSkus=new Set();
@@ -176,6 +178,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(deliveries.some(d=>!d.source))issues.add("Choose a route for "+name+".");
 
    if(active&&id==="THALI"&&serviceThaliTypes.length===1&&!line.sku)issues.add("No unique "+serviceThaliTypes[0]+" Thali product linked. Add or classify the correct product in Products before finalising.");
+   if(ice&&active&&!["Cubed","Crushed"].includes(line.variety))issues.add("Select Cubed or Crushed ice for each positive quantity.");
+   if(ice&&active&&(line.autoRoute||!line.source))issues.add("Select the ice supplier, Warehouse or venue explicitly.");
    if(active&&typed&&!line.sku&&!String(line.variety||"").trim())issues.add("Choose or specify the "+(id==="THALI"?"Thali plate":"Katori")+" type before ordering.");
    for(const d of deliveries){
     if(!d.hall)issues.add("Enter the delivery hall.");
@@ -197,7 +201,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    // Registered suppliers remain selectable even without a product availability record.
    const routeOptions=routeChoices(line,route,available);
    const masterTypes=variantCandidates(id);
-   const detail=`<input data-variety-choice data-id="${esc(id)}" list="variant-${esc(id)}" maxlength="120" aria-label="${esc(name+" product or variety")}" value="${esc(line.variety|| (product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(id)}">${masterTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
+   const detail=ice?`<select data-variety-choice data-id="${esc(id)}" aria-label="Ice type">${iceTypeOptions(line.variety)}</select>`:`<input data-variety-choice data-id="${esc(id)}" list="variant-${esc(id)}" maxlength="120" aria-label="${esc(name+" product or variety")}" value="${esc(line.variety|| (product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(id)}">${masterTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
    const baseSessionInputs=(mealMatrix?sessions.map((meal,j)=>({meal,j})):[{meal:s,j:sessionIndex}]).map(({meal,j})=>{
     const quantity=quantityCellState(recommended(id,meal),col(meal).qty[id]);
@@ -233,6 +237,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(selected)checkMapped(id,extra,product,deliveries,name,issues);
    if(active&&!selected)issues.add("Choose an item for the added "+(categoryName[category]||category)+" row.");
    if(active&&!extra.variety.trim())issues.add("Enter a separate variety for "+name+" (additional row).");
+   if(ice&&active&&!["Cubed","Crushed"].includes(extra.variety))issues.add("Choose a separate Cubed or Crushed ice type for the additional row.");
+   if(ice&&active&&(extra.autoRoute||!extra.source))issues.add("Manually select the route for additional ice.");
    if(deliveries.some(d=>!d.source))issues.add("Choose a route for "+name+" (additional row).");
    for(const d of deliveries){
     if(!d.hall)issues.add("Enter the delivery hall.");
@@ -254,7 +260,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const itemCell=`<select data-extra-base="${esc(key)}" aria-label="Additional ${esc(categoryName[category]||category)} item">${options(itemChoices,id)}</select>
     <button type="button" class="cclg-extra-remove" data-remove-extra="${esc(key)}" aria-label="Remove additional variety" title="Remove this variety">×</button>`;
    const extraTypes=variantCandidates(id);
-   const variety=`<input data-variety-choice data-extra-key="${esc(key)}" list="variant-${esc(key)}" maxlength="120" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety||(product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(key)}">${extraTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
+   const variety=ice?`<select data-variety-choice data-extra-key="${esc(key)}" aria-label="Additional ice type">${iceTypeOptions(extra.variety)}</select>`:`<input data-variety-choice data-extra-key="${esc(key)}" list="variant-${esc(key)}" maxlength="120" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety||(product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(key)}">${extraTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
    const routeSelect=`<select data-extra-key="${esc(key)}" data-extra-line="source" aria-label="Additional ${esc(name||category)} route" ${selected?"":"disabled"}>${options([automaticChoice(route),...routeOptions],extra.autoRoute?auto:route)}</select>`;
    const extraSessionInputs=(mealMatrix?sessions:[sessions[sessionIndex]]).map(meal=>{
     const mealQty=extra.qty?.[meal.name];
@@ -294,7 +300,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const facilityNames=ice?["Ice"]:parent.status!=="Unknown"?
    ["CCLG",...(!isDryHire(venue)?cclgFacilities.filter(k=>k!=="CCLG"&&venue?.facilities?.[k]?.status&&venue.facilities[k].status!=="Unknown"&&venue.facilities[k].status!==parent.status):[])]:
    cclgFacilities.filter(k=>venueFacility(venue,k).status!=="Unknown");
-  const facilities=`<section class="cclg-facilities"><h4>From venue profile · ${esc(venue?.hire||venue?.hireType||"Hire type not set")}</h4><p class="muted">${ice?"Ice availability is managed separately from CCLG and Dry Hire.": "CCLG covers tableware, linen, service accessories and furniture. "+(isDryHire(venue)?"Dry Hire: venue supplies none of these items.":"")}</p><div>${facilityNames.map(k=>{
+  const facilities=`<section class="cclg-facilities"><h4>From venue profile · ${esc(venue?.hire||venue?.hireType||"Hire type not set")}</h4><p class="muted">${ice?"Ice availability is managed separately from CCLG and Dry Hire. Enter manual bag quantities separately for Cubed and Crushed ice; use + to add a second type. Select the supplier or Warehouse manually. Review any client charge in Finance extras.": "CCLG covers tableware, linen, service accessories and furniture. "+(isDryHire(venue)?"Dry Hire: venue supplies none of these items.":"")}</p><div>${facilityNames.map(k=>{
    const f=venueFacility(venue,k);
    return `<span class="cclg-facility" title="${esc(f.note||"")}"><strong>${esc(k)}</strong> ${esc(f.status==="Unknown"?"Not recorded":f.status)}${f.amount?" · "+esc(f.amount):""}</span>`;
   }).join("")}</div></section>`;
@@ -464,7 +470,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     if(!categories.includes(category)||singleCategory&&category!==kind||!singleCategory&&category==="Ice")return;
     if(order.extraLines.length>=100){status.textContent="Maximum 100 additional variety rows.";return;}
     const key=extraNextKey();
-    order.extraLines.push({key,category,baseId:"",variety:"",source:"",sku:"",autoRoute:true,reuse:false,qty:{}});
+    order.extraLines.push({key,category,baseId:ice?"IC10":"",variety:"",source:ice?assignedSupplier||"":"",sku:"",autoRoute:!ice,reuse:false,qty:{}});
     filter=category;step=2;render('[data-extra-base="'+key+'"]');return;
    }
    if(t.hasAttribute("data-remove-extra")){
