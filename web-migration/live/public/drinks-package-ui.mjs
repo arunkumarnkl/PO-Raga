@@ -522,7 +522,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const refreshMixerFormats=()=>{
    let selected;try{selected=collect().alcohol;}catch{selected=null;}
    const p=master.packages.find(x=>x.id===selected?.packageId&&x.type==="alcohol");
-   mixerPanel.hidden=!p&&!savedMixer;
+   mixerPanel.hidden=pickerModel.serviceEditor?.enabled()===true||(!p&&!savedMixer);
    const old=mixerPackage===p?.id?mixerFormat.value:"Regular";mixerPackage=p?.id||"";
    const formats=["Regular",...new Set(p?.mixerFormats||p?.mixerUpgrades?.map(x=>x.format)||[])].filter(x=>SOFT_DRINK_FORMATS.includes(x));
    mixerFormat.replaceChildren();
@@ -604,7 +604,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   };
   const save=button("Save draft & sync Finance"),approve=button("Approve saved packages"),review=button("Review changes");
   const serviceHost=make("div");settings.prepend(serviceHost);
-  let serviceEditable=event.canConfigureAlcoholService===true&&!draft.commercialWrite&&!event.approved&&!event.mixerUpgrade;
+  let serviceEditable=event.canConfigureAlcoholService===true&&!draft.commercialWrite&&!event.approved&&(!event.mixerUpgrade||event.mixerUpgrade.status==="Cancelled");
   const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
   if(!serviceEditable)serviceHost.append(make("small","Service configuration changes are restricted while existing commercial, mixer or approved records require reconciliation."));
   pickerModel.serviceEditor=service;refreshService=service.refresh;
@@ -685,7 +685,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
     const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),commercial:collectCommercial(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
     if(!active())return false;event.revision=saved.revision;
     savedSelection=structuredClone(selection);dirty=false;host.dataset.packagePending="yes";status.textContent="Package and Finance draft saved · awaiting acceptance";sync();
-    invalidateQuote();canApprove=!!saved.commercialSaved;
+    invalidateQuote();canApprove=!!saved.commercialSaved;if(saved.commercialSaved){serviceEditable=false;service.lockEnabled();}
     const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;savedMixer=updated.mixerUpgrade||null;refreshMixerFormats();renderSavedMixer();showOffline();return true;
    }catch(e){if(active())errorPopup([e.message,...(e.details||[])].join("\n"),status);if(propagate)throw e;return false;}
    finally{pending=false;if(active()){save.disabled=false;updateServiceControls();}}
