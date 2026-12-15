@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {prepareAlcoholServiceCancellation} from "../drinks-alcohol-service-policy.mjs";
+import {buildCommercialPayload} from "../drinks-commercial-service.mjs";
+const makeRow=(id,slot)=>({id,type:"soft",slot,packageId:"soft-drinks-mixers",expectedRevision:0,status:"Provisional",payload:buildCommercialPayload({pax:100,ratePence:500,classification:"add-on",vatBasis:"exclusive",vatBasisPoints:2000},{package:"Mixer service "+slot,wine:"Wine"},{package:"extra-"+id,wine:"wine-"+id},"")});
+const rows=[makeRow("shared","shared"),makeRow("lunch","Lunch")];
+const saved={selection:{alcohol:null,soft:["Reception","Dinner","Lunch"].map(session=>({session,packageId:"soft-drinks-mixers",mixersRequired:true})),special:[]},alcoholService:{version:1,source:"client",sharedSessions:["Reception","Dinner"],earlyExceptions:["Lunch"],overrides:[],cocktailMax:0,mocktailMax:0,cocktails:[],mocktails:[]},customRecipes:[],priceOverrides:[],masterRevision:1,shareWithClient:false,commercialWrite:{version:1,planningRevision:1,draftRevision:1,rows}};
+const draft={revision:1,payload:JSON.stringify(saved)};
+const expectedRows=rows.map(r=>({id:r.id,revision:1}));
+const records=rows.map(r=>({id:r.id,revision:1,status:r.status,package_id:r.packageId,payload:JSON.stringify(r.payload)}));
+const args={draft,records,expectedRows,reason:"Client cancelled",plannerAuthorised:true,planningRevision:1};
+test("Whole-service cancellation rejects partial, stale, independent meal and approved-order cancellation",()=>{
+ const next=prepareAlcoholServiceCancellation(args);
+ assert.equal(next.selection.soft.length,0);assert.equal(next.alcoholService,undefined);assert.deepEqual(next.serviceCancellation.prior,saved);
+ for(const patch of [{approved:{}},{hasLinkedOrder:true}])assert.throws(()=>prepareAlcoholServiceCancellation({...args,...patch}),/ALCOHOL_SERVICE_AMENDMENT_REQUIRED/);
+ assert.throws(()=>prepareAlcoholServiceCancellation({...args,expectedRows:expectedRows.slice(0,1)}),/DRINKS_COMMERCIAL_REVISION_CONFLICT/);
+ assert.throws(()=>prepareAlcoholServiceCancellation({...args,records:[...records.slice(0,1),{...records[1],status:"Confirmed"}]}),/ALCOHOL_SERVICE_CANCELLATION_REVIEW_REQUIRED/);
+ assert.throws(()=>prepareAlcoholServiceCancellation({...args,draft:{...draft,payload:JSON.stringify({...saved,alcoholService:{...saved.alcoholService,earlyExceptions:[]}})}}),/ALCOHOL_SERVICE_INDEPENDENT_MEAL_REVIEW_REQUIRED/);
+});
+test("Cancellation statement reverses all unbilled Finance projections atomically and preserves history",()=>{
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(`CREATE TABLE weekly_planning_state(singleton INTEGER,revision INTEGER,payload TEXT);
+ INSERT INTO weekly_planning_state VALUES(1,1,'{"events":[{"id":"event-1"}]}');
+ CREATE TABLE weekly_planning_po_links(event_id TEXT);
+ CREATE TABLE ops_event_sheet(event_id TEXT,status TEXT,planner_approved_at TEXT,client_approved_at TEXT);
+ CREATE TABLE ops_drinks_package_master(singleton INTEGER,revision INTEGER);
+ INSERT INTO ops_drinks_package_master VALUES(1,1);
+ CREATE TABLE ops_drinks_package_requests(event_id TEXT PRIMARY KEY,payload TEXT,revision INTEGER,updated_by TEXT);
+ CREATE TABLE ops_mixer_upgrade_draft(event_id TEXT,status TEXT);
+ CREATE TABLE ops_drinks_payment_allocation(commercial_id TEXT);
+ CREATE TABLE ops_finance_extras(id TEXT PRIMARY KEY,event_id TEXT,category TEXT,description TEXT,quantity INTEGER,units INTEGER,unit_cost_pence INTEGER,unit_sale_pence INTEGER,vat_basis_points INTEGER,client_status TEXT,note TEXT,created_by TEXT,updated_by TEXT,operational_key TEXT DEFAULT '',operational_target TEXT DEFAULT '',billing_status TEXT DEFAULT 'Unbilled',revision INTEGER DEFAULT 1,updated_at INTEGER DEFAULT 0);`);
+ for(const name of ["20261212_drinks_commercial.sql","20261212b_drinks_finance_projection.sql","20261212c_drinks_atomic_draft.sql","20261215_service_cancellation.sql"])db.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
+ db.prepare("INSERT INTO ops_drinks_package_requests VALUES(?,?,1,?)").run("event-1",draft.payload,"planner");
+ const actual=db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id='event-1'").all();
+ const next=prepareAlcoholServiceCancellation({...args,records:actual});
+ const cancel=()=>db.prepare("UPDATE ops_drinks_package_requests SET payload=?,revision=2 WHERE event_id='event-1' AND revision=1").run(JSON.stringify(next));
+ const states=()=>db.prepare("SELECT status FROM ops_drinks_commercial ORDER BY id").all().map(x=>x.status);
+ db.exec("INSERT INTO ops_drinks_payment_allocation VALUES('lunch')");
+ assert.throws(cancel,/ALCOHOL_SERVICE_CANCELLATION_REVIEW_REQUIRED/);
+ assert.deepEqual(states(),["Provisional","Provisional"]);
+ db.exec("DELETE FROM ops_drinks_payment_allocation; INSERT INTO weekly_planning_po_links VALUES('event-1')");
+ assert.throws(cancel,/ALCOHOL_SERVICE_CANCELLATION_REVIEW_REQUIRED/);
+ db.exec("DELETE FROM weekly_planning_po_links; UPDATE ops_finance_extras SET billing_status='Billed' WHERE id='extra-lunch'");
+ assert.throws(cancel,/ALCOHOL_SERVICE_CANCELLATION_REVIEW_REQUIRED/);
+ assert.deepEqual(states(),["Provisional","Provisional"]);
+ db.exec("UPDATE ops_finance_extras SET billing_status='Unbilled'");
+ cancel();
+ assert.deepEqual(states(),["Cancelled","Cancelled"]);
+ assert.deepEqual(db.prepare("SELECT unit_sale_pence,client_status FROM ops_finance_extras ORDER BY id").all().map(r=>[r.unit_sale_pence,r.client_status]),[[0,"Rejected"],[0,"Rejected"]]);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ops_drinks_commercial_history").get().n,4);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ops_alcohol_service_cancellation_history").get().n,1);
+ assert.throws(()=>db.exec("DELETE FROM ops_alcohol_service_cancellation_history"),/ALCOHOL_SERVICE_HISTORY_IMMUTABLE/);
+ assert.equal(Number(cancel().changes),0);
+ }finally{db.close();}
+});
