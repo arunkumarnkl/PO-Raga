@@ -2022,7 +2022,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const calc=events.events.map(e=>{
    const drinks=drinksByEvent.get(e.id)||[],drinksSum=k=>drinks.reduce((n,r)=>n+r[k],0);
    const ex=(extras.results||[]).filter(x=>x.event_id===e.id),entries=(ledger.results||[]).filter(x=>x.event_id===e.id),contract=(contracts.results||[]).find(x=>x.event_id===e.id);
-   const accepted=ex.filter(x=>x.client_status==="Accepted").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
+   const accepted=ex.filter(x=>x.client_status==="Accepted").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0)-drinks.reduce((n,r)=>n+(r.creditNetPence||0),0);
    const pending=ex.filter(x=>x.client_status!=="Accepted"&&x.client_status!=="Rejected").reduce((n,x)=>n+x.quantity*x.units*x.unit_sale_pence,0);
    const sum=t=>entries.filter(x=>x.entry_type===t).reduce((n,x)=>n+x.amount_pence,0);
    return {...e,originalSalePence:contract?.original_sale_pence??null,acceptedExtrasPence:accepted,pendingExtrasPence:pending,
