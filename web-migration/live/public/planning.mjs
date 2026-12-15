@@ -607,7 +607,7 @@ function allocateStock(e,preset={}){
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
   try{
-    const result=await api("/api/po/orders/"+encodeURIComponent(e.po.id)+"/routing",{eventId:e.id,expectedRevision:e.po.revision,changes:routingChanges,amendmentReason:val(f,"amendmentReason"),confirmAmendment:f.elements.confirmAmendment.checked});
+    const result=await api("/api/po/orders/"+encodeURIComponent(e.po.id)+"/routing",{eventId:e.id,expectedRevision:e.po.revision,changes:routingChanges,amendmentReason:val(f,"amendmentReason"),confirmAmendment:f.get("confirmAmendment")==="on"});
     changes?.postMessage("po-updated");
     close();
     try{load(await api(),selected);render();say(result.routingAlert||("PO "+result.order.number+" updated to revision "+result.order.revision+"."));}
