@@ -330,6 +330,16 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const draft=event.draft||{},initial=draft.selection||event.approved?.selection||event.legacySelection||{};
   const picker=make("div"),actions=make("div"),status=make("p");actions.className="ops-work-actions dp-event-package-actions";status.setAttribute("role","status");
   host.replaceChildren(picker,actions,status);
+  if(event.approved&&event.canConfigureAlcoholService){
+   const amendment=make("details"),submit=make("button","Record amendment request"),kind=make("select"),change=make("input"),reason=make("input"),history=make("div");
+   amendment.append(make("summary","Approved service amendment requests"));
+   for(const label of ["Service","Mixer format","Cancellation","Rebooking"])kind.append(make("option",label));
+   kind.setAttribute("aria-label","Amendment type");change.placeholder="Requested change";change.maxLength=2000;reason.placeholder="Reason for change";reason.maxLength=500;submit.type="button";
+   const renderRequests=rows=>{history.replaceChildren();for(const r of rows||[])history.append(make("p",r.kind+" · "+r.requestedChange+" · "+r.status+" · linked POs: "+r.linkedOrders.map(o=>o.reference+" rev "+o.revision).join(", ")));};
+   renderRequests(event.amendmentRequests);
+   amendment.append(make("small","Records the request and current approved basis only. No service, Finance or supplier order changes."),kind,change,reason,submit,history);host.append(amendment);
+   submit.onclick=async()=>{if(!active()||!change.value.trim()||!reason.value.trim())return;if(!window.confirm("Record this amendment request without changing the approved service or supplier POs?"))return;submit.disabled=true;try{await call(endpoint,"POST",{action:"amendment-request",kind:kind.value,requestedChange:change.value,reason:reason.value,confirm:true,expectedRevision:event.revision,masterRevision:master.revision});if(active()){change.value=reason.value="";status.textContent="Amendment requested · approved service unchanged.";const refreshed=await call(endpoint);if(active())renderRequests(refreshed.amendmentRequests);}}catch(e){if(active())status.textContent=e.message;}finally{submit.disabled=false;}};
+  }
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
   const customHosts=Object.fromEntries(["Cocktail","Mocktail"].map(kind=>{const node=make("div");node.className="ops-event-beverages dp-custom-recipes";return [kind,node];}));
