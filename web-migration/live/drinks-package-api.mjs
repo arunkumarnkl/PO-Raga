@@ -11,6 +11,7 @@ import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
 import {preparePremiumMixerProcurement} from "./po-premium-mixer.mjs";
 import {createDrinksAmendmentRequest,readDrinksAmendmentRequests} from "./drinks-amendment-request.mjs";
+import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote} from "./drinks-amendment-quote.mjs";
 
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct,packFactor,purchaseUnit} from "./po-engine.mjs";
@@ -109,6 +110,15 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(input.action==="amendment-request"){
    const result=await createDrinksAmendmentRequest(db,{eventId,event,planning:row,current,masterRevision:master.revision,actor:{id:session.id,authorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},input});
    return json({ok:true,...result});
+  }
+  if(["amendment-mixer-quote","amendment-mixer-accept"].includes(input.action)){
+   const context={eventId,event,planning:row,current,masterRevision:master.revision,actor:{id:session.id,authorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},input};
+   if(!context.actor.authorised)return fail("ROLE_FORBIDDEN",403);
+   if(input.action==="amendment-mixer-accept")return json({ok:true,...await acceptMixerAmendmentQuote(db,context)});
+   const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
+   const quote=mixerAmendmentQuote({approved:event.approvedDrinksPackages,sessions:event.sessions,packages,products:options.products,format:input.format,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints});
+   if(quote.next.approvalRequired){const masters=indexIngredients(records((await loadMasters(db)).ingredients));preparePremiumMixerProcurement({quote:quote.next,policy:event.approvedDrinksPackages,masters,input:{},categoryLabel,packFactor,purchaseUnit});}
+   return json({ok:true,...await saveMixerAmendmentQuote(db,context,quote)});
   }
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
   if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at))return fail("REOPEN_EVENT_SHEET_FIRST",409);
