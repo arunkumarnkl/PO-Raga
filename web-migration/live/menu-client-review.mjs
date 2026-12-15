@@ -264,7 +264,9 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   const current=await db.prepare(CURRENT).bind(menuId,eventId).first();
   const commercial=await db.prepare("SELECT 1 AS blocked WHERE EXISTS(SELECT 1 FROM ops_finance_contracts WHERE event_id=?) OR EXISTS(SELECT 1 FROM ops_finance_extras WHERE event_id=? AND category='Guests')").bind(eventId,eventId).first();
   const drafts=(links.results||[]).flatMap(l=>{const a=JSON.parse(l.label),d=a.clientDraft;if(!a.sharePortal||!d)return [];return [{id:l.id,status:"client_draft",sheetRevision:a.sheetRevision,menuRevision:a.menuRevision,draftRevision:d.revision,submittedAt:d.savedAt,note:d.note,proposalSummary:clientProposalSummary(d.proposals),stale:!!l.revoked_at||Date.parse(l.expires_at)<=Date.now()||current?.sheet_revision!==a.sheetRevision||current?.menu_revision!==a.menuRevision||current?.sheet_status!=="Draft"||current?.menu_status!=="draft"}];});
-  return json({ok:true,drafts,receipts:(r.results||[]).map(x=>{
+  const active=await db.prepare("SELECT id,label,expires_at FROM ms_client_links WHERE menu_event_id=? AND id LIKE 'unified-client-review:%' AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') ORDER BY expires_at DESC LIMIT 20").bind(menuId).all();
+  const activePortals=(active.results||[]).flatMap(l=>{const a=JSON.parse(l.label);return a.sharePortal===true&&!a.revisionReview?[{id:l.id,sheetRevision:a.sheetRevision,menuRevision:a.menuRevision,expiresAt:l.expires_at}]:[];});
+  return json({ok:true,drafts,activePortals,receipts:(r.results||[]).map(x=>{
    const evidence=JSON.parse(x.design_json),label=JSON.parse(x.label||'{}');
    const eligible=x.status==='changes_requested'&&label.sharePortal===true&&!x.revoked_at&&Date.parse(x.expires_at)>Date.now()&&current?.sheet_status==='Draft'&&current?.menu_status==='draft'&&!current?.planner_approved_at&&!current?.client_approved_at&&current.sheet_revision===evidence.sheetRevision&&current.menu_revision===evidence.menuRevision;
    let profileChanges=[];if(eligible){try{reviewProjection(current);profileChanges=clientProfileChanges(JSON.parse(current.sheet_payload),evidence,normalizePortalPermissions(label.permissions));}catch{}}
@@ -272,7 +274,8 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
    return {id:x.id,status:x.status,submittedAt:x.submitted_at,...evidence,proposalSummary:clientProposalSummary(evidence.proposals),profileChanges,canApplyFood,canApplyMenuLogo:eligible&&normalizePortalPermissions(label.permissions).personalisation==='edit'&&!!evidence.proposals?.menuLogo,canApplyDietary:eligible&&normalizePortalPermissions(label.permissions).dietary==='edit'&&!!evidence.proposals?.dietaryChanges?.length,canApplyGuests:canEditPlanning&&eligible&&!commercial&&portalCanRequest({permissions:normalizePortalPermissions(label.permissions)},'guests')&&!!evidence.proposals?.guestCounts?.length,guestCommercialReview:!!commercial&&!!evidence.proposals?.guestCounts?.length};
   })});
  }
- if(!['create','preview'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
+ if(x?.action==='republish'&&(!canEditPlanning||x.sharePortal!==true||x.confirm!==true||typeof x.linkId!=='string'||!x.linkId.startsWith(prefix)))return error('INVALID_PORTAL_REPUBLISH',403);
+ if(!['create','preview','republish'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
  let model,expires;try{model=reviewProjection(row);expires=reviewExpiry(row.event_date);}catch{return error('CLIENT_REVIEW_STALE');}
  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision)return error('CLIENT_REVIEW_STALE');
@@ -286,7 +289,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   const settings=eventPortalSettings(event);
   branding=normalizePortalBranding(settings.branding);
   permissions=x.permissions===undefined?settings.permissions:normalizePortalPermissions(x.permissions);
-  if(x.action==='create'&&JSON.stringify(permissions)!==JSON.stringify(settings.permissions))throw Error('SAVE_PORTAL_PERMISSIONS_FIRST');
+  if(x.action!=='preview'&&JSON.stringify(permissions)!==JSON.stringify(settings.permissions))throw Error('SAVE_PORTAL_PERMISSIONS_FIRST');
   model.portal=portalEventDetails(JSON.parse(row.sheet_payload));
   if(x.action==='preview')model.portal.branding=await portalBrandingImages(db,artworkBucket,eventId,branding,permissions);
  }else{
@@ -309,8 +312,23 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
  if(x.shareDrinks!==undefined&&typeof x.shareDrinks!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
  if(x.shareDrinks===true&&permissions?.drinks!=='hidden'){try{const drinks=await clientDrinksModel(db,eventId,model.event.sessions.map(s=>s.name));if(!drinks&&!model.portal)throw Error('disabled');if(drinks){drinksHash=await clientTokenHash(drinksHashInput(drinks));if(x.action==='preview')model.drinks=drinks;}}catch{return error('CLIENT_DRINKS_UNAVAILABLE',409);}}
  if(x.action==='preview')return json({ok:true,preview:permissions?projectPortalPermissions(model,permissions):model,expiresAt:expires});
+ const releaseLabel={sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,...(x.sharePortal===true?{sharePortal:true,permissions,branding,sectionReviewRequired:true}:{}),...(catalogueHash?{catalogueHash,cuisineCards:true}:{}),...(drinksHash?{drinksHash}:{}),...(iceHash?{iceHash}:{})};
+ if(x.action==='republish'){
+  const old=await db.prepare("SELECT id,token_hash,label,expires_at FROM ms_client_links WHERE id=? AND menu_event_id=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')").bind(x.linkId,menuId).first();
+  if(!old)return error('CLIENT_REVIEW_STALE');
+  const previous=JSON.parse(old.label);if(previous.sharePortal!==true||previous.revisionReview||!tokenPattern.test(old.token_hash)||!tokenPattern.test(previous.accessCodeHash))return error('INVALID_PORTAL_REPUBLISH');
+  const comparable=Object.fromEntries(Object.keys(releaseLabel).map(k=>[k,previous[k]]));
+  if(JSON.stringify(comparable)===JSON.stringify(releaseLabel)&&!['catalogueHash','drinksHash','iceHash'].some(k=>previous[k]&&!releaseLabel[k]))return error('PORTAL_REVISION_UNCHANGED');
+  const id=prefix+crypto.randomUUID(),archivedHash=await clientTokenHash(random()),nextExpiry=new Date(Math.min(Date.parse(old.expires_at),Date.parse(expires))).toISOString();
+  // Archive the entire previous invitation, including its draft and receipts.
+  // Transfer the credential digest to a fresh logical invitation in one D1 batch.
+  const archive=db.prepare(`UPDATE ms_client_links SET token_hash=?,revoked_at=CURRENT_TIMESTAMP WHERE id=? AND menu_event_id=? AND token_hash=? AND label=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)`).bind(archivedHash,old.id,menuId,old.token_hash,old.label,...guardArgs(row,menuId),portalPlanning.revision,portalPlanning.payload);
+  const insert=db.prepare("INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,menuId,old.token_hash,JSON.stringify({...releaseLabel,accessCodeHash:previous.accessCodeHash,previousLinkId:old.id}),nextExpiry,actor);
+  const results=await db.batch([archive,insert]);if(results[0]?.meta?.changes!==1||results[1]?.meta?.changes!==1)return error('CLIENT_REVIEW_STALE');
+  return json({ok:true,republished:true,expiresAt:nextExpiry,message:'Revised portal released. Existing link and access code remain valid; previous responses are retained.'});
+ }
  const token=random(),hash=await clientTokenHash(token),accessCode=randomCode(),accessCodeHash=await codeDigest(hash,accessCode),id=prefix+crypto.randomUUID();
- const result=await db.prepare(`INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE ${CURRENT_GUARD}${portalPlanning?" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)":""}`).bind(id,menuId,hash,JSON.stringify({sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,accessCodeHash,...(x.sharePortal===true?{sharePortal:true,permissions,branding,sectionReviewRequired:true}:{}),...(catalogueHash?{catalogueHash,cuisineCards:true}:{}),...(drinksHash?{drinksHash}:{}),...(iceHash?{iceHash}:{})}),expires,actor,...guardArgs(row,menuId),...(portalPlanning?[portalPlanning.revision,portalPlanning.payload]:[])).run();
+ const result=await db.prepare(`INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE ${CURRENT_GUARD}${portalPlanning?" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)":""}`).bind(id,menuId,hash,JSON.stringify({...releaseLabel,accessCodeHash}),expires,actor,...guardArgs(row,menuId),...(portalPlanning?[portalPlanning.revision,portalPlanning.payload]:[])).run();
  if(result.meta?.changes!==1)return error('CLIENT_REVIEW_STALE');
  // The secret is returned once, as a fragment (not transmitted in URL requests).
  return json({ok:true,url:new URL(request.url).origin+'/client-review#'+token,accessCode:codeDisplay(accessCode),expiresAt:expires,...(model.portal?{drinksShared:!!drinksHash}:{})});
