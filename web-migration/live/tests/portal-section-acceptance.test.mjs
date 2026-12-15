@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {portalAcceptanceSections,normalizePortalAcceptance,projectPortalPermissions,revisedPortalInvitation} from "../client-portal-model.mjs";
+import {portalAcceptanceSections,normalizePortalAcceptance,projectPortalPermissions,revisedPortalInvitation,portalSectionProgress} from "../client-portal-model.mjs";
 
 const model=()=>projectPortalPermissions({event:{sessions:[]},portal:{clientContact:{name:"Example"},itinerary:[],hallSetup:[]},menu:[],drinks:{},iceCharge:{grossPence:100}}, {food:"hidden",drinks:"hidden",extras:"hidden",contact:"hidden"});
 test("Portal acceptance requires all released sections, never hidden sections",()=>{
@@ -39,4 +39,25 @@ test("Revised portal rejects unchanged, regressed, expired and non-portal releas
  assert.throws(()=>revisedPortalInvitation(previous,{...revised,sheetRevision:1},oldExpiry,later,now),/CLIENT_REVIEW_STALE/);
  assert.throws(()=>revisedPortalInvitation(previous,revised,"2026-12-14T00:00:00Z",later,now),/CLIENT_REVIEW_STALE/);
  assert.throws(()=>revisedPortalInvitation({...previous,revisionReview:true},revised,oldExpiry,later,now),/INVALID_PORTAL_REPUBLISH/);
+});
+
+test("Partial section progress can be saved, restored and revised without final acceptance",()=>{
+ const m=model(),first=portalSectionProgress(["guests"],m,null,0,"2026-12-15T12:00:00Z");
+ assert.deepEqual(first,{revision:1,sections:["guests"],savedAt:"2026-12-15T12:00:00Z"});
+ const second=portalSectionProgress(["itinerary","eventDetails"],m,first,1,"2026-12-15T12:01:00Z");
+ assert.deepEqual(second.sections,["eventDetails","itinerary"]);
+ assert.equal(second.revision,2);
+ assert.deepEqual(first.sections,["guests"]);
+ assert.throws(()=>normalizePortalAcceptance(second.sections,m),/CLIENT_SECTION_REVIEW_REQUIRED/);
+ assert.deepEqual(portalSectionProgress([],m,second,2).sections,[]);
+});
+test("Partial review rejects stale versions, duplicates and sections hidden by the release",()=>{
+ const m=model(),first=portalSectionProgress(["guests"],m,null,0);
+ assert.throws(()=>portalSectionProgress(["guests"],m,first,0),/CLIENT_SECTION_REVIEW_CONFLICT/);
+ assert.throws(()=>portalSectionProgress(["food"],m,first,1),/CLIENT_SECTION_REVIEW_REQUIRED/);
+ assert.throws(()=>portalSectionProgress(["guests","guests"],m,first,1),/CLIENT_SECTION_REVIEW_REQUIRED/);
+});
+test("Same-link republish resets preliminary section progress",()=>{
+ const result=revisedPortalInvitation({...previous,sectionProgress:{revision:1,sections:["food"]}},revised,oldExpiry,later,now);
+ assert.equal(result.label.sectionProgress,undefined);
 });
