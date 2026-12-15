@@ -18,7 +18,7 @@ export function poSessionMatches(row,session){
 export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onOpenQueue,onOpenPackages}){
  const permitted=(feature,action)=>can(getProfile(),feature,action);
  const canSave=()=>!readOnlyOrder&&permitted("orders",savedDraft?"edit":"add");
- let readOnlyOrder=false;
+ let readOnlyOrder=false,savedServiceLink=false;
  const MEALS=["Breakfast","Lunch","Dinner"],columns=["Breakfast","Lunch","Reception","Dinner"],hallFields=["Default",...columns];
  const CATEGORY_SEQUENCE=["Water","Juices","Soft Drinks","Mixers","Sparkling Wine / Champagne","Beer","Wines","Spirits","Tequila","Liqueur","Puree & Syrups","Garnish","Glassware","Unit List","Others"];
  let customPORecipes=[];
@@ -142,7 +142,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(contact&&(!value("po-contact-phone")||autoContact))chooseContact(contact);
   else $("po-export-contact").value=contactText();
  }
- const serviceEvent=()=>planningContext?.event;
+ const serviceEvent=()=>planningContext?.order?.stale&&!planningContext.apply?null:planningContext?.event;
  const servicePolicy=()=>serviceEvent()?.approvedDrinksPackages?.alcoholService;
  const activeServiceSessions=()=>serviceDrinkSessions(serviceEvent());
  const allowedRecipes=()=>serviceRecipeOptions(serviceEvent(),options?.recipes||[]);
@@ -1198,6 +1198,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   }
   if(!canSave())return;
   const info=plan();
+  if((savedServiceLink||planningContext?.event?.approvedDrinksPackages?.alcoholService)&&(!info.planningEventId||!info.planningInputStamp)){exportStatus("Refresh the linked planning event before saving this service order.",true);return;}
   if(!info.eventDate||info.venue.length<2){
    $("po-save-status").textContent="Enter the event date and venue before saving.";
    if($("po-review-popout").hidden)openReview(document.activeElement);return;
@@ -1281,6 +1282,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(!options){options=lookupOptions;populateOptions();}sessionFilter="";setCalcInputs(true);
   $("po-delivery-suggestion").hidden=true;
   workspaceSerial++;cancelCalculation();selectedProducts.clear();$("po-bulk-destination").value="";$("po-word-export").hidden=true;
+  savedServiceLink=!!p.packagePolicy?.alcoholService||!!p.planningEventId&&!!doc.snapshot?.externalAlcoholRequirements;
   savedDraft=doc.order.status==="Draft"?{id:doc.order.id,number:doc.order.number,revision:doc.order.revision}:null;
   readOnlyOrder=savedDraft?!permitted("orders","edit"):!permitted("orders","add");
   dirty=false;
@@ -1875,7 +1877,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  function resetWorkspace(){
    customPORecipes=[];standalonePackageSelection=null;standaloneCollect=null;standaloneModel=null;$("po-standalone-picker").replaceChildren();$("po-standalone-apply").hidden=true;$("po-standalone-package-status").textContent="";
    sessionFilter="";setCalcInputs(true);planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;planningExports=null;renderPlanningContext();
-   readOnlyOrder=false;hasSavedDeliveryTime=false;
+   readOnlyOrder=false;savedServiceLink=false;hasSavedDeliveryTime=false;
    workspaceSerial++;lookupSerial++;cancelCalculation();
    options=last=savedDraft=autoContact=null;selectedProducts.clear();$("po-bulk-supplier").hidden=true;dirty=true;historyOrders=[];historyOffset=null;
    drinks=[];alcohol=[];expandedCategories.clear();collapsedCategories.clear();removedLines.clear();reviewedJuices={};reviewedTables={};drinksNone=false;priorEventName="";manualItems=[];mealOverrides={};mealColumnOverrides={};componentOverrides={};quantityOverrides={};sourceOverrides={};sourceAllocation={};supplierOffers={};
