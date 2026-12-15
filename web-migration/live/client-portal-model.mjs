@@ -117,3 +117,14 @@ export function normalizePortalAcceptance(input,model){
  if(!required.length||!Array.isArray(input)||input.length!==required.length||new Set(input).size!==required.length||input.some(k=>typeof k!=="string"||!required.includes(k)))throw Error("CLIENT_SECTION_REVIEW_REQUIRED");
  return required;
 }
+
+ // Reuse only a still-active full portal for a changed material revision.
+ // Keep old drafts and responses on the predecessor; do not carry them forward.
+export function revisedPortalInvitation(previous,release,oldExpiry,newExpiry,now=Date.now()){
+ if(previous?.sharePortal!==true||previous.revisionReview||release?.sharePortal!==true||!/^[a-f0-9]{64}$/.test(previous.accessCodeHash||""))throw Error("INVALID_PORTAL_REPUBLISH");
+ if(previous.sheetRevision===release.sheetRevision&&previous.menuRevision===release.menuRevision)throw Error("PORTAL_REVISION_UNCHANGED");
+ if(!["sheetRevision","menuRevision"].every(k=>Number.isSafeInteger(previous[k])&&previous[k]>0&&Number.isSafeInteger(release[k])&&release[k]>=previous[k]))throw Error("CLIENT_REVIEW_STALE");
+ const end=Math.min(Date.parse(oldExpiry),Date.parse(newExpiry));
+ if(!Number.isFinite(end)||end<=now)throw Error("CLIENT_REVIEW_STALE");
+ return {label:{...release,accessCodeHash:previous.accessCodeHash},expiresAt:new Date(end).toISOString()};
+}
