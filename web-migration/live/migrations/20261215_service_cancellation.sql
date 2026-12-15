@@ -1,6 +1,18 @@
 -- Cancel the full provisional service in the same SQL statement as its draft.
 -- Existing Finance projection triggers reverse the unbilled charge. No refund
 -- is inferred and no purchase order, acceptance or historical row is deleted.
+CREATE TABLE IF NOT EXISTS ops_alcohol_service_cancellation_history (
+ event_id TEXT NOT NULL,
+ draft_revision INTEGER NOT NULL,
+ payload TEXT NOT NULL CHECK(json_valid(payload)),
+ actor_id TEXT NOT NULL,
+ recorded_at INTEGER NOT NULL DEFAULT (unixepoch()),
+ PRIMARY KEY(event_id,draft_revision)
+);
+CREATE TRIGGER IF NOT EXISTS ops_alcohol_service_cancellation_history_no_update BEFORE UPDATE ON ops_alcohol_service_cancellation_history
+BEGIN SELECT RAISE(ABORT,'ALCOHOL_SERVICE_HISTORY_IMMUTABLE'); END;
+CREATE TRIGGER IF NOT EXISTS ops_alcohol_service_cancellation_history_no_delete BEFORE DELETE ON ops_alcohol_service_cancellation_history
+BEGIN SELECT RAISE(ABORT,'ALCOHOL_SERVICE_HISTORY_IMMUTABLE'); END;
 CREATE TRIGGER IF NOT EXISTS ops_alcohol_service_cancel BEFORE UPDATE OF payload ON ops_drinks_package_requests
 WHEN json_extract(NEW.payload,'$.serviceCancellation.version')=1
 BEGIN
@@ -39,6 +51,8 @@ BEGIN
  ))
  THEN RAISE(ABORT,'ALCOHOL_SERVICE_CANCELLATION_REVIEW_REQUIRED') END;
 
+ INSERT INTO ops_alcohol_service_cancellation_history(event_id,draft_revision,payload,actor_id)
+ VALUES(OLD.event_id,OLD.revision,json_extract(NEW.payload,'$.serviceCancellation'),NEW.updated_by);
  UPDATE ops_drinks_commercial SET status='Cancelled',
  payload=json_set(payload,'$.cancellation',json_object('reason',json_extract(NEW.payload,'$.serviceCancellation.reason'),'previousRevision',revision,'serviceDraftRevision',OLD.revision)),
  revision=revision+1,updated_by=NEW.updated_by,updated_at=unixepoch()
