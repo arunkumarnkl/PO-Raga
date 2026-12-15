@@ -70,7 +70,7 @@ import {menuExportResponse} from "./menu-approved-export.mjs";
 import {currentAllergenRoute,allergenPrintDepartments,attachAllergenReprints} from "./menu-allergen-revisions.mjs";
 import {menuChangeRoute,attachMenuChangeNotices} from "./menu-change-approval.mjs";
 import {serverMenuOriginAllowed,eventArtworkStorageEnabled,clientCollaborationEnabled,productionPrintEnabled} from "./public/menu-staging-origin.mjs";
-import {manageClientReview} from "./menu-client-review.mjs";
+import {manageClientReview,verifyPortalAcceptance} from "./menu-client-review.mjs";
 import {eventPortalSettings} from "./client-portal-model.mjs";
 import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
 import {readMealDefaults} from "./public/menu-master-defaults.mjs";
@@ -1718,6 +1718,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const approving=x.plannerApproved===true||x.clientApproved===true;
   if(approving){const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
   if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
+  let portalReceipt=null;
+  if(x.portalReceiptId!==undefined){
+   if(x.clientApproved!==true||x.plannerApproved!==true||revised||!prev||!clientCollaborationEnabled(u.origin,env))return fail("CLIENT_PORTAL_ACCEPTANCE_STALE",409);
+   try{portalReceipt=await verifyPortalAcceptance(db,es[1],x.portalReceiptId,prev.revision,x.expectedMenuRevision,found.event);}
+   catch{return fail("CLIENT_PORTAL_ACCEPTANCE_STALE",409);}
+   x.data.clientApprovalEvidence=portalReceipt.evidence;
+  }
   const clientEvidence=text(x.data.clientApprovalEvidence||"",500);
   const acceptance=validateClientAcceptance({approved:x.clientApproved===true,previous:prev,revised,evidence:clientEvidence,canEdit:canPlannerEdit(session,access,found.event)});
   if(acceptance)return fail(acceptance.error,acceptance.status);
@@ -1732,6 +1739,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     newPin=!!resolved.pin&&resolved.pin!==pin;pin=resolved.pin;guard=resolved.guard;
    }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
   }
+  if(portalReceipt)guard={sql:guard.sql+portalReceipt.guard.sql,args:[...guard.args,...portalReceipt.guard.args]};
   // Material edits reset the two approvals. First-time Pro pinning never inherits
   // an old legacy approval, even if the Event Sheet was previously reviewed.
   const plannerApproved=x.plannerApproved===true||(!revised&&!newPin&&!!prev?.planner_approved_at);
@@ -1765,7 +1773,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    [result]=await db.batch([write,...timingWrites,...guards]);
   }else result=await write.run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
-  await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(x.clientApproved===true?{clientAcceptanceVerified:true,acceptedMaterialRevision:prev.revision}:{}),...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
+  await audit(db,es[1],"event-sheet",es[1],"revision",session.id,{revision:rev,status,...(x.clientApproved===true?{clientAcceptanceVerified:true,acceptedMaterialRevision:prev.revision,...(portalReceipt?{portalReceiptId:x.portalReceiptId}:{})}:{}),...(pin?{proMenuRevision:pin.revision,proMenuSourceRevision:pin.sourceRevision}:{})});
   if(handover){
    // Approval is already durably committed. Email errors must never undo or disguise it.
    try{
