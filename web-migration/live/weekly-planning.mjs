@@ -1002,6 +1002,7 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
  if(planner&&!plannerOwnsEvent(planner,target))return {status:"unmatched",message:"This event is not assigned to this Planner."};
  if(protectedEvent(target)){
   if(!protectedPO(plan)||plan.planningEventId!==target.id||JSON.stringify(plan.packagePolicy.alcoholService||null)!==JSON.stringify(target.approvedDrinksPackages.alcoholService||null)||JSON.stringify(plan.packagePolicy.premiumMixerUpgrade||null)!==JSON.stringify(target.approvedDrinksPackages.mixerActivation?.quote||null))return {status:"review",message:"Build the PO from the approved event service or premium format before linking."};
+  if(plan.planningInputStamp!==await inputStamp(target,venue))return {status:"conflict",message:"Approved planning inputs changed. Refresh the linked event before saving."};
   assertProtectedPlanningQuantities(plan,target);
  }
  const changed=syncPOEvent(target,plan,venue,false);
