@@ -1844,7 +1844,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const found=await eventContext(db,session,access,id,kitchen);
   if(!found||!(isFinance(access)||canPlannerEdit(session,access,found.event)))return fail("EVENT_NOT_FOUND",404);
   if(method==="GET"){
-   const rows=await db.prepare("SELECT e.*,EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id) AS drinks_managed FROM ops_finance_extras e WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
+   const rows=await db.prepare("SELECT e.*,(EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id) OR EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft m WHERE m.finance_extra_id=e.id)) AS drinks_managed FROM ops_finance_extras e WHERE event_id=? ORDER BY created_at DESC,id").bind(id).all();
    const list=rows.results||[],fingerprint=JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).map(e=>[e.id,e.category,e.description,e.quantity,e.units,e.unit_cost_pence,e.unit_sale_pence,e.vat_basis_points,...(e.operational_key?[e.operational_key,e.operational_target]:[])]));
    const saved=await db.prepare("SELECT fingerprint,released_at FROM r22_extra_charge_releases WHERE event_id=?").bind(id).first();
    const release={fingerprint,status:saved?saved.fingerprint===fingerprint?"Released to Finance":"Needs review":list.length?"Draft / not released":"No extras",releasedAt:saved?.released_at||null,canRelease:canPlannerEdit(session,access,found.event)&&list.length>0};
@@ -1896,7 +1896,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!old)return fail("ADDITION_NOT_FOUND",404);
   const found=await eventContext(db,session,access,old.event_id,kitchen);
   if(!found||!canPlannerEdit(session,access,found.event)&&!isFinance(access))return fail("ROLE_FORBIDDEN",403);
-  if(await db.prepare("SELECT 1 FROM ops_drinks_commercial_finance_link WHERE extra_id=?").bind(old.id).first())return fail("DRINKS_MANAGED_EXTRA",409);
+  if(await db.prepare("SELECT 1 FROM ops_drinks_commercial_finance_link WHERE extra_id=? UNION ALL SELECT 1 FROM ops_mixer_upgrade_draft WHERE finance_extra_id=?").bind(old.id,old.id).first())return fail("DRINKS_MANAGED_EXTRA",409);
   const x=await body(request);
   if(!whole(x?.expectedRevision,100000)||x.expectedRevision!==old.revision)return fail("REVISION_CONFLICT",409);
   const changingValues=x.values!==undefined;
