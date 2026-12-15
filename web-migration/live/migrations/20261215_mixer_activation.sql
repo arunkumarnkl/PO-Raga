@@ -51,3 +51,12 @@ BEGIN
  UPDATE ops_finance_extras SET client_status='Accepted',note=note||' · Planner approved premium format; verified client acceptance recorded',revision=revision+1,updated_by=NEW.approved_by,updated_at=NEW.approved_at
  WHERE id=(SELECT finance_extra_id FROM ops_mixer_upgrade_draft WHERE event_id=NEW.event_id);
 END;
+
+-- Do not allow a subsequent unrelated planning write to remove or replace
+-- the approved activation. The dedicated amendment workflow is not yet open.
+CREATE TRIGGER IF NOT EXISTS ops_mixer_activated_planning_guard BEFORE UPDATE OF payload ON weekly_planning_state
+WHEN EXISTS(SELECT 1 FROM ops_mixer_upgrade_activation a WHERE NOT EXISTS(
+ SELECT 1 FROM json_each(NEW.payload,'$.events') v WHERE json_extract(v.value,'$.id')=a.event_id
+ AND json_extract(v.value,'$.approvedDrinksPackages.mixerActivation')=json(a.payload)
+))
+BEGIN SELECT RAISE(ABORT,'MIXER_ACTIVATION_AMENDMENT_REQUIRED'); END;
