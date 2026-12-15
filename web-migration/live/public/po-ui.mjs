@@ -1198,19 +1198,26 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   }
   if(!canSave())return;
   const info=plan();
-  if((savedServiceLink||planningContext?.event?.approvedDrinksPackages?.alcoholService)&&(!info.planningEventId||!info.planningInputStamp)){exportStatus("Refresh the linked planning event before saving this service order.",true);return;}
+  if((savedServiceLink||planningContext?.event?.approvedDrinksPackages?.alcoholService||planningContext?.event?.approvedDrinksPackages?.mixerActivation)&&(!info.planningEventId||!info.planningInputStamp)){exportStatus("Refresh the linked planning event before saving this service order.",true);return;}
   if(!info.eventDate||info.venue.length<2){
    $("po-save-status").textContent="Enter the event date and venue before saving.";
    if($("po-review-popout").hidden)openReview(document.activeElement);return;
+  }
+  let amendment={};
+  if(savedDraft&&(savedServiceLink||planningContext?.event?.approvedDrinksPackages?.alcoholService||planningContext?.event?.approvedDrinksPackages?.mixerActivation)){
+   const reason=window.prompt("Reason for revising this protected Drinks PO (up to 500 characters).");
+   if(!reason?.trim()||reason.length>500)return;
+   if(!window.confirm("Save this operational amendment as a new PO revision? Existing supplier orders may receive amendment notifications. The approved commercial configuration will remain unchanged."))return;
+   amendment={amendmentReason:reason.trim(),confirmAmendment:true};
   }
   savingVersion=version;applyPOControls();
   const atEdit=editSerial;
   $("po-save-status").textContent="Saving purchase order…";
   try{
-   const result=await call(savedDraft?"/api/po/orders/"+savedDraft.id:"/api/po/orders",savedDraft?"PATCH":"POST",{...info,...(savedDraft?{expectedRevision:savedDraft.revision}:{})});
+   const result=await call(savedDraft?"/api/po/orders/"+savedDraft.id:"/api/po/orders",savedDraft?"PATCH":"POST",{...info,...amendment,...(savedDraft?{expectedRevision:savedDraft.revision}:{})});
    planningUpdates?.postMessage("po-saved");
    if(version!==workspaceSerial)return;
-   savedDraft=result.order;hasSavedDeliveryTime=!!info.deliveryTime;applyPOControls();
+   savedDraft=result.order;savedServiceLink=savedServiceLink||!!planningContext?.event?.approvedDrinksPackages?.alcoholService||!!planningContext?.event?.approvedDrinksPackages?.mixerActivation;hasSavedDeliveryTime=!!info.deliveryTime;applyPOControls();
     if(result.planningSync){
      const sync=result.planningSync;
      if(["linked","created"].includes(sync.status)&&sync.event&&sync.venue){
@@ -1282,7 +1289,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(!options){options=lookupOptions;populateOptions();}sessionFilter="";setCalcInputs(true);
   $("po-delivery-suggestion").hidden=true;
   workspaceSerial++;cancelCalculation();selectedProducts.clear();$("po-bulk-destination").value="";$("po-word-export").hidden=true;
-  savedServiceLink=!!p.packagePolicy?.alcoholService||!!p.planningEventId&&!!doc.snapshot?.externalAlcoholRequirements;
+  savedServiceLink=!!p.packagePolicy?.alcoholService||!!p.packagePolicy?.premiumMixerUpgrade||!!p.planningEventId&&!!doc.snapshot?.externalAlcoholRequirements;
   savedDraft=doc.order.status==="Draft"?{id:doc.order.id,number:doc.order.number,revision:doc.order.revision}:null;
   readOnlyOrder=savedDraft?!permitted("orders","edit"):!permitted("orders","add");
   dirty=false;
