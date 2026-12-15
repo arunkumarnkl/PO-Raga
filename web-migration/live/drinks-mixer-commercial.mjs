@@ -60,3 +60,21 @@ export async function writeMixerUpgradeDraft({db,eventId,actor,action,input,quot
  if(!result.meta?.changes)throw Error("MIXER_UPGRADE_REVISION_CONFLICT");
  return readMixerUpgradeDraft(db,eventId);
 }
+
+ // An accepted quotation can be activated only against the exact saved package
+ // draft and a fresh server recomputation, never a browser-supplied price.
+ export function approvedMixerSnapshot({saved,quote,draftRevision,masterRevision,plannerAuthorised,hasLinkedOrder=false}){
+  if(!saved||saved.status==="Cancelled")return null;
+  if(!plannerAuthorised)throw Error("PLANNER_MIXER_APPROVAL_REQUIRED");
+  if(saved.status!=="Client accepted"||saved.draftRevision!==draftRevision||saved.masterRevision!==masterRevision||JSON.stringify(saved.quote)!==JSON.stringify(quote)||!quote?.approvalRequired||!(quote.grossPence>0))throw Error("MIXER_UPGRADE_ACCEPTANCE_OR_REVISION_REQUIRED");
+  if(hasLinkedOrder)throw Error("MIXER_PO_AMENDMENT_REQUIRED");
+  return {revision:saved.revision,masterRevision,draftRevision,quote};
+ }
+ export function validateActivatedMixerSnapshot(snapshot,sessions){
+  const q=snapshot?.quote;
+  if(!q||!Number.isSafeInteger(snapshot.revision)||snapshot.revision<1||!q.approvalRequired||!Array.isArray(q.sessions))throw Error("MIXER_ACTIVATION_REVIEW_REQUIRED");
+  const evening=sessions.filter(s=>["Reception","Dinner"].includes(s.name)).map(s=>({name:s.name,pax:s.pax})).sort((a,b)=>a.name.localeCompare(b.name));
+  const accepted=[...q.sessions].sort((a,b)=>a.name.localeCompare(b.name));
+  if(JSON.stringify(evening)!==JSON.stringify(accepted))throw Error("MIXER_ACTIVATED_PAX_CHANGED");
+  return q;
+ }
