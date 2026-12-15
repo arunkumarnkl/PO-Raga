@@ -112,7 +112,7 @@ export function validateAlcoholServiceCommercialPlan({selection,policy,plan,sess
  const eligible=[...policy.sharedSessions,...policy.earlyExceptions].filter(name=>sessions.some(s=>s.name===name&&Number(s.pax)>0));
  if(!eligible.length)throw Error("DRINK_SERVICE_SESSION_REQUIRED");
  if(plan.missing?.length)throw Error("PACKAGE_MAPPING_OR_SELECTION_INCOMPLETE");
- if(eligible.some(name=>!plan.scopes.some(s=>s.sessions.includes(name)&&s.mixersRequired===true&&(s.calculationMode==="Full"||s.type==="alcohol"))))throw Error("ALCOHOL_SERVICE_REQUIRES_FULL_SOFT_MIXER_COVERAGE");
+ if(eligible.some(name=>!plan.scopes.some(s=>s.sessions.includes(name)&&s.mixersRequired===true&&((s.calculationMode||"Full")==="Full"))))throw Error("ALCOHOL_SERVICE_REQUIRES_FULL_SOFT_MIXER_COVERAGE");
  // Service recipe choices are the authority; package selections may not
  // introduce an unapproved cocktail or mocktail via another category.
  const allowed=new Set([...policy.cocktails,...policy.mocktails]);
