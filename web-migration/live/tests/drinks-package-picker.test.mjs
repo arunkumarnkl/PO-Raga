@@ -50,24 +50,59 @@ test("Unlimited package choices remove items, retain one empty slot, and preserv
  const saved=collect();collect=renderPackagePicker(root,model,saved);assert.deepEqual(collect().alcohol.selected.beer,[]);assert.deepEqual(slots().map(x=>x.value),[""]);
  assert.equal(collect().alcohol.tableWine,true);
 });
-test("Mixer defaults are explicit, persist with a saved selection and hide only the standalone mixer group",()=>{
+test("Alcohol includes regular mixers automatically; standalone soft package retains independent mixer control",()=>{
  const root=doc.createElement("div"),gold=makePackage("gold","alcohol","Gold",1),soft=makePackage("silver","soft","Silver",1);
  const group={id:"mixers",name:"Mixers",fixed:true,kind:"product",limit:null,choices:[{label:"Tonic"},{label:"Soda"}]};
  gold.groups.push(group);soft.groups.push(group);
- const collect=renderPackagePicker(root,{sessions:["Lunch","Dinner"],packages:[gold,soft]},{alcohol:{packageId:"gold",selected:{beer:["A"]}},soft:[{session:"Lunch",packageId:"silver",selected:{beer:["B"]}}]});
+ const model={sessions:["Lunch","Dinner"],packages:[gold,soft]};
+ let collect=renderPackagePicker(root,model,{alcohol:{packageId:"gold",mixersRequired:false,selected:{beer:["A"],mixers:[]}},soft:[{session:"Lunch",packageId:"silver",selected:{beer:["B"]}}]});
+ const switches=()=>walk(root).filter(x=>x.tagName==="select"&&x.parentElement?.textContent==="Mixers required ");
+ assert.equal(switches().length,1,"Only ordinary soft package has a mixer toggle");
+ assert.equal(switches()[0].value,"no");
  assert.equal(collect().alcohol.mixersRequired,true);
- assert.equal(collect("Lunch").soft[0].mixersRequired,false);
  assert.deepEqual(collect().alcohol.selected.mixers,["Tonic","Soda"]);
+ assert.equal(collect("Lunch").soft[0].mixersRequired,false);
  assert.equal(Object.hasOwn(collect("Lunch").soft[0].selected,"mixers"),false);
- const switches=walk(root).filter(x=>x.tagName==="select"&&x.parentElement?.textContent==="Mixers required ");
- const enabled=switches.find(x=>x.value==="yes");assert.ok(enabled);
- enabled.value="no";enabled.onchange();
+ const alcoholMixer=walk(root).find(x=>x.className==="dp-group"&&x.children[0]?.children[0]?.textContent==="Mixers"&&walk(x).some(n=>n.textContent==="Regular · included"));
+ assert.ok(alcoholMixer);
+ assert.equal(walk(alcoholMixer).filter(x=>x.tagName==="select"||x.tagName==="input").length,0,"No editable regular mixer controls");
+ switches()[0].value="yes";switches()[0].onchange();
+ assert.equal(collect("Lunch").soft[0].mixersRequired,true);
+ assert.deepEqual(collect("Lunch").soft[0].selected.mixers,["Tonic","Soda"]);
+ collect=renderPackagePicker(root,model,collect());
+ assert.equal(switches()[0].value,"yes");
+ assert.deepEqual(collect("Lunch").soft[0].selected.mixers,["Tonic","Soda"]);
+ switches()[0].value="no";switches()[0].onchange();
+ assert.equal(collect("Lunch").soft[0].mixersRequired,false);
+ assert.equal(Object.hasOwn(collect("Lunch").soft[0].selected,"mixers"),false);
+ assert.equal(collect().alcohol.mixersRequired,true);
+ assert.deepEqual(collect().alcohol.selected.mixers,["Tonic","Soda"]);
+ assert.deepEqual(collect().alcohol.selected.beer,["A"]);
+ assert.deepEqual(collect("Lunch").soft[0].selected.beer,["B"]);
+});
+test("Locked historical alcohol selection remains unchanged for display",()=>{
+ const root=doc.createElement("div"),gold=makePackage("gold","alcohol","Gold",1);
+ gold.groups.push({id:"mixers",name:"Mixers",fixed:true,kind:"product",limit:null,choices:[{label:"Tonic"},{label:"Soda"}]});
+ const collect=renderPackagePicker(root,{sessions:["Dinner"],packages:[gold],readOnly:true},{alcohol:{packageId:"gold",mixersRequired:false,selected:{beer:["A"]}}});
  assert.equal(collect().alcohol.mixersRequired,false);
  assert.equal(Object.hasOwn(collect().alcohol.selected,"mixers"),false);
- assert.deepEqual(collect().alcohol.selected.beer,["A"]);
 });
 test("Client page includes the same picker and nonce-authorized stylesheet",async()=>{const html=await clientReviewPage(new Request("https://example.test/client-review")).text();assert.ok(html.includes(DRINKS_PICKER_CSS));assert.match(html,/dp-tier-grid/);assert.match(html,/function renderPackagePicker/);assert.doesNotThrow(()=>new Function(html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]));});
-
+test("Embedded client picker executes its actual script helpers and applies session defaults",async()=>{
+ const html=await clientReviewPage(new Request("https://example.test/client-review")).text();
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ const start=script.indexOf("const isTableJuiceGroup="),end=script.indexOf("const add=(parent,tag,value,cls)=>",start);
+ assert.ok(start>=0&&end>start);
+ const portalPicker=new Function(script.slice(start,end)+";return renderPackagePicker;")();
+ const root=doc.createElement("div"),soft=makePackage("silver","soft","Silver",1);
+ soft.format="Canned";
+ soft.groups=[{id:"juice",name:"Fruit juices",kind:"product",fixed:false,limit:null,choices:[{label:"Orange",defaultSessions:["Breakfast"]},{label:"Apple",defaultSessions:["Lunch"]},{label:"Mango"}]}];
+ const collect=portalPicker(root,{sessions:["Breakfast"],packages:[soft]},{});
+ const selector=walk(root).find(x=>x.tagName==="select"&&x.parentElement?.textContent==="Breakfast soft package ");
+ assert.ok(selector.children.some(o=>o.textContent==="Silver · Canned"));
+ selector.value="silver";selector.onchange();
+ assert.deepEqual(collect("Breakfast").soft[0].selected.juice,["Orange"]);
+});
 
 test("Planner category navigation filters checklist choices, preserves selection and enforces limits",()=>{
  const root=doc.createElement("div"),gold=makePackage("gold","alcohol","Gold",1);
