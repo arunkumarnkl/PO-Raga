@@ -8,6 +8,7 @@ import {clientDrinksModel} from './drinks-package-api.mjs';
 import {commercialReceiptEvidence} from './drinks-commercial-client.mjs';
 import {normalizePackageRequest} from './public/drinks-package-master.mjs';
 import {renderPackagePicker,DRINKS_PICKER_CSS} from './public/drinks-package-ui.mjs';
+import {effectivePackageGroup,isTableJuiceGroup,packageDisplayName,choiceDefaultForSession} from './public/drinks-package-master.mjs';
 import {portalEventDetails,normalizePortalRequests,portalRequestLabels,normalizePortalPermissions,projectPortalPermissions,portalCanRequest,eventPortalSettings,updateEventPortalSettings,normalizePortalBranding,updateEventPortalBranding} from './client-portal-model.mjs';
 import {getEventLogo,logoKey,putEventLogo} from './menu-logo-storage.mjs';
 import {clientMenuPreview,normalizeClientMenuLogo,applyClientMenuLogo} from './client-menu-design.mjs';
@@ -385,6 +386,10 @@ export function clientReviewPage(request){
 .portal-menu-frame{display:block;width:100%;height:800px;border:1px solid #e7dece;border-radius:8px;background:white}.portal-menu-preview{margin-top:12px}
 </style><header class="portal-header"><strong id="portal-brand">RAGASAAN</strong><span>Your event portal</span></header><p id="status" role="status">Enter the access code received separately from your planner.</p><section id="unlock"><label for="access-code">Access code</label><input id="access-code" type="password" autocomplete="off" spellcheck="false" maxlength="40" ><button id="open-review" type="button">Open review</button></section><main id="content"></main><section id="response" hidden><details><summary>Review and update your event preferences</summary><p>Send your requested changes to your planner. The saved event details and approvals remain unchanged until reviewed.</p><div id="proposals"></div></details><label for="note">Comments / requested changes</label><textarea id="note" maxlength="2000"></textarea><label><input type="checkbox" id="reviewed"> I have reviewed the displayed revision and any displayed drinks package charges, and accept those charges when selecting Accept this revision. Empty allergen declarations do not establish allergen-free status.</label><button id="save-draft" type="button" hidden>Save draft</button><span id="draft-status" role="status"></span><button id="accept">Accept this revision</button><button id="changes">Request changes</button></section><footer>RAGASAAN · Your event, thoughtfully planned</footer><script nonce="${nonce}">
  const $=id=>document.getElementById(id),token=location.hash.slice(1);history.replaceState(null,'',location.pathname);let model,accessCode='',guestInputs=[],menuInputs=[],selectionAdd=[],selectionRemove=[],preferenceInputs=[],collectDrinks=null,portalInputs=[],draftRevision=0,saveBusy=false,dietaryChanges=[],menuLogoChange,menuPreviewFrame=null,menuPreviewListener=null;
+ const isTableJuiceGroup=${isTableJuiceGroup.toString()};
+ const packageDisplayName=${packageDisplayName.toString()};
+ const choiceDefaultForSession=${choiceDefaultForSession.toString()};
+ ${effectivePackageGroup.toString()}
  ${renderPackagePicker.toString()}
  const add=(parent,tag,value,cls)=>{const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;parent.append(n);return n;};
  async function api(x){const r=await fetch('/api/client-review',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({...x,accessCode})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Review unavailable');return d;}
