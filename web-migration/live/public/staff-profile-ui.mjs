@@ -52,7 +52,7 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title=
   try{const result=await call(endpoint);if(!active())return;
    if(!Array.isArray(result.staffRecords)||!Array.isArray(result.teams))throw Error("STAFF_DIRECTORY_RESPONSE_INVALID");
    phase="render";data=result;render();
-   note.textContent=result.staffRecords.length+" staff · "+result.teams.length+" agencies. Existing IDs and baseline rates retained.";
+   note.textContent=result.staffRecords.length+" staff · "+result.teams.length+" agencies. Existing profiles retain their IDs and legacy baseline rates. Use Rate history for dated changes.";
    if(!result.staffRecords.length&&!result.teams.length)note.textContent+=" No staff or agency records are stored in this environment.";
   }catch(e){if(active()){note.textContent=(phase==="render"?"Unable to display staff directory: ":"Unable to load staff directory: ")+(e.message||"Unknown error")+". Use Reload Staff Profiles to retry.";note.setAttribute("role","alert");}}
   finally{setBusy(false);}
