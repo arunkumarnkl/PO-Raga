@@ -611,7 +611,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
   if(!serviceEditable)serviceHost.append(make("small","Service configuration changes are restricted while existing commercial, mixer or approved records require reconciliation."));
   pickerModel.serviceEditor=service;refreshService=service.refresh;
-  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?(collectCommercial?"Save service quotation & sync Finance":"Save service configuration draft"):"Save draft & sync Finance";quoteButton.disabled=on&&!serviceEditable;share.disabled=on;if(on)share.checked=false;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=on||!canApprove||dirty||!!event.approved?.mixerActivation;if(event.approved?.mixerActivation){save.disabled=true;quoteButton.disabled=true;}}
+  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?(collectCommercial?"Save service quotation & sync Finance":"Save service configuration draft"):"Save draft & sync Finance";quoteButton.disabled=on&&!serviceEditable;share.disabled=on;if(on)share.checked=false;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=!canApprove||dirty||!!event.approved?.mixerActivation||!!event.approved?.alcoholService;if(event.approved?.mixerActivation||event.approved?.alcoholService){save.disabled=true;quoteButton.disabled=true;}}
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
@@ -635,7 +635,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    offline.replaceChildren();
    if(event.commercialQuote){
     offline.append(make("small","Saved quote: "+cash(event.commercialQuote.grossPence)));
-    if(service.enabled()){offline.append(make("small","Service quotation is provisional. Client acceptance and release are not yet enabled."));return;}
+    if(service.enabled()){if(!event.approved?.alcoholService){evidence.maxLength=400;offline.append(make("small","Verify the saved service configuration, selections and quoted charges with the client before recording acceptance."),evidence,recordAcceptance);}else offline.append(make("small","Service approved · further changes require an amendment."));return;}
     offline.append(evidence,recordAcceptance);
     for(const row of event.commercialQuote.rows.filter(r=>r.status==="Provisional")){
      const cancel=make("button","Cancel provisional · "+row.package.label);cancel.type="button";
@@ -657,10 +657,10 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   showOffline();
   let pending=false,canApprove=!!draft.commercialWrite&&!approved;
   recordAcceptance.onclick=async()=>{
-   if(pending||!active()||service.enabled()||!event.commercialQuote||!evidence.value.trim())return;
-   if(!window.confirm("Confirm the client accepted this exact saved quote and the reference is correct?"))return;
+   if(pending||!active()||dirty||!event.commercialQuote||!evidence.value.trim())return;
+   if(!window.confirm(service.enabled()?"Confirm the client accepted this exact saved service configuration, selections, guest counts and quote, and the evidence reference is correct?":"Confirm the client accepted this exact saved quote and the reference is correct?"))return;
    pending=true;recordAcceptance.disabled=true;save.disabled=approve.disabled=true;
-   try{const result=await call(endpoint,"POST",{action:"commercial-offline-accept",expectedRevision:event.revision,masterRevision:master.revision,evidence:evidence.value,confirm:true,rows:event.commercialQuote.rows.map(r=>({id:r.id,revision:r.revision}))});if(active())status.textContent=result.status;}
+   try{const result=await call(endpoint,"POST",{action:"commercial-offline-accept",expectedRevision:event.revision,masterRevision:master.revision,evidence:evidence.value,confirm:true,...(service.enabled()?{confirmService:true}:{}),rows:event.commercialQuote.rows.map(r=>({id:r.id,revision:r.revision}))});if(active())status.textContent=result.status;}
    catch(e){if(active())status.textContent=e.message;}
    finally{pending=false;if(active()){recordAcceptance.disabled=false;save.disabled=false;updateServiceControls();}}
   };
@@ -668,15 +668,15 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    if(pending||!active()){if(propagate)throw Error("Package editor is busy or unavailable");return false;}
    try{
     const selection=collect();
-    if(service.enabled()){
-     if(release||!serviceEditable)throw Error("Alcohol service release requires client acceptance and procurement reconciliation.");
+    if(service.enabled()&&!release){
+     if(!serviceEditable)throw Error("Approved alcohol service changes require an amendment.");
      if(serviceCommercialSaved&&!collectCommercial)throw Error("Review commercial pricing before changing a saved service quotation.");
      const serviceTerms=collectCommercial?collectCommercial():undefined;
      pending=true;save.disabled=approve.disabled=true;
      const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:false,showPrices:false,...(serviceTerms!==undefined?{commercial:serviceTerms}:{})});
      if(!active())return false;
-     event.revision=saved.revision;service.lockEnabled();savedSelection=structuredClone(selection);dirty=false;canApprove=false;serviceCommercialSaved=!!saved.commercialSaved;host.dataset.packagePending="yes";
-     status.textContent=serviceCommercialSaved?"Alcohol service quotation saved · provisional Finance only · release blocked":"Alcohol service draft saved · no Finance posting or PO release";sync();invalidateQuote();
+     event.revision=saved.revision;service.lockEnabled();savedSelection=structuredClone(selection);dirty=false;canApprove=!!saved.commercialSaved;serviceCommercialSaved=!!saved.commercialSaved;host.dataset.packagePending="yes";
+     status.textContent=serviceCommercialSaved?"Alcohol service quotation saved · awaiting verified client acceptance and Planner approval":"Alcohol service draft saved · no Finance posting or PO release";sync();invalidateQuote();
      const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;showOffline();return true;
     }
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
@@ -684,11 +684,11 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      if(dirty||!canApprove)throw Error("Save classified commercial details first, then obtain client acceptance of the saved quote.");
      const activateMixer=!!savedMixer&&savedMixer.status!=="Cancelled";
      if(activateMixer&&savedMixer.status!=="Client accepted")throw Error("Record client acceptance or cancel the premium mixer quotation before approval.");
-     if(!window.confirm(activateMixer?"Approve the accepted package and premium mixer quotation? The additional Finance charge will be confirmed. Existing linked POs require an amendment first.":confirmNoAlcohol?"Confirm removal of existing unverified alcohol booking?":"Approve saved packages after client acceptance? Linked POs require review."))return false;
+     if(!window.confirm(service.enabled()?"Approve the accepted alcohol-service configuration and confirm its Finance charges? Existing linked POs require an amendment first.":activateMixer?"Approve the accepted package and premium mixer quotation? The additional Finance charge will be confirmed. Existing linked POs require an amendment first.":confirmNoAlcohol?"Confirm removal of existing unverified alcohol booking?":"Approve saved packages after client acceptance? Linked POs require review."))return false;
      pending=true;save.disabled=approve.disabled=true;
-     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,...(activateMixer?{activateMixer:true}:{})});
+     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,...(activateMixer?{activateMixer:true}:{}),...(service.enabled()?{approveService:true}:{})});
      if(!active())return false;
-     canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent=(result.mixerActivated?"Packages and premium mixer format approved. Finance confirmed. ":"Packages approved. Finance confirmed. Linked PO requires review. ")+(result.warnings||[]).join(" ");sync();
+     canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent=(result.alcoholServiceApproved?"Alcohol service approved. Finance confirmed. OPS must review recipe servings and PO quantities. ":result.mixerActivated?"Packages and premium mixer format approved. Finance confirmed. ":"Packages approved. Finance confirmed. Linked PO requires review. ")+(result.warnings||[]).join(" ");sync();
      await onApproved();if(active())say("Drinks packages approved.",true);return true;
     }
     if(!collectCommercial)throw Error("Review commercial pricing and classify every selected package before saving.");
