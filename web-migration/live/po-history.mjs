@@ -3,7 +3,7 @@ import {normalizeWhatsApp,manualPOText,renderManualTemplate} from "./public/what
 import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
-import {protectedPO,assertProtectedPOEdit,assertProtectedProcurementSnapshot,assertProtectedSavedOrder} from "./po-protected-order.mjs";
+import {protectedPO,assertProtectedPOEdit,assertProtectedProcurementSnapshot,assertProtectedSavedOrder,protectedPOAmendment,assertProtectedArchive} from "./po-protected-order.mjs";
 import {sha256Hex} from "./auth.mjs";
 import {validPOSource,warehouseSource,namedVendorId,routingChanges,routingAlert} from "./warehouse-items.mjs";
 import {vendorMailGroup,warehouseMailGroup,sendSavedPO,sendRoutedMail,getLiveMailSettings} from "./email-routing.mjs";
@@ -351,7 +351,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   if(linked?.order?.id!==id)return refuse("PLANNING_EVENT_NOT_LINKED",409);
   if(linked.order.stale)return refuse("APPLY_LATEST_PLANNING_DETAILS_FIRST",409);
   const before=JSON.parse(record.snapshot_json),saved=JSON.parse(record.plan_json);
-   try{assertProtectedSavedOrder(saved,before,linked,id);}catch(e){return refuse(e.message,409);}
+   let amendment;try{assertProtectedSavedOrder(saved,before,linked,id);amendment=protectedPOAmendment(saved,input,{revision:record.revision,actor:session.id,kind:"routing",at:clock()});}catch(e){return refuse(e.message,409);}
   const oldRows=new Map(before.order.map(row=>[String(row.id),row]));
   if(!Object.keys(changes).length||Object.keys(changes).some(key=>!oldRows.has(key)||/garnish/i.test(oldRows.get(key).category)))return refuse("INVALID_SOURCE_ALLOCATION",422);
   let updatedPlan,snapshot;
@@ -410,7 +410,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   const vat=Math.round(net*(snapshot.meta.vat||0))/100;
   snapshot.totals={net,vat,gross:Math.round((net+vat)*100)/100,unpriced:snapshot.order.filter(row=>row.priceMissing).length};
   const changesForNotice=await recordRoutingChanges(env.DB,before,snapshot);
-  updatedPlan={...saved,sourceAllocation:updatedPlan.sourceAllocation};
+  updatedPlan={...saved,sourceAllocation:updatedPlan.sourceAllocation,...(amendment?{protectedAmendment:amendment}:{})};
   const next=record.revision+1,ts=clock(),p=JSON.stringify(updatedPlan),s=JSON.stringify(snapshot);
   const [changed]=await env.DB.batch([
    env.DB.prepare("UPDATE po_orders SET plan_json=?,snapshot_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='Draft'").bind(p,s,next,ts,id,record.revision),
@@ -555,7 +555,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);assertProtectedPOEdit(previous,input);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);assertProtectedPOEdit(previous,input,calculated.plan);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422,e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.details:undefined);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);assertProtectedPOEdit(previous,input);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);assertProtectedPOEdit(previous,input,calculated.plan);const amendment=protectedPOAmendment(previous,input,{revision:record.revision,actor:session.id,at:clock()});if(amendment)calculated.plan.protectedAmendment=amendment;}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422,e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.details:undefined);}
   const warehouseChanged=warehouseAllocationChanged(JSON.parse(record.snapshot_json),calculated.snapshot);
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){
@@ -588,6 +588,7 @@ export async function historyRoute(request,env,session,csrfOkay){
 if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}
   if(record.status!=="Cancelled"||input?.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  try{assertProtectedArchive(JSON.parse(record.plan_json));}catch(e){return refuse(e.message,409);}
   // D1 batch is transactional. Both statements use the same cancelled revision guard.
   const guard="id=? AND revision=? AND status='Cancelled'";
   const [,linkDeleted,deleted]=await env.DB.batch([
@@ -602,6 +603,7 @@ if(segments.length===4&&segments[3]==="purge"&&method==="POST"){
   const deleting=segments[3]==="cancel",from=deleting?"Draft":"Cancelled",to=deleting?"Cancelled":"Draft";
   let input;try{input=await readJSON(request);}catch{return refuse("INVALID_ARCHIVE_REQUEST",422);}
   if(record.status!==from||input?.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
+  try{assertProtectedArchive(JSON.parse(record.plan_json));}catch(e){return refuse(e.message,409);}
   const changed=await env.DB.prepare("UPDATE po_orders SET status=?,updated_at=? WHERE id=? AND revision=? AND status=?")
    .bind(to,clock(),id,record.revision,from).run();
   if(!changed.meta?.changes)return refuse("REVISION_CONFLICT",409);
