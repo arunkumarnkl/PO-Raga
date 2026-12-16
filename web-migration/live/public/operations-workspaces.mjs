@@ -1125,7 +1125,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    table(["Package","PAX","Net","VAT","Gross","Net received","Refunded","Outstanding","Overpaid","Status"],rows.map(r=>'<tr><td>'+esc(r.packageName)+'</td><td>'+r.pax+'</td><td>'+cash(r.netPence)+'</td><td>'+cash(r.vatPence)+'</td><td>'+cash(r.grossPence)+'</td><td>'+cash(r.paidPence)+'</td><td>'+cash(r.refundedPence)+'</td><td>'+cash(r.outstandingPence)+'</td><td>'+cash(r.overpaidPence)+'</td><td>'+esc(r.paymentStatus)+'</td></tr>'),"raga-extras-table");
   for(const p of d.settlements||[]){
    const title=p.settlementScope==="cancel-all"?"Cancel full drinks package":"Apply agreed price reduction";
-   out+='<form class="ops-work-fields" data-ops-form="settle-drinks"><input type="hidden" name="requestId" value="'+esc(p.id)+'"><strong>'+title+' · '+cash(p.originalPence)+' → '+cash(p.proposedPence)+'</strong><span>'+esc(p.terms)+'</span><small>One unbilled add-on only. Linked POs, billed items and payments require review.</small><button type="submit">Review &amp; approve</button></form>';
+   const b=p.reconciliation||{hold:"Refresh the payment summary."};
+   const figures=b.review?'<small>'+esc(b.billing||"Billing review")+' · Received '+cash(b.review.received)+' · Refunded '+cash(b.review.refunded)+' · Net paid '+cash(b.net)+' · Proposed reduction '+cash(b.reduction)+' · Revised balance '+cash(b.outstanding)+' · Possible overpayment '+cash(b.overpayment)+'</small>':"";
+   const linked=b.review?.orderId?'<strong>Linked PO '+esc(b.reference)+' · rev '+b.review.orderRevision+'</strong>':"";
+   const action=b.hold?'<small>'+esc(b.hold)+'</small>':'<button type="submit">Review &amp; approve</button>';
+   out+='<form class="ops-work-fields" data-ops-form="settle-drinks"><input type="hidden" name="requestId" value="'+esc(p.id)+'"><strong>'+title+' · '+cash(p.originalPence)+' → '+cash(p.proposedPence)+'</strong><span>'+esc(p.terms)+'</span>'+figures+linked+action+'</form>';
   }
   const billable=rows.filter(r=>r.kind==="mixer"&&r.syncStatus==="Current"&&r.billingStatus==="Unbilled");
   for(const r of rows.filter(r=>r.kind==="mixer"&&["Invoiced","Credited"].includes(r.billingStatus)))out+='<p>'+esc(r.packageName)+' · Invoice '+esc(r.invoiceReference)+' · '+cash(r.originalGrossPence)+' · Credited '+cash(r.creditPence)+'</p>';
@@ -3322,10 +3326,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    }else if(kind==="settle-drinks"){
     const p=state.drinksPayments?.settlements?.find(v=>v.id===x.requestId);
     if(!p)throw Error("Refresh the accepted terms.");
-    const cancel=p.settlementScope==="cancel-all";
-    if(!window.confirm((cancel?"Cancel the full drinks package and reverse its unbilled charge?":"Reduce the drinks charge from "+cash(p.originalPence)+" to "+cash(p.proposedPence)+" without changing service?")+" Client sharing will close. No refund or supplier message will be sent."))return;
-    await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,action:"settle-service",confirm:true,requestId:p.id,scope:p.settlementScope,originalPence:p.originalPence,expectedPence:p.proposedPence});
-    await done(cancel?"Drinks package cancelled. Unbilled charge reversed.":"Accepted price reduction applied.");
+    const cancel=p.settlementScope==="cancel-all",b=p.reconciliation;
+    if(!b?.review||b.hold)throw Error("Review the current invoice, payment and order details.");
+    const linked=!!b.review.orderId;
+    const order=linked?" Cancel linked PO "+b.reference+" revision "+b.review.orderRevision+" too? Confirm all its contents can be cancelled and no supplier has received it.":"";
+    if(!window.confirm((cancel?"Cancel the full drinks package and reverse its unbilled charge?":"Reduce the drinks charge from "+cash(p.originalPence)+" to "+cash(p.proposedPence)+" without changing service?")+order+" Net paid "+cash(b.net)+". Possible overpayment "+cash(b.overpayment)+". Client sharing will close. No refund or supplier message will be sent."))return;
+    await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,action:"settle-service",confirm:true,requestId:p.id,scope:p.settlementScope,originalPence:p.originalPence,expectedPence:p.proposedPence,review:b.review,confirmUnsent:linked});
+    await done((linked?"Drinks and linked PO cancelled.":cancel?"Drinks cancelled.":"Price reduction applied.")+(b.overpayment?" Review the overpayment of "+cash(b.overpayment)+".":""));
    }else if(kind==="drinks-discount"){
     const row=state.drinksDiscounts?.rows?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a drinks package.");
     const discount=(kind,value)=>!kind||kind==="none"?null:{kind,value:amount(value)};

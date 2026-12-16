@@ -1964,7 +1964,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(id).all()).results||[];
   if(method==="GET")return reply({ok:true,draftRevision:draft?.revision||0,rows:records.filter(r=>r.status!=="Cancelled").map(r=>{const p=JSON.parse(r.payload);return {id:r.id,revision:r.revision,name:p.labels.package,status:r.status,discount:p.terms.discount||null,wine:p.terms.wine?{discount:p.terms.wine.discount||null}:null};})});
   if(x.action==="settle-service"){
-   try{await settleDrinks(db,id,x,{id:session.id,role:access.role});return reply({ok:true});}
+   try{await settleDrinks(db,id,x,{id:session.id,role:access.role,canCancelOrder:permitted(session,"orders","delete")});return reply({ok:true});}
    catch(e){if(/DRINKS_|SERVICE_|MIXER_/.test(e.message))return fail("DRINKS_SETTLEMENT_REVIEW_REQUIRED",409);throw e;}
   }
   if(!draft||draft.revision!==x.expectedDraftRevision)return fail("DRINKS_COMMERCIAL_REVISION_CONFLICT",409);
@@ -1995,7 +1995,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const receivables=await allDrinksReceivables(db,[id]);
   const payments=await db.prepare("SELECT l.id,l.entry_date,l.reference,l.amount_pence,a.commercial_id FROM ops_drinks_payment_allocation a JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE l.event_id=? ORDER BY l.entry_date DESC,l.created_at DESC,l.id").bind(id).all();
   const refunds=await db.prepare("SELECT r.id,r.ledger_id,r.entry_date,r.reference,r.amount_pence,r.reason,a.commercial_id FROM ops_drinks_payment_refund r JOIN ops_drinks_payment_allocation a ON a.ledger_id=r.ledger_id JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE l.event_id=? ORDER BY r.entry_date DESC,r.recorded_at DESC,r.id").bind(id).all();
-  return reply({ok:true,receivables,settlements:await pendingDrinkSettlements(db,id),payments:[...(payments.results||[]),...await readMixerPayments(db,id)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||a.id.localeCompare(b.id)),refunds:[...(refunds.results||[]),...await readMixerRefunds(db,id)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||a.id.localeCompare(b.id)),credits:await readMixerCredits(db,id)});
+  return reply({ok:true,receivables,settlements:await pendingDrinkSettlements(db,id,permitted(session,"orders","delete")),payments:[...(payments.results||[]),...await readMixerPayments(db,id)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||a.id.localeCompare(b.id)),refunds:[...(refunds.results||[]),...await readMixerRefunds(db,id)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||a.id.localeCompare(b.id)),credits:await readMixerCredits(db,id)});
  }
  if(path==="/api/ops/finance/ledger"&&["GET","POST"].includes(method)){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
