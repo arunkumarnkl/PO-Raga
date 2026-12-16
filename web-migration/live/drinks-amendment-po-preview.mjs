@@ -1,3 +1,4 @@
+import {checkReviewedInputs,commitReviewedMixerRelease} from "./drinks-amendment-sync.mjs";
 import {amendmentQuoteContext} from "./drinks-amendment-quote.mjs";
 import {getPlanningEvent,inputStamp} from "./weekly-planning.mjs";
 import {assertProtectedSavedOrder} from "./po-protected-order.mjs";
@@ -25,7 +26,7 @@ export function amendmentProcurementDiff(before,after){
  }
  return changes.sort((a,b)=>a.source.localeCompare(b.source)||a.name.localeCompare(b.name)||a.product.localeCompare(b.product));
 }
-export async function previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot,{save=false}={}){
+export async function previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot,{save=false,prepareRelease=false}={}){
  const db=env.DB,{eventId,input}=context,{request,guard,args}=await amendmentQuoteContext(db,context);
  const saved=await db.prepare("SELECT q.payload FROM ops_drinks_amendment_quote q WHERE q.request_id=? AND q.event_id=? AND q.payload=? AND "+guard).bind(input.requestId,eventId,JSON.stringify(quote),...args).first();
  if(!saved||!quote.next.approvalRequired)conflict();
@@ -46,10 +47,15 @@ export async function previewLinkedMixerAmendment(env,context,quote,session,calc
  if(!fresh)conflict();
  const proposedPlan=JSON.stringify(result.plan),proposedSnapshot=JSON.stringify(result.snapshot),changesJSON=JSON.stringify(changes);
  const reviewDigest=await mixerPOReviewDigest({requestId:input.requestId,eventId,record,quotePayload:saved.payload,proposedPlan,proposedSnapshot,changesJSON});
- if(save){
+ if(save||prepareRelease){
   if(input.reviewDigest!==reviewDigest||input.confirm!==true)conflict();
-  const write=await db.prepare("INSERT INTO ops_mixer_po_proposal(request_id,event_id,order_id,order_revision,quote_payload,prior_plan,prior_snapshot,proposed_plan,proposed_snapshot,changes_json,review_digest,reviewed_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM ops_drinks_amendment_acceptance a WHERE a.request_id=? AND a.quote_payload=?) ON CONFLICT(request_id) DO NOTHING").bind(input.requestId,eventId,record.id,record.revision,saved.payload,record.plan_json,record.snapshot_json,proposedPlan,proposedSnapshot,changesJSON,reviewDigest,context.actor.id,...args,input.requestId,saved.payload).run();
-  if(!write.meta?.changes)conflict();
+  const write=await db.prepare("INSERT INTO ops_mixer_po_proposal(request_id,event_id,order_id,order_revision,quote_payload,prior_plan,prior_snapshot,proposed_plan,proposed_snapshot,changes_json,review_digest,reviewed_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM ops_drinks_amendment_acceptance a WHERE a.request_id=? AND a.quote_payload=?)"+(prepareRelease?"":" ON CONFLICT(request_id) DO NOTHING")).bind(input.requestId,eventId,record.id,record.revision,saved.payload,record.plan_json,record.snapshot_json,proposedPlan,proposedSnapshot,changesJSON,reviewDigest,context.actor.id,...args,input.requestId,saved.payload);
+  if(prepareRelease){
+   checkReviewedInputs(plan,result.plan);
+   return {write,order_id:record.id,order_revision:record.revision,review_digest:reviewDigest,quote_payload:saved.payload};
+  }
+  const resultWrite=await write.run();
+  if(!resultWrite.meta?.changes)conflict();
  }
  return {reference:record.po_number,revision:record.revision,changes,originalTotal:before.totals?.gross??null,proposedTotal:result.snapshot.totals?.gross??null,reviewDigest,proposalSaved:save,readOnly:true,notice:save?"Reviewed proposal saved. Existing order, Finance and supplier notifications remain unchanged.":"Indicative recalculation using current masters. Review supplier routes and warehouse allocations before release; no order or Finance change has been made."};
 }
@@ -61,12 +67,15 @@ export async function mixerPOReviewDigest({requestId,eventId,record,quotePayload
 export async function releaseLinkedMixerAmendment(env,context,quote,session,calculateSnapshot){
  const db=env.DB,{eventId,event,planning,current,masterRevision,actor,input}=context;
  const {guard,args}=await amendmentQuoteContext(db,context);
- const p=await db.prepare("SELECT * FROM ops_mixer_po_proposal WHERE request_id=? AND event_id=?").bind(input.requestId,eventId).first();
+ const stored=await db.prepare("SELECT * FROM ops_mixer_po_proposal WHERE request_id=? AND event_id=?").bind(input.requestId,eventId).first();
+ const p=stored|| (input.syncReviewedOrder===true?await previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot,{prepareRelease:true}):null);
  if(!p||p.quote_payload!==JSON.stringify(quote)||input.reviewDigest!==p.review_digest)conflict();
  // Recalculate from current masters and require the complete exact proposal,
  // including rates, purchase units, supplier allocations and saved inputs.
- const preview=await previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot);
- if(preview.reviewDigest!==p.review_digest)conflict();
+ if(stored){
+  const preview=await previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot);
+  if(preview.reviewDigest!==p.review_digest)conflict();
+ }
  const approved=event.approvedDrinksPackages,prior=approved.mixerActivation||null;
  if(approved.alcoholService||approved.draftRevision!==current.revision||approved.masterRevision!==masterRevision||!["Canned","Glass Btl"].includes(quote.next.format)||quote.next.grossPence<=0||quote.next.approvalRequired!==true||quote.previous.format!==(prior?.quote.format||"Regular")||quote.next.format===quote.previous.format)conflict();
  const link=await getPlanningEvent(db,eventId);
@@ -77,7 +86,7 @@ export async function releaseLinkedMixerAmendment(env,context,quote,session,calc
  const activation={revision:(prior?.revision||0)+1,masterRevision,draftRevision:current.revision,quote:quote.next};
  const revised={...raw,approvedDrinksPackages:{...raw.approvedDrinksPackages,mixerActivation:activation}};
  const nextStamp=await inputStamp(revised,link.venue);
- const write=await db.prepare("INSERT INTO ops_mixer_linked_release(request_id,event_id,planning_revision,activation,prior_activation,finance_extra_id,prior_stamp,next_stamp,review_digest,approved_by) SELECT ?,?,?,?,?,?,?,?,?,? WHERE "+guard+" ON CONFLICT(request_id) DO NOTHING").bind(input.requestId,eventId,planning.revision,JSON.stringify(activation),prior?JSON.stringify(prior):null,prior?null:crypto.randomUUID(),link.stamp,nextStamp,p.review_digest,actor.id,...args).run();
- if(!write.meta?.changes)conflict();
+ const write=await db.prepare("INSERT INTO ops_mixer_linked_release(request_id,event_id,planning_revision,activation,prior_activation,finance_extra_id,prior_stamp,next_stamp,review_digest,approved_by) SELECT ?,?,?,?,?,?,?,?,?,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM ops_mixer_po_proposal p JOIN ops_drinks_amendment_acceptance a ON a.request_id=p.request_id AND a.quote_payload=p.quote_payload WHERE p.request_id=? AND p.event_id=? AND p.review_digest=?) ON CONFLICT(request_id) DO NOTHING").bind(input.requestId,eventId,planning.revision,JSON.stringify(activation),prior?JSON.stringify(prior):null,prior?null:crypto.randomUUID(),link.stamp,nextStamp,p.review_digest,actor.id,...args,input.requestId,eventId,p.review_digest);
+ await commitReviewedMixerRelease(db,stored?null:p.write,write);
  return {status:"Released · linked PO revised; supplier reissue pending",orderRevision:p.order_revision+1,mixerActivated:true};
 }
