@@ -38,3 +38,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node web-migration/live/tests/live-split-browser.cjs
       - run: npm run build:unified -- production
+      - name: Measure embedded asset contributions
+        run: |
+          node --input-type=module -e 'import {EMBEDDED_ASSETS as a} from "./web-migration/live/static-embedded.mjs"; console.log(Object.entries(a).filter(([k])=>k!=="/").map(([k,v])=>[k,JSON.stringify(v).length]).sort((a,b)=>b[1]-a[1]))'
+      - name: Locate release configuration
+        run: git ls-files '*wrangler*.toml' '*wrangler*.jsonc'
