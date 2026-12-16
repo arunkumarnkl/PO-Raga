@@ -2,6 +2,7 @@ import {getManualTemplates,readManualStatus,recordManualStatus} from "./manual-w
 import {normalizeWhatsApp,manualPOText,renderManualTemplate} from "./public/whatsapp-contact.mjs";
 import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
+import {mixerSupplierReissuePlan,mixerReissueHeld} from "./mixer-supplier-reissue.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {protectedPO,assertProtectedPOEdit,assertProtectedProcurementSnapshot,assertProtectedSavedOrder,protectedPOAmendment,assertProtectedArchive} from "./po-protected-order.mjs";
 import {sha256Hex} from "./auth.mjs";
@@ -226,6 +227,32 @@ async function notifyDrinksAmendments(env,session,record,previousRecord,snapshot
  }catch(e){outcomes.push({status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"});}
  return outcomes;
 }
+async function reviewedMixerSupplierPlan(env,record){
+ const db=env.DB,saved=JSON.parse(record.plan_json),snapshot=JSON.parse(record.snapshot_json),requestId=saved.mixerReissuePending;
+ const proposal=await db.prepare("SELECT prior_plan,order_revision FROM ops_mixer_po_proposal WHERE request_id=? AND order_id=?").bind(requestId,record.id).first();
+ if(!proposal||record.revision!==proposal.order_revision+1)throw Error("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED");
+ const oldSaved=JSON.parse(proposal.prior_plan);
+ const [masters,routes,templates,mail,offline,legacy]=await Promise.all([exportMasters(db),getLiveMailSettings(env),getMailTemplates(env),supplierMailHistory(db,record.id,"Drinks"),
+ db.prepare("SELECT 1 AS ok FROM manual_whatsapp_status m,json_each(m.event_ids) j WHERE m.document_kind='drinks' AND j.value=? LIMIT 1").bind(record.id).first(),
+ db.prepare("SELECT 1 AS ok FROM po_mail_dispatch d WHERE d.state IN ('pending','submitted') AND CASE WHEN json_valid(d.dispatch_key) THEN json_extract(d.dispatch_key,'$[0]')=? ELSE 0 END AND NOT EXISTS(SELECT 1 FROM ops_supplier_mail_snapshots s WHERE s.dispatch_key=d.dispatch_key AND s.order_id=? AND s.order_kind='Drinks') LIMIT 1").bind(record.id,record.id).first()]);
+ const info=exportOptions(record,snapshot,masters,routes);
+ const plan=mixerSupplierReissuePlan({activeSources:info.supplierSources,defaults:info.defaultVendorIds,vendors:info.vendors,...mail,offline:!!offline,legacy:!!legacy,buildCurrent:(source,vendorId,prior)=>{
+  const table=supplierExportTable(snapshot,source,masters.ingredients,resolveHalls(saved.halls),saved.halls?.Default);
+  const lines=table.items.map(item=>{const locations=table.locations.map((hall,i)=>item.locationQuantities?.[i]?hall+" "+item.locationQuantities[i]:"").filter(Boolean);return item.item+" · "+item.quantity+" "+item.unit+(locations.length?" · "+locations.join(", "):"")+(item.remarks?" · "+item.remarks:"");}).sort();
+  const logistics=prior?.snapshot?drinksAmendmentLogistics(prior.snapshot,saved,oldSaved,record):{eventNumber:info.eventNumber,deliveryDate:info.deliveryDate,deliveryTime:info.deliveryTime,deliveryAddress:info.deliveryAddress,deliveryContact:info.deliveryContact};
+  return {reference:record.po_number,date:record.event_date,venue:record.venue,event:record.event_name,logistics,lines};
+ }});
+ const tasks=[];
+ for(const task of plan.tasks){
+  const base=task.next||mail.history.get(task.key)?.snapshot;
+  if(!base)throw Error("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED");
+  const details=[task.type.toUpperCase()+" · Drinks PO "+record.po_number+" · revision "+record.revision,"Supplier: "+task.vendor,"Route: "+task.source,"Event: "+base.event+" · "+base.date,"Venue: "+base.venue,...(task.next?["This is the complete revised allocation. Replace all previous lines for this route.","Delivery: "+[base.logistics.deliveryDate,base.logistics.deliveryTime].filter(Boolean).join(" "),"Delivery address: "+base.logistics.deliveryAddress,"Contact: "+base.logistics.deliveryContact,...base.lines]:["Cancel the entire previous allocation for this route."]),...(task.removed.length?["Remove / supersede:",...task.removed]:[]),"Please acknowledge receipt."].join("\n");
+  const draft={from:routes.gmailSender,replyTo:routes.poFrom,to:task.to,...renderMail(templates,"po",{type:task.type+" Drinks",reference:record.po_number,venue:record.venue,date:record.event_date,recipient:task.vendor,details})};
+  const reviewKey=await sha256Hex(JSON.stringify([record.id,record.revision,requestId,task.key,task.priorKey,task.next,draft]));
+  tasks.push({...task,draft,reviewKey});
+ }
+ return {requestId,tasks,blockers:plan.blockers,directMail:routes.directMail};
+}
 export async function historyRoute(request,env,session,csrfOkay){
  if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
@@ -297,7 +324,38 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
  if(planner&&!await plannerMayAccessLinkedPO(env.DB,planner,id))return refuse("ROLE_FORBIDDEN",403);
  // The linked amendment has been released, but its supplier changes must still be reviewed and reissued. Prevent ordinary edits or dispatch from bypassing that review.
- if(JSON.parse(record.plan_json||"{}").mixerReissuePending&&method!=="GET"&&!(segments.length===4&&segments[3]==="preview"&&method==="POST"))return refuse("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED",409);
+ const reissueHeld=await mixerReissueHeld(env.DB,record);
+ if(segments.length===4&&segments[3]==="mixer-reissue"&&["GET","POST"].includes(method)){
+  if(!can(session,"orders","edit")||!can(session,"word"))return refuse("ROLE_FORBIDDEN",403);
+  if(!reissueHeld||record.status!=="Draft")return refuse("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED",409);
+  try{
+   const saved=JSON.parse(record.plan_json),link=await getPlanningEvent(env.DB,saved.planningEventId);
+   assertProtectedSavedOrder(saved,JSON.parse(record.snapshot_json),link,id);
+   const review=await reviewedMixerSupplierPlan(env,record);
+   if(method==="GET")return send({ok:true,...review});
+   const input=await readJSON(request);
+   if(input.expectedRevision!==record.revision||input.confirm!==true)return refuse("REVISION_CONFLICT",409);
+   if(review.blockers.length)return refuse("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED",409,review.blockers);
+   const fresh=await env.DB.prepare("SELECT revision,status,plan_json,snapshot_json FROM po_orders WHERE id=?").bind(id).first();
+   if(fresh?.revision!==record.revision||fresh.status!==record.status||fresh.plan_json!==record.plan_json||fresh.snapshot_json!==record.snapshot_json)return refuse("REVISION_CONFLICT",409);
+   if(input.action==="complete"){
+    const evidence=typeof input.evidence==="string"?input.evidence.trim():"";
+    if(review.tasks.length||!evidence||evidence.length>500||/[\x00-\x1f]/.test(evidence))return refuse("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED",409);
+    const done=await env.DB.prepare("INSERT INTO ops_mixer_reissue_completion(request_id,order_id,order_revision,evidence,reviewed_by) VALUES(?,?,?,?,?) ON CONFLICT(request_id) DO NOTHING").bind(review.requestId,id,record.revision,evidence,session.id).run();
+    if(!done.meta?.changes)return refuse("REVISION_CONFLICT",409);
+    return send({ok:true,completed:true});
+   }
+   const task=review.tasks.find(t=>t.reviewKey===input.reviewKey);
+   if(input.action!=="send"||!task||!review.directMail)return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+   const dispatchKey=JSON.stringify([id,record.revision,task.source,task.vendorId]);
+   await stageSupplierMailSnapshot(env.DB,dispatchKey,{orderId:id,kind:"Drinks",key:task.key,to:task.to,next:task.next});
+   const staged=await env.DB.prepare("SELECT recipient,snapshot_json FROM ops_supplier_mail_snapshots WHERE dispatch_key=? AND order_id=? AND order_kind='Drinks' AND recipient_key=?").bind(dispatchKey,id,task.key).first();
+   if(!staged||staged.recipient!==task.to||staged.snapshot_json!==JSON.stringify(task.next))return refuse("MAIL_RECIPIENTS_CHANGED_REFRESH",409);
+   await sendRoutedMail(env,{kind:"drinks",dispatchKey,...task.draft,actor:session.id});
+   return send({ok:true,submitted:true});
+  }catch(e){return refuse(/^[A-Z_]+$/.test(e.message)?e.message:"MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED",409);}
+ }
+ if(reissueHeld&&method!=="GET")return refuse("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED",409);
 
  if(segments.length===4&&segments[3]==="planning-sync"&&method==="POST"){
   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
@@ -440,7 +498,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
   const routes=await getLiveMailSettings(env);
-  return send(exportOptions(record,snapshot,masters,routes,await removedSupplierNotices(env.DB,record,snapshot,masters,routes)));
+  return send({...exportOptions(record,snapshot,masters,routes,await removedSupplierNotices(env.DB,record,snapshot,masters,routes)),mixerReissueHeld:reissueHeld});
  }
  if(segments.length===4&&segments[3]==="routing-email"&&method==="POST"){
   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
