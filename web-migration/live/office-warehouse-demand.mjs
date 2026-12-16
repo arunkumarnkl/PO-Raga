@@ -11,7 +11,7 @@ export function officeWarehouseDemand(rows,event,catalogue){
   if(!item||!Number.isSafeInteger(r.qty)||r.qty<=0||r.qty>1000000||r.unit!==item.unit||r.hall&&!halls.has(r.hall)||r.session&&!(event.sessions||[]).some(s=>s.name===r.session&&(!r.hall||r.hall===(s.hall||event.hall)))){
    warnings.push({name:r.name,status:"Review unmapped item, unit or allocation"});continue;
   }
-  allocations.push({key,zone:r.zone,itemId:r.itemId,name:item.name,unit:item.unit,pack:Number(item.pack)||1,quantity:r.qty,hall:r.hall||((event.sessions||[]).find(s=>s.name===r.session)?.hall||""),session:r.session||""});
+  allocations.push({key,zone:r.zone,itemId:r.itemId,name:item.name,category:item.category,unit:item.unit,pack:Number(item.pack)||1,quantity:r.qty,hall:r.hall||((event.sessions||[]).find(s=>s.name===r.session)?.hall||"")||event.hall||"",session:r.session||""});
  }
  return {allocations,warnings};
 }
@@ -34,4 +34,10 @@ export function officeDispatchRows(entries,zone){
   result.push({id:"office-requirement:"+encodeURIComponent(a.key),name:a.name+" · Additional requirement",category:"Office requirements",unit:a.unit,pack:a.pack,stockTracked:false,officeRequirement:true,events:{[eventId]:{qty:a.quantity,sourceQty:a.quantity,halls,sourceHalls:halls,picked:0,topup:0,topupKnown:false}}});
  }
  return result;
+}
+
+ // Canonical Blue quantities consume the same allocation and stock balance
+ // as saved PO rows. Keep the source register authoritative and read-only.
+export function officeBlueAllocation(entry){
+ return (entry?.allocations||[]).filter(a=>a.zone==="BLUE").map(a=>({key:a.key,item:{id:a.itemId,name:a.name,category:a.category,unit:a.unit,pack:a.pack},qty:a.quantity,hall:a.hall}));
 }
