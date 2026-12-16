@@ -11,7 +11,7 @@ export function officeWarehouseDemand(rows,event,catalogue){
   if(!item||!Number.isSafeInteger(r.qty)||r.qty<=0||r.qty>1000000||r.unit!==item.unit||r.hall&&!halls.has(r.hall)||r.session&&!(event.sessions||[]).some(s=>s.name===r.session&&(!r.hall||r.hall===(s.hall||event.hall)))){
    warnings.push({name:r.name,status:"Review unmapped item, unit or allocation"});continue;
   }
-  allocations.push({key,zone:r.zone,itemId:r.itemId,name:item.name,category:item.category,unit:item.unit,pack:Number(item.pack)||1,quantity:r.qty,hall:r.hall||((event.sessions||[]).find(s=>s.name===r.session)?.hall||"")||event.hall||"",session:r.session||""});
+  allocations.push({key,zone:r.zone,itemId:r.itemId,name:item.name,category:item.category,productId:item.productId||null,unit:item.unit,pack:Number(item.pack)||1,quantity:r.qty,hall:r.hall||((event.sessions||[]).find(s=>s.name===r.session)?.hall||"")||event.hall||"",session:r.session||""});
  }
  return {allocations,warnings};
 }
@@ -47,4 +47,20 @@ export function officeBlueAllocation(entry){
 export function officePOSupplement(entry){
  const rows=(entry?.allocations||[]).map(a=>({key:a.key,zone:a.zone,itemId:a.itemId,name:a.name,unit:a.unit,pack:a.pack,quantity:a.quantity,hall:a.hall,session:a.session}));
  return {revision:entry?.revision||0,rows,warnings:entry?.warnings||[]};
+}
+
+/** Count only explicit Yellow product references in verified individual units.
+ * Other packing requirements remain visible for manual inventory review. */
+export function officeEquipmentStockDemand(entries,inventory){
+ const demand=[],unmatched=[],seen=new Set();
+ for(const [eventId,entry] of entries)for(const a of entry.allocations||[]){
+  if(a.zone!=="YELLOW"||seen.has(a.key))continue;
+  seen.add(a.key);
+  const productId=String(a.productId||""),id="office-requirement:"+encodeURIComponent(a.key);
+  const pieceUnit=/^(?:each|ea|unit|units|piece|pieces|pc|pcs)$/i.test(String(a.unit||"").trim());
+  const reason=!/^\d+$/.test(productId)||a.itemId!=="YPR-"+productId?"No exact inventory product reference":!Object.hasOwn(inventory,productId)?"Inventory not counted":!pieceUnit||a.pack!==1||!Number.isSafeInteger(a.quantity)||a.quantity<=0?"Confirm individual-piece conversion":"";
+  if(reason){unmatched.push({eventId,id,name:a.name,quantity:a.quantity,unit:a.unit,reason});continue;}
+  demand.push({eventId,extraId:id,productId,quantity:a.quantity});
+ }
+ return {demand,unmatched};
 }
