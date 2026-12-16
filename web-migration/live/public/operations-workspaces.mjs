@@ -486,6 +486,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const stock=state.yellowWeek?.inventoryAlerts||[],unknown=state.yellowWeek?.financeInventoryUnmatched||[];
    if(stock.length)out+=notes("Equipment inventory shortages · planning period: "+stock.map(r=>r.name+" · "+r.required+" pcs required / "+r.available+" available / "+r.shortage+" short").join(" | "));
    if(unknown.length)out+=notes("Finance additions — stock review: "+unknown.map(r=>r.name+" · "+r.reason).join(" | "));
+   const officeUnknown=state.yellowWeek?.officeInventoryUnmatched||[];
+   if(officeUnknown.length)out+=notes("Office additions — stock review: "+officeUnknown.map(r=>r.name+" · "+r.reason).join(" | "));
    out+='<div class="ops-work-actions">'+buttons([
     ["view:event","Event-wise",state.view==="event"],
     ["view:weekly","Weekly matrix",state.view==="weekly"],
