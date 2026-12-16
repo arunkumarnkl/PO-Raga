@@ -1,5 +1,5 @@
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
-import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation} from "./office-warehouse-demand.mjs";
+import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officeEquipmentStockDemand} from "./office-warehouse-demand.mjs";
 import {normalizeSessionService} from "./public/session-service.mjs";
 import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
@@ -636,6 +636,7 @@ async function projected(db,rec,access,masters){
  }catch{mailStatusUnavailable=true;}
  const inventory=admin?unitInventoryCatalog(masters.productRows||[]):{};
  const financeInventory=admin?financeEquipmentStockDemand(await readWarehouseDispatchExtras(db,visible,"YELLOW"),inventory):{demand:[],unmatched:[]};
+ const officeInventory=admin?officeEquipmentStockDemand(officeDemand,inventory):{demand:[],unmatched:[]};
  const events=await Promise.all(visible.map(async e=>{
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
   // Old revisions or changed planning inputs cannot silently remain ready.
@@ -679,7 +680,7 @@ async function projected(db,rec,access,masters){
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
  return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,rateHistory,whatsapp,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,...(whatsapp!==undefined?{whatsapp}:{})}:{})};}),managers,
-  staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,drivingAllowancePence,licenceExpiry,rateHistory,whatsapp,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email,...(whatsapp!==undefined?{whatsapp}:{}),...(drivingAllowancePence!==undefined?{drivingAllowancePence}:{}),...(licenceExpiry!==undefined?{licenceExpiry}:{})}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,
+  staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,drivingAllowancePence,licenceExpiry,rateHistory,whatsapp,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email,...(whatsapp!==undefined?{whatsapp}:{}),...(drivingAllowancePence!==undefined?{drivingAllowancePence}:{}),...(licenceExpiry!==undefined?{licenceExpiry}:{})}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,officeInventory,
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
 
@@ -803,7 +804,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  const yellowRows=[...yellow.values()].filter(r=>Object.keys(r.events).length).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
  const inventoryAlerts=coveredPlans.flatMap(p=>E.unitInventoryAlerts(view,p).map(r=>({...r,planId:p.id})));
  const printedByEvent=new Map(rec.data.events.filter(e=>allowedIds.has(e.id)).map(e=>[e.id,e]));
- const result={ok:true,week,weekEnd:end,rows:blueRows,yellowRows,catalog,inventoryAlerts,financeInventoryUnmatched:view.financeInventory?.unmatched.filter(r=>allowedIds.has(r.eventId))||[],canEdit:can(session,"planning","edit"),
+ const result={ok:true,week,weekEnd:end,rows:blueRows,yellowRows,catalog,inventoryAlerts,financeInventoryUnmatched:view.financeInventory?.unmatched.filter(r=>allowedIds.has(r.eventId))||[],officeInventoryUnmatched:view.officeInventory?.unmatched.filter(r=>allowedIds.has(r.eventId))||[],canEdit:can(session,"planning","edit"),
   events:ev.map(e=>({id:e.id,no:e.no||"",date:e.date,venue:venues.get(e.venueId)||"",
    dispatch:e.dispatch||"To prepare",drinksPOStatus:e.po?.status||"Not created",halls:blueHallsFor(e,null),
    officeWarnings:office.get(e.id)?.warnings||[],financeWarnings:financeBlue.get(e.id)?.warnings||[],yellowFinanceWarnings:financeYellow.get(e.id)?.warnings||[],staleOverrides:stale.get(e.id)||0,manualCount:Object.keys(e.blueDispatchOverrides||{}).length,
