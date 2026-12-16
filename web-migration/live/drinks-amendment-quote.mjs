@@ -41,3 +41,14 @@ export async function acceptMixerAmendmentQuote(db,context){
  if(!result.meta?.changes)throw Error("DRINKS_AMENDMENT_REVISION_CONFLICT");
  return {status:"Client agreement recorded · not released"};
 }
+
+export async function releaseFirstMixerAmendment(db,context,quote){
+ const {eventId,event,planning,current,masterRevision,actor,input}=context,{guard,args}=await amendmentQuoteContext(db,context);
+ if(quote?.previous?.format!=="Regular"||quote?.next?.approvalRequired!==true||quote.next.grossPence<=0||event.approvedDrinksPackages.mixerActivation||event.approvedDrinksPackages.alcoholService||event.approvedDrinksPackages.draftRevision!==current.revision||event.approvedDrinksPackages.masterRevision!==masterRevision)throw Error("MIXER_AMENDMENT_FIRST_RELEASE_REQUIRED");
+ const payload=JSON.stringify(quote);
+ if(input.quotePayload!==payload)throw Error("DRINKS_AMENDMENT_REVISION_CONFLICT");
+ const activation={revision:1,masterRevision,draftRevision:current.revision,quote:quote.next};
+ const result=await db.prepare("INSERT INTO ops_mixer_amendment_release(request_id,event_id,quote_payload,activation,finance_extra_id,planning_revision,approved_by) SELECT ?,?,?,?,?,?,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM ops_drinks_amendment_quote q JOIN ops_drinks_amendment_acceptance a ON a.request_id=q.request_id AND a.quote_payload=q.payload WHERE q.request_id=? AND q.event_id=? AND q.payload=?) ON CONFLICT(request_id) DO NOTHING").bind(input.requestId,eventId,payload,JSON.stringify(activation),crypto.randomUUID(),planning.revision,actor.id,...args,input.requestId,eventId,payload).run();
+ if(!result.meta?.changes)throw Error("DRINKS_AMENDMENT_REVISION_CONFLICT");
+ return {status:"Released · first premium mixer activation",mixerActivated:true};
+}
