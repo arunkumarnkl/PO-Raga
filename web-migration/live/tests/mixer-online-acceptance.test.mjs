@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {clientMixerQuote,mixerReceiptEvidence} from "../drinks-mixer-commercial.mjs";
+const quote={format:"Canned",sessions:[{name:"Dinner",pax:100}],pax:100,priceBasis:"per-guest",billableUnits:100,incrementPence:300,vatBasis:"exclusive",vatBasisPoints:2000,netPence:30000,vatPence:6000,grossPence:36000,approvalRequired:true,replacements:[{premiumRef:"internal-product"}]};
+const saved={revision:3,status:"Draft",quote,draftRevision:2,masterRevision:1};
+test("Public mixer quote excludes product mappings and remains stable through exact acceptance",()=>{
+ const q=clientMixerQuote(saved,quote,2,1);
+ assert.equal(q.grossPence,36000);
+ assert.equal(Object.hasOwn(q,"replacements"),false);
+ assert.deepEqual(clientMixerQuote({...saved,status:"Client accepted",revision:4},quote,2,1),q);
+ assert.throws(()=>clientMixerQuote(saved,{...quote,grossPence:1},2,1),/MIXER_UPGRADE_QUOTE_CHANGED/);
+ assert.throws(()=>clientMixerQuote(saved,quote,3,1),/MIXER_UPGRADE_QUOTE_CHANGED/);
+ const model={portal:{},drinks:{mixerQuote:q}},proposals={guestCounts:[]};
+ assert.deepEqual(mixerReceiptEvidence(model,"accept",proposals,["drinks"]),{revision:3,draftRevision:2,masterRevision:1,grossPence:36000,format:"Canned"});
+ assert.equal(mixerReceiptEvidence(model,"changes",proposals,[]),null);
+ assert.throws(()=>mixerReceiptEvidence(model,"accept",proposals,[]),/CLIENT_SECTION_REVIEW_REQUIRED/);
+});
+test("Online mixer receipt is atomic, rejects stale or hidden access and leaves the charge provisional",()=>{
+ const sql=new DatabaseSync(":memory:");
+ try{
+ sql.exec(`CREATE TABLE weekly_planning_state(singleton INTEGER,revision INTEGER,payload TEXT);
+ CREATE TABLE ops_drinks_package_requests(event_id TEXT,revision INTEGER,payload TEXT);
+ CREATE TABLE ops_drinks_package_master(singleton INTEGER,revision INTEGER);
+ CREATE TABLE ops_mixer_upgrade_activation(event_id TEXT);
+ CREATE TABLE ms_client_links(id TEXT PRIMARY KEY,menu_event_id TEXT,revoked_at INTEGER,expires_at TEXT,label TEXT);
+ CREATE TABLE ms_design_submissions(id TEXT PRIMARY KEY,menu_event_id TEXT,client_link_id TEXT,status TEXT,design_json TEXT);
+ CREATE TABLE ops_finance_extras(id TEXT PRIMARY KEY,event_id TEXT,category TEXT,description TEXT,quantity INTEGER,units INTEGER,unit_cost_pence INTEGER,unit_sale_pence INTEGER,vat_basis_points INTEGER,client_status TEXT,note TEXT,created_by TEXT,updated_by TEXT,operational_key TEXT DEFAULT '',operational_target TEXT DEFAULT '',billing_status TEXT DEFAULT 'Unbilled',revision INTEGER DEFAULT 1,updated_at INTEGER DEFAULT 0);
+ INSERT INTO weekly_planning_state VALUES(1,7,'{"events":[{"id":"evt"}]}');
+ INSERT INTO ops_drinks_package_requests VALUES('evt',2,'{"shareWithClient":true}');
+ INSERT INTO ops_drinks_package_master VALUES(1,1);
+ INSERT INTO ms_client_links VALUES('link','unified-draft:evt',NULL,'2099-01-01','{"sharePortal":true,"sectionReviewRequired":true}');`);
+ for(const name of ["20261214_mixer_upgrade_drafts.sql","20261216k_mixer_online_acceptance.sql"])sql.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
+ sql.prepare("INSERT INTO ops_mixer_upgrade_draft(event_id,finance_extra_id,revision,status,payload,updated_by) VALUES('evt','extra',3,'Draft',?,'planner')").run(JSON.stringify({quote,draftRevision:2,masterRevision:1}));
+ const evidence={decision:"accept",acceptedSections:["drinks"],commercialAcceptance:{planningRevision:7},mixerAcceptance:{revision:3,draftRevision:2,masterRevision:1,format:"Canned",grossPence:36000}};
+ const insert=(data=evidence,id="unified-client-review:1")=>sql.prepare("INSERT INTO ms_design_submissions VALUES(?,'unified-draft:evt','link','submitted',?)").run(id,JSON.stringify(data));
+ assert.throws(()=>insert({...evidence,mixerAcceptance:{...evidence.mixerAcceptance,grossPence:1}}),/MIXER_ONLINE_ACCEPTANCE_STALE/);
+ assert.throws(()=>insert({...evidence,acceptedSections:[]}),/MIXER_ONLINE_ACCEPTANCE_STALE/);
+ sql.exec("UPDATE weekly_planning_state SET revision=8");
+ assert.throws(()=>insert(),/MIXER_ONLINE_ACCEPTANCE_STALE/);
+ sql.exec("UPDATE weekly_planning_state SET revision=7; UPDATE ms_client_links SET revoked_at=1");
+ assert.throws(()=>insert(),/MIXER_ONLINE_ACCEPTANCE_STALE/);
+ sql.exec("UPDATE ms_client_links SET revoked_at=NULL");
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM ms_design_submissions").get().n,0);
+ insert();
+ const m=sql.prepare("SELECT revision,status,evidence FROM ops_mixer_upgrade_draft").get();
+ assert.deepEqual([m.revision,m.status,m.evidence],[4,"Client accepted","unified-client-review:1"]);
+ assert.equal(sql.prepare("SELECT client_status FROM ops_finance_extras").get().client_status,"Draft");
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM ops_mixer_upgrade_activation").get().n,0);
+ insert(evidence,"unified-client-review:2");
+ assert.equal(sql.prepare("SELECT revision FROM ops_mixer_upgrade_draft").get().revision,4);
+ }finally{sql.close();}
+});
