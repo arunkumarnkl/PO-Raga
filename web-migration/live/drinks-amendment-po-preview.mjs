@@ -1,5 +1,5 @@
 import {amendmentQuoteContext} from "./drinks-amendment-quote.mjs";
-import {getPlanningEvent} from "./weekly-planning.mjs";
+import {getPlanningEvent,inputStamp} from "./weekly-planning.mjs";
 import {assertProtectedSavedOrder} from "./po-protected-order.mjs";
 import {sha256Hex} from "./auth.mjs";
 const conflict=()=>{throw Object.assign(Error("MIXER_AMENDMENT_PO_REVIEW_REQUIRED"),{status:409});};
@@ -55,4 +55,28 @@ export async function previewLinkedMixerAmendment(env,context,quote,session,calc
 
 export async function mixerPOReviewDigest({requestId,eventId,record,quotePayload,proposedPlan,proposedSnapshot,changesJSON}){
  return sha256Hex(JSON.stringify([requestId,eventId,record.id,record.revision,record.plan_json,record.snapshot_json,quotePayload,proposedPlan,proposedSnapshot,changesJSON]));
+}
+
+export async function releaseLinkedMixerAmendment(env,context,quote,session,calculateSnapshot){
+ const db=env.DB,{eventId,event,planning,current,masterRevision,actor,input}=context;
+ const {guard,args}=await amendmentQuoteContext(db,context);
+ const p=await db.prepare("SELECT * FROM ops_mixer_po_proposal WHERE request_id=? AND event_id=?").bind(input.requestId,eventId).first();
+ if(!p||p.quote_payload!==JSON.stringify(quote)||input.reviewDigest!==p.review_digest)conflict();
+ // Recalculate from current masters and require the complete exact proposal,
+ // including rates, purchase units, supplier allocations and saved inputs.
+ const preview=await previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot);
+ if(preview.reviewDigest!==p.review_digest)conflict();
+ const approved=event.approvedDrinksPackages,prior=approved.mixerActivation||null;
+ if(approved.alcoholService||approved.draftRevision!==current.revision||approved.masterRevision!==masterRevision||!["Canned","Glass Btl"].includes(quote.next.format)||quote.next.grossPence<=0||quote.next.approvalRequired!==true||quote.previous.format!==(prior?.quote.format||"Regular")||quote.next.format===quote.previous.format)conflict();
+ const link=await getPlanningEvent(db,eventId);
+ if(!link||link.order?.id!==p.order_id||link.order.revision!==p.order_revision||link.order.stale||link.stateRevision!==planning.revision)conflict();
+ const raw=JSON.parse(planning.payload).events.find(e=>e.id===eventId);
+ // Never guess a new input stamp from enriched Planning display fields.
+ if(!raw||await inputStamp(raw,link.venue)!==link.stamp)conflict();
+ const activation={revision:(prior?.revision||0)+1,masterRevision,draftRevision:current.revision,quote:quote.next};
+ const revised={...raw,approvedDrinksPackages:{...raw.approvedDrinksPackages,mixerActivation:activation}};
+ const nextStamp=await inputStamp(revised,link.venue);
+ const write=await db.prepare("INSERT INTO ops_mixer_linked_release(request_id,event_id,planning_revision,activation,prior_activation,finance_extra_id,prior_stamp,next_stamp,review_digest,approved_by) SELECT ?,?,?,?,?,?,?,?,?,? WHERE "+guard+" ON CONFLICT(request_id) DO NOTHING").bind(input.requestId,eventId,planning.revision,JSON.stringify(activation),prior?JSON.stringify(prior):null,prior?null:crypto.randomUUID(),link.stamp,nextStamp,p.review_digest,actor.id,...args).run();
+ if(!write.meta?.changes)conflict();
+ return {status:"Released · linked PO revised; supplier reissue pending",orderRevision:p.order_revision+1,mixerActivated:true};
 }
