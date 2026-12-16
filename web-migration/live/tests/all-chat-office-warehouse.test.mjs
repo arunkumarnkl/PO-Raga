@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {officeWarehouseDemand,officeDispatchRows} from "../office-warehouse-demand.mjs";
+import "../public/planning-engine.mjs";
+import {officeWarehouseDemand,officeDispatchRows,officeBlueAllocation} from "../office-warehouse-demand.mjs";
 const event={id:"event-1",hall:"Hall A",sessions:[{name:"Dinner",hall:"Hall A"}]};
 const catalogue=[{id:"po-1",zone:"BLUE",name:"Water",unit:"case",pack:12},{id:"YPR-2",zone:"YELLOW",name:"Serving spoon",unit:"Each",pack:1}];
 const water={zone:"BLUE",itemId:"po-1",name:"Water",unit:"case",qty:2,session:"Dinner",hall:"Hall A"};
@@ -22,4 +23,16 @@ test("Unmapped, duplicate, invalid-unit or stale hall requirements never become 
  }
  const result=officeWarehouseDemand([water,water],event,catalogue);
  assert.equal(result.allocations.length,1);assert.equal(result.warnings.length,1);
+});
+
+test("Office and saved PO quantities share one canonical stock allocation; edited demand replaces the previous projection",()=>{
+ const item={id:"stock-1-case-12",name:"Water",category:"Water",unit:"case",pack:12};
+ const source={...event,planId:"p",date:"2026-12-16",extras:[],ccgUnit:[],po:{status:"Draft",lines:[{item,warehouseItem:item,productId:"1",factor:12,qty:3,source:"Unit",toUnit:true,halls:[{hall:"Hall A",qty:3}]}]}};
+ const plan={id:"p",start:"2026-12-14",end:"2026-12-20"};
+ const catalog=[{...item,zone:"BLUE"}];
+ const office=q=>officeBlueAllocation(officeWarehouseDemand([{...water,itemId:item.id,qty:q}],source,catalog));
+ const allocation=q=>globalThis.WeeklyPlanning.weeklyAllocation({plans:[plan],events:[{...source,officeBlueDemand:[...office(q),...office(q)]}],stock:{p:{[item.id]:4}},items:[],fields:[],customItems:[],venues:[],venueProfiles:{}},plan,{readyOnly:true});
+ const before=allocation(2),after=allocation(5);
+ assert.equal(before.length,1);assert.equal(before[0].unit,5);assert.equal(before[0].picked,4);assert.equal(before[0].topup,1);assert.equal(before[0].by[event.id].officeQty,2);
+ assert.equal(after.length,1);assert.equal(after[0].unit,8);assert.equal(after[0].topup,4);assert.equal(after[0].by[event.id].officeKeys.length,1);
 });
