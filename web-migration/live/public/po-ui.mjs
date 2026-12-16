@@ -973,6 +973,14 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
   for(const [source,label] of Object.entries(info.sourceLabels||{}))routeMap.set(source,label);
   const target=$("po-export-sources");target.replaceChildren();
+  const supplement=info.officeSupplement;
+  if(supplement?.rows.length||supplement?.warnings.length){
+   const box=el("details");box.append(el("summary","Office warehouse requirements · live"));
+   for(const r of supplement.rows)box.append(el("p",[r.zone,r.name,r.quantity+" "+r.unit,r.hall,r.session].filter(Boolean).join(" · ")));
+   for(const w of supplement.warnings)box.append(el("p",w.name+" · "+w.status));
+   if(supplement.stale)box.append(el("p","Planning changed; review the linked PO."));
+   target.append(box);
+  }
   if(info.mixerReissueHeld){
    $("po-word-export").hidden=false;
    const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/mixer-reissue",panel=el("div");panel.className="po-safety";target.append(panel);
