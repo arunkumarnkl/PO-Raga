@@ -296,6 +296,8 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
  if(planner&&!await plannerMayAccessLinkedPO(env.DB,planner,id))return refuse("ROLE_FORBIDDEN",403);
+ // The linked amendment has been released, but its supplier changes must still be reviewed and reissued. Prevent ordinary edits or dispatch from bypassing that review.
+ if(JSON.parse(record.plan_json||"{}").mixerReissuePending&&method!=="GET"&&!(segments.length===4&&segments[3]==="preview"&&method==="POST"))return refuse("MIXER_SUPPLIER_REISSUE_REVIEW_REQUIRED",409);
 
  if(segments.length===4&&segments[3]==="planning-sync"&&method==="POST"){
   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
