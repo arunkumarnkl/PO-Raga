@@ -8,7 +8,7 @@ import {commercialQuoteScopes,previewCommercialQuote,commercialScopeMatchesPlan}
 import {assertSharedSoftTransition,SHARED_SOFT_PACKAGE} from "./drinks-shared-soft-scope.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
-import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
+import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot,clientMixerQuote} from "./drinks-mixer-commercial.mjs";
 import {preparePremiumMixerProcurement} from "./po-premium-mixer.mjs";
 import {createDrinksAmendmentRequest,readDrinksAmendmentRequests} from "./drinks-amendment-request.mjs";
 import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote,releaseFirstMixerAmendment,releaseReplacementMixerAmendment} from "./drinks-amendment-quote.mjs";
@@ -59,7 +59,17 @@ export async function clientDrinksModel(db,eventId,sessions){
  const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
  const overrides=normalizeEventPackagePrices(saved.priceOverrides||[],saved.selection,packages);
  const commercialQuote=await clientCommercialQuote(db,eventId,draft);
- return {packages:packageProjection(applyEventPackagePrices(packages,overrides),false),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection,...(commercialQuote?{commercialQuote}: {})};
+ const mixer=await readMixerUpgradeDraft(db,eventId);
+ let mixerQuote=null;
+ if(mixer&&mixer.status!=="Cancelled"){
+  if(!commercialQuote)throw Error("MIXER_UPGRADE_QUOTE_CHANGED");
+  const planning=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+  const event=JSON.parse(planning?.payload||"{}").events?.find(e=>e.id===eventId);
+  if(!event||planning.revision!==commercialQuote.planningRevision)throw Error("MIXER_UPGRADE_QUOTE_CHANGED");
+  const quote=previewMixerUpgrade({selection:normalizePackageRequest(saved.selection,packages,event.sessions.map(s=>s.name),requestItems(options)),packages,sessions:event.sessions,products:options.products,format:mixer.quote.format,vatBasis:mixer.quote.vatBasis,vatBasisPoints:mixer.quote.vatBasisPoints});
+  mixerQuote=clientMixerQuote(mixer,quote,draft.revision,master.revision);
+ }
+ return {packages:packageProjection(applyEventPackagePrices(packages,overrides),false),sessions,requests,revision:draft.revision,masterRevision:master.revision,initial:saved.selection,...(commercialQuote?{commercialQuote}:{}),...(mixerQuote?{mixerQuote}:{})};
 }
 export async function drinksPackageRoute(request,env,session,csrfOkay,access){
  const db=env.DB,method=request.method,admin=session.role==="Admin",editor=admin||access.role==="Planner"&&can(session,"eventSheets","edit");
