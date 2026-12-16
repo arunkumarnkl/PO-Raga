@@ -1123,6 +1123,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const refundable=(d.payments||[]).filter(p=>rows.some(r=>r.id===p.commercial_id&&r.syncStatus==="Current"&&r.overpaidPence>0)&&p.amount_pence>refunds.filter(r=>r.ledger_id===p.id).reduce((n,r)=>n+r.amount_pence,0));
   let out='<section class="ops-work-panel"><h3>Drinks package payments</h3><p class="ops-work-note">Additional charges including VAT. These receipts are already in the event ledger; do not post them again or add these balances to the ledger balance.</p>'+
    table(["Package","PAX","Net","VAT","Gross","Net received","Refunded","Outstanding","Overpaid","Status"],rows.map(r=>'<tr><td>'+esc(r.packageName)+'</td><td>'+r.pax+'</td><td>'+cash(r.netPence)+'</td><td>'+cash(r.vatPence)+'</td><td>'+cash(r.grossPence)+'</td><td>'+cash(r.paidPence)+'</td><td>'+cash(r.refundedPence)+'</td><td>'+cash(r.outstandingPence)+'</td><td>'+cash(r.overpaidPence)+'</td><td>'+esc(r.paymentStatus)+'</td></tr>'),"raga-extras-table");
+  for(const p of d.settlements||[]){
+   const title=p.settlementScope==="cancel-all"?"Cancel full drinks package":"Apply agreed price reduction";
+   out+='<form class="ops-work-fields" data-ops-form="settle-drinks"><input type="hidden" name="requestId" value="'+esc(p.id)+'"><strong>'+title+' · '+cash(p.originalPence)+' → '+cash(p.proposedPence)+'</strong><span>'+esc(p.terms)+'</span><small>One unbilled add-on only. Linked POs, billed items and payments require review.</small><button type="submit">Review &amp; approve</button></form>';
+  }
   const billable=rows.filter(r=>r.kind==="mixer"&&r.syncStatus==="Current"&&r.billingStatus==="Unbilled");
   for(const r of rows.filter(r=>r.kind==="mixer"&&["Invoiced","Credited"].includes(r.billingStatus)))out+='<p>'+esc(r.packageName)+' · Invoice '+esc(r.invoiceReference)+' · '+cash(r.originalGrossPence)+' · Credited '+cash(r.creditPence)+'</p>';
   if(billable.length)out+='<form data-ops-form="mixer-invoice" class="ops-work-fields"><label>Approved mixer charge<select required name="commercialId">'+billable.map(r=>opt(r.id,r.packageName+" · "+cash(r.grossPence),"")).join("")+'</select></label><label>Invoice reference<input name="reference" required maxlength="120"></label><label>Invoice date<input name="entryDate" required type="date" value="'+currentDate()+'"></label><button type="submit">Record standalone issued invoice</button></form>';
@@ -3315,6 +3319,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const extra=state.extras.find(e=>e.id===x.extraId);if(!extra)throw Error("Choose an extra.");
     await call("/api/ops/finance/extras/"+encodeURIComponent(extra.id),"PATCH",{expectedRevision:extra.revision,clientStatus:x.clientStatus,evidence:x.evidence||""});
     await done("Client agreement status recorded with evidence reference.");
+   }else if(kind==="settle-drinks"){
+    const p=state.drinksPayments?.settlements?.find(v=>v.id===x.requestId);
+    if(!p)throw Error("Refresh the accepted terms.");
+    const cancel=p.settlementScope==="cancel-all";
+    if(!window.confirm((cancel?"Cancel the full drinks package and reverse its unbilled charge?":"Reduce the drinks charge from "+cash(p.originalPence)+" to "+cash(p.proposedPence)+" without changing service?")+" Client sharing will close. No refund or supplier message will be sent."))return;
+    await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,action:"settle-service",confirm:true,requestId:p.id,scope:p.settlementScope,originalPence:p.originalPence,expectedPence:p.proposedPence});
+    await done(cancel?"Drinks package cancelled. Unbilled charge reversed.":"Accepted price reduction applied.");
    }else if(kind==="drinks-discount"){
     const row=state.drinksDiscounts?.rows?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a drinks package.");
     const discount=(kind,value)=>!kind||kind==="none"?null:{kind,value:amount(value)};

@@ -31,7 +31,7 @@ test("Accepted rebooking moves only unissued same-day orders and creates both re
  const order={id:"o",po_number:"PO1",revision:3,status:"Draft",input_stamp:stamp};
  const plan={eventDate:event.date,deliveryDate:event.date,planningEventId:"e",planningInputStamp:stamp,quantityOverrides:{water:2}};
  const basis={approved,sessions,planningRevision:1,packageRevision:1,masterRevision:0,commercial:[],orders:[order]};
- for(const name of ["20261216m_service_review","20261216n_service_application"])sql.exec(readFileSync(new URL("../migrations/"+name+".sql",import.meta.url),"utf8"));
+ for(const name of ["20261216m_service_review","20261216n_service_application","20261216o_service_settlement"])sql.exec(readFileSync(new URL("../migrations/"+name+".sql",import.meta.url),"utf8"));
  sql.prepare("INSERT INTO weekly_planning_state VALUES(1,1,?,NULL,NULL)").run(planning.payload);
  sql.prepare("INSERT INTO weekly_planning_po_links VALUES('e','o',?)").run(stamp);
  sql.prepare("INSERT INTO po_orders VALUES('o','PO1',3,'Draft',?,?,'2027-04-10',NULL)").run(JSON.stringify(plan),'{"order":[]}');

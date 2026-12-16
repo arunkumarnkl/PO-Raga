@@ -349,15 +349,18 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
       const date=r.kind==="Rebooking"?field("New event date","date"):null;
       const amount=field(r.kind==="Cancellation"?"Total cancellation charge (£)":"Revised additional drinks total (£)");
       amount.inputMode="decimal";
+      const scope=r.kind==="Rebooking"?null:make("input");
+      if(scope){scope.type="checkbox";const label=make("label");label.append(scope,make("span",r.kind==="Cancellation"?"Cancel the entire drinks package at no charge after Finance approval":"Price reduction only. Keep service and quantities unchanged."));line.append(label);}
       action("Save proposed terms",button=>{
        const value=amount.value.trim();
        if(!terms.value.trim()||!/^\d{1,8}(?:\.\d{1,2})?$/.test(value)||date&&!date.value){status.textContent="Enter terms, a valid amount in pounds and any required date.";return;}
        const proposedPence=Math.round(Number(value)*100);
-       if(window.confirm("Save the proposed total of "+cash(proposedPence)+" for client review? Existing charges and orders will stay unchanged."))update({action:"service-proposal",terms:terms.value,proposedDate:date?.value||null,proposedPence},button);
+       if(window.confirm("Save the proposed total of "+cash(proposedPence)+" for client review? Existing charges and orders will stay unchanged."))update({action:"service-proposal",...(scope?.checked?{settlementScope:r.kind==="Cancellation"?"cancel-all":"discount-only"}:{}),terms:terms.value,proposedDate:date?.value||null,proposedPence},button);
       });
      }else{
       const p=JSON.parse(r.serviceProposal);
       line.append(make("p",p.terms),make("p","Additional charges · "+cash(p.originalPence)+" → "+cash(p.proposedPence)+" · Difference "+cash(p.deltaPence)));
+      if(p.settlementScope)line.append(make("strong",p.settlementScope==="cancel-all"?"Full drinks cancellation · no fee":"Price reduction only · same service"));
       if(p.proposedDate)line.append(make("p","Event date · "+(p.date||"Unscheduled")+" → "+p.proposedDate));
       if(!r.serviceDecision){
        const evidence=field("Client decision evidence reference");evidence.maxLength=500;
@@ -373,7 +376,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
         if(window.confirm(prompt))update({action:"service-apply",proposal:r.serviceProposal,moveDate},button);
        };
        if(p.kind==="Rebooking"&&p.deltaPence===0&&(!r.linkedOrders.length||event.canSyncAmendmentOrder&&r.linkedOrders.length===1&&r.linkedOrders[0].status==="Draft"))action("Update date & create review tasks",apply(true));
-       action("Create review tasks only",apply(false));
+       action(p.settlementScope?"Send to Finance for approval":"Create review tasks only",apply(false));
       }
      }
      continue;

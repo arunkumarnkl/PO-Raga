@@ -13,7 +13,9 @@ export function serviceProposal(kind,date,originalPence,input){
  if(kind==="Rebooking"){
   if(typeof proposedDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(proposedDate)||!Number.isFinite(Date.parse(proposedDate))||new Date(proposedDate).toISOString().slice(0,10)!==proposedDate||proposedDate===date)throw Error("INVALID_SERVICE_REBOOKING_DATE");
  }else if(proposedDate!==null)throw Error("INVALID_SERVICE_REBOOKING_DATE");
- return {version:1,kind,date:date||null,proposedDate,terms,originalPence,proposedPence,deltaPence:proposedPence-originalPence};
+ const scope=input.settlementScope;
+ if(scope!==undefined&&!(scope==="cancel-all"&&kind==="Cancellation"&&proposedPence===0||scope==="discount-only"&&kind==="Service"&&proposedPence>0&&proposedPence<originalPence))throw Error("SERVICE_AMENDMENT_SCOPE_INVALID");
+ return {version:1,...(scope?{settlementScope:scope}:{}),kind,date:date||null,proposedDate,terms,originalPence,proposedPence,deltaPence:proposedPence-originalPence};
 }
 
 export async function reviewServiceAmendment(db,context){

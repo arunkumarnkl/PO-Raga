@@ -6,10 +6,10 @@ import {assertProtectedSavedOrder} from "./po-protected-order.mjs";
 const block=()=>{throw Error("SERVICE_APPLICATION_REVIEW_REQUIRED");};
 export async function serviceApplications(db,eventId,requests){
  if(!requests.some(r=>r.serviceDecision==="Accepted"))return requests;
- const rows=(await db.prepare("SELECT request_id,next_event IS NOT NULL AS moved FROM ops_drinks_service_application WHERE event_id=?").bind(eventId).all()).results||[];
+ const rows=(await db.prepare("SELECT a.request_id,a.next_event IS NOT NULL AS moved,s.kind AS settled FROM ops_drinks_service_application a LEFT JOIN ops_drinks_service_settlement s ON s.request_id=a.request_id WHERE a.event_id=?").bind(eventId).all()).results||[];
  return requests.map(r=>{
   const row=rows.find(v=>v.request_id===r.id);
-  return row?{...r,applied:true,status:row.moved?"Date updated · Finance and Planning review assigned":"Finance and Planning review assigned · changes pending"}:r;
+  return row?{...r,applied:true,status:row.settled?(row.settled==="cancel-all"?"Drinks cancelled · unbilled charge reversed":"Price reduction applied"):row.moved?"Date updated · Finance and Planning review assigned":"Finance and Planning review assigned · changes pending"}:r;
  });
 }
 export async function applyServiceDecision(db,context){
