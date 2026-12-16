@@ -338,7 +338,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    const renderRequests=rows=>{history.replaceChildren();for(const r of rows||[]){
     const line=make("div");line.append(make("p",r.kind+" · "+r.requestedChange+" · "+r.status+" · linked POs: "+r.linkedOrders.map(o=>o.reference+" rev "+o.revision).join(", ")));history.append(line);
 
-    const update=async(input,control)=>{if(!active())return;control.disabled=true;try{await call(endpoint,"POST",{...input,requestId:r.id,confirm:true,expectedRevision:event.revision,masterRevision:master.revision});if(["amendment-mixer-release","amendment-mixer-po-release"].includes(input.action)){if(active())await onApproved();if(active())status.textContent=input.action==="amendment-mixer-po-release"?"Mixer amendment and linked PO revised. Supplier reissue review required.":"Premium mixer amendment released. Reopen the editor to refresh approved service.";return;}const refreshed=await call(endpoint);if(active())renderRequests(refreshed.amendmentRequests);}catch(e){if(active())status.textContent=e.message;}finally{control.disabled=false;}};
+    const update=async(input,control)=>{if(!active())return;control.disabled=true;try{await call(endpoint,"POST",{...input,requestId:r.id,confirm:true,expectedRevision:event.revision,masterRevision:master.revision});if(input.action==="service-apply"&&input.moveDate){if(active())await onApproved();if(active())status.textContent="Rebooking date updated. Finance and Planning tasks created.";return;}if(["amendment-mixer-release","amendment-mixer-po-release"].includes(input.action)){if(active())await onApproved();if(active())status.textContent=input.action==="amendment-mixer-po-release"?"Mixer amendment and linked PO revised. Supplier reissue review required.":"Premium mixer amendment released. Reopen the editor to refresh approved service.";return;}const refreshed=await call(endpoint);if(active())renderRequests(refreshed.amendmentRequests);}catch(e){if(active())status.textContent=e.message;}finally{control.disabled=false;}};
     if(r.kind!=="Mixer format"){
      const field=(label,type="text")=>{const node=make("input");node.type=type;node.placeholder=label;node.setAttribute("aria-label",label);line.append(node);return node;};
      const action=(label,fn)=>{const button=make("button",label);button.type="button";button.disabled=locked;button.onclick=()=>{if(active()&&!locked)fn(button);};line.append(button);};
@@ -366,7 +366,15 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
         if(window.confirm("Record the client's decision as "+decision+" for these exact terms? This cannot be edited."))update({action:"service-response",decision,proposal:r.serviceProposal,evidence:evidence.value},button);
        });
       }
-      if(r.serviceDecision==="Accepted")line.append(make("strong","Pending release. Review Finance, event details and linked orders before applying changes. No refund or supplier notice has been issued."));
+      if(r.serviceDecision==="Accepted"&&!r.applied){
+       line.append(make("p","Review tasks include the agreed amounts and order references. No payments, credits or supplier messages are issued."));
+       const apply=moveDate=>button=>{
+        const prompt=moveDate?"Move the event and any eligible draft drinks PO to "+p.proposedDate+" and create both review tasks? Confirm the date is the only operational change and no supplier has received the order.":"Create Finance and Planning tasks for this accepted change? Dates, charges and purchase orders stay unchanged.";
+        if(window.confirm(prompt))update({action:"service-apply",proposal:r.serviceProposal,moveDate},button);
+       };
+       if(p.kind==="Rebooking"&&p.deltaPence===0&&(!r.linkedOrders.length||event.canSyncAmendmentOrder&&r.linkedOrders.length===1&&r.linkedOrders[0].status==="Draft"))action("Update date & create review tasks",apply(true));
+       action("Create review tasks only",apply(false));
+      }
      }
      continue;
     }
