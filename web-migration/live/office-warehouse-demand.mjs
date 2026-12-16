@@ -41,3 +41,10 @@ export function officeDispatchRows(entries,zone){
 export function officeBlueAllocation(entry){
  return (entry?.allocations||[]).filter(a=>a.zone==="BLUE").map(a=>({key:a.key,item:{id:a.itemId,name:a.name,category:a.category,unit:a.unit,pack:a.pack},qty:a.quantity,hall:a.hall}));
 }
+
+/** A linked PO's live supplemental warehouse schedule. This is a projection,
+ * never a second set of stock demand or an external supplier order. */
+export function officePOSupplement(entry){
+ const rows=(entry?.allocations||[]).map(a=>({key:a.key,zone:a.zone,itemId:a.itemId,name:a.name,unit:a.unit,pack:a.pack,quantity:a.quantity,hall:a.hall,session:a.session}));
+ return {revision:entry?.revision||0,rows,warnings:entry?.warnings||[]};
+}
