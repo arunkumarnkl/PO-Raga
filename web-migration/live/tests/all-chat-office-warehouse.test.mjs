@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../public/planning-engine.mjs";
-import {officeWarehouseDemand,officeDispatchRows,officeBlueAllocation} from "../office-warehouse-demand.mjs";
+import {officeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officePOSupplement} from "../office-warehouse-demand.mjs";
 const event={id:"event-1",hall:"Hall A",sessions:[{name:"Dinner",hall:"Hall A"}]};
 const catalogue=[{id:"po-1",zone:"BLUE",name:"Water",unit:"case",pack:12},{id:"YPR-2",zone:"YELLOW",name:"Serving spoon",unit:"Each",pack:1}];
 const water={zone:"BLUE",itemId:"po-1",name:"Water",unit:"case",qty:2,session:"Dinner",hall:"Hall A"};
@@ -35,4 +35,14 @@ test("Office and saved PO quantities share one canonical stock allocation; edite
  const before=allocation(2),after=allocation(5);
  assert.equal(before.length,1);assert.equal(before[0].unit,5);assert.equal(before[0].picked,4);assert.equal(before[0].topup,1);assert.equal(before[0].by[event.id].officeQty,2);
  assert.equal(after.length,1);assert.equal(after[0].unit,8);assert.equal(after[0].topup,4);assert.equal(after[0].by[event.id].officeKeys.length,1);
+});
+
+test("PO supplement mirrors authoritative Office revision without mutating either order or warehouse allocation",()=>{
+ const entry={...officeWarehouseDemand([water,spoon],event,catalogue),revision:3};
+ const original=JSON.stringify(entry),supplement=officePOSupplement(entry);
+ assert.equal(supplement.revision,3);
+ assert.deepEqual(supplement.rows.map(r=>[r.zone,r.quantity,r.itemId]),[["BLUE",2,"po-1"],["YELLOW",3,"YPR-2"]]);
+ assert.equal(supplement.rows[0].key,entry.allocations[0].key);
+ assert.equal(JSON.stringify(entry),original);
+ assert.deepEqual(officePOSupplement(null),{revision:0,rows:[],warnings:[]});
 });
