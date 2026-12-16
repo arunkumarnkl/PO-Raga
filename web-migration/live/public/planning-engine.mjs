@@ -322,11 +322,11 @@
     totals.set(id,current);
    }
    const eventIds=new Set(eventList(state,plan).map(e=>e.id)),seenExtras=new Set();
-   for(const x of state.financeInventory?.demand||[]){
+   for(const [kind,entries] of [["finance",state.financeInventory],["office",state.officeInventory]])for(const x of entries?.demand||[]){
     if(!eventIds.has(x.eventId)||!Object.hasOwn(inventory,x.productId)||!Number.isSafeInteger(x.quantity)||x.quantity<=0||seenExtras.has(x.extraId))continue;
     seenExtras.add(x.extraId);
     const p=inventory[x.productId],current=totals.get(x.productId)||{id:x.productId,name:p.name,available:p.qty,required:0,byEvent:{}};
-    current.required+=x.quantity;current.financeRequired=(current.financeRequired||0)+x.quantity;
+    current.required+=x.quantity;const field=kind+"Required";current[field]=(current[field]||0)+x.quantity;
     current.byEvent[x.eventId]=(current.byEvent[x.eventId]||0)+x.quantity;
     totals.set(x.productId,current);
    }
