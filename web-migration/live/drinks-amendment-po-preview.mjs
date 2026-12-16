@@ -1,6 +1,7 @@
 import {amendmentQuoteContext} from "./drinks-amendment-quote.mjs";
 import {getPlanningEvent} from "./weekly-planning.mjs";
 import {assertProtectedSavedOrder} from "./po-protected-order.mjs";
+import {sha256Hex} from "./auth.mjs";
 const conflict=()=>{throw Object.assign(Error("MIXER_AMENDMENT_PO_REVIEW_REQUIRED"),{status:409});};
 export function amendmentProcurementDiff(before,after){
  const collect=snapshot=>{
@@ -23,7 +24,7 @@ export function amendmentProcurementDiff(before,after){
  }
  return changes.sort((a,b)=>a.source.localeCompare(b.source)||a.name.localeCompare(b.name)||a.product.localeCompare(b.product));
 }
-export async function previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot){
+export async function previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot,{save=false}={}){
  const db=env.DB,{eventId,input}=context,{request,guard,args}=await amendmentQuoteContext(db,context);
  const saved=await db.prepare("SELECT q.payload FROM ops_drinks_amendment_quote q WHERE q.request_id=? AND q.event_id=? AND q.payload=? AND "+guard).bind(input.requestId,eventId,JSON.stringify(quote),...args).first();
  if(!saved||!quote.next.approvalRequired)conflict();
@@ -42,5 +43,16 @@ export async function previewLinkedMixerAmendment(env,context,quote,session,calc
  // Recheck the exact basis after asynchronous catalogue/quantity calculation.
  const fresh=await db.prepare("SELECT 1 AS ok FROM ops_drinks_amendment_quote q WHERE q.request_id=? AND q.event_id=? AND q.payload=? AND "+guard+" AND EXISTS(SELECT 1 FROM po_orders WHERE id=? AND revision=? AND plan_json=? AND snapshot_json=?)").bind(input.requestId,eventId,saved.payload,...args,record.id,record.revision,record.plan_json,record.snapshot_json).first();
  if(!fresh)conflict();
- return {reference:record.po_number,revision:record.revision,changes,originalTotal:before.totals?.gross??null,proposedTotal:result.snapshot.totals?.gross??null,readOnly:true,notice:"Indicative recalculation using current masters. Review supplier routes and warehouse allocations before release; no order or Finance change has been made."};
+ const proposedPlan=JSON.stringify(result.plan),proposedSnapshot=JSON.stringify(result.snapshot),changesJSON=JSON.stringify(changes);
+ const reviewDigest=await mixerPOReviewDigest({requestId:input.requestId,eventId,record,quotePayload:saved.payload,proposedPlan,proposedSnapshot,changesJSON});
+ if(save){
+  if(input.reviewDigest!==reviewDigest||input.confirm!==true)conflict();
+  const write=await db.prepare("INSERT INTO ops_mixer_po_proposal(request_id,event_id,order_id,order_revision,quote_payload,prior_plan,prior_snapshot,proposed_plan,proposed_snapshot,changes_json,review_digest,reviewed_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM ops_drinks_amendment_acceptance a WHERE a.request_id=? AND a.quote_payload=?) ON CONFLICT(request_id) DO NOTHING").bind(input.requestId,eventId,record.id,record.revision,saved.payload,record.plan_json,record.snapshot_json,proposedPlan,proposedSnapshot,changesJSON,reviewDigest,context.actor.id,...args,input.requestId,saved.payload).run();
+  if(!write.meta?.changes)conflict();
+ }
+ return {reference:record.po_number,revision:record.revision,changes,originalTotal:before.totals?.gross??null,proposedTotal:result.snapshot.totals?.gross??null,reviewDigest,proposalSaved:save,readOnly:true,notice:save?"Reviewed proposal saved. Existing order, Finance and supplier notifications remain unchanged.":"Indicative recalculation using current masters. Review supplier routes and warehouse allocations before release; no order or Finance change has been made."};
+}
+
+export async function mixerPOReviewDigest({requestId,eventId,record,quotePayload,proposedPlan,proposedSnapshot,changesJSON}){
+ return sha256Hex(JSON.stringify([requestId,eventId,record.id,record.revision,record.plan_json,record.snapshot_json,quotePayload,proposedPlan,proposedSnapshot,changesJSON]));
 }
