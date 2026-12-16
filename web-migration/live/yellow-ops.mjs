@@ -124,7 +124,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    return out({ok:true});
   }
   return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,canEdit:base.canEdit,
-   categories:YELLOW_CATEGORIES,rows,inventoryAlerts:base.inventoryAlerts||[],financeInventoryUnmatched:base.financeInventoryUnmatched||[],
+   categories:YELLOW_CATEGORIES,rows,inventoryAlerts:base.inventoryAlerts||[],financeInventoryUnmatched:base.financeInventoryUnmatched||[],officeInventoryUnmatched:base.officeInventoryUnmatched||[],
    note:"PO, Kitchen and Office requirements retain separate source identities. Review matching records before dispatch."});
  }
  if(method!=="POST")return error("NOT_FOUND",404);
