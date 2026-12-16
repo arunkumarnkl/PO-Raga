@@ -48,53 +48,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node web-migration/live/tests/live-split-browser.cjs
       - run: npm run build:unified -- production
-      - name: Persist verified lockfiles and restore read-only workflow
+      - name: Persist verified dependency files only
         if: success() && github.ref == 'refs/heads/integration/all-chat-final-reconciliation-20261214'
         run: |
-          cat > .github/workflows/consolidation-validation.yml <<'WORKFLOW'
-          name: Consolidation validation (no deploy)
-          on:
-            push:
-              branches: ['integration/all-chat-final-reconciliation-20261214']
-            workflow_dispatch:
-          permissions:
-            contents: read
-          concurrency:
-            group: consolidation-validation-${{ github.ref }}
-            cancel-in-progress: true
-          jobs:
-            validate:
-              runs-on: ubuntu-latest
-              timeout-minutes: 25
-              steps:
-                - uses: actions/checkout@v4
-                - uses: actions/setup-node@v4
-                  with:
-                    node-version: '22'
-                    cache: npm
-                - run: npm ci
-                - name: Locked dependency security audit
-                  run: npm audit --json > dependency-audit.json
-                  continue-on-error: true
-                - name: Report advisory details
-                  if: always()
-                  run: |
-                    node -e 'const a=require("./dependency-audit.json"); console.log(JSON.stringify({error:a.error,metadata:a.metadata,vulnerabilities:a.vulnerabilities},null,2))'
-                - uses: actions/upload-artifact@v4
-                  if: always()
-                  with:
-                    name: dependency-audit
-                    path: dependency-audit.json
-                - name: Enforce security gate
-                  run: npm audit --audit-level=high
-                - run: npm test
-                - run: npm install --no-save --package-lock=false playwright@1.66.0
-                - run: npx playwright install --with-deps chromium
-                - run: node web-migration/live/tests/live-split-browser.cjs
-                - run: npm run build:unified -- production
-          WORKFLOW
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add package.json package-lock.json .github/workflows/consolidation-validation.yml
-          git commit -m 'Pin validated Wrangler 4.175.0 and restore read-only validation'
+          git add package.json package-lock.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Pin validated Wrangler 4.175.0 dependencies'
           git push origin HEAD:refs/heads/integration/all-chat-final-reconciliation-20261214
