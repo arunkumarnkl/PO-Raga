@@ -10,10 +10,10 @@ export function mixerPaymentSummary(row){
  const matches=JSON.stringify(sessions)===JSON.stringify(expected)&&JSON.stringify(current?.approvedDrinksPackages?.mixerActivation)===JSON.stringify(JSON.parse(row.payload));
  return {...drinksPaymentSummary({id:prefix+row.finance_extra_id,event_id:row.event_id,revision:row.mixer_revision,status:"Confirmed",sync_status:matches?"Current":"Needs review",paid_pence:row.paid_pence,refunded_pence:row.refund_pence,payload:JSON.stringify({labels:{package:"Premium mixer · "+q.format},terms:{pax:q.pax},amounts:{netPence:q.netPence-Number(row.credit_net_pence||0),vatPence:q.vatPence-Number(row.credit_vat_pence||0),grossPence:q.grossPence-Number(row.credit_pence||0)}})}),kind:"mixer",originalGrossPence:q.grossPence,creditPence:Number(row.credit_pence||0),creditNetPence:Number(row.credit_net_pence||0),creditVatPence:Number(row.credit_vat_pence||0),billingStatus:row.billing_status||"Unbilled",invoiceReference:row.invoice_reference||""};
 }
-export async function readMixerReceivables(db,ids){
+export async function readMixerReceivables(db,ids,{scopeProof=false}={}){
  if(!ids.length)return [];
  const rows=await db.prepare("SELECT a.*,m.finance_extra_id,e.billing_status,(SELECT l.reference FROM ops_mixer_invoice i JOIN ops_finance_ledger l ON l.id=i.ledger_id WHERE i.event_id=a.event_id) AS invoice_reference,(SELECT v.value FROM weekly_planning_state w,json_each(w.payload,'$.events') v WHERE w.singleton=1 AND json_extract(v.value,'$.id')=a.event_id) AS planning_event,b.paid_pence,b.refund_pence,b.credit_pence,b.credit_net_pence,b.credit_vat_pence FROM ops_mixer_upgrade_activation a JOIN ops_mixer_finance_balance b ON b.event_id=a.event_id JOIN ops_mixer_upgrade_draft m ON m.event_id=a.event_id JOIN ops_finance_extras e ON e.id=m.finance_extra_id AND e.client_status='Accepted' WHERE a.event_id IN ("+ids.map(()=>"?").join(",")+") ORDER BY a.event_id").bind(...ids).all();
- return (rows.results||[]).map(mixerPaymentSummary);
+ return (rows.results||[]).map(row=>scopeProof?{...mixerPaymentSummary(row),activation:JSON.parse(row.payload)}:mixerPaymentSummary(row));
 }
 export async function readMixerPayments(db,eventId){
  const r=await db.prepare("SELECT l.id,l.entry_date,l.reference,l.amount_pence,'mixer:'||m.finance_extra_id AS commercial_id FROM ops_mixer_payment_allocation a JOIN ops_finance_ledger l ON l.id=a.ledger_id JOIN ops_mixer_upgrade_draft m ON m.event_id=a.event_id WHERE a.event_id=? ORDER BY l.entry_date DESC,l.created_at DESC,l.id").bind(eventId).all();
