@@ -45,7 +45,7 @@ export function yellowPackingBasis(event,rows,handover,sourceRows=[]){
   const v=r.events[event.id];
   return [r.source,r.id,r.name,r.category,r.unit,v.qty,sorted(v.sessions||[],x=>x.name),sorted(v.halls||[],x=>x.hall+"|"+x.qty)];
  });
- return [event.id,event.date,event.venue,sorted(event.halls||[],x=>String(x)),handover?.status||"Draft",handover?.version||0,quantities,sorted(sourceRows,x=>x.itemId+"|"+x.session),event.yellowFinanceWarnings||[]];
+ return [event.id,event.date,event.venue,sorted(event.halls||[],x=>String(x)),handover?.status||"Draft",handover?.version||0,quantities,sorted(sourceRows,x=>x.itemId+"|"+x.session),event.yellowFinanceWarnings||[],event.officeWarnings||[]];
 }
 export function yellowReceiptStatus(fingerprint,receipt,blocked=false){
  if(receipt?.fingerprint===fingerprint&&!blocked)return receipt.printed_at?"Printed":"Prepared";
@@ -92,9 +92,9 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    }))};
   });
   const fromPO=(base.yellowRows||[]).map(row=>({
-   id:row.id,name:row.name,category:row.yellowCategory,unit:row.unit,source:row.financeExtra?"Finance extra":"Saved PO",
+   id:row.id,name:row.name,category:row.yellowCategory,unit:row.unit,source:row.financeExtra?"Finance extra":row.officeRequirement?"Office requirement":"Saved PO",
    events:Object.fromEntries(Object.entries(row.events||{}).map(([eventId,x])=>[eventId,{qty:x.qty??null,halls:x.halls||[]}])),
-   possibleDuplicate:!row.financeExtra&&catalog.some(item=>yellowRowConflict(item,{name:row.name}))
+   possibleDuplicate:!row.financeExtra&&!row.officeRequirement&&catalog.some(item=>yellowRowConflict(item,{name:row.name}))
   }));
   const handovers=await Promise.all(base.events.map(e=>db.prepare(
    "SELECT status,version FROM ops_blue_accessory_handover WHERE event_id=?").bind(e.id).first()));
@@ -102,7 +102,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
   const receipts=await Promise.all(base.events.map(e=>db.prepare("SELECT * FROM ops_yellow_dispatch_receipts WHERE event_id=?").bind(e.id).first()));
   const eventStatuses=await Promise.all(base.events.map(async(e,i)=>{
    const fingerprint=await yellowFingerprint(yellowPackingBasis(e,rows,handovers[i],saved.filter(x=>x.eventId===e.id)));
-   const blocked=!!e.yellowFinanceWarnings?.length;
+   const blocked=!!(e.yellowFinanceWarnings?.length||e.officeWarnings?.length);
    let previous=null;try{previous=JSON.parse(receipts[i]?.printed_quantities||"null");}catch{}
    return {...e,kitchenHandover:handovers[i]?.status||"Draft",yellowFingerprint:fingerprint,yellowDispatch:yellowReceiptStatus(fingerprint,receipts[i],blocked),yellowBlocked:blocked,yellowPrintedAt:receipts[i]?.snapshot_printed_at||null,yellowQuantityChanges:dispatchQuantityChanges(previous,dispatchQuantitySnapshot(rows,e.id))};
   }));
@@ -111,7 +111,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    const e=eventStatuses.find(e=>e.id===x?.eventId);
    if(!e||!["prepare","printed"].includes(x?.action)||x.fingerprint!==e.yellowFingerprint)return error("REVISION_CONFLICT",409);
    if(!await eventContext(e.id))return error("EVENT_NOT_FOUND",404);
-   if(e.yellowBlocked)return error("FINANCE_WAREHOUSE_REVIEW_REQUIRED",409);
+   if(e.yellowBlocked)return error(e.officeWarnings?.length?"OFFICE_REQUIREMENTS_REVIEW_REQUIRED":"FINANCE_WAREHOUSE_REVIEW_REQUIRED",409);
    if(x.action==="printed"){
     if(!["Prepared","Printed"].includes(e.yellowDispatch))return error("PREPARE_YELLOW_FIRST",409);
     const r=await db.prepare("UPDATE ops_yellow_dispatch_receipts SET printed_at=unixepoch(),printed_by=?,last_printed_fingerprint=fingerprint,printed_quantities=?,snapshot_printed_at=unixepoch() WHERE event_id=? AND fingerprint=?").bind(session.id,JSON.stringify(dispatchQuantitySnapshot(rows,e.id)),e.id,e.yellowFingerprint).run();
@@ -125,7 +125,7 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
   }
   return out({ok:true,week:base.week,weekEnd:base.weekEnd,events:eventStatuses,canEdit:base.canEdit,
    categories:YELLOW_CATEGORIES,rows,inventoryAlerts:base.inventoryAlerts||[],financeInventoryUnmatched:base.financeInventoryUnmatched||[],
-   note:"PO and Kitchen values remain separate. Matching records require a dispatch review; they are not silently added together."});
+   note:"PO, Kitchen and Office requirements retain separate source identities. Review matching records before dispatch."});
  }
  if(method!=="POST")return error("NOT_FOUND",404);
  if(!editor)return error("ROLE_FORBIDDEN",403);
