@@ -172,8 +172,10 @@ async function recordRoutingChanges(db,before,after){
 }
 const display=r=>({id:r.id,number:r.po_number,eventName:r.event_name,eventDate:r.event_date,venue:r.venue,status:r.status,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at,createdBy:r.created_by});
 async function readJSON(request){if(!String(request.headers.get("Content-Type")||"").includes("application/json"))throw Error("JSON_REQUIRED");const s=await request.text();if(s.length>65536)throw Error("BODY_TOO_LARGE");return JSON.parse(s);}
-export async function calculateSnapshot(env,input,session=null){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);
+export async function calculateSnapshot(env,input,session=null,{previewMixerQuote=null}={}){const plan=validatePlan(input);const meta=validMetadata(input);const data=await loadMasters(env.DB);
  await resolvePOPackagePolicy(env.DB,input,plan,session);
+ // The fourth argument is supplied exclusively by the authorised server-side read-only amendment preview, never by request JSON.
+ if(previewMixerQuote){if(!input.planningEventId||!plan.packagePolicy||plan.packagePolicy.alcoholService||previewMixerQuote.approvalRequired!==true)throw Error("MIXER_AMENDMENT_PO_REVIEW_REQUIRED");plan.packagePolicy.premiumMixerUpgrade=previewMixerQuote;}
  if(protectedPO(plan)){plan.planningEventId=String(input.planningEventId);plan.planningInputStamp=input.planningInputStamp;}
  const lookup=await loadLookupMasters(env.DB);
  const venue=lookup.venues.find(v=>v.name.trim().toLowerCase()===meta.venue.trim().toLowerCase());
