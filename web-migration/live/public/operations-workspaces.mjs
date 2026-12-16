@@ -1128,8 +1128,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const b=p.reconciliation||{hold:"Refresh the payment summary."};
    const figures=b.review?'<small>'+esc(b.billing||"Billing review")+' · Received '+cash(b.review.received)+' · Refunded '+cash(b.review.refunded)+' · Net paid '+cash(b.net)+' · Proposed reduction '+cash(b.reduction)+' · Revised balance '+cash(b.outstanding)+' · Possible overpayment '+cash(b.overpayment)+'</small>':"";
    const linked=b.review?.orderId?'<strong>Linked PO '+esc(b.reference)+' · rev '+b.review.orderRevision+'</strong>':"";
+   const documents=b.invoice?'<label><input type="checkbox" name="verifiedCredit" required> Verified invoice '+esc(b.invoice.reference)+' ('+cash(b.invoice.amount_pence)+') and credit '+esc(b.credit.reference)+' ('+cash(b.credit.amount_pence)+') against this package</label>':"";
+   const acknowledgements=b.hold?"":(b.dispatches||[]).map((d,i)=>'<label>'+esc(d.label)+'<input name="ack'+i+'" maxlength="250" required placeholder="Supplier cancellation acknowledgement reference"></label>').join("");
    const action=b.hold?'<small>'+esc(b.hold)+'</small>':'<button type="submit">Review &amp; approve</button>';
-   out+='<form class="ops-work-fields" data-ops-form="settle-drinks"><input type="hidden" name="requestId" value="'+esc(p.id)+'"><strong>'+title+' · '+cash(p.originalPence)+' → '+cash(p.proposedPence)+'</strong><span>'+esc(p.terms)+'</span>'+figures+linked+action+'</form>';
+   out+='<form class="ops-work-fields" data-ops-form="settle-drinks"><input type="hidden" name="requestId" value="'+esc(p.id)+'"><strong>'+title+' · '+cash(p.originalPence)+' → '+cash(p.proposedPence)+'</strong><span>'+esc(p.terms)+'</span>'+figures+linked+documents+acknowledgements+action+'</form>';
   }
   const billable=rows.filter(r=>r.kind==="mixer"&&r.syncStatus==="Current"&&r.billingStatus==="Unbilled");
   for(const r of rows.filter(r=>r.kind==="mixer"&&["Invoiced","Credited"].includes(r.billingStatus)))out+='<p>'+esc(r.packageName)+' · Invoice '+esc(r.invoiceReference)+' · '+cash(r.originalGrossPence)+' · Credited '+cash(r.creditPence)+'</p>';
@@ -3329,9 +3331,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const cancel=p.settlementScope==="cancel-all",b=p.reconciliation;
     if(!b?.review||b.hold)throw Error("Review the current invoice, payment and order details.");
     const linked=!!b.review.orderId;
-    const order=linked?" Cancel linked PO "+b.reference+" revision "+b.review.orderRevision+" too? Confirm all its contents can be cancelled and no supplier has received it.":"";
-    if(!window.confirm((cancel?"Cancel the full drinks package and reverse its unbilled charge?":"Reduce the drinks charge from "+cash(p.originalPence)+" to "+cash(p.proposedPence)+" without changing service?")+order+" Net paid "+cash(b.net)+". Possible overpayment "+cash(b.overpayment)+". Client sharing will close. No refund or supplier message will be sent."))return;
-    await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,action:"settle-service",confirm:true,requestId:p.id,scope:p.settlementScope,originalPence:p.originalPence,expectedPence:p.proposedPence,review:b.review,confirmUnsent:linked});
+    const issued=b.dispatches?.length>0;
+    const acknowledgements=(b.dispatches||[]).map((_,i)=>x["ack"+i]?.trim());
+    if(acknowledgements.some(v=>!v)||b.invoice&&!x.verifiedCredit)throw Error("Verify the documents and enter each supplier acknowledgement.");
+    const order=linked?" Cancel linked PO "+b.reference+" revision "+b.review.orderRevision+" too? "+(issued?"Confirm all suppliers have acknowledged cancellation of the entire order.":"Confirm all its contents can be cancelled and no supplier has received it."):"";
+    if(!window.confirm((cancel?"Cancel the full drinks package and reconcile its charge?":"Reduce the drinks charge from "+cash(p.originalPence)+" to "+cash(p.proposedPence)+" without changing service?")+order+" Net paid "+cash(b.net)+". Possible overpayment "+cash(b.overpayment)+". Client sharing will close. No refund or supplier message will be sent."))return;
+    await call("/api/ops/finance/drinks-discounts","POST",{eventId:state.eventId,action:"settle-service",confirm:true,requestId:p.id,scope:p.settlementScope,originalPence:p.originalPence,expectedPence:p.proposedPence,review:b.review,confirmUnsent:linked&&!issued,confirmSupplierCancellation:issued,acknowledgements,confirmCredit:!!x.verifiedCredit,invoiceReference:b.invoice?.reference,creditReference:b.credit?.reference});
     await done((linked?"Drinks and linked PO cancelled.":cancel?"Drinks cancelled.":"Price reduction applied.")+(b.overpayment?" Review the overpayment of "+cash(b.overpayment)+".":""));
    }else if(kind==="drinks-discount"){
     const row=state.drinksDiscounts?.rows?.find(r=>r.id===x.commercialId);if(!row)throw Error("Select a drinks package.");
