@@ -3,11 +3,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {transformSync} from "esbuild";
 import {partitionPlanningAssets} from "./planning-asset-budget.mjs";
 const root=fileURLToPath(new URL("../public/",import.meta.url));
 const allowed=["index.html","app.mjs","admin-ui.mjs","hybrid-ui.mjs","po-ui.mjs","permissions.mjs","style.css",...["negroni","rob-roy","white-russian","espresso"].map(name=>"recipe-photos/"+name+".jpg")];
 const planning=["planning.html","planning-redirect.mjs","planning.css","planning.mjs","planning-engine.mjs","planning-method.mjs","planning-import.mjs"];
-const {coreEncoded,workspaceEncoded,sizes}=partitionPlanningAssets(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
+// Optimise generated assets only; retain authored sources and legal comments.
+function compact(name,source){
+ if(!/\.(mjs|css)$/.test(name))return source;
+ const result=transformSync(source,{loader:name.endsWith(".css")?"css":"js",minifyWhitespace:true,legalComments:"inline",target:"esnext"}).code;
+ return JSON.stringify(result).length<JSON.stringify(source).length?result:source;
+}
+const {coreEncoded,workspaceEncoded,sizes}=partitionPlanningAssets(Object.fromEntries(planning.map(name=>["/"+name,compact(name,fs.readFileSync(path.join(root,name),"utf8"))])));
 const internal=process.argv.includes("--internal");
 const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};
@@ -20,6 +27,7 @@ for(const name of allowed){
  if(name==="index.html")contents=contents.split(/(<(?:pre|textarea|script|style)\b[^>]*>[\s\S]*?<\/(?:pre|textarea|script|style)>)/gi)
   .map((part,i)=>i%2?part:part.replace(/^[ \t]+(?=<)/gm,"")).join("");
  if(name==="style.css")contents=contents.replace(/^[ \t]*\/\*[^\r\n]*\*\/[ \t]*\r?\n/gm,"");
+ contents=compact(name,contents);
  map["/"+name]=internal&&name==="index.html"?contents.replace("STAGING BUILD · SECURE PO","INTERNAL · SECURE PO"):contents;
 }
 if(Object.keys(map).length!==allowed.length)throw Error("Embedded asset inventory mismatch");
