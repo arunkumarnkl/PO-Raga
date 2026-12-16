@@ -9,11 +9,12 @@ export function mixerAmendmentQuote({approved,sessions,packages,products,format,
  const previous={format:previousFormat,netPence:prior?.netPence||0,vatPence:prior?.vatPence||0,grossPence:prior?.grossPence||0};
  return {kind:"Mixer format",previous,next,delta:{netPence:next.netPence-previous.netPence,vatPence:next.vatPence-previous.vatPence,grossPence:next.grossPence-previous.grossPence},notice:"Quotation comparison only. Existing credits, invoices, payments and supplier orders require separate reconciliation."};
 }
-export async function amendmentQuoteContext(db,{eventId,event,planning,current,masterRevision,actor,input}){
+export async function amendmentQuoteContext(db,{eventId,event,planning,current,masterRevision,actor,input},serviceReview=false){
  if(!actor?.authorised||!actor.id)throw Error("ROLE_FORBIDDEN");
  if(!current||!event?.approvedDrinksPackages||typeof input.requestId!=="string"||input.confirm!==true)throw Error("DRINKS_AMENDMENT_APPROVED_BASIS_REQUIRED");
  const r=await db.prepare("SELECT id,kind,basis FROM ops_drinks_amendment_request WHERE id=? AND event_id=?").bind(input.requestId,eventId).first();
- if(!r||r.kind!=="Mixer format")throw Error("MIXER_AMENDMENT_REQUEST_REQUIRED");
+ if(serviceReview){if(!r||!["Service","Cancellation","Rebooking"].includes(r.kind))throw Error("SERVICE_AMENDMENT_REQUEST_REQUIRED");}
+ else if(!r||r.kind!=="Mixer format")throw Error("MIXER_AMENDMENT_REQUEST_REQUIRED");
  const b=JSON.parse(r.basis);
  if(b.planningRevision!==planning.revision||b.packageRevision!==current.revision||b.masterRevision!==masterRevision||JSON.stringify(b.approved)!==JSON.stringify(event.approvedDrinksPackages)||JSON.stringify(b.sessions)!==JSON.stringify(event.sessions.map(({name,pax})=>({name,pax}))))throw Error("DRINKS_AMENDMENT_REVISION_CONFLICT");
  const commercial=JSON.stringify(b.commercial),orders=JSON.stringify(b.orders);

@@ -337,8 +337,39 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
    kind.setAttribute("aria-label","Amendment type");change.placeholder="Requested change";change.maxLength=2000;reason.placeholder="Reason for change";reason.maxLength=500;submit.type="button";
    const renderRequests=rows=>{history.replaceChildren();for(const r of rows||[]){
     const line=make("div");line.append(make("p",r.kind+" · "+r.requestedChange+" · "+r.status+" · linked POs: "+r.linkedOrders.map(o=>o.reference+" rev "+o.revision).join(", ")));history.append(line);
-    if(r.kind!=="Mixer format")continue;
+
     const update=async(input,control)=>{if(!active())return;control.disabled=true;try{await call(endpoint,"POST",{...input,requestId:r.id,confirm:true,expectedRevision:event.revision,masterRevision:master.revision});if(["amendment-mixer-release","amendment-mixer-po-release"].includes(input.action)){if(active())await onApproved();if(active())status.textContent=input.action==="amendment-mixer-po-release"?"Mixer amendment and linked PO revised. Supplier reissue review required.":"Premium mixer amendment released. Reopen the editor to refresh approved service.";return;}const refreshed=await call(endpoint);if(active())renderRequests(refreshed.amendmentRequests);}catch(e){if(active())status.textContent=e.message;}finally{control.disabled=false;}};
+    if(r.kind!=="Mixer format"){
+     const field=(label,type="text")=>{const node=make("input");node.type=type;node.placeholder=label;node.setAttribute("aria-label",label);line.append(node);return node;};
+     const action=(label,fn)=>{const button=make("button",label);button.type="button";button.disabled=locked;button.onclick=()=>{if(active()&&!locked)fn(button);};line.append(button);};
+     const cash=n=>new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(n/100);
+     line.append(make("p","Reason · "+r.reason),make("small","Figures cover additional drinks charges including VAT, before credits or payments. The contract price is excluded."));
+     if(!r.serviceProposal){
+      const terms=field("Proposed terms and service details");terms.maxLength=1500;
+      const date=r.kind==="Rebooking"?field("New event date","date"):null;
+      const amount=field(r.kind==="Cancellation"?"Total cancellation charge (£)":"Revised additional drinks total (£)");
+      amount.inputMode="decimal";
+      action("Save proposed terms",button=>{
+       const value=amount.value.trim();
+       if(!terms.value.trim()||!/^\d{1,8}(?:\.\d{1,2})?$/.test(value)||date&&!date.value){status.textContent="Enter terms, a valid amount in pounds and any required date.";return;}
+       const proposedPence=Math.round(Number(value)*100);
+       if(window.confirm("Save the proposed total of "+cash(proposedPence)+" for client review? Existing charges and orders will stay unchanged."))update({action:"service-proposal",terms:terms.value,proposedDate:date?.value||null,proposedPence},button);
+      });
+     }else{
+      const p=JSON.parse(r.serviceProposal);
+      line.append(make("p",p.terms),make("p","Additional charges · "+cash(p.originalPence)+" → "+cash(p.proposedPence)+" · Difference "+cash(p.deltaPence)));
+      if(p.proposedDate)line.append(make("p","Event date · "+(p.date||"Unscheduled")+" → "+p.proposedDate));
+      if(!r.serviceDecision){
+       const evidence=field("Client decision evidence reference");evidence.maxLength=500;
+       for(const decision of ["Accepted","Declined"])action("Record client decision · "+decision,button=>{
+        if(!evidence.value.trim()){status.textContent="Enter the client decision evidence reference.";return;}
+        if(window.confirm("Record the client's decision as "+decision+" for these exact terms? This cannot be edited."))update({action:"service-response",decision,proposal:r.serviceProposal,evidence:evidence.value},button);
+       });
+      }
+      if(r.serviceDecision==="Accepted")line.append(make("strong","Pending release. Review Finance, event details and linked orders before applying changes. No refund or supplier notice has been issued."));
+     }
+     continue;
+    }
     if(r.quotePayload){const q=JSON.parse(r.quotePayload),money=n=>new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(n/100);line.append(make("p",q.previous.format+" "+money(q.previous.grossPence)+" → "+q.next.format+" "+money(q.next.grossPence)+" · Difference "+money(q.delta.grossPence)),make("small",q.notice));
      if(r.linkedOrders.length&&q.next.approvalRequired&&!r.status.startsWith("Released")){const preview=make("button","Preview linked PO changes"),impact=make("div");preview.type="button";line.append(preview,impact);preview.onclick=async()=>{if(!active())return;preview.disabled=true;impact.textContent="Calculating revised procurement…";try{const {preview:p}=await call(endpoint,"POST",{action:"amendment-mixer-po-preview",requestId:r.id,quotePayload:r.quotePayload,confirm:true,expectedRevision:event.revision,masterRevision:master.revision});if(!active())return;impact.replaceChildren(make("p",p.reference+" · rev "+p.revision),make("p","PO total including VAT · "+[p.originalTotal,p.proposedTotal].map(v=>Number.isFinite(v)?money(Math.round(v*100)):"Unavailable").join(" → ")),make("small",p.notice));for(const x of p.changes)impact.append(make("p",x.name+" · "+x.source+" · "+x.previous+" → "+x.proposed+" "+x.unit));if(!p.changes.length)impact.append(make("p","No quantity or route changes detected."));if(r.status==="Client agreement recorded · not released"&&!r.poReviewDigest){if(!locked&&event.canSyncAmendmentOrder&&r.linkedOrders.length===1){
  const syncOrder=make("button","Approve amendment & update saved PO");syncOrder.type="button";impact.append(syncOrder);

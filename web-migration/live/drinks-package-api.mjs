@@ -10,6 +10,7 @@ import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot,clientMixerQuote} from "./drinks-mixer-commercial.mjs";
 import {preparePremiumMixerProcurement} from "./po-premium-mixer.mjs";
+import {reviewServiceAmendment} from "./drinks-service-review.mjs";
 import {createDrinksAmendmentRequest,readDrinksAmendmentRequests} from "./drinks-amendment-request.mjs";
 import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote,releaseFirstMixerAmendment,releaseReplacementMixerAmendment} from "./drinks-amendment-quote.mjs";
 
@@ -131,6 +132,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
+  if(["service-proposal","service-response"].includes(input.action)){
+   if(access.role!=="Planner"||!can(session,"eventSheets","edit")||!plannerOwnsEvent(session,event))return fail("ROLE_FORBIDDEN",403);
+   try{return json(await reviewServiceAmendment(db,{eventId,event,planning:row,current,masterRevision:master.revision,actor:{id:session.id,authorised:true},input}));}
+   catch(e){if(e.message==="DRINKS_AMENDMENT_REVISION_CONFLICT")return fail(e.message,409);throw e;}
+  }
   if(input.action==="amendment-request"){
    const result=await createDrinksAmendmentRequest(db,{eventId,event,planning:row,current,masterRevision:master.revision,actor:{id:session.id,authorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},input});
    return json({ok:true,...result});
