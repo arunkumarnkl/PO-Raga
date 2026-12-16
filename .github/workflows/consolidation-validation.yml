@@ -43,3 +43,19 @@ jobs:
           node --input-type=module -e 'import {EMBEDDED_ASSETS as a} from "./web-migration/live/static-embedded.mjs"; console.log(Object.entries(a).filter(([k])=>k!=="/").map(([k,v])=>[k,JSON.stringify(v).length]).sort((a,b)=>b[1]-a[1]))'
       - name: Locate release configuration
         run: git ls-files '*wrangler*.toml' '*wrangler*.jsonc'
+      - name: Offline Worker bundle dry-run (no deployment)
+        run: npx --no-install wrangler deploy --dry-run --config wrangler.production.example.toml --outdir "$RUNNER_TEMP/po-raga-dry-run"
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Measure syntax-aware whitespace optimisation candidates
+        run: |
+          node --input-type=module <<'NODE'
+          import {transform} from 'esbuild';
+          import {EMBEDDED_ASSETS as assets} from './web-migration/live/static-embedded.mjs';
+          import {PLANNING_ASSETS as planning} from './web-migration/live/planning-embedded.mjs';
+          for (const [name,source] of Object.entries({...assets,...planning})) {
+            if (!/\.(mjs|css)$/.test(name)) continue;
+            const result=await transform(source,{loader:name.endsWith('.css')?'css':'js',minifyWhitespace:true,legalComments:'inline',target:'esnext'});
+            console.log(name,JSON.stringify(source).length,JSON.stringify(result.code).length);
+          }
+          NODE
