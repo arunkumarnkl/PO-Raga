@@ -4,10 +4,10 @@ export function drinksPaymentSummary(row){
  const p=JSON.parse(row.payload),gross=row.status==="Cancelled"?0:p.amounts.grossPence,received=Number(row.paid_pence||0),refunded=Number(row.refunded_pence||0),paid=received-refunded,confirmed=row.status==="Confirmed",syncStatus=row.sync_status||"Current",balance=confirmed||row.status==="Cancelled"?gross-paid:0;
  return {id:row.id,eventId:row.event_id,revision:row.revision,packageName:p.labels.package,status:row.status,syncStatus,pax:p.terms.pax,netPence:row.status==="Cancelled"?0:p.amounts.netPence,vatPence:row.status==="Cancelled"?0:p.amounts.vatPence,grossPence:gross,receivedPence:received,refundedPence:refunded,paidPence:paid,provisionalPence:row.status==="Provisional"?gross:0,outstandingPence:Math.max(0,balance),overpaidPence:Math.max(0,-balance),paymentStatus:syncStatus!=="Current"?"PAX review required":row.status==="Provisional"?"Provisional":balance<0?"Overpaid":balance===0?(gross===0?"No charge":"Paid"):paid?"Part paid":"Unpaid"};
 }
-export async function readDrinksReceivables(db,ids){
+export async function readDrinksReceivables(db,ids,{scopeProof=false}={}){
  if(!ids.length)return [];
  const rows=await db.prepare("SELECT c.*,COALESCE(s.sync_status,'Current') AS sync_status,COALESCE((SELECT SUM(l.amount_pence) FROM ops_drinks_payment_allocation a JOIN ops_finance_ledger l ON l.id=a.ledger_id WHERE a.commercial_id=c.id),0) AS paid_pence,COALESCE((SELECT SUM(r.amount_pence) FROM ops_drinks_payment_refund r JOIN ops_drinks_payment_allocation a ON a.ledger_id=r.ledger_id WHERE a.commercial_id=c.id),0) AS refunded_pence FROM ops_drinks_commercial c LEFT JOIN ops_drinks_pax_state s ON s.id=c.id WHERE c.event_id IN ("+ids.map(()=>"?").join(",")+") ORDER BY c.event_id,c.scope_type,c.scope_slot").bind(...ids).all();
- return (rows.results||[]).map(drinksPaymentSummary);
+ return (rows.results||[]).map(row=>scopeProof?{...drinksPaymentSummary(row),scopeBasis:{id:row.id,revision:row.revision,status:row.status,payload:row.payload}}:drinksPaymentSummary(row));
 }
 export async function recordDrinksPayment(db,{eventId,commercialId,expectedRevision,amountPence,entryDate,reference,actor}){
  if(!["Finance","OPM"].includes(actor?.role)||!actor.id)throw Error("FINANCE_ROLE_REQUIRED");
