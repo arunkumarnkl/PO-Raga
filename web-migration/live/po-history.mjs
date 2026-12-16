@@ -9,7 +9,8 @@ import {sha256Hex} from "./auth.mjs";
 import {validPOSource,warehouseSource,namedVendorId,routingChanges,routingAlert} from "./warehouse-items.mjs";
 import {vendorMailGroup,warehouseMailGroup,sendSavedPO,sendRoutedMail,getLiveMailSettings} from "./email-routing.mjs";
 import {getMailTemplates,renderMail} from "./mail-templates.mjs";
-import {getPlanningEvent,syncPlanningFromPO,plannerOwnsEvent,plannerMayAccessLinkedPO,plannerOrderScopeSQL} from "./weekly-planning.mjs";
+import {getPlanningEvent,syncPlanningFromPO,plannerOwnsEvent,plannerMayAccessLinkedPO,plannerOrderScopeSQL,kitchenBlueCatalogue} from "./weekly-planning.mjs";
+import {readOfficeWarehouseDemand,officePOSupplement} from "./office-warehouse-demand.mjs";
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
@@ -226,6 +227,14 @@ async function notifyDrinksAmendments(env,session,record,previousRecord,snapshot
   for(const source of active)if(![...history.history.keys()].some(k=>JSON.parse(k)[0]===source))outcomes.push({status:"Review required",message:"New supplier route: "+source+" · first issue requires review."});
  }catch(e){outcomes.push({status:"Not sent",message:e.message||"MAIL_REVIEW_REQUIRED"});}
  return outcomes;
+}
+async function linkedOfficePOSupplement(db,record){
+ const saved=JSON.parse(record.plan_json||"{}");
+ if(!saved.planningEventId)return null;
+ const link=await getPlanningEvent(db,saved.planningEventId);
+ if(!link||link.order?.id!==record.id||link.order.revision!==record.revision)return null;
+ const entries=await readOfficeWarehouseDemand(db,[link.event],await kitchenBlueCatalogue(db));
+ return {...officePOSupplement(entries.get(link.event.id)),planningRevision:link.stateRevision,stale:link.order.stale};
 }
 async function reviewedMixerSupplierPlan(env,record){
  const db=env.DB,saved=JSON.parse(record.plan_json),snapshot=JSON.parse(record.snapshot_json),requestId=saved.mixerReissuePending;
@@ -498,7 +507,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   const snapshot=JSON.parse(record.snapshot_json);
   let masters;try{masters=await exportMasters(env.DB);}catch{return refuse("EXPORT_MASTERS_UNAVAILABLE",503);}
   const routes=await getLiveMailSettings(env);
-  return send({...exportOptions(record,snapshot,masters,routes,await removedSupplierNotices(env.DB,record,snapshot,masters,routes)),mixerReissueHeld:reissueHeld});
+  return send({...exportOptions(record,snapshot,masters,routes,await removedSupplierNotices(env.DB,record,snapshot,masters,routes)),mixerReissueHeld:reissueHeld,officeSupplement:await linkedOfficePOSupplement(env.DB,record)});
  }
  if(segments.length===4&&segments[3]==="routing-email"&&method==="POST"){
   if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
