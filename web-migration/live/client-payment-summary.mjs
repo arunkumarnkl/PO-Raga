@@ -1,28 +1,38 @@
 import {readDrinksReceivables} from "./drinks-commercial-payments.mjs";
-import {readMixerReceivables} from "./drinks-mixer-payments.mjs";
+import {projectCommercialQuoteRow} from "./drinks-commercial-client.mjs";
+import {sha256Hex} from "./auth.mjs";
 import {eventPortalSettings,normalizePortalPermissions} from "./client-portal-model.mjs";
 
-// A payment view is not acceptance evidence. Share only the explicitly released
-// charges, and do not disclose IDs, bank references, Finance actors or costs.
+// Payment disclosure must match a released quote, not merely a charge total.
+// A provisional quote can become visible only after its exact immutable
+// acceptance and unchanged confirmation. Unquoted mixer charges stay private.
+const digestPattern=/^[a-f0-9]{64}$/;
+async function provedRows(db,eventId){
+ const rows=await readDrinksReceivables(db,[eventId],{scopeProof:true});
+ return Promise.all(rows.map(async r=>({...r,scopeDigest:await sha256Hex(r.scopeBasis.payload)})));
+}
 export function clientPaymentProjection(rows,scope){
  if(!Array.isArray(scope)||!scope.length)return [];
  const money=n=>Number.isSafeInteger(n)&&n>=0;
  return rows.flatMap(r=>{
-  const allowed=scope.find(s=>s.id===r.id&&s.name===r.packageName&&s.originalGrossPence===(r.originalGrossPence??r.grossPence));
-  if(!allowed||r.status!=="Confirmed"||r.syncStatus!=="Current"||r.revision!==allowed.revision&&!(allowed.provisional===true&&r.revision===allowed.revision+1))return [];
-  const amounts=[r.grossPence,r.receivedPence,r.refundedPence,r.outstandingPence,r.overpaidPence,r.creditPence??0];
+  const allowed=scope.find(s=>s.id===r.id&&s.name===r.packageName&&s.originalGrossPence===r.grossPence&&digestPattern.test(s.digest||"")&&s.digest===r.scopeDigest);
+  if(!allowed||r.kind==="mixer"||r.status!=="Confirmed"||r.syncStatus!=="Current")return [];
+  if(allowed.provisional===true?(r.revision!==allowed.revision+1||r.scopeBasis?.acceptedPredecessor!==true):r.revision!==allowed.revision)return [];
+  const amounts=[r.grossPence,r.receivedPence,r.refundedPence,r.outstandingPence,r.overpaidPence];
   if(!amounts.every(money))return [];
-  return [{name:r.packageName,originalGrossPence:allowed.originalGrossPence,grossPence:r.grossPence,receivedPence:r.receivedPence,refundedPence:r.refundedPence,creditPence:r.creditPence??0,outstandingPence:r.outstandingPence,overpaidPence:r.overpaidPence,status:r.paymentStatus}];
+  return [{name:r.packageName,originalGrossPence:allowed.originalGrossPence,grossPence:r.grossPence,receivedPence:r.receivedPence,refundedPence:r.refundedPence,creditPence:0,outstandingPence:r.outstandingPence,overpaidPence:r.overpaidPence,status:r.paymentStatus}];
  });
+}
+export function paymentScopeFromQuote(rows,quote){
+ if(!Array.isArray(quote?.rows))return [];
+ return rows.filter(r=>r.kind!=="mixer"&&r.scopeBasis&&digestPattern.test(r.scopeDigest||"")&&r.syncStatus==="Current"&&r.grossPence>0&&(r.status==="Confirmed"||r.status==="Provisional")&&quote.rows.some(q=>JSON.stringify(q)===JSON.stringify(projectCommercialQuoteRow(r.scopeBasis)))).map(r=>({id:r.id,name:r.packageName,revision:r.revision,originalGrossPence:r.grossPence,provisional:r.status==="Provisional",digest:r.scopeDigest}));
 }
 export async function buildClientPaymentScope(db,eventId,drinks){
  if(!drinks?.commercialQuote)return [];
- const allowed=drinks.commercialQuote.rows;
- const rows=[...await readDrinksReceivables(db,[eventId]),...await readMixerReceivables(db,[eventId])];
- return rows.filter(r=>r.syncStatus==="Current"&&r.grossPence>0&&(r.status==="Confirmed"||r.status==="Provisional")&&(r.kind==="mixer"||allowed.some(q=>q.id===r.id&&q.revision===r.revision&&q.grossPence===r.grossPence))).map(r=>({id:r.id,name:r.packageName,revision:r.revision,originalGrossPence:r.originalGrossPence??r.grossPence,provisional:r.status==="Provisional"}));
+ return paymentScopeFromQuote(await provedRows(db,eventId),drinks.commercialQuote);
 }
 export async function readClientPaymentSummary(db,eventId,label){
- if(label?.sharePortal!==true||!Array.isArray(label.paymentScope)||!label.paymentScope.length)return null;
+ if(label?.sharePortal!==true||!Array.isArray(label.paymentScope)||!label.paymentScope.some(s=>digestPattern.test(s.digest||"")))return null;
  const original=normalizePortalPermissions(label.permissions);
  if(original.drinks==="hidden"||original.extras==="hidden")return null;
  const planning=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
@@ -32,6 +42,6 @@ export async function readClientPaymentSummary(db,eventId,label){
  if(current.drinks==="hidden"||current.extras==="hidden")return null;
  const draft=await db.prepare("SELECT payload FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
  if(!draft||JSON.parse(draft.payload).shareWithClient!==true)return null;
- const rows=clientPaymentProjection([...await readDrinksReceivables(db,[eventId]),...await readMixerReceivables(db,[eventId])],label.paymentScope);
+ const rows=clientPaymentProjection(await provedRows(db,eventId),label.paymentScope);
  return rows.length?{rows}:null;
 }
