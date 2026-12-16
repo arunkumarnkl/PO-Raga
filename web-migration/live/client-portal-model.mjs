@@ -109,6 +109,7 @@ export function portalAcceptanceSections(model){
  if(p.personalisation!=="hidden"&&v.personalisation)sections.push(["personalisation","Menu personalisation"]);
  if(p.food!=="hidden")sections.push(["food","Food menu"]);
  if(p.drinks!=="hidden"&&model.drinks)sections.push(["drinks","Drinks packages and displayed charges"]);
+ if(p.drinks!=="hidden"&&model.drinks?.serviceQuote)sections.push(["alcoholService","Alcohol service sessions and drink selections"]);
  if(p.extras!=="hidden"&&model.iceCharge)sections.push(["extras","Ice charges"]);
  return sections.map(([key,label])=>({key,label}));
 }

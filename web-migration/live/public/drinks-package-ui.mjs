@@ -488,7 +488,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const settings=make("details"),settingsTitle=make("summary","Client sharing / pricing / finance options");settings.className="dp-event-package-settings";settings.append(settingsTitle);(drinksActions||host).insertBefore(settings,actions);
   const sharing=make("div");sharing.className="ops-work-actions dp-client-sharing";settings.append(sharing);
   const checkbox=(label,value)=>{const l=make("label"),input=make("input");input.type="checkbox";input.checked=value===true;l.append(input,doc.createTextNode(label));sharing.append(l);return input;};
-  const share=checkbox("Enable client package selection",draft.shareWithClient),prices=checkbox("Show client prices",false);prices.disabled=true;prices.closest("label").hidden=true;
+  const share=checkbox("Share packages or saved service quotation with client",draft.shareWithClient),prices=checkbox("Show client prices",false);prices.disabled=true;prices.closest("label").hidden=true;
   const priceHost=make("div");settings.append(priceHost);
   const collectPrices=mountPlannerPackagePrices({host:priceHost,packages:master.packages,initial:draft.priceOverrides||event.approved?.priceOverrides||[]});
   if(event.eligibleSales?.length)priceHost.append(make("p","Existing manual drinks charges require Finance review before managed add-ons."));
@@ -631,7 +631,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
   if(!serviceEditable)serviceHost.append(make("small","Service configuration changes are restricted while existing commercial, mixer or approved records require reconciliation."));
   pickerModel.serviceEditor=service;refreshService=service.refresh;
-  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?(collectCommercial?"Save service quotation & sync Finance":"Save service configuration draft"):"Save draft & sync Finance";quoteButton.disabled=on&&!serviceEditable;share.disabled=on;if(on)share.checked=false;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=!canApprove||dirty||!!event.approved?.mixerActivation||!!event.approved?.alcoholService;if(event.approved?.mixerActivation||event.approved?.alcoholService){save.disabled=true;quoteButton.disabled=true;}}
+  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?(collectCommercial?"Save service quotation & sync Finance":"Save service configuration draft"):"Save draft & sync Finance";quoteButton.disabled=on&&!serviceEditable;share.disabled=on&&!serviceEditable;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=!canApprove||dirty||!!event.approved?.mixerActivation||!!event.approved?.alcoholService;if(event.approved?.mixerActivation||event.approved?.alcoholService){save.disabled=true;quoteButton.disabled=true;}}
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
@@ -712,7 +712,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
      if(serviceCommercialSaved&&!collectCommercial)throw Error("Review commercial pricing before changing a saved service quotation.");
      const serviceTerms=collectCommercial?collectCommercial():undefined;
      pending=true;save.disabled=approve.disabled=true;
-     const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:false,showPrices:false,...(serviceTerms!==undefined?{commercial:serviceTerms}:{})});
+     const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:serviceTerms!==undefined&&share.checked,showPrices:false,...(serviceTerms!==undefined?{commercial:serviceTerms}:{})});
      if(!active())return false;
      event.revision=saved.revision;service.lockEnabled();savedSelection=structuredClone(selection);dirty=false;canApprove=!!saved.commercialSaved;serviceCommercialSaved=!!saved.commercialSaved;host.dataset.packagePending="yes";
      status.textContent=serviceCommercialSaved?"Alcohol service quotation saved · awaiting verified client acceptance and Planner approval":"Alcohol service draft saved · no Finance posting or PO release";sync();invalidateQuote();

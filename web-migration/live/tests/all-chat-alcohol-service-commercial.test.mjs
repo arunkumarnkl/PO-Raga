@@ -20,7 +20,9 @@ test("Service commercial transition protects existing charges and prevents uncla
  assert.throws(()=>assertAlcoholServiceCommercialTransition({records,commercial:true}),/ALCOHOL_SERVICE_EXISTING_COMMERCIAL_REVIEW_REQUIRED/);
  assert.throws(()=>assertAlcoholServiceCommercialTransition({previous,records}),/ALCOHOL_SERVICE_COMMERCIAL_SAVE_REQUIRED/);
  assert.throws(()=>assertAlcoholServiceCommercialTransition({previous,records:[{status:"Confirmed"}],commercial:true}),/ALCOHOL_SERVICE_EXISTING_COMMERCIAL_REVIEW_REQUIRED/);
- for(const patch of [{shareWithClient:true},{partialSave:true},{approved:{}},{mixer:{status:"Client accepted"}}]){
+ assert.doesNotThrow(()=>assertAlcoholServiceCommercialTransition({shareWithClient:true,commercial:true}));
+ assert.throws(()=>assertAlcoholServiceCommercialTransition({shareWithClient:true}),/ALCOHOL_SERVICE_INTEGRATION_PENDING/);
+ for(const patch of [{partialSave:true},{approved:{}},{mixer:{status:"Client accepted"}}]){
   assert.throws(()=>assertAlcoholServiceCommercialTransition({commercial:true,...patch}),/ALCOHOL_SERVICE_INTEGRATION_PENDING/);
  }
 });

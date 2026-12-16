@@ -125,13 +125,13 @@ export function validateAlcoholServiceCommercialPlan({selection,policy,plan,sess
 // Until amendments are implemented, a service quotation can be introduced
 // only on an unapproved event with no unrelated active commercial records.
 export function assertAlcoholServiceCommercialTransition({previous,approved,records=[],mixer,shareWithClient=false,partialSave=false,commercial=false}){
- if(shareWithClient||partialSave||approved||mixer&&mixer.status!=="Cancelled")throw Error("ALCOHOL_SERVICE_INTEGRATION_PENDING");
+ if((shareWithClient&&!commercial)||partialSave||approved||mixer&&mixer.status!=="Cancelled")throw Error("ALCOHOL_SERVICE_INTEGRATION_PENDING");
  const active=records.filter(r=>r.status!=="Cancelled");
  if(active.some(r=>r.status==="Confirmed")||active.length&&(!previous?.alcoholService||!previous?.commercialWrite))throw Error("ALCOHOL_SERVICE_EXISTING_COMMERCIAL_REVIEW_REQUIRED");
  if(previous?.commercialWrite&&!commercial)throw Error("ALCOHOL_SERVICE_COMMERCIAL_SAVE_REQUIRED");
 }
 
-// Bind verified offline acceptance to the full saved service draft and actual
+// Bind verified client acceptance to the full saved service draft and actual
 // session PAX, not merely the commercial price or the chargeable PAX override.
 // A revised draft requires a new acceptance even when its total is unchanged.
 export async function alcoholServiceAcceptancePrefix({eventId,draft,sessions}){
@@ -167,4 +167,11 @@ export function prepareAlcoholServiceCancellation({draft,records,expectedRows,re
  });
  if(JSON.stringify(expectedRows)!==JSON.stringify(exact))throw Error("DRINKS_COMMERCIAL_REVISION_CONFLICT");
  return {selection:{alcohol:null,soft:[],special:[]},customRecipes:[],priceOverrides:[],masterRevision:saved.masterRevision,shareWithClient:false,showPrices:false,status:"Draft",serviceCancellation:{version:1,reason:reason.trim(),draftRevision:draft.revision,planningRevision,rows:exact,prior:saved}};
+}
+
+export function serviceReceiptEvidence(model,decision,commercial,sections){
+ const service=model.drinks?.serviceQuote;
+ if(!service||decision!=="accept")return null;
+ if(!model.portal||!commercial||!sections?.includes("drinks")||!sections.includes("alcoholService"))throw Error("CLIENT_SECTION_REVIEW_REQUIRED");
+ return {proof:service.proof};
 }
