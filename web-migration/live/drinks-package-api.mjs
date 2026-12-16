@@ -11,7 +11,7 @@ import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
 import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
 import {preparePremiumMixerProcurement} from "./po-premium-mixer.mjs";
 import {createDrinksAmendmentRequest,readDrinksAmendmentRequests} from "./drinks-amendment-request.mjs";
-import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote,releaseFirstMixerAmendment} from "./drinks-amendment-quote.mjs";
+import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote,releaseFirstMixerAmendment,releaseReplacementMixerAmendment} from "./drinks-amendment-quote.mjs";
 
 import {loadMasters} from "./po-api.mjs";
 import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct,packFactor,purchaseUnit} from "./po-engine.mjs";
@@ -124,7 +124,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    }
    const quote=mixerAmendmentQuote({approved:event.approvedDrinksPackages,sessions:event.sessions,packages,products:options.products,format:source.format,vatBasis:source.vatBasis,vatBasisPoints:source.vatBasisPoints});
    if(quote.next.approvalRequired){const masters=indexIngredients(records((await loadMasters(db)).ingredients));preparePremiumMixerProcurement({quote:quote.next,policy:event.approvedDrinksPackages,masters,input:{},categoryLabel,packFactor,purchaseUnit});}
-   if(input.action==="amendment-mixer-release")return json({ok:true,...await releaseFirstMixerAmendment(db,context,quote)});
+   if(input.action==="amendment-mixer-release")return json({ok:true,...await (event.approvedDrinksPackages?.mixerActivation?releaseReplacementMixerAmendment(db,context,quote):releaseFirstMixerAmendment(db,context,quote))});
    return json({ok:true,...await saveMixerAmendmentQuote(db,context,quote)});
   }
   const sheet=await db.prepare("SELECT status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?").bind(eventId).first();
