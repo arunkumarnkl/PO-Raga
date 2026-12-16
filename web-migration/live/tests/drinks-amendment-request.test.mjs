@@ -18,7 +18,7 @@ test("Amendment intake captures a guarded basis without changing active commerci
  CREATE TABLE ops_drinks_package_master(singleton INTEGER,revision INTEGER);
  CREATE TABLE ops_drinks_commercial(event_id TEXT,id TEXT,revision INTEGER,status TEXT,scope_type TEXT,package_id TEXT);
  CREATE TABLE weekly_planning_po_links(event_id TEXT,order_id TEXT,input_stamp TEXT);
- CREATE TABLE po_orders(id TEXT,po_number TEXT,status TEXT,revision INTEGER);
+ CREATE TABLE po_orders(id TEXT PRIMARY KEY,po_number TEXT,status TEXT,revision INTEGER);
  CREATE TABLE ops_event_sheet(event_id TEXT,status TEXT,planner_approved_at INTEGER,client_approved_at INTEGER);
  CREATE TABLE ops_finance_extras(id TEXT PRIMARY KEY,event_id TEXT,category TEXT,description TEXT,quantity INTEGER,units INTEGER,unit_cost_pence INTEGER,unit_sale_pence INTEGER,vat_basis_points INTEGER,client_status TEXT,note TEXT,created_by TEXT,updated_by TEXT,operational_key TEXT DEFAULT '',operational_target TEXT DEFAULT '',billing_status TEXT DEFAULT 'Unbilled',revision INTEGER DEFAULT 1,updated_at INTEGER DEFAULT 0);
  CREATE TABLE ops_finance_ledger(id TEXT PRIMARY KEY,event_id TEXT,entry_type TEXT,amount_pence INTEGER,entry_date TEXT,reference TEXT,description TEXT,created_by TEXT,created_at INTEGER DEFAULT 0);
