@@ -39,5 +39,5 @@ export function mixerSupplierReissuePlan({activeSources,defaults,vendors,history
 export async function mixerReissueHeld(db,record){
  const requestId=JSON.parse(record.plan_json||"{}").mixerReissuePending;
  if(!requestId)return false;
- return !await db.prepare("SELECT 1 AS ok FROM ops_mixer_reissue_completion WHERE request_id=? AND order_id=? AND order_revision=?").bind(requestId,record.id,record.revision).first();
+ return !await db.prepare("SELECT 1 AS ok FROM ops_mixer_reissue_completion WHERE request_id=? AND order_id=? AND order_revision<=?").bind(requestId,record.id,record.revision).first();
 }
