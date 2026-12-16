@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../public/planning-engine.mjs";
-import {officeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officePOSupplement} from "../office-warehouse-demand.mjs";
+import {officeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officePOSupplement,officeEquipmentStockDemand} from "../office-warehouse-demand.mjs";
 const event={id:"event-1",hall:"Hall A",sessions:[{name:"Dinner",hall:"Hall A"}]};
 const catalogue=[{id:"po-1",zone:"BLUE",name:"Water",unit:"case",pack:12},{id:"YPR-2",zone:"YELLOW",name:"Serving spoon",unit:"Each",pack:1}];
 const water={zone:"BLUE",itemId:"po-1",name:"Water",unit:"case",qty:2,session:"Dinner",hall:"Hall A"};
@@ -45,4 +45,27 @@ test("PO supplement mirrors authoritative Office revision without mutating eithe
  assert.equal(supplement.rows[0].key,entry.allocations[0].key);
  assert.equal(JSON.stringify(entry),original);
  assert.deepEqual(officePOSupplement(null),{revision:0,rows:[],warnings:[]});
+});
+
+test("Yellow Office inventory requires an exact product reference and a verified piece unit",()=>{
+ const catalog=[{...catalogue[1],productId:"2"},{id:"custom-1",zone:"YELLOW",name:"Custom tray",unit:"Each",pack:1},{id:"YPR-3",zone:"YELLOW",name:"Glass crate",unit:"crate",productId:"3",pack:1},{id:"YPR-4",zone:"YELLOW",name:"Uncounted",unit:"Each",productId:"4",pack:1}];
+ const rows=[spoon,{...spoon,itemId:"custom-1"},{...spoon,itemId:"YPR-3",unit:"crate"},{...spoon,itemId:"YPR-4"}];
+ const entry=officeWarehouseDemand(rows,event,catalog);
+ const inventory={"2":{name:"Serving spoon",qty:4},"3":{name:"Glass crate",qty:20}};
+ const result=officeEquipmentStockDemand(new Map([[event.id,{allocations:[...entry.allocations,...entry.allocations]}]]),inventory);
+ assert.deepEqual(result.demand.map(x=>[x.productId,x.quantity]),[["2",3]]);
+ assert.deepEqual(result.unmatched.map(x=>x.reason),["No exact inventory product reference","Confirm individual-piece conversion","Inventory not counted"]);
+});
+test("Yellow PO, Finance and Office quantities share the same equipment inventory balance",()=>{
+ const item={id:"stock-2-each-1",name:"Serving spoon",category:"Accessories and equipment",unit:"each",pack:1};
+ const source={...event,planId:"p",date:"2026-12-16",extras:[],ccgUnit:[],po:{status:"Draft",lines:[{item,warehouseItem:item,productId:"2",factor:1,qty:3,source:"Unit",toUnit:true}]}};
+ const plan={id:"p",start:"2026-12-14",end:"2026-12-20"};
+ const office=officeWarehouseDemand([spoon],source,[{...catalogue[1],productId:"2"}]);
+ const inventory={"2":{name:item.name,qty:5}};
+ const officeInventory=officeEquipmentStockDemand(new Map([[event.id,office]]),inventory);
+ const financeInventory={demand:[{eventId:event.id,productId:"2",extraId:"finance-extra-1",quantity:2}]};
+ const state={plans:[plan],events:[source],stock:{},items:[],fields:[],customItems:[],venues:[],venueProfiles:{},unitInventory:inventory,officeInventory,financeInventory};
+ const result=globalThis.WeeklyPlanning.unitInventoryAlerts(state,plan);
+ assert.equal(result.length,1);assert.equal(result[0].required,8);assert.equal(result[0].available,5);assert.equal(result[0].shortage,3);assert.equal(result[0].officeRequired,3);assert.equal(result[0].financeRequired,2);
+ assert.equal(result[0].byEvent[event.id],8);
 });
