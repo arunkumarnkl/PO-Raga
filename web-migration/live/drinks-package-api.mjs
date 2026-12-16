@@ -112,23 +112,23 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const result=await createDrinksAmendmentRequest(db,{eventId,event,planning:row,current,masterRevision:master.revision,actor:{id:session.id,authorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},input});
    return json({ok:true,...result});
   }
-  if(["amendment-mixer-quote","amendment-mixer-accept","amendment-mixer-release","amendment-mixer-po-preview"].includes(input.action)){
+  if(["amendment-mixer-quote","amendment-mixer-accept","amendment-mixer-release","amendment-mixer-po-preview","amendment-mixer-po-save"].includes(input.action)){
    const context={eventId,event,planning:row,current,masterRevision:master.revision,actor:{id:session.id,authorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},input};
    if(!context.actor.authorised)return fail("ROLE_FORBIDDEN",403);
    if(input.action==="amendment-mixer-accept")return json({ok:true,...await acceptMixerAmendmentQuote(db,context)});
    const options=await packageOptions(db),packages=addRecipeChoices(structuredClone(master.packages),options);
    let source=input;
-   if(["amendment-mixer-release","amendment-mixer-po-preview"].includes(input.action)){
+   if(["amendment-mixer-release","amendment-mixer-po-preview","amendment-mixer-po-save"].includes(input.action)){
     const saved=await db.prepare("SELECT payload FROM ops_drinks_amendment_quote WHERE request_id=? AND event_id=?").bind(input.requestId,eventId).first();
     if(!saved||saved.payload!==input.quotePayload)return fail("DRINKS_AMENDMENT_REVISION_CONFLICT",409);
     source=JSON.parse(saved.payload).next;
    }
    const quote=mixerAmendmentQuote({approved:event.approvedDrinksPackages,sessions:event.sessions,packages,products:options.products,format:source.format,vatBasis:source.vatBasis,vatBasisPoints:source.vatBasisPoints});
    if(quote.next.approvalRequired){const masters=indexIngredients(records((await loadMasters(db)).ingredients));preparePremiumMixerProcurement({quote:quote.next,policy:event.approvedDrinksPackages,masters,input:{},categoryLabel,packFactor,purchaseUnit});}
-   if(input.action==="amendment-mixer-po-preview"){
+   if(["amendment-mixer-po-preview","amendment-mixer-po-save"].includes(input.action)){
     if(!can(session,"orders"))return fail("ROLE_FORBIDDEN",403);
     const {calculateSnapshot}=await import("./po-history.mjs");
-    return json({ok:true,preview:await previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot)});
+    return json({ok:true,preview:await previewLinkedMixerAmendment(env,context,quote,session,calculateSnapshot,{save:input.action==="amendment-mixer-po-save"})});
    }
    if(input.action==="amendment-mixer-release")return json({ok:true,...await (event.approvedDrinksPackages?.mixerActivation?releaseReplacementMixerAmendment(db,context,quote):releaseFirstMixerAmendment(db,context,quote))});
    return json({ok:true,...await saveMixerAmendmentQuote(db,context,quote)});
