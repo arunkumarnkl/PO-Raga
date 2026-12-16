@@ -973,6 +973,31 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
   for(const [source,label] of Object.entries(info.sourceLabels||{}))routeMap.set(source,label);
   const target=$("po-export-sources");target.replaceChildren();
+  if(info.mixerReissueHeld){
+   $("po-word-export").hidden=false;
+   const path="/api/po/orders/"+encodeURIComponent(draft.id)+"/mixer-reissue",panel=el("div");panel.className="po-safety";target.append(panel);
+   const refresh=async()=>{
+    if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
+    panel.replaceChildren(el("strong","Mixer amendment · supplier reissue review"));
+    try{
+     const review=await call(path);
+     if(savedDraft!==draft||dirty||version!==workspaceSerial)return;
+     for(const msg of review.blockers||[])panel.append(el("p",msg));
+     for(const t of review.tasks||[]){
+      const details=el("details"),body=el("pre",t.draft.body),send=el("button","Submit reviewed "+t.type.toLowerCase());
+      details.append(el("summary",t.type+" · "+t.vendor),el("p","To: "+t.draft.to),el("p",t.draft.subject));body.style.whiteSpace="pre-wrap";details.append(body,send);send.type="button";
+      send.disabled=!review.directMail||!!review.blockers?.length||!permitted("orders","edit");
+      send.onclick=async()=>{if(!window.confirm("Submit this exact supplier message to "+t.draft.to+"?"))return;send.disabled=true;try{await call(path,"POST",{action:"send",expectedRevision:draft.revision,reviewKey:t.reviewKey,confirm:true});await refresh();}catch(e){exportStatus(e.message,true);await refresh();}};
+      panel.append(details);
+     }
+     if(!review.tasks?.length&&!review.blockers?.length){
+      const evidence=el("input"),finish=el("button","Complete supplier reissue review");evidence.placeholder="Offline order reconciliation reference";evidence.maxLength=500;finish.type="button";panel.append(el("p","No outstanding tracked supplier messages. Confirm any manually issued orders have also been reconciled."),evidence,finish);
+      finish.onclick=async()=>{if(!evidence.value.trim()||!window.confirm("Confirm all supplier allocations and any offline orders have been reconciled?"))return;finish.disabled=true;try{await call(path,"POST",{action:"complete",expectedRevision:draft.revision,evidence:evidence.value,confirm:true});await loadExportOptions();}catch(e){exportStatus(e.message,true);finish.disabled=false;}};
+     }
+    }catch(e){panel.append(el("p",e.message));}
+   };
+   await refresh();return;
+  }
   if(!value("po-export-date"))$("po-export-date").value=info.deliveryDate||info.eventDate||"";
   if(!value("po-export-address"))$("po-export-address").value=info.deliveryAddress||value("po-delivery-address")||"";
   if(!value("po-export-contact"))$("po-export-contact").value=info.deliveryContact||contactText();
