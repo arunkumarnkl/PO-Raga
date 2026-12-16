@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {normalizeDrinksAmendmentRequest,createDrinksAmendmentRequest,readDrinksAmendmentRequests} from "../drinks-amendment-request.mjs";
-import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote} from "../drinks-amendment-quote.mjs";
+import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote,releaseFirstMixerAmendment} from "../drinks-amendment-quote.mjs";
 const request={kind:"Mixer format",requestedChange:"Switch to glass bottles",reason:"Client request",confirm:true};
 test("Amendment intake requires supported type and reason",()=>{
  assert.deepEqual(normalizeDrinksAmendmentRequest(request),{kind:"Mixer format",requestedChange:"Switch to glass bottles",reason:"Client request"});
@@ -13,21 +13,24 @@ test("Amendment intake requires supported type and reason",()=>{
 test("Amendment intake captures a guarded basis without changing active commercial, planning or order records",async()=>{
  const sql=new DatabaseSync(":memory:");
  try{
- sql.exec(`CREATE TABLE weekly_planning_state(singleton INTEGER,revision INTEGER,payload TEXT);
+ sql.exec(`CREATE TABLE weekly_planning_state(singleton INTEGER,revision INTEGER,payload TEXT,updated_by TEXT,updated_at INTEGER);
  CREATE TABLE ops_drinks_package_requests(event_id TEXT,revision INTEGER,payload TEXT);
  CREATE TABLE ops_drinks_package_master(singleton INTEGER,revision INTEGER);
- CREATE TABLE ops_drinks_commercial(event_id TEXT,id TEXT,revision INTEGER,status TEXT);
+ CREATE TABLE ops_drinks_commercial(event_id TEXT,id TEXT,revision INTEGER,status TEXT,scope_type TEXT,package_id TEXT);
  CREATE TABLE weekly_planning_po_links(event_id TEXT,order_id TEXT,input_stamp TEXT);
  CREATE TABLE po_orders(id TEXT,po_number TEXT,status TEXT,revision INTEGER);
+ CREATE TABLE ops_event_sheet(event_id TEXT,status TEXT,planner_approved_at INTEGER,client_approved_at INTEGER);
+ CREATE TABLE ops_finance_extras(id TEXT PRIMARY KEY,event_id TEXT,category TEXT,description TEXT,quantity INTEGER,units INTEGER,unit_cost_pence INTEGER,unit_sale_pence INTEGER,vat_basis_points INTEGER,client_status TEXT,note TEXT,created_by TEXT,updated_by TEXT,operational_key TEXT DEFAULT '',operational_target TEXT DEFAULT '',billing_status TEXT DEFAULT 'Unbilled',revision INTEGER DEFAULT 1,updated_at INTEGER DEFAULT 0);
+ CREATE TABLE ops_operations_audit(id TEXT PRIMARY KEY,event_id TEXT,record_type TEXT,record_id TEXT,action TEXT,payload TEXT,actor_id TEXT);
  INSERT INTO ops_drinks_package_requests VALUES('evt',2,'{}');
  INSERT INTO ops_drinks_package_master VALUES(1,3);
- INSERT INTO ops_drinks_commercial VALUES('evt','c',4,'Confirmed');
+ INSERT INTO ops_drinks_commercial VALUES('evt','c',4,'Confirmed','alcohol','gold');
  INSERT INTO weekly_planning_po_links VALUES('evt','o','stamp');
  INSERT INTO po_orders VALUES('o','PO-1','Sent',5);`);
- for(const name of ["20261216d_drinks_amendment_request.sql","20261216e_drinks_amendment_quote.sql"])sql.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
- const event={id:"evt",sessions:[{name:"Dinner",pax:120}],approvedDrinksPackages:{draftRevision:2,selection:{alcohol:{packageId:"gold"}}}};
+ for(const name of ["20261214_mixer_upgrade_drafts.sql","20261215_mixer_activation.sql","20261216d_drinks_amendment_request.sql","20261216e_drinks_amendment_quote.sql","20261216f_mixer_amendment_first_release.sql"])sql.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
+ const event={id:"evt",sessions:[{name:"Dinner",pax:120}],approvedDrinksPackages:{draftRevision:2,masterRevision:3,selection:{alcohol:{packageId:"gold"}}}};
  const planning={revision:6,payload:JSON.stringify({events:[event]})};
- sql.prepare("INSERT INTO weekly_planning_state VALUES(1,?,?)").run(planning.revision,planning.payload);
+ sql.prepare("INSERT INTO weekly_planning_state(singleton,revision,payload) VALUES(1,?,?)").run(planning.revision,planning.payload);
  const db={prepare(q){return {bind(...args){return {all:async()=>({results:sql.prepare(q).all(...args)}),first:async()=>sql.prepare(q).get(...args),run:async()=>({meta:sql.prepare(q).run(...args)})};}}}};
  const input={eventId:"evt",event,planning,current:{revision:2,payload:"{}"},masterRevision:3,actor:{id:"planner",authorised:true},input:request};
  await assert.rejects(createDrinksAmendmentRequest(db,{...input,actor:{id:"other"}}),/ROLE_FORBIDDEN/);
@@ -40,7 +43,7 @@ test("Amendment intake captures a guarded basis without changing active commerci
  assert.equal(sql.prepare("SELECT revision FROM po_orders").get().revision,5);
  assert.throws(()=>sql.exec("DELETE FROM ops_drinks_amendment_request"),/DRINKS_AMENDMENT_REQUEST_IMMUTABLE/);
  const context={...input,input:{...request,requestId:r.id}};
- const quote={kind:"Mixer format",previous:{format:"Regular",grossPence:0},next:{format:"Canned",grossPence:12000},delta:{grossPence:12000}};
+ const quote={kind:"Mixer format",previous:{format:"Regular",grossPence:0},next:{format:"Canned",packageId:"gold",approvalRequired:true,grossPence:12000,netPence:10000,vatPence:2000,vatBasisPoints:2000,sessions:event.sessions},delta:{grossPence:12000}};
  await saveMixerAmendmentQuote(db,context,quote);
  await assert.rejects(saveMixerAmendmentQuote(db,context,quote),/DRINKS_AMENDMENT_REVISION_CONFLICT/);
  assert.equal((await readDrinksAmendmentRequests(db,"evt"))[0].status,"Quoted · not released");
@@ -54,6 +57,29 @@ test("Amendment intake captures a guarded basis without changing active commerci
  sql.exec("UPDATE weekly_planning_state SET revision=7");
  await assert.rejects(createDrinksAmendmentRequest(db,input),/DRINKS_AMENDMENT_REVISION_CONFLICT/);
  assert.equal((await readDrinksAmendmentRequests(db,"evt")).length,1);
+ // Existing linked order blocks release even when its exact revision was accepted.
+ sql.exec("UPDATE weekly_planning_state SET revision=6");
+ await assert.rejects(releaseFirstMixerAmendment(db,accepted,quote),/MIXER_AMENDMENT_FIRST_RELEASE_REQUIRED/);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM ops_mixer_upgrade_draft").get().n,0);
+ sql.exec("DELETE FROM weekly_planning_po_links");
+ await assert.rejects(releaseFirstMixerAmendment(db,accepted,quote),/DRINKS_AMENDMENT_REVISION_CONFLICT/);
+ const fresh=await createDrinksAmendmentRequest(db,input),ctx={...input,input:{...request,requestId:fresh.id,quotePayload:JSON.stringify(quote),evidence:"Verified client email"}};
+ await saveMixerAmendmentQuote(db,ctx,quote);
+ await assert.rejects(releaseFirstMixerAmendment(db,ctx,quote),/DRINKS_AMENDMENT_REVISION_CONFLICT/);
+ await acceptMixerAmendmentQuote(db,ctx);
+ sql.exec("INSERT INTO ops_event_sheet VALUES('evt','Final',1,1)");
+ await assert.rejects(releaseFirstMixerAmendment(db,ctx,quote),/MIXER_AMENDMENT_FIRST_RELEASE_REQUIRED/);
+ sql.exec("DELETE FROM ops_event_sheet");
+ await releaseFirstMixerAmendment(db,ctx,quote);
+ const stored=JSON.parse(sql.prepare("SELECT payload FROM weekly_planning_state").get().payload).events[0];
+ assert.equal(stored.approvedDrinksPackages.mixerActivation.quote.format,"Canned");
+ assert.equal(sql.prepare("SELECT revision FROM weekly_planning_state").get().revision,7);
+ assert.equal(sql.prepare("SELECT client_status FROM ops_finance_extras").get().client_status,"Accepted");
+ assert.equal(sql.prepare("SELECT unit_sale_pence FROM ops_finance_extras").get().unit_sale_pence,10000);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM ops_mixer_upgrade_activation").get().n,1);
+ assert.equal((await readDrinksAmendmentRequests(db,"evt")).find(x=>x.id===fresh.id).status,"Released · first premium mixer activation");
+ await assert.rejects(releaseFirstMixerAmendment(db,ctx,quote),/DRINKS_AMENDMENT_REVISION_CONFLICT/);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM ops_finance_extras").get().n,1);
  }finally{sql.close();}
 });
 
