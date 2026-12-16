@@ -35,7 +35,7 @@ export async function previewLinkedMixerAmendment(env,context,quote,session,calc
  const record=await db.prepare("SELECT id,po_number,revision,status,plan_json,snapshot_json FROM po_orders WHERE id=?").bind(expected.id).first();
  if(!record||record.status!=="Draft"||record.revision!==expected.revision)conflict();
  const plan=JSON.parse(record.plan_json),before=JSON.parse(record.snapshot_json);
- if(plan.planningEventId!==eventId||plan.planningInputStamp!==link.stamp||plan.standalonePackageSelection)conflict();
+ if(plan.planningEventId!==eventId||plan.planningInputStamp!==link.stamp||plan.standalonePackageSelection||plan.mixerReissuePending)conflict();
  assertProtectedSavedOrder(plan,before,link,record.id);
  if(plan.packagePolicy?.alcoholService)conflict();
  const result=await calculateSnapshot(env,plan,session,{previewMixerQuote:quote.next});
