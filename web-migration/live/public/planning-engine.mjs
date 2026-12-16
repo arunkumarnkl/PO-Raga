@@ -15,7 +15,6 @@
   const staffRoles = staff => [...new Set([...STAFF,...LEGACY_STAFF.filter(k=>staffCount(staff,k)||staffAssignment(staff,k))])];
   const DRINKS = ["Water", "Juice", "Fizzy drinks", "Mixers", "Alcohol", "Garnishes", "Syrups and purées", "Other drinks"];
   const ACCESSORIES = "Accessories and equipment";
-  // Equipment, ice and garnishes: no stock counts. Mixers: soft-drink stock.
   const STOCK_CATEGORIES = new Set(["Water","Juice","Fizzy drinks","Mixers","Alcohol","Syrups and purées"]);
   const countsStock = item => STOCK_CATEGORIES.has(typeof item==="string"?item:item?.category);
   const CATEGORIES = [...DRINKS, ACCESSORIES];
@@ -102,7 +101,6 @@
     const plan={id:makeId("plan-"),mode:"Auto",...range};
     state.plans.push(plan);return plan;
   }
-  // Calendar navigation is independent of assigned operational planning periods.
   function fiveWeekGroups(plans,anchor){
     const start=periodRange("Mon–Sun",anchor).start;
     const weeks=Array.from({length:5},(_,i)=>({start:addDays(start,i*7),end:addDays(start,i*7+6),plans:[]}));
@@ -153,7 +151,6 @@
   }
   const itemList = state => state.customItems;
   const venueFor = (state, event) => state.venues.find(v => v.id === event.venueId);
-  // Hide columns only; retain calculation data.
   function venueDisplayFields(fields) {
     return fields.filter(name => {
       const labels=String(name).trim().toLowerCase().split(/[\s,/&+-]+/).filter(Boolean);
@@ -179,8 +176,6 @@
     });
     return { hire, cclgToOrder: ["Dry Hire", "Only Linen"].includes(hire) || facilities.some(x => x.name === "CCLG" && x.status === "Not provided"), facilities };
   }
-  // Venue ice review is advisory. Never infer bag quantities, suppliers,
-  // chargeable extras or approval from a venue availability flag.
   function iceAvailabilityReview(event,venue){
     const scopes=event?.approvedDrinksPackages?.scopes;
     const booking=event?.bookings?.Ice||{};
@@ -246,8 +241,6 @@
       r.topup += amount - picked; line.topup += amount - picked;
     };
     for (const event of events) {
-      // A saved Drinks PO is already a source for the internal Blue Zone queue.
-      // Drafts remain editable; the existing Prepare/Print gates still govern dispatch.
       if (!readyOnly || ["Draft", "Ready", "Issued"].includes(event.po?.status)) {
         for (const line of drinkLines(state, event)) {
           if(line.recipeGlass&&line.toUnit&&event.cclg?.linkedGlassSkus?.includes(String(line.productId)))continue;
@@ -304,9 +297,6 @@
     return !!b?.supplier&&["Supplier assigned","Order sent","Confirmed"].includes(b.status);
   }
   const shortageRows=rows=>rows.filter(r=>countsStock(r.item)&&r.unit&&(r.stock===null||r.topup>0));
-  // Compare unit equipment only where an Admin entered an inventory quantity.
-  // Inventory is in individual pieces: a crate of 24 glasses consumes 24.
-  // No product inventory record means no alert, not zero stock.
   function unitInventoryAlerts(state,plan,{readyOnly=true}={}){
    const inventory=state?.unitInventory||{},entries=Object.entries(inventory).filter(([,x])=>Number.isSafeInteger(x?.qty)&&x.qty>=0);
    if(!entries.length)return [];
@@ -331,8 +321,6 @@
     for(const [eventId,line] of Object.entries(r.by||{}))current.byEvent[eventId]=(current.byEvent[eventId]||0)+line.qty*Math.max(1,Number(r.item.pack)||1);
     totals.set(id,current);
    }
-   // Finance additions already reviewed for dispatch contribute once, using
-   // exact product ID and piece quantity. Do not use description matching.
    const eventIds=new Set(eventList(state,plan).map(e=>e.id)),seenExtras=new Set();
    for(const x of state.financeInventory?.demand||[]){
     if(!eventIds.has(x.eventId)||!Object.hasOwn(inventory,x.productId)||!Number.isSafeInteger(x.quantity)||x.quantity<=0||seenExtras.has(x.extraId))continue;
@@ -383,7 +371,6 @@
         const available=count===null?null:Math.max(0,Math.floor(count-reserved));
         const factor=r.packs.Unit.factor,max=available===null?0:Math.min(available,Math.floor(r.totalBase/factor));
         let suggested=0;
-        // The repeating pack compatibility period is at most the direct pack size.
         const floor=Math.max(r.warehouseQty+1,max-(r.packs[r.directSource]?.factor||1));
         for(let x=max;x>=floor;x--)if(canRoute(r,x,r.directSource)){suggested=x;break;}
         if(!suggested&&max>=r.warehouseQty&&canRoute(r,r.warehouseQty,r.directSource))suggested=r.warehouseQty;
@@ -399,7 +386,6 @@
     }
     return matches.sort((a,b)=>b.score-a.score||b.movable-a.movable||a.event.date.localeCompare(b.event.date));
   }
-  // Presentation only: keep all underlying workflow/approval/routing states intact.
   function completionCode(complete,dispatched=false,applicable=true){return !applicable?"—":!complete?"N":dispatched?"PE":"Y";}
   function staffingCompletion(e){
    const s=e.staffing||{},counts=s.counts||{};
@@ -421,7 +407,6 @@
    const po=kind==="Drinks"?e.po:e[key],booking=e.bookings?.[kind==="CCLG"?"CCG":kind];
    if(!po)return completionCode(false,false,booking?.status!=="Not required");
    const complete=kind==="Drinks"?["Draft","Ready","Issued"].includes(po.status):!!po.finalised&&!(po.routingUpdates||[]).length;
-   // Legacy booking flags do not constitute a successful print or mail receipt.
    return completionCode(complete);
   }
   function dispatchCompletion(e){return completionCode(["Prepared","Printed"].includes(e.dispatch),e.dispatch==="Printed",!!e.hasUnit||!!e.blueItemCount||!!e.manualCount);}
