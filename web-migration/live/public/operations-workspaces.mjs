@@ -101,7 +101,7 @@ const blueEvents=(data,id="")=>(data?.events||[]).filter(e=>(!id||e.id===id)&&(d
 const blueHalls=line=>(line?.halls||[]).map(h=>esc(h.hall)+" · "+esc(blueQty(h.qty))).join(" / ");
 const blueNote=s=>'<p class="ops-work-note">'+esc(s)+'</p>';
 const blueEdit=(data,row,e,line)=>{
- if(row.financeExtra||row.officeRequirement||!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
+ if(row.financeExtra||row.officeRequirement||line?.officeQty||!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
  return '<input class="ops-qty-input ops-blue-qty" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="—" data-blue-qty="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" value="'+esc(line?.qty??"")+'" aria-label="'+esc(row.name+" "+(e.no||e.id)+" final packing quantity")+'">'+
  (line?.manual||line?.staleOverride?'<small class="ops-blue-detail">Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+'</small><button type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Reset to source quantity">Reset</button>':"");
 };
@@ -492,7 +492,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     ["yellow-open-kitchen","Edit Yellow quantities / handover",false],
     ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false]])+'</div>';
    const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
-   if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance additions before preparing or printing."):"");
+   if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance or Office additions before preparing or printing."):"");
    out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="YELLOW"></div></section>';
    out+=printedQuantityComparison("Yellow",selected);
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,
@@ -2705,7 +2705,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      const latest=await call(path);if(!active())return;
      const selected=latest.events.find(e=>e.id===id);
      if(!selected||selected.yellowFingerprint!==shown.yellowFingerprint){state.yellowWeek=latest;await refresh();throw Error("Yellow quantities changed. Review the refreshed event before continuing.");}
-     if(selected.yellowBlocked)throw Error("Review outstanding Finance additions before preparing or printing.");
+     if(selected.yellowBlocked)throw Error("Review outstanding Finance or Office additions before preparing or printing.");
      if(a==="yellow-prepare"){
       if(!window.confirm("Confirm the current packing quantities, including any overlapping Kitchen and PO lines, have been reviewed?"))return;
       await call(path,"POST",{action:"prepare",eventId:id,fingerprint:selected.yellowFingerprint,reviewed:true});
