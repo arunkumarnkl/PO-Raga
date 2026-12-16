@@ -78,3 +78,20 @@ export async function writeMixerUpgradeDraft({db,eventId,actor,action,input,quot
   if(JSON.stringify(evening)!==JSON.stringify(accepted))throw Error("MIXER_ACTIVATED_PAX_CHANGED");
   return q;
  }
+
+ // Public quote contains only agreed service and monetary terms. The revision
+ // stays stable across acceptance (which itself advances the saved draft).
+export function clientMixerQuote(saved,quote,draftRevision,masterRevision){
+ if(!saved||saved.status==="Cancelled")return null;
+ if(!["Draft","Client accepted"].includes(saved.status)||saved.draftRevision!==draftRevision||saved.masterRevision!==masterRevision||JSON.stringify(saved.quote)!==JSON.stringify(quote)||!quote.approvalRequired||quote.grossPence<=0)throw Error("MIXER_UPGRADE_QUOTE_CHANGED");
+ const revision=saved.status==="Client accepted"?saved.revision-1:saved.revision;
+ if(!Number.isSafeInteger(revision)||revision<1)throw Error("MIXER_UPGRADE_QUOTE_CHANGED");
+ const {format,sessions,pax,priceBasis,billableUnits,incrementPence,vatBasis,vatBasisPoints,netPence,vatPence,grossPence}=quote;
+ return {revision,draftRevision,masterRevision,format,sessions,pax,priceBasis,billableUnits,incrementPence,vatBasis,vatBasisPoints,netPence,vatPence,grossPence};
+}
+export function mixerReceiptEvidence(model,decision,proposals,sections){
+ const q=model.drinks?.mixerQuote;
+ if(!q||decision!=="accept"||proposals.drinks||proposals.guestCounts.length)return null;
+ if(!model.portal||!sections?.includes("drinks"))throw Error("CLIENT_SECTION_REVIEW_REQUIRED");
+ return {revision:q.revision,draftRevision:q.draftRevision,masterRevision:q.masterRevision,grossPence:q.grossPence,format:q.format};
+}
