@@ -275,6 +275,19 @@
         const item={id:"unit-ice-bags",category:ACCESSORIES,unit:"bag",pack:1,name:"Ice (bags)"};
         add(item,event,quantity(ice.unitQty),true,event.hall||"");
       }
+      // Office additions are explicit extra demand, not another PO copy.
+      // Match the exact catalogue ID/pack so base PO and Office draw one stock balance.
+      const officeKeys=new Set();
+      for(const x of event.officeBlueDemand||[]){
+        const item=x?.item;
+        if(!x?.key||officeKeys.has(x.key)||!item?.id||!item.category||!Number.isSafeInteger(x.qty)||x.qty<=0||!Number.isSafeInteger(item.pack)||item.pack<1)continue;
+        officeKeys.add(x.key);
+        const r=ensure(item);
+        add(item,event,x.qty,true,x.hall||"");
+        const line=r.by[event.id];
+        line.officeQty=(line.officeQty||0)+x.qty;
+        (line.officeKeys||=[]).push(x.key);
+      }
       for (const x of [...event.extras,...(event.cclg?.finalised||event.cclg?.deliveries?.length?[]:event.ccgUnit||[])]) {
         const item = items.find(i => i.id === x.itemId && i.category === ACCESSORIES);
         if (item) {
