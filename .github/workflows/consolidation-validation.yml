@@ -4,8 +4,7 @@ on:
     branches: ['integration/all-chat-final-reconciliation-20261214']
   workflow_dispatch:
 permissions:
-  contents: write
-  actions: read
+  contents: read
 concurrency:
   group: consolidation-validation-${{ github.ref }}
   cancel-in-progress: true
@@ -19,15 +18,6 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - uses: actions/download-artifact@v4
-        with:
-          name: security-upgrade-lockfiles
-          run-id: 49905650154
-          github-token: ${{ github.token }}
-      - name: Verify exact validated dependency files
-        run: |
-          echo 'f5857e23d7568e9b80bb8bbc4ed57f0b5e4b4df07f527b507d1c2e34a38858dd  package.json' | sha256sum -c -
-          echo '9fc3bd8634001fd4115de88a4e8928c8256f77f4f33e3ad1e3c74af040141cbe  package-lock.json' | sha256sum -c -
       - run: npm ci
       - name: Locked dependency security audit
         run: npm audit --json > dependency-audit.json
@@ -48,12 +38,3 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node web-migration/live/tests/live-split-browser.cjs
       - run: npm run build:unified -- production
-      - name: Persist verified dependency files only
-        if: success() && github.ref == 'refs/heads/integration/all-chat-final-reconciliation-20261214'
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add package.json package-lock.json
-          git diff --cached --quiet && exit 0
-          git commit -m 'Pin validated Wrangler 4.175.0 dependencies'
-          git push origin HEAD:refs/heads/integration/all-chat-final-reconciliation-20261214
