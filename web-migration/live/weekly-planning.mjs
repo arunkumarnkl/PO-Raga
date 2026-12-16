@@ -1,5 +1,5 @@
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
-import {readOfficeWarehouseDemand,officeDispatchRows} from "./office-warehouse-demand.mjs";
+import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation} from "./office-warehouse-demand.mjs";
 import {normalizeSessionService} from "./public/session-service.mjs";
 import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
@@ -663,7 +663,7 @@ async function projected(db,rec,access,masters){
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
   if(!can(access.session,"staffTiming"))for(const key of ["staffNote","waiterShifts","barShifts","specialShifts","financeStaffShifts","calc","staffing"])event[key]=key==="staffing"?{status:"Not required",counts:{}}:key.endsWith("Shifts")?[]:undefined;
-  return {...event,...(admin||planner?{mailStatus:mailStatus.get(e.id)||{},mailStatusUnavailable}:{}),bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit:hasUnit||!!extra?.allocations.length||!!office?.allocations.some(a=>a.zone==="BLUE"),packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
+  return {...event,...(admin||planner?{mailStatus:mailStatus.get(e.id)||{},mailStatusUnavailable}:{}),bookings:eventBookings,...(admin||planner?{financeExtraDemand:projectExtraDemand(extrasByEvent.get(e.id)||[]).filter(x=>x.target!=="Staffing"||can(access.session,"staffTiming")),smartRoutingRules,cclgInputs:{drinksReady:!!snapshot,glassDemand,tables:{...(snapshot?.meta?.tableCount||{}),...floorTables},floorBasis:floorBasis||[]}}:{}),canEdit:(admin||access.role==="GM"||planner)&&can(access.session,"planning","edit"),dispatch,hasUnit:hasUnit||!!extra?.allocations.length||!!office?.allocations.some(a=>a.zone==="BLUE"),packageLabel:potext(e),...(admin?{inputStamp:stamp,dispatchFingerprint:proof,blueSourceProof:sourceProof,blueDispatchOverrides:overrides,officeBlueDemand:officeBlueAllocation(office)}:{extras:[],ccgUnit:[],readyRevision:0,readyStamp:"",printFingerprint:""}),
    reportDrinkRoutes:[...new Set(allLines.map(line=>line.source))],
    po:po?{status:po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":"Draft",...(admin?{id:po.id,number:po.po_number,revision:po.revision,lines}:{}),orderStatus:e.drinkOrder}:null};
  }));
@@ -705,12 +705,12 @@ function bluePlanRows(view,plan,catalog){
   for(const e of events){
    const line=baseRow?.by?.[e.id],override=e.blueDispatchOverrides?.[id];
    if(!line&&!override)continue;
-   const basis=blueBasis(e,item,line),valid=!!override&&override.basis===basis;
+   const basis=blueBasis(e,item,line),valid=!!override&&!line?.officeQty&&override.basis===basis;
    if(override&&!valid)stale.set(e.id,(stale.get(e.id)||0)+1);
    const qty=valid?override.qty:line?.qty??null;
    let picked=0,topup=0;
    if(item.stockTracked&&stock!==null&&qty!==null){picked=Math.min(remaining,qty);remaining-=picked;topup=qty-picked;}
-   result.events[e.id]={qty,sourceQty:line?.qty??null,sourceHalls:line?.halls||[],halls:valid?override.halls:line?.halls||[],picked,topup,topupKnown:!item.stockTracked||stock!==null,manual:valid,staleOverride:!!override&&!valid,basis,allowedHalls:blueHallsFor(e,line)};
+   result.events[e.id]={qty,sourceQty:line?.qty??null,sourceHalls:line?.halls||[],halls:valid?override.halls:line?.halls||[],picked,topup,topupKnown:!item.stockTracked||stock!==null,manual:valid,staleOverride:!!override&&!valid,officeQty:line?.officeQty||0,officeKeys:line?.officeKeys||[],basis,allowedHalls:blueHallsFor(e,line)};
   }
   if(Object.keys(result.events).length)rows.push(result);
  }
@@ -795,7 +795,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  }
  const financeBlue=await readWarehouseDispatchExtras(db,ev,"BLUE"),financeYellow=await readWarehouseDispatchExtras(db,ev,"YELLOW");
  const office=await readOfficeWarehouseDemand(db,ev,catalog.filter(i=>i.category!=="Garnishes"));
- for(const r of officeDispatchRows(office,"BLUE"))merge(blue,r);
+ // Blue Office demand is already included in the canonical weekly allocation.
  for(const r of officeDispatchRows(office,"YELLOW"))merge(yellow,{...r,yellowCategory:"Warehouse CCLG & service equipment"});
  for(const r of financeDispatchRows(financeBlue,"Finance additions"))merge(blue,r);
  for(const r of financeDispatchRows(financeYellow,"Finance additions"))merge(yellow,{...r,yellowCategory:"Warehouse CCLG & service equipment"});
@@ -828,7 +828,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
     if(!Object.hasOwn(overrides,id))return {ok:false,error:"INVALID_BLUE_ITEM",status:422};
     delete overrides[id];
    }else{
-    const row=blueRows.find(r=>r.id===id),line=row?.events?.[event.id],item=(line?.sourceQty!=null?row:catalog.find(r=>r.id===id));
+    const row=blueRows.find(r=>r.id===id),line=row?.events?.[event.id];if(line?.officeQty)return {ok:false,error:"EDIT_OFFICE_REQUIREMENT_AT_SOURCE",status:409};const item=(line?.sourceQty!=null?row:catalog.find(r=>r.id===id));
     if(!item||!Number.isSafeInteger(action.quantity)||action.quantity<0||action.quantity>1000000)return {ok:false,error:"INVALID_BLUE_QUANTITY",status:422};
     const original=line?.sourceQty==null?null:{qty:line.sourceQty,halls:line.sourceHalls||[]};
     const halls=blueHallsFor(event,original),splits=action.halls;
