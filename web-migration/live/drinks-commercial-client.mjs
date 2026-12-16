@@ -1,5 +1,11 @@
 import {sharedSoftCommercialScope,assertSharedSoftTransition} from "./drinks-shared-soft-scope.mjs";
 
+export function projectCommercialQuoteRow(c){
+ const p=JSON.parse(c.payload);
+ const line=(x,label)=>x?{label,classification:x.classification,pax:x.pax,ratePence:x.ratePence,discountPence:x.discountPence,netPence:x.netPence,vatPence:x.vatPence,grossPence:x.grossPence}:null;
+ return {id:c.id,revision:c.revision,status:c.status,package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),grossPence:p.amounts.grossPence};
+}
+
 // Client-facing quote is an allowlisted view: no internal actor, cost, or Finance IDs.
 export async function clientCommercialQuote(db,eventId,draft){
  const saved=JSON.parse(draft.payload);
@@ -20,8 +26,7 @@ export async function clientCommercialQuote(db,eventId,draft){
   }else sessions=event.sessions.filter(s=>c.scope_type==="alcohol"?["Reception","Dinner"].includes(s.name):s.name===c.scope_slot);
   const pax=Math.max(...sessions.map(s=>s.pax));
   if(!sessions.length||p.terms.pax!==(p.paxOverride??pax)||p.terms.wine?.classification==="add-on"&&(sessions.find(s=>s.name==="Dinner")?.pax??pax)!==(p.terms.wine.pax??p.terms.pax))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
-  const line=(x,label)=>x?{label,classification:x.classification,pax:x.pax,ratePence:x.ratePence,discountPence:x.discountPence,netPence:x.netPence,vatPence:x.vatPence,grossPence:x.grossPence}:null;
-  return {id:c.id,revision:c.revision,status:c.status,package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),grossPence:p.amounts.grossPence};
+  return projectCommercialQuoteRow(c);
  });
  if(records.some(c=>c.status!=="Cancelled"&&!rows.some(r=>r.id===c.id)))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
  return {draftRevision:draft.revision,masterRevision:saved.masterRevision,planningRevision:planning.revision,rows,grossPence:rows.reduce((n,r)=>n+r.grossPence,0)};
