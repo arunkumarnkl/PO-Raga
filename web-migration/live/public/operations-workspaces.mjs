@@ -413,7 +413,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    state.createOptions=data.options;
    if(creating){const master=await call("/api/drinks-packages").catch(()=>null);if(!active())return;state.createPackageMaster=master?.canSelect?master:null;}
    if(!creating){
-    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";state.menuPane="summary";}
+    if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";state.menuPane="editor";}
     state.sheet=data.sheet;
     state.savedDrinksInfo=state.sheet?.sheet?.data?.eventInfo?structuredClone(state.sheet.sheet.data.eventInfo):null;
     state.savedDrinksEventId=id;
@@ -1313,7 +1313,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(!mount.isConnected||state.eventSectionView!=='menu'||state.menuPane==='summary'||locked()||!state.sheet?.sheet?.revision||mount.firstElementChild||openMenu.disabled)return;
    openMenu.click();
   };
-  menu.addEventListener('click',()=>{showSection('menu');applyMenuPane();activateMenu();});
+  menu.addEventListener('click',()=>{if(!locked()&&state.sheet?.sheet?.revision)state.menuPane='editor';showSection('menu');applyMenuPane();activateMenu();});
   const watchMenu=new MutationObserver(()=>{
    if(!mount.firstElementChild){const wasReady=mount.hasAttribute('data-native-editor-ready');mount.removeAttribute('data-native-editor-ready');review.hidden=false;openMenu.hidden=false;if(wasReady&&state.eventSectionView==='menu'&&state.menuPane!=='summary'&&mount.isConnected){state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();}}
   });
@@ -3238,7 +3238,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     state.creatingEvent=false;state.createDraft=null;state.eventId=created.id;
     state.copySources=[];state.copySource=null;
     let packageMessage="";
-    if(selection){try{await call("/api/drinks-packages/event/"+encodeURIComponent(created.id),"POST",{selection,expectedRevision:0,masterRevision:state.createPackageMaster.revision,shareWithClient:false,showPrices:false});packageMessage=" Drinks package draft saved; review and approve it in Drinks packages.";}catch(error){packageMessage=" Event created, but drinks package draft was not saved: "+error.message+". Open the existing event and select packages again; do not create a duplicate.";}}
+    if(selection){try{await call("/api/drinks-packages/event/"+encodeURIComponent(created.id),"POST",{action:"save-selection-draft",selection,expectedRevision:0,masterRevision:state.createPackageMaster.revision,shareWithClient:false,showPrices:false});packageMessage=" Drinks package draft saved; review and approve it in Drinks packages.";}catch(error){packageMessage=" Event created, but drinks package draft was not saved: "+error.message+". Open the existing event and select packages again; do not create a duplicate.";}}
     await loadEvents();
     await done(created.sheetReady===false?"Planning event "+created.eventNo+" was created, but its Draft Event Sheet could not be stored. Check D1 migrations before continuing.":
      "Event "+created.eventNo+" and Draft Event Sheet created in Weekly Planning. You can now edit the sheet or reuse a past one."+packageMessage);
@@ -3369,7 +3369,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       source:x.source,priority:Number(x.priority),enabled:x.enabled==="yes"});
     state.routeEdit="";await done("Routing rule saved.");
    }
-  }catch(e){showError(e);if(saveRegion?.isConnected)saveRegion.textContent="Save failed: "+(e.message||String(e));}finally{busy=false;if(submitter)submitter.disabled=kind==="event"&&state.sheet?.sheet?.status==="Final";}
+  }catch(e){if(["planner-approve","client-approve"].includes(kind)&&String(e.message).includes("DRINKS_CLASSIFICATION_REQUIRED")){host()?.querySelector('[data-ops-pro-tab="drinks"]')?.click();e=Error("Review & classify the saved drinks selection, obtain acceptance and approve it before approving the Event Sheet.");}showError(e);if(saveRegion?.isConnected)saveRegion.textContent="Save failed: "+(e.message||String(e));}finally{busy=false;if(submitter)submitter.disabled=kind==="event"&&state.sheet?.sheet?.status==="Final";}
  }
  // Existing PO save channel: refresh an open Blue Zone in another same-origin tab.
  const dispatchUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;

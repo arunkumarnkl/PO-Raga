@@ -1,3 +1,14 @@
+// An unclassified selection is a private working draft, never a Finance quote.
+export function privateSelectionDraft(input,previous,{approved,activeCommercial,activeMixer}={}){
+ const requested=input.action==="save-selection-draft";
+ const pending=requested||previous?.classificationPending===true&&input.commercial===undefined;
+ if(!pending)return false;
+ if(input.commercial!==undefined||input.receiptId||requested&&input.sessionSave!==undefined||input.shareWithClient||input.showPrices)
+  throw Error("DRINKS_PRIVATE_DRAFT_ONLY");
+ if(previous?.commercialWrite||requested&&previous?.alcoholService||approved||activeCommercial||activeMixer)
+  throw Error("DRINKS_COMMERCIAL_REVIEW_REQUIRED");
+ return true;
+}
 // Brochure-derived package defaults. No guessed product IDs or procurement quantities.
 export const DEFAULT_PACKAGES=[
   {

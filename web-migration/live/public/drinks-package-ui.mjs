@@ -297,7 +297,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       const collectPrices=mountPlannerPackagePrices({host:area,packages:data.packages,initial:saved.priceOverrides||event.approved?.priceOverrides||[]});
       const collectExtraLink=mountDrinksExtraLink({host:area,event,packages:data.packages});
       if(event.packageRows?.some(x=>!x.approved&&x.label.includes("Alcohol tier review required")))controls.append(make("p","Existing alcohol booking has no verified tier. Select its actual booked tier or explicitly confirm no alcohol before approval."));
-      const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.status||"Not saved");area.append(status);
+      const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.classificationPending?"Private draft · open Event Sheet → Drinks to classify pricing and approve.":saved.status||"Not saved");area.append(status);
       if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){errorPopup(e,status);}});
       const saveDraft=async(sessionName)=>{try{const selection=collect(sessionName);const r=await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{selection,...(sessionName!==undefined?{sessionSave:sessionName}:{priceOverrides:collectPrices(selection)}),expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});event.revision=r.revision;status.textContent=(sessionName?sessionName+" draft saved. Other sessions retained.":"Draft saved.")+" Not released to PO.";}catch(e){errorPopup(e,status);}};
       const sessionBar=make("div");sessionBar.className="ops-work-actions";area.append(sessionBar);
@@ -397,7 +397,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    submit.onclick=async()=>{if(!active()||!change.value.trim()||!reason.value.trim())return;if(!window.confirm("Record this amendment request without changing the approved service or supplier POs?"))return;submit.disabled=true;try{await call(endpoint,"POST",{action:"amendment-request",kind:kind.value,requestedChange:change.value,reason:reason.value,confirm:true,expectedRevision:event.revision,masterRevision:master.revision});if(active()){change.value=reason.value="";status.textContent="Amendment requested · approved service unchanged.";const refreshed=await call(endpoint);if(active())renderRequests(refreshed.amendmentRequests);}}catch(e){if(active())status.textContent=e.message;}finally{submit.disabled=false;}};
   }
   const approved=event.approved&&event.approved.draftRevision===event.revision;
-  status.textContent=approved?"Approved package selection":event.draft?"Draft saved · not approved":"No saved package draft";
+  status.textContent=approved?"Approved package selection":draft.classificationPending?"Private selection saved · pricing review required":event.draft?"Draft saved · not approved":"No saved package draft";
   const customHosts=Object.fromEntries(["Cocktail","Mocktail"].map(kind=>{const node=make("div");node.className="ops-event-beverages dp-custom-recipes";return [kind,node];}));
   const pickerModel={packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts};
   const collect=renderPackagePicker(picker,pickerModel,initial);
@@ -540,8 +540,8 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   if(event.eligibleSales?.length)priceHost.append(make("p","Existing manual drinks charges require Finance review before managed add-ons."));
   sharing.addEventListener("change",markPending);priceHost.addEventListener("change",markPending);priceHost.addEventListener("input",markPending);
   const button=(label)=>{const b=make("button",label);b.type="button";actions.append(b);return b;};
-  const quoteHost=make("div");settings.append(quoteHost);
-  const quoteButton=button("Review commercial pricing");
+  const quoteHost=make("div");settings.append(make("p","Save selections privately, then review and classify pricing to prepare a quote. Client acceptance is required before approval."),quoteHost);
+  const quoteButton=button("Review & classify pricing");
   const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
   const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
   const mixerPanel=make("fieldset"),mixerFields=make("div"),mixerResult=make("div");
@@ -670,14 +670,14 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     }catch(e){if(active()&&serial===quoteSerial)total.textContent=e.message;}finally{calculate.disabled=false;}};
    }catch(e){if(active()&&serial===quoteSerial)quoteHost.replaceChildren(make("p",e.message));}finally{quoteButton.disabled=false;}
   };
-  const save=button("Save draft & sync Finance"),approve=button("Approve saved packages"),review=button("Review changes");
+  const save=button("Save selection draft"),approve=button("Approve accepted quote"),review=button("Review changes");
   const serviceHost=make("div");settings.prepend(serviceHost);
-  let serviceCommercialSaved=!!draft.commercialWrite;
+  let serviceCommercialSaved=!!draft.commercialWrite,commercialReviewRequired=!!(draft.commercialWrite||event.approved||savedMixer&&savedMixer.status!=="Cancelled");
   let serviceEditable=event.canConfigureAlcoholService===true&&(!draft.commercialWrite||!!draft.alcoholService)&&!event.approved&&(!event.mixerUpgrade||event.mixerUpgrade.status==="Cancelled");
   const service=mountAlcoholServiceEditor({host:serviceHost,sessions:event.event.sessions,products:master.options?.recipeProducts||[],recipes:master.options?.recipes||[],initial:draft.alcoholService||event.approved?.alcoholService||null,collectCustom,editable:serviceEditable,onChange:()=>{invalidateQuote();markPending();updateServiceControls();}});
   if(!serviceEditable)serviceHost.append(make("small","Service configuration changes are restricted while existing commercial, mixer or approved records require reconciliation."));
   pickerModel.serviceEditor=service;refreshService=service.refresh;
-  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?(collectCommercial?"Save service quotation & sync Finance":"Save service configuration draft"):"Save draft & sync Finance";quoteButton.disabled=on&&!serviceEditable;share.disabled=on&&!serviceEditable;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=!canApprove||dirty||!!event.approved?.mixerActivation||!!event.approved?.alcoholService;if(event.approved?.mixerActivation||event.approved?.alcoholService){save.disabled=true;quoteButton.disabled=true;}}
+  function updateServiceControls(){const on=service.enabled();picker.refreshCustomPlacement?.();service.refresh();save.textContent=on?(collectCommercial?"Save service quotation & sync Finance":"Save service configuration draft"):(collectCommercial?"Save quote & sync Finance":commercialReviewRequired?"Review pricing before save":"Save selection draft");quoteButton.disabled=on&&!serviceEditable;share.disabled=on&&!serviceEditable;mixerPanel.hidden=on||(!collect().alcohol&&!savedMixer);approve.disabled=!canApprove||dirty||!!event.approved?.mixerActivation||!!event.approved?.alcoholService;if(event.approved?.mixerActivation||event.approved?.alcoholService){save.disabled=true;quoteButton.disabled=true;}}
   let approvedCustom=structuredClone(event.approved?.customRecipes||[]);
   review.dataset.menuViewOnly="yes";
   review.onclick=()=>{
@@ -776,12 +776,22 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent=(result.alcoholServiceApproved?"Alcohol service approved. Finance confirmed. OPS must review recipe servings and PO quantities. ":result.mixerActivated?"Packages and premium mixer format approved. Finance confirmed. ":"Packages approved. Finance confirmed. Linked PO requires review. ")+(result.warnings||[]).join(" ");sync();
      await onApproved();if(active())say("Drinks packages approved.",true);return true;
     }
-    if(!collectCommercial)throw Error("Review commercial pricing and classify every selected package before saving.");
+    if(!collectCommercial||propagate&&!commercialReviewRequired){
+     if(commercialReviewRequired){
+      settings.open=true;quoteButton.scrollIntoView({block:"center"});quoteButton.focus();
+      throw Error("Existing commercial records need review. Choose Review & classify pricing, then save the quote.");
+     }
+     pending=true;save.disabled=approve.disabled=true;
+     const saved=await call(endpoint,"POST",{action:"save-selection-draft",selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:false,showPrices:false});
+     if(!active())return false;event.revision=saved.revision;
+     savedSelection=structuredClone(selection);dirty=false;canApprove=false;share.checked=false;host.dataset.packagePending="yes";
+     status.textContent="Selection saved privately. Review & classify pricing before sharing, acceptance or approval.";sync();invalidateQuote();return true;
+    }
     pending=true;save.disabled=approve.disabled=true;
     const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),commercial:collectCommercial(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:share.checked,showPrices:prices.checked});
     if(!active())return false;event.revision=saved.revision;
     savedSelection=structuredClone(selection);dirty=false;host.dataset.packagePending="yes";status.textContent="Package and Finance draft saved · awaiting acceptance";sync();
-    invalidateQuote();canApprove=!!saved.commercialSaved;if(saved.commercialSaved){serviceEditable=false;service.lockEnabled();}
+    invalidateQuote();canApprove=!!saved.commercialSaved;if(saved.commercialSaved){commercialReviewRequired=true;serviceEditable=false;service.lockEnabled();}
     const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;savedMixer=updated.mixerUpgrade||null;refreshMixerFormats();renderSavedMixer();showOffline();return true;
    }catch(e){if(active())errorPopup([e.message,...(e.details||[])].join("\n"),status);if(propagate)throw e;return false;}
    finally{pending=false;if(active()){save.disabled=false;updateServiceControls();}}
