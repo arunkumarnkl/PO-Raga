@@ -1,3 +1,4 @@
+import {focusCorrectionField} from "./save-notice.mjs";
 // Shared contract for operational service selections. Display names and enabled
 // options come from the database; supported renderer mappings remain explicit.
 const modes=["Buffet","Buffet Multi","Plated Service","Thali","Bowl Food","Canapé","Live Station","Mixed","Other"];
@@ -37,7 +38,22 @@ export function readCourseSelection(row){
 }
 export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
  const doc=form.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- const updateWarnings=()=>{const target=form.querySelector("[data-session-service-warnings]");if(target){const issues=sessionServiceIssues([...form.querySelectorAll("[data-event-session-row]")].map(r=>({name:r.querySelector('[name="eventSessionName"]').value,pax:Number(r.querySelector('[name="eventSessionPax"]').value),hall:r.querySelector('[name="eventSessionHall"]').value,style:r.querySelector('[name="eventSessionStyle"]')?.value||"",courseSelection:readCourseSelection(r)})),catalogue);target.textContent=issues.join(" · ");target.hidden=!issues.length;}};
+ const updateWarnings=()=>{
+  const target=form.querySelector("[data-session-service-warnings]");if(!target)return;
+  const issues=[];
+  for(const row of form.querySelectorAll("[data-event-session-row]")){
+   const get=name=>row.querySelector('[name="'+name+'"]'),session={name:get("eventSessionName").value,pax:Number(get("eventSessionPax").value),hall:get("eventSessionHall").value,style:get("eventSessionStyle")?.value||"",courseSelection:readCourseSelection(row)};
+   for(const message of sessionServiceIssues([session],catalogue)){
+    const field=message.endsWith(": select courses")?row.querySelector("[data-course-select]"):message.endsWith(": select hall")?get("eventSessionHall"):get("eventSessionStyle");
+    issues.push({message,field});
+   }
+  }
+  target.replaceChildren(...issues.map(({message,field})=>{
+   const button=el("button",message+" →");button.type="button";button.className="raga-correction-link";button.disabled=!editable||!field||field.disabled;
+   button.onclick=()=>focusCorrectionField(field,message);return button;
+  }));target.hidden=!issues.length;
+ };
+
  for(const row of form.querySelectorAll("[data-event-session-row]")){
   const style=row.querySelector('[name="eventSessionStyle"]'),store=row.querySelector('[name="eventSessionCourses"]'),button=row.querySelector("[data-course-select]");if(!style||!store||!button)continue;
   const refresh=()=>{const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};

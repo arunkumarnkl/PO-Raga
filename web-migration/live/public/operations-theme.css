@@ -2486,3 +2486,27 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[dat
 body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[data-po-tone] .po-unified-table .po-category-header button{
  color:var(--po-group-ink)!important;-webkit-text-fill-color:currentColor!important;
 }
+
+/* Commercial package workflow: the overrides live outside the compact picker.
+   Give their real inputs space rather than relying on picker-only rules. */
+#ops-event-workspace .dp-event-package-settings{padding:8px;display:block;border:1px solid var(--ui-border,#b5a88d);border-radius:6px;background:var(--ui-surface,#fff)}
+#ops-event-workspace .dp-event-package-settings>summary{padding:5px 3px;font-size:14px}
+.dp-workflow-card{border:1px solid var(--ui-border,#cfc8bb);border-left:3px solid #8c713d;border-radius:5px;padding:10px;margin:8px 0;min-width:0;background:var(--ui-surface,#fff)}
+.dp-workflow-card>h4,.dp-workflow-card>summary{font-weight:700;font-size:14px;color:inherit;margin:0 0 6px}
+.dp-workflow-card>p,.dp-price-overrides>p{font-size:12px;line-height:1.45;margin:4px 0 8px}
+.dp-price-overrides .dp-price-override-row{display:grid!important;grid-template-columns:minmax(150px,1.2fr) minmax(120px,.75fr) minmax(160px,1.5fr) max-content;gap:8px;align-items:end;padding:7px 0;border-bottom:1px solid #ddd}
+.dp-price-overrides .dp-price-override-row label{display:grid!important;gap:4px;min-width:0;margin:0!important;font-size:12px;font-weight:600}
+.dp-price-overrides .dp-price-override-row :is(input,select){display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;min-height:32px!important;margin:0!important}
+.dp-price-overrides .dp-price-override-row button{align-self:end;white-space:normal}
+.dp-commercial-table-wrap{max-width:100%;overflow-x:auto}
+.dp-commercial-table{width:100%;min-width:880px}
+.dp-commercial-table td{vertical-align:top}
+.dp-commercial-table td :is(input,select){display:block;max-width:100%;min-width:0;box-sizing:border-box;width:100%;margin:3px 0!important}
+.dp-commercial-table td small{display:block;white-space:normal}
+.dp-pricing-status{font-weight:600;color:#594529}
+.dp-acceptance-actions{align-items:center;flex-wrap:wrap;gap:6px}
+.dp-acceptance-actions input{flex:1 1 260px;max-width:100%;min-width:160px}
+.raga-correction-target{outline:3px solid #b54708!important;outline-offset:2px!important;scroll-margin:90px 0!important}
+.ops-timing-warning .raga-correction-link{display:inline-block;margin:3px 5px 3px 0;text-align:left;white-space:normal}
+@media(max-width:800px){.dp-price-overrides .dp-price-override-row{grid-template-columns:repeat(2,minmax(0,1fr))}.dp-commercial-table{min-width:0}.dp-commercial-table thead,.dp-commercial-table tr:has(th){display:none}.dp-commercial-table tbody,.dp-commercial-table tr{display:block}.dp-commercial-table tr{margin-bottom:8px;border:1px solid #cfc8bb;padding:5px}.dp-commercial-table td{display:grid;grid-template-columns:minmax(95px,.7fr) minmax(0,1fr);gap:4px;border:0!important}.dp-commercial-table td::before{content:attr(data-label);font-size:11px;font-weight:600;color:inherit}}
+@media(max-width:450px){.dp-price-overrides .dp-price-override-row{grid-template-columns:minmax(0,1fr)}}

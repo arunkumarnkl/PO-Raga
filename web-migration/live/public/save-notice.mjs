@@ -62,3 +62,20 @@ function showNextError(){
  currentError=errorQueue.shift();errorDialog.querySelector("[data-error-detail]").textContent=currentError;
  errorDialog.showModal();
 }
+
+// Callers supply an exact, current field, never a guessed selector from an
+// error string. Reveal only ancestor details; workspace navigation stays with
+// the permission-checked owning module.
+export const correctionError=(message,field)=>Object.assign(Error(message),{correctionField:field});
+export function focusCorrectionField(field,message,status=null){
+ if(!field?.isConnected||field.disabled||typeof document==="undefined")return false;
+ for(let parent=field.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
+ if(!visible(field)||field.closest("[data-event-inactive]"))return false;
+ if(status){status.textContent=String(message||"Review this field.");status.hidden=false;status.setAttribute("role","status");}
+ field.classList.add("raga-correction-target");
+ if(field.matches("input,select,textarea"))field.setAttribute("aria-invalid","true");
+ field.scrollIntoView({block:"center",behavior:"auto"});field.focus({preventScroll:true});
+ const clear=()=>{field.classList.remove("raga-correction-target");field.removeAttribute("aria-invalid");field.removeEventListener("input",clear);field.removeEventListener("change",clear);};
+ field.addEventListener("input",clear,{once:true});field.addEventListener("change",clear,{once:true});
+ return true;
+}
