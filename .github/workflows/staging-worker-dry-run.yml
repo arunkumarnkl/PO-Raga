@@ -1,0 +1,54 @@
+name: Validate isolated staging Worker bundle
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/staging-worker-dry-run.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/**'
+      - 'web-migration/live/**'
+      - 'integrations/**'
+      - 'wrangler.staging.example.json'
+
+permissions:
+  contents: read
+
+jobs:
+  staging-dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        working-directory: PO-Raga-Menu-Staging-Candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: PO-Raga-Menu-Staging-Candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: PO-Raga-Menu-Staging-Candidate/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check staging-only configuration
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const c=JSON.parse(readFileSync('wrangler.staging.example.json','utf8'));
+          assert.equal(c.name,'ragasaan-po-menu-staging');
+          assert.equal(c.main,'scripts/menu-staging-worker.mjs');
+          assert.equal(c.vars.MENU_STAGING_ORIGIN,'https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev');
+          assert.deepEqual(c.d1_databases.map(d=>d.binding),['MENU_STAGING_DB']);
+          assert.equal(c.build.command,'npm run build:unified -- staging');
+          assert.equal(c.assets.directory,'web-migration/live/public');
+          JS
+      - name: Prepare isolated staging assets
+        run: node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+      - name: Bundle staging Worker without deploying
+        run: npx --no-install wrangler deploy --dry-run --config wrangler.staging.example.json --outdir ../staging-worker-dry-run
