@@ -3,7 +3,7 @@ WITH master AS (
   (SELECT COUNT(*) FROM json_each(payload) r WHERE r.key>0) AS venue_rows,
   (SELECT COUNT(DISTINCT CAST(json_extract(r.value,'$[0]') AS TEXT)) FROM json_each(payload) r WHERE r.key>0) AS unique_ids,
   (SELECT MAX(CAST(json_extract(r.value,'$[0]') AS INTEGER)) FROM json_each(payload) r WHERE r.key>0) AS highest_id,
-  (SELECT COUNT(*) FROM json_each('[[32,"32","Intercontinental London - The O2"],[61,"61","The Dilly London"],[62,"62","The Grand Brighton"],[63,"63","The Langham Hotel"],[64,"64","The Old Sessions House"],[65,"65","The Royal Horse Guards Hotel"],[66,"66","Thistle London Heathrow"],[67,"67","Victoria & Alburt Museum"],[68,"68","Waddesdon Manor"],[69,"69","Four Seasons"],[70,"70","Mandarin Oriental HydePark"]]') m WHERE
+  (SELECT COUNT(*) FROM json_each(json_array(json_array(32,'32','Intercontinental London - The O2'),json_array(61,'61','The Dilly London'),json_array(62,'62','The Grand Brighton'),json_array(63,'63','The Langham Hotel'),json_array(64,'64','The Old Sessions House'),json_array(65,'65','The Royal Horse Guards Hotel'),json_array(66,'66','Thistle London Heathrow'),json_array(67,'67','Victoria & Alburt Museum'),json_array(68,'68','Waddesdon Manor'),json_array(69,'69','Four Seasons'),json_array(70,'70','Mandarin Oriental HydePark'))) m WHERE
  CAST(json_extract(payload,'$['||json_extract(m.value,'$[0]')||'][0]') AS TEXT)=json_extract(m.value,'$[1]')
  AND json_extract(payload,'$['||json_extract(m.value,'$[0]')||'][1]')=json_extract(m.value,'$[2]')
  AND json_extract(payload,'$['||json_extract(m.value,'$[0]')||'][2]')='') AS exact_matches
