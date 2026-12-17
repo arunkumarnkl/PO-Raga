@@ -18,8 +18,8 @@ import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEven
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
 import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
-import {floorAttachmentScopes} from "./event-seating.mjs";
-import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
+import {floorAttachmentScopes,floorAttachmentURL,floorMeasurements,isFloorImageName} from "./event-seating.mjs";
+import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint,openFloorReference} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
@@ -1396,7 +1396,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    floorContent.querySelector('h3').textContent='Floor Plan & Dietary Documents';
    const attachments=state.sheet?.sheet?.data?.floorAttachments||[],canAttach=!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final";
    const attached=document.createElement("div");attached.className="ops-floor-attachments";
-   attached.innerHTML=attachments.map(a=>'<div class="ops-work-actions"><span>'+esc(a.session+" · "+a.hall+" · "+a.name)+'</span>'+((state.savedFloorAttachments||[]).some(v=>v.id===a.id)?'<a href="/api/ops/floor-attachment/'+encodeURIComponent(state.eventId)+'/'+encodeURIComponent(a.id)+'" download>Download</a>':'<small>Save Event Sheet to keep attachment</small>')+(canAttach?'<button type="button" data-ops-action="floor-attachment-remove" data-attachment-id="'+esc(a.id)+'">Remove</button>':'')+'</div>').join("")+(canAttach?'<div class="ops-floor-inline"><label>Meal / hall<select data-floor-attachment-scope>'+floorAttachmentScopes(state.sheet?.event||event()).map(([session,hall])=>'<option value="'+esc(JSON.stringify([session,hall]))+'">'+esc(session+" · "+(hall||"No hall assigned"))+'</option>').join("")+'</select></label><input type="file" accept=".pdf,.png,.jpg,.jpeg" data-floor-attachment-file aria-label="Select floor plan file (PDF, PNG, JPG up to 5 MB)"><button type="button" data-ops-action="floor-attachment-upload" class="ops-floor-icon" aria-label="Attach floor plan file" title="Attach floor plan file">📎</button></div>':'');
+   attached.innerHTML=attachments.map(a=>{
+    const saved=(state.savedFloorAttachments||[]).some(v=>v.id===a.id),measured=floorMeasurements(a.calibration);
+    const dimensions=measured?["Width: "+(measured.widthM===null?"Not marked":measured.widthM.toFixed(2)+" m"),"Depth: "+(measured.depthM===null?"Not marked":measured.depthM.toFixed(2)+" m")].join(" · "):"";
+    return '<div class="ops-work-actions"><span>'+esc(a.session+" · "+(a.hall||"No hall assigned")+" · "+a.name)+'</span>'+(saved?'<a href="'+esc(floorAttachmentURL(state.eventId,a.id))+'" download>Download</a>'+(isFloorImageName(a.name)?'<button type="button" data-ops-action="floor-attachment-preview" data-attachment-id="'+esc(a.id)+'">View map / measure</button>':'<small>For measurements, export the PDF page as PNG or JPEG.</small>'):'<small>Save Event Sheet before viewing or measuring.</small>')+(dimensions?'<span title="Estimated from planner-confirmed scale">'+esc("Estimated "+dimensions)+'</span>':'')+(canAttach?'<button type="button" data-ops-action="floor-attachment-remove" data-attachment-id="'+esc(a.id)+'">Remove</button>':'')+'</div>';
+   }).join("")+(canAttach?'<div class="ops-floor-inline"><label>Meal / hall<select data-floor-attachment-scope>'+floorAttachmentScopes(state.sheet?.event||event()).map(([session,hall])=>'<option value="'+esc(JSON.stringify([session,hall]))+'">'+esc(session+" · "+(hall||"No hall assigned"))+'</option>').join("")+'</select></label><input type="file" accept=".pdf,.png,.jpg,.jpeg" data-floor-attachment-file aria-label="Select floor plan file (PDF, PNG, JPG up to 5 MB)"><button type="button" data-ops-action="floor-attachment-upload" class="ops-floor-icon" aria-label="Attach floor plan file" title="Attach floor plan file">📎</button></div>':'');
+
    floorContent.append(attached);
    const editor=floorContent.querySelector('[data-seating-editor]'),saveButton=floorContent.querySelector('button[type="submit"]');
    if(editor){
@@ -1947,7 +1952,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    return change(ev);
   };root.onsubmit=submit;
   if(state.mode==="event"&&!state.eventQueue)void refreshInlineMenuSummary();
-  if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;});
+  if(state.mode==="event"&&!state.eventQueue)bindFloorEditor(root,state.floorScope||{},value=>{state.floorScope=value;},(state.savedFloorAttachments||[]).filter(a=>(state.sheet?.sheet?.data?.floorAttachments||[]).some(v=>v.id===a.id)),state.eventId);
   root.oninput=ev=>{
    const menuRow=ev.target?.closest("[data-menu-row]");if(menuRow){syncMenuCourseGate(menuRow);if(ev.target.name==="time")syncMenuItinerary(root);}
    const timingRow=ev.target?.closest("[data-itinerary-row],[data-shared-timing-row],[data-amendment-row]");
@@ -2405,6 +2410,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(a==="yellow-save-quantities"){await saveYellowDraft(b);return;}
    if(host()?.querySelector("[data-yellow-save-status]")&&busy)return;
    if(yellowDraftInputs().length)throw Error("Save Yellow Zone quantities before changing view, printing or using another action.");
+   if(a==="floor-attachment-preview"){
+    if(busy||!state.sheet?.source)return;
+    const id=state.eventId,profile=getProfile(),root=host(),revision=state.sheet?.sheet?.revision||0;
+    const attachment=(state.sheet?.sheet?.data?.floorAttachments||[]).find(x=>x.id===b.dataset.attachmentId);
+    if(!attachment||!(state.savedFloorAttachments||[]).some(v=>v.id===attachment.id))throw Error("Save the Event Sheet before opening this map.");
+    const isActive=()=>state.eventId===id&&root===host()&&profile===getProfile()&&!root.hidden&&(state.sheet?.sheet?.revision||0)===revision;
+    busy=true;b.disabled=true;
+    try{await openFloorReference({eventId:id,attachment,editable:state.sheet.sheet.status!=="Final",isActive,onApply:calibration=>{
+     if(!isActive()||state.sheet.sheet.status==="Final")throw Error("The event changed. Reopen the map.");
+     const form=root.querySelector('[data-ops-form="event"]');if(!form)throw Error("Event editor unavailable.");
+     const draft=readEventForm(form),attachments=state.sheet.sheet.data.floorAttachments.map(v=>v.id===attachment.id?{...v,calibration}:v);
+     state.sheet.sheet.data={...state.sheet.sheet.data,...draft,floorAttachments:attachments};render();say("Measurements kept in draft. Save the Floor Plan & Event Sheet to retain them.",true);
+    }});}finally{busy=false;b.disabled=false;}
+    return;
+   }
    if(a==="floor-attachment-upload"||a==="floor-attachment-remove"){
     if(busy||!state.sheet?.source||state.sheet?.sheet?.status==="Final")return;
     const id=state.eventId,profile=getProfile(),root=host(),form=root.querySelector('[data-ops-form="event"]'),current=state.sheet?.sheet?.data?.floorAttachments||[];

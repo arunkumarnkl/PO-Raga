@@ -84,7 +84,7 @@ import {guestExtraPlan} from "./guest-extra-application.mjs";
 import {logoRequest,checkLogoReferences,putEventLogo} from "./menu-logo-storage.mjs";
 import {readLogoUpload} from "./company-logo.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
-import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis,floorAttachmentScopes,floorAttachmentRequestError} from "./public/event-seating.mjs";
+import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis,floorAttachmentScopes,floorAttachmentRequestError,floorImageInfo,isFloorImageName,floorMeasurements} from "./public/event-seating.mjs";
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -1573,6 +1573,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const ref=(JSON.parse(sheet?.payload||"{}").floorAttachments||[]).find(a=>a.id===assetId);
    if(!ref)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
    const file=await env.EVENT_LOGOS.get(key(assetId));if(!file)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
+   if(u.searchParams.get("preview")==="1"){
+    if(!isFloorImageName(ref.name)||file.size>5242880)return fail("FLOOR_IMAGE_PREVIEW_UNAVAILABLE",415);
+    const bytes=new Uint8Array(await file.arrayBuffer()),info=floorImageInfo(bytes);
+    if(!info||(/\.png$/i.test(ref.name)?info.mime!=="image/png":info.mime!=="image/jpeg"))return fail("FLOOR_IMAGE_PREVIEW_UNAVAILABLE",415);
+    return new Response(bytes,{headers:{"Content-Type":info.mime,"Content-Disposition":"inline","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
+   }
    return new Response(file.body,{headers:{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(ref.name).replace(/[!\x27()*]/g,c=>"%"+c.charCodeAt(0).toString(16)),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
   }
   if(method!=="POST"||assetId)return fail("METHOD_NOT_ALLOWED",405);
@@ -1698,7 +1704,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const list=x.data.floorAttachments;
    if(!Array.isArray(list)||list.length>20||new Set(list.map(a=>a?.id)).size!==list.length)return fail("INVALID_FLOOR_ATTACHMENTS");
    for(const a of list){
-    if(!obj(a)||Object.keys(a).some(k=>!["id","name","session","hall","size"].includes(k))||typeof a.id!=="string"||! /^[a-f0-9-]{36}$/i.test(a.id)||text(a.name,150)===null||!whole(a.size,5242880)||!floorAttachmentScopes(found.event).some(([session,hall])=>session===a.session&&hall===a.hall))return fail("INVALID_FLOOR_ATTACHMENTS");
+    if(!obj(a)||Object.keys(a).some(k=>!["id","name","session","hall","size","calibration"].includes(k))||typeof a.id!=="string"||! /^[a-f0-9-]{36}$/i.test(a.id)||text(a.name,150)===null||!whole(a.size,5242880)||!floorAttachmentScopes(found.event).some(([session,hall])=>session===a.session&&hall===a.hall))return fail("INVALID_FLOOR_ATTACHMENTS");
+    if(a.calibration!==undefined&&(!isFloorImageName(a.name)||!floorMeasurements(a.calibration)))return fail("INVALID_FLOOR_CALIBRATION",422);
     if(priorAttachments.some(b=>JSON.stringify(a)===JSON.stringify(b)))continue;
     if(!eventArtworkStorageEnabled(u.origin,env))return fail("FLOOR_ATTACHMENT_STORAGE_UNAVAILABLE",503);
     const file=await env.EVENT_LOGOS.head("floor-plans/"+es[1]+"/"+a.id),m=file?.customMetadata;

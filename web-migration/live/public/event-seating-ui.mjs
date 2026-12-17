@@ -2,7 +2,7 @@ import {renderRichNote} from "./rich-instructions.mjs";
 import {tableDrinksForSession,packageTableDrinkRows} from "./drinks-package-master.mjs";
 import {arrangementPrintRows} from "./event-arrangements.mjs";
 import {installDocumentToolbar} from "./document-export.mjs";
-import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES} from "./event-seating.mjs";
+import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES,floorMeasurements,floorAttachmentURL,isFloorImageName} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
 import {combinedRunSheet,runSheetFinish,orderMealSessions} from "./run-sheet-model.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -114,7 +114,7 @@ export function convertScopeSeating(tables,scope,shape){
  }));
  return tables.map(t=>next.get(t.id)||t);
 }
-function svgFloor(tables,interactive=false,selected="",fixtures=[]){
+function svgFloor(tables,interactive=false,selected="",fixtures=[],referenceURL=""){
  const placed=layouts(tables),radius=Math.max(15,Math.min(38,Math.floor(370/Math.max(1,Math.ceil(Math.sqrt(placed.length))))));
  const elements=placed.map(t=>{
   const {x,y,rotation,shape}=t.layout,rows=activeRequirements(t),whole=rows.some(r=>r.seat===0),count=affectedSeats(t);
@@ -131,23 +131,35 @@ function svgFloor(tables,interactive=false,selected="",fixtures=[]){
   const color=({"Stage":"#e0e7ff","Buffet table":"#fef3c7","Bar":"#ede9fe","Live counter":"#dcfce7","Dance floor":"#f1f5f9"})[o.type]||"#e5e7eb";
   return '<g transform="translate('+o.x+' '+o.y+')" '+(interactive?'data-floor-object="'+esc(o.id)+'" tabindex="0" role="button" aria-label="'+esc(o.label||o.type)+'" style="cursor:move"':"")+'><g transform="rotate('+o.rotation+')"><rect x="'+(-o.width/2)+'" y="'+(-o.height/2)+'" width="'+o.width+'" height="'+o.height+'" rx="4" fill="'+color+'" stroke="#475569" stroke-width="'+(selected===o.id?4:2)+'"/><text text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#111" pointer-events="none">'+esc(o.label||o.type)+'</text></g></g>';
  }).join("");
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="100%" style="display:block;max-width:760px;'+(interactive?"touch-action:none;":"")+'background:#fff;border:1px solid #aaa" aria-label="Schematic floor plan"><rect x="1" y="1" width="998" height="998" fill="#fff" stroke="#777"/>'+objects+elements+'</svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="100%" style="display:block;max-width:760px;'+(interactive?"touch-action:none;":"")+'background:#fff;border:1px solid #aaa" aria-label="Schematic floor plan"><rect x="1" y="1" width="998" height="998" fill="#fff" stroke="#777"/>'+(interactive&&referenceURL?'<image href="'+esc(referenceURL)+'" x="1" y="1" width="998" height="998" preserveAspectRatio="xMidYMid meet" opacity="0.63" pointer-events="none"/>':'')+objects+elements+'</svg>';
 }
 function floorPrint(tables,fixtures=[]){
  const groups=[...new Map([...tables,...fixtures].map(t=>[JSON.stringify([t.session,t.hall]),[t.session,t.hall]])).values()];
  return groups.map(([s,h],i)=>'<section class="floor-print-page" style="'+(i?"break-before:page;":"")+'"><h2>'+esc(s)+' · '+esc(h)+'</h2><p>Schematic layout — not to scale. Table numbers and capacities only.</p>'+svgFloor(tables.filter(t=>t.session===s&&t.hall===h),false,"",fixtures.filter(t=>t.session===s&&t.hall===h))+'</section>').join("");
 }
-export function bindFloorEditor(root,remembered={},onScope=()=>{}){
+export function bindFloorEditor(root,remembered={},onScope=()=>{},referenceAssets=[],eventId=""){
  const editor=root.querySelector("[data-seating-editor]"),floor=editor?.querySelector("[data-floor-editor]");if(!floor)return;
  const form=editor.closest("form"),selector=floor.querySelector("[data-floor-scope]"),canvas=floor.querySelector("[data-floor-canvas]"),summary=floor.querySelector("[data-floor-summary]");
  if([...selector.options].some(o=>o.value===remembered.scope))selector.value=remembered.scope;
+ const referenceControl=document.createElement("label");referenceControl.textContent="Reference map (optional guide) ";
+ const referenceSelect=document.createElement("select");referenceSelect.setAttribute("aria-label","Reference map");referenceControl.append(referenceSelect);floor.insertBefore(referenceControl,summary);
+ let referenceId=remembered.reference||"";
+ const syncReference=()=>{
+  const [session,hall]=JSON.parse(selector.value||"[]");
+  const matching=referenceAssets.filter(a=>a.session===session&&a.hall===hall&&isFloorImageName(a.name)&&floorAttachmentURL(eventId,a.id,true));
+  referenceSelect.replaceChildren(new Option("No reference map",""),...matching.map(a=>new Option(a.name,a.id)));
+  if(!matching.some(a=>a.id===referenceId))referenceId="";
+  referenceSelect.value=referenceId;referenceControl.hidden=!matching.length;
+  return referenceId?floorAttachmentURL(eventId,referenceId,true):"";
+ };
+
  let selected=remembered.selected||"",drag=null;
  const multi=new Set(remembered.multi||[]),undo=remembered.undo||[],redo=remembered.redo||[];
  const snapshot=()=>({tables:[...editor.querySelectorAll("[data-seat-table]")].map(el=>({id:el.dataset.seatTable,fields:Object.fromEntries(["x","y","rotation","shape"].map(k=>[k,el.querySelector('[data-seat-field="'+k+'"]').value]))})),fixtures:readFloorFixtures(form)});
  const remember=()=>{undo.push(snapshot());if(undo.length>40)undo.shift();redo.length=0;};
  const restore=s=>{for(const t of s.tables){const el=[...editor.querySelectorAll("[data-seat-table]")].find(x=>x.dataset.seatTable===t.id);if(el)for(const [k,v] of Object.entries(t.fields))el.querySelector('[data-seat-field="'+k+'"]').value=v;}fixtureList.innerHTML=s.fixtures.map(fixtureFields).join("");redraw();};
  const selection=()=>multi.size?[...multi]:selected?[selected]:[];
- const publish=()=>onScope({scope:selector.value,selected,multi:[...multi],undo,redo});
+ const publish=()=>onScope({scope:selector.value,selected,multi:[...multi],undo,redo,reference:referenceId});
  const fixtureList=editor.querySelector("[data-floor-fixtures-list]");
  const scopeFixtures=()=>readFloorFixtures(form).filter(o=>JSON.stringify([o.session,o.hall])===selector.value);
  const fixtureField=(id,k)=>[...editor.querySelectorAll("[data-floor-fixture-row]")].find(x=>x.dataset.floorFixtureRow===id)?.querySelector('[data-fixture-field="'+k+'"]');
@@ -165,10 +177,10 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
   else if(!shapeControl.value)shapeControl.value="round";
   const available=new Set([...list,...objects].map(t=>t.id));for(const id of multi)if(!available.has(id))multi.delete(id);
    if(!available.has(selected))selected=[...multi][0]||"";
-  canvas.innerHTML=svgFloor(list,true,selected,objects);syncFixtureTools();
+  const referenceURL=syncReference();canvas.innerHTML=svgFloor(list,true,selected,objects,referenceURL);syncFixtureTools();
   for(const el of canvas.querySelectorAll("[data-floor-table],[data-floor-object]"))if(multi.has(el.dataset.floorTable||el.dataset.floorObject)){el.setAttribute("aria-selected","true");el.style.filter="drop-shadow(0 0 4px #2563eb)";}
   for(const b of floor.querySelectorAll("[data-floor-history]"))b.disabled=!(b.dataset.floorHistory==="undo"?undo:redo).length;
-  summary.textContent=(selection().length?selection().length+" selected · ":"")+list.filter(t=>t.layout?.shape!=="theatre").length+" tables · "+list.filter(t=>t.layout?.shape==="theatre").length+" theatre rows · "+list.reduce((a,t)=>a+(Number.isInteger(t.capacity)?t.capacity:0),0)+" seats · "+list.reduce((a,t)=>a+affectedSeats(t),0)+" dietary seats";
+  summary.textContent=(selection().length?selection().length+" selected · ":"")+list.filter(t=>t.layout?.shape!=="theatre").length+" tables · "+list.filter(t=>t.layout?.shape==="theatre").length+" theatre rows · "+list.reduce((a,t)=>a+(Number.isInteger(t.capacity)?t.capacity:0),0)+" seats · "+list.reduce((a,t)=>a+affectedSeats(t),0)+" dietary seats"+(referenceURL?" · Reference overlay is a visual guide, not a scale layout.":"");
   const byId=new Map([...editor.querySelectorAll("[data-seat-table]")].map(el=>[el.dataset.seatTable,el]));
   for(const t of all){const el=byId.get(t.id);if(el)el.querySelector("[data-seat-count]").textContent=affectedSeats(t);}
   publish();
@@ -185,6 +197,7 @@ export function bindFloorEditor(root,remembered={},onScope=()=>{}){
   if(existing){existing.querySelector('[data-seat-field="diet"]').focus();return;}
   const add=el.querySelector('[data-ops-action="seating-add-requirement"]');if(add){add.dataset.requestedSeat=String(seat);add.click();const fresh=[...root.querySelectorAll("[data-seat-table]")].find(x=>x.dataset.seatTable===id);const expanded=fresh?.querySelector("[data-seat-dietary]");if(expanded)expanded.open=true;[...(fresh?.querySelectorAll("[data-seat-requirement]")||[])].find(r=>Number(r.querySelector('[data-seat-field="seat"]').value)===seat)?.querySelector('[data-seat-field="diet"]').focus();}
  };
+ referenceSelect.addEventListener("change",()=>{referenceId=referenceSelect.value;redraw();});
  selector.addEventListener("change",()=>{selected="";multi.clear();floor.querySelector("[data-floor-generate-shape]").value="round";redraw();});
  floor.querySelector("[data-floor-generate-shape]").addEventListener("change",ev=>{
   const shape=ev.target.value,list=scopeTables();if(!shape||!list.length)return;
@@ -415,4 +428,68 @@ export function eventSectionPrintDocument(kind,event,sheet){
 export function openEventSheetPrint(kind,event,sheet,popup){
  const markup=['hall-setup','drinks-package'].includes(kind)?eventSectionPrintDocument(kind,event,sheet):eventSheetPrintDocument(kind,event,sheet);
  installDocumentToolbar(popup,markup);
+}
+
+// Load only the authenticated, raster-verified preview endpoint. A temporary
+// object URL is revoked on close; no image is copied to public or local storage.
+export async function openFloorReference({eventId,attachment,editable,onApply,isActive=()=>true}){
+ const url=floorAttachmentURL(eventId,attachment.id,true);
+ if(!url||!isFloorImageName(attachment.name))throw Error("Only saved PNG and JPEG floor plans can be previewed and measured.");
+ const response=await fetch(url,{credentials:"same-origin",cache:"no-store"});
+ if(!response.ok||!["image/png","image/jpeg"].includes(response.headers.get("Content-Type")?.split(";")[0]))throw Error("Unable to preview this image. Download it to verify the file or reattach a valid PNG/JPEG.");
+ const blob=await response.blob();if(blob.size>5242880)throw Error("Floor plan image exceeds 5 MB.");
+ const src=URL.createObjectURL(blob);
+ let dialog;
+ try{
+  const image=new Image();image.src=src;await image.decode();
+  if(!isActive())return;
+  const w=image.naturalWidth,h=image.naturalHeight;
+  if(!w||!h||w>16000||h>16000||w*h>40000000)throw Error("Floor plan image is too large to preview safely.");
+  const saved=attachment.calibration;
+  const draft=saved&&saved.imageWidth===w&&saved.imageHeight===h&&floorMeasurements(saved)?structuredClone(saved):{imageWidth:w,imageHeight:h};
+  dialog=document.createElement("dialog");dialog.className="ops-floor-studio-dialog";
+  dialog.setAttribute("aria-label","Floor plan reference and dimensions");
+  dialog.style.cssText="width:min(96vw,1000px);max-height:94vh;overflow:auto;padding:16px";
+  dialog.innerHTML='<header><strong>'+esc(attachment.session+" · "+(attachment.hall||"No hall assigned"))+'</strong><button type="button" data-ref-close>Close</button></header><p>'+esc(attachment.name)+' · '+w+' × '+h+' px</p><p class="ops-work-note">Mark a span of confirmed length on the drawing. Then mark the hall width and depth. Estimates are valid only if the drawing uses a consistent scale; confirm them with the venue.</p>'+
+   '<div class="ops-work-fields"><label>Mark on drawing<select data-ref-mode><option value="reference">Known distance (scale)</option><option value="width">Hall width</option><option value="depth">Hall depth</option></select></label><label>Known distance (metres)<input type="number" min="0.01" max="1000" step="0.01" data-ref-metres placeholder="e.g. 10"></label><button type="button" data-ref-reset>Clear selected line</button></div><p data-ref-status role="status" aria-live="polite"></p>'+
+   '<div data-ref-map style="background:#eee;display:flex;justify-content:center;overflow:auto"></div><div class="ops-work-actions"><button type="button" data-ref-apply class="primary">Keep measurements in draft</button></div>';
+  const find=k=>dialog.querySelector("[data-ref-"+k+"]"),mode=find("mode"),metres=find("metres"),status=find("status"),apply=find("apply");
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("aria-label","Uploaded hall map: select two points to measure a span");svg.style.cssText="display:block;width:100%;height:auto;max-height:65vh;cursor:crosshair;background:white;touch-action:manipulation";
+  const picture=document.createElementNS(svg.namespaceURI,"image");picture.setAttribute("href",src);picture.setAttribute("width",w);picture.setAttribute("height",h);picture.setAttribute("pointer-events","none");svg.append(picture);
+  const guide=document.createElementNS(svg.namespaceURI,"g");guide.setAttribute("pointer-events","none");svg.append(guide);find("map").append(svg);
+  metres.value=draft.referenceMetres??"";
+  let start=null;
+  const colors={reference:"#c026d3",width:"#2563eb",depth:"#078049"},size=Math.max(4,Math.min(w,h)*0.006);
+  const draw=()=>{
+   const element=(tag,attrs)=>{const el=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+   guide.replaceChildren();
+   for(const key of ["reference","width","depth"]){
+    const line=draft[key];if(!line)continue;
+    const [x1,y1,x2,y2]=[line[0]*w,line[1]*h,line[2]*w,line[3]*h],color=colors[key];
+    guide.append(element("line",{x1,y1,x2,y2,stroke:"#fff","stroke-width":size*1.6}),element("line",{x1,y1,x2,y2,stroke:color,"stroke-width":size}));
+    for(const [cx,cy] of [[x1,y1],[x2,y2]])guide.append(element("circle",{cx,cy,r:size*1.4,fill:color,stroke:"#fff","stroke-width":size/2}));
+   }
+   if(start)guide.append(element("circle",{cx:start[0]*w,cy:start[1]*h,r:size*1.6,fill:colors[mode.value],stroke:"#fff","stroke-width":size/2}));
+   const result=floorMeasurements(draft),fmt=v=>v===null?"Not marked":v.toFixed(2)+" m";
+   status.textContent=(result?"Estimated width: "+fmt(result.widthM)+" · depth: "+fmt(result.depthM):"Set a valid scale from a known distance (at least 10 image pixels apart).")+(editable?" · "+(start?"Select the second point.":"Select the first point of the chosen line."):" · View only.");
+   apply.disabled=!editable||!result;
+  };
+  mode.onchange=()=>{start=null;draw();};
+  metres.oninput=()=>{draft.referenceMetres=Number(metres.value);draw();};
+  find("reset").onclick=()=>{if(!editable)return;delete draft[mode.value];start=null;draw();};
+  svg.onclick=ev=>{
+   if(!editable||!isActive())return;
+   const matrix=svg.getScreenCTM();if(!matrix)return;
+   const p=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(matrix.inverse());
+   if(p.x<0||p.x>w||p.y<0||p.y>h)return;
+   const point=[Number((p.x/w).toFixed(6)),Number((p.y/h).toFixed(6))];
+   if(!start)start=point;else{draft[mode.value]=[...start,...point];start=null;}draw();
+  };
+  apply.onclick=()=>{if(!editable||!isActive()||!floorMeasurements(draft))return;try{onApply(structuredClone(draft));dialog.close();}catch(error){status.textContent=error.message||"Could not keep the measurements.";}};
+  for(const ctrl of [mode,metres,find("reset")])ctrl.disabled=!editable;
+  if(!editable)apply.hidden=true;
+  find("close").onclick=()=>dialog.close();
+  document.body.append(dialog);
+  await new Promise(resolve=>{dialog.addEventListener("close",resolve,{once:true});draw();dialog.showModal();});
+ }finally{dialog?.remove();URL.revokeObjectURL(src);}
 }
