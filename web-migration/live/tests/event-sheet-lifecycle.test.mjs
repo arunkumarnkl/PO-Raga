@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {eventSheetConflicts,eventSheetConflictSummary,eventNumberInUse} from "../event-sheet-lifecycle.mjs";
+import {eventMenuSummary} from "../public/menu-event-summary.mjs";
 import {reuseEventSheetSections,REUSABLE_SHEET_SECTIONS} from "../public/event-sheet-templates.mjs";
 const code=name=>readFileSync(new URL(name,import.meta.url),"utf8");
 
@@ -134,38 +135,40 @@ function portalHandler(){
  const end=ui.indexOf('   if(a==="open-local-renderer")',start);
  assert.ok(start>=0&&end>start);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- return new AsyncFunction("a","b","state","host","window","call","clientPortalFeedback","showError",ui.slice(start,end));
+ return new AsyncFunction("a","b","state","host","window","call","clientPortalFeedback","showError","eventMenuSummary","getProfile",ui.slice(start,end));
 }
 
-function portalFixture({status="Draft",saved=true,confirm=true,serverError="SAVE_PORTAL_PERMISSIONS_FIRST"}={}){
- const region={isConnected:true},button={disabled:false},messages=[],errors=[],calls=[];
- const state={eventId:"test-event",sheet:{sheet:{status,revision:2}},menuApprovalReview:{id:"test-event",revision:2,result:{saved,revision:3}}};
+function portalFixture({status="Draft",saved=true,reviewRevision=3,latestRevision=3,confirm=true,serverError="SAVE_PORTAL_PERMISSIONS_FIRST"}={}){
+ const region={isConnected:true},button={disabled:false},messages=[],errors=[],calls=[],profile={id:"planner"};
+ const result={ok:true,revision:latestRevision,sourceRevision:2,saved:saved?{sourceRevision:2,printApproval:false,snapshot:{sessions:[{id:"dinner",name:"Dinner"}],items:[{sessionId:"dinner",name:"Sample dish",allergens:[],mayContain:[]}]}}:null};
+ const state={eventId:"test-event",sheet:{sheet:{status,revision:2}},menuApprovalReview:{id:"test-event",revision:2,result:{...result,revision:reviewRevision}}};
  const root={querySelector:()=>region,querySelectorAll:()=>[]};
- const run=()=>portalHandler()("client-review-drinks",button,state,()=>root,{confirm:message=>typeof confirm==="function"?confirm(message):confirm},async(...args)=>{calls.push(args);throw Error(serverError);},(_button,message)=>messages.push(message),e=>errors.push(e.message));
+ const run=()=>portalHandler()("client-review-drinks",button,state,()=>root,{confirm:message=>typeof confirm==="function"?confirm(message):confirm},async(...args)=>{calls.push(args);if(args[0].startsWith("/api/ops/menu/saved-draft?"))return result;throw Error(serverError);},(_button,message)=>messages.push(message),e=>errors.push(e.message),eventMenuSummary,()=>profile);
  return {run,button,messages,errors,calls};
 }
+const reads="/api/ops/menu/saved-draft?eventId=test-event&working=1",writes="/api/ops/client-review/test-event";
 
-test("Share Portal shows a local error and does not send a request for a Final sheet or missing menu",async()=>{
- for(const [options,expected] of [[{status:"Final"},/editable Draft Event Sheet/],[{saved:false},/Save and review the current Pro menu/]]){
-  const f=portalFixture(options);await f.run();
-  assert.equal(f.calls.length,0);
-  assert.match(f.messages.at(-1),expected);
-  assert.equal(f.button.disabled,false);
+test("Share Portal blocks Final sheets without a request, and missing or changed menus after read-only preflight",async()=>{
+ const final=portalFixture({status:"Final"});await final.run();
+ assert.equal(final.calls.length,0);assert.match(final.messages.at(-1),/editable Draft Event Sheet/);assert.equal(final.button.disabled,false);
+ for(const [options,expected] of [[{saved:false},/review and save the menu/],[{latestRevision:4},/saved menu has changed/]]){
+  const f=portalFixture(options);await f.run();assert.deepEqual(f.calls,[[reads]]);
+  assert.match(f.messages.at(-1),expected);assert.equal(f.button.disabled,false);
  }
 });
 
-test("Cancelling a portal invitation shows feedback and makes no API call",async()=>{
+test("Cancelling a portal invitation shows feedback and makes no write API call",async()=>{
  const f=portalFixture({confirm:false});await f.run();
- assert.equal(f.calls.length,0);
+ assert.deepEqual(f.calls,[[reads]]);
  assert.equal(f.messages.at(-1),"Cancelled. No changes made.");
  assert.equal(f.button.disabled,false);
 });
 
 test("Share Portal reports server errors inline and restores the button for retry",async()=>{
  const f=portalFixture();await f.run();
- assert.equal(f.calls.length,1);
- assert.equal(f.calls[0][0],"/api/ops/client-review/test-event");
- assert.deepEqual(f.calls[0][2],{action:"create",shareCatalogue:true,shareDrinks:true,sharePortal:true,permissions:{},sharePayments:true,sheetRevision:2,menuRevision:3});
+ assert.equal(f.calls.length,2);assert.deepEqual(f.calls[0],[reads]);
+ assert.equal(f.calls[1][0],writes);assert.equal(f.calls[1][1],"POST");
+ assert.deepEqual(f.calls[1][2],{action:"create",shareCatalogue:true,shareDrinks:true,sharePortal:true,permissions:{},sharePayments:true,sheetRevision:2,menuRevision:3});
  assert.ok(f.messages.includes("Creating client link…"));
  assert.equal(f.messages.at(-1),"Portal action failed: SAVE_PORTAL_PERMISSIONS_FIRST");
  assert.equal(f.button.disabled,false);
@@ -173,7 +176,7 @@ test("Share Portal reports server errors inline and restores the button for retr
 
 test("Declining optional payment sharing still creates a portal without payment scope",async()=>{
  const f=portalFixture({confirm:message=>!message.startsWith("Also share recorded payment balances")});await f.run();
- assert.equal(f.calls.length,1);assert.equal(f.calls[0][2].sharePayments,false);assert.equal(f.calls[0][2].sharePortal,true);assert.equal(f.button.disabled,false);
+ assert.equal(f.calls.length,2);assert.equal(f.calls[1][2].sharePayments,false);assert.equal(f.calls[1][2].sharePortal,true);assert.equal(f.button.disabled,false);
 });
 
 test("Portal feedback uses a reusable local status element and ignores detached controls",()=>{

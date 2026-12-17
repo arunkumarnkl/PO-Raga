@@ -2891,7 +2891,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     b.disabled=true;
     try{
     feedback('');
-    if((action==='create'||action==='preview')&&(state.sheet?.sheet?.status==="Final"||state.sheet?.sheet?.plannerApproved||state.sheet?.sheet?.clientApproved))throw Error('Client Portal requires an editable Draft Event Sheet. Reopen only through the approved revision workflow.');
+    if((action==='create'||action==='preview')&&(!state.sheet?.sheet||state.sheet.sheet.status==="Final"||state.sheet.sheet.plannerApproved||state.sheet.sheet.clientApproved))throw Error('Client Portal requires an editable Draft Event Sheet. Reopen only through the approved revision workflow.');
 
     if(action==='save-branding'){
      input.expectedRevision=state.sheet?.source?.clientPortalSettings?.revision||0;

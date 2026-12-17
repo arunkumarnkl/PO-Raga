@@ -1550,7 +1550,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
   const allVenues=[...masters.venues,...(rec.data.temporaryVenues||[]).filter(v=>v.registered===true)];
   const fields=[...new Set([...baseFields,...(rec.data.fields||[])])];
-  const response=(data,revision)=>json({ok:true,revision,fields,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:Object.entries(cclgItems).map(([id,[category,name]])=>({id,category,name})),venues:[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)].map(v=>pickVenue(v,data)),canAdd:can(session,"venueProfiles","add"),canEdit:can(session,"venueProfiles","edit"),canArchive:admin&&can(session,"planning","edit"),requireCompleteAdd:access.role==="Planner"});
+  const response=(data,revision)=>json({ok:true,revision,fields,displayFields:E.venueDisplayFields(fields),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:Object.entries(cclgItems).map(([id,[category,name]])=>({id,category,name})),venues:[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)].map(v=>pickVenue(v,data)),canAdd:can(session,"venueProfiles","add"),canEdit:can(session,"venueProfiles","edit"),canArchive:admin&&can(session,"planning","edit"),requireCompleteAdd:access.role==="Planner"});
   if(method==="GET")return response(rec.data,rec.revision);
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const input=await request.json().catch(()=>null);

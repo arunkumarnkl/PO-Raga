@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {readNewVenueRegistration} from "../public/venue-profile-ui.mjs";
 import {readCourseSelection} from "../public/session-service.mjs";
 import {newEventPackageInput} from "../public/operations-workspaces.mjs";
 const packages={revision:7,packages:[{id:"no-drinks",type:"soft",enabled:true},{id:"standard-soft",type:"soft",enabled:true},{id:"table-only",type:"soft",enabled:true},{id:"premium-soft",type:"soft",enabled:true},{id:"gold",type:"alcohol",enabled:true,groups:[{id:"wine",fixed:false,choices:[{label:"Red",defaultSelected:true},{label:"White"}]}]},{id:"retired",type:"soft",enabled:false}]};
@@ -21,10 +22,10 @@ test("unavailable or retired packages and alcohol without service meals are reje
  assert.equal(noMaster.selection,null);assert.equal(noMaster.details.sessions[0].pack,"No drinks");
 });
 const source=readFileSync(new URL("../public/operations-workspaces.mjs",import.meta.url),"utf8");
-const fakeForm=(prefix,attr,rows)=>({elements:{namedItem:()=>null},querySelectorAll:selector=>selector===attr?rows.map(r=>({querySelector:sel=>({value:r[sel.match(/name="([^"]+)"/)[1].slice(prefix.length)]??""})})):[]});
+const fakeForm=(prefix,attr,rows)=>({elements:{namedItem:()=>null},querySelector:()=>null,querySelectorAll:selector=>selector===attr?rows.map(r=>({querySelector:sel=>({value:r[sel.match(/name="([^"]+)"/)[1].slice(prefix.length)]??""})})):[]});
 test("both form readers retain unfinished rows during add/remove and validate normal save",()=>{
  const start=source.indexOf("const readNewEventForm="),end=source.indexOf("function newEventSheet()",start);
- const readNew=new Function(source.slice(start,end)+";return readNewEventForm;")();
+ const readNew=new Function("readNewVenueRegistration",source.slice(start,end)+";return readNewEventForm;")(readNewVenueRegistration);
  const a=fakeForm("newSession","[data-create-session-row]",[{Name:"",Pax:"5",Hall:"A",Pack:"no-drinks"},{Name:"Dinner",Pax:"100",Hall:"A",Pack:"table-only"}]);
  assert.equal(readNew(a,{keepBlankSessions:true}).sessions.length,2);
  assert.throws(()=>readNew(a),/Enter the meal/);

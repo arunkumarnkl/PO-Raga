@@ -63,5 +63,7 @@ test('Event Details package selector mirrors the existing revision-checked Bar p
  assert.ok(ui.includes('x.control.dispatchEvent(new Event("change",{bubbles:true}))'));
  assert.ok(ui.includes('expectedRevision:event.revision,masterRevision:master.revision'));
  assert.ok(ui.includes('host.savePackageDraftIfDirty=()=>dirty?run(false,true):Promise.resolve(true)'));
- assert.ok(ui.includes('Client sharing / pricing / finance options'));
+ assert.ok(ui.includes('Pricing, client sharing & approval'));
+ assert.ok(ui.includes('Share reviewed quotation with client'));
+ assert.ok(ui.includes('Commercial classification & quotation'));
 });

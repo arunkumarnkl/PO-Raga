@@ -22,7 +22,7 @@ const plan={eventName:"Sample Reception",eventDate:"2026-11-21",venue:"Sample Ha
  guests:{Breakfast:120,Lunch:0,Dinner:0},tables:{Breakfast:10},alcoholPackage:false,
  drinks:[],alcohol:[],smallWater:false,softPackage:"Regular",mixerPackage:"Regular"};
 function mockD1(){
- let record=null,revisionCalls=0,counter=0,planningState=null;const planningLinks=[];
+ let record=null,revisionCalls=0,counter=0,planningState=null;const planningLinks=[],archivedPoIds=new Set();
  const statement=(sql,args=[])=>({
   sql,args,bind(...values){return statement(sql,values);},
   async all(){
@@ -35,6 +35,7 @@ function mockD1(){
    throw Error("Unknown ALL: "+sql);
   },
   async first(){
+   if(sql==="SELECT 1 FROM ops_event_removal_archive WHERE po_id=? AND restored_at IS NULL")return archivedPoIds.has(args[0])?{1:1}:null;
    if(/FROM (?:po_company_logo|po_email_sender_settings|po_email_templates)/.test(sql))return null;
     if(sql.includes("FROM weekly_planning_state"))return planningState;
    if(sql.includes("po_number_counters"))return {last_value:++counter};
@@ -87,6 +88,7 @@ function mockD1(){
    }
    return results;
   },
+  archivedPoIds,
   get record(){return record;},
   get revisionCalls(){return revisionCalls;}
  };
@@ -290,3 +292,17 @@ test("The Event & Sessions delivery time is saved, validated and used in the Wor
 });
 
 
+
+test("A recoverably archived event PO cannot be edited or dispatched through direct order routes",async()=>{
+ const db=mockD1(),created=await route(db,"/api/po/orders","POST",plan);
+ const {order}=await created.json(),item="/api/po/orders/"+order.id,admin={id:"admin",role:"Admin"};
+ db.archivedPoIds.add(order.id);
+ assert.equal((await route(db,item,"GET",null,admin)).status,200);
+ for(const [suffix,method] of [["","PATCH"],["/cancel","POST"],["/restore","POST"],["/purge","POST"],["/send-mail","POST"]]){
+  const response=await route(db,item+suffix,method,{...plan,expectedRevision:1},admin);
+  assert.equal(response.status,409);assert.equal((await response.json()).error,"EVENT_ARCHIVED_RESTORE_FIRST");
+ }
+ assert.equal(db.record.revision,1);assert.equal(db.record.status,"Draft");
+ db.archivedPoIds.delete(order.id);
+ assert.equal((await route(db,item+"/cancel","POST",{expectedRevision:1},admin)).status,200);
+});
