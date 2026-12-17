@@ -1257,7 +1257,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
    if((session.policyRole||session.role)!=="Admin"||!permitted(session,"menuAdmin")||!permitted(session,"planning")||method==="POST"&&(!permitted(session,"menuAdmin","edit")||env.MENU_STUDIO_WRITE_ENABLED==="false"))return fail("ROLE_FORBIDDEN",403);
    const id=historical[1],row=await db.prepare("SELECT id,name,event_date,venue,party_no,status,revision,planning_event_id FROM ms_events WHERE id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'").bind(id).first();
-   if(!row)return fail("MENU_EVENT_NOT_FOUND",404);
+   if(!row||row.status==="archived")return fail("MENU_EVENT_NOT_FOUND",404);
    const rec=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])];
    const candidates=historicalMenuCandidates(row,(rec.data.events||[]).map(e=>evMeta(e,venues,lookup.contacts||[])));
    if(method==="GET")return reply({ok:true,revision:row.revision,planningRevision:rec.revision,linkedEventId:row.planning_event_id||"",candidates});

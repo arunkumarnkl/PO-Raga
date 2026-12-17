@@ -173,6 +173,21 @@ async function settings(request,db,session,csrfOkay,readOnly=false){
  return response({ok:true,sections:Object.entries(KEYS)
   .filter(([,v])=>!denied(session,v.permission)).map(([key,v])=>({key,...v,canEdit:!readOnly&&!denied(session,v.permission,"edit")}))});
 }
+// Legacy menu deletion is reversible and never touches a linked, approved or client-reviewed record.
+const legacyMenuGuard="COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'";
+const isolatedLegacyMenu="planning_event_id IS NULL AND NOT EXISTS(SELECT 1 FROM ms_client_links l WHERE l.menu_event_id=ms_events.id) AND NOT EXISTS(SELECT 1 FROM ms_design_submissions d WHERE d.menu_event_id=ms_events.id)";
+const restorableLegacyMenu="EXISTS(SELECT 1 FROM ms_audit_log a WHERE a.menu_event_id=ms_events.id AND a.action='historical-draft-archived' AND json_extract(a.details_json,'$.revision')=ms_events.revision)";
+export async function changeHistoricalDraftArchive(db,id,input,actor){
+ if(!input||typeof input.archive!=="boolean"||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||input.confirm!==true||Object.keys(input).some(k=>!["archive","expectedRevision","confirm"].includes(k)))return {ok:false,error:"INVALID_HISTORICAL_ARCHIVE"};
+ const from=input.archive?"draft":"archived",to=input.archive?"archived":"draft";
+ const guard=legacyMenuGuard+" AND "+isolatedLegacyMenu+(input.archive?"":" AND "+restorableLegacyMenu);
+ const [updated,audit]=await db.batch([
+  db.prepare("UPDATE ms_events SET status=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND revision=? AND status=? AND "+guard).bind(to,id,input.expectedRevision,from),
+  db.prepare("INSERT INTO ms_audit_log(id,menu_event_id,actor_po_user_id,actor_type,action,target_type,target_id,details_json) SELECT ?,?,?,'admin',?,'historical-menu',?,? WHERE changes()=1").bind(crypto.randomUUID(),id,actor,input.archive?"historical-draft-archived":"historical-draft-restored",id,JSON.stringify({previousStatus:from,revision:input.expectedRevision+1}))
+ ]);
+ if(updated.meta?.changes!==1||audit.meta?.changes!==1)return {ok:false,error:"HISTORICAL_MENU_PROTECTED_OR_STALE"};
+ return {ok:true,revision:input.expectedRevision+1,status:to};
+}
 export async function menuAdminRoute(request,env,session,csrfOkay){
  if(!session||session.must_reset)return fail("LOGIN_REQUIRED",401);
  // Production dashboard may be released before historical Menu Studio records
@@ -266,12 +281,20 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
   }
   if(path==="/api/menu/admin/events"&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
-   const url=new URL(request.url),q=safe(url.searchParams.get("q")||"",90);
-   const list=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at FROM ms_events WHERE COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1' AND (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
+   const url=new URL(request.url),q=safe(url.searchParams.get("q")||"",90),archived=url.searchParams.get("archived")==="1";
+   const list=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at,CASE WHEN status='draft' AND "+isolatedLegacyMenu+" THEN 1 ELSE 0 END AS can_archive,CASE WHEN status='archived' AND "+isolatedLegacyMenu+" AND "+restorableLegacyMenu+" THEN 1 ELSE 0 END AS can_restore FROM ms_events WHERE "+legacyMenuGuard+" AND "+(archived?"status='archived'":"status<>'archived'")+" AND (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
      .bind(q,"%"+q+"%","%"+q+"%").all();
-   return response({ok:true,events:list.results||[],legacyData:true,unmapped:true,readOnly:true});
+   return response({ok:true,events:list.results||[],legacyData:true,unmapped:true,readOnly:true,archiveAccess:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","delete"),restoreAccess:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","edit")});
   }
   const eventMatch=/^\/api\/menu\/admin\/events\/([a-zA-Z0-9:_-]{1,128})$/.exec(path);
+  if(eventMatch&&request.method==="POST"){
+   if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
+   if(!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
+   const input=await inputJson(request,2500);
+   if(denied(session,"menuAdmin",input.archive===true?"delete":"edit"))return fail("ROLE_FORBIDDEN",403);
+   const result=await changeHistoricalDraftArchive(env.DB,eventMatch[1],input,session.id);
+   return response(result,result.ok?200:409);
+  }
   if(eventMatch&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
    const row=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,event_json,revision,planning_event_id FROM ms_events WHERE id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'").bind(eventMatch[1]).first();
