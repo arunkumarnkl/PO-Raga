@@ -36,10 +36,6 @@ jobs:
       - name: Enforce security gate
         run: npm audit --audit-level=high
       - run: npm test
-      - run: npm install --no-save --package-lock=false playwright@1.66.0
-      - run: npx playwright install --with-deps chromium
-      - run: node web-migration/live/tests/live-split-browser.cjs
-      - run: node web-migration/live/tests/floor-reference-browser.cjs
       - run: npm run build:unified -- production
       - name: Measure embedded asset contributions
         run: |
@@ -62,3 +58,12 @@ jobs:
             console.log(name,JSON.stringify(source).length,JSON.stringify(result.code).length);
           }
           NODE
+      - run: npm install --no-save --package-lock=false playwright@1.66.0
+        if: ${{ !cancelled() }}
+      - run: npx playwright install --with-deps chromium
+        id: browser_install
+        if: ${{ !cancelled() }}
+      - run: node web-migration/live/tests/floor-reference-browser.cjs
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
+      - run: node web-migration/live/tests/live-split-browser.cjs
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}

@@ -177,6 +177,20 @@ const server=http.createServer(async(req,res)=>{
    }else assert.equal(req.method,"GET");
    return json({ok:true,revision:planningWrites,teams:planningState.teams,staffRecords:planningState.staffRecords,roles:[...new Set([...agencyRoles,"Planner","Driver"])],agencyRoles,people:planningState.people,audit:{duplicates:[]}});
   }
+  if(p==="/api/planning/venue-profiles"){
+   assert.ok(req.headers.cookie?.includes("test-admin=1"),"Only synthetic Admin may edit venue fixture");
+   const E=globalThis.WeeklyPlanning;
+   if(req.method==="POST"){
+    assert.equal(data.revision,planningWrites);assert.equal(data.action,"edit");assert.equal(data.venueId,"test-venue");
+    const venue=planningState.venues.find(v=>v.id===data.venueId);
+    assert.ok(venue);
+    const profile={...data.profile,name:data.name};
+    planningState.venueProfiles[venue.id]={...planningState.venueProfiles[venue.id],...profile};
+    Object.assign(venue,profile);
+    planningWrites++;
+   }else assert.equal(req.method,"GET");
+   return json({ok:true,revision:planningWrites,fields:planningState.fields,displayFields:E.venueDisplayFields(planningState.fields),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:[],venues:planningState.venues.map(v=>({...v,archived:!!v.archived})),canAdd:true,canEdit:true,canArchive:true});
+  }
   if(p==="/api/planning"){
    const admin=Boolean(req.headers.cookie?.includes("test-admin=1"));
    if(!planningState)return json({error:"TEST_NOT_SEEDED"});
@@ -711,8 +725,8 @@ async function verifyPlanningHandoff(page,base){
  await floorRow.getByLabel("Floor Staff closing",{exact:true}).selectOption("02:00");
  assert.equal(await agency.getByLabel("Break start",{exact:true}).count(),0);
  assert.equal(await agency.getByLabel("Break end",{exact:true}).count(),0);
- await floorRow.getByLabel("Floor Staff break hours",{exact:true}).fill("0.5");
- assert.equal(await floorRow.getByLabel("Floor Staff break hours",{exact:true}).inputValue(),"0.5");
+ await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).selectOption("30");
+ assert.equal(await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).inputValue(),"30");
  assert.match(await agency.locator("#staff-live-totals").innerText(),/^22 \/ /);
  await agency.getByRole("button",{name:"Calculate and save",exact:true}).click();
  await agency.getByText("Calculation saved.",{exact:true}).waitFor();
@@ -722,25 +736,37 @@ async function verifyPlanningHandoff(page,base){
  await page.reload();
  await page.getByRole("button",{name:"Staffing Details",exact:true}).click();
  const staffSummary=await page.locator(".staff-calc-cell .staff-shifts").innerText();
- assert.match(staffSummary,/Shift 1 · 4 staff\s+20:00–02:00 \(0\.5 hrs break\)/);
+ assert.match(staffSummary,/Shift 1 · 4 staff\s+20:00–02:00 \(30 min break\)/);
  assert.equal(await page.locator('[data-op="staff-calc"].quiet').innerText(),"22 hrs");
 
  await page.goto(base+"/?workspace=planning&section=venues");
- const iceBeforeDryHire=await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue();
- await page.getByLabel("Sample Hall hire type",{exact:true}).selectOption("Dry Hire");
- await page.locator("#notice:visible, .raga-save-notice:visible").filter({hasText:/^\u2713 Saved$/}).first().waitFor();
- assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),iceBeforeDryHire,"Ice availability is independent of the Dry Hire CCLG rule");
- await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Full Hire");
- await page.getByText("No venues match these filters.",{exact:true}).waitFor();
- await page.getByLabel("Filter Hire type",{exact:true}).selectOption("Dry Hire");
- await page.getByLabel("Sample Hall hire type",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Open Venue Profiles",exact:true}).click();
+ const venuePanel=page.locator("#venue-profiles-workspace");
+ const venueRow=venuePanel.locator("tbody tr").filter({hasText:"Sample Hall"});
+ await venueRow.waitFor();
+ const iceBeforeDryHire=await venueRow.locator('[data-label="Ice"]').getAttribute("data-state");
+ await venueRow.getByRole("button",{name:"Edit Sample Hall",exact:true}).click();
+ const venueEditor=venuePanel.locator("tr[data-editing]");
+ await venueEditor.getByLabel("Hire type",{exact:true}).selectOption("Dry Hire");
+ await venueEditor.getByRole("button",{name:"Save & Sync venue",exact:true}).click();
+ await venuePanel.getByText(/Venue profile saved & synced/).waitFor();
+ assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),iceBeforeDryHire,"Ice availability is independent of the Dry Hire CCLG rule");
+ assert.equal(planningState.venues[0].hire,"Dry Hire");
+ await venuePanel.getByLabel("Hire type",{exact:true}).selectOption("Full Hire");
+ await venuePanel.getByText("No venues match the filters.",{exact:true}).waitFor();
+ await venuePanel.getByLabel("Hire type",{exact:true}).selectOption("Dry Hire");
+ await venueRow.waitFor();
+ await page.goto(base+"/?workspace=planning&section=venues");
  await page.getByRole("button",{name:"Batch edit a column",exact:true}).click();
  await agency.getByLabel("Column",{exact:true}).selectOption("status|Ice");
  await agency.getByLabel("New availability",{exact:true}).selectOption("Provided");
  await agency.getByLabel("Select all venues",{exact:true}).check();
  await agency.getByRole("button",{name:"Apply column changes",exact:true}).click();
  await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
- assert.equal(await page.getByLabel("Sample Hall Ice",{exact:true}).inputValue(),"Provided");
+ assert.equal(planningState.venues[0].facilities.Ice.status,"Provided");
+ await page.getByRole("button",{name:"Open Venue Profiles",exact:true}).click();
+ await venueRow.waitFor();
+ assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),"Provided");
 
  await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).click(); await page.locator('[data-admin-tab="appearance"]').click();
  await page.locator("#admin-grid-ops #grid-settings").waitFor();
