@@ -77,6 +77,7 @@ import {manageClientReview,verifyPortalAcceptance} from "./menu-client-review.mj
 import {eventPortalSettings} from "./client-portal-model.mjs";
 import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
 import {readMealDefaults} from "./public/menu-master-defaults.mjs";
+import {defaultPayShift} from "./public/staffing-summary.mjs";
 import {approvedPackageSummary} from "./public/drinks-package-master.mjs";
 import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
 import {guestExtraPlan} from "./guest-extra-application.mjs";
@@ -591,7 +592,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
   }
   if(method==="GET"){
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[],plan?.rows||[]),chefs:chefProfiles(found.data.staffRecords||[],plan?.rows||[]),porters:porterProfiles(found.data.staffRecords||[],plan?.rows||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,suggestedPayShift:defaultPayShift(found.event),financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[],plan?.rows||[]),chefs:chefProfiles(found.data.staffRecords||[],plan?.rows||[]),porters:porterProfiles(found.data.staffRecords||[],plan?.rows||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);

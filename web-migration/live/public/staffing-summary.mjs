@@ -1,4 +1,14 @@
 // Shared display calculations for Staffing Planner and read-only Event Sheet.
+// Suggested fixed-shift pay for new allocations; saved overrides are not changed.
+export function defaultPayShift(e){
+ const has=n=>(e?.sessions||[]).some(s=>s.name===n&&Number(s.pax)>0);
+ return has("Lunch")&&has("Dinner")?"Double":"Single";
+}
+export function breakMinuteChoices(saved=0){
+ const values=Array.from({length:48},(_,i)=>i*30);
+ if(Number.isInteger(saved)&&saved>=0&&saved<1440&&!values.includes(saved))values.push(saved);
+ return values.sort((a,b)=>a-b).map(n=>[String(n),String(n)]);
+}
 export function staffingRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
 export function staffingShiftSuggestion(M,e,role,count,matrix={}){
  const configured=M.configuredStaffShift?.(e,role,matrix);if(configured)return {label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",start:configured.start,end:configured.end,breakMinutes:0};
