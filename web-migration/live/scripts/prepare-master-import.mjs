@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import {fileURLToPath} from "node:url";
 import {IMPORTABLE_DATASETS} from "../catalog.mjs";
+import {validateVenueIdentities} from "./validate-venue-identities.mjs";
 
 const outDir=path.resolve(process.argv[2]||path.join(os.tmpdir(),"ragasaan_master_import"));
 const base=fileURLToPath(new URL("../../../database/",import.meta.url));
@@ -22,6 +23,8 @@ const pieces=(value)=>{
  if(chunk)output.push(chunk);
  return output;
 };
+// Preflight the complete venue identity set before writing even the first batch.
+validateVenueIdentities(JSON.parse(fs.readFileSync(path.join(base,"venue.json"),"utf8")).rows);
 if(fs.existsSync(outDir))throw Error("Import directory already exists: refuse overwrite");
 fs.mkdirSync(outDir,{recursive:true,mode:0o700});
 let batch=[],batchBytes=0,fileIndex=0,statementCount=0;
