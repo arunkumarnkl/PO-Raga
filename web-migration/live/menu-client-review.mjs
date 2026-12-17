@@ -298,7 +298,8 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
  if(x?.action==='republish'&&(!canEditPlanning||x.sharePortal!==true||x.confirm!==true||typeof x.linkId!=='string'||!x.linkId.startsWith(prefix)))return error('INVALID_PORTAL_REPUBLISH',403);
  if(!['create','preview','republish'].includes(x?.action)||!int(x.sheetRevision)||!int(x.menuRevision))return error('INVALID_CLIENT_REQUEST',400);
  const row=await db.prepare(CURRENT).bind(menuId,eventId).first();
- let model,expires;try{model=reviewProjection(row);expires=reviewExpiry(row.event_date);}catch{return error('CLIENT_REVIEW_STALE');}
+ let model,expires;try{model=reviewProjection(row);}catch{return error('CLIENT_REVIEW_STALE');}
+ try{expires=reviewExpiry(row.event_date);}catch(e){return error(e.message==='EVENT_REVIEW_EXPIRED'?'EVENT_REVIEW_EXPIRED':'INVALID_EVENT_DATE');}
  if(model.sheetRevision!==x.sheetRevision||model.menuRevision!==x.menuRevision)return error('CLIENT_REVIEW_STALE');
  if(x.sharePortal!==undefined&&typeof x.sharePortal!=='boolean')return error('INVALID_CLIENT_REQUEST',400);
  let permissions,portalPlanning=null,branding;

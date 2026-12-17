@@ -7,7 +7,7 @@ export function historicalMenuCandidates(legacy,events){
 export async function linkHistoricalMenu(db,row,input,actor){
  // Preserve original payload, ownership, status, invitations and approvals.
  // An existing historical link is not replaced; unified drafts may coexist.
- const guard="id=? AND revision=? AND planning_event_id IS NULL AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1' AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND NOT EXISTS(SELECT 1 FROM ms_events WHERE planning_event_id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1')";
+ const guard="id=? AND revision=? AND planning_event_id IS NULL AND status<>'archived' AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1' AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND NOT EXISTS(SELECT 1 FROM ms_events WHERE planning_event_id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1')";
  const args=[row.id,row.revision,input.planningRevision,input.eventId],details=JSON.stringify({planningEventId:input.eventId,previousRevision:row.revision,evidence:input.evidence.trim()});
  const [audit,updated]=await db.batch([
   db.prepare("INSERT INTO ms_audit_log(id,menu_event_id,actor_po_user_id,actor_type,action,target_type,target_id,details_json) SELECT ?,?,?,'admin','historical-menu-linked','planning-event',?,? WHERE EXISTS(SELECT 1 FROM ms_events WHERE "+guard+")").bind(crypto.randomUUID(),row.id,actor,input.eventId,details,...args),

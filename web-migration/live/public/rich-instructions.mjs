@@ -84,6 +84,9 @@ export function mountRichNote(textarea,initial=null){
   status.hidden=true;textarea.value=text;textarea.richNote=text.trim()?{text,html}:null;lastHtml=editor.innerHTML;lastText=text;lastRich=textarea.richNote;dirty=true;
   textarea.dispatchEvent(new win.Event("input",{bubbles:true}));
  };
+ // Synchronize fields after another editor has successfully saved them.
+ // Unlike a user reset this must not emit or mark a second unsaved change.
+ textarea.applySavedRichNote=(text,note=null)=>{textarea.value=text;textarea.richNote=note&&validRichNote(note)&&note.text===text?note:null;editor.innerHTML=renderRichNote(text,textarea.richNote);lastHtml=editor.innerHTML;lastText=text;lastRich=textarea.richNote;savedRange=null;dirty=false;status.hidden=true;};
  textarea.resetRichNote=()=>{editor.textContent=textarea.value;textarea.richNote=null;lastHtml=editor.innerHTML;lastText=textarea.value;lastRich=null;savedRange=null;dirty=true;};
  const command=(cmd,value=null)=>{
   if(textarea.disabled||textarea.readOnly)return;

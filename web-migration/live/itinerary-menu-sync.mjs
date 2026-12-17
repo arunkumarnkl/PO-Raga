@@ -60,3 +60,30 @@ export function prepareWholeSheetItinerarySync(input){
  if(comparable(old.snapshot)!==comparable(updated.snapshot))throw Error('SAVE_ITINERARY_BEFORE_OTHER_CHANGES');
  return null;
 }
+
+// Only explicit, changed meal notes may be applied. Unallocated and legacy
+// instructions, and formatting on untouched notes, stay byte-for-byte intact.
+export function prepareMealInstructionSync({event,sheet,draft,changes}){
+ if(changes===undefined)return null;
+ if(!Array.isArray(changes)||changes.length>20)throw Error("Invalid meal instructions");
+ if(!changes.length)return null;
+ if(!sheet||sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at)throw Error("MEAL_INSTRUCTIONS_LOCKED");
+ const raw=JSON.parse(sheet.payload||"{}");
+ if(raw[PIN])throw Error("MEAL_INSTRUCTIONS_LOCKED");
+ const sessions=new Set((raw.eventInfo?.sessions||event.sessions||[]).map(s=>s.name));
+ const menuSessions=new Set((draft.snapshot?.sessions||[]).map(s=>s.name));
+ const unique=new Set(),original=Array.isArray(raw.mealInstructions)?raw.mealInstructions:[],notes=structuredClone(original);
+ for(const change of changes){
+  if(!change||typeof change!=="object"||Array.isArray(change)||Object.keys(change).some(k=>!["session","note"].includes(k))||
+   typeof change.session!=="string"||!sessions.has(change.session)||!menuSessions.has(change.session)||unique.has(change.session)||
+   typeof change.note!=="string"||change.note.length>4000||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(change.note))throw Error("Invalid meal instructions");
+  unique.add(change.session);
+  const index=notes.findIndex(n=>n.session===change.session);
+  if(index>=0&&notes[index].note===change.note)continue;
+  if(!change.note.trim()){if(index>=0)notes.splice(index,1);continue;}
+  const next={session:change.session,note:change.note};
+  if(index>=0)notes[index]=next;else notes.push(next);
+ }
+ if(notes.length>40)throw Error("Invalid meal instructions");
+ return JSON.stringify(notes)===JSON.stringify(original)?null:notes;
+}

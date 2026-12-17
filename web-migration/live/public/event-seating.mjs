@@ -82,3 +82,77 @@ export function floorSessionBasis(event,data={}){
   return {session:s.name,hall,pax,style,synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
  });
 }
+
+// Attachment scopes are derived from the persisted Planning event, not pending edits.
+export function floorAttachmentScopes(event){
+ const scopes=new Map();
+ for(const meal of event?.sessions||[]){
+  if(typeof meal?.name!=="string"||!meal.name.trim())continue;
+  const hall=meal.hall||event.hall||"";
+  const scope=[meal.name,hall];
+  scopes.set(JSON.stringify(scope),scope);
+ }
+ return [...scopes.values()];
+}
+export function floorAttachmentRequestError(input,event,revision=0){
+ if(!input||typeof input!=="object"||Array.isArray(input))return "INVALID_FLOOR_ATTACHMENT";
+ if(input.expectedRevision!==revision)return "FLOOR_ATTACHMENT_REVISION_CONFLICT";
+ if(!floorAttachmentScopes(event).some(([session,hall])=>session===input.session&&hall===input.hall))return "FLOOR_ATTACHMENT_SCOPE_CHANGED";
+ const name=typeof input.name==="string"?input.name.trim():"";
+ if(!name||name.length>150||/[\\/\x00-\x1f]/.test(name))return "FLOOR_ATTACHMENT_NAME_INVALID";
+ if(typeof input.base64!=="string"||!input.base64.length)return "INVALID_FLOOR_ATTACHMENT";
+ if(input.base64.length>6990512)return "FLOOR_ATTACHMENT_TOO_LARGE";
+ return "";
+}
+
+// Reference measurements are estimates from a confirmed real-world span,
+// not a venue master update or an assertion that a drawing is to scale.
+export const isFloorImageName=name=>typeof name==="string"&&/\.(png|jpe?g)$/i.test(name);
+const floorImageSize=(width,height)=>Number.isInteger(width)&&Number.isInteger(height)&&width>0&&height>0&&width<=16000&&height<=16000&&width*height<=40000000;
+export function floorImageInfo(bytes){
+ if(!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>5242880)return null;
+ const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ if([137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)){
+  if(bytes.length<24||data.getUint32(8)!==13||data.getUint32(12)!==0x49484452)return null;
+  const width=data.getUint32(16),height=data.getUint32(20);
+  return floorImageSize(width,height)?{mime:"image/png",width,height}:null;
+ }
+ if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return null;
+ // Read bounded JPEG segments up to a supported SOF marker. EXIF rotation
+ // is handled by the browser; these header dimensions only bound decoding.
+ for(let i=2;i+3<bytes.length;){
+  if(bytes[i++]!==255)return null;
+  while(bytes[i]===255)i++;
+  const marker=bytes[i++];
+  if(marker===0xda||marker===0xd9||i+2>bytes.length)return null;
+  const length=data.getUint16(i);
+  if(length<2||i+length>bytes.length)return null;
+  if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)){
+   if(length<8)return null;
+   const height=data.getUint16(i+3),width=data.getUint16(i+5);
+   return floorImageSize(width,height)?{mime:"image/jpeg",width,height}:null;
+  }
+  i+=length;
+ }
+ return null;
+}
+const floorLineLength=(line,w,h)=>Array.isArray(line)&&line.length===4&&line.every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1)?Math.hypot((line[2]-line[0])*w,(line[3]-line[1])*h):NaN;
+export function floorMeasurements(calibration){
+ if(!calibration||typeof calibration!=="object"||Array.isArray(calibration)||Object.keys(calibration).some(k=>!["imageWidth","imageHeight","reference","referenceMetres","width","depth"].includes(k)))return null;
+ const {imageWidth:w,imageHeight:h,reference,referenceMetres,width,depth}=calibration;
+ if(!floorImageSize(w,h)||typeof referenceMetres!=="number"||!Number.isFinite(referenceMetres)||referenceMetres<0.01||referenceMetres>1000)return null;
+ const ref=floorLineLength(reference,w,h);
+ if(!Number.isFinite(ref)||ref<10)return null;
+ const metresPerPixel=referenceMetres/ref;
+ const measured=k=>{
+  if(k===undefined)return null;
+  const length=floorLineLength(k,w,h),metres=length*metresPerPixel;
+  return Number.isFinite(metres)&&length>=2&&metres>=0.01&&metres<=1000?metres:NaN;
+ };
+ const widthM=measured(width),depthM=measured(depth);
+ return Number.isNaN(widthM)||Number.isNaN(depthM)?null:{widthM,depthM,metresPerPixel};
+}
+export function floorAttachmentURL(eventId,assetId,preview=false){
+ if(typeof eventId!=="string"||!/^[a-z0-9-]{1,64}$/i.test(eventId)||typeof assetId!=="string"||!/^[a-f0-9-]{36}$/i.test(assetId))return "";
+ return "/api/ops/floor-attachment/"+encodeURIComponent(eventId)+"/"+encodeURIComponent(assetId)+(preview?"?preview=1":"");
+}

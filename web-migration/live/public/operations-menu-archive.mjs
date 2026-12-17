@@ -1,4 +1,4 @@
-// Restricted read-only archive of original Menu Studio events.
+// Restricted archive of original Menu Studio events; legacy contents remain read-only.
 // Never exposes archived menus to a planner without an explicitly reconciled
 // Planning-event assignment, and never returns old client invitation tokens.
 export function mountMenuArchive({call,$,getProfile,can}){
@@ -7,6 +7,9 @@ export function mountMenuArchive({call,$,getProfile,can}){
  const archivePanel=document.createElement("details"),archiveTitle=document.createElement("summary");archiveTitle.textContent="Historical menus · administrator archive";archivePanel.className="ops-work-panel";status.before(archivePanel);archivePanel.append(archiveTitle,status,archive);
  const elt=(tag,value)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=String(value);return e;};
  let current=[],busy=false;
+ const filter=elt("select");
+ for(const [value,label] of [["0","Active historical menus"],["1","Archived menus"]]){const o=elt("option",label);o.value=value;filter.append(o);}
+ filter.setAttribute("aria-label","Historical menu status");$("ops-menu-archive-refresh").before(filter);
  const allowed=()=>{const user=getProfile();return user&&can(user,"menuAdmin","view");};
  const date=x=>/^\d{4}-\d{2}-\d{2}/.test(String(x||""))?new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(x.slice(0,10)+"T12:00:00Z")):String(x||"—");
  const note=(target,text)=>{target.textContent=text;};
@@ -41,7 +44,7 @@ export function mountMenuArchive({call,$,getProfile,can}){
    for(const [label,value] of [["Original event ID",x.id],["Party number",x.partyNo],["Event status",x.status],["Planning mapping",result.mapped?"Linked":"Unmatched — restricted to admin"]])
     meta.append(paragraph(label,value));
    content.append(meta);
-   if(!result.mapped&&can(getProfile(),"menuAdmin","edit")){
+   if(x.status!=="archived"&&!result.mapped&&can(getProfile(),"menuAdmin","edit")){
     const box=elt("section");box.append(elt("h4","Link to Weekly Planning"),elt("p","Review same-date, same-venue candidates. Confirm the original event identity; this does not approve or import the menu."));
     const pick=elt("select"),note=elt("input"),link=elt("button","Confirm historical link"),feedback=elt("p");link.type="button";link.disabled=true;note.placeholder="Verification evidence / reference";note.maxLength=500;pick.setAttribute("aria-label","Matching Planning event");note.setAttribute("aria-label","Historical identity verification evidence");
     box.append(pick,note,link,feedback);content.append(box);
@@ -75,18 +78,32 @@ export function mountMenuArchive({call,$,getProfile,can}){
   emptyRow("Reading preserved Menu Studio events…");
   try{
    const q=$("ops-menu-archive-filter").value.trim();
-   const data=await call("/api/menu/admin/events?q="+encodeURIComponent(q));
+   const data=await call("/api/menu/admin/events?q="+encodeURIComponent(q)+"&archived="+filter.value);
    current=data.events||[];
    table.replaceChildren();
    if(!current.length)emptyRow("No imported events match this search.");
    for(const e of current){
     const tr=elt("tr");tr.append(elt("td",e.name),elt("td",e.venue||"—"),elt("td",date(e.event_date)),elt("td",e.status));
-    const td=elt("td"),b=elt("button","View");b.type="button";b.className="secondary";b.addEventListener("click",()=>inspect(e.id));td.append(b);tr.append(td);table.append(tr);
+    const td=elt("td"),b=elt("button","View");b.type="button";b.className="secondary";b.addEventListener("click",()=>inspect(e.id));td.append(b);
+    if(e.can_archive&&data.archiveAccess||e.can_restore&&data.restoreAccess){
+     const removing=e.status!=="archived",change=elt("button",removing?"Archive":"Restore");change.type="button";change.className="secondary";
+     change.onclick=async()=>{
+      if(busy||!allowed()||!window.confirm(removing?"Archive this unlinked draft menu? Its original contents and audit history will be retained.":"Restore this archived draft menu?"))return;
+      busy=true;change.disabled=true;
+      try{await call("/api/menu/admin/events/"+encodeURIComponent(e.id),"POST",{archive:removing,expectedRevision:e.revision,confirm:true});}
+      catch(error){if(allowed())note(status,error.message==="HISTORICAL_MENU_PROTECTED_OR_STALE"?"This menu is protected or has changed. Refresh and review its current status.":error.message);return;}
+      finally{busy=false;change.disabled=false;}
+      if(allowed())await refresh();
+     };
+     td.append(change);
+    }
+    tr.append(td);table.append(tr);
    }
-   note(status,"Preserved historical menus: "+current.length+". Administrator review only; original event IDs and data are retained.");
+   note(status,"Historical menus: "+current.length+". Unlinked drafts without client evidence may be archived. Linked and approved menus remain protected.");
   }catch(error){emptyRow("Menu archive unavailable.");note(status,error.message||"Could not load historical records.");}
   finally{busy=false;}
  }
+ filter.addEventListener("change",refresh);
  $("ops-menu-archive-filter").addEventListener("change",refresh);
  $("ops-menu-archive-refresh").addEventListener("click",refresh);
  return {open:()=>{const admin=allowed();archivePanel.hidden=!admin;archivePanel.open=false;$("ops-menu-archive").hidden=!admin;$("ops-menu-status").hidden=!admin;$("ops-menu-master-open").hidden=!admin;$("menu-workspace").querySelector(".ops-menu-original-entry").hidden=true;return admin?refresh():Promise.resolve();}};

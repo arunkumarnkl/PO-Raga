@@ -41,6 +41,14 @@ export function venueProfile(record){
  return {hireType,cclgToOrder:["Dry Hire","Only Linen"].includes(hireType)||facilities[0].status==="arrange",facilities};
 }
 
+// The original venue master used hall_name for its two venue profiles.
+// Map only exact legacy labels, not real hall names or newer profiles.
+export function legacyVenuePlanningFields(record,duplicateId=false){
+ const raw=String(record?.hall_name??"").trim(),label=raw.toLowerCase();
+ const band=label==="premium"?"Regular":label==="elite"?"Premium":"";
+ return {band:duplicateId?"":band,halls:band?[]:raw.split(/[,;|]/).map(x=>x.trim()).filter(x=>!unknown.test(x))};
+}
+
 // Single profile overlay shared by both the existing PO venue picker and Planning.
 export async function loadVenueOverlays(db){
  try{

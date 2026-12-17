@@ -30,3 +30,16 @@ export function archiveVenueChange(data,venue,archive,today){
  if(archive)Object.defineProperty(next,venue.id,{value:true,enumerable:true,configurable:true,writable:true});else delete next[venue.id];
  return {ok:true,data:{...data,venueArchive:next}};
 }
+
+// A shared record must contain a deliberate operational availability decision
+// for every current master field. One-time venues never become master records.
+export function completeVenueRegistration(profile,fields,hireTypes,facilityStates){
+ if(!profile||typeof profile!=="object"||Array.isArray(profile)||
+ !hireTypes.includes(profile.hire)||!profile.hire||!["Regular","Premium"].includes(profile.band)||
+ !Array.isArray(profile.halls)||!profile.halls.length||profile.halls.length>30||
+ profile.halls.some(h=>typeof h!=="string"||!h.trim()||h.length>65)||
+ new Set(profile.halls.map(venueNameKey)).size!==profile.halls.length||
+ !profile.facilities||typeof profile.facilities!=="object"||Array.isArray(profile.facilities))return false;
+ return fields.every(f=>Object.hasOwn(profile.facilities,f)&&facilityStates.includes(profile.facilities[f]?.status)&&profile.facilities[f].status!=="Unknown"&&
+ (profile.facilities[f].amount===""||profile.facilities[f].amount==null||Number.isSafeInteger(Number(profile.facilities[f].amount))&&Number(profile.facilities[f].amount)>=0&&Number(profile.facilities[f].amount)<=1000000));
+}

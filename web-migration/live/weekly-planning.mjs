@@ -1,3 +1,4 @@
+import {inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officeEquipmentStockDemand} from "./office-warehouse-demand.mjs";
 import {normalizeSessionService} from "./public/session-service.mjs";
@@ -17,7 +18,7 @@ import {supplierTaskSource,readSupplierTaskStates} from "./supplier-confirmation
 import {changedVenueProfiles,refreshVenueBookingDefaults} from "./venue-profile-propagation.mjs";
 import {duplicateStaffPairs,newDuplicateStaffPairs} from "./public/staff-directory-duplicates.mjs";
 import {hasSplitRoutes,reconcileNewSplitCCLG} from "./cclg-split-reconcile.mjs";
-import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange} from "./venue-registration.mjs";
+import {findVenueRegistration,retainRegisteredVenues,visiblePlanningVenues,venueArchived,venueAssignmentAllowed,archiveVenueChange,completeVenueRegistration} from "./venue-registration.mjs";
 import {floorSessionBasis} from "./public/event-seating.mjs";
 import {staffingSheetSummary} from "./public/staffing-summary.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
@@ -32,7 +33,7 @@ import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
 import {indexIngredients,records,displayCategory,routingPacks} from "./po-engine.mjs";
-import {venueProfile,VENUE_FACILITIES} from "./venue-profile.mjs";
+import {venueProfile,legacyVenuePlanningFields,VENUE_FACILITIES} from "./venue-profile.mjs";
 import {sha256Hex} from "./auth.mjs";
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
@@ -494,11 +495,17 @@ async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
  const matrices=Object.fromEntries((rows.results||[]).map(r=>[r.dataset,JSON.parse(r.payload)]));
  const raw=Object.fromEntries(Object.entries(matrices).map(([k,v])=>[k,records(v)]));
- const venueRecords=new Map((raw.venue||[]).map(v=>[String(v.id),v]));
+ const venueRecords=new Map();
+ for(const row of raw.venue||[]){const id=String(row.id),group=venueRecords.get(id)||[];group.push(row);venueRecords.set(id,group);}
  const venues=l.venues.map(v=>{
-  const source=venueRecords.get(v.id)||{},p=venueProfile(source);
+  const group=venueRecords.get(v.id)||[],source=group.at(-1)||{},p=venueProfile(source),duplicateId=group.length>1;
+  // Shared legacy IDs cannot safely select a staffing profile. Match only the
+  // source name for hall display; leave existing facility projection unchanged
+  // until the linked venue identities have been reconciled separately.
+  const named=duplicateId?group.filter(r=>M.norm(r.name)===M.norm(v.originalName||v.name)):group;
+  const planningFields=legacyVenuePlanningFields(named.length===1?named[0]:{},duplicateId);
   const map={provided:"Provided",limited:"Limited",arrange:"Not provided",check:"Limited"};
-  return {...v,hire:p.hireType,band:"",halls:String(source.hall_name||"").split(/[,;|]/).map(x=>x.trim()).filter(x=>x&&!/^(0|32|unknown)$/i.test(x)),facilities:Object.fromEntries(p.facilities.flatMap(f=>map[f.status]?[[f.label,{status:map[f.status],note:f.detail||""}]]:[]))};
+  return {...v,hire:p.hireType,...planningFields,...(duplicateId?{venueIdentityConflict:true}:{}),facilities:Object.fromEntries(p.facilities.flatMap(f=>map[f.status]?[[f.label,{status:map[f.status],note:f.detail||""}]]:[]))};
  });
  const suppliers=l.vendors.flatMap(v=>{
   const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");
@@ -1109,10 +1116,9 @@ const sheetInputSessions=input=>{
   return {name,pax,hall,pack,...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
  });
 };
-function chooseSheetVenue(data,masters,{venueId="",venueName=""},old=null,date=""){
- const existing=[...masters.venues,...(data.temporaryVenues||[])].map(v=>({...v,...data.venueProfiles?.[v.id]}));
+function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,hall=""},old=null,date="",canRegister=false){
+ const existing=[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true||v.id===old?.venueId)].map(v=>({...v,...data.venueProfiles?.[v.id]}));
  const name=txt(venueName,150);
- if(venueName&&name===null)bad("INVALID_EVENT_VENUE_NAME");
  if(!name&&venueId){
   const found=existing.find(v=>v.id===venueId);
   if(!found)bad("UNKNOWN_EVENT_VENUE");
@@ -1123,12 +1129,23 @@ function chooseSheetVenue(data,masters,{venueId="",venueName=""},old=null,date="
  const match=findVenueRegistration(existing,venueId,name);
  if(match.error)bad(match.error);
  if(match.venue){if(!venueAssignmentAllowed(data,match.venue.id,old,date))bad("VENUE_ARCHIVED");return {venueId:match.venue.id};}
+ if(newVenue!==null&&(!newVenue||typeof newVenue!=="object"||!["one-time","register"].includes(newVenue.mode)))bad("INVALID_NEW_VENUE");
+ const register=newVenue?.mode==="register";
+ const fields=[...new Set([...baseFields,...(data.fields||[])])];
+ if(register&&!canRegister)bad("VENUE_REGISTRATION_FORBIDDEN");
+ if(register&&!completeVenueRegistration(newVenue.profile,fields,E.HIRE,E.FACILITY_STATES))bad("Complete the venue hire type, staffing tier, halls and every availability field before registering.");
  if((data.temporaryVenues||[]).length>=1300)bad("TOO_MANY_TEMPORARY_VENUES");
  const id="temp-"+crypto.randomUUID();
- const newVenue={id,name,halls:[],hire:"",temporary:true,registered:true,facilities:{}};
- data.temporaryVenues=[...(data.temporaryVenues||[]),newVenue];
- return {venueId:id,temporaryVenue:newVenue};
+ const venue={id,name,halls:[],hire:"",temporary:true,registered:register,facilities:{}};
+ if(register){
+  const profile=cleanVenueProfile(newVenue.profile,fields);
+  if(profile.hire==="Dry Hire"&&fields.some(f=>isCCLGCoveredFacility(f)&&profile.facilities[f]?.status!=="Not provided"))bad("Dry Hire requires CCLG availability fields to be Not provided.");
+  data.venueProfiles={...data.venueProfiles,[id]:profile};
+ }else if(hall)venue.halls=[txt(hall,65)];
+ data.temporaryVenues=[...(data.temporaryVenues||[]),venue];
+ return {venueId:id,temporaryVenue:venue};
 }
+
 function sheetVisibleConflict(session,access,event){
  return access.role!=="Planner"||plannerOwnsEvent(session,event);
 }
@@ -1137,8 +1154,8 @@ export async function eventSheetCreationOptions(db,session,access){
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
  const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
  const temporary=temporaryFor(rec.data.temporaryVenues||[],visible);
- return {ok:true,venues:[...masters.venues,...temporary].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
-  canCreate:true,eventTypes:EVENT_TYPES,revision:rec.revision};
+ return {ok:true,venues:[...masters.venues,...temporary.filter(v=>v.registered===true)].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
+  canCreate:true,canRegisterVenue:can(session,"venueProfiles","add"),venueFields:[...new Set([...baseFields,...(rec.data.fields||[])])],hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,eventTypes:EVENT_TYPES,revision:rec.revision};
 }
 export async function checkEventSheetDuplicate(db,session,access,input,{excludeId=""}={}){
  if(!sheetCanAdd(session,access)&&!["OPM","GM"].includes(access.role))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
@@ -1147,7 +1164,7 @@ export async function checkEventSheetDuplicate(db,session,access,input,{excludeI
   const dateValue=cleanDate(input?.date);
   const existing=rec.data.events.find(e=>e.id===excludeId);
   if(existing&&sheetCanEdit(session,access,existing)&&eventNumberInUse(rec.data.events,existing,txt(input?.eventNo??existing.no,48)))return {ok:false,error:"EVENT_NUMBER_IN_USE",status:409};
-  const probe=structuredClone(rec.data),venue=chooseSheetVenue(probe,masters,input||{},existing,dateValue);
+  const probe=structuredClone(rec.data),venue=chooseSheetVenue(probe,masters,input||{},existing,dateValue,can(session,"venueProfiles","add"));
   const sessions=sheetInputSessions(input?.sessions||[]);
   const candidate={date:dateValue,venueId:venue.venueId,sessions,hall:txt(input?.hall||"",65)};
   const conflicts=eventSheetConflicts(rec.data.events,candidate,{excludeId,
@@ -1174,7 +1191,7 @@ export async function syncPlanningEventFromSheet(db,session,access,input){
   const eventNo=txt(master.eventNo??old.no,48)||old.no;
   if(eventNumberInUse(rec.data.events,old,eventNo))
    return {ok:false,error:"EVENT_NUMBER_IN_USE",status:409};
-  const venue=chooseSheetVenue(data,masters,master,old,dateValue);
+  const venue=chooseSheetVenue(data,masters,master,old,dateValue,can(session,"venueProfiles","add"));
   const candidate={date:dateValue,venueId:venue.venueId,sessions,hall};
   const conflicts=eventSheetConflicts(rec.data.events,candidate,{excludeId:old.id,
    canView:e=>sheetVisibleConflict(session,access,e)});
@@ -1228,7 +1245,7 @@ export async function createPlanningEventFromSheet(db,session,access,input){
   const dateValue=cleanDate(input?.date);
   const title=txt(input?.title||"",100);
   const sessions=sheetInputSessions(input?.sessions||[]);
-  const venue=chooseSheetVenue(data,masters,input||{});
+  const venue=chooseSheetVenue(data,masters,input||{},null,dateValue,can(session,"venueProfiles","add"));
   const hall=txt(input?.hall||"",65);
   const candidate={date:dateValue,venueId:venue.venueId,sessions,hall};
   const conflicts=eventSheetConflicts(rec.data.events,candidate,{canView:e=>sheetVisibleConflict(session,access,e)});
@@ -1399,7 +1416,7 @@ async function batchAssignRoute(request,db,session,access){
  const result=await db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=? WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM ("+lockSQL+") locks WHERE locks.event_id IN (SELECT value FROM json_each(?))) AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id IN (SELECT value FROM json_each(?)))")
   .bind(JSON.stringify(data),session.id,Math.floor(Date.now()/1000),rec.revision,changedIds,drinkIds).run();
  if(!result.meta?.changes)return fail("BATCH_PREVIEW_CHANGED",409);
- return json({...summary,applied:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+ return json({...summary,applied:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
 
 async function savedPlanningMail(env,session,rec,data,events){
@@ -1422,6 +1439,39 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const admin=access.role==="OPM";
  access={...access,session};
+ const removalPath=u.pathname.match(/^\/api\/planning\/event-removal(?:\/([a-z0-9-]{1,64})(\/restore)?)?$/i);
+ if(removalPath){
+  if(!["OPM","GM","Planner"].includes(access.role)||!can(session,"planning","delete"))return fail("ROLE_FORBIDDEN",403);
+  const [_,id,restore]=removalPath,rec=await stored(db);
+  const owned=e=>access.role!=="Planner"||plannerOwnsEvent(session,e);
+  const response=async saved=>json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:saved.revision,csrf:session.csrf_token,state:await projected(db,saved,access,await masterData(db))});
+  const permitted=key=>key==="po"?can(session,"orders","delete"):can(session,"eventSheets","edit");
+  try{
+   if(!id&&method==="GET"){
+    const scope=access.role==="Planner"?" AND ((COALESCE(json_extract(event_json,'$.plannerId'),'')<>'' AND json_extract(event_json,'$.plannerId')=?) OR (COALESCE(json_extract(event_json,'$.plannerId'),'')='' AND json_extract(event_json,'$.ownerAccountId')=?))":"";
+    const query=db.prepare("SELECT id,event_json,removed_at,sheet_action,menu_archived,po_archived FROM ops_event_removal_archive WHERE restored_at IS NULL"+scope+" ORDER BY removed_at DESC LIMIT 200");
+    const rows=(await (scope?query.bind(session.planner_contact_id||"",session.id):query).all()).results||[];
+    return json({ok:true,revision:rec.revision,events:rows.filter(r=>owned(JSON.parse(r.event_json))).map(r=>{const e=JSON.parse(r.event_json);return {id:r.id,no:e.no,date:e.date,removedAt:r.removed_at,canRestore:(r.sheet_action==="keep"||permitted("sheet"))&&(!r.menu_archived||permitted("menu"))&&(!r.po_archived||permitted("po"))};})});
+   }
+   if(!id||method!=="GET"&&method!=="POST"||restore&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+   if(restore){
+    const row=await db.prepare("SELECT * FROM ops_event_removal_archive WHERE id=? AND restored_at IS NULL").bind(id).first();
+    if(!row||!owned(JSON.parse(row.event_json)))return fail("PLANNING_EVENT_NOT_FOUND",404);
+    if(row.sheet_action!=="keep"&&!permitted("sheet")||row.menu_archived&&!permitted("menu")||row.po_archived&&!permitted("po"))return fail("ROLE_FORBIDDEN",403);
+    const input=await request.json();
+    if(input?.revision!==rec.revision||input?.confirm!==true)return fail("EVENT_RESTORE_CONFLICT",409);
+    return response(await restoreEventRemoval(db,rec,row,session.id));
+   }
+   const event=rec.data.events.find(e=>e.id===id);
+   if(!event||!owned(event))return fail("PLANNING_EVENT_NOT_FOUND",404);
+   const info=await inspectEventRemoval(db,rec,event);
+   info.choices=info.choices.filter(c=>permitted(c.key));
+   if(method==="GET")return json({ok:true,...publicRemovalPreview(info)});
+   const input=await request.json();
+   if(Array.isArray(input?.selected)&&input.selected.some(k=>!permitted(k)))return fail("ROLE_FORBIDDEN",403);
+   return response(await archiveEventRemoval(db,rec,event,info,input,session.id));
+  }catch(e){return fail(/^EVENT_|^INVALID_EVENT_REMOVAL/.test(e.message)?e.message:"EVENT_REMOVAL_SCHEMA_REVIEW",409);}
+ }
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  // Dedicated directory boundary: Finance does not gain Planning write permission.
@@ -1506,7 +1556,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
   const allVenues=[...masters.venues,...(rec.data.temporaryVenues||[]).filter(v=>v.registered===true)];
   const fields=[...new Set([...baseFields,...(rec.data.fields||[])])];
-  const response=(data,revision)=>json({ok:true,revision,fields,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:Object.entries(cclgItems).map(([id,[category,name]])=>({id,category,name})),venues:[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)].map(v=>pickVenue(v,data)),canAdd:can(session,"venueProfiles","add"),canEdit:can(session,"venueProfiles","edit")});
+  const response=(data,revision)=>json({ok:true,revision,fields,displayFields:E.venueDisplayFields(fields),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:Object.entries(cclgItems).map(([id,[category,name]])=>({id,category,name})),venues:[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)].map(v=>pickVenue(v,data)),canAdd:can(session,"venueProfiles","add"),canEdit:can(session,"venueProfiles","edit"),canArchive:admin&&can(session,"planning","edit"),requireCompleteAdd:access.role==="Planner"});
   if(method==="GET")return response(rec.data,rec.revision);
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const input=await request.json().catch(()=>null);
@@ -1525,6 +1575,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     next.temporaryVenues=[...(next.temporaryVenues||[]),venue];
    }else if(!venue||venueArchived(next,venue.id))return fail("VENUE_NOT_AVAILABLE",404);
    if(!input.profile||typeof input.profile!=="object"||Array.isArray(input.profile))bad("Enter a venue profile.");
+   if(input.action==="add"&&access.role==="Planner"&&!completeVenueRegistration(input.profile,fields,E.HIRE,E.FACILITY_STATES))bad("Complete the venue hire type, staffing tier, halls and every availability field before registering.");
    const profile=cleanVenueProfile(input.profile,fields,next.venueProfiles?.[venue.id]);
    const currentName=next.venueProfiles?.[venue.id]?.name||venue.name;
    const name=input.name===undefined?currentName:txt(input.name,150);
@@ -1582,20 +1633,33 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   return planningMailRoute(request,env,session,data,venues,lookup,access.role==="Planner"||!can(session,"staffTiming","edit")?{onlyKind:"cclg"}:{});
  }
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
- if(u.pathname==="/api/planning/event"&&method==="POST"||eventPath&&method==="DELETE"){
+ if(eventPath&&method==="DELETE")return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
+ if(u.pathname==="/api/planning/event"&&method==="POST"){
   const create=method==="POST";
   if(access.role!=="Planner"&&!["GM","OPM"].includes(access.role)||!can(session,"planning",create?"add":"delete"))return fail("ROLE_FORBIDDEN",403);
   const rec=await stored(db);
   try{
    const raw=await request.text();if(raw.length>64000)return fail("EVENT_TOO_LARGE",413);
    const input=JSON.parse(raw);if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
-   const masters=await masterData(db),data={...rec.data};
+   const masters=await masterData(db),data=structuredClone(rec.data);
    const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
    if(create){
     const raw=input.event;
     if(!raw||rec.data.events.length>=1300||rec.data.events.some(e=>e.id===raw.id))return fail("INVALID_EVENT");
-    const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,visible)].map(v=>pickVenue(v,rec.data));
-    if(!rec.data.plans.some(p=>p.id===raw.planId)||!venues.some(v=>v.id===raw.venueId&&!v.archived))return fail("INVALID_EVENT");
+    if(await db.prepare("SELECT 1 FROM ops_event_removal_archive WHERE event_id=? AND restored_at IS NULL").bind(raw.id).first())return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
+    let createdVenue=null;
+    if(input.newVenue){
+     if(raw.venueId)return fail("INVALID_NEW_VENUE");
+     const assigned=chooseSheetVenue(data,masters,{venueName:input.newVenue.name,newVenue:input.newVenue,hall:raw.hall},null,cleanDate(raw.date),can(session,"venueProfiles","add"));
+     raw.venueId=assigned.venueId;createdVenue=assigned.temporaryVenue||null;
+    }
+    if(input.autoPlan===true){
+     if(!E.can(access.role,"plan:manage"))return fail("ROLE_FORBIDDEN",403);
+     data.plans=structuredClone(rec.data.plans);
+     raw.planId=E.datePlan(data,cleanDate(raw.date),[...rec.data.events.map(e=>e.date),raw.date],prefix=>prefix+crypto.randomUUID().slice(0,8)).id;
+    }
+    const venues=[...masters.venues,...temporaryFor(data.temporaryVenues,createdVenue?[...visible,raw]:visible)].map(v=>pickVenue(v,data));
+    if(!data.plans.some(p=>p.id===raw.planId)||!venues.some(v=>v.id===raw.venueId&&!v.archived&&(!v.temporary||v.registered===true||createdVenue?.id===v.id)))return fail("INVALID_EVENT");
     const workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     const next=cleanEvent(staffingGuard({...raw,plannerId:access.role==="Planner"?session.planner_contact_id||"":raw.plannerId,cclg:undefined,linen:undefined},null,session),null,admin,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     if(next.manualNo&&rec.data.events.some(e=>String(e.no||"").toLowerCase()===String(next.no||"").toLowerCase()))return fail("EVENT_NUMBER_IN_USE");
@@ -1603,14 +1667,11 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(next.financeStaffShifts?.length)bad("Save the linked event before allocating finance staff.");
     next.ownerAccountId=session.id;
     if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>String(e.no||"")===String(n)))next.no=String(n);}
-    data.events=[...rec.data.events,next];
-   }else{
-    if(!visible.some(e=>e.id===eventPath[1]))return fail("PLANNING_EVENT_NOT_FOUND",404);
-    data.events=rec.data.events.filter(e=>e.id!==eventPath[1]);
+    data.events=[...data.events,next];
    }
    const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
    if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
-   return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)},create?201:200);
+   return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)},create?201:200);
   }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="PATCH"){
@@ -1632,7 +1693,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
      if(access.exclusive||!can(session,"orders","edit")){if(old[key])saved[key]=old[key];else delete saved[key];}
      else if(input.event[key])updateCCLGRouting(saved,old,masters,poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
     }
-    if(!venues.some(v=>v.id===saved.venueId)&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
+    if(!venues.some(v=>v.id===saved.venueId&&(!v.temporary||v.registered===true))&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
     if(!venueAssignmentAllowed(rec.data,saved.venueId,old,saved.date))bad("VENUE_ARCHIVED");
     if(saved.manualNo&&String(saved.no||"").toLowerCase()!==String(old.no||"").toLowerCase()&&rec.data.events.some(e=>e.id!==old.id&&String(e.no||"").toLowerCase()===String(saved.no||"").toLowerCase()))bad("That event number already exists across Ragasaan events.");
     if(!saved.manualNo)saved.no=old.no;
@@ -1642,7 +1703,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
     const mailOutcomes=await savedPlanningMail(env,session,rec,data,[saved]);
-    return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+    return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
    }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="GET"){
@@ -1700,7 +1761,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
  if(method==="POST"&&(!["OPM","GM"].includes(access.role)||!can(session,"planning","edit")))return fail("ROLE_FORBIDDEN",403);
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
- if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
+ if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
  let raw,data,payload,venueChanges=[],venueReview=[],refreshedIds=[];
  try{
   if(!String(request.headers.get("Content-Type")).includes("application/json"))return fail("JSON_REQUIRED",415);
@@ -1711,7 +1772,9 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!Number.isSafeInteger(raw.revision)||raw.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
   const before=new Map(rec.data.events.map(e=>[e.id,e])),nextIds=new Set((raw.state?.events||[]).map(e=>e.id));
   if(!can(session,"planning","add")&&(raw.state.events||[]).some(e=>!before.has(e.id)))return fail("ROLE_FORBIDDEN",403);
-  if(!can(session,"planning","delete")&&rec.data.events.some(e=>!nextIds.has(e.id)))return fail("ROLE_FORBIDDEN",403);
+  if(rec.data.events.some(e=>!nextIds.has(e.id)))return fail(can(session,"planning","delete")?"EVENT_REMOVAL_REVIEW_REQUIRED":"ROLE_FORBIDDEN",can(session,"planning","delete")?409:403);
+  const newIds=(raw.state.events||[]).filter(e=>!before.has(e.id)).map(e=>e.id);
+  if(newIds.length&&await db.prepare("SELECT 1 FROM ops_event_removal_archive WHERE restored_at IS NULL AND event_id IN (SELECT value FROM json_each(?)) LIMIT 1").bind(JSON.stringify(newIds)).first())return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
   if(raw.staffingDirectoryEdit===true&&(!admin||!can(session,"staffTiming","edit")))return fail("ROLE_FORBIDDEN",403);
   Object.assign(raw.state,preserveStaffingDirectory(rec.data,raw.state,raw.staffingDirectoryEdit===true));
   if(!can(session,"staffTiming","edit"))raw.state.staffMatrix=rec.data.staffMatrix;
@@ -1722,7 +1785,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   });
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
   if((raw.state.events||[]).some(e=>e.cclg?.deliveries?.some(d=>d.supplierOffer)))await loadReviewedCCLGOffers(db,masters);
-  data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
+  data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:false},admin);
   for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams,staffRecords:data.staffRecords});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}
   if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");
   venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);
@@ -1756,5 +1819,5 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  }else result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,payload,session.id,masters.splitContext):stateWrite(db,rec,payload,session.id)).run();
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
  const mailOutcomes=await savedPlanningMail(env,session,rec,data,data.events);
- return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+ return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }

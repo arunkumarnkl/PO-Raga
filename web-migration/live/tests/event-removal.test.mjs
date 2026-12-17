@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {archiveEventRemoval,inspectEventRemoval,restoreEventRemoval} from "../event-removal.mjs";
+const migration=readFileSync(new URL("../migrations/20261217_event_removal_archive.sql",import.meta.url),"utf8");
+function fixture(){
+ const sqlite=new DatabaseSync(":memory:");
+ sqlite.exec(`
+ CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,revision INTEGER,payload TEXT,updated_by TEXT,updated_at INTEGER);
+ CREATE TABLE ops_event_sheet(event_id TEXT PRIMARY KEY,revision INTEGER,status TEXT,payload TEXT,planner_approved_at INTEGER,client_approved_at INTEGER,updated_by TEXT,updated_at INTEGER DEFAULT (unixepoch()));
+ CREATE TABLE ms_events(id TEXT PRIMARY KEY,planning_event_id TEXT,status TEXT,revision INTEGER,event_json TEXT,updated_at INTEGER);
+ CREATE TABLE po_orders(id TEXT PRIMARY KEY,status TEXT,revision INTEGER,plan_json TEXT,snapshot_json TEXT,po_number TEXT,updated_at INTEGER);
+ CREATE TABLE weekly_planning_po_links(event_id TEXT PRIMARY KEY,order_id TEXT,input_stamp TEXT);
+ CREATE TABLE ops_event_section_release(event_id TEXT,state TEXT);
+ CREATE TABLE ops_operations_audit(id TEXT PRIMARY KEY,event_id TEXT,record_type TEXT,record_id TEXT,action TEXT,payload TEXT,actor_id TEXT);
+ CREATE TABLE ops_finance_ledger(event_id TEXT);
+ CREATE TABLE ms_client_links(menu_event_id TEXT);
+ CREATE TABLE po_supplier_mail(order_id TEXT);
+ `+migration);
+ const db={
+  prepare(sql){let args=[];return {bind(...x){args=x;return this;},async first(){return sqlite.prepare(sql).get(...args)||null;},async all(){return {results:sqlite.prepare(sql).all(...args)};},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}};}};},
+  async batch(statements){sqlite.exec("BEGIN");try{const results=[];for(const s of statements)results.push(await s.run());sqlite.exec("COMMIT");return results;}catch(e){sqlite.exec("ROLLBACK");throw e;}}
+ };
+ const event={id:"e1",no:"1",date:"2026-12-21",planId:"p1",venueId:"v1",plannerId:"planner",dispatch:"To prepare"};
+ const rec={revision:2,data:{events:[event],plans:[{id:"p1"}],temporaryVenues:[{id:"v1"}],venueProfiles:{v1:{name:"Temporary"}}}};
+ sqlite.prepare("INSERT INTO weekly_planning_state VALUES(1,2,?,'actor',0)").run(JSON.stringify(rec.data));
+ const payload={floorAttachments:[{id:"file",name:"hall.png"}],note:"Original"};
+ sqlite.prepare("INSERT INTO ops_event_sheet VALUES('e1',4,'Draft',?,NULL,NULL,'actor',0)").run(JSON.stringify(payload));
+ sqlite.prepare("INSERT INTO ms_events VALUES('unified-draft:e1','e1','draft',3,?,0)").run(JSON.stringify({kind:"po-raga-unified-designer-draft-v1"}));
+ sqlite.prepare("INSERT INTO po_orders VALUES('po1','Draft',7,?,'{}','RAG-1',0)").run(JSON.stringify({planningEventId:"e1"}));
+ sqlite.exec("INSERT INTO weekly_planning_po_links VALUES('e1','po1','stamp'); INSERT INTO ops_event_section_release VALUES('e1','review');");
+ const preview=()=>inspectEventRemoval(db,rec,event);
+ const apply=async(selected,info)=>{info||=await preview();return archiveEventRemoval(db,rec,event,info,{revision:rec.revision,token:info.token,selected,confirm:true},"actor");};
+ const archive=()=>sqlite.prepare("SELECT * FROM ops_event_removal_archive WHERE restored_at IS NULL").get();
+ const state=()=>{const r=sqlite.prepare("SELECT payload,revision FROM weekly_planning_state").get();return {data:JSON.parse(r.payload),revision:r.revision};};
+ const row=(table)=>sqlite.prepare("SELECT * FROM "+table).get();
+ return {sqlite,db,event,rec,preview,apply,archive,state,row,payload};
+}
+test("selectively archives draft records and restores without deleting PO or private file objects",async()=>{
+ const f=fixture(),p=await f.preview();
+ assert.deepEqual(p.choices.map(x=>x.key),["sheet","files","menu","po"]);assert.deepEqual(p.blockers,[]);
+ const result=await f.apply(["sheet","menu","po"],p);
+ assert.equal(result.revision,3);assert.equal(f.state().data.events.length,0);
+ assert.equal(f.row("ops_event_sheet"),undefined);
+ assert.equal(f.row("ms_events").status,"archived");assert.equal(f.row("po_orders").status,"Cancelled");
+ assert.equal(f.row("weekly_planning_po_links").order_id,"po1");
+ const arc=f.archive();assert.deepEqual(JSON.parse(JSON.parse(arc.sheet_json).payload),f.payload);
+ const restored=await restoreEventRemoval(f.db,f.state(),arc,"actor");
+ assert.equal(restored.revision,4);assert.deepEqual(f.state().data.events,[f.event]);
+ assert.equal(f.row("ops_event_sheet").revision,5);assert.deepEqual(JSON.parse(f.row("ops_event_sheet").payload),f.payload);
+ assert.equal(f.row("ms_events").status,"draft");assert.equal(f.row("ms_events").revision,5);
+ assert.equal(f.row("po_orders").status,"Draft");assert.equal(f.row("po_orders").revision,7);
+ assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM ops_operations_audit").get().n,2);
+ assert.equal(f.archive(),undefined);
+ await assert.rejects(restoreEventRemoval(f.db,f.state(),arc,"actor"),/EVENT_RESTORE_NUMBER_IN_USE/);
+});
+test("unselected records remain unchanged; file-only removal restores exact references",async()=>{
+ const f=fixture(),before=["ms_events","po_orders","weekly_planning_po_links"].map(f.row);
+ await f.apply(["files"]);
+ assert.deepEqual(JSON.parse(f.row("ops_event_sheet").payload),{floorAttachments:[],note:"Original"});
+ assert.deepEqual(["ms_events","po_orders","weekly_planning_po_links"].map(f.row),before);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
+ assert.deepEqual(JSON.parse(f.row("ops_event_sheet").payload),f.payload);
+ assert.equal(f.row("ops_event_sheet").revision,6);
+});
+test("unselected sheet, menu and PO remain byte-for-byte identical after event-only archive and restore",async()=>{
+ const f=fixture(),tables=["ops_event_sheet","ms_events","po_orders","weekly_planning_po_links"],before=tables.map(f.row);
+ await f.apply([]);assert.deepEqual(tables.map(f.row),before);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");assert.deepEqual(tables.map(f.row),before);
+});
+for(const [name,sql] of [["approved sheet","UPDATE ops_event_sheet SET status='Client Approved'"],["finance","INSERT INTO ops_finance_ledger VALUES('e1')"],["client link","INSERT INTO ms_client_links VALUES('unified-draft:e1')"],["supplier issue","INSERT INTO po_supplier_mail VALUES('po1')"],["release","UPDATE ops_event_section_release SET state='released'"],["unmatched PO","INSERT INTO po_orders VALUES('po2','Draft',1,'{\"planningEventId\":\"e1\"}','{}','RAG-2',0)"]]){
+ test("blocks "+name+" instead of silently removing evidence",async()=>{
+  const f=fixture();f.sqlite.exec(sql);
+  const info=await f.preview();assert.ok(info.blockers.length);await assert.rejects(f.apply([],info),/EVENT_REMOVAL_PROTECTED/);
+  assert.equal(f.archive(),undefined);assert.equal(f.state().revision,2);
+ });
+}
+test("a dependency added after preview prevents every archive write",async()=>{
+ const f=fixture(),info=await f.preview();
+ f.sqlite.exec("INSERT INTO ops_finance_ledger VALUES('e1')");
+ await assert.rejects(f.apply(["sheet","menu","po"],info),/EVENT_REMOVAL_PREVIEW_CHANGED/);
+ assert.equal(f.archive(),undefined);assert.equal(f.state().revision,2);assert.equal(f.row("ops_event_sheet").status,"Draft");
+ assert.equal(f.row("ms_events").status,"draft");assert.equal(f.row("po_orders").status,"Draft");
+});
+test("new linked schema is protected without adding a manual cascade",async()=>{
+ const f=fixture();f.sqlite.exec("CREATE TABLE future_table(planning_event_id TEXT); INSERT INTO future_table VALUES('e1')");
+ assert.ok((await f.preview()).blockers.length);
+});
+test("stale revision and mutually exclusive options cannot remove the event",async()=>{
+ const f=fixture(),p=await f.preview();
+ await assert.rejects(f.apply(["sheet","files"],p),/INVALID_EVENT_REMOVAL_SELECTION/);
+ f.sqlite.exec("UPDATE weekly_planning_state SET revision=3");
+ await assert.rejects(f.apply(["sheet"],p),/EVENT_REMOVAL_PREVIEW_CHANGED/);
+ assert.equal(f.archive(),undefined);assert.ok(f.row("ops_event_sheet"));
+});
+test("changed linked draft prevents restoration without partial writes",async()=>{
+ const f=fixture();await f.apply(["menu","po"]);
+ const arc=f.archive();f.sqlite.exec("UPDATE ms_events SET revision=revision+1");
+ await assert.rejects(restoreEventRemoval(f.db,f.state(),arc,"actor"),/EVENT_RESTORE_CONFLICT/);
+ assert.equal(f.archive().restored_at,null);assert.equal(f.state().revision,3);assert.equal(f.row("po_orders").status,"Cancelled");
+});

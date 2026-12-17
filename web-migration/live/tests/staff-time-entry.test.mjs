@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import "../public/planning-engine.mjs";
 import "../public/planning-method.mjs";
-import {staffingShiftSuggestion,halfHourChoices} from "../public/staffing-summary.mjs";
+import {staffingShiftSuggestion,halfHourChoices,defaultPayShift,breakMinuteChoices} from "../public/staffing-summary.mjs";
 import {buildEventFloorPlan} from "../public/multi-session-floor-batches.mjs";
 
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
@@ -16,7 +16,7 @@ const liveShiftRoles=["Floor waiter","Bar staff","Mixologist",...M.specialistRol
 const staffGroup=r=>["Bar staff","Mixologist"].includes(r)?"bar":r==="Kitchen Porter"?"kitchen":r==="Floor waiter"?"floor":"other";
 const escapeHTML=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(list,current)=>list.map(entry=>{const [value,label]=Array.isArray(entry)?entry:[entry,entry];return '<option value="'+escapeHTML(value)+'"'+(String(value)===String(current??"")?' selected':'')+'>'+escapeHTML(label)+'</option>';}).join("");
-const deps={E,M,staffingShiftSuggestion,halfHourChoices,buildEventFloorPlan,role:"OPM",nameOf:(list,id)=>list?.find(p=>p.id===id)?.name||"Not assigned",liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:()=>"",lookup:()=>[],state:{teams:[],managers:[],people:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
+const deps={E,M,staffingShiftSuggestion,halfHourChoices,defaultPayShift,breakMinuteChoices,buildEventFloorPlan,role:"OPM",nameOf:(list,id)=>list?.find(p=>p.id===id)?.name||"Not assigned",liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:(name,title,list,current)=>'<select name="'+name+'">'+options(list,current)+'</select>' ,lookup:()=>[],state:{teams:[],managers:[],people:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
 const totals={textContent:""};
 const api=Function(...Object.keys(deps),"$","hour",
  extract("function staffRoleLabel(","function staffShifts(")+
@@ -31,7 +31,7 @@ const makeForm=rows=>{
  return f;
 };
 const synthetic={id:"e",arrivalTime:"14:30",calc:{receptionStart:"16:00",dessertEnd:"22:30",barClose:"00:30",eventFinish:"01:00"},staffing:{counts:{"Floor waiter":10,"Bar staff":3,"Kitchen Porter":2},roleAgencies:{"Floor waiter":"a"}}};
-const shift={Role:"Floor waiter",Draft:"saved",Label:"Floor Staff shift",Count:"10",Start:"14:00",End:"23:00",Break:"0.5",Agency:"a"};
+const shift={Role:"Floor waiter",Draft:"saved",Label:"Floor Staff shift",Count:"10",Start:"14:00",End:"23:00",Break:"30",Agency:"a"};
 const rowMock=(data,index="0")=>{
  const fields=Object.fromEntries(FIELDS.map(k=>[k,{value:data[k]??""}]));
  const note={textContent:""},apply={hidden:false},clear={hidden:false},hours={textContent:""};
@@ -60,7 +60,7 @@ test("Partially entered or invalid shifts are rejected; no zero-staff new shifts
  const one=override=>api.readLiveStaffRows(makeForm([{...shift,Draft:"active",...override}]))[0];
  assert.throws(()=>M.actualShift(one({End:""})));
  assert.throws(()=>M.actualShift(one({End:"14:00"})));
- assert.throws(()=>M.actualShift(one({Break:"10"})));
+ assert.throws(()=>M.actualShift(one({Break:"600"})));
  assert.throws(()=>one({Count:""}));
  assert.throws(()=>one({Count:"0"}));
 });
@@ -150,4 +150,21 @@ test("Timing projection is refreshed on input and change, separately from actual
  assert.match(source,/frm\.addEventListener\("input",onEdit\);frm\.addEventListener\("change",onEdit\);refresh\(\)/);
  assert.match(source,/updatePendingStaffRows\(frm,candidate\)/);
  assert.match(source,/timingFields\.map\(\(\[k\]\)=>k\)/);
+});
+
+test("New pay assignments suggest Double for Lunch and Dinner but saved Single remains selected",()=>{
+ const fresh=api.staffingControls({...timingEvent,plannerId:"p",staffing:{...timingEvent.staffing}},()=>"-");
+ assert.match(fresh,/<select name="managerShift">.*?<option value="Double" selected>/);
+ assert.match(fresh,/<select name="plannerPayShift">.*?<option value="Double" selected>/);
+ const saved=api.staffingControls({...timingEvent,plannerId:"p",staffing:{...timingEvent.staffing,managerId:"m",managerShift:"Single",plannerPay:{plannerId:"p",useAssigned:true,shift:"Single"}}},()=>"-");
+ assert.match(saved,/<select name="managerShift">.*?<option value="Single" selected>/);
+ assert.match(saved,/<select name="plannerPayShift">.*?<option value="Single" selected>/);
+});
+test("Minute break dropdown retains a saved 45-minute break without rounding",()=>{
+ const row=api.staffShiftRow({role:"Floor waiter",count:2,start:"14:00",end:"23:00",breakMinutes:45});
+ assert.match(row,/name="allocationBreak">.*?<option value="45" selected>/);
+ for(const value of ["30","60","90","120"])assert.match(row,new RegExp('<option value="'+value+'">'));
+ const [record]=api.readLiveStaffRows(makeForm([{...shift,Break:"45"}]));
+ assert.equal(record.breakMinutes,45);
+ assert.equal(M.actualShift(record).minutes,4950);
 });

@@ -9,6 +9,9 @@ const status=$('lab-status'),selector=$('lab-format'),output=$('po-raga-lab-outp
 let active=null,editing=false,initialDesigns=null,linkedRevision=null,printReviewOnly=false;
 let masterDefaults=null,savedBaseline=null,pendingDraft=null,pendingMeal="";
 let hostWelcomeNote=null,workingPresentation=null;
+let instructionBaseline=new Map(),instructionValues=new Map(),formattedInstructions=new Set(),pendingInstructions=[];
+const instructionChanges=(onlyName=null)=>[...instructionValues].filter(([name,note])=>(onlyName===null||name===onlyName)&&note!==instructionBaseline.get(name)).map(([session,note])=>({session,note}));
+const instructionsDirty=()=>instructionChanges().length>0;
 let liveSave=false,liveTimer=null,liveFingerprint="",liveFailed=false;
 let workspaceMode='',printStudio=false,menuBuildOnly=false,summaryOnly=false,draftProof=false,workingPrintReady=false,clientPreview=false;
 const sharedFormats=(meal,native,course)=>chooseMealFormats(masterDefaults,meal,course,ragaInitialFormats(native,course));
@@ -340,6 +343,13 @@ function renderCompactMenu(){
      stationHead.append(cButton('+','Add Live Station to '+meal.name,()=>{const list=liveStationList(meal);let n=list.length+1;while(list.some(st=>st.name.toLowerCase()===('Live Station '+n).toLowerCase()))n++;compactStructure(meal,{type:'add-live-station',id:eventUid(),name:'Live Station '+n});}));group.append(stationHead);
      for(const station of liveStationList(meal))compactGroup(group,meal,native,course,station,number);
     }else compactGroup(group,meal,native,course,null,number);
+   }
+   if(instructionValues.has(meal.name)){
+    const label=cEl('label','Special instructions');label.className='lab-meal-instruction';
+    const note=cEl('textarea');note.value=instructionValues.get(meal.name);note.rows=2;note.maxLength=4000;note.placeholder='Optional meal-specific instructions';note.setAttribute('aria-label',meal.name+' special instructions');note.style.width='100%';note.style.boxSizing='border-box';
+    if(formattedInstructions.has(meal.name)){const hint=cEl('small','Editing this text replaces the existing formatting.');label.append(hint);}
+    note.oninput=()=>{instructionValues.set(meal.name,note.value);queueLiveSave();};
+    label.append(note);card.append(label);
    }
    const declarations=eventRecords.filter(i=>i.sessionId===meal.id);
    const total=cEl('div');total.className='lab-card-declarations';total.append(cEl('strong','Meal allergen summary'),cEl('span','Declared: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.allergens||[])).join(', ')||'No entries recorded — verify')),cEl('span','May contain: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.mayContain||[])).join(', ')||'No entries recorded — verify')));card.append(total);const stack=!two?left:day.includes(meal)?(!evening.length&&meal!==day[0]?right:left):evening.includes(meal)?right:other;stack.append(card);
@@ -923,13 +933,13 @@ const peer=window.opener;
 function liveCandidate(allowEmpty=false){return prepareRendererDraft(active,eventSnapshot(),state.designs,{allowEmpty});}
 function queueLiveSave(){
  if(!liveSave||!active||linkedRevision===null||printReviewOnly||!peer||!validNonce(nonce))return;
- let dirty=true;try{dirty=JSON.stringify(liveCandidate(true))!==liveFingerprint;}catch{}
+ let dirty=true;try{dirty=JSON.stringify(liveCandidate(true))!==liveFingerprint||instructionsDirty();}catch{}
  peer.postMessage({protocol:PROTOCOL,nonce,type:'draft-state',live:true,dirty},MAIN);
  clearTimeout(liveTimer);
  if(!dirty||liveFailed)return;
  liveTimer=setTimeout(()=>{
   if(saveButton.disabled){queueLiveSave();return;}
-  try{if(JSON.stringify(liveCandidate(true))!==liveFingerprint){liveCandidate();saveButton.click();}}
+  try{if(JSON.stringify(liveCandidate(true))!==liveFingerprint||instructionsDirty()){liveCandidate();saveButton.click();}}
   catch{saveStatus.textContent='Complete the menu selections before automatic save.';}
  },700);
 }
@@ -945,6 +955,13 @@ if(peer&&validNonce(nonce)){
    const saved=envelope?.savedDraft;hostWelcomeNote=typeof envelope?.hostWelcomeNote==='string'?envelope.hostWelcomeNote:null;
    clientPreview=envelope?.clientPreview===true;
    summaryOnly=envelope?.summaryOnly===true&&!clientPreview;printReviewOnly=envelope?.printReviewOnly===true||summaryOnly;printStudio=!summaryOnly&&envelope?.printStudio===true;menuBuildOnly=envelope?.menuBuildOnly===true&&!printStudio&&!summaryOnly;workspace.toggleAttribute('data-menu-build-only',menuBuildOnly);draftProof=envelope?.draftProof===true&&!printReviewOnly&&printStudio;workingPrintReady=draftProof&&envelope?.workingPrintReady===true;document.body.classList.toggle('raga-clean-print-preview',workingPrintReady);
+   if(menuBuildOnly&&!printReviewOnly&&Array.isArray(envelope.hostMealInstructionSessions)){
+    const notes=Array.isArray(envelope.hostMealInstructions)?envelope.hostMealInstructions:[];
+    for(const name of envelope.hostMealInstructionSessions.filter(n=>typeof n==='string'&&n.length<=80).slice(0,20)){
+     const existing=notes.find(n=>n.session===name),note=typeof existing?.note==='string'?existing.note.slice(0,4000):'';
+     instructionBaseline.set(name,note);instructionValues.set(name,note);if(existing?.formatted===true)formattedInstructions.add(name);
+    }
+   }
    if(printReviewOnly&&!summaryOnly&&(!saved||!Number.isSafeInteger(envelope.sheetRevision)||!Number.isSafeInteger(envelope.menuRevision)||saved.sourceRevision!==envelope.sheetRevision||!Array.isArray(envelope.manifest?.formats)))throw Error('Invalid locked print review');
    workingPresentation=printStudio&&!printReviewOnly&&!clientPreview&&envelope.presentation&&typeof envelope.presentation==='object'?envelope.presentation:null;
    artworkImages=envelope.artworkImages||{};const logoRef=Object.values(saved?.designs||{}).find(d=>d.coupleLogoRef)?.coupleLogoRef;storedLogo=logoRef?envelope.logoImages?.[logoRef]||'':'';localLogo='';logoChange=null;
@@ -1073,8 +1090,8 @@ html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-head,.lab-car
  });
  window.addEventListener('message',e=>{
   if(match(e,MAIN,peer,nonce,'saved')){
-   linkedRevision=e.data.result.revision;if(Number.isSafeInteger(e.data.result.sourceRevision)&&e.data.result.sourceRevision>=active.sourceRevision){active={...active,sourceRevision:e.data.result.sourceRevision};if(pendingDraft)pendingDraft.sourceRevision=active.sourceRevision;}if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);liveFingerprint=JSON.stringify(savedBaseline);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';if(liveSave)queueLiveSave();
-  }else if(match(e,MAIN,peer,nonce,'save-error')){liveFailed=true;pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);if(liveSave)queueLiveSave();}
+   linkedRevision=e.data.result.revision;if(Number.isSafeInteger(e.data.result.sourceRevision)&&e.data.result.sourceRevision>=active.sourceRevision){active={...active,sourceRevision:e.data.result.sourceRevision};if(pendingDraft)pendingDraft.sourceRevision=active.sourceRevision;}if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);liveFingerprint=JSON.stringify(savedBaseline);pendingDraft=null;}for(const {session,note} of pendingInstructions){instructionBaseline.set(session,note);formattedInstructions.delete(session);}pendingInstructions=[];if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveNotice(saveStatus,{anchor:pendingMeal?saveMealButton:saveButton});if(pendingMeal)saveStatus.textContent='Other meal edits remain unsaved.';pendingMeal='';if(liveSave)queueLiveSave();
+  }else if(match(e,MAIN,peer,nonce,'save-error')){liveFailed=true;pendingDraft=null;pendingInstructions=[];pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;errorPopup('Save failed: '+e.data.message,saveStatus);if(liveSave)queueLiveSave();}
  });
  aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});
  window.addEventListener('message',async e=>{
@@ -1094,9 +1111,9 @@ html[data-live-menu-editor=yes] #po-raga-lab :is(.lab-card-session-head,.lab-car
     const name=active.snapshot.sessions.find(m=>m.id===mealPick.value)?.name;
     draft=mergeSavedMenuMeal(savedBaseline,draft,mealPick.value);pendingMeal=name||'Selected meal';
    }else{pendingMeal='';if(printStudio&&logoChange)draft.logoChange=logoChange;}
-   pendingDraft=structuredClone(draft);saveButton.disabled=true;saveMealButton.disabled=true;saveNotice(saveStatus,{state:'Saving…',anchor:onlyMeal?saveMealButton:saveButton});
-   peer.postMessage({protocol:PROTOCOL,nonce,type:'save',draft,expectedRevision:linkedRevision},MAIN);
-  }catch(error){pendingDraft=null;pendingMeal='';errorPopup(error,saveStatus);}
+   pendingInstructions=menuBuildOnly?instructionChanges(onlyMeal?(active.snapshot.sessions.find(m=>m.id===mealPick.value)?.name||''):null):[];pendingDraft=structuredClone(draft);saveButton.disabled=true;saveMealButton.disabled=true;saveNotice(saveStatus,{state:'Saving…',anchor:onlyMeal?saveMealButton:saveButton});
+   peer.postMessage({protocol:PROTOCOL,nonce,type:'save',draft,expectedRevision:linkedRevision,...(pendingInstructions.length?{mealInstructionChanges:pendingInstructions}:{})},MAIN);
+  }catch(error){pendingDraft=null;pendingInstructions=[];pendingMeal='';errorPopup(error,saveStatus);}
  };
  saveButton.addEventListener('click',()=>saveDraft());
  saveMealButton.addEventListener('click',()=>saveDraft(true));

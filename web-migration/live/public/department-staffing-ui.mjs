@@ -183,6 +183,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  if(!active())return;
  if(mode==="finance"){financeView(host,data,{call,endpoint,active});return;}
  let rows=structuredClone(data.plan?.rows||[]),editable=data.editable===true,ack=!!data.plan?.legacyAcknowledged,busy=false,dirty=false;
+ const suggestedShift=data.suggestedPayShift==="Double"?"Double":"Single";
  const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
  const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Named staff","Pay shift",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
@@ -193,7 +194,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  const draw=()=>{
   body.replaceChildren();
   extraPanel.replaceChildren();
-  for(const x of data.financeExtraDemand||[]){const remaining=x.quantity-rows.filter(r=>r.financeExtraId===x.extraId).reduce((n,r)=>n+r.quantity,0),line=el("div"),apply=button("Add "+remaining+" · "+x.key.slice(6));line.append(el("span",x.name+" · "+x.quantity+" · "+x.status+" "),apply);apply.disabled=!editable||busy||x.status!=="Confirmed"||remaining<=0||(x.key==="staff:Chef"?remaining:1)+rows.length>100;apply.onclick=()=>{const role=x.key.slice(6);for(let i=0;i<(role==="Chef"?remaining:1);i++)rows.push({id:crypto.randomUUID(),role,quantity:role==="Chef"?1:remaining,agencyId:"",chefId:"",name:"",shift:"Single",payBasis:"shift",financeExtraId:x.extraId,financeExtraRevision:x.revision});dirty=true;draw();};extraPanel.append(line);}
+  for(const x of data.financeExtraDemand||[]){const remaining=x.quantity-rows.filter(r=>r.financeExtraId===x.extraId).reduce((n,r)=>n+r.quantity,0),line=el("div"),apply=button("Add "+remaining+" · "+x.key.slice(6));line.append(el("span",x.name+" · "+x.quantity+" · "+x.status+" "),apply);apply.disabled=!editable||busy||x.status!=="Confirmed"||remaining<=0||(x.key==="staff:Chef"?remaining:1)+rows.length>100;apply.onclick=()=>{const role=x.key.slice(6);for(let i=0;i<(role==="Chef"?remaining:1);i++)rows.push({id:crypto.randomUUID(),role,quantity:role==="Chef"?1:remaining,agencyId:"",chefId:"",name:"",shift:suggestedShift,payBasis:"shift",financeExtraId:x.extraId,financeExtraRevision:x.revision});dirty=true;draw();};extraPanel.append(line);}
 
   for(const r of rows){
    const tr=body.insertRow();
@@ -218,7 +219,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
     const old=el("option","Existing assignment — select named Chef");old.value="";profile.options[0].textContent=old.textContent;profile.value="";
    }
    profile.onchange=()=>{r[profileKey]=profile.value;r.name=profileList.find(p=>p.id===profile.value)?.name||"";if(profile.value||chef){r.agencyId="";r.quantity=1;}dirty=true;draw();};
-   role.onchange=()=>{r.role=role.value;r.agencyId="";r.chefId="";r.porterId="";r.name="";r.quantity=1;r.shift="Single";r.payBasis="shift";r.start="";r.finish="";r.breakMinutes=0;dirty=true;draw();};
+   role.onchange=()=>{r.role=role.value;r.agencyId="";r.chefId="";r.porterId="";r.name="";r.quantity=1;r.shift=suggestedShift;r.payBasis="shift";r.start="";r.finish="";r.breakMinutes=0;dirty=true;draw();};
    shift.onchange=()=>{r.shift=shift.value;dirty=true;};
    for(const [n,key,numeric] of [[qty,"quantity",true],[agency,"agencyId",false],[name,"name",false],[start,"start",false],[finish,"finish",false],[pause,"breakMinutes",true]])n.oninput=()=>{r[key]=numeric?Number(n.value):n.value;dirty=true;};
    agency.onchange=()=>{r.agencyId=agency.value;r.porterId="";r.name="";dirty=true;draw();};
@@ -231,7 +232,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
   addPorter.disabled=add.disabled=save.disabled=confirm.disabled=check.disabled=!editable||busy;
   mail.disabled=whatsapp.disabled=!editable||busy||dirty||data.plan?.status!=="confirmed";
  };
- const appendRole=role=>{if(rows.length>=100)return;rows.push({id:crypto.randomUUID(),role,quantity:1,agencyId:"",chefId:"",porterId:"",name:"",shift:"Single",payBasis:"shift"});dirty=true;draw();};
+ const appendRole=role=>{if(rows.length>=100)return;rows.push({id:crypto.randomUUID(),role,quantity:1,agencyId:"",chefId:"",porterId:"",name:"",shift:suggestedShift,payBasis:"shift"});dirty=true;draw();};
  add.onclick=()=>appendRole("Chef");addPorter.onclick=()=>appendRole("Kitchen Porter");
  const submit=async value=>{
   if(!active()||busy||!editable)return;

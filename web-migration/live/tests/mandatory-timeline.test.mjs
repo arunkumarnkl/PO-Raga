@@ -5,10 +5,12 @@ import {prepareOperationalSchedule,operationalTimingIssues} from "../event-timin
 const sessions=[{name:"Reception",pax:100,hall:"A",pack:"Reception"},{name:"Dinner",pax:100,hall:"A",pack:"Reception"}];
 const event={id:"test",sessions,calc:{},hall:"A"};
 test("Required rows are derived without inventing clock times or duplicating last orders",()=>{
- const rows=requiredTimeline([],sessions),kind=k=>rows.filter(r=>mandatoryTimelineKind(r)===k);
+ const barChoices={Reception:"yes",Dinner:"yes"};
+ const rows=requiredTimeline([],sessions,{barChoices}),kind=k=>rows.filter(r=>mandatoryTimelineKind(r)===k);
  for(const [k,n] of [["meal",2],["bar",2],["last",1],["access",1],["carriages",1]])assert.equal(kind(k).length,n);
  assert.ok(rows.every(r=>!r.start&&!r.end));assert.equal(requiredTimelineWarnings(rows).length,7);
- assert.equal(requiredTimeline(rows,sessions).length,rows.length);
+ assert.equal(requiredTimeline(rows,sessions,{barChoices}).length,rows.length);
+ assert.ok(!requiredTimeline([],sessions).some(r=>["bar","last"].includes(mandatoryTimelineKind(r))),"Packages do not require a staffed bar");
  const no=requiredTimeline([],sessions.map(s=>({...s,pack:"No drinks"})),{barChoices:{Reception:"no",Dinner:"no"}});
  assert.ok(!no.some(r=>["bar","last"].includes(mandatoryTimelineKind(r))));
 });

@@ -77,3 +77,46 @@ test('whole-sheet timing-only edit synchronizes but unrelated material changes s
  assert.throws(()=>prepareWholeSheetItinerarySync({...input,raw:before,next:{...after,specialRequests:'Changed instructions'}}),/SAVE_ITINERARY_BEFORE_OTHER_CHANGES/);
  assert.equal(prepareWholeSheetItinerarySync({...input,raw:before,next:{...before,specialRequests:'Changed instructions'}}),null);
 });
+
+import {prepareMealInstructionSync} from '../itinerary-menu-sync.mjs';
+const mealNotes=[{session:'Dinner',note:'Old dinner',rich:{text:'Old dinner',html:'<b>Old dinner</b>'}},{session:'Lunch',note:'Keep lunch',rich:{text:'Keep lunch',html:'<i>Keep lunch</i>'}},{session:'Legacy afternoon',note:'Do not drop old notes'}];
+const noteRaw={eventInfo:{sessions:[{name:'Dinner'},{name:'Lunch'}]},specialRequests:'Keep unallocated',mealInstructions:mealNotes};
+const noteSheet={...previous,payload:JSON.stringify(noteRaw)};
+const noteInput={event:{sessions:noteRaw.eventInfo.sessions},sheet:noteSheet,draft,changes:[{session:'Dinner',note:'New dinner note'}]};
+test('meal instructions are exact-session patches; unrelated rich and historical instructions remain intact',()=>{
+ const result=prepareMealInstructionSync(noteInput);
+ assert.deepEqual(result,[{session:'Dinner',note:'New dinner note'},mealNotes[1],mealNotes[2]]);
+ assert.deepEqual(prepareMealInstructionSync({...noteInput,changes:[{session:'Dinner',note:''}]}),mealNotes.slice(1));
+ assert.equal(prepareMealInstructionSync({...noteInput,changes:[{session:'Dinner',note:'Old dinner'}]}),null);
+ assert.equal(prepareMealInstructionSync({...noteInput,changes:[]}),null);
+ assert.deepEqual(JSON.parse(noteSheet.payload).mealInstructions,mealNotes);
+});
+test('meal notes reject foreign, duplicate, overlong, or HTML-format payload fields and approval pins',()=>{
+ for(const changes of [[{session:'Foreign',note:'Test'}],[{session:'Lunch',note:'Not a selected menu meal'}],[{session:'Dinner',note:'a'},{session:'Dinner',note:'b'}],[{session:'Dinner',note:'x'.repeat(4001)}],[{session:'Dinner',note:'a',rich:{html:'<b>a</b>'}}],[{session:'Dinner',note:'bad\x00'}]])
+  assert.throws(()=>prepareMealInstructionSync({...noteInput,changes}),/Invalid meal instructions/);
+ for(const sheet of [{...noteSheet,status:'Final'},{...noteSheet,planner_approved_at:1},{...noteSheet,client_approved_at:1},{...noteSheet,payload:JSON.stringify({...noteRaw,[PIN]:{}})}])
+  assert.throws(()=>prepareMealInstructionSync({...noteInput,sheet}),/MEAL_INSTRUCTIONS_LOCKED/);
+});
+test('meal instruction-only save atomically advances menu and Event Sheet while retaining unrelated releases',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+ sql.exec("CREATE TABLE ops_event_sheet(event_id TEXT PRIMARY KEY,revision INTEGER,status TEXT,payload TEXT,planner_approved_at INTEGER,client_approved_at INTEGER,updated_by TEXT,updated_at INTEGER); CREATE TABLE ms_events(id TEXT PRIMARY KEY,planning_event_id TEXT,owner_po_user_id TEXT,name TEXT,event_date TEXT,venue TEXT,party_no TEXT,status TEXT,event_json TEXT,revision INTEGER,updated_at INTEGER); CREATE TABLE ops_event_section_release(event_id TEXT,section_id TEXT,state TEXT,updated_at INTEGER);");
+ sql.prepare('INSERT INTO ops_event_sheet(event_id,revision,status,payload) VALUES(?,?,?,?)').run('e1',3,'Draft',noteSheet.payload);
+ sql.prepare('INSERT INTO ms_events(id,planning_event_id,status,event_json,revision) VALUES(?,?,?,?,?)').run(row.id,'e1','draft',row.event_json,8);
+ for(const section of ['instructions','instructions:Dinner','food','itinerary','setup'])sql.prepare('INSERT INTO ops_event_section_release(event_id,section_id,state) VALUES(?,?,?)').run('e1',section,'released');
+ const db={prepare(q){const st=sql.prepare(q);let a=[];return {bind(...x){a=x;return this;},first:async()=>st.get(...a)||null,run:async()=>({meta:{changes:Number(st.run(...a).changes)}})};},async batch(stmts){sql.exec('BEGIN');try{const results=[];for(const stmt of stmts)results.push(await stmt.run());sql.exec('COMMIT');return results;}catch(e){sql.exec('ROLLBACK');throw e;}}};
+ const event={id:'e1',title:'Example event',venue:'Example venue',date:'2026-12-20',sessions:noteRaw.eventInfo.sessions};
+ const options={timingSheet:noteSheet,validateItinerary:()=>true,mealInstructionChanges:noteInput.changes};
+ const result=await writeMenuDraft(db,event,'staff',3,8,draft,options);
+ assert.deepEqual(result,{ok:true,revision:9,sourceRevision:4,mealInstructionsSynced:true});
+ const stored=sql.prepare('SELECT revision,payload FROM ops_event_sheet WHERE event_id=?').get('e1');
+ assert.equal(stored.revision,4);
+ const payload=JSON.parse(stored.payload);assert.equal(payload.specialRequests,'Keep unallocated');assert.deepEqual(payload.mealInstructions,[{session:'Dinner',note:'New dinner note'},mealNotes[1],mealNotes[2]]);
+ const current=JSON.parse(sql.prepare('SELECT event_json FROM ms_events WHERE id=?').get(row.id).event_json).draft;
+ assert.equal(current.sourceRevision,4);assert.deepEqual(current.snapshot.items,draft.snapshot.items);assert.deepEqual(current.designs,draft.designs);
+ const releases=Object.fromEntries(sql.prepare('SELECT section_id,state FROM ops_event_section_release').all().map(r=>[r.section_id,r.state]));
+ assert.deepEqual(releases,{instructions:'review','instructions:Dinner':'review',food:'review',itinerary:'released',setup:'released'});
+ assert.equal((await writeMenuDraft(db,event,'staff',3,8,draft,options)).ok,false);
+ assert.equal(sql.prepare('SELECT revision FROM ops_event_sheet').get().revision,4);
+ }finally{sql.close();}
+});

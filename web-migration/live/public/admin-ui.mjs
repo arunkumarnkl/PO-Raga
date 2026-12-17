@@ -393,9 +393,32 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
   search.value=searchText;search.oninput=draw;draw();
  }
+ // Contact information remains editable without a second venue directory,
+ // or legacy add/delete controls that bypass the operational archive workflow.
+ function renderVenueContacts(container){
+  const m=currentEditor;container.replaceChildren();
+  const title=el("h3","Venue contact details"),picker=el("select"),label=el("label","Existing venue record"),panel=el("div");
+  picker.setAttribute("aria-label","Existing venue record");picker.add(new Option("Choose a venue",""));
+  const fields=m.headers.filter(k=>/^(address(?:_?\d+)?|postcode|town|city|county|country|contact(?:_name|\d+_(?:name|phone|mobile|email))?|phone|telephone|mobile|email|website)$/i.test(k));
+  m.rows.forEach((row,i)=>{if(Array.isArray(row))picker.add(new Option(String(directoryValue(m,row,"name")||directoryValue(m,row,"venue_name")||row[m.headers.indexOf("id")]||"Venue"),String(i)));});
+  label.append(picker);container.append(title,label,panel);
+  const draw=()=>{panel.replaceChildren();if(picker.value==="")return;
+   const index=Number(picker.value),row=m.rows[index];if(!row)return;
+   const form=el("div");form.className="admin-fields";const inputs=new Map(),mayEdit=datasetAllowed("venue","edit");
+   for(const field of fields){const f=makeInput(field,String(directoryValue(m,row,field)||""));f.input.disabled=!mayEdit;inputs.set(field,f.input);form.append(f.label);}
+   panel.append(form);if(!mayEdit||!fields.length)return;
+   const save=el("button","Save contact details");save.type="button";
+   save.onclick=async()=>{if(currentEditor!==m)return;const changes={};for(const [field,input] of inputs)if(masterFieldChanged(field,row[m.headers.indexOf(field)],input.value))changes[field]=input.value;
+    if(!Object.keys(changes).length)return status("No unsaved changes.");
+    save.disabled=true;picker.disabled=true;
+    try{await call(masterPath("venue"),"PATCH",{index:index+m.rowStart,changes,expectedRevision:m.revision});await showDataset("venue",container);status("Venue contact details saved.");}
+    catch(e){status(e.message,true);}finally{save.disabled=false;picker.disabled=false;}
+   };panel.append(save);
+  };picker.onchange=draw;
+ }
  function renderDirectory(container,searchText){
   const m=currentEditor;if(m.dataset==="po_supplier_prices"&&legacyPriceView==="matrix")return renderLegacyPriceMatrix(container,searchText);
-  const cols=m.dataset==="venue"?m.headers.filter(k=>/^(name|venue_name|address|address1|postcode|contact|contact_name|phone|email|hall_name|hire_type)$/i.test(k)):m.dataset==="po_supplier_prices"?["Source","ingredient_id","net_price","price_basis","updated_at"]:directoryFields[m.dataset];
+  const cols=m.dataset==="po_supplier_prices"?["Source","ingredient_id","net_price","price_basis","updated_at"]:directoryFields[m.dataset];
   if(!cols.length)cols.push(...m.headers.filter(k=>k!=="id").slice(0,6));
   container.replaceChildren();
   const search=makeToolbar(container);
@@ -479,7 +502,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      await showDataset("ingredients",container);status("Warehouse reference matched. PO routing is unchanged.");}
     catch(e){status("Warehouse match failed: "+e.message,true);}
    })});
-  if(directoryFields[currentEditor.dataset]||["venue","po_supplier_prices"].includes(currentEditor.dataset))return renderDirectory(container,searchText);
+  if(m.dataset==="venue")return renderVenueContacts(container);
+  if(directoryFields[currentEditor.dataset]||["po_supplier_prices"].includes(currentEditor.dataset))return renderDirectory(container,searchText);
   container.replaceChildren();
   const search=makeToolbar(container),results=el("div");results.className="admin-list";
   const editPanel=el("div");editPanel.className="admin-edit-form";editPanel.id="admin-current-edit";

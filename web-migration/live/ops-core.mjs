@@ -77,13 +77,14 @@ import {manageClientReview,verifyPortalAcceptance} from "./menu-client-review.mj
 import {eventPortalSettings} from "./client-portal-model.mjs";
 import {buildDraftCatalog} from "./public/menu-saved-draft.mjs";
 import {readMealDefaults} from "./public/menu-master-defaults.mjs";
+import {defaultPayShift} from "./public/staffing-summary.mjs";
 import {approvedPackageSummary} from "./public/drinks-package-master.mjs";
 import {projectDrinksPO} from "./public/drinks-reconciliation.mjs";
 import {guestExtraPlan} from "./guest-extra-application.mjs";
 import {logoRequest,checkLogoReferences,putEventLogo} from "./menu-logo-storage.mjs";
 import {readLogoUpload} from "./company-logo.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
-import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis} from "./public/event-seating.mjs";
+import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis,floorAttachmentScopes,floorAttachmentRequestError,floorImageInfo,isFloorImageName,floorMeasurements} from "./public/event-seating.mjs";
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -591,7 +592,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    return reply({ok:true,eventId,...view,basis,editable:!finalise,record:{revision:(stored?.revision||0)+1,status,stale:false,...JSON.parse(payload)}});
   }
   if(method==="GET"){
-   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[],plan?.rows||[]),chefs:chefProfiles(found.data.staffRecords||[],plan?.rows||[]),porters:porterProfiles(found.data.staffRecords||[],plan?.rows||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
+   return reply({ok:true,eventId,planningRevision:found.planningRevision,plan,legacy,suggestedPayShift:defaultPayShift(found.event),financeExtraDemand:financeKitchenDemand,agencies:kitchenAgencyOptions(found.data.teams||[],plan?.rows||[]),chefs:chefProfiles(found.data.staffRecords||[],plan?.rows||[]),porters:porterProfiles(found.data.staffRecords||[],plan?.rows||[]),editable:permitted(session,"kitchenStaffing","edit")&&plan?.status!=="finance_finalised",legacyReviewRequired:hasLegacyKitchenStaffing(legacy)&&!plan?.legacyAcknowledged});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!kitchenView||!permitted(session,"kitchenStaffing","edit"))return fail("ROLE_FORBIDDEN",403);
@@ -1256,7 +1257,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
    if((session.policyRole||session.role)!=="Admin"||!permitted(session,"menuAdmin")||!permitted(session,"planning")||method==="POST"&&(!permitted(session,"menuAdmin","edit")||env.MENU_STUDIO_WRITE_ENABLED==="false"))return fail("ROLE_FORBIDDEN",403);
    const id=historical[1],row=await db.prepare("SELECT id,name,event_date,venue,party_no,status,revision,planning_event_id FROM ms_events WHERE id=? AND COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'").bind(id).first();
-   if(!row)return fail("MENU_EVENT_NOT_FOUND",404);
+   if(!row||row.status==="archived")return fail("MENU_EVENT_NOT_FOUND",404);
    const rec=await state(db),lookup=await loadLookupMasters(db),venues=[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])];
    const candidates=historicalMenuCandidates(row,(rec.data.events||[]).map(e=>evMeta(e,venues,lookup.contacts||[])));
    if(method==="GET")return reply({ok:true,revision:row.revision,planningRevision:rec.revision,linkedEventId:row.planning_event_id||"",candidates});
@@ -1320,8 +1321,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!await checkArtworkReferences(eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null,eventId,x.draft.designs))return fail("EVENT_ARTWORK_REFERENCE_INVALID",422);
    const event=await details(db,found.event);
    let result;
-   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft,x.syncItinerary===true?{timingSheet:sheet,validateItinerary:validEventSheetLogistics}:undefined);}
-   catch(e){if(/^(Invalid|Missing|Unsupported|Only an unapproved|MENU_DRAFT_TOO_LARGE)/.test(String(e.message)))return fail("INVALID_MENU_DRAFT");throw e;}
+   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft,x.syncItinerary===true||x.mealInstructionChanges!==undefined?{timingSheet:sheet,validateItinerary:validEventSheetLogistics,mealInstructionChanges:x.mealInstructionChanges}:undefined);}
+   catch(e){if(e.message==="MEAL_INSTRUCTIONS_LOCKED")return fail(e.message,409);if(/^(Invalid|Missing|Unsupported|Only an unapproved|MENU_DRAFT_TOO_LARGE)/.test(String(e.message)))return fail("INVALID_MENU_DRAFT");throw e;}
    return result.ok?reply(result):fail(result.error,409);
   }
 
@@ -1572,6 +1573,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const ref=(JSON.parse(sheet?.payload||"{}").floorAttachments||[]).find(a=>a.id===assetId);
    if(!ref)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
    const file=await env.EVENT_LOGOS.get(key(assetId));if(!file)return fail("FLOOR_ATTACHMENT_NOT_FOUND",404);
+   if(u.searchParams.get("preview")==="1"){
+    if(!isFloorImageName(ref.name)||file.size>5242880)return fail("FLOOR_IMAGE_PREVIEW_UNAVAILABLE",415);
+    const bytes=new Uint8Array(await file.arrayBuffer()),info=floorImageInfo(bytes);
+    if(!info||(/\.png$/i.test(ref.name)?info.mime!=="image/png":info.mime!=="image/jpeg"))return fail("FLOOR_IMAGE_PREVIEW_UNAVAILABLE",415);
+    return new Response(bytes,{headers:{"Content-Type":info.mime,"Content-Disposition":"inline","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
+   }
    return new Response(file.body,{headers:{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(ref.name).replace(/[!\x27()*]/g,c=>"%"+c.charCodeAt(0).toString(16)),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
   }
   if(method!=="POST"||assetId)return fail("METHOD_NOT_ALLOWED",405);
@@ -1579,8 +1586,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(Number(request.headers.get("Content-Length"))>7100000)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
   const raw=await request.text();if(raw.length>7100000)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
   let x;try{x=JSON.parse(raw)}catch{return fail("INVALID_FLOOR_ATTACHMENT")}
-  const name=typeof x?.name==="string"?x.name.trim():"",scope=(found.event.sessions||[]).find(s=>s.name===x?.session&&(s.hall||found.event.hall||"")===x?.hall);
-  if(!scope||!name||name.length>150||/[\\/\x00-\x1f]/.test(name)||typeof x.base64!=="string"||x.base64.length>6990512||x.expectedRevision!==(sheet?.revision||0))return fail("INVALID_FLOOR_ATTACHMENT");
+  const issue=floorAttachmentRequestError(x,found.event,sheet?.revision||0);
+  if(issue)return fail(issue,issue==="FLOOR_ATTACHMENT_SCOPE_CHANGED"||issue==="FLOOR_ATTACHMENT_REVISION_CONFLICT"?409:issue==="FLOOR_ATTACHMENT_TOO_LARGE"?413:400);
+  const name=x.name.trim();
   let bytes;try{bytes=Uint8Array.from(atob(x.base64),c=>c.charCodeAt(0))}catch{return fail("INVALID_FLOOR_ATTACHMENT")}
   if(!bytes.length||bytes.length>5242880)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
   const pdf=name.toLowerCase().endsWith(".pdf")&&[37,80,68,70,45].every((v,i)=>bytes[i]===v);
@@ -1696,7 +1704,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const list=x.data.floorAttachments;
    if(!Array.isArray(list)||list.length>20||new Set(list.map(a=>a?.id)).size!==list.length)return fail("INVALID_FLOOR_ATTACHMENTS");
    for(const a of list){
-    if(!obj(a)||Object.keys(a).some(k=>!["id","name","session","hall","size"].includes(k))||typeof a.id!=="string"||! /^[a-f0-9-]{36}$/i.test(a.id)||text(a.name,150)===null||!whole(a.size,5242880)||!(found.event.sessions||[]).some(s=>s.name===a.session&&(s.hall||found.event.hall||"")===a.hall))return fail("INVALID_FLOOR_ATTACHMENTS");
+    if(!obj(a)||Object.keys(a).some(k=>!["id","name","session","hall","size","calibration"].includes(k))||typeof a.id!=="string"||! /^[a-f0-9-]{36}$/i.test(a.id)||text(a.name,150)===null||!whole(a.size,5242880)||!floorAttachmentScopes(found.event).some(([session,hall])=>session===a.session&&hall===a.hall))return fail("INVALID_FLOOR_ATTACHMENTS");
+    if(a.calibration!==undefined&&(!isFloorImageName(a.name)||!floorMeasurements(a.calibration)))return fail("INVALID_FLOOR_CALIBRATION",422);
     if(priorAttachments.some(b=>JSON.stringify(a)===JSON.stringify(b)))continue;
     if(!eventArtworkStorageEnabled(u.origin,env))return fail("FLOOR_ATTACHMENT_STORAGE_UNAVAILABLE",503);
     const file=await env.EVENT_LOGOS.head("floor-plans/"+es[1]+"/"+a.id),m=file?.customMetadata;
@@ -1719,7 +1728,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
-  if(approving){const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
+  if(approving){const pendingDrinks=await db.prepare("SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1").bind(es[1]).first();if(pendingDrinks)return fail("DRINKS_CLASSIFICATION_REQUIRED",409);const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
   if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
   let portalReceipt=null;
   if(x.portalReceiptId!==undefined){
@@ -1743,6 +1752,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
   }
   if(portalReceipt)guard={sql:guard.sql+portalReceipt.guard.sql,args:[...guard.args,...portalReceipt.guard.args]};
+  if(approving)guard={sql:guard.sql+" AND NOT EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1)",args:[...guard.args,es[1]]};
   // Material edits reset the two approvals. First-time Pro pinning never inherits
   // an old legacy approval, even if the Event Sheet was previously reviewed.
   const plannerApproved=x.plannerApproved===true||(!revised&&!newPin&&!!prev?.planner_approved_at);

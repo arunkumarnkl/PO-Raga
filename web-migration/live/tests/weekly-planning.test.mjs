@@ -54,6 +54,30 @@ const event=(state)=>({
  staffing:{status:"Planned"},
 });
 const save=async(request,doc,id=ROOT,staffingDirectoryEdit=false)=>request("/api/planning",id,{revision:doc.revision,state:{...doc.state,suppliers:doc.state.supplierProfiles},...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})});
+test("Venue master classifies legacy profiles at read time, flags shared IDs, and preserves explicit overrides",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const rows=[...templates.venue,[2,"Legacy Premium","Premium"],[3,"Legacy Elite","Elite"],[4,"Named Hall","Elite Suite"],[32,"Shared Premium","Premium"],[32,"Shared Elite","Elite"]];
+  sql.prepare("UPDATE po_master_snapshots SET payload=?,row_count=? WHERE dataset='venue'").run(JSON.stringify(rows),rows.length-1);
+  const original=sql.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='venue'").get().payload;
+  const before=sql.prepare("SELECT revision,payload FROM weekly_planning_state WHERE singleton=1").get();
+  const response=await request("/api/planning/venue-profiles",ROOT);assert.equal(response.status,200);
+  const profile=await response.json(),planning=await load(request);
+  for(const venues of [profile.venues,planning.state.venues]){
+   const get=name=>venues.find(v=>v.name===name);
+   assert.equal(get("Legacy Premium").band,"Regular");assert.deepEqual(get("Legacy Premium").halls,[]);
+   assert.equal(get("Legacy Elite").band,"Premium");assert.deepEqual(get("Legacy Elite").halls,[]);
+   assert.deepEqual(get("Named Hall").halls,["Elite Suite"]);assert.equal(get("Named Hall").band,"");
+   assert.deepEqual(get("Test venue").halls,["Main Hall"]);
+   for(const name of ["Shared Premium","Shared Elite"]){assert.equal(get(name).venueIdentityConflict,true);assert.equal(get(name).band,"");assert.deepEqual(get(name).halls,[]);}
+  }
+  assert.deepEqual(sql.prepare("SELECT revision,payload FROM weekly_planning_state WHERE singleton=1").get(),before,"Reads must not write a planning profile");
+  const edit=await request("/api/planning/venue-profiles",ROOT,{action:"edit",venueId:"2",revision:profile.revision,profile:{hire:"Only Linen",band:"Premium",halls:["Real Hall"],facilities:{}}});
+  assert.equal(edit.status,200,JSON.stringify(await edit.clone().json()));
+  const updated=(await edit.json()).venues.find(v=>v.id==="2");assert.equal(updated.band,"Premium");assert.deepEqual(updated.halls,["Real Hall"]);
+  assert.equal(sql.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='venue'").get().payload,original,"No raw venue master rewrite");
+ }finally{sql.close();}
+});
 test("Products combine named availability and warehouse aliases without changing PO or stock mappings",async()=>{
  const {sql,request}=await fixture();
  try{
