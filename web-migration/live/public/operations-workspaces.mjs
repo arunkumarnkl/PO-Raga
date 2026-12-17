@@ -15,8 +15,9 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
-import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings} from "./run-sheet-model.mjs";
+import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
+import {floorAttachmentScopes} from "./event-seating.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
@@ -737,11 +738,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const timing=source.sharedTiming,timingDisabled=timing?.canSave?"":" disabled";
   const barControls=(x,meal,primary)=>{
    if(!primary||!meal||Number(meal.pax)<=0)return "";
-   const row=timing?.barSessions?.find(t=>t.session===meal.name),candidate=row?.candidate;
-   const required=source.barChoices?.[meal.name]??data.barChoices?.[meal.name]??(itinerary.some(r=>mandatoryTimelineKind(r)==="bar"&&r.session===meal.name)?"yes":row?.status==="not-required"||meal.pack==="No drinks"?"no":candidate?.start||candidate?.end?"yes":"");
-   const chosen=(data.approvedDrinksPackages||[]).find(p=>p.sessions?.includes(meal.name));
-   const inferred=chosen?(chosen.calculationMode==="None"||chosen.calculationMode==="TableOnly"?"no":"yes"):required||(["Full","Reception","Soft Drink Package","Standard Soft"].includes(meal.pack)?"yes":"no");
-   return '<input type="hidden" data-shared-timing data-schedule-bar="'+esc(meal.name)+'" data-schedule-bar-required value="'+esc(inferred)+'">';
+   const required=barServiceChoice(meal.name,source.barChoices||data.barChoices||{},itinerary,timing);
+   return '<label>Staffed bar<select data-shared-timing data-schedule-bar="'+esc(meal.name)+'" data-schedule-bar-required data-previous-bar-choice="'+esc(required)+'">'+opt("no","Not required",required)+opt("yes","Required",required)+'</select></label>';
   };
   const barMarkup='<div class="ops-work-grid ops-bar-service-grid">'+barServiceTable(origin,groups,{editable:true,itinerary,packageCell:(x,meal,primary)=>primary?'<div data-bar-package-control></div><div data-approved-drinks-session="'+esc(meal.name)+'">'+drinksSessionList([meal],data.approvedDrinksPackages,{itemsOnly:true})+'</div>':"",instructionCell:(x,meal,primary)=>barControls(x,meal,primary)+'<textarea name="hallStage" class="ops-bar-note" placeholder="Service instructions" aria-label="Bar setup '+esc(x.session||"General / activity")+'" maxlength="140" rows="2" data-rich-note="'+esc(JSON.stringify(x.stageRich||null))+'">'+esc(x.stage||"")+'</textarea>',editor:'<div data-event-package-picker></div>'})+'</div>'+
    '<p class="ops-work-note">Bar opening, closing and final last orders are edited in the Itinerary.</p>'+((source.iceReview?.halls||[]).length?'<p class="notice warning" role="status"><strong>'+esc(source.iceReview.label)+'</strong> · '+esc(source.iceReview.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | "))+'. Use the existing Ice PO for manual cubed/crushed bag quantities and supplier assignment. Planner reviews additional charges under Finance extras; no automatic charge.</p>':'');
@@ -1388,7 +1386,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    floorContent.querySelector('h3').textContent='Floor Plan & Dietary Documents';
    const attachments=state.sheet?.sheet?.data?.floorAttachments||[],canAttach=!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final";
    const attached=document.createElement("div");attached.className="ops-floor-attachments";
-   attached.innerHTML=attachments.map(a=>'<div class="ops-work-actions"><span>'+esc(a.session+" · "+a.hall+" · "+a.name)+'</span>'+((state.savedFloorAttachments||[]).some(v=>v.id===a.id)?'<a href="/api/ops/floor-attachment/'+encodeURIComponent(state.eventId)+'/'+encodeURIComponent(a.id)+'" download>Download</a>':'<small>Save Event Sheet to keep attachment</small>')+(canAttach?'<button type="button" data-ops-action="floor-attachment-remove" data-attachment-id="'+esc(a.id)+'">Remove</button>':'')+'</div>').join("")+(canAttach?'<div class="ops-floor-inline"><label>Meal / hall<select data-floor-attachment-scope>'+event().sessions.map(s=>'<option value="'+esc(JSON.stringify([s.name,s.hall||event().hall||""]))+'">'+esc(s.name+" · "+(s.hall||event().hall||""))+'</option>').join("")+'</select></label><input type="file" accept=".pdf,.png,.jpg,.jpeg" data-floor-attachment-file aria-label="Select floor plan file (PDF, PNG, JPG up to 5 MB)"><button type="button" data-ops-action="floor-attachment-upload" class="ops-floor-icon" aria-label="Attach floor plan file" title="Attach floor plan file">📎</button></div>':'');
+   attached.innerHTML=attachments.map(a=>'<div class="ops-work-actions"><span>'+esc(a.session+" · "+a.hall+" · "+a.name)+'</span>'+((state.savedFloorAttachments||[]).some(v=>v.id===a.id)?'<a href="/api/ops/floor-attachment/'+encodeURIComponent(state.eventId)+'/'+encodeURIComponent(a.id)+'" download>Download</a>':'<small>Save Event Sheet to keep attachment</small>')+(canAttach?'<button type="button" data-ops-action="floor-attachment-remove" data-attachment-id="'+esc(a.id)+'">Remove</button>':'')+'</div>').join("")+(canAttach?'<div class="ops-floor-inline"><label>Meal / hall<select data-floor-attachment-scope>'+floorAttachmentScopes(state.sheet?.event||event()).map(([session,hall])=>'<option value="'+esc(JSON.stringify([session,hall]))+'">'+esc(session+" · "+(hall||"No hall assigned"))+'</option>').join("")+'</select></label><input type="file" accept=".pdf,.png,.jpg,.jpeg" data-floor-attachment-file aria-label="Select floor plan file (PDF, PNG, JPG up to 5 MB)"><button type="button" data-ops-action="floor-attachment-upload" class="ops-floor-icon" aria-label="Attach floor plan file" title="Attach floor plan file">📎</button></div>':'');
    floorContent.append(attached);
    const editor=floorContent.querySelector('[data-seating-editor]'),saveButton=floorContent.querySelector('button[type="submit"]');
    if(editor){
@@ -2105,7 +2103,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function installOperationalSchedule(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const update=()=>{const warning=form.querySelector("[data-required-timing-warning]");if(warning){const choices=currentBarChoices(form),messages=requiredTimelineWarnings(readEventSheetLogistics(form).itinerary.filter(r=>mandatoryTimelineKind(r)!=="bar"||choices[r.session]!=="no"));if(Object.values(currentBarChoices(form)).some(v=>!v))messages.push("Confirm bar applicability.");warning.textContent=messages.join(" · ");warning.hidden=!messages.length;}};
-  form.addEventListener("change",ev=>{if(ev.target.hasAttribute("data-schedule-bar-required"))syncMenuItinerary(root);update();});update();
+  form.addEventListener("change",ev=>{
+   if(ev.target.hasAttribute("data-schedule-bar-required")){
+    const control=ev.target,previous=control.dataset.previousBarChoice;
+    if(previous==="yes"&&control.value==="no"&&readEventSheetLogistics(form).itinerary.some(r=>mandatoryTimelineKind(r)==="bar"&&r.session===control.dataset.scheduleBar&&(r.start||r.end))&&!window.confirm("Remove this meal's bar service timings from the draft? Other hall services will be retained.")){control.value=previous;return;}
+    control.dataset.previousBarChoice=control.value;syncMenuItinerary(root);
+   }
+   update();
+  });update();
  }
  const instructionFields={welcomeNote:"welcomeRich",signageNote:"signageRich",plannerArrangeNote:"plannerArrangeRich",specialRequests:"specialRequestsRich",runSheet:"runSheetRich",seatingNotes:"seatingNotesRich",venueNotes:"venueNotesRich",packageNotes:"packageNotesRich",supplierNotes:"supplierNotesRich"};
  function installInstructionEditors(root){
@@ -2793,6 +2798,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const id=state.eventId,region=host()?.querySelector('[data-ops-client-review-result]');if(!id||!region)return;
     if(b.disabled)return;
     const action=['client-review-select','client-review-drinks'].includes(a)?'create':a.slice('client-review-'.length),input={action};
+    let latestReview=null;
     const feedback=message=>{if(state.eventId===id&&region.isConnected)clientPortalFeedback(b,message);};
     b.disabled=true;
     try{
@@ -2809,8 +2815,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(['client-review-drinks','client-review-preview'].includes(a)){input.shareDrinks=true;input.sharePortal=true;input.permissions=Object.fromEntries([...host().querySelectorAll('[data-portal-permission]')].map(n=>[n.dataset.portalPermission,n.value]));}
     if(action==='create'||action==='preview'){
      const current=state.menuApprovalReview,revision=state.sheet?.sheet?.revision;
-     if(!current||current.id!==id||current.revision!==revision||!current.result?.saved||current.result.stale||current.result.locked)throw Error('Save and review the current Pro menu before creating a link.');
-     input.sheetRevision=revision;input.menuRevision=current.result.revision;
+     if(!revision)throw Error('Save the Event Sheet first.');
+     feedback('Checking the latest saved menu…');
+     const latest=await call("/api/ops/menu/saved-draft?eventId="+encodeURIComponent(id)+"&working=1");
+     if(state.eventId!==id||!region.isConnected||state.sheet?.sheet?.revision!==revision)return;
+     if(latest.locked||eventMenuSummary(latest,revision).state!=='draft'||!latest.revision)throw Error('Open Menu & Allergens, review and save the menu against the current Event Sheet revision, then preview the portal.');
+     if(action==='create'&&![current,state.portalPreviewReview].some(review=>review?.id===id&&(review===current||review.profile===getProfile())&&review.revision===revision&&review.result?.revision===latest.revision&&!review.result.stale&&!review.result.locked))throw Error('The saved menu has changed or has not been reviewed. Preview the portal before sharing.');
+     input.sheetRevision=revision;input.menuRevision=latest.revision;
+     latestReview={id,revision,result:latest,profile:getProfile()};
      if(action==='create'&&input.sharePortal&&!window.confirm('Share client contact details, event itinerary and hall setup with the verified client, alongside the menu and enabled drinks selection?')){feedback('Cancelled. No changes made.');return;}
      if(action==='create'&&input.shareDrinks&&!window.confirm('Share the enabled drinks package selection and its saved price visibility setting?')){feedback('Cancelled. No changes made.');return;}
      if(action==='create'&&input.sharePortal&&input.shareDrinks&&input.permissions?.drinks!=='hidden'&&input.permissions?.extras!=='hidden')input.sharePayments=window.confirm('Also share recorded payment balances for the currently released drinks charges? Cancel means share the portal without payment balances.');
@@ -2862,6 +2874,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(model.drinks)section('Available drinks packages',model.drinks.packages.map(p=>p.name+(typeof p.price==='number'?' · £'+p.price.toFixed(2)+' + VAT / guest':'')));
       if(model.iceCharge)section('Ice Charges',[model.iceCharge.label,'Total including VAT '+cash(model.iceCharge.grossPence),'Agreed charge · display only']);
       preview.append(make('small','Client-safe content preview · no invitation created or response submitted.'));
+      state.portalPreviewReview=latestReview;
      }else if(action==='receipts'){
       if(!response.receipts?.length&&!response.drafts?.length)region.textContent='No client responses recorded.';
       for(const portal of response.activePortals||[]){if(portal.sectionProgress){const p=document.createElement('p');p.textContent='Client review progress (not final acceptance): '+(portal.sectionProgress.sections.join(', ')||'None selected')+' · '+portal.sectionProgress.savedAt;region.append(p);}const renew=document.createElement('button');renew.type='button';renew.textContent='Release revised portal on existing link · Sheet '+portal.sheetRevision+' / Menu '+portal.menuRevision;region.append(renew);renew.onclick=async()=>{if(busy||state.eventId!==id||!region.isConnected)return;const current=state.menuApprovalReview,revision=state.sheet?.sheet?.revision;if(!current||current.id!==id||current.revision!==revision||!current.result?.saved||current.result.stale||current.result.locked){feedback('Save and review the revised menu first.');return;}if(!window.confirm('Release the revised event to the same verified recipient, using the existing link and access code? Previous responses will be retained and fresh acceptance required.'))return;busy=true;renew.disabled=true;try{const result=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',{action:'republish',linkId:portal.id,confirm:true,sharePortal:true,shareCatalogue:true,shareDrinks:true,sharePayments:host().querySelector('[data-portal-permission="drinks"]')?.value!=='hidden'&&host().querySelector('[data-portal-permission="extras"]')?.value!=='hidden'&&window.confirm('Share recorded payment balances for currently released drinks charges on this revised portal?'),sheetRevision:revision,menuRevision:current.result.revision,permissions:Object.fromEntries([...host().querySelectorAll('[data-portal-permission]')].map(n=>[n.dataset.portalPermission,n.value]))});if(state.eventId===id&&region.isConnected){region.replaceChildren();region.textContent=result.message;}}catch(e){feedback(e.message||String(e));}finally{busy=false;renew.disabled=false;}};}

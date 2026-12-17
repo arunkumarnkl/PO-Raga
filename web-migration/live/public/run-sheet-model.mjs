@@ -153,15 +153,24 @@ export function mandatoryTimelineKind(row){
  const [kind,,course]=unpackKey(row.timingLink),activity=norm(row.activity);
  if(kind==="meal")return "meal";
  if(kind==="bar")return course==="last-orders"?"last":"bar";
+ if(row.session&&/^(bar service|bar opening|bar)$/.test(activity))return "bar";
  if(!row.session&&accessNames.has(activity))return "access";
  if(lastNames.has(activity))return "last";
  if(!row.session&&carriageNames.has(activity))return "carriages";
  if(!row.session&&clearanceNames.has(activity))return "clearance";
  return "";
 }
+// Buying drinks does not by itself require a staffed bar. Preserve actual timings and deliberate choices.
+export function barServiceChoice(session,choices={},rows=[],shared=null){
+ if(["yes","no"].includes(choices[session]))return choices[session];
+ const bar=shared?.barSessions?.find(b=>norm(b.session)===norm(session));
+ if(bar?.status==="not-required")return "no";
+ return bar?.candidate?.start||bar?.candidate?.end||rows.some(r=>norm(r.session)===norm(session)&&mandatoryTimelineKind(r)==="bar"&&(r.start||r.end))?"yes":"no";
+}
 export function requiredTimeline(rows,sessions,{shared=null,menus=[],packages=[],clearanceRequired=false,barChoices={}}={}){
  const active=sessions.filter(s=>s.name&&Number(s.pax)>0);
- const out=integratedItinerary(rows,active,{shared,menus,packages});
+ const choices=Object.fromEntries(active.map(s=>[s.name,barServiceChoice(s.name,barChoices,rows,shared)]));
+ const out=integratedItinerary(rows,active,{shared,menus,packages}).filter(r=>mandatoryTimelineKind(r)!=="bar"||choices[r.session]!=="no");
  const upsert=(kind,fields,match=r=>mandatoryTimelineKind(r)===kind)=>{
   const matches=out.filter(match);if(matches.length>1)return;
   if(matches.length){const r=matches[0];r.activity=fields.activity;if(!r.session&&fields.session)r.session=fields.session;if(!r.hall&&fields.hall)r.hall=fields.hall;if(fields.timingLink&&!r.timingLink)r.timingLink=fields.timingLink;return;}
@@ -172,15 +181,23 @@ export function requiredTimeline(rows,sessions,{shared=null,menus=[],packages=[]
  if(clearanceRequired||shared?.clearanceFinish||out.some(r=>mandatoryTimelineKind(r)==="clearance"))upsert("clearance",{activity:"Clearance / collection",session:"",hall:"",team:"Operations",start:"",end:shared?.clearanceFinish||""});
  for(const m of active){
   const bar=shared?.barSessions?.find(b=>b.session===m.name);
-  const applicable=barChoices[m.name]==="yes"||barChoices[m.name]!=="no"&&(bar?.status!=="not-required"&&(packages.some(p=>p.sessions?.includes(m.name)&&p.calculationMode!=="None")||["Full","Reception","Table drinks","Soft Drink Package","Standard Soft"].includes(m.pack)||!!bar?.candidate));
+  const applicable=choices[m.name]==="yes";
   if(applicable)upsert("bar",{activity:"Bar service",session:m.name,hall:m.hall||"",team:"Bar",start:bar?.candidate?.start||"",end:bar?.candidate?.end||"",timingLink:timingKey("bar",m.name)},r=>mandatoryTimelineKind(r)==="bar"&&norm(r.session)===norm(m.name));
  }
- const bars=out.filter(r=>mandatoryTimelineKind(r)==="bar"&&barChoices[r.session]!=="no");
+ const bars=out.filter(r=>mandatoryTimelineKind(r)==="bar"&&choices[r.session]==="yes");
+ // If the visible representative was removed, reveal one retained linked interval.
+ for(const r of bars.filter(r=>r.hidden)){
+  if(!bars.some(x=>x!==r&&!x.hidden&&norm(x.hall)===norm(r.hall)&&x.start===r.start&&x.end===r.end))r.hidden=false;
+ }
+ if(!bars.length){for(let i=out.length-1;i>=0;i--)if(mandatoryTimelineKind(out[i])==="last")out.splice(i,1);}
  if(bars.length){
   const anchor=minute(out.find(r=>mandatoryTimelineKind(r)==="access")?.start)??0;
   const endAt=r=>{const a=minute(r.start),b=minute(r.end);return a===null||b===null?-1:b+(a<anchor?1440:0)+(b<a?1440:0);};
   const final=[...bars].sort((a,b)=>endAt(a)-endAt(b)).at(-1);
-  upsert("last",{activity:"Bar last orders",session:final.session,hall:final.hall||"",team:"Bar",start:shared?.eventBar?.lastOrders||"",timingLink:timingKey("bar",final.session,"last-orders")});
+  const lastRows=out.filter(r=>mandatoryTimelineKind(r)==="last");
+  if(lastRows.length===1){
+   const last=lastRows[0];last.activity="Bar last orders";last.session=final.session;last.hall=final.hall||"";last.timingLink=timingKey("bar",final.session,"last-orders");
+  }else upsert("last",{activity:"Bar last orders",session:final.session,hall:final.hall||"",team:"Bar",start:shared?.eventBar?.lastOrders||"",timingLink:timingKey("bar",final.session,"last-orders")});
  }
  return sortIntegratedItinerary(out);
 }

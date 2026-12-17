@@ -59,6 +59,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  const routeMap=new Map();
  const routeChoices=id=>catalogItem(id)?.locations||[];
  const sourceLabel=source=>warehouseSource(source)?"Raga-Unit":routeMap.get(source)||(source==="Supplier"?"Champers":source);
+ const destinationLabel=source=>source==="warehouse-alc"?"Warehouse · Alcohol":source==="Unit"?"Warehouse · General":sourceLabel(source);
  const pickers=new Map();
  function searchable(id,items,chosen,{showMeta=false,searchMeta=false}={}){
   const field=$(id),wrap=el("div"),toggle=el("button",""),list=el("div");
@@ -397,7 +398,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  function fillSelect(id,values,allLabel){
   const select=$(id),previous=select.value;select.replaceChildren();
   const first=el("option",allLabel);first.value="";select.append(first);
-  for(const entry of values){const o=el("option",["po-filter-supplier","po-bulk-destination"].includes(id)?sourceLabel(entry):id==="po-filter-category"?categoryText(entry):entry);o.value=entry;select.append(o);}
+  for(const entry of values){const o=el("option",id==="po-bulk-destination"?destinationLabel(entry):id==="po-filter-supplier"?sourceLabel(entry):id==="po-filter-category"?categoryText(entry):entry);o.value=entry;select.append(o);}
   select.value=values.includes(previous)?previous:"";
  }
  function renderTable(){
@@ -441,7 +442,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   syncBulk=()=>{
    const write=canSave(),count=selectedProducts.size;
    const shared=count?routeChoices([...selectedProducts][0]).map(x=>x.source).filter(source=>[...selectedProducts].every(id=>routeChoices(id).some(x=>x.source===source))):[];
-   fillSelect("po-bulk-destination",shared,"Choose available location…");
+   fillSelect("po-bulk-destination",shared,!count?"Select products first":shared.length?"Choose available location…":"No shared mapped location");
+   $("po-bulk-destination").disabled=!write||!shared.length;
+   $("po-bulk-destination").title=count&&!shared.length?"Each selected product must have the same active supplier or warehouse mapping. Review product availability in Products & Supplier Catalogue.":"";
    $("po-bulk-supplier").hidden=!write||(!eligible.length&&!count);
    $("po-selected-count").textContent=count+" selected";
    $("po-select-products").disabled=!write||!shown.some(id=>!selectedProducts.has(id));
@@ -658,12 +661,15 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(row.routeParts?.length){select.disabled=true;select.title="Split saved in Stock & orders. Clear the allocation to use one destination.";}
    if(garnish(row)){select.dataset.warehouseOnly="1";select.disabled=true;select.title="Garnishes are warehouse-only.";}
    const availableRoutes=routeChoices(row.id).map(c=>c.source);
-   const sameUnit=availableRoutes.filter(warehouseSource);
-   const unitChoice=warehouseSource(row.source)?row.source:sameUnit.includes("Unit")?"Unit":sameUnit[0];
    const validSaved=availableRoutes.includes(row.source)||row.source==="Supplier"&&availableRoutes.some(x=>/^champers$/i.test(sourceLabel(x)))||row.source==="Majestics"&&availableRoutes.some(x=>/^majestics?$/i.test(sourceLabel(x)));
-   const shownRoutes=garnish(row)?["Unit"]:[...new Set([row.source,...availableRoutes.filter(x=>!warehouseSource(x)),...(unitChoice?[unitChoice]:[])])];
-   for(const name of shownRoutes){const isLegacy=name===row.source&&!warehouseSource(name)&&!validSaved;const option=el("option",isLegacy?"Saved route · review required":sourceLabel(name));option.value=name;option.selected=name===row.source;option.disabled=isLegacy;select.append(option);}
+   const shownRoutes=garnish(row)?["Unit"]:[...new Set([row.source,...availableRoutes].filter(Boolean))];
+   for(const name of shownRoutes){const isLegacy=!garnish(row)&&name===row.source&&!validSaved;const option=el("option",isLegacy?destinationLabel(name)+" · review required":destinationLabel(name));option.value=name;option.selected=name===row.source;option.disabled=isLegacy;select.append(option);}
+   if(!garnish(row)&&!availableRoutes.length){
+    const unavailable=el("option","No mapped location · review Products");unavailable.disabled=true;unavailable.value="";unavailable.selected=true;select.append(unavailable);select.disabled=true;
+    select.title="No active supplier or warehouse location is mapped to this product. Review product availability in Products & Supplier Catalogue, then reopen the draft.";
+   }
    select.addEventListener("change",()=>{
+    if(!canSave()||!availableRoutes.includes(select.value))return;
     delete supplierOffers[row.id];sourceOverrides[row.id]=select.value;
     const name=categoryOf({...row,source:select.value}),destination=groupKey(select.value,name);
     if(source&&source!==select.value)$("po-filter-supplier").value="";
@@ -1311,7 +1317,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  }
  async function openDraft(item,fromPlanning=false){
   const lookup=++lookupSerial;
-  const [doc,lookupOptions]=await Promise.all([call("/api/po/orders/"+encodeURIComponent(item.id)),options||call("/api/po/options")]),p=doc.plan;
+  const [doc,lookupOptions]=await Promise.all([call("/api/po/orders/"+encodeURIComponent(item.id)),call("/api/po/options")]),p=doc.plan;
   if(lookup!==lookupSerial||!fromPlanning&&($("po-history").hidden||archiveItem?.id!==item.id))return false;
   if(fromPlanning&&doc.order.status!=="Draft")throw Error("Restore the deleted linked PO in Stored POs first.");
   if(!fromPlanning){
@@ -1322,7 +1328,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     }
     renderPlanningContext();
    }
-  if(!options){options=lookupOptions;populateOptions();}sessionFilter="";setCalcInputs(true);
+  if(lookup!==lookupSerial)return false;
+  options=lookupOptions;populateOptions();sessionFilter="";setCalcInputs(true);
   $("po-delivery-suggestion").hidden=true;
   workspaceSerial++;cancelCalculation();selectedProducts.clear();$("po-bulk-destination").value="";$("po-word-export").hidden=true;
   savedServiceLink=!!p.packagePolicy?.alcoholService||!!p.packagePolicy?.premiumMixerUpgrade||!!p.planningEventId&&!!doc.snapshot?.externalAlcoholRequirements;

@@ -82,3 +82,25 @@ export function floorSessionBasis(event,data={}){
   return {session:s.name,hall,pax,style,synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
  });
 }
+
+// Attachment scopes are derived from the persisted Planning event, not pending edits.
+export function floorAttachmentScopes(event){
+ const scopes=new Map();
+ for(const meal of event?.sessions||[]){
+  if(typeof meal?.name!=="string"||!meal.name.trim())continue;
+  const hall=meal.hall||event.hall||"";
+  const scope=[meal.name,hall];
+  scopes.set(JSON.stringify(scope),scope);
+ }
+ return [...scopes.values()];
+}
+export function floorAttachmentRequestError(input,event,revision=0){
+ if(!input||typeof input!=="object"||Array.isArray(input))return "INVALID_FLOOR_ATTACHMENT";
+ if(input.expectedRevision!==revision)return "FLOOR_ATTACHMENT_REVISION_CONFLICT";
+ if(!floorAttachmentScopes(event).some(([session,hall])=>session===input.session&&hall===input.hall))return "FLOOR_ATTACHMENT_SCOPE_CHANGED";
+ const name=typeof input.name==="string"?input.name.trim():"";
+ if(!name||name.length>150||/[\\/\x00-\x1f]/.test(name))return "FLOOR_ATTACHMENT_NAME_INVALID";
+ if(typeof input.base64!=="string"||!input.base64.length)return "INVALID_FLOOR_ATTACHMENT";
+ if(input.base64.length>6990512)return "FLOOR_ATTACHMENT_TOO_LARGE";
+ return "";
+}

@@ -84,7 +84,7 @@ import {guestExtraPlan} from "./guest-extra-application.mjs";
 import {logoRequest,checkLogoReferences,putEventLogo} from "./menu-logo-storage.mjs";
 import {readLogoUpload} from "./company-logo.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
-import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis} from "./public/event-seating.mjs";
+import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis,floorAttachmentScopes,floorAttachmentRequestError} from "./public/event-seating.mjs";
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {yellowRoute} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
@@ -1580,8 +1580,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(Number(request.headers.get("Content-Length"))>7100000)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
   const raw=await request.text();if(raw.length>7100000)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
   let x;try{x=JSON.parse(raw)}catch{return fail("INVALID_FLOOR_ATTACHMENT")}
-  const name=typeof x?.name==="string"?x.name.trim():"",scope=(found.event.sessions||[]).find(s=>s.name===x?.session&&(s.hall||found.event.hall||"")===x?.hall);
-  if(!scope||!name||name.length>150||/[\\/\x00-\x1f]/.test(name)||typeof x.base64!=="string"||x.base64.length>6990512||x.expectedRevision!==(sheet?.revision||0))return fail("INVALID_FLOOR_ATTACHMENT");
+  const issue=floorAttachmentRequestError(x,found.event,sheet?.revision||0);
+  if(issue)return fail(issue,issue==="FLOOR_ATTACHMENT_SCOPE_CHANGED"||issue==="FLOOR_ATTACHMENT_REVISION_CONFLICT"?409:issue==="FLOOR_ATTACHMENT_TOO_LARGE"?413:400);
+  const name=x.name.trim();
   let bytes;try{bytes=Uint8Array.from(atob(x.base64),c=>c.charCodeAt(0))}catch{return fail("INVALID_FLOOR_ATTACHMENT")}
   if(!bytes.length||bytes.length>5242880)return fail("FLOOR_ATTACHMENT_TOO_LARGE",413);
   const pdf=name.toLowerCase().endsWith(".pdf")&&[37,80,68,70,45].every((v,i)=>bytes[i]===v);
@@ -1697,7 +1698,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const list=x.data.floorAttachments;
    if(!Array.isArray(list)||list.length>20||new Set(list.map(a=>a?.id)).size!==list.length)return fail("INVALID_FLOOR_ATTACHMENTS");
    for(const a of list){
-    if(!obj(a)||Object.keys(a).some(k=>!["id","name","session","hall","size"].includes(k))||typeof a.id!=="string"||! /^[a-f0-9-]{36}$/i.test(a.id)||text(a.name,150)===null||!whole(a.size,5242880)||!(found.event.sessions||[]).some(s=>s.name===a.session&&(s.hall||found.event.hall||"")===a.hall))return fail("INVALID_FLOOR_ATTACHMENTS");
+    if(!obj(a)||Object.keys(a).some(k=>!["id","name","session","hall","size"].includes(k))||typeof a.id!=="string"||! /^[a-f0-9-]{36}$/i.test(a.id)||text(a.name,150)===null||!whole(a.size,5242880)||!floorAttachmentScopes(found.event).some(([session,hall])=>session===a.session&&hall===a.hall))return fail("INVALID_FLOOR_ATTACHMENTS");
     if(priorAttachments.some(b=>JSON.stringify(a)===JSON.stringify(b)))continue;
     if(!eventArtworkStorageEnabled(u.origin,env))return fail("FLOOR_ATTACHMENT_STORAGE_UNAVAILABLE",503);
     const file=await env.EVENT_LOGOS.head("floor-plans/"+es[1]+"/"+a.id),m=file?.customMetadata;

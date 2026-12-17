@@ -249,6 +249,15 @@ function recipeResults(book=false){
  if(filtered.length)show(filtered[0]);else pane.append(node("p","No matching drinks."));
 }
 const errorText={
+ FLOOR_ATTACHMENT_REVISION_CONFLICT:"The Event Sheet has changed. Save or retain your current edits, reload the saved sheet and select the floor plan again.",
+ FLOOR_ATTACHMENT_SCOPE_CHANGED:"The selected meal or hall has changed. Save and reload Event Information before attaching the floor plan.",
+ FLOOR_ATTACHMENT_NAME_INVALID:"Choose a filename of at most 150 characters, without path separators.",
+ FLOOR_ATTACHMENT_TOO_LARGE:"Choose a floor plan file under 5 MB (PDF, PNG or JPEG).",
+ FLOOR_ATTACHMENT_TYPE_INVALID:"The file contents do not match a supported PDF, PNG or JPEG file.",
+ INVALID_FLOOR_ATTACHMENT:"The floor plan file could not be read. Select the original PDF, PNG or JPEG again.",
+ CLIENT_REVIEW_STALE:"The saved Event Sheet or menu revision no longer matches. Save the current Event Sheet, review and save Menu & Allergens, then preview the portal again.",
+ EVENT_REVIEW_EXPIRED:"This event date has passed. New client review links cannot be created for an expired event.",
+ INVALID_EVENT_DATE:"Check the saved event date before creating a client review link.",
  LOGIN_REQUIRED:"Sign in to continue.",INVALID_CREDENTIALS:"Incorrect username or password.",PIN_LOGIN_FAILED:"PIN sign-in failed. After five failed attempts use your password to re-enrol.",PIN_WEAK:"Choose four digits, not a common or sequential PIN.",PIN_NOT_ALLOWED:"PIN access is not permitted for this account.",PIN_NOT_ENABLED:"PIN access has not been enabled.",
  TOO_MANY_ATTEMPTS:"Too many login attempts. Try again in 15 minutes.",
  SETUP_SECRET_REQUIRED:"The one-time Admin setup secret is not configured.",
