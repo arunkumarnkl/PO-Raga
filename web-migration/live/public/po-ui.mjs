@@ -1967,6 +1967,14 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  }
  window.addEventListener("pageshow",event=>{if(event.persisted){resetWorkspace();showTool(null);}});
  return {reset:resetWorkspace,setNavigation,openPlanning,openNew,
+  async openStored(item){
+   if(!permitted("orders")||!item?.id)return;
+   clearArchivePreview();showDeleted=false;$("stored-po-type").value="Drinks";$("po-history-venue").value="";
+   $("po-history-deleted").setAttribute("aria-pressed","false");$("po-history-deleted").textContent="Deleted POs";
+   const lookup=lookupSerial;
+   try{if(await loadHistory(true)&&lookup===lookupSerial){showTool("po-history");await selectArchiveOrder(item);}}
+   catch(e){say("Could not open saved PO: "+e.message);}
+  },
   resume(){
    if(!options)return openNew();
    showTool("po-workspace");

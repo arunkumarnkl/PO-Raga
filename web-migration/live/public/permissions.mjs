@@ -11,7 +11,7 @@ export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","
 // profile is capped server-side, even if a stale policy tries to grant PO access.
 export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports","batchAssign","batchAssignOverwrite","venueProfiles"];
 export const FEATURES={
- planning:{label:"Weekly Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
+ planning:{label:"Event Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
  batchAssign:{label:"Weekly Planning · Batch Assign",description:"Preview and apply multiple allocations to selected events; existing event and departmental permissions still apply.",scope:"Assigned-event scope; approved events and locked allocations protected",actions:["view","edit"]},
  batchAssignOverwrite:{label:"Weekly Planning · Batch Assign overwrite",description:"Allow explicit replacement of existing unlocked allocations after preview.",scope:"Requires Batch Assign edit; never overrides approval locks",actions:["view","edit"]},
  reports:{label:"Reports",description:"View and print event-related reports. Planners see allotted events only; staffing reports require Staffing Planner view.",scope:"Planner: strictly assigned events only · no all-event override",actions:["view"]},

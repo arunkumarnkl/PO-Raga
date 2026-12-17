@@ -8,7 +8,7 @@ export const PERMISSION_MODULES=Object.freeze([
  ],
  [
   "planning",
-  "Weekly Planning",
+  "Event Planning",
   [
    "planning",
    "batchAssign",
