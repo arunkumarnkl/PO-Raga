@@ -4,10 +4,12 @@ import {readFileSync} from "node:fs";
 
 const text=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Event Sheet is offered in sidebar and dashboard with role-gated links",()=>{
+test("Event Sheet has one role-gated sidebar link and no duplicate dashboard tile",()=>{
  const page=text("../public/index.html");
- assert.match(page,/data-ops-target="open-ops-event-sheet" data-ops-module="event"/);
- assert.match(page,/<strong>Event Sheet<\/strong>/);
+ const sidebar=page.match(/<nav class="ops-side-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0]||"";
+ assert.match(sidebar,/<button[^>]*data-ops-target="open-ops-event-sheet" data-ops-module="event" hidden>[\s\S]*?<\/svg>Event Sheet<\/button>/);
+ assert.equal((page.match(/data-ops-target="open-ops-event-sheet" data-ops-module="event"/g)||[]).length,1);
+ assert.doesNotMatch(page,/class="ops-module-grid"/);
  assert.match(page,/id="ops-event-workspace"/);
 });
 
