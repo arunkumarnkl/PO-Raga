@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
+import {validateVenueIdentities} from "./validate-venue-identities.mjs";
 const datasets=new Set(["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices","vendor_data","venue","contacts","po_recipe_notes","po_recipe_images","po_ui_titles","po_hybrid_guides"]);
 const {CLOUDFLARE_ACCOUNT_ID:account,D1_DATABASE_ID:db,CLOUDFLARE_API_TOKEN:token}=process.env;
 if(!/^[a-f\d]{32}$/i.test(account||"")||!/^[a-f\d-]{36}$/i.test(db||"")||!token)throw Error("PO publishing credentials are unavailable");
@@ -28,6 +29,7 @@ for(const {dataset} of pending){
   rows=JSON.parse(result[0]?.payload||"null");
  }
  if(!Array.isArray(rows)||!Array.isArray(rows[0])||!rows.every(Array.isArray))throw Error("Invalid PO master snapshot");
+ if(dataset==="venue")validateVenueIdentities(rows);
  const file=path.join(folder,dataset+".json");
  let old={};try{old=JSON.parse(await fs.readFile(file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;}
  if(JSON.stringify(old.rows)!==JSON.stringify(rows))await fs.writeFile(file,JSON.stringify({...old,rows})+"\n");
