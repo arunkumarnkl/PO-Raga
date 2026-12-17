@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const source=readFileSync(new URL("../public/operations-workspaces.mjs",import.meta.url),"utf8");
 test("Event Sheet PO shortcuts are permission-scoped and route to the existing event action",()=>{
- const code=source.slice(source.lastIndexOf("const canonical=v=>",source.indexOf("const poLink=(type,label)")),source.indexOf("const allocationTypes="));
+ const start=source.indexOf("const canonical=v=>",source.indexOf("function installProMenuTab("));
+ const end=source.indexOf("\n  if(form){",start);
+ assert.ok(start>0&&end>start&&source.indexOf("const allocationTypes=",end)>end,"Both form rendering blocks must share the shortcut helper");
+ const code=source.slice(start,end);
  const build=Function("canEventTask","event","esc",code+"\nreturn poLink;");
  const esc=x=>String(x).replaceAll("&","&amp;").replaceAll('"',"&quot;").replaceAll("<","&lt;");
  const event=()=>({id:"e"});

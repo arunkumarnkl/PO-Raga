@@ -1358,6 +1358,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   // Reuse the same fields and selectors. Never clone inputs or recreate the
   // form when moving between overview and the print-style document.
   const form=main?.querySelector('[data-ops-form="event"]');
+  const canonical=v=>String(v||'').trim().replace(/\s+PO$/i,'').toLowerCase();
+  const poLink=(type,label)=>{const key=canonical(type),task=key==="drinks"?"drinks-po":key;if(!["drinks-po","cclg","linen","furniture","ice"].includes(task)||!canEventTask(task,event()))return esc(label);return '<button type="button" class="ops-po-status-link" data-ops-action="event-workspace-task:'+task+'" aria-label="'+esc("Open "+type+" PO: "+label)+'">'+esc(label)+'</button>';};
   if(form){
    const makeBox=(id,title,colour,page='details')=>{const box=document.createElement('section');box.className='ops-event-document-section';box.dataset.docSection=id;box.dataset.docPage=page;box.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;box.append(h);return box;};
    const field=name=>form.querySelector('[name="'+name+'"]');
@@ -1379,8 +1381,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    day.append(dayTitle,dayFields);contacts.append(day);
    const office=document.createElement('aside');office.className='ops-reference-office ops-reference-card';
    const sourceData=state.sheet?.source||{},bookings=sourceData.bookings||[];
-   const canonical=v=>String(v||'').trim().replace(/\s+PO$/i,'').toLowerCase();
-   const poLink=(type,label)=>{const key=canonical(type),task=key==="drinks"?"drinks-po":key;if(!["drinks-po","cclg","linen","furniture","ice"].includes(task)||!canEventTask(task,event()))return esc(label);return '<button type="button" class="ops-po-status-link" data-ops-action="event-workspace-task:'+task+'" aria-label="'+esc("Open "+type+" PO: "+label)+'">'+esc(label)+'</button>';};
+
 
    const allocationTypes=[['Drinks',['drinks']],['Bar staff',['bar staff','bar staffing']],['CCLG',['cclg','cutlery crockery','cutlery & crockery']],['Linen',['linen']],['Ice',['ice']],['Furniture',['furniture']]];
    const used=new Set(),allocationRows=allocationTypes.flatMap(([label,aliases])=>{

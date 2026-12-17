@@ -1588,7 +1588,7 @@ async function verifyLiveAcceptance(context,base){
     if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
     throw Error("Optional fixture endpoint unavailable: "+path);
    };
-   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace});
+   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
    window.acceptance={ops,showWorkspace,eventId:e.id};
    await ops.open("event",e.id);
   });
@@ -1602,6 +1602,12 @@ async function verifyLiveAcceptance(context,base){
   assert.equal(await allocationTable.count(),1);
   assert.equal(await allocationTable.locator("input,select,textarea").count(),0,"Office allocations are read-only");
   assert.match(await allocationTable.innerText(),/CCLG/);
+  const openDrinks=allocationTable.getByRole("button",{name:"Open Drinks PO: Drinks",exact:true});
+  await openDrinks.click();
+  assert.deepEqual(await page.evaluate(()=>window.lastPOTask),{task:"drinks-po",id:"acceptance-event"});
+  assert.equal(await allocationTable.getByRole("button",{name:/Open Ice PO/}).count(),0,"Unavailable PO tasks remain plain text");
+  assert.equal(await page.locator(".ops-po-status-table [data-ops-action='event-workspace-task:drinks-po']").count(),2,"Purchase Orders and Office share the same permitted shortcut");
+
   const overview=page.locator(".ops-reference-overview");
   assert.equal(await overview.locator(":scope > .ops-reference-card").count(),3,"Event Details has three separate boxes");
   assert.deepEqual(await overview.locator(":scope > .ops-reference-card > h4").allTextContents(),["Event Information","Contact Details","Office to Arrange"]);
