@@ -1226,7 +1226,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(label)slot.append(label);
    }
   }
-  home.hidden=![...home.children].some(n=>n.tagName==="LABEL"||n.hasAttribute("data-meal-note-control"));
+  const editor=root.querySelector("[data-ops-pro-editor][data-native-editor-ready]"),editing=editor?.firstElementChild&&summary?.hidden===true;
+  let embedded=[];if(editing)try{embedded=JSON.parse(editor.dataset.mealInstructionSessions||"[]");}catch{}
+  for(const label of root.querySelectorAll("[data-meal-note-control]")){
+   const session=label.dataset.mealNoteControl;
+   // Visible cards own these inputs while editing. Keep unmatched and legacy
+   // instructions available; a blank legacy note is available in Saved summary.
+   label.hidden=!!editing&&(embedded.includes(session)||!session&&!label.querySelector("textarea")?.value);
+  }
+  home.hidden=![...home.children].some(n=>(n.tagName==="LABEL"||n.hasAttribute("data-meal-note-control"))&&!n.hidden);
  }
  async function refreshInlineMenuSummary(){
   const region=state.mode==="event"?host()?.querySelector("[data-ops-inline-menu-summary]"):null;
@@ -2977,24 +2985,33 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(saved.stale&&fresh.snapshot)fresh.snapshot=applyItineraryToSnapshot(fresh.snapshot,itinerary);
       const message=saved.pendingMaterial?"Menu content changes pending approval. The previous approved handover remains unchanged.":recoveryPending?"Warning: previous menu from Event Sheet revision "+saved.previousDraft.sourceRevision+" opened against revision "+revision+". Review meal changes, dishes, allergens and design. Save to confirm this revision; food release remains blocked until saved.":!result?.readyForDesignerDraft&&recovered?"Saved menu opened. Event Sheet source requires review; compare meal details and declarations before saving.":"";
       if(warning)warning.textContent=message;
+      const sheet=state.sheet.sheet,canEditMealInstructions=sheet.status==="Draft"&&!sheet.plannerApproved&&!sheet.clientApproved;
+      const authoritativeNames=new Set((sheet.data?.eventInfo?.sessions||event()?.sessions||[]).map(m=>m.name));
+      const instructionSessions=canEditMealInstructions?[...new Set((fresh.snapshot?.sessions||[]).map(m=>m.name).filter(n=>authoritativeNames.has(n)))]:[];
+      const hostMealInstructions=(sheet.data?.mealInstructions||[]).filter(n=>instructionSessions.includes(n.session)).map(n=>({session:n.session,note:n.note,formatted:!!n.rich}));
+      mount.dataset.mealInstructionSessions=JSON.stringify(instructionSessions);
       await openIntegratedRenderer(async()=>{
        if(!active())throw Error("Event selection changed.");
-       return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message,initialEmptyDraft:!!initialEmptyDraft,liveSave:!message&&!saved.stale};
-      },window,async(draft,expectedRevision)=>{
+       return {...fresh,draftRevision:saved.revision,savedDraft:recovered,catalog:result?.catalog||{items:[]},recoveryWarning:message,initialEmptyDraft:!!initialEmptyDraft,liveSave:!message&&!saved.stale,hostMealInstructionSessions:instructionSessions,hostMealInstructions};
+      },window,async(draft,expectedRevision,mealInstructionChanges)=>{
        if(!active()||draft?.sourceRevision!==revision||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error("Invalid or changed draft revision");
        // Saving the current working revision does not constitute allergen confirmation or release approval.
-       const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft,syncItinerary:true});
+       const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft,syncItinerary:true,...(canEditMealInstructions&&mealInstructionChanges!==undefined?{mealInstructionChanges}:{})});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
-       if(result.itinerarySynced&&active()){
-        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;b.dataset.opsRevision=String(revision);syncMenuItinerary(root,draft.snapshot);}else if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the latest itinerary.";}
-        catch{if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the saved itinerary.";}
+       if((result.itinerarySynced||result.mealInstructionsSynced)&&active()){
+        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;b.dataset.opsRevision=String(revision);
+         if(result.itinerarySynced)syncMenuItinerary(root,draft.snapshot);
+         if(result.mealInstructionsSynced){
+          for(const item of mealInstructionChanges||[]){const n=[...root.querySelectorAll("[data-instruction-session]")].find(n=>n.dataset.instructionSession===item.session);const text=updated.sheet.data?.mealInstructions?.find(x=>x.session===item.session)?.note||"";if(n&&n.value!==text){if(n.applySavedRichNote)n.applySavedRichNote(text);else{n.value=text;n.richNote=null;}}}
+         }}else if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the latest Event Sheet.";}
+        catch{if(warning?.isConnected)warning.textContent="Menu saved. Reopen the event to load the saved Event Sheet.";}
        }
        recoveryPending=false;if(warning?.isConnected&&active())warning.textContent="Current menu saved. The approved service snapshot remains separate.";
        void refreshInlineMenuSummary();void loadSectionProgress(root);
        const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
-      },Object.assign({mount,menuBuildOnly:true},{onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}}));
-      if(active()&&mount?.firstElementChild){mount.dataset.nativeEditorReady="";if(repair){repair.open=false;repair.hidden=true;}if(region){region.replaceChildren();region.hidden=true;}if(review)review.hidden=true;}
+      },Object.assign({mount,menuBuildOnly:true,mealInstructionEditing:canEditMealInstructions},{onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}}));
+      if(active()&&mount?.firstElementChild){mount.dataset.nativeEditorReady="";placeMealNotes(root);if(repair){repair.open=false;repair.hidden=true;}if(region){region.replaceChildren();region.hidden=true;}if(review)review.hidden=true;}
       say(message||"Current menu loaded. Editing does not alter the approved handover.",!message);
      }catch(e){if(active()){b.hidden=false;if(warning)warning.textContent="Menu opening failed: "+(e.message||String(e));throw e;}}finally{b.disabled=false;}
      return;

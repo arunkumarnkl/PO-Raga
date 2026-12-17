@@ -1321,8 +1321,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!await checkArtworkReferences(eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null,eventId,x.draft.designs))return fail("EVENT_ARTWORK_REFERENCE_INVALID",422);
    const event=await details(db,found.event);
    let result;
-   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft,x.syncItinerary===true?{timingSheet:sheet,validateItinerary:validEventSheetLogistics}:undefined);}
-   catch(e){if(/^(Invalid|Missing|Unsupported|Only an unapproved|MENU_DRAFT_TOO_LARGE)/.test(String(e.message)))return fail("INVALID_MENU_DRAFT");throw e;}
+   try{result=await writeMenuDraft(db,event,session.id,x.sourceRevision,x.expectedRevision,x.draft,x.syncItinerary===true||x.mealInstructionChanges!==undefined?{timingSheet:sheet,validateItinerary:validEventSheetLogistics,mealInstructionChanges:x.mealInstructionChanges}:undefined);}
+   catch(e){if(e.message==="MEAL_INSTRUCTIONS_LOCKED")return fail(e.message,409);if(/^(Invalid|Missing|Unsupported|Only an unapproved|MENU_DRAFT_TOO_LARGE)/.test(String(e.message)))return fail("INVALID_MENU_DRAFT");throw e;}
    return result.ok?reply(result):fail(result.error,409);
   }
 

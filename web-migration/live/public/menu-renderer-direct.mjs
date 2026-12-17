@@ -125,7 +125,7 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
   }
   if(stage!=='active'||busy||typeof save!=='function'||!integratedMatch(e,peer,nonce,'save'))return;
   busy=true;close.disabled=true;
-  try{const result=await save(e.data.draft,e.data.expectedRevision);send('saved',{result});}
+  try{const result=await save(e.data.draft,e.data.expectedRevision,options.menuBuildOnly===true&&options.mealInstructionEditing===true?e.data.mealInstructionChanges:undefined);send('saved',{result});}
   catch(error){send('save-error',{message:String(error.message||error).slice(0,300)});}
   finally{busy=false;close.disabled=false;}
  };
