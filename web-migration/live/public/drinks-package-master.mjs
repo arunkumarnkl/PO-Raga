@@ -1788,10 +1788,14 @@ export function packagePOPrefill(plan,sessions,options){
   if(i.formula?.method==="manual-review"){warnings.push(i.label+": manual procurement review required.");continue;}
   if(i.kind==="recipe"){
    if(i.formula?.method!=="servings-per-guest")continue;
-   const servingSession=i.sessions.includes("Reception")?"Reception":i.sessions.includes("Dinner")?"Dinner":"";
-   const recipe=(options.recipes||[]).find(r=>r.name===i.productName),guest=sessions.find(s=>s.name===servingSession)?.pax;
-   if(!servingSession||!recipe||!Number.isFinite(guest)){warnings.push(i.label+": recipe/session needs review.");continue;}
-   const servings=Math.ceil(guest*i.formula.servingsPerGuest);if(servings>0)drinks.push({name:recipe.name,session:servingSession,servings});
+   const recipe=(options.recipes||[]).find(r=>r.name===i.productName),eligible=[...new Set(i.sessions.filter(s=>s==="Reception"||s==="Dinner"))];
+   if(!recipe||!eligible.length){warnings.push(i.label+": recipe/session needs review.");continue;}
+   for(const servingSession of eligible){
+    const guest=sessions.find(s=>s.name===servingSession)?.pax;
+    if(!Number.isFinite(guest)){warnings.push(i.label+" / "+servingSession+": recipe/session needs review.");continue;}
+    const servings=Math.ceil(guest*i.formula.servingsPerGuest);
+    if(servings>0&&!drinks.some(d=>d.name===recipe.name&&d.session===servingSession))drinks.push({name:recipe.name,session:servingSession,servings});
+   }
    continue;
   }
   const id=i.ref.replace(/^product:/,""),product=(options.alcohol||[]).find(p=>String(p.id)===id);
@@ -1808,4 +1812,34 @@ export function packagePOPrefill(plan,sessions,options){
  }
  warnings.push("Review soft drinks, water and mixers against selected products; existing meal formulas may include default brands. No arbitrary extra quantity has been added.");
  return {alcohol,drinks,juiceIds,warnings:[...new Set(warnings)]};
+}
+
+// Reconcile only selections known to have originated from a prior package.
+// Keep independent manual products and quantities, and identify uncertain
+// retained quantities for operator review rather than guessing their origin.
+export function reconcilePackagePOSelection({alcohol=[],drinks=[],previous=null,next,previousPrefill=null,prefill,hasOverride=()=>false}){
+ const warnings=[],drinkKey=d=>JSON.stringify([d.name,d.session||""]);
+ const priorAlcohol=new Set((previous?.items||[]).filter(i=>i.kind==="product"&&/^(welcome|beer|wine-(red|white|rose)|spirits|shots(?:-\d+)?)$/.test(i.groupId)).map(i=>i.ref.replace(/^product:/,"")));
+ const latestAlcohol=new Map(prefill.alcohol.map(a=>[String(a.id),a]));
+ const a=[];
+ for(const saved of alcohol){
+  const id=String(saved.id),current=latestAlcohol.get(id);
+  if(current){a.push({...saved,service:current.service,override:saved.service===current.service?saved.override:null});latestAlcohol.delete(id);}
+  else if(!priorAlcohol.has(id))a.push(saved);
+  else if(saved.override!=null||hasOverride(id)){a.push(saved);warnings.push("Former package product "+id+": manually edited quantity retained; review or remove.");}
+ }
+ a.push(...latestAlcohol.values());
+ const priorRecipes=new Set((previous?.items||[]).filter(i=>i.kind==="recipe").flatMap(i=>i.sessions.map(session=>drinkKey({name:i.productName,session}))));
+ const latestRecipes=new Set((next?.items||[]).filter(i=>i.kind==="recipe").flatMap(i=>i.sessions.map(session=>drinkKey({name:i.productName,session}))));
+ const previousAuto=new Map((previousPrefill?.drinks||[]).map(d=>[drinkKey(d),d.servings]));
+ const latestAuto=new Map(prefill.drinks.map(d=>[drinkKey(d),d]));
+ const d=[];
+ for(const saved of drinks){
+  const key=drinkKey(saved),current=latestAuto.get(key),wasAutomatic=previousAuto.has(key)&&previousAuto.get(key)===saved.servings;
+  if(current){d.push(wasAutomatic?current:saved);if(!wasAutomatic&&saved.servings!==current.servings)warnings.push(saved.name+" / "+saved.session+": existing servings retained; review against updated package.");latestAuto.delete(key);}
+  else if(priorRecipes.has(key)&&!latestRecipes.has(key)){if(!wasAutomatic){d.push(saved);warnings.push(saved.name+" / "+saved.session+": former package recipe retained for manual review.");}}
+  else d.push(saved);
+ }
+ d.push(...latestAuto.values());
+ return {alcohol:a,drinks:d,warnings};
 }
