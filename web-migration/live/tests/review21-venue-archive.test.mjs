@@ -13,3 +13,16 @@ test("archive preserves historical events and profiles; future bookings block ar
  assert.equal(venueArchived(archiveVenueChange(r.data,{id:"1"},false,today).data,"1"),false);
  assert.equal(archiveVenueChange(data,{id:"x",temporary:true},true,today).ok,false);
 });
+
+import {readFileSync} from "node:fs";
+test("dedicated Venue Profiles offers revision-checked archive/restore only with the existing archive permission",()=>{
+ const ui=readFileSync(new URL("../public/venue-profile-ui.mjs",import.meta.url),"utf8");
+ const api=readFileSync(new URL("../weekly-planning.mjs",import.meta.url),"utf8");
+ assert.match(api,/canArchive:admin&&can\(session,"planning","edit"\)/);
+ assert.match(ui,/if\(busy\|\|draft\|\|!active\(\)\|\|!data\?\.canArchive\)return/);
+ assert.match(ui,/call\("\/api\/planning\/venue-archive","POST",\{venueId:venue.id,archive,revision:data.revision\}\)/);
+ assert.match(ui,/VENUE_HAS_CURRENT_OR_FUTURE_EVENTS/);
+ assert.match(ui,/max-height:70vh;overflow:auto/);
+ assert.match(ui,/position:sticky;top:0/);
+ assert.match(ui,/archiveFilter\.onchange=render/);
+});
