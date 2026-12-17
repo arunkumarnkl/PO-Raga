@@ -169,8 +169,8 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false,
      });
      const removed=stable.events.filter(e=>!clean.events.some(x=>x.id===e.id));
      const previous=stable.events.find(e=>e.id===changed[0]?.id);
-     if(!changed.length&&removed.length===1&&rights.delete)load(await api("/api/planning/event/"+encodeURIComponent(removed[0].id),{revision},"DELETE"),selected);
-     else if(changed.length===1&&!removed.length&&!previous&&rights.add)load(await api("/api/planning/event",{revision,event:changed[0]}),selected);
+     if(removed.length)throw Error("Use the event removal review to remove an event.");
+     if(changed.length===1&&!removed.length&&!previous&&rights.add)load(await api("/api/planning/event",{revision,event:changed[0]}),selected);
      else{
       if(changed.length!==1||removed.length||!editOwn(event(changed[0].id)))throw Error("Save one event assigned to you at a time.");
       load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
@@ -204,6 +204,39 @@ function form(title, body, onSubmit, { save = "Save", extra = "" } = {}) {
     try { Promise.resolve(onSubmit(new FormData(e.currentTarget),e.submitter)).catch(e=>failure(e.message)); }
     catch (error) { failure(error.message || "Could not save the change."); }
   });
+}
+const removalURL="/api/planning/event-removal";
+const removalError=error=>({EVENT_REMOVAL_PREVIEW_CHANGED:"The event or a linked record changed. Close and reopen the removal review.",EVENT_REMOVAL_PROTECTED:"This event has protected records. Complete the applicable cancellation review first.",EVENT_REMOVAL_SCHEMA_REVIEW:"Unable to verify all linked records. No removal can proceed until the data review is complete.",EVENT_RESTORE_CONFLICT:"The archived event or a linked record changed. Refresh the Removed events list.",EVENT_RESTORE_NUMBER_IN_USE:"This event number is already in use. Resolve the number conflict before restoring.",EVENT_RESTORE_CAPACITY:"Planning is at capacity. Restore after creating space.",INVALID_EVENT_REMOVAL_SELECTION:"Review the selection and confirm the removal."})[error.message]||error.message;
+async function reviewEventRemoval(e){
+ if(busy)return;
+ busy=true;
+ try{
+  const preview=await api(removalURL+"/"+encodeURIComponent(e.id));
+  const intro='<p><strong>'+html(eventLabel(e))+'</strong></p>';
+  if(preview.blockers.length){show("Event removal blocked",intro+'<p>Resolve these linked records before removing the event:</p><ul>'+preview.blockers.map(b=>'<li>'+html(b)+'</li>').join("")+'</ul>'+button("Close","close"));return;}
+  const options=preview.choices.map(c=>'<label><input type="checkbox" name="selection" value="'+html(c.key)+'"> '+html(c.label)+'</label>').join("");
+  form("Review event removal",intro+'<p>The Planning event will be archived. Select any additional drafts to remove from active use; unselected records are retained. Private attachment files and audit history are preserved.</p>'+(options?'<div class="entry">'+options+'</div>':'<p>No additional drafts can be selected with your current permissions.</p>')+'<p><label><input type="checkbox" name="confirm" required> Confirm removal (recoverable in Removed events)</label></p>',async f=>{
+   const selected=f.getAll("selection");
+   if(selected.includes("sheet")&&selected.includes("files"))return failure("Choose the entire Event Sheet or only its attachment references, not both.");
+   busy=true;
+   try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,selected,confirm:f.has("confirm")});load(saved,state.selected);close();await renderSelected();say("Event removed. Recover from Removed events.");changes?.postMessage("planning-updated");}
+   catch(error){failure(removalError(error));}finally{busy=false;}
+  },{save:"Remove selected"});
+ }catch(error){failure(removalError(error));}finally{busy=false;}
+}
+let removedRevision;
+async function removedEvents(){
+ if(busy)return;busy=true;
+ try{
+  const list=await api(removalURL);removedRevision=list.revision;
+  show("Removed events",'<p>Restore an event and its selected drafts together. Retained linked records become available again when the event is restored.</p>'+(list.events.length?'<div class="table-scroll"><table><thead><tr><th>Event no.</th><th>Date</th><th>Removed</th><th>Action</th></tr></thead><tbody>'+list.events.map(e=>'<tr>'+td(html(e.no||"—"))+td(html(dateText(e.date)))+td(html(new Date(e.removedAt*1000).toLocaleDateString("en-GB")))+td(e.canRestore?button("Restore","restore-event",e.id):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>No removed events.</p>')+button("Close","close"));
+ }catch(error){failure(removalError(error));}finally{busy=false;}
+}
+async function restoreRemovedEvent(id){
+ if(busy||!window.confirm("Restore this event and the selected linked drafts?"))return;
+ busy=true;
+ try{const saved=await api(removalURL+"/"+encodeURIComponent(id)+"/restore",{revision:removedRevision,confirm:true});load(saved,state.selected);close();await renderSelected();say("Event restored. Review linked drafts before use.");changes?.postMessage("planning-updated");}
+ catch(error){failure(removalError(error));}finally{busy=false;}
 }
 function profileHTML(venue) {
   const p=E.facilityProfile(venue,state.fields),parent=p.facilities.find(x=>x.name==="CCLG");
@@ -1145,7 +1178,7 @@ function staffingWorkspace(){
  '</div>';
 }
 function eventViewSwitch(){
- return '<div class="event-view-toggle" role="group" aria-label="Event Planning view">'+[["planning","▦ Planning View"],["folder","▱ Folder View"]].map(([id,label])=>button(label,"event-view",id,eventView===id?"primary":"secondary").replace('data-op=','aria-pressed="'+(eventView===id)+'" data-op=')).join("")+'</div>';
+ return '<div class="event-view-toggle" role="group" aria-label="Event Planning view">'+[["planning","▦ Planning View"],["folder","▱ Folder View"]].map(([id,label])=>button(label,"event-view",id,eventView===id?"primary":"secondary").replace('data-op=','aria-pressed="'+(eventView===id)+'" data-op=')).join("")+(rights.delete?button("Removed events","removed-events"):"")+'</div>';
 }
 function chooseFolder(e){
  if(!e)return;
@@ -2212,7 +2245,9 @@ host.addEventListener("click",ev=>{
    
 case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.contains("shift-row");node?.remove();if(wasShift)refreshStaffLabour($("active-form"));break;}
    case "move":if(e)move(e);break;
-   case "remove":if(e&&rights.delete!==false&&(allowed("plan:manage")||rights.delete&&canEditEvent(e)))form("Remove event?",`<p>Remove ${html(eventLabel(e))}? Its saved PO will remain in Stored POs.</p>`,()=>{state.events=state.events.filter(x=>x.id!==e.id);M.autoNumbers(state);store("Event removed.");},{save:"Remove event"});break;
+   case "remove":if(e&&rights.delete&&canEditEvent(e))void reviewEventRemoval(e);break;
+   case "removed-events":if(rights.delete)void removedEvents();break;
+   case "restore-event":if(rights.delete)void restoreRemovedEvent(id);break;
    case "bar-staffing":case "staffing":if(e&&rights.staffView!==false){cfg.onSelectEvent?.(e);staffCalcPanel(e);}break;
    case "booking":if(e)bookingV2(e,sub);break;
    case "import":importPanel();break;
@@ -2367,7 +2402,7 @@ return {
   if(task==="upload-event"&&canEditEvent(e)){eventSheetPanel(e);return;}
   if(task==="move-event"&&allowed("plan:manage")){move(e);return;}
   if(task==="remove-event"&&rights.delete&&canEditEvent(e)){
-   form("Remove event?",`<p>Remove ${html(eventLabel(e))}? Its saved PO will remain in Stored POs.</p>`,()=>{state.events=state.events.filter(x=>x.id!==e.id);M.autoNumbers(state);store("Event removed.");},{save:"Remove event"});return;
+   await reviewEventRemoval(e);return;
   }
   throw Error("This event action is not permitted for your account.");
  },

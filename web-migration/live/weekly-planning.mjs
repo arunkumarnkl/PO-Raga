@@ -1,3 +1,4 @@
+import {inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officeEquipmentStockDemand} from "./office-warehouse-demand.mjs";
 import {normalizeSessionService} from "./public/session-service.mjs";
@@ -1432,6 +1433,39 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const admin=access.role==="OPM";
  access={...access,session};
+ const removalPath=u.pathname.match(/^\/api\/planning\/event-removal(?:\/([a-z0-9-]{1,64})(\/restore)?)?$/i);
+ if(removalPath){
+  if(!["OPM","GM","Planner"].includes(access.role)||!can(session,"planning","delete"))return fail("ROLE_FORBIDDEN",403);
+  const [_,id,restore]=removalPath,rec=await stored(db);
+  const owned=e=>access.role!=="Planner"||plannerOwnsEvent(session,e);
+  const response=async saved=>json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:saved.revision,csrf:session.csrf_token,state:await projected(db,saved,access,await masterData(db))});
+  const permitted=key=>key==="po"?can(session,"orders","delete"):can(session,"eventSheets","edit");
+  try{
+   if(!id&&method==="GET"){
+    const scope=access.role==="Planner"?" AND ((COALESCE(json_extract(event_json,'$.plannerId'),'')<>'' AND json_extract(event_json,'$.plannerId')=?) OR (COALESCE(json_extract(event_json,'$.plannerId'),'')='' AND json_extract(event_json,'$.ownerAccountId')=?))":"";
+    const query=db.prepare("SELECT id,event_json,removed_at,sheet_action,menu_archived,po_archived FROM ops_event_removal_archive WHERE restored_at IS NULL"+scope+" ORDER BY removed_at DESC LIMIT 200");
+    const rows=(await (scope?query.bind(session.planner_contact_id||"",session.id):query).all()).results||[];
+    return json({ok:true,revision:rec.revision,events:rows.filter(r=>owned(JSON.parse(r.event_json))).map(r=>{const e=JSON.parse(r.event_json);return {id:r.id,no:e.no,date:e.date,removedAt:r.removed_at,canRestore:(r.sheet_action==="keep"||permitted("sheet"))&&(!r.menu_archived||permitted("menu"))&&(!r.po_archived||permitted("po"))};})});
+   }
+   if(!id||method!=="GET"&&method!=="POST"||restore&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+   if(restore){
+    const row=await db.prepare("SELECT * FROM ops_event_removal_archive WHERE id=? AND restored_at IS NULL").bind(id).first();
+    if(!row||!owned(JSON.parse(row.event_json)))return fail("PLANNING_EVENT_NOT_FOUND",404);
+    if(row.sheet_action!=="keep"&&!permitted("sheet")||row.menu_archived&&!permitted("menu")||row.po_archived&&!permitted("po"))return fail("ROLE_FORBIDDEN",403);
+    const input=await request.json();
+    if(input?.revision!==rec.revision||input?.confirm!==true)return fail("EVENT_RESTORE_CONFLICT",409);
+    return response(await restoreEventRemoval(db,rec,row,session.id));
+   }
+   const event=rec.data.events.find(e=>e.id===id);
+   if(!event||!owned(event))return fail("PLANNING_EVENT_NOT_FOUND",404);
+   const info=await inspectEventRemoval(db,rec,event);
+   info.choices=info.choices.filter(c=>permitted(c.key));
+   if(method==="GET")return json({ok:true,...publicRemovalPreview(info)});
+   const input=await request.json();
+   if(Array.isArray(input?.selected)&&input.selected.some(k=>!permitted(k)))return fail("ROLE_FORBIDDEN",403);
+   return response(await archiveEventRemoval(db,rec,event,info,input,session.id));
+  }catch(e){return fail(/^EVENT_|^INVALID_EVENT_REMOVAL/.test(e.message)?e.message:"EVENT_REMOVAL_SCHEMA_REVIEW",409);}
+ }
  const cclgPath=u.pathname.match(/^\/api\/planning\/cclg(?:\/([a-z0-9-]{1,64})(\/mail)?)?$/i);
  if(cclgPath)return standaloneCCLG(request,env,session,access,cclgPath);
  // Dedicated directory boundary: Finance does not gain Planning write permission.
@@ -1593,7 +1627,8 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   return planningMailRoute(request,env,session,data,venues,lookup,access.role==="Planner"||!can(session,"staffTiming","edit")?{onlyKind:"cclg"}:{});
  }
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
- if(u.pathname==="/api/planning/event"&&method==="POST"||eventPath&&method==="DELETE"){
+ if(eventPath&&method==="DELETE")return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
+ if(u.pathname==="/api/planning/event"&&method==="POST"){
   const create=method==="POST";
   if(access.role!=="Planner"&&!["GM","OPM"].includes(access.role)||!can(session,"planning",create?"add":"delete"))return fail("ROLE_FORBIDDEN",403);
   const rec=await stored(db);
@@ -1605,6 +1640,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(create){
     const raw=input.event;
     if(!raw||rec.data.events.length>=1300||rec.data.events.some(e=>e.id===raw.id))return fail("INVALID_EVENT");
+    if(await db.prepare("SELECT 1 FROM ops_event_removal_archive WHERE event_id=? AND restored_at IS NULL").bind(raw.id).first())return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
     let createdVenue=null;
     if(input.newVenue){
      if(raw.venueId)return fail("INVALID_NEW_VENUE");
@@ -1626,9 +1662,6 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     next.ownerAccountId=session.id;
     if(!next.manualNo){next.no="";for(let n=1;!next.no;n++)if(!rec.data.events.some(e=>String(e.no||"")===String(n)))next.no=String(n);}
     data.events=[...data.events,next];
-   }else{
-    if(!visible.some(e=>e.id===eventPath[1]))return fail("PLANNING_EVENT_NOT_FOUND",404);
-    data.events=rec.data.events.filter(e=>e.id!==eventPath[1]);
    }
    const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
    if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
@@ -1733,7 +1766,9 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(!Number.isSafeInteger(raw.revision)||raw.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
   const before=new Map(rec.data.events.map(e=>[e.id,e])),nextIds=new Set((raw.state?.events||[]).map(e=>e.id));
   if(!can(session,"planning","add")&&(raw.state.events||[]).some(e=>!before.has(e.id)))return fail("ROLE_FORBIDDEN",403);
-  if(!can(session,"planning","delete")&&rec.data.events.some(e=>!nextIds.has(e.id)))return fail("ROLE_FORBIDDEN",403);
+  if(rec.data.events.some(e=>!nextIds.has(e.id)))return fail(can(session,"planning","delete")?"EVENT_REMOVAL_REVIEW_REQUIRED":"ROLE_FORBIDDEN",can(session,"planning","delete")?409:403);
+  const newIds=(raw.state.events||[]).filter(e=>!before.has(e.id)).map(e=>e.id);
+  if(newIds.length&&await db.prepare("SELECT 1 FROM ops_event_removal_archive WHERE restored_at IS NULL AND event_id IN (SELECT value FROM json_each(?)) LIMIT 1").bind(JSON.stringify(newIds)).first())return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
   if(raw.staffingDirectoryEdit===true&&(!admin||!can(session,"staffTiming","edit")))return fail("ROLE_FORBIDDEN",403);
   Object.assign(raw.state,preserveStaffingDirectory(rec.data,raw.state,raw.staffingDirectoryEdit===true));
   if(!can(session,"staffTiming","edit"))raw.state.staffMatrix=rec.data.staffMatrix;
@@ -1744,7 +1779,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   });
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
   if((raw.state.events||[]).some(e=>e.cclg?.deliveries?.some(d=>d.supplierOffer)))await loadReviewedCCLGOffers(db,masters);
-  data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:can(session,"planning","delete")},admin);
+  data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:false},admin);
   for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams,staffRecords:data.staffRecords});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}
   if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");
   venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);

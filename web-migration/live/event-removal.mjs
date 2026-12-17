@@ -1,0 +1,152 @@
+import {protectedPO} from "./po-protected-order.mjs";
+const parse=value=>JSON.parse(value||"{}");
+const cleanId=s=>typeof s==="string"&&/^[A-Za-z_][A-Za-z0-9_]*$/.test(s);
+const quote=s=>{if(!cleanId(s))throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");return '"'+s+'"';};
+const tableRows=async(db,sql,args=[])=>((await (args.length?db.prepare(sql).bind(...args):db.prepare(sql)).all()).results||[]);
+const draftKind="po-raga-unified-designer-draft-v1";
+const auditTables=new Set(["ops_operations_audit","ms_audit_log","ops_event_removal_archive","po_order_revisions"]);
+const managedTables=new Set(["ops_event_sheet","ms_events","weekly_planning_po_links"]);
+const group=table=>/finance|payment|credit|refund|invoice|settlement|commercial|mixer|amendment|service_request/.test(table)?"Finance, quotation or amendment records":/client|portal|handover|submission|acceptance/.test(table)?"Client or venue evidence":/mail|supplier|po_|dispatch|receipt|packing|order/.test(table)?"Supplier, PO, dispatch or issue records":"Other operational records";
+const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite_schema m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%' AND p.name IN ('event_id','planning_event_id','menu_event_id','order_id','po_order_id','linked_po_id','drinks_po_id')";
+// New event-linked tables are protected by default, rather than implicitly
+// becoming eligible for cascade deletion. A schema inspection failure fails closed.
+export async function removalDependencies(db){
+ const rows=await tableRows(db,querySchema);
+ for(const required of ["ops_event_sheet","ms_events","weekly_planning_po_links"])
+  if(!rows.some(r=>r.table_name===required))throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");
+ const clauses=new Map();
+ for(const {table_name:t,column_name:c} of rows){
+  if(auditTables.has(t)||managedTables.has(t))continue;
+  const col=quote(c),which=c==="event_id"||c==="planning_event_id"?"event_id":c==="menu_event_id"?"menu_id":"po_id";
+  const conditions=clauses.get(t)||[];conditions.push("target."+which+" IS NOT NULL AND "+col+"=target."+which);clauses.set(t,conditions);
+ }
+ const select=[...clauses].map(([t,conditions])=>{
+  const extra=t==="ops_event_section_release"?" AND state='released'":"";
+  return "SELECT '"+t+"' AS linked_table FROM target WHERE EXISTS(SELECT 1 FROM "+quote(t)+" WHERE ("+conditions.join(" OR ")+")"+extra+")";
+ });
+ // Any PO claiming this event in its saved JSON but not in the exact
+ // canonical link needs explicit reconciliation, never fuzzy matching.
+ select.push("SELECT 'unmatched_po_order' AS linked_table FROM target WHERE EXISTS(SELECT 1 FROM po_orders WHERE json_extract(plan_json,'$.planningEventId')=target.event_id AND (target.po_id IS NULL OR id<>target.po_id))");
+ return select.join(" UNION ALL ");
+}
+async function digest(value){
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value)));
+ return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+}
+const linkQuery="SELECT l.order_id,l.input_stamp,o.status,o.revision,o.plan_json,o.snapshot_json,o.po_number FROM weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id WHERE l.event_id=?";
+const sheetQuery="SELECT event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by,updated_at FROM ops_event_sheet WHERE event_id=?";
+const menuQuery="SELECT id,planning_event_id,status,revision,event_json FROM ms_events WHERE planning_event_id=? ORDER BY id";
+function planningEvidence(e){
+ return !!(e.approvedDrinksPackages||["Prepared","Printed","Needs reprint"].includes(e.dispatch)||["cclg","linen","furniture","ice"].some(k=>e[k]?.finalised||e[k]?.deliveries?.some(d=>d.sent||d.issued||d.status==="Sent")));
+}
+export async function inspectEventRemoval(db,rec,event){
+ const [sheet,menus,po,dependencies]=await Promise.all([
+  db.prepare(sheetQuery).bind(event.id).first(),
+  tableRows(db,menuQuery,[event.id]),
+  db.prepare(linkQuery).bind(event.id).first(),
+  removalDependencies(db)
+ ]);
+ const menu=menus.length===1?menus[0]:null,blockers=[];
+ const add=reason=>{if(!blockers.includes(reason))blockers.push(reason);};
+ const sheetData=sheet?parse(sheet.payload):{};
+ if(planningEvidence(event))add("Approved package, issued order or prepared dispatch: use its own cancellation workflow.");
+ if(sheet&&(sheet.status!=="Draft"||sheet.planner_approved_at||sheet.client_approved_at||sheetData.proMenuApproval))add("Event Sheet has approval evidence.");
+ if(menus.length&&(menus.length!==1||menu.id!=="unified-draft:"+event.id||menu.status!=="draft"||parse(menu.event_json).kind!==draftKind))add("Linked menu is not an isolated working draft.");
+ if(po&&(po.status!=="Draft"&&po.status!=="Cancelled"||protectedPO(parse(po.plan_json))||parse(po.plan_json).packagePolicy))add("Linked PO has an approved package or protected service.");
+ const args=[event.id,menu?.id||null,po?.order_id||null];
+ const related=await tableRows(db,"WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+dependencies,args);
+ for(const row of related)add(group(row.linked_table));
+ const choices=[];
+ if(sheet){choices.push({key:"sheet",label:"Event Sheet draft and its document references"});if(Array.isArray(sheetData.floorAttachments)&&sheetData.floorAttachments.length)choices.push({key:"files",label:"Floor-plan attachment references only ("+sheetData.floorAttachments.length+")"});}
+ if(menu)choices.push({key:"menu",label:"Linked working menu draft"});
+ if(po?.status==="Draft")choices.push({key:"po",label:"Linked Drinks PO "+po.po_number});
+ const token=await digest([rec.revision,event,sheet,menus,po,related.map(r=>r.linked_table).sort()]);
+ return {revision:rec.revision,token,choices,blockers,sheet,menu,menus,po,dependencies,args};
+}
+export function publicRemovalPreview(info){return {revision:info.revision,token:info.token,choices:info.choices,blockers:info.blockers};}
+const validSelection=(info,selected)=>Array.isArray(selected)&&new Set(selected).size===selected.length&&selected.every(k=>info.choices.some(c=>c.key===k))&&!(selected.includes("sheet")&&selected.includes("files"));
+const activeArchive="EXISTS(SELECT 1 FROM ops_event_removal_archive WHERE id=? AND restored_at IS NULL)";
+function guards(info,event){
+ const sql=[],args=[];
+ const equal=(table,where,values,row)=>{sql.push((row?"EXISTS":"NOT EXISTS")+"(SELECT 1 FROM "+table+" WHERE "+where+")");args.push(...values);};
+ if(info.sheet)equal("ops_event_sheet","event_id=? AND revision=? AND payload=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL",[event.id,info.sheet.revision,info.sheet.payload],true);
+ else equal("ops_event_sheet","event_id=?",[event.id],false);
+ if(info.menu){
+  equal("ms_events","planning_event_id=? AND id=? AND revision=? AND status='draft' AND event_json=?",[event.id,info.menu.id,info.menu.revision,info.menu.event_json],true);
+  equal("ms_events","planning_event_id=? AND id<>?",[event.id,info.menu.id],false);
+ }else equal("ms_events","planning_event_id=?",[event.id],false);
+ if(info.po)equal("weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id","l.event_id=? AND l.order_id=? AND l.input_stamp=? AND o.revision=? AND o.status=? AND o.plan_json=? AND o.snapshot_json=?",[event.id,info.po.order_id,info.po.input_stamp,info.po.revision,info.po.status,info.po.plan_json,info.po.snapshot_json],true);
+ else equal("weekly_planning_po_links","event_id=?",[event.id],false);
+ sql.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+info.dependencies+")");args.push(...info.args);
+ return {sql:sql.join(" AND "),args};
+}
+export async function archiveEventRemoval(db,rec,event,info,input,actor){
+ if(input?.revision!==rec.revision||input?.token!==info.token)throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
+ if(info.blockers.length)throw Error("EVENT_REMOVAL_PROTECTED");
+ if(!validSelection(info,input.selected)||input.confirm!==true)throw Error("INVALID_EVENT_REMOVAL_SELECTION");
+ const selected=new Set(input.selected),sheetAction=selected.has("sheet")?"sheet":selected.has("files")?"files":"keep";
+ const venue=(rec.data.temporaryVenues||[]).find(v=>v.id===event.venueId);
+ const plan=rec.data.plans.find(p=>p.id===event.planId);
+ if(!plan)throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");
+ const id=crypto.randomUUID(),g=guards(info,event),data={...rec.data,events:rec.data.events.filter(e=>e.id!==event.id)};
+ const archive=db.prepare("INSERT INTO ops_event_removal_archive(id,event_id,event_json,venue_json,plan_json,sheet_json,sheet_action,menu_id,menu_revision,menu_status,menu_archived,po_id,po_revision,po_status,po_archived,po_stamp,removed_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND NOT EXISTS(SELECT 1 FROM ops_event_removal_archive WHERE event_id=? AND restored_at IS NULL) AND "+g.sql)
+ .bind(id,event.id,JSON.stringify(event),venue?JSON.stringify({venue,profile:rec.data.venueProfiles?.[venue.id]||null}):null,JSON.stringify(plan),info.sheet?JSON.stringify(info.sheet):null,sheetAction,info.menu?.id||null,info.menu?.revision||null,info.menu?.status||null,selected.has("menu")?1:0,info.po?.order_id||null,info.po?.revision||null,info.po?.status||null,selected.has("po")?1:0,info.po?.input_stamp||null,actor,rec.revision,event.id,...g.args);
+ const update=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND "+activeArchive).bind(JSON.stringify(data),actor,rec.revision,id);
+ const statements=[archive,update];
+ if(sheetAction==="sheet")statements.push(db.prepare("DELETE FROM ops_event_sheet WHERE event_id=? AND revision=? AND "+activeArchive).bind(event.id,info.sheet.revision,id));
+ if(sheetAction==="files"){
+  const payload={...parse(info.sheet.payload),floorAttachments:[]};
+  statements.push(db.prepare("UPDATE ops_event_sheet SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND "+activeArchive).bind(JSON.stringify(payload),actor,event.id,info.sheet.revision,id));
+ }
+ if(selected.has("menu"))statements.push(db.prepare("UPDATE ms_events SET status='archived',revision=revision+1,updated_at=unixepoch() WHERE id=? AND status='draft' AND revision=? AND "+activeArchive).bind(info.menu.id,info.menu.revision,id));
+ if(selected.has("po"))statements.push(db.prepare("UPDATE po_orders SET status='Cancelled',updated_at=unixepoch() WHERE id=? AND status='Draft' AND revision=? AND "+activeArchive).bind(info.po.order_id,info.po.revision,id));
+ statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+activeArchive).bind(crypto.randomUUID(),event.id,"event-removal",id,"archived",JSON.stringify({selected:[...selected]}),actor,id));
+ const result=await db.batch(statements);
+ if(result.some(r=>r.meta?.changes!==1))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
+ return {id,data,revision:rec.revision+1};
+}
+// Retained drafts stay linked and recoverable. Restoring validates that all
+// saved records still match the archived state and refuses number collisions.
+export async function restoreEventRemoval(db,rec,archive,actor){
+ const event=parse(archive.event_json),id=archive.id;
+ if(rec.data.events.some(e=>e.id===event.id||event.no&&String(e.no||"").toLowerCase()===String(event.no).toLowerCase()))throw Error("EVENT_RESTORE_NUMBER_IN_USE");
+ if(rec.data.events.length>=1300)throw Error("EVENT_RESTORE_CAPACITY");
+ const data=structuredClone(rec.data),plan=parse(archive.plan_json);
+ if(!data.plans.some(p=>p.id===event.planId)&&data.plans.length>=270)throw Error("EVENT_RESTORE_CAPACITY");
+ if(!data.plans.some(p=>p.id===event.planId))data.plans.push(plan);
+ if(archive.venue_json){
+  const {venue,profile}=parse(archive.venue_json);data.temporaryVenues||=[];
+  if(!data.temporaryVenues.some(v=>v.id===venue.id)){data.temporaryVenues.push(venue);if(profile)data.venueProfiles={...data.venueProfiles,[venue.id]:profile};}
+ }
+ data.events.push(event);
+ const original=archive.sheet_json?parse(archive.sheet_json):null;
+ const conditions=[],args=[];
+ const condition=(table,where,values,exists)=>{conditions.push((exists?"EXISTS":"NOT EXISTS")+"(SELECT 1 FROM "+table+" WHERE "+where+")");args.push(...values);};
+ if(!original||archive.sheet_action==="sheet")condition("ops_event_sheet","event_id=?",[event.id],false);
+ else condition("ops_event_sheet","event_id=? AND revision=? AND payload=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL",[event.id,original.revision+(archive.sheet_action==="files"?1:0),archive.sheet_action==="files"?JSON.stringify({...parse(original.payload),floorAttachments:[]}):original.payload],true);
+ if(archive.menu_id){
+  condition("ms_events","id=? AND planning_event_id=? AND revision=? AND status=?",[archive.menu_id,event.id,archive.menu_revision+archive.menu_archived,archive.menu_archived?"archived":archive.menu_status],true);
+  condition("ms_events","planning_event_id=? AND id<>?",[event.id,archive.menu_id],false);
+ }else condition("ms_events","planning_event_id=?",[event.id],false);
+ if(archive.po_id)condition("weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id","l.event_id=? AND l.order_id=? AND l.input_stamp=? AND o.revision=? AND o.status=?",[event.id,archive.po_id,archive.po_stamp,archive.po_revision,archive.po_archived?"Cancelled":archive.po_status],true);
+ else condition("weekly_planning_po_links","event_id=?",[event.id],false);
+ const dependencies=await removalDependencies(db);conditions.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+dependencies+")");args.push(event.id,archive.menu_id,archive.po_id);
+ // A new, unique operation token gates every restore write. An old
+ // restore or concurrent retry cannot satisfy this transaction's gate.
+ const restoreToken=crypto.randomUUID();
+ const mark=db.prepare("UPDATE ops_event_removal_archive SET restored_at=unixepoch(),restored_by=?,restore_token=? WHERE id=? AND restored_at IS NULL AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND "+conditions.join(" AND ")).bind(actor,restoreToken,id,rec.revision,...args);
+ const gate="EXISTS(SELECT 1 FROM ops_event_removal_archive WHERE id=? AND restore_token=?)";
+ const gateArgs=[id,restoreToken];
+ const update=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND changes()=1 AND "+gate).bind(JSON.stringify(data),actor,rec.revision,...gateArgs);
+ const restored="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND "+gate;
+ const restoreArgs=[rec.revision+1,...gateArgs];
+ const statements=[mark,update];
+ if(original&&archive.sheet_action==="sheet")statements.push(db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) SELECT ?,?,'Draft',?,NULL,NULL,? WHERE "+restored).bind(event.id,original.revision+1,original.payload,actor,...restoreArgs));
+ if(original&&archive.sheet_action==="files")statements.push(db.prepare("UPDATE ops_event_sheet SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND "+restored).bind(original.payload,actor,event.id,original.revision+1,...restoreArgs));
+ if(archive.menu_archived)statements.push(db.prepare("UPDATE ms_events SET status=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND status='archived' AND revision=? AND "+restored).bind(archive.menu_status,archive.menu_id,archive.menu_revision+1,...restoreArgs));
+ if(archive.po_archived)statements.push(db.prepare("UPDATE po_orders SET status=?,updated_at=unixepoch() WHERE id=? AND status='Cancelled' AND revision=? AND "+restored).bind(archive.po_status,archive.po_id,archive.po_revision,...restoreArgs));
+ statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+restored).bind(crypto.randomUUID(),event.id,"event-removal",id,"restored","{}",actor,...restoreArgs));
+ const result=await db.batch(statements);
+ if(result.some(r=>r.meta?.changes!==1))throw Error("EVENT_RESTORE_CONFLICT");
+ return {data,revision:rec.revision+1};
+}
