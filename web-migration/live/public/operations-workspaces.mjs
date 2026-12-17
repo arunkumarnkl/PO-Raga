@@ -1344,6 +1344,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const office=document.createElement('aside');office.className='ops-reference-office ops-reference-card';
    const sourceData=state.sheet?.source||{},bookings=sourceData.bookings||[];
    const canonical=v=>String(v||'').trim().replace(/\s+PO$/i,'').toLowerCase();
+   const poLink=(type,label)=>{const key=canonical(type),task=key==="drinks"?"drinks-po":key;if(!["drinks-po","cclg","linen","furniture","ice"].includes(task)||!canEventTask(task,event()))return esc(label);return '<button type="button" class="ops-po-status-link" data-ops-action="event-workspace-task:'+task+'" aria-label="'+esc("Open "+type+" PO: "+label)+'">'+esc(label)+'</button>';};
+
    const allocationTypes=[['Drinks',['drinks']],['Bar staff',['bar staff','bar staffing']],['CCLG',['cclg','cutlery crockery','cutlery & crockery']],['Linen',['linen']],['Ice',['ice']],['Furniture',['furniture']]];
    const used=new Set(),allocationRows=allocationTypes.flatMap(([label,aliases])=>{
     const matches=bookings.filter(x=>aliases.includes(canonical(x.type)));matches.forEach(x=>used.add(x));
@@ -1351,7 +1353,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     return matches.length?matches.map(x=>({...x,type:label})):[{type:label,supplier:'',status:''}];
    });
    allocationRows.push(...bookings.filter(x=>!used.has(x)&&(x.status!=='Not required'||x.supplier)));
-   office.innerHTML='<h4>Office to Arrange</h4>'+table(["Requirement","Allocation"],allocationRows.map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||(x.status==="Not required"?"Not required":"Not assigned"))+(x.supplier&&x.status?' <small>· '+esc(x.status)+'</small>':'')+'</td></tr>'),"ops-office-allocation-table")+'<p class="ops-work-note">Linked Planning allocations · edit in originating module.</p>';
+   office.innerHTML='<h4>Office to Arrange</h4>'+table(["Requirement","Allocation"],allocationRows.map(x=>'<tr><td>'+poLink(x.type,x.type)+'</td><td>'+esc(x.supplier||(x.status==="Not required"?"Not required":"Not assigned"))+(x.supplier&&x.status?' <small>· '+poLink(x.type,x.status)+'</small>':'')+'</td></tr>'),"ops-office-allocation-table")+'<p class="ops-work-note">Linked Planning allocations · edit in originating module.</p>';
    const arrange=document.createElement('details');arrange.className='ops-planner-arrange';arrange.open=state.sheet?.sheet?.data?.plannerArrangeHidden!==true;const arrangeTitle=document.createElement('summary');arrangeTitle.textContent='Planner to Arrange / notes';const arrangeNote=document.createElement('textarea');arrangeNote.name='plannerArrangeNote';arrangeNote.rows=2;arrangeNote.maxLength=4000;arrangeNote.setAttribute('aria-label','Planner to Arrange');arrangeNote.placeholder='Enter office arrangements or additional notes…';arrangeNote.value=state.sheet?.sheet?.data?.plannerArrangeNote||'';arrange.append(arrangeTitle,arrangeNote);const requirementsHeading=document.createElement('h4');requirementsHeading.textContent='Additional Item Requirements';const requirements=document.createElement('div');requirements.dataset.kitchenRequirements='';requirements.dataset.officeRequirements='';const officeExtras=document.createElement('div');officeExtras.className='ops-office-extras';officeExtras.append(requirementsHeading,requirements,arrange);
    office.append(officeExtras);overviewGrid.append(detailsColumn,contacts,office);info.append(overviewGrid);
    if(masterDetails){const table=masterDetails.querySelector('table');const tableWrap=table?.closest('.ops-table-scroll')||table;move(sessions,masterDetails.querySelector('datalist'));move(sessions,tableWrap);move(sessions,masterDetails.querySelector('.ops-work-actions'));for(const n of [...masterDetails.querySelectorAll(':scope > p')])move(sessions,n);master.remove();}
@@ -1420,8 +1422,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(type==="Drinks"&&(poSource.drinkSupplier||poSource.drinkOrder))return [{type,supplier:poSource.drinkSupplier||matches[0]?.supplier,status:poSource.drinkOrder||matches[0]?.status}];
     return matches.length?matches.map(x=>({...x,type})):[{type,supplier:"",status:""}];
    });
-   orders.innerHTML='<h3>Purchase Orders</h3>'+table(["Category","Allocated supplier","PO status"],poRows.map(x=>'<tr><td>'+esc(x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+esc(x.status||"Not set")+'</td></tr>'),"ops-po-status-table");
-   const readOnlyNote=document.createElement('small');readOnlyNote.className='ops-work-note';readOnlyNote.textContent='Read-only · linked Planning and PO allocations';orders.append(readOnlyNote);
+   orders.innerHTML='<h3>Purchase Orders</h3>'+table(["Category","Allocated supplier","PO status"],poRows.map(x=>'<tr><td>'+poLink(x.type,x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+poLink(x.type,x.status||"Not set")+'</td></tr>'),"ops-po-status-table");
+   const readOnlyNote=document.createElement('small');readOnlyNote.className='ops-work-note';readOnlyNote.textContent='Linked Planning allocations · select an available PO to open.';orders.append(readOnlyNote);
    const finance=document.createElement('section');finance.className='ops-event-document-section ops-merged-finance';finance.dataset.docSection='finance';finance.style.setProperty('--doc-ink','#9d4564');
    const financeHeading=document.createElement('h3');financeHeading.textContent='Finance';finance.append(financeHeading);
    const extras=layout.querySelector('[data-extra-charge-panel]');if(extras)finance.append(extras);

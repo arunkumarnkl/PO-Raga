@@ -527,7 +527,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     if(open)sections.set(key,section);
    }
    if(!table.querySelector(".po-category-header")&&group==="Majestics")continue;
-   const panel=el("section");panel.className="po-supplier-group po-category-table";panel.dataset.poGroup=panel.dataset.source=group;
+   const panel=el("section");panel.className="po-supplier-group po-category-table";panel.dataset.poGroup=panel.dataset.source=group;panel.dataset.poTone=String(groupNames.indexOf(group)%6);
    const heading=el("h4",warehouseSource(group)?sourceLabel(group)+" → Blue Zone Dispatch":sourceLabel(group));panel.append(heading);
    table.setAttribute("aria-label",sourceLabel(group)+" live calculation by product category");
    if(table.querySelector(".po-category-header"))panel.append(table);

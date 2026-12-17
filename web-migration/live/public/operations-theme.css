@@ -2461,3 +2461,28 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
  #ops-event-workspace .ops-reference-office .ops-planner-arrange :is(textarea,[contenteditable=true]){min-width:0;max-width:100%;width:100%;box-sizing:border-box;overflow-wrap:anywhere}
  #ops-event-workspace .ops-meal-session-table [data-event-package-mirror]:not([hidden]){display:block!important;width:100%!important;min-width:0!important;max-width:100%!important}
 }
+
+
+/* Event order shortcuts and distinct supplier/location table groups. */
+body.ops-unified #workspace #ops-event-workspace button.ops-po-status-link {
+ padding:0 2px!important;min-height:0!important;width:auto!important;background:transparent!important;
+ color:var(--ui-action)!important;border:0!important;box-shadow:none!important;text-decoration:underline;font:inherit;
+}
+body.ops-unified #workspace #po-order-table [data-po-tone="0"]{--po-group-ink:#235b78;--po-group-tint:#e4f1f8}
+body.ops-unified #workspace #po-order-table [data-po-tone="1"]{--po-group-ink:#76501c;--po-group-tint:#fbf0dc}
+body.ops-unified #workspace #po-order-table [data-po-tone="2"]{--po-group-ink:#246548;--po-group-tint:#e2f2e8}
+body.ops-unified #workspace #po-order-table [data-po-tone="3"]{--po-group-ink:#614582;--po-group-tint:#eee7f9}
+body.ops-unified #workspace #po-order-table [data-po-tone="4"]{--po-group-ink:#8b4154;--po-group-tint:#f9e7ed}
+body.ops-unified #workspace #po-order-table [data-po-tone="5"]{--po-group-ink:#345b62;--po-group-tint:#e5eef0}
+body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[data-po-tone]{
+ margin-bottom:12px!important;border:1px solid var(--po-group-ink)!important; border-radius:6px;overflow-x:auto;
+}
+body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[data-po-tone]>h4{
+ margin:0!important;padding:7px 9px!important;background:var(--po-group-ink)!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+}
+body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[data-po-tone] .po-unified-table .po-category-header th{
+ background:var(--po-group-tint)!important;color:var(--po-group-ink)!important;border-top-color:var(--po-group-ink)!important;
+}
+body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[data-po-tone] .po-unified-table .po-category-header button{
+ color:var(--po-group-ink)!important;-webkit-text-fill-color:currentColor!important;
+}
