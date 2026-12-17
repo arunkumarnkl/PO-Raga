@@ -1,3 +1,4 @@
+import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
@@ -152,13 +153,14 @@ function say(message = "") {
   const n = $("notice"); if(routineSaveMessage(message)){saveNotice(n);return;}n.textContent = message; n.hidden = !message;
 }
 function close() { if ($("drawer").open){if($("staff-chef-editor")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))return;$("drawer").close();} }
-async function store(message = "", finish = true, staffingDirectoryEdit = false) {
+async function store(message = "", finish = true, staffingDirectoryEdit = false, creation = null) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
   const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
-    if(role==="Planner"){
+    if(creation)load(await api("/api/planning/event",{revision,...creation}),selected);
+    else if(role==="Planner"){
      const changed=clean.events.filter(e=>{
       const old=stable.events.find(x=>x.id===e.id);
       if(!old)return true;
@@ -344,20 +346,22 @@ function eventDetails(e) {
   <h3>Event actions</h3><div class="actions event-task-actions">${(tasks.event||!workspaceMode)?button("Pro Menu Studio","menu-studio",e.id)+button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Floor Plan","event-task",e.id+"|floor"):""}${tasks.packages&&canEditEvent(e)?button("Drinks Packages","event-task",e.id+"|packages"):""}${rights.staffView!==false?button("Staffing Planner","staffing",e.id):""}${tasks.finance?button("Finance","event-task",e.id+"|finance"):""}${tasks.kitchen?button("Kitchen","event-task",e.id+"|kitchen"):""}${tasks.dispatch?button("Warehouse Dispatch","event-task",e.id+"|dispatch"):""}${tasks.print?button("Menu / Label Print Studio","event-task",e.id+"|print"):""}${canEditEvent(e)?button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${(role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
-  if (!canEditEvent(existing)) return;
+  if (existing?!canEditEvent(existing):!rights.add) return;
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
-  const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>v.id===x.venueId||!v.archived&&(!v.temporary||v.registered)))];
+  const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>v.id===x.venueId||!v.archived&&(!v.temporary||v.registered))),...(!existing?[["__new_venue__","New / one-time venue"]]:[])];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
    field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
    field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Planner",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
    select("dayContact","Contact on the day · choose planner",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
    '<datalist id="hall-options"></datalist><datalist id="session-options"><option>Breakfast</option><option>Lunch</option><option>Reception</option><option>Dinner</option><option>Hi Tea</option><option>Late Night Snack</option></datalist>'+
+   (!existing?'<div id="new-venue-entry" hidden>'+field("newVenueName","Venue name","","text",'maxlength="150"')+newVenueRegistrationMarkup({fields:state.fields,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,canRegister:rights.venueAdd===true})+'</div>':"")+
    `<div id="event-venue-details"></div><h3>Meals and sessions</h3><div id="session-entries">${(x.sessions.length?x.sessions:[{name:"Dinner",pax:0,hall:"",pack:"Full"}]).map(sessionRow).join("")}</div>${button("+ Add session","add-session")}${allowed("unit:manage")?`<h3>Items to send from the unit</h3><div id="extra-entries">${x.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:""}`;
   form(existing?"Edit event":"Add event",body,f=>{
-    const no=val(f,"no"),date=val(f,"date"),venueId=val(f,"venue");
-    if(!E.parseDay(date)||!byId(state.venues,venueId)) throw Error("Enter an event date and venue.");
+    const no=val(f,"no"),date=val(f,"date"),isNewVenue=!existing&&val(f,"venue")==="__new_venue__",venueId=isNewVenue?"":val(f,"venue");
+    const newVenue=isNewVenue?{...readNewVenueRegistration($("active-form")),name:val(f,"newVenueName")}:null;
+    if(!E.parseDay(date)||(!newVenue&&!byId(state.venues,venueId))||(newVenue&&!newVenue.name))throw Error("Enter an event date and venue.");
     if(no&&state.events.some(e=>e.id!==x.id&&e.date===date&&e.manualNo&&e.no.toLowerCase()===no.toLowerCase())) throw Error("That event number already exists for this date.");
     const read=(key,i)=>String(f.getAll(key)[i]??"").trim();
     const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),pack:x.sessions.find(s=>M.norm(s.name)===M.norm(n))?.pack||"No drinks"}));
@@ -369,6 +373,7 @@ function editEvent(existing) {
       dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),sessions,extras});
     if(!existing){
       const choice=val(f,"event-plan");
+      if(newVenue){x.planId=choice==="auto"?"":choice;return store("Event and venue saved.",true,false,{event:x,newVenue,autoPlan:choice==="auto"});}
       x.planId=choice==="auto"&&allowed("plan:manage")?E.datePlan(state,date,[...state.events.map(y=>y.date),date],uid).id:choice;
       state.events.push(x);
     }else if(poChanged||extraChanged)E.markChange(x,poChanged);
@@ -379,11 +384,14 @@ function editEvent(existing) {
   const current=$("active-form");
   const update=()=>{
     const venue=byId(state.venues,current.elements.venue.value);
+    const entry=$("new-venue-entry"),creating=!!entry&&current.elements.venue.value==="__new_venue__";
+    if(entry){entry.hidden=!creating;current.elements.newVenueName.disabled=!creating;current.elements.newVenueName.required=creating;updateNewVenueRegistration(current,creating);}
     $("hall-options").innerHTML=(venue?.halls||[]).map(h=>`<option value="${html(h)}"></option>`).join("");
     $("event-venue-details").innerHTML=profileHTML(venue);
   };
   const fill=()=>{const p=byId(state.people,current.elements.dayContact.value);if(p){current.elements.dayName.value=p.name; current.elements.dayPhone.value=p.phone;}};
   current.elements.venue.addEventListener("change",update);
+  current.querySelector("[data-new-venue-mode]")?.addEventListener("change",update);
   current.elements.dayContact.addEventListener("change",fill);
   current.elements.planner.addEventListener("change",()=>{if(!current.elements.dayName.value||current.elements.dayContact.value===x.plannerId){current.elements.dayContact.value=current.elements.planner.value;fill();}});
   update();

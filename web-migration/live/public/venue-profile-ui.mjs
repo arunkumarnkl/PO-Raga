@@ -103,6 +103,7 @@ export async function mountVenueProfiles({root,call,active}){
   if(busy||!active()||!draft)return;
   const v=draft;if(!v.name.trim()){notice.textContent="Enter a venue name.";return;}
   const facilities={};for(const f of data.fields)facilities[f]={status:v.facilities[f]?.status||"Unknown",amount:v.facilities[f]?.amount??""};
+  if(!v.id&&data.requireCompleteAdd&&(!v.hire||!v.band||!v.halls.trim()||Object.values(facilities).some(f=>f.status==="Unknown"))){notice.textContent="Complete hire type, staffing tier, halls and every availability field before registering a shared venue.";return;}
   busy=true;render();
   try{data=await call(endpoint,"POST",{action:v.id?"edit":"add",venueId:v.id,name:v.name.trim(),revision:data.revision,profile:{hire:v.hire,band:v.band,halls:v.halls.split(",").map(x=>x.trim()).filter(Boolean),facilities,hallProfiles:v.hallProfiles,itemExceptions:v.itemExceptions}});if(!active())return;draft=null;notice.textContent="Venue profile saved & synced. "+legend;}
   catch(e){if(active())notice.textContent=e.message;}finally{busy=false;if(active())render();}
@@ -163,4 +164,34 @@ export async function mountVenueProfiles({root,call,active}){
   grid.replaceChildren(table);
  }
  search.oninput=render;hireFilter.onchange=render;tierFilter.onchange=render;archiveFilter.onchange=render;await load();
+}
+
+// Shared entry controls for new-event forms. Keep the profile disabled until
+// the user expressly chooses a shared registration, not merely a venue name.
+const entryEscape=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+export function newVenueRegistrationMarkup({fields=[],hireTypes=[],facilityStates=[],canRegister=false},draft={}){
+ const mode=canRegister&&draft?.mode==="register"?"register":"one-time",p=draft?.profile||{};
+ const choices=(rows,value)=>rows.map(v=>'<option value="'+entryEscape(v)+'"'+(value===v?' selected':'')+'>'+entryEscape(v||"Choose")+'</option>').join("");
+ return '<fieldset data-new-venue-registration><legend>New venue</legend>'+
+ '<label>Use<select data-new-venue-mode>'+choices(["one-time",...(canRegister?["register"]:[])],mode).replace(">one-time<",">This event only<").replace(">register<",">Save to Venue Profiles<")+'</select></label>'+
+ '<div data-new-venue-profile'+(mode!=="register"?' hidden':'')+'><p>Complete all availability fields to save a shared venue record.</p><div class="ops-work-fields field-grid">'+
+ '<label>Hire type<select data-new-venue-hire>'+choices(["",...hireTypes.filter(Boolean)],p.hire||"")+'</select></label>'+
+ '<label>Staffing tier<select data-new-venue-band>'+choices(["","Regular","Premium"],p.band||"")+'</select></label>'+
+ '<label>Hall names (comma separated)<input data-new-venue-halls maxlength="600" value="'+entryEscape((p.halls||[]).join(", "))+'"></label>'+
+ fields.map(f=>'<label>'+entryEscape(f)+'<select data-new-venue-facility="'+entryEscape(f)+'">'+choices(["",...facilityStates.filter(s=>s!=="Unknown")],p.facilities?.[f]?.status||"")+'</select></label>').join("")+'</div></div></fieldset>';
+}
+export function updateNewVenueRegistration(root,active){
+ const fieldset=root?.querySelector("[data-new-venue-registration]");if(!fieldset)return;
+ fieldset.hidden=!active;fieldset.disabled=!active;
+ const profile=fieldset.querySelector("[data-new-venue-profile]"),show=active&&fieldset.querySelector("[data-new-venue-mode]").value==="register";
+ profile.hidden=!show;for(const c of profile.querySelectorAll("input,select")){c.disabled=!show;c.required=show;}
+}
+export function readNewVenueRegistration(root){
+ const fieldset=root?.querySelector("[data-new-venue-registration]");
+ if(!fieldset||fieldset.disabled)return null;
+ const mode=fieldset.querySelector("[data-new-venue-mode]").value;
+ if(mode!=="register")return {mode:"one-time"};
+ const value=s=>fieldset.querySelector(s).value.trim();
+ const profile={hire:value("[data-new-venue-hire]"),band:value("[data-new-venue-band]"),halls:value("[data-new-venue-halls]").split(",").map(s=>s.trim()).filter(Boolean),facilities:Object.fromEntries([...fieldset.querySelectorAll("[data-new-venue-facility]")].map(n=>[n.dataset.newVenueFacility,{status:n.value,amount:""}]))};
+ return {mode,profile};
 }

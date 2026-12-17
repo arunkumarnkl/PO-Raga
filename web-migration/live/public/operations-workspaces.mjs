@@ -1,3 +1,4 @@
+import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {mountSessionCourseEditors,readCourseSelection} from "./session-service.mjs";
 import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
 import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
@@ -263,7 +264,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
   const alcoholPackageId=[...form.querySelectorAll('[name="newAlcoholPackage"]')].find(n=>n.value&&["reception","dinner"].includes(n.closest("tr")?.querySelector('[name="newSessionName"]')?.value.trim().toLowerCase()))?.value||"";
   return {title:value("newTitle"),date:value("newDate"),eventType:value("newEventType"),
-   venueId:value("newVenueId"),venueName:value("newVenueName"),hall:value("newHall"),
+   venueId:value("newVenueId"),venueName:value("newVenueName"),newVenue:readNewVenueRegistration(form),hall:value("newHall"),
    arrivalTime:value("newArrival"),alcoholPackageId,sessions:namedSessions};
  };
  function newEventSheet(){
@@ -291,6 +292,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<label>Or enter a new venue<input name="newVenueName" maxlength="150" value="'+esc(d.venueName)+'" placeholder="Venue not in master"></label>'+
    '<label>Default hall<input name="newHall" maxlength="65" value="'+esc(d.hall)+'"></label>'+
    '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
+   newVenueRegistrationMarkup({fields:state.createOptions.venueFields||[],hireTypes:state.createOptions.hireTypes||[],facilityStates:state.createOptions.facilityStates||[],canRegister:state.createOptions.canRegisterVenue===true},d.newVenue||{})+
    '<h4>Meal / Session &amp; Guests</h4>'+
    (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose the soft and alcohol packages in the meal rows. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft for review, not automatically approved.</p>')+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
@@ -1818,6 +1820,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'"'+(state.mode==="dispatch"?' data-dispatch-zone="'+esc(state.zone)+'"':'')+'>'+html+'</div>';
+  const newEventForm=root.querySelector('[data-ops-form="new-event"]');
+  if(newEventForm){
+   const name=newEventForm.elements.newVenueName,id=newEventForm.elements.newVenueId;
+   updateNewVenueRegistration(newEventForm,!!name.value.trim()&&!id.value);
+   name.addEventListener("input",()=>{if(name.value.trim())id.value="";updateNewVenueRegistration(newEventForm,!!name.value.trim()&&!id.value);});
+  }
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
   if(state.mode==="kitchen"&&state.kitchenMise){const target=root.querySelector("[data-mise-en-place]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenMise&&state.week===week&&profile===getProfile();void import("./mise-en-place-ui.mjs").then(m=>{if(active())return m.mountMiseEnPlace({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="kitchen"&&state.kitchenVan){const target=root.querySelector("[data-van-schedule]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenVan&&state.week===week&&profile===getProfile();void import("./van-schedule-ui.mjs").then(m=>{if(active())return m.mountVanSchedule({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
@@ -2009,6 +2017,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  async function change(ev){
   const t=ev.target;
   if(state.mode==="finance"&&t.matches("[data-finance-period-mode],[data-finance-plan],[data-finance-month]")){if(t.matches("[data-finance-period-mode]"))state.financePeriodMode=t.value;if(t.matches("[data-finance-plan]"))state.financePlanId=t.value;if(t.matches("[data-finance-month]"))state.financeMonth=t.value||currentDate().slice(0,7);try{await refresh();}catch(e){showError(e);}return;}
+  if(t.matches('[name="newVenueId"],[name="newVenueName"],[data-new-venue-mode]')){
+   const form=t.closest('[data-ops-form="new-event"]');if(form){const id=form.elements.newVenueId,name=form.elements.newVenueName;
+    if(t===id&&id.value)name.value="";if(t===name&&name.value.trim())id.value="";
+    updateNewVenueRegistration(form,!!name.value.trim()&&!id.value);
+   }return;
+  }
   if(t.matches('[name="newAlcoholPackage"],[name="newSessionName"]')){
    const form=t.closest('[data-ops-form="new-event"]');if(!form)return;
    const controls=[...form.querySelectorAll('[name="newAlcoholPackage"]')];
