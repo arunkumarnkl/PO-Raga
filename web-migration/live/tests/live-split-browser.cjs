@@ -1662,16 +1662,21 @@ async function verifyLiveAcceptance(context,base){
   await page.locator('[data-ops-pro-tab="menu"]').click();
   const food=page.locator('[data-doc-section="food"]');
   assert.equal(await food.locator(".ops-menu-source").count(),1,"One retained source form");
-  assert.equal(await food.locator(".ops-menu-source").isVisible(),false,"Legacy source hidden in summary");
-  assert.equal(await food.locator(".ops-saved-menu-summary").isVisible(),true,"Saved summary is the default");
-  assert.equal(await food.locator(".ops-event-pro-panel").isVisible(),false,"No editor overlaps the summary");
-  await food.getByRole("button",{name:"Menu entry",exact:true}).click();
+  // Menu Entry opens directly. This incomplete synthetic handoff must safely show the
+  // existing dish-mapping recovery form rather than a broken or empty native editor.
   await food.locator(".ops-menu-source").waitFor({state:"visible"});
-  assert.equal(await food.locator(".ops-saved-menu-summary").isVisible(),false,"Repair never overlaps summary");
+  await food.getByText("Select dishes and save the menu draft to open Menu Builder.",{exact:true}).waitFor();
+  assert.equal(await food.locator(".ops-saved-menu-summary").isVisible(),false,"Recovery never overlaps the saved summary");
+  assert.equal(await food.locator(".ops-event-pro-panel").isVisible(),true,"Editable view is the default");
   await food.getByRole("button",{name:"Saved summary",exact:true}).click();
   assert.equal(await food.locator(".ops-menu-source").isVisible(),false,"Source closes when returning to summary");
   assert.equal(await food.locator(".ops-event-pro-panel").isVisible(),false);
   assert.equal(await food.locator(".ops-saved-menu-summary").isVisible(),true);
+  await food.getByRole("button",{name:"Menu entry",exact:true}).click();
+  await food.locator(".ops-menu-source").waitFor({state:"visible"});
+  assert.equal(await food.locator(".ops-saved-menu-summary").isVisible(),false);
+  await food.getByRole("button",{name:"Saved summary",exact:true}).click();
+  assert.equal(await food.locator(".ops-menu-source").isVisible(),false);
   await page.evaluate(async()=>{const {ops,showWorkspace,eventId}=window.acceptance;showWorkspace("ops-kitchen-workspace");await ops.open("kitchen",eventId);});
   const kitchen=page.locator("#ops-kitchen-workspace");
   const tiles=kitchen.locator(".ops-kitchen-dashboard");
