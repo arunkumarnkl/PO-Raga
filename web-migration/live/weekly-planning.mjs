@@ -33,7 +33,7 @@ import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
 import {indexIngredients,records,displayCategory,routingPacks} from "./po-engine.mjs";
-import {venueProfile,VENUE_FACILITIES} from "./venue-profile.mjs";
+import {venueProfile,legacyVenuePlanningFields,VENUE_FACILITIES} from "./venue-profile.mjs";
 import {sha256Hex} from "./auth.mjs";
 const E=globalThis.WeeklyPlanning,M=globalThis.WeeklyMethod;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
@@ -495,11 +495,17 @@ async function masterData(db){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
  const matrices=Object.fromEntries((rows.results||[]).map(r=>[r.dataset,JSON.parse(r.payload)]));
  const raw=Object.fromEntries(Object.entries(matrices).map(([k,v])=>[k,records(v)]));
- const venueRecords=new Map((raw.venue||[]).map(v=>[String(v.id),v]));
+ const venueRecords=new Map();
+ for(const row of raw.venue||[]){const id=String(row.id),group=venueRecords.get(id)||[];group.push(row);venueRecords.set(id,group);}
  const venues=l.venues.map(v=>{
-  const source=venueRecords.get(v.id)||{},p=venueProfile(source);
+  const group=venueRecords.get(v.id)||[],source=group.at(-1)||{},p=venueProfile(source),duplicateId=group.length>1;
+  // Shared legacy IDs cannot safely select a staffing profile. Match only the
+  // source name for hall display; leave existing facility projection unchanged
+  // until the linked venue identities have been reconciled separately.
+  const named=duplicateId?group.filter(r=>M.norm(r.name)===M.norm(v.originalName||v.name)):group;
+  const planningFields=legacyVenuePlanningFields(named.length===1?named[0]:{},duplicateId);
   const map={provided:"Provided",limited:"Limited",arrange:"Not provided",check:"Limited"};
-  return {...v,hire:p.hireType,band:"",halls:String(source.hall_name||"").split(/[,;|]/).map(x=>x.trim()).filter(x=>x&&!/^(0|32|unknown)$/i.test(x)),facilities:Object.fromEntries(p.facilities.flatMap(f=>map[f.status]?[[f.label,{status:map[f.status],note:f.detail||""}]]:[]))};
+  return {...v,hire:p.hireType,...planningFields,...(duplicateId?{venueIdentityConflict:true}:{}),facilities:Object.fromEntries(p.facilities.flatMap(f=>map[f.status]?[[f.label,{status:map[f.status],note:f.detail||""}]]:[]))};
  });
  const suppliers=l.vendors.flatMap(v=>{
   const name=String(v.vendor_name||"").trim(),cat=String(v.category||v.vendor_type||v.type||"");

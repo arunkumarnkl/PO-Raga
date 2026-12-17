@@ -140,6 +140,7 @@ export async function mountVenueProfiles({root,call,active}){
    const valueCell=(label,key,control)=>{const td=cell(label);if(editing){control.disabled=busy;control.setAttribute("aria-label",label);control.oninput=()=>{p[key]=control.value;};td.append(control);}else td.textContent=key==="halls"?(p.halls||[]).join(", ")||"—":p[key]||"—";return td;};
    const name=input("text",p.name);name.maxLength=150;const nameCell=valueCell("Venue","name",name);
    if(!editing&&p.archived)nameCell.append(el("small"," · Archived"));
+   if(v.venueIdentityConflict){nameCell.append(el("small"," · Shared ID — review"));nameCell.title="Venue identity requires reconciliation before staffing assignment.";}
    valueCell("Hire type","hire",select(data.hireTypes,p.hire));
    valueCell("Staff tier","band",select(["","Regular","Premium"],p.band));
    const halls=el("textarea");halls.value=editing?p.halls:(p.halls||[]).join(", ");halls.rows=1;halls.title="Halls, separated by commas";valueCell("Halls","halls",halls);
