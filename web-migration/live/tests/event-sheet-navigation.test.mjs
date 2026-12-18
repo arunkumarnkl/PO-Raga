@@ -183,7 +183,9 @@ test("Module ribbon auto-hide applies to the shared application shell, not only 
  assert.ok(app.includes('button.setAttribute("aria-label",label)'));
  assert.ok(css.includes('body.ops-unified #workspace{padding-left:42px}'));
  assert.ok(css.includes('body.ops-unified #workspace:has(>.ops-sidebar[data-ribbon-pinned]){padding-left:var(--ops-nav-width)}'));
- assert.ok(css.includes('.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:42px}'));
+ assert.ok(css.includes('.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]){width:42px}'));
+ assert.ok(css.includes('.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-nav-heading{visibility:hidden}'));
+ assert.ok(css.includes('.ops-sidebar:not([data-ribbon-pinned]) .ops-side-nav button{height:34px;'));
  assert.ok(css.includes('.ops-event-fixed-nav:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:38px'));
 });
 
