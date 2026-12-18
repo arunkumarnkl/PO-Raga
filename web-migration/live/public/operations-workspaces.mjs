@@ -686,6 +686,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select></td>'+
    '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
+   '<td><input type="number" name="mealCounters" min="1" max="1000" step="1" placeholder="Auto" aria-label="Buffet counters for '+esc(x.name)+'" value="'+esc(x.counters??"")+'"></td>'+
    '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
 
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
@@ -709,7 +710,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-event-contact-group"><h4>Client Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventClientContactName" maxlength="80" value="'+esc(details.clientContactName??source.clientContactName??"")+'"></label>'+
    '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label></div></div>'+
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Drinks Package",""],rows,"ops-event-line-table ops-meal-session-table")+
+   '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Counters","Drinks Package",""],rows,"ops-event-line-table ops-meal-session-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
    '<p class="ops-work-note" data-event-help>PAX is editable for each meal separately. Repeated guests across meals must not be added together as one unique guest total.</p>'+
    '</details></section>';
@@ -720,6 +721,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    name:tr.querySelector('[name="eventSessionName"]').value.trim(),
    pax:Number(tr.querySelector('[name="eventSessionPax"]').value||0),
    hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
+   ...(tr.querySelector('[name="mealCounters"]').value?{counters:Number(tr.querySelector('[name="mealCounters"]').value)}:{}),
    pack:tr.querySelector('[name="eventSessionPack"]').value,style:tr.querySelector('[name="eventSessionStyle"]')?.value||"",courseSelection:readCourseSelection(tr)
   }));
   if(!keepBlankSessions&&sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");

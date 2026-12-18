@@ -1358,13 +1358,35 @@ function staffCalcPanel(e,{legacy=false}={}){
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
   let batchDraftApplied=false;
   // Itinerary and calculation inputs are maintained at their source; staffing edits never erase them.
-  const configFrom=()=>M.staffingTimingConfig({...e.calc});
+  const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&(M.norm(x.style)==="thali"||M.norm(x.style)==="buffet"&&M.norm(x.session)==="dinner"));
+  const configFrom=f=>{
+   const inputs={...e.calc?.counterInputs};
+   counterMeals.forEach((x,i)=>{
+    const count=Number(f.get("counterCount"+i)),team=Number(f.get("counterTeam"+i));
+    if(!count&&!team)delete inputs[x.session];
+    else inputs[x.session]={...(count?{count}:{}),...(team?{team}:{})};
+   });
+   return M.staffingTimingConfig({...e.calc,counterInputs:inputs});
+  };
+  const matrix=M.cleanStaffMatrix(state.staffMatrix);
+  const balance=candidate=>M.staffCalc(state,candidate).rows.filter(x=>x.counter).map(x=>{
+   const p=x.counter;
+   return "<tr>"+[x.session,p.base,p.duty+" included",p.opening,p.closing,p.staff,p.counters<p.suggested?"Check capacity · "+p.suggested+" suggested":"—"].map(y=>td(html(String(y)))).join("")+"</tr>";
+  }).join("");
+  const counterTools=counterMeals.length?'<section class="panel"><h3>Buffet and thali teams</h3><p>Leave blank to use Event Sheet counters and Admin defaults. Both teams work during service.</p>'+
+   table(["Meal","Guests","Counters","Staff per counter"],counterMeals.map((x,i)=>{
+    const v=c.counterInputs?.[x.session]||{};
+    const input=(key,value,placeholder,max)=>'<input type="number" name="'+key+i+'" min="1" max="'+max+'" step="1" aria-label="'+html(x.session+" "+key)+'" placeholder="'+placeholder+'" value="'+html(String(value??""))+'">';
+    return "<tr>"+td(html(x.session))+td(x.pax)+td(input("counterCount",v.count,x.counters||Math.ceil(x.pax/matrix.counterGuests),1000))+td(input("counterTeam",v.team,matrix.counterTeam,100))+"</tr>";
+   }).join(""))+'<div data-counter-preview aria-live="polite">'+table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(e))+"</div></section>":"";
+
   const suggestionCell=(key,candidate)=>{
     if(key==="Wine waiter"){const w=M.wineStaffingSuggestion(state,candidate);return w.required?(w.count==null?"Set ratio / PAX":html(String(w.count))+" · D"):"—";}
     if(!Object.hasOwn(M.staffingRoles,key))return "";
     const preview=M.staffingSuggestions(state,candidate),rec=preview[key];if(rec?.count==null)return rec?.missing?.length?'<span title="'+html(rec.missing.join(" · "))+'">Check floor plan / service</span>':"Suggestion pending";const per=staffingSessionSuggestions(M,candidate,preview)[key];return "Suggested: "+html(rec.count)+(key==="floor"?" · B/L/D "+html(per.join("/")):"");
   };
-  form(title,header+staffingControls(e,suggestionCell),async f=>{
+  form(title,header+counterTools+staffingControls(e,suggestionCell)+
+   '<details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Enter passenger seats and a one-way vehicle price. Estimates are temporary.</p><div data-waves></div></details>' ,async f=>{
       if($("staff-chef-editor")?.hasUnsavedStaffing?.())throw Error("Save Kitchen Staffing before saving Operations staffing.");
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
@@ -1396,12 +1418,42 @@ function staffCalcPanel(e,{legacy=false}={}){
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
     },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)+(canNotifyStaff()?button("Email saved staffing","email-staffing",e.id)+button("WhatsApp saved staffing","whatsapp-staffing",e.id):"")});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
+  const travel=frm.querySelector("[data-travel]"),out=travel.querySelector("[data-waves]"),rates=new Map();
+  function travelEstimate(){
+   if(!travel.open)return;
+   try{
+    const result=M.shiftTransport(readLiveStaffRows(new FormData(frm)));
+    const time=n=>{const t=(n+1440)%1440;return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")+(n<0?" −1":n>=1440?" +1":"");};
+    out.innerHTML="<p>"+result.posts+" shift posts · "+result.peak+" peak before breaks · "+(result.minutes/60).toFixed(2)+" net hours</p>"+
+     table(["Agency","Movement","Staff","Own travel","Seats","£ / trip","Vehicles","Charge"],result.waves.map((w,i)=>{
+      const field=(label,k)=>td('<input type="number" aria-label="'+label+' '+i+'" style="width:6em" step="'+(k===2?'0.01':'1')+'" min="'+(k===1?'1':'0')+'" value="'+(rates.get(w.key)?.[k]??(k===0?0:''))+'">');
+      return '<tr data-wave="'+i+'">'+td(html(nameOf(state.teams,w.agency)||"Unassigned"))+td(w.direction+" "+time(w.time))+td(w.count)+field("Self travellers",0)+field("Seats",1)+field("Rate",2)+td("—")+td("—")+"</tr>";
+     }).join(""))+'<p aria-live="polite"></p>';
+    const price=()=>{
+     let total=0,ready=true;
+     for(const tr of out.querySelectorAll("[data-wave]")){
+      const w=result.waves[tr.dataset.wave],fields=[...tr.querySelectorAll("input")],values=fields.map(f=>f.value);
+      rates.set(w.key,values);
+      const [own,seats,rate]=values.map(Number),n=own===w.count&&values[0]!==""?0:values[0]!==""&&Number.isInteger(own)&&own>=0&&own<w.count&&Number.isInteger(seats)&&seats>0?Math.ceil((w.count-own)/seats):null;
+      const cost=n===0?0:n!==null&&values[2]!==""&&rate>=0&&fields[2].validity.valid?n*Math.round(rate*100):null;
+      tr.cells[6].textContent=n??"—";tr.cells[7].textContent=cost===null?"—":"£"+(cost/100).toFixed(2);
+      ready&&=cost!==null&&!!w.agency;total+=cost||0;
+     }
+     out.lastElementChild.textContent=!result.posts?"Enter shift times first.":ready?"Estimated transport £"+(total/100).toFixed(2):"Confirm agency, passengers, seats and rates for every trip.";
+    };
+    out.oninput=price;price();
+   }catch(err){out.textContent=err.message;}
+  }
+  travel.ontoggle=travelEstimate;
+  frm.addEventListener("change",ev=>{if(!travel.contains(ev.target))travelEstimate();});
    const refresh=()=>{
      const draft=new FormData(frm),countReview={...e.staffing.countReview};
      for(const [kind,key] of Object.entries(M.staffingRoles)){
       if(val(draft,"staff"+roles.indexOf(key))==="")delete countReview[kind];else countReview[kind]={source:"manual"};
      }
      const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,countReview,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
+     const view=frm.querySelector("[data-counter-preview]");
+     if(view)view.innerHTML=table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(candidate));
      const control=frm.querySelector("[data-floor-inline-control]");if(control){try{const batch=buildEventFloorPlan(state,candidate,M);const available=batch.enabled&&batch.complete&&batch.shifts.length&&!e.waiterShifts?.length&&!batchDraftApplied;control.hidden=!available;if(available)control.querySelector("[data-floor-inline-note]").textContent=batch.shifts.length+" suggested shifts";}catch{control.hidden=true;}}
      for(const node of frm.querySelectorAll("[data-staff-suggestion]"))node.innerHTML=suggestionCell(node.dataset.staffSuggestion,candidate);
      updatePendingStaffRows(frm,candidate);refreshStaffLabour(frm);
@@ -1429,7 +1481,8 @@ function staffCalcPanel(e,{legacy=false}={}){
        const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(row,"Count").value;staffRowState(row,"active");
       }else if(draft==="saved"){row.dataset.staffState="active";const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent="Edited · not saved";}
      }
-     if(/^staffRatio/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
+     if(/^counter/.test(target.name||"")&&!target.checkValidity())return;
+     if(/^(counter|staffRatio)/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
      if(row&&target.name==="allocationBreak"){
       const window=row.querySelector("[data-break-window]");
       if(batchDraftApplied&&Number(target.value)>0)window.hidden=false;
@@ -1949,12 +2002,13 @@ function matrixSettings(){
  const timing=table(["Role","Custom rule","Opening anchor","Offset min","Closing anchor","Offset min","Max min (0 = none)"],timingRows,"compact-matrix")+
  '<h3>Labour allowances</h3>'+table(["Rule","Minutes"],timingKeys.map(([label,key])=>'<tr>'+td(html(label))+td(num(key))+'</tr>').join(""),"compact-matrix");
  const bands=M.staffBarBands(m);
- const bandTable='<div class="grid"><table class="compact-matrix"><thead><tr><th>Guest band</th><th>Up to PAX</th><th>Staff</th><th>Action</th></tr></thead><tbody id="staff-band-body">'+bands.map(staffBandRow).join("")+'</tbody></table></div><button type="button" data-band-add>Add guest band</button><p class="muted">Above the last band: manual review. Counts must be positive and limits increasing.</p>';
+ const bandTable='<div class="grid"><table class="compact-matrix"><thead><tr><th>Guest band</th><th>Up to PAX</th><th>Staff</th><th>Action</th></tr></thead><tbody id="staff-band-body">'+bands.map(staffBandRow).join("")+'</tbody></table></div><button type="button" data-band-add>Add guest band</button><p class="muted">Above the last band, add one person per started group of '+num("barStepGuests")+' guests. Counts must be positive and limits increasing.</p>';
  const transportText=rows=>rows.map(r=>String(Math.floor(r.time/60)).padStart(2,"0")+":"+String(r.time%60).padStart(2,"0")+"="+r.capacity).join(", ");
  const batchRows=[["Opening team capacity","openingStaff"],["Setup staff-minutes / buffet guest","guestSetupMinutes"],["Clearance staff-minutes / buffet guest","guestClosingMinutes"],["Short break (minutes)","minimumBreak"],["Maximum continuous minutes","maxContinuous"],["Maximum shift span (minutes)","maxSpan"],["Maximum paid minutes","maxPaid"]];
  const transport='<label><input type="checkbox" name="batchEnabled" '+(batch.enabled?"checked":"")+'> Enable floor batch suggestions</label>'+table(["Rule","Value"],batchRows.map(([label,key])=>'<tr>'+td(html(label))+td('<input type="number" min="0" step="any" name="batch'+key+'" value="'+html(batch[key]??"")+'">')+'</tr>').join(""))+table(["Transport","Time=capacity (24:30 means next day)"],["arrivals","departures"].map(key=>'<tr>'+td(html(key))+td('<input name="batch'+key+'" value="'+html(transportText(batch[key]))+'">')+'</tr>').join(""));
- const panels=[["requirements","Staff requirements",grid+"<h3>Session ratio choices</h3>"+ratioTable],["timing","Shift & timing",'<p class="muted">Unchecked roles retain their existing timing behaviour. Custom rules affect suggestions only; missing anchors require review. Offsets and limits use 30-minute steps.</p>'+timing],["bands","Bar staffing",bandTable],["transport","Transport & breaks",transport]];
- return '<h2>Staffing calculation matrix</h2><form id="matrix-settings"><div class="tools compact-plan-filters">'+panels.map(([id,label])=>'<button type="button" data-staff-matrix-tab="'+id+'" aria-pressed="'+(staffMatrixTab===id)+'" class="'+(staffMatrixTab===id?"primary":"secondary")+'">'+label+'</button>').join("")+'</div><div class="tools formula-fields"><label>Test PAX <input name="sampleGuests" type="number" min="1" max="100000" value="200" required></label><label>Tables <input name="sampleTables" type="number" min="1" max="10000" value="20" required></label><label>Venue tier <select name="sampleTier"><option>Regular</option><option>Premium</option></select></label></div>'+panels.map(([id,label,body])=>'<section class="staff-formula-panel" data-staff-matrix-panel="'+id+'" '+(staffMatrixTab===id?"":"hidden")+'>'+body+'</section>').join("")+'<div id="staff-matrix-preview" aria-live="polite"></div><div class="actions"><button class="primary">Save all formula changes</button></div><p class="muted">Configuration changes do not rewrite saved staffing allocations. Roles without existing automatic headcount rules remain manual.</p></form>';
+ const counterGrid='<h3>Dinner buffet and thali</h3><p>Counter staff are included in the floor total. A manual count replaces the suggested number of counters.</p>'+table(["Rule","Default"],[["Guests per counter","counterGuests"],["Staff per counter","counterTeam"],["Floor support per extra counter","extraCounterSupport"],["Fixed setup minutes","counterSetupMinutes"],["Fixed clearance minutes","counterClearMinutes"]].map(([label,key])=>"<tr>"+td(label)+td(num(key))+"</tr>").join(""),"compact-matrix");
+ const panels=[["requirements","Staff requirements",grid+counterGrid+"<h3>Session ratio choices</h3>"+ratioTable],["timing","Shift & timing",'<p class="muted">Unchecked roles retain their existing timing behaviour. Custom rules affect suggestions only; missing anchors require review. Offsets and limits use 30-minute steps.</p>'+timing],["bands","Bar staffing",bandTable],["transport","Transport & breaks",transport]];
+ return '<h2>Staffing calculation matrix</h2><form id="matrix-settings"><div class="tools compact-plan-filters">'+panels.map(([id,label])=>'<button type="button" data-staff-matrix-tab="'+id+'" aria-pressed="'+(staffMatrixTab===id)+'" class="'+(staffMatrixTab===id?"primary":"secondary")+'">'+label+'</button>').join("")+'</div><div class="tools formula-fields"><label>Test PAX <input name="sampleGuests" type="number" min="1" max="100000" value="200" required></label><label>Counters <input name="sampleCounters" type="number" min="1" max="1000" placeholder="Auto"></label><label>Tables <input name="sampleTables" type="number" min="1" max="10000" value="20" required></label><label>Venue tier <select name="sampleTier"><option>Regular</option><option>Premium</option></select></label></div>'+panels.map(([id,label,body])=>'<section class="staff-formula-panel" data-staff-matrix-panel="'+id+'" '+(staffMatrixTab===id?"":"hidden")+'>'+body+'</section>').join("")+'<div id="staff-matrix-preview" aria-live="polite"></div><div class="actions"><button class="primary">Save all formula changes</button></div><p class="muted">Configuration changes do not rewrite saved staffing allocations. Roles without existing automatic headcount rules remain manual.</p></form>';
 }
 function readStaffMatrix(form){
  const data=new FormData(form),raw=Object.fromEntries(data),ratioOptions={},timingRules={};
@@ -1976,7 +2030,9 @@ function compareStaffMatrix(){
   const qty=row=>row?row.staff+" staff · "+(row.minutes/60).toFixed(2)+" labour hrs":"—";
   const rows=after.rows.map(r=>"<tr>"+td(html(r.name))+td(html(qty(before.rows.find(b=>b.name===r.name))))+td(html(qty(r)))+td(html(r.formula))+"</tr>").join("");
   const bar=n=>n==null?"Manual review":n+" staff";
-  output.innerHTML=table(["Live test","Saved","Proposed","Basis"],rows+"<tr>"+td("Bar staffing")+td(html(bar(before.bar)))+td(html(bar(after.bar)))+td("Guest band")+"</tr>","compact-matrix");
+  const trial=rawMatrix=>{const matrix=M.cleanStaffMatrix(rawMatrix),p=M.counterPlan(Number(sample.guests),Math.ceil(sample.guests/matrix.lunchGuests),raw.sampleCounters,null,matrix);return p.staff+" total · "+p.opening+" open / "+p.closing+" close";};
+  const check="<tr>"+td("Dinner buffet")+td(trial(state.staffMatrix))+td(trial(readStaffMatrix(form)))+td("Includes counter team")+"</tr>";
+  output.innerHTML=check&&table(["Live test","Saved","Proposed","Basis"],rows+check+"<tr>"+td("Bar staffing")+td(html(bar(before.bar)))+td(html(bar(after.bar)))+td("Guest band")+"</tr>","compact-matrix");
   const bandRows=[...form.querySelectorAll("[data-staff-band]")];let prev=0;for(const row of bandRows){const max=Number(row.querySelector("[data-band-max]").value);row.querySelector("[data-band-range]").textContent=(prev+1)+"–"+max;prev=max;}
  }catch(e){output.textContent=e.message;}
 }

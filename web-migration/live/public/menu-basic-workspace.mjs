@@ -28,7 +28,8 @@ export function basicPreview(catalog,entries,format,meta={}){
  if(!Array.isArray(entries)||!entries.length||entries.length>500)throw Error('Select between 1 and 500 dishes');
  for(const entry of entries){
   if(!basicCourses(format).includes(entry.course))throw Error('Select a compatible course');
-  const item=entry.manual?manualBasicDish(entry,session,items):createBuilderDish(catalog,entry.id,session,entry.course,items,'basic-'+(items.length+1));
+  if(entry.manual)throw Error("Select a dish from the allergen master.");
+  const item=createBuilderDish(catalog,entry.id,session,entry.course,items,'basic-'+(items.length+1));
   item.draftPrintFormats=[format];item.draftTagCopies={};if(entry.printCategory!==undefined)item.printCategory=entry.printCategory;items.push(item);
  }
  const snapshot={format:'ragasaan-event-v2',name:String(meta.title||'Quick Menu'),title:String(meta.title||''),date:String(meta.date||''),venue:String(meta.venue||''),sessions:[session],items};

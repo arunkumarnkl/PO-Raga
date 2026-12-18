@@ -1,3 +1,4 @@
+import {requireMasterSelection} from "./menu-master-selection.mjs";
 import {normalizeSavedDraft} from './public/menu-saved-draft.mjs';
 import {lockedSummary,menuMaterialBasis,draftRow} from './menu-approval-lock.mjs';
 import {prepareMenuItinerarySync,prepareMealInstructionSync} from './itinerary-menu-sync.mjs';
@@ -39,6 +40,10 @@ export const SAVE_SQL=`INSERT INTO ms_events(id,planning_event_id,owner_po_user_
 export async function writeMenuDraft(db,event,actor,sourceRevision,expectedRevision,input,{timingSheet=null,validateItinerary=null,mealInstructionChanges=undefined}={}){
  if(!Number.isSafeInteger(sourceRevision)||sourceRevision<1||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||input?.sourceRevision!==sourceRevision)throw Error('INVALID_MENU_DRAFT_REVISION');
  const draft=normalizeSavedDraft(input);
+ // Existing snapshots may contain retired dishes. Only the same saved row can retain one.
+ const previous=expectedRevision?await readMenuDraft(db,event.id,sourceRevision,{recover:true}):null;
+ const old=(previous?.saved||previous?.previousDraft)?.snapshot.items||[];
+ await requireMasterSelection(db,draft.snapshot.items,old);
  // Authoritative event identity comes from Planning, not from the renderer.
  draft.snapshot.name=String(event.title||event.venue||event.id).slice(0,180);
  draft.snapshot.title=String(event.title||'').slice(0,180);

@@ -247,7 +247,7 @@ export function cleanOrder(raw,kind="CCLG"){
  if(deliveries.length>2000||new Set(deliveries.filter(d=>d.financeExtraId).map(d=>d.id)).size!==deliveries.filter(d=>d.financeExtraId).length)throw Error("Too many or duplicate CCLG deliveries.");
  if(raw.finalised===true&&customDeliveries.some(d=>!deliveries.some(r=>r.id===d.id)))throw Error("Review all custom deliveries before finalising.");
  const linkedGlassSkus=Array.isArray(raw.linkedGlassSkus)?[...new Set(raw.linkedGlassSkus.filter(x=>typeof x==="string"&&/^\d{1,24}$/.test(x)))].slice(0,100):[];
- return {sessions,lines,extraLines,...(raw.defaultSupplier?{defaultSupplier:cleanText(raw.defaultSupplier,160)}:{}),...(customLines.length?{customLines}:{}),deliveries,reuseService:raw.reuseService!==false,logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
+ return {sessions,lines,extraLines,...(raw.defaultSupplier?{defaultSupplier:cleanText(raw.defaultSupplier,160)}:{}),...(customLines.length?{customLines}:{}),deliveries,reuseService:raw.reuseService!==false,...(raw.washingConfirmed===true?{washingConfirmed:true}:{}),logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
 }
 export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
 // CCLG is the parent venue facility for all hired tableware, service equipment
@@ -343,8 +343,12 @@ export function routedHallDeliveries(cells,pack,reuse,sourceForHall){
   return {...d,source,pack:size,order:size>0?Math.ceil(d.qty/size):null};
  });
 }
+export function reusableItem(id,order){
+ return ["SG10","SG22","SG11","C100b","SG19","SG20","SG21"].includes(id)||
+  (order.washingConfirmed===true&&["G110","G111"].includes(id));
+}
 export function reuseWithinHall(id,line,order){
- return order.reuseService!==false&&line.reuse===true&&(items[id][3]||items[id][0]==="Glass Ware");
+ return order.reuseService!==false&&line.reuse===true&&reusableItem(id,order);
 }
 export function formula(expr,g,t){
  const f=(expr||"").replace(/GET INPUT|[()\s]/g,"");

@@ -218,7 +218,7 @@ function compactAddDish(meal,course,station,id){
 }
 function compactDishEditor(item){
  const details=cEl('details');details.className='lab-card-dish-edit';const trigger=cEl('summary','✎');trigger.title='Edit '+item.name;trigger.setAttribute('aria-label','Edit '+item.name);details.append(trigger);
- const fields=cEl('div');fields.className='lab-card-dish-fields';const name=cInput('text','Dish name',item.name);name.maxLength=180;
+ const fields=cEl('div');fields.className='lab-card-dish-fields';const name=cInput('text','Dish name',item.name);name.maxLength=180;name.readOnly=true;
  const dietary=cSelect('Dietary declaration',[['none','Not specified'],['vegetarian','Vegetarian'],['vegan','Vegan']],item.dietaryOverride||item.dietaryType||'none');
  const description=cEl('textarea');description.value=item.desc||'';description.maxLength=3000;description.rows=2;description.setAttribute('aria-label','Dish description');
  const declaration=cEl('div');declaration.innerHTML=ragaTickMarkup(item.eventUid,'allergens',item.allergens,'compact')+ragaTickMarkup(item.eventUid,'mayContain',item.mayContain,'compact');
@@ -239,43 +239,23 @@ function compactPicker(meal,course,station,items,key){
  const search=cInput('search','Search and select dish',saved.query);search.placeholder='Search or select dish…';search.autocomplete='off';search.setAttribute('role','combobox');search.setAttribute('aria-autocomplete','list');search.setAttribute('aria-expanded','true');
  const results=cEl('div');results.className='lab-instant-dish-results';results.id='dish-results-'+eventUid();results.setAttribute('role','listbox');search.setAttribute('aria-controls',results.id);
  const count=cEl('small');count.setAttribute('aria-live','polite');let matches=[],selected=-1;
- const master=cEl('div'),manual=cEl('div');manual.className='lab-manual-dish-form';manual.hidden=true;
- const switcher=cEl('div');switcher.className='lab-dish-picker-tabs';const masterBtn=button('Select from master'),manualBtn=button('+ Manual entry');masterBtn.setAttribute('aria-pressed','true');manualBtn.setAttribute('aria-pressed','false');switcher.append(masterBtn,manualBtn);
- const name=cInput('text','Manual dish name','');name.maxLength=180;name.placeholder='Dish name *';
- const desc=cEl('textarea');desc.rows=2;desc.maxLength=3000;desc.placeholder='Description (optional)';desc.setAttribute('aria-label','Dish description');
- const dietary=cSelect('Dietary type',[['none','Not specified'],['vegetarian','Vegetarian'],['vegan','Vegan']],'none');
- const declaration=cEl('div');declaration.className='lab-manual-declarations';const uid=eventUid();declaration.innerHTML=ragaTickMarkup(uid,'allergens',[],'compact')+ragaTickMarkup(uid,'mayContain',[],'compact');
- const checked=(label)=>{const wrap=cEl('label'),input=cEl('input');input.type='checkbox';wrap.append(input,document.createTextNode(' '+label));return {wrap,input};};
- const reviewed=checked('I have reviewed the allergen and dietary declarations'),request=checked('Flag for master database review');
- const error=cEl('small');error.className='lab-manual-error';error.setAttribute('role','alert');
- const add=button('Add manual dish');add.onclick=()=>{
-  if(!compactEditable())return;
-  try{
-   const current=active.snapshot.sessions.find(m=>m.id===meal.id),native=eventSessions.find(m=>m.id===meal.id);
-   if(!mealReady(current)||!native)throw Error('Choose a meal and serving style first');
-   const chosen=k=>[...declaration.querySelectorAll('[data-raga-uk14-group="'+k+'"] input:checked')].map(x=>x.value);
-   const item=createManualBuilderDish({name:name.value,desc:desc.value,dietaryType:dietary.value,allergens:chosen('allergens'),mayContain:chosen('mayContain'),reviewed:reviewed.input.checked,masterReview:request.input.checked},current,course,eventRecords,eventUid(),station?.id);
-   item.printFormats=sharedFormats(current,native,course);Object.assign(item,draftPrintPlan(item,current,item.printFormats));
-   cardPickers.delete(key);eventRecords.push(item);compactChanged();
-  }catch(e){error.textContent=e.message;}
- };
- const resetReview=()=>{reviewed.input.checked=false;};for(const node of [name,desc,dietary,declaration])node.addEventListener('input',resetReview);declaration.addEventListener('change',resetReview);
- manual.append(name,dietary,desc,declaration,reviewed.wrap,request.wrap,cEl('small','Event only. A review flag does not publish a master record. Empty declarations do not confirm allergen-free status.'),add,error);
- function selectMode(isManual){manual.hidden=!isManual;master.hidden=isManual;masterBtn.setAttribute('aria-pressed',String(!isManual));manualBtn.setAttribute('aria-pressed',String(isManual));if(isManual){if(!name.value)name.value=search.value.trim();name.focus();}else search.focus();positionCompactDropdowns();}
- masterBtn.onclick=()=>selectMode(false);manualBtn.onclick=()=>selectMode(true);
+ const master=cEl('div');
+ const categories=[...new Set(dishCatalogue.map(d=>d.category).filter(Boolean))].sort();
+ const category=cSelect('Master category',[['','All categories'],...categories.map(c=>[c,c])],'');
+ category.onchange=update;
  function choose(index){const dish=matches[index];if(!dish)return;cardPickers.delete(key);compactAddDish(meal,course,station,dish.id);}
  function highlight(){[...results.children].forEach((row,i)=>row.setAttribute('aria-selected',String(i===selected)));const row=results.children[selected];if(row){search.setAttribute('aria-activedescendant',row.id);row.scrollIntoView({block:'nearest'});}else search.removeAttribute('aria-activedescendant');}
  function update(){
-  const found=searchDraftCatalog(dishCatalogue.filter(d=>!items.some(i=>i.id===d.id)),search.value);matches=found.items;selected=-1;results.replaceChildren();
+  const found=searchDraftCatalog(dishCatalogue.filter(d=>(!category.value||d.category===category.value)&&!items.some(i=>i.id===d.id)),search.value);matches=found.items;selected=-1;results.replaceChildren();
   for(const [i,d] of matches.entries()){const row=button('');row.className='lab-instant-dish-option';row.id=results.id+'-'+i;row.setAttribute('role','option');row.setAttribute('aria-selected','false');row.tabIndex=-1;row.append(cEl('strong',d.name),cEl('small',[d.category,d.subcategory].filter(Boolean).join(' · ')));row.onclick=()=>choose(i);results.append(row);}
-  count.textContent=found.total?matches.length+' of '+found.total+' matches · select a dish to add':'No matching dishes. Use Manual entry for a new dish.';
+  count.textContent=found.total?matches.length+' of '+found.total+' matches · select a dish to add':'No matching dishes. Check the category or request an allergen master record.';
   cardPickers.set(key,{open:details.open,query:search.value});
   if(details.open)positionCompactDropdowns();
  }
  search.oninput=update;
  search.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();details.open=false;title.focus();return;}if(!matches.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();selected=e.key==='ArrowDown'?Math.min(matches.length-1,selected+1):Math.max(0,selected-1);highlight();}else if(e.key==='Enter'){e.preventDefault();if(selected>=0||matches.length===1)choose(selected>=0?selected:0);}};
- details.addEventListener('toggle',()=>{cardPickers.set(key,{open:details.open,query:search.value});if(details.open&&!manual.hidden)name.focus();else if(details.open)search.focus();});
- master.append(search,results,count);panel.append(switcher,master,manual);details.append(panel);update();return details;
+ details.addEventListener('toggle',()=>{cardPickers.set(key,{open:details.open,query:search.value});if(details.open)search.focus();});
+ master.append(category,search,results,count);panel.append(master);details.append(panel);update();return details;
 }
 function compactGroup(card,meal,native,course,station,number){
  const title=station?.name||(course==='Other'?'Single Menu':course==='Canapé'?'Canapés':course.startsWith('station:')?(meal.stations?.find(st=>'station:'+st.id===course)?.name||course):course);

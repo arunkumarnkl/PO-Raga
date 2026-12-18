@@ -1159,7 +1159,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
   }else await showDataset("ingredients",parentFor("ingredients"));
  }
- const adminGroups=[["Suppliers & Prices",["vendors"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Staff",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow","arrangements"]],["Company & Email",["company","email","appearance"]]];
+ const adminGroups=[["Suppliers & Prices",["vendors"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Ragasaan Team",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow","arrangements"]],["Company & Email",["company","email","appearance"]]];
  const productGroup=["ingredients","additional","prices"];
  const detachedMasterTabs=new Set(["foodmenus","recipes","menustudio"]);
  const generalSettingsTab=t=>!productGroup.includes(t)&&!detachedMasterTabs.has(t)&&paneAllowed(t);
@@ -1213,7 +1213,10 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="additional")await onAdditionalOpen();
    else if(tab==="staffing"){
     const ops=$("admin-staffing-ops"),team=$("admin-team-section");ops.hidden=getProfile()?.role!=="Admin";team.hidden=!datasetAllowed("contacts");
-    if(!ops.hidden)await showOperations(tab,ops);
+    if(!ops.hidden){
+     const link=document.createElement("button");link.type="button";link.textContent="Open Staff Profiles";
+     link.onclick=()=>$("open-staff-profiles").click();ops.replaceChildren(link);
+    }
     if(!team.hidden)await showDataset("contacts",$("admin-team-editor"));
    }
    else if(tab==="cclgformulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="cclgformulas"]'),"cclg");await showOperations(tab,$("admin-cclg-formulas"));}
@@ -1242,7 +1245,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
   await showTab(pane);
  });
- $("admin-edit-agency-recipients").addEventListener("click",()=>showTab("staffing"));
+ $("admin-edit-agency-recipients").addEventListener("click",()=>$("open-staff-profiles").click());
  $("admin-edit-supplier-recipients").addEventListener("click",()=>{$("admin-vendor-dataset").value="vendor_data";showTab("vendors");});
  $("admin-product-price-import").addEventListener("click",()=>{$("admin-vendor-dataset").value="po_supplier_prices";showTab("prices").then(()=>{$("admin-price-import").open=true;});});
  $("admin-open-additional-records").addEventListener("click",()=>showTab("additional"));

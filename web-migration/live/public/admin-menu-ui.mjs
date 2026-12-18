@@ -175,6 +175,8 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    else{paintSectionNav();notice(settingsStatus,"This account has no Menu Studio settings permission.");}
   }catch(e){errorPopup(e,settingsStatus);}
  }
+ let startMasterDish=false;
+ document.addEventListener("ops:new-master-dish",()=>{startMasterDish=true;});
  async function loadOverview(){
   const root=$("admin-menu-overview");root.replaceChildren();
   if(!permission("menuAdmin")){root.append(el("span","Menu Studio permissions follow the unified role matrix."));return;}
@@ -182,6 +184,7 @@ export function mountMenuMaster({call,allowed,$,openPermissions}){
    const r=await call("/api/menu/admin/overview");
    writesEnabled=r.writesEnabled===true;
    $("admin-menu-new").hidden=!writesEnabled||!permission("menuMaster","add");
+   if(startMasterDish){startMasterDish=false;if(!$("admin-menu-new").hidden)$("admin-menu-new").click();}
    draw();
    if(!writesEnabled)root.append(el("span","Master editing disabled until integrated menu workflow is verified"));
    for(const [label,n] of [["Dishes",r.counts?.dishes||0],["Settings",r.counts?.settings||0],["Events",r.counts?.events||0]])root.append(el("span",label+": "+n));

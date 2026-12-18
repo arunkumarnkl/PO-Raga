@@ -1,6 +1,6 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession} from "./drinks-package-master.mjs";
+import {normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -847,10 +847,25 @@ export async function mountPackageMaster({host,call,active=()=>true}){
  const save=btn(tools,"Save package master",async()=>{
   if(busy||!active())return;busy=true;save.disabled=add.disabled=true;editor.inert=true;
   try{
+   for(const p of draft){
+    if(!p.mixerUpgrades?.length)continue;
+    for(const u of p.mixerUpgrades){
+     const issue=message=>{throw Error(p.name+" · "+u.format+" · "+message);};
+     if(!(u.incrementPence>0))issue("Enter an additional charge of at least £0.01 or disable this format.");
+     const seen=new Set();
+     for(const row of u.mappings){
+      if(!row.ref)issue("Choose a replacement for "+row.label+".");
+      if(seen.has(row.ref))issue("Choose a different replacement for "+row.label+". Each mixer needs a unique product.");
+      seen.add(row.ref);
+     }
+    }
+    try{normalizeMixerUpgrades(p.mixerUpgrades,p.groups);}
+    catch{throw Error(p.name+" · Refresh product mappings and check every regular mixer has a distinct replacement.");}
+   }
    const result=await call("/api/drinks-packages","POST",{expectedRevision:data.revision,packages:draft});
    if(!active())return;data.revision=result.revision;dirty=false;status.textContent="Saved. Existing approved package snapshots and issued POs are unchanged.";
    draw();
-  }catch(e){if(active())errorPopup(e.message+" — changes have not been saved.",status);}
+  }catch(e){if(active())status.textContent=e.message+" — changes have not been saved.";}
   finally{busy=false;save.disabled=add.disabled=false;editor.inert=false;}
  });
  function draw(){
@@ -936,7 +951,7 @@ export async function mountPackageMaster({host,call,active=()=>true}){
    const drawPremium=()=>{
     body.replaceChildren();
     const regular=p.groups.filter(g=>(g.mixerGroup??g.id==="mixers")&&g.kind==="product").flatMap(g=>g.choices.filter(c=>c.label.trim()).map(c=>({groupId:g.id,label:c.label,ref:c.ref})));
-    const options=data.options.products.filter(x=>/mixer/i.test(x.category));
+    const options=data.options.products.filter(x=>/mixer/i.test(x.category)&&!/juice|soft/i.test(x.category)&&!regular.some(c=>c.ref===x.id));
     for(const format of SOFT_DRINK_FORMATS.filter(x=>x!=="Regular")){
      const section=make("fieldset");section.append(make("legend",format));body.append(section);
      const config=p.mixerUpgrades?.find(u=>u.format===format);
@@ -953,7 +968,7 @@ export async function mountPackageMaster({host,call,active=()=>true}){
      const table=make("table"),head=make("tr"),thead=make("thead"),tbody=make("tbody");
      for(const name of ["Included regular mixer","Premium replacement product"])head.append(make("th",name));
      thead.append(head);table.append(thead,tbody);section.append(table);
-     const current=(c)=>config.mappings.find(m=>m.groupId===c.groupId&&m.label===c.label);
+     const current=(c)=>config.mappings.find(m=>m.groupId===c.groupId&&m.label.trim()===c.label.trim());
      const valid=config.mappings.length===regular.length&&regular.every(c=>current(c));
      if(!valid)section.append(make("p","Regular mixer choices changed. Rebuild the format mappings and review before saving."));
      btn(section,"Refresh product mappings",()=>{
@@ -965,7 +980,7 @@ export async function mountPackageMaster({host,call,active=()=>true}){
       const choices=[["","Choose replacement"],...options.filter(x=>x.id!==c.ref).map(x=>[x.id,x.label])];
       if(existing?.ref&&!choices.some(x=>x[0]===existing.ref))choices.push([existing.ref,"Existing mapping — review required"]);
       select(cell,"Replacement",choices,existing?.ref,v=>{
-       if(existing)existing.ref=v;else config.mappings.push({groupId:c.groupId,label:c.label,ref:v});
+       config.mappings=regular.map(r=>({groupId:r.groupId,label:r.label.trim(),ref:r===c?v:current(r)?.ref||""}));
        changed();
       });
      }
