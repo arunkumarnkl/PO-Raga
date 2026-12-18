@@ -248,3 +248,53 @@ export function validateEditableFloorBatches(rows,plan,settings,restConfirmed){
  for(const [t,n] of demand)if((coverage.get(t)||0)<n)throw Error("Edited batches leave uncovered floor duties at "+Math.floor(t%1440/60)+":"+String(t%60).padStart(2,"0")+".");
  return true;
 }
+
+export function counterPlan(pax,base,count,team,m){
+ const suggested=Math.ceil(pax/m.counterGuests);
+ const counters=Number(count)||suggested,perCounter=Number(team)||m.counterTeam;
+ if(!Number.isSafeInteger(counters)||counters<1||!Number.isSafeInteger(perCounter)||perCounter<1||perCounter>100)throw Error("Check counter count and staff per counter.");
+ const duty=counters*perCounter,support=(counters-1)*m.extraCounterSupport;
+ const staff=Math.max(2,base+support,duty),opening=Math.ceil(staff/2),closing=staff-opening;
+ return {suggested,counters,perCounter,duty,support,staff,opening,closing,base};
+}
+export function shiftTransport(rows,actualShift,hm){
+ const waves=new Map(),changes=new Map();
+ let minutes=0,posts=0,peak=0,active=0;
+ const delta=(time,count)=>changes.set(time,(changes.get(time)||0)+count);
+ for(const row of rows){
+  if(row.cancelled||row.count===0)continue;
+  const shift=actualShift(row),start=hm(row.start),end=start+shift.clockMinutes;
+  posts+=row.count;minutes+=shift.minutes;
+  delta(start,row.count);delta(end,-row.count);
+  for(const [direction,time] of [["Arrive",start-30],["Leave",end]]){
+   const agency=row.agencyId||"",key=JSON.stringify([agency,time,direction]);
+   const wave=waves.get(key)||{key,agency,time,direction,count:0};
+   wave.count+=row.count;waves.set(key,wave);
+  }
+ }
+ for(const [,change] of [...changes].sort(([a],[b])=>a-b)){active+=change;peak=Math.max(peak,active);}
+ return {posts,peak,minutes,waves:[...waves.values()].sort((a,b)=>a.time-b.time)};
+}
+
+export function cleanBatchSettings(raw={}){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid batch settings");
+ const number=(key,fallback,min,max,step=1)=>{
+  const value=raw[key]==null||raw[key]===""?fallback:Number(raw[key]);
+  if(value===null)return null;
+  if(!Number.isFinite(value)||value<min||value>max||(step!==0&&value%step!==0))throw Error("Invalid "+key);
+  return value;
+ };
+ const slots=(key)=>{
+  const input=raw[key]??[];
+  if(!Array.isArray(input)||input.length>48)throw Error("Invalid transport schedule");
+  const seen=new Set();
+  return input.map(r=>{
+   const time=Number(r.time),capacity=Number(r.capacity);
+   if(!Number.isSafeInteger(time)||time<0||time>2850||time%30||!Number.isSafeInteger(capacity)||capacity<1||capacity>1000||seen.has(time))throw Error("Use unique half-hour transport times and positive capacity");
+   seen.add(time);return {time,capacity};
+  }).sort((a,b)=>a.time-b.time);
+ };
+ const result={enabled:raw.enabled===true,arrivals:slots("arrivals"),departures:slots("departures"),minimumBreak:number("minimumBreak",30,30,60,30),maxContinuous:number("maxContinuous",360,60,720,30),maxSpan:number("maxSpan",720,60,1440,30),maxPaid:number("maxPaid",690,30,1440,30),guestSetupMinutes:number("guestSetupMinutes",null,0,120,0),guestClosingMinutes:number("guestClosingMinutes",null,0,120,0),openingStaff:number("openingStaff",null,1,1000)};
+ if(result.maxPaid>result.maxSpan||result.minimumBreak>=result.maxContinuous)throw Error("Check shift and break limits");
+ return result;
+}

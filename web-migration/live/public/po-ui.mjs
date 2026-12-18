@@ -57,7 +57,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  };
  const warehouseSource=source=>source==="Unit"||source==="warehouse-alc";
  const routeMap=new Map();
- const routeChoices=id=>catalogItem(id)?.locations||[];
+ const routeChoices=id=>{
+  if(manualItems.some(x=>!x.catalogId&&"manual-"+x.key===id))
+   return Array.from($("po-manual-source").options,o=>({source:o.value,name:o.textContent}));
+  return catalogItem(id)?.locations||[];
+ };
  const sourceLabel=source=>warehouseSource(source)?"Raga-Unit":routeMap.get(source)||(source==="Supplier"?"Champers":source);
  const destinationLabel=source=>source==="warehouse-alc"?"Warehouse · Alcohol":source==="Unit"?"Warehouse · General":sourceLabel(source);
  const pickers=new Map();
@@ -485,7 +489,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    let moved=0;
    for(const id of selectedProducts){
     const row=byEligible.get(id);if(!row||row.source===destination||garnish(row))continue;
-    sourceOverrides[id]=destination;moved++;
+    delete supplierOffers[id];sourceOverrides[id]=destination;moved++;
     const key=groupKey(destination,categoryOf({...row,source:destination}));
     collapsedCategories.delete(key);expandedCategories.add(key);
    }
@@ -668,25 +672,36 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(row.warning){const note=el("small",row.warning);note.className="po-row-warning-text";ingredient.append(note);}
    const details=el("div");details.className="po-line-extra";
    details.append(el("small",[row.category,row.priceMissing?"No price":"£"+Number(row.net||0).toFixed(2)].filter(Boolean).join(" · ")));
-   if(row.routeParts?.length){
+   const splitActive=!!(row.routeParts?.length&&sourceAllocation[row.id]);
+   if(splitActive){
     const split=el("small",row.routeParts.map(x=>sourceLabel(x.source)+" · "+x.quantity+" "+x.unit).join(" | "));
     split.className="po-row-allocation";text.append(split);
     const remove=el("button","Clear allocation");remove.type="button";remove.className="secondary";
     remove.addEventListener("click",()=>{delete sourceAllocation[row.id];changedOrder();});details.append(remove);
    }
    const select=el("select");select.setAttribute("aria-label","Source for "+row.ingredient);select.className="po-row-source";select.dataset.poSource=row.id;
-   if(row.routeParts?.length){select.disabled=true;select.title="Split saved in Stock & orders. Clear the allocation to use one destination.";}
+   if(splitActive){
+    const current=el("option","Split · change");current.value="";current.selected=true;current.disabled=true;
+    select.append(current);select.title="Choose one destination to replace the split allocation.";
+   }
+   if(!canSave())select.disabled=true;
    if(garnish(row)){select.dataset.warehouseOnly="1";select.disabled=true;select.title="Garnishes are warehouse-only.";}
    const availableRoutes=routeChoices(row.id).map(c=>c.source);
    const validSaved=availableRoutes.includes(row.source)||row.source==="Supplier"&&availableRoutes.some(x=>/^champers$/i.test(sourceLabel(x)))||row.source==="Majestics"&&availableRoutes.some(x=>/^majestics?$/i.test(sourceLabel(x)));
    const shownRoutes=garnish(row)?["Unit"]:[...new Set([row.source,...availableRoutes].filter(Boolean))];
-   for(const name of shownRoutes){const isLegacy=!garnish(row)&&name===row.source&&!validSaved;const option=el("option",isLegacy?destinationLabel(name)+" · review required":destinationLabel(name));option.value=name;option.selected=name===row.source;option.disabled=isLegacy;select.append(option);}
+   for(const name of shownRoutes){const isLegacy=!garnish(row)&&name===row.source&&!validSaved;const option=el("option",isLegacy?destinationLabel(name)+" · review required":destinationLabel(name));option.value=name;option.selected=!splitActive&&name===row.source;option.disabled=isLegacy;select.append(option);}
    if(!garnish(row)&&!availableRoutes.length){
     const unavailable=el("option","No mapped location · review Products");unavailable.disabled=true;unavailable.value="";unavailable.selected=true;select.append(unavailable);select.disabled=true;
     select.title="No active supplier or warehouse location is mapped to this product. Review product availability in Products & Supplier Catalogue, then reopen the draft.";
    }
    select.addEventListener("change",()=>{
     if(!canSave()||!availableRoutes.includes(select.value))return;
+    if(splitActive){
+     if(!window.confirm("Replace the split for "+row.ingredient+" and route all quantities to "+destinationLabel(select.value)+"?")){
+      select.value="";return;
+     }
+     delete sourceAllocation[row.id];
+    }
     delete supplierOffers[row.id];sourceOverrides[row.id]=select.value;
     const name=categoryOf({...row,source:select.value}),destination=groupKey(select.value,name);
     if(source&&source!==select.value)$("po-filter-supplier").value="";
@@ -694,6 +709,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     collapsedCategories.delete(destination);expandedCategories.add(destination);
     changedOrder();
    });
+   if(!garnish(row)&&availableRoutes.length<=1){
+    const hint=el("small",availableRoutes.length?"One mapped source · edit locations in Products":"No source · map in Products");
+    hint.className="po-row-warning-text";text.append(hint);
+   }
    line.append(select,text);
    const offers=last?.supplierOfferChoices?.[row.id]||[],selectedOffer=supplierOffers[row.id];
    if(!row.routeParts?.length&&(offers.length||selectedOffer)){
