@@ -2015,18 +2015,23 @@ body.ops-unified #workspace #ops-event-workspace
 }
 
 /* Auto-hide module and Event Sheet ribbons. Expansion overlays the document;
-   pinning deliberately reserves space. The mobile module bar stays unchanged. */
+   pinning deliberately reserves space. Unpinned module rows keep their position
+   when labels appear, so moving onto an icon never changes its click target. */
 .ops-ribbon-pin{display:none}
 @media screen and (min-width:741px){
  body.ops-unified #workspace{padding-left:42px}
  body.ops-unified #workspace:has(>.ops-sidebar[data-ribbon-pinned]){padding-left:var(--ops-nav-width)}
  body.ops-unified #workspace>.ops-sidebar{width:var(--ops-nav-width);overflow:hidden}
- body.ops-unified #workspace>.ops-sidebar>.ops-ribbon-pin{display:block;width:100%;min-height:34px;padding:4px;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--ui-border,#aaa);white-space:nowrap;text-align:left}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:42px}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) :is(.ops-brand,.ops-sidebar-footer,.ops-ribbon-pin span){display:none}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav{padding:3px}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav button{font-size:0!important;gap:0;padding:4px;min-height:34px;justify-content:center}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav .ops-icon{font-size:18px!important;min-width:18px}
+ body.ops-unified #workspace>.ops-sidebar>.ops-ribbon-pin{display:block;width:100%;height:34px;flex:0 0 34px;padding:4px;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--ui-border,#aaa);white-space:nowrap;text-align:left;box-sizing:border-box}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) :is(.ops-brand,.ops-sidebar-footer){display:none}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-side-nav{padding:3px;scrollbar-width:thin}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-nav-group{flex-shrink:0}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-nav-heading{height:15px;box-sizing:border-box;padding:0 4px;line-height:15px;white-space:nowrap;overflow:hidden}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-side-nav button{height:34px;box-sizing:border-box;padding:4px;justify-content:flex-start;white-space:nowrap;overflow:hidden;gap:6px;font-size:clamp(11px,1vw,13px)}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]){width:42px}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-ribbon-pin span{display:none}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-side-nav button{font-size:0!important;gap:0}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-nav-heading{visibility:hidden}
 }
 @media screen and (min-width:1025px){
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:not([data-document-view=overview]){grid-template-columns:38px minmax(0,1fr)}
@@ -2039,14 +2044,7 @@ body.ops-unified #workspace #ops-event-workspace
 }
 @media print{.ops-ribbon-pin{display:none!important}}
 
-/* Dismiss hover overlay immediately after choosing a module or section. */
-@media screen and (min-width:741px){
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]){width:42px}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) :is(.ops-brand,.ops-sidebar-footer,.ops-ribbon-pin span){display:none}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav{padding:3px}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav button{font-size:0!important;gap:0;padding:4px;min-height:34px;justify-content:center}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav .ops-icon{font-size:18px!important;min-width:18px}
-}
+/* Dismiss the Event Sheet hover overlay after choosing a section. */
 @media screen and (min-width:1025px){
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned]){width:38px;overflow:hidden;box-shadow:none}
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned])>:not(.ops-ribbon-pin),body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned])>.ops-ribbon-pin span{display:none!important}
@@ -2540,9 +2538,6 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[dat
  #ops-mobile-nav{display:none}
  body.ops-unified #workspace :is(#ops-mobile-nav,#ops-more-links) button[aria-current=page]{background:var(--shell-soft);border-color:var(--shell-accent);color:var(--shell-action)}
  body.ops-unified #workspace :is(#ops-search-open,.ops-mobile-link,.ops-quick-actions button,.ops-search-result,.ops-kpi):focus-visible{outline:2px solid #57421b!important;outline-offset:2px}
-}
-@media screen and (min-width:741px){
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-nav-heading{display:none}
 }
 @media screen and (max-width:1000px){
  body.ops-unified #workspace .ops-bottom-grid{grid-template-columns:minmax(0,1fr)}
