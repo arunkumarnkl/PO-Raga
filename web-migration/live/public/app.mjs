@@ -259,6 +259,7 @@ const errorText={
  FLOOR_ATTACHMENT_TOO_LARGE:"Choose a floor plan file under 5 MB (PDF, PNG or JPEG).",
  FLOOR_ATTACHMENT_TYPE_INVALID:"The file contents do not match a supported PDF, PNG or JPEG file.",
  INVALID_FLOOR_ATTACHMENT:"The floor plan file could not be read. Select the original PDF, PNG or JPEG again.",
+ SELECT_ACTIVE_ALLERGEN_MASTER_DISH:"Choose an active dish from the allergen database before saving.",
  CLIENT_REVIEW_STALE:"The saved Event Sheet or menu revision no longer matches. Save the current Event Sheet, review and save Menu & Allergens, then preview the portal again.",
  EVENT_REVIEW_EXPIRED:"This event date has passed. New client review links cannot be created for an expired event.",
  INVALID_EVENT_DATE:"Check the saved event date before creating a client review link.",

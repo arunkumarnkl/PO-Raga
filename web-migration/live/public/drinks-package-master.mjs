@@ -1688,9 +1688,16 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
  const special=raw.special.map(x=>{
   if(!obj(x)||!allowedSessions.has(x.session)||!["catalogue","custom"].includes(x.kind))throw Error("INVALID_SPECIAL_REQUEST");
   const note=str(x.note||"",400);
-  if(x.kind==="custom"){const label=str(x.label,120);if(!label)throw Error("REQUEST_NAME_REQUIRED");return {kind:x.kind,session:x.session,label,note};}
+  let context={};
+  if(x.groupId!==undefined){
+   const packageId=key(x.packageId),groupId=key(x.groupId),meal=x.meal||"";
+   const pack=packages.find(p=>p.id===packageId),group=pack?.groups.find(g=>g.id===groupId);
+   if(!group||meal!==(pack.type==="soft"?x.session:""))throw Error("INVALID_REQUEST_CATEGORY");
+   context={packageId,groupId,meal,category:group.name};
+  }
+  if(x.kind==="custom"){const label=str(x.label,120);if(!label)throw Error("REQUEST_NAME_REQUIRED");return {...context,kind:x.kind,session:x.session,label,note};}
   const item=requests.find(r=>r.id===x.itemId);if(!item)throw Error("UNKNOWN_REQUEST_ITEM");
-  return {kind:x.kind,session:x.session,itemId:item.id,label:item.label,note};
+  return {...context,kind:x.kind,session:x.session,itemId:item.id,label:item.label,note};
  });
  return {alcohol,soft,special};
 }

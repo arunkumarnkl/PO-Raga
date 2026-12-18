@@ -11,7 +11,24 @@ const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite
 // New event-linked tables are protected by default, rather than implicitly
 // becoming eligible for cascade deletion. A schema inspection failure fails closed.
 export async function removalDependencies(db){
- const rows=await tableRows(db,querySchema);
+ let rows;
+ try{rows=await tableRows(db,querySchema);}
+ catch{
+  // Some D1 environments disallow table-valued pragmas. Inspect every table
+  // with the statement form instead. Missing metadata must still block removal.
+  const tables=await tableRows(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+  rows=[];
+  const linked=new Set(["event_id","planning_event_id","menu_event_id","order_id","po_order_id","linked_po_id","drinks_po_id"]);
+  for(let i=0;i<tables.length;i+=30){
+   const chunk=tables.slice(i,i+30);
+   const info=await db.batch(chunk.map(t=>db.prepare("PRAGMA table_info("+quote(t.name)+")")));
+   for(const [j,t] of chunk.entries()){
+    const columns=info[j]?.results;
+    if(!columns?.length||columns.some(c=>typeof c.name!=="string"))throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");
+    for(const c of columns)if(linked.has(c.name.toLowerCase()))rows.push({table_name:t.name,column_name:c.name.toLowerCase()});
+   }
+  }
+ }
  for(const required of ["ops_event_sheet","ms_events","weekly_planning_po_links"])
   if(!rows.some(r=>r.table_name===required))throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");
  const clauses=new Map();

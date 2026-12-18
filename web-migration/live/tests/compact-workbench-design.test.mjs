@@ -17,7 +17,7 @@ test("PO layout retains editable quantity, supplier routing, and calculation tot
  const template=html.match(/<template id="po-supplier-table-template">[\s\S]*?<\/template>/)[0];
  assert.equal((template.match(/<th /g)||[]).length,8);
  assert.doesNotMatch(template,/Total Calc\.|po-calculated-total/);
- assert.match(ui,/label\.colSpan=8/);
+ assert.match(ui,/label\.colSpan=4\+displayed\.length/);
  assert.match(template,/class="po-product-col">Supplier \/ product<\/th>/);
  assert.doesNotMatch(template,/class="po-source-col"/);
  assert.match(ui,/tr\.append\(makeInput\(row,"Order Qty",row\.quantity\)\)/);
@@ -36,7 +36,7 @@ test("Shared screen design preserves separate scoped staffing and PO queues and 
  assert.match(p,/"Description","Floor Staff\/Agency",""/);
  assert.doesNotMatch(p,/"Description","Role agency","Shift agency"/);
  assert.doesNotMatch(p,/class="staff-workbench-links"|id="staff-timing-preview"|id="staff-settings"/);
- assert.match(p,/form\(title,header\+staffingControls\(e,suggestionCell\)/);
+ assert.match(p,/form\(title,header\+counterTools\+staffingControls\(e,suggestionCell\)/);
  assert.match(p,/data-staff-state=/);
  assert.match(css,/height:22px!important/);
  assert.match(css,/border:0!important/);

@@ -306,3 +306,14 @@ test("A recoverably archived event PO cannot be edited or dispatched through dir
  db.archivedPoIds.delete(order.id);
  assert.equal((await route(db,item+"/cancel","POST",{expectedRevision:1},admin)).status,200);
 });
+
+test("Custom drink row routing persists after saving and reopening the order",async()=>{
+ const db=mockD1();
+ const input={...plan,manualItems:[{key:"soda",name:"Special soda",category:"Others",unit:"bottles",source:"Supplier",quantity:3,unitPrice:1}],sourceOverrides:{"manual-soda":"Unit"}};
+ const response=await route(db,"/api/po/orders","POST",input);
+ assert.equal(response.status,201);
+ const id=(await response.json()).order.id;
+ const result=await (await route(db,"/api/po/orders/"+id)).json();
+ assert.equal(result.plan.sourceOverrides["manual-soda"],"Unit");
+ assert.equal(result.snapshot.order.find(x=>x.id==="manual-soda").source,"Unit");
+});

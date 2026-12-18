@@ -1,8 +1,8 @@
 // Draft floor-team scheduler. Uses explicit Admin transport slots and confirmed task windows. Heuristic only; no saved staffing writes.
 export function planFloorBatches(input) {
  const {tasks,arrivals,departures,breakWindows,minimumBreak,maxContinuous,maxSpan,maxPaid=maxSpan,briefing=30,step=30,restConfirmed=false}=input;
- const isTime=n=>Number.isSafeInteger(n)&&n>=0&&n<=2880&&n%30===0;
- if(step!==30||briefing!==30||![minimumBreak,maxContinuous,maxSpan,maxPaid].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1440&&n%step===0)||minimumBreak>=maxContinuous||maxPaid>maxSpan)throw Error("Invalid planning limits");
+ const isTime=n=>Number.isSafeInteger(n)&&n>=0&&n<=2880&&n%step===0;
+ if(![15,30].includes(step)||briefing!==30||![minimumBreak,maxContinuous,maxSpan,maxPaid].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1440&&n%step===0)||minimumBreak>=maxContinuous||maxPaid>maxSpan)throw Error("Invalid planning limits");
  if(![tasks,arrivals,departures,breakWindows].every(Array.isArray)||!tasks.length||!arrivals.length||!departures.length)throw Error("Confirm tasks, Admin transport and break windows");
  const demand=new Map(),warnings=[];
  for(const t of tasks){
@@ -149,7 +149,7 @@ export function buildEventFloorPlan(state,event,M){
  if(!settings.arrivals.length||!settings.departures.length||settings.openingStaff==null)return blocked(["Set Admin transport slots and opening team capacity."]);
  const calc=M.staffCalc(state,event),t=M.staffingTimingConfig(event.calc||{}),tasks=[],windows=[],warnings=[];
  const time=v=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
- const roundStart=n=>Math.floor(n/30)*30,roundEnd=n=>Math.ceil(n/30)*30;
+ const roundStart=n=>Math.floor(n/15)*15,roundEnd=n=>Math.ceil(n/15)*15;
  const active=(event.sessions||[]).filter(r=>Number(r.pax)>0);
  const timing={breakfast:[t.breakfastStart,t.breakfastEnd],lunch:[t.lunchStart,t.lunchEnd],reception:[t.receptionStart,t.dinnerStart],dinner:[t.dinnerStart,t.dessertEnd]};
  for(const s of active){
@@ -157,6 +157,14 @@ export function buildEventFloorPlan(state,event,M){
   const pair=timing[key],start=time(pair?.[0]),rawEnd=time(pair?.[1]);
   if(!row||!Number.isSafeInteger(row.staff)||row.staff<1||start===null||rawEnd===null||rawEnd===start){warnings.push(s.name+": confirm service staffing and timings.");continue;}
   const end=rawEnd<start?rawEnd+1440:rawEnd;
+  if(row.counter){
+   const p=row.counter,serviceStart=roundStart(start),serviceEnd=roundEnd(end);
+   const opening=roundStart(start-matrix.counterSetupMinutes),finish=roundEnd(end+matrix.counterClearMinutes);
+   if(opening<0||finish>2880||p.opening>settings.openingStaff){warnings.push(s.name+": check fixed setup, closing and opening capacity.");continue;}
+   tasks.push({start:opening,end:serviceStart,staff:p.opening},{start:serviceStart,end:serviceEnd,staff:p.staff},{start:serviceEnd,end:finish,staff:p.closing});
+   windows.push({name:s.name,opening,serviceStart,serviceEnd,finish,limit:p.staff});
+   continue;
+  }
   const table=row.ratioBasis==="tables";
   const setupRate=table?null:settings.guestSetupMinutes,clearRate=table?null:settings.guestClosingMinutes;
   const venue=state.venues?.find(v=>v.id===event.venueId);
@@ -195,7 +203,11 @@ export function buildEventFloorPlan(state,event,M){
  if(!arrivals.length)return blocked(["No Admin arrival slot covers this event."]);
  // Breaks can fall anywhere in the working window; the solver must retain coverage during them.
  const horizon=Math.max(...windows.map(w=>w.finish));
- const result=planFloorBatches({tasks,arrivals,departures:settings.departures,breakWindows:[{start:first,end:horizon}],minimumBreak:settings.minimumBreak,maxContinuous:settings.maxContinuous,maxSpan:settings.maxSpan,maxPaid:settings.maxPaid,restConfirmed:false});
+ const result=planFloorBatches({step:15,tasks,arrivals,departures:settings.departures,breakWindows:[{start:first,end:horizon}],minimumBreak:settings.minimumBreak,maxContinuous:settings.maxContinuous,maxSpan:settings.maxSpan,maxPaid:settings.maxPaid,restConfirmed:false});
+ if(windows.length===1&&windows[0].limit&&result.staffCount>windows[0].limit){
+  result.complete=false;result.approvalReady=false;
+  result.warnings.push("Transport or rest constraints exceed the shared team limit. Adjust slots before applying.");
+ }
  return {...result,enabled:true,windows,tasks};
 }
 
@@ -227,12 +239,62 @@ export function validateEditableFloorBatches(rows,plan,settings,restConfirmed){
    if(pause!==settings.minimumBreak)throw Error("Use the Admin short-break duration.");
    const rawBreak=parse(r.breakStart);b=rawBreak<start?rawBreak+1440:rawBreak;
    const rawBreakEnd=parse(r.breakEnd);
-   if(!Number.isSafeInteger(b)||b%30||b<=ready||b+pause>=end||(b+pause)%1440!==rawBreakEnd||b-start>settings.maxContinuous||end-b-pause>settings.maxContinuous)throw Error("Check scheduled break times and continuous duty limits.");
+   if(!Number.isSafeInteger(b)||b%15||b<=ready||b+pause>=end||(b+pause)%1440!==rawBreakEnd||b-start>settings.maxContinuous||end-b-pause>settings.maxContinuous)throw Error("Check scheduled break times and continuous duty limits.");
   }else if(r.breakStart||r.breakEnd||end-start>settings.maxContinuous)throw Error("A valid scheduled break is required.");
-  for(let t=ready;t<end;t+=30)if(b===null||t<b||t>=b+pause)coverage.set(t,(coverage.get(t)||0)+count);
+  for(let t=ready;t<end;t+=15)if(b===null||t<b||t>=b+pause)coverage.set(t,(coverage.get(t)||0)+count);
  }
  const demand=new Map();
- for(const t of plan.tasks){const n=t.staff??Math.ceil(t.workMinutes/(t.end-t.start));for(let slot=t.start;slot<t.end;slot+=30)demand.set(slot,(demand.get(slot)||0)+n);}
+ for(const t of plan.tasks){const n=t.staff??Math.ceil(t.workMinutes/(t.end-t.start));for(let slot=t.start;slot<t.end;slot+=15)demand.set(slot,(demand.get(slot)||0)+n);}
  for(const [t,n] of demand)if((coverage.get(t)||0)<n)throw Error("Edited batches leave uncovered floor duties at "+Math.floor(t%1440/60)+":"+String(t%60).padStart(2,"0")+".");
  return true;
+}
+
+export function counterPlan(pax,base,count,team,m){
+ const suggested=Math.ceil(pax/m.counterGuests);
+ const counters=Number(count)||suggested,perCounter=Number(team)||m.counterTeam;
+ if(!Number.isSafeInteger(counters)||counters<1||!Number.isSafeInteger(perCounter)||perCounter<1||perCounter>100)throw Error("Check counter count and staff per counter.");
+ const duty=counters*perCounter,support=(counters-1)*m.extraCounterSupport;
+ const staff=Math.max(2,base+support,duty),opening=Math.ceil(staff/2),closing=staff-opening;
+ return {suggested,counters,perCounter,duty,support,staff,opening,closing,base};
+}
+export function shiftTransport(rows,actualShift,hm){
+ const waves=new Map(),changes=new Map();
+ let minutes=0,posts=0,peak=0,active=0;
+ const delta=(time,count)=>changes.set(time,(changes.get(time)||0)+count);
+ for(const row of rows){
+  if(row.cancelled||row.count===0)continue;
+  const shift=actualShift(row),start=hm(row.start),end=start+shift.clockMinutes;
+  posts+=row.count;minutes+=shift.minutes;
+  delta(start,row.count);delta(end,-row.count);
+  for(const [direction,time] of [["Arrive",start-30],["Leave",end]]){
+   const agency=row.agencyId||"",key=JSON.stringify([agency,time,direction]);
+   const wave=waves.get(key)||{key,agency,time,direction,count:0};
+   wave.count+=row.count;waves.set(key,wave);
+  }
+ }
+ for(const [,change] of [...changes].sort(([a],[b])=>a-b)){active+=change;peak=Math.max(peak,active);}
+ return {posts,peak,minutes,waves:[...waves.values()].sort((a,b)=>a.time-b.time)};
+}
+
+export function cleanBatchSettings(raw={}){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid batch settings");
+ const number=(key,fallback,min,max,step=1)=>{
+  const value=raw[key]==null||raw[key]===""?fallback:Number(raw[key]);
+  if(value===null)return null;
+  if(!Number.isFinite(value)||value<min||value>max||(step!==0&&value%step!==0))throw Error("Invalid "+key);
+  return value;
+ };
+ const slots=(key)=>{
+  const input=raw[key]??[];
+  if(!Array.isArray(input)||input.length>48)throw Error("Invalid transport schedule");
+  const seen=new Set();
+  return input.map(r=>{
+   const time=Number(r.time),capacity=Number(r.capacity);
+   if(!Number.isSafeInteger(time)||time<0||time>2850||time%30||!Number.isSafeInteger(capacity)||capacity<1||capacity>1000||seen.has(time))throw Error("Use unique half-hour transport times and positive capacity");
+   seen.add(time);return {time,capacity};
+  }).sort((a,b)=>a.time-b.time);
+ };
+ const result={enabled:raw.enabled===true,arrivals:slots("arrivals"),departures:slots("departures"),minimumBreak:number("minimumBreak",30,30,60,30),maxContinuous:number("maxContinuous",360,60,720,30),maxSpan:number("maxSpan",720,60,1440,30),maxPaid:number("maxPaid",690,30,1440,30),guestSetupMinutes:number("guestSetupMinutes",null,0,120,0),guestClosingMinutes:number("guestClosingMinutes",null,0,120,0),openingStaff:number("openingStaff",null,1,1000)};
+ if(result.maxPaid>result.maxSpan||result.minimumBreak>=result.maxContinuous)throw Error("Check shift and break limits");
+ return result;
 }

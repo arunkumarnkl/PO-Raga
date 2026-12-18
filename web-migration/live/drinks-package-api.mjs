@@ -98,7 +98,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(method==="GET"){
     const options=await packageOptions(db);
     const expanded=addRecipeChoices(structuredClone(master.packages),options),packages=admin?expanded:packageProjection(expanded,editor);
-    return json({ok:true,packages,revision:master.revision,canEdit:admin,canSelect:editor,options:editor?options:poReader?{products:[],recipes:options.recipes,recipeProducts:options.recipeProducts}:{products:[],recipes:[],recipeProducts:[]},requests:editor?requestItems(options):[]});
+    return json({ok:true,packages,revision:master.revision,canEdit:admin,canSelect:editor,options:admin||editor?options:poReader?{products:[],recipes:options.recipes,recipeProducts:options.recipeProducts}:{products:[],recipes:[],recipeProducts:[]},requests:editor?requestItems(options):[]});
    }
    if(method!=="POST"||!admin)return fail("ROLE_FORBIDDEN",403);
    const input=await request.json();if(input.expectedRevision!==master.revision)return fail("REVISION_CONFLICT",409);

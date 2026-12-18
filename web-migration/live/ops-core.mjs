@@ -1670,7 +1670,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     text(info.venueContactName||"",80)===null||text(info.venueContactPhone||"",35)===null||
     text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||
     !Array.isArray(info.sessions)||info.sessions.length>20||
-    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection"].includes(k))||
+    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection","counters"].includes(k))||
+     (s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
      text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
      text(s.hall||"",65)===null||!normalizeSessionService(s)||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
     return fail("INVALID_EVENT_INFO");

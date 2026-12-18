@@ -78,6 +78,39 @@ export function foodCardTheme(menu,selection="auto"){
  const key=String(menu.code||menu.id||menu.title||"");let hash=0;for(const char of key)hash=(Math.imul(hash,31)+char.codePointAt(0))>>>0;
  return foodCardThemes[hash%foodCardThemes.length];
 }
+const dishKey=value=>String(value||"").normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+export function rankMasterDishes(dishes,query,category=""){
+ const q=dishKey(query),words=q.split(" ").filter(Boolean);
+ return dishes.filter(d=>!category||d.category===category).map(d=>{
+  const key=dishKey(d.name),tokens=key.split(" ");
+  const common=words.filter(w=>tokens.some(t=>t.startsWith(w))).length;
+  const score=!q?1:key===q?4:key.startsWith(q)?3:key.includes(q)?2:common/Math.max(words.length,tokens.length);
+  return {d,score};
+ }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.d);
+}
+export function cardSuggestions(dishes){
+ const byId=new Map(),byName=new Map();
+ for(const d of dishes){
+  byId.set(d.id,d);
+  const k=dishKey(d.name);
+  if(k)byName.set(k,byName.has(k)?null:d);
+ }
+ return r=>byId.get(r.dishId)||byName.get(dishKey(r.name))||null;
+}
+// Per-row revisions protect the original wording. Failed rows remain available for review.
+export async function linkCardRows(call,code,selected){
+ const failed=new Map();
+ for(const [r,d] of selected){
+  try{
+   if(!r.entryId||!d?.id)throw Error("Choose an existing dish.");
+   await call("/api/menu/admin/food-cards/"+encodeURIComponent(code)+"/items/"+encodeURIComponent(r.entryId),"PATCH",{
+    name:r.name,section:r.section,subsection:r.subsection,recipeId:d.id,confirmed:true,revision:r.revision
+   });
+   Object.assign(r,{dishId:d.id,matchStatus:"Admin confirmed",revision:r.revision+1});
+  }catch(e){failed.set(r,e.message||"Refresh this card and retry.");}
+ }
+ return failed;
+}
 export function mountFoodRecipeBook({call,$,say}){
  let canEdit=false,expanded="",dishAccess={canEdit:false,canDelete:false},loadEpoch=0;
  let dishes=[],menus=[],loaded=false,mode="menus",search="",cardDesign="auto";
@@ -108,38 +141,102 @@ export function mountFoodRecipeBook({call,$,say}){
  function button(label,action){
   const b=node("button","secondary",label);b.type="button";b.addEventListener("click",action);return b;
  }
- function editCardItem(menu,item={}){
-  const dialog=node("dialog"),form=node("form");dialog.append(form);
+ function editCardItem(menu,item={},anchor,onLinked){
+  const dialog=node("div","food-recipe-detail"),form=node("form");dialog.append(form);
+  form.style.cssText="display:flex;flex-wrap:wrap;align-items:end;gap:8px;width:100%";
+  dialog.close=()=>{dialog.remove();anchor.hidden=false;};
   form.append(node("h3",null,item.entryId?"Edit menu item":"Add menu item"));
   function field(label,value,max){
    const box=node("label",null,label),input=node("input");input.value=value||"";input.maxLength=max;box.append(input);form.append(box);return input;
   }
-  const name=field("Guest dish wording",item.name,500);name.required=true;
+  const name=field("Menu wording",item.name,500);name.required=true;name.readOnly=true;
   const section=field("Section",item.section,180),sub=field("Subsection",item.subsection,180);
-  const recipeLabel=node("label",null,"Recipe Book dish"),recipe=node("select");
-  recipe.append(new Option(item.entryId?"Keep current recipe":"Create recipe for this card",""));
-  for(const d of dishes){
-   const option=new Option([d.name,d.category,d.subcategory].filter(Boolean).join(" · "),d.id);
-   recipe.append(option);
+  const category=node("select"),recipe=node("select");
+  category.setAttribute("aria-label","Allergen master category");category.append(new Option("All categories",""));
+  for(const c of [...new Set(dishes.map(d=>d.category).filter(Boolean))].sort())category.append(new Option(c,c));
+  form.append(category);
+  const query=field("Search allergen master","",180);query.type="search";
+  recipe.required=true;recipe.setAttribute("aria-label","Matching master dishes");recipe.style.maxWidth="100%";
+  function options(initial){
+   const ranked=rankMasterDishes(dishes,query.value||(initial?item.name:""),category.value);
+   const suggested=initial&&dishes.find(d=>d.id===item.dishId);
+   recipe.replaceChildren(new Option(ranked.length?"Choose a master dish":"No matches",""));
+   for(const d of new Set([...(suggested?[suggested]:[]),...ranked.slice(0,80)]))recipe.append(new Option([d.name,d.category,d.subcategory,d.id].filter(Boolean).join(" · "),d.id));
+   if(suggested)recipe.value=suggested.id;
+   else if(initial&&item.name&&ranked.filter(d=>dishKey(d.name)===dishKey(item.name)).length===1)recipe.value=ranked[0].id;
   }
-  recipe.value=item.dishId||"";recipeLabel.append(recipe);form.append(recipeLabel);
-  const declaration=node("div","food-recipe-detail");form.append(declaration);const verify=node("input");verify.type="checkbox";verify.checked=confirmed(item)&&!!recipe.value;
-  const label=node("label");label.append(verify,document.createTextNode(" I have verified this recipe match"));form.append(label);
-  const showDeclaration=()=>{declaration.replaceChildren();const d=dishes.find(d=>d.id===recipe.value);if(d)declaration.append(detail(d));else declaration.append(node("p",null,"Select an existing master dish to review and link. New recipes require separate allergen review before confirmation."));};showDeclaration();recipe.addEventListener("change",()=>{verify.checked=false;if(!name.value&&recipe.value)name.value=dishes.find(d=>d.id===recipe.value)?.name||"";showDeclaration();});
+  options(true);form.append(recipe);
+  if(dishAccess.canAdd)form.append(button("+ Add new record",()=>{
+   const fields=$("admin-menu-form")?.querySelector(".ms-master-fields")?.cloneNode(true);
+   if(!fields){error.textContent="Master form unavailable. Reload the page.";return;}
+   const create=node("form","ms-master-form"),status=node("small"),submit=node("button",null,"Save to master");
+   submit.type="submit";status.setAttribute("role","status");
+   form.hidden=true;form.style.display="none";
+   dialog.append(create);
+   const close=()=>{create.remove();form.hidden=false;form.style.display="flex";query.focus();};
+   create.append(node("h4",null,"Add a dish to the master database"),fields,submit,button("Cancel",close),status);
+   create.reset();
+   const input=k=>create.elements.namedItem(k);
+   input("name").value=(query.value||item.name||"").slice(0,180);
+   input("category").value=category.value;input("name").focus();
+   create.onsubmit=async event=>{
+    event.preventDefault();if(create.inert)return;
+    const dish=Object.fromEntries(new FormData(create));
+    for(const k of ["allergens","mayContain","additionalDietaryLabels"])dish[k]=dish[k].split(/[,;\n]/).map(x=>x.trim()).filter(Boolean);
+    dish.name=dish.name.trim();dish.category=dish.category.trim();
+    const duplicate=dishes.find(d=>dishKey(d.name)===dishKey(dish.name));
+    if(duplicate){status.textContent="Already in the master · "+duplicate.name+" · "+duplicate.category+". Cancel and select it instead.";return;}
+    create.inert=true;
+    try{
+     const {id,revision}=await call("/api/menu/admin/dishes","POST",{dish});
+     if(!id)throw Error("Refresh the master to check whether the dish was saved.");
+     dishes.push({...dish,id,revision});
+     if(![...category.options].some(o=>o.value===dish.category))category.append(new Option(dish.category,dish.category));
+     category.value=dish.category;query.value=dish.name;options(false);recipe.value=id;showChoice();
+     close();error.textContent="Master record created. Confirm the link to this card.";
+    }catch(e){status.textContent=e.message;}finally{create.inert=false;}
+   };
+  }));
+  const chosen=node("small");form.append(chosen);
+  const showChoice=()=>{
+   const d=dishes.find(d=>d.id===recipe.value);
+   if(!item.entryId)name.value=d?.name||"";
+   chosen.textContent=d?[d.category,d.subcategory,d.id].filter(Boolean).join(" · "):"Choose an existing dish to link.";
+  };
+  recipe.onchange=showChoice;showChoice();
+  query.oninput=category.onchange=()=>{
+   options(false);recipe.size=Math.min(6,recipe.options.length);showChoice();
+  };
   const error=node("p");error.setAttribute("role","alert");form.append(error);
   const path="/api/menu/admin/food-cards/"+menu.code+"/items"+(item.entryId?"/"+item.entryId:"");
   let busy=false;
   async function save(method){
-   if(busy)return;if(method!=="DELETE"&&verify.checked&&!recipe.value){error.textContent="Select an existing master dish before confirming the link.";return;}busy=true;
+   if(busy)return;if(method!=="DELETE"&&!recipe.value){error.textContent="Select an existing master dish before confirming the link.";return;}busy=true;
    try{
-    await call(path,method,{name:name.value,section:section.value,subsection:sub.value,recipeId:recipe.value,confirmed:verify.checked,revision:item.revision});
+    if(method==="PATCH"&&onLinked&&section.value===(item.section||"")&&sub.value===(item.subsection||"")){
+     const dish=dishes.find(d=>d.id===recipe.value);
+     form.inert=true;
+     const failures=await linkCardRows(call,menu.code,[[item,dish]]);
+     form.inert=false;
+     if(failures.size)throw Error(failures.get(item));
+     dialog.close();onLinked();return;
+    }
+    await call(path,method,{name:name.value,section:section.value,subsection:sub.value,recipeId:recipe.value,confirmed:true,revision:item.revision});
+    const y=dialog.getBoundingClientRect().top;
+    const card=dialog.closest("details")||root().querySelector("details.food-menu-collection"),index=[...card.querySelectorAll(".food-menu-line")].indexOf(anchor.closest(".food-menu-line"));
     dialog.close();loaded=false;await open();
-   }catch(e){if(dialog.open)error.textContent=e.message;else say(e.message);}finally{busy=false;}
+    const current=root().querySelector("details.food-menu-collection");
+    if(current){current.open=true;const rows=current.querySelectorAll(".food-menu-line");
+     const next=rows[index]||rows[rows.length-1]||current;
+     window.scrollBy(0,next.getBoundingClientRect().top-y);
+     next.querySelector("button")?.focus({preventScroll:true});
+    }
+   }catch(e){if(dialog.isConnected)error.textContent=e.message;else say(e.message);}finally{busy=false;}
   }
-  const submit=node("button",null,"Save item");submit.type="submit";form.append(submit,button("Cancel",()=>dialog.close()));
+  const submit=node("button",null,item.entryId?"Accept match":"Add linked dish");submit.type="submit";form.append(submit,button("Cancel",()=>{dialog.close();onLinked?.();}));
   if(item.entryId)form.append(button("Remove from this card",()=>{if(window.confirm("Remove this item from "+menu.title+"?"))save("DELETE");}));
   form.addEventListener("submit",e=>{e.preventDefault();save(item.entryId?"PATCH":"POST");});
-  document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();name.focus();
+  anchor.hidden=true;anchor.after(dialog);query.focus();
  }
  function guestPreview(menu){
   const win=window.open("","_blank");if(!win){say("Allow the guest preview window to open.");return;}
@@ -166,15 +263,79 @@ export function mountFoodRecipeBook({call,$,say}){
  }
  function workbookMenu(menu,lookup){
   const card=node("details","food-menu-collection");
-  card.append(menuCover(menu,menu.dishes));const actions=node("div","food-menu-actions");actions.append(button("Guest preview / print",()=>guestPreview(menu)));if(canEdit)actions.append(button("Add menu item",()=>editCardItem(menu)));card.append(actions);
+  card.append(menuCover(menu,menu.dishes));const actions=node("div","food-menu-actions");actions.append(button("Guest preview / print",()=>guestPreview(menu)));if(canEdit)actions.append(button("Add menu item",e=>editCardItem(menu,{},e.currentTarget)));card.append(actions);
   const content=node("div","food-menu-sections");card.append(content);let previous=null,section=null;
+  const suggest=cardSuggestions(dishes),rows=[],selected=new Map();
+  const tools=node("div","ops-work-actions"),count=node("strong"),report=node("span");
+  report.setAttribute("role","status");
+  const all=node("input"),label=node("label");all.type="checkbox";label.append(all,document.createTextNode(" Select suggested"));
+  const accept=button("Accept selected",()=>run([...selected]));
+  let saving=false;
+  function refresh(){
+   const eligible=rows.filter(x=>!confirmed(x.r)&&x.d&&!x.editing);
+   count.textContent=rows.filter(x=>!confirmed(x.r)).length+" to match";
+   all.disabled=!eligible.length||saving;
+   all.checked=eligible.length>0&&selected.size===eligible.length;
+   all.indeterminate=selected.size>0&&!all.checked;
+   accept.disabled=!selected.size||saving;
+   accept.textContent="Accept selected ("+selected.size+")";
+  }
+  all.onchange=()=>{
+   selected.clear();
+   for(const x of rows)if(!confirmed(x.r)&&x.d&&!x.editing){
+    x.check.checked=all.checked;
+    if(all.checked)selected.set(x.r,x.d);
+   }
+   refresh();
+  };
+  if(canEdit){tools.append(count,label,accept,report);card.insertBefore(tools,content);}
+  async function run(pairs){
+   if(saving||!pairs.length)return;
+   saving=true;card.inert=actions.inert=true;
+   let done=0;
+   try{
+    for(const [r,d] of pairs){
+     report.textContent="Saving "+(done+1)+" of "+pairs.length;
+     const errors=await linkCardRows(call,menu.code,[[r,d]]);
+     const x=rows.find(v=>v.r===r);
+     if(errors.size)x.error.textContent=errors.get(r);
+     else{selected.delete(r);drawRow(x);}
+     done++;
+    }
+    const failed=pairs.filter(([r])=>!confirmed(r)).length;
+    report.textContent=(done-failed)+" linked"+(failed?" · "+failed+" need attention":"");
+   }finally{saving=false;card.inert=actions.inert=false;refresh();}
+  }
+  function drawRow(x){
+   const {r,line}=x,d=lookup.get(r.dishId)||suggest(r),linked=confirmed(r)&&!!d;
+   x.d=d;x.editing=false;line.replaceChildren();
+   line.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)";
+   const check=node("input");x.check=check;check.type="checkbox";check.setAttribute("aria-label","Select "+r.name);
+   check.onchange=()=>{if(check.checked)selected.set(r,d);else selected.delete(r);refresh();};
+   if(canEdit&&!linked&&d)line.append(check);
+   const title=node("strong",null,r.name);title.style.flex="1 1 150px";line.append(title);
+   const result=node("div");result.style.flex="1 1 200px";
+   result.append(node("span",null,d?d.name:"Choose a master dish"),node("small",null,d?[linked?"Linked":"Suggested",d.category,d.subcategory,d.id].filter(Boolean).join(" · "):"No unique match"));
+   result.lastChild.style.display="block";line.append(result);
+   if(!canEdit)return;
+   if(!linked&&d)line.append(button("Accept",()=>run([[r,d]])));
+   const change=button(d?"Change":"Find match",()=>{
+    selected.delete(r);x.editing=true;check.checked=false;refresh();
+    const editor=node("div");editor.style.flexBasis="100%";
+    const anchor=node("span");editor.append(anchor);line.replaceChildren(title,editor);
+    editCardItem(menu,r,anchor,()=>{
+     if(r.dishId&&!lookup.has(r.dishId))lookup.set(r.dishId,dishes.find(item=>item.id===r.dishId));
+     drawRow(x);refresh();
+    });
+   });
+   x.error=node("small");x.error.setAttribute("role","alert");line.append(change,x.error);
+  }
   for(const r of menu.dishes){
    const group=[r.section,r.subsection].filter(Boolean).join(" · ");
    if(!section||group!==previous){section=node("section","food-menu-section");section.append(node("h4",null,group||"Menu"));content.append(section);}previous=group;
-   const line=node("div","food-menu-line"),d=lookup.get(r.dishId);
-   if(confirmed(r)&&d)line.append(detail({...d,name:r.name}));else line.append(node("strong",null,r.name),node("small",null,"Recipe match requires review"));
-   if(canEdit)line.append(button(confirmed(r)?"Edit":"Review / link to master",()=>editCardItem(menu,r)));section.append(line);
+   const x={r,line:node("div","food-menu-line")};rows.push(x);section.append(x.line);drawRow(x);
   }
+  refresh();
   return card;
  }
  function render(){
@@ -213,8 +374,9 @@ export function mountFoodRecipeBook({call,$,say}){
     preview.style.setProperty("--food-ink",theme.ink);preview.style.setProperty("--food-accent",theme.accent);preview.style.setProperty("--food-paper",theme.paper);
     preview.append(node("small","food-menu-brand","RAGASAAN"),node("span","food-menu-ornament","✦"),node("h2","food-menu-title",entry.menu.title));
     let previous=null;for(const row of entry.rows){const group=[row.section||row.course,row.subsection].filter(Boolean).join(" · ")||"Menu";if(group!==previous){preview.append(node("h3",null,group));previous=group;}preview.append(node("p",null,row.name));}
-    const details=entry.makeDetails(),summary=details.querySelector("summary");if(summary)summary.replaceWith(node("summary",null,"Dish details / review"));
-    const actions=details.querySelector(".food-menu-actions")||node("div","food-menu-actions");if(!actions.querySelector("button"))actions.append(button("Print / Save PDF",()=>guestPreview({...entry.menu,dishes:entry.rows})));pane.append(actions,preview,details);
+    const details=entry.makeDetails(),summary=details.querySelector("summary");if(summary)summary.replaceWith(node("summary",null,entry.menu.code?"Food Menu Card · Match dishes":"Dish details"));
+    if(entry.menu.code&&canEdit)details.open=true;
+    const actions=details.querySelector(".food-menu-actions")||node("div","food-menu-actions");if(!actions.querySelector("button"))actions.append(button("Print / Save PDF",()=>guestPreview({...entry.menu,dishes:entry.rows})));if(entry.menu.code&&canEdit)pane.append(actions,details,preview);else pane.append(actions,preview,details);
    }
    for(const entry of entries){const choice=node("button","catalogue-choice"),name=node("strong",null,entry.menu.title),theme=foodCardTheme(entry.menu,cardDesign),swatch=node("span","catalogue-swatch","✦");swatch.style.background=theme.paper;swatch.style.color=theme.ink;swatch.style.borderColor=theme.accent;const label=node("span");label.append(name,node("small",null,entry.rows.length+" dishes"));choice.type="button";choice.append(swatch,label);choice.addEventListener("click",()=>show(entry));buttons.push({entry,button:choice});list.append(choice);}
    if(entries.length)show(entries.find(e=>key(e)===expanded)||entries[0]);else gallery.hidden=true;
@@ -240,7 +402,7 @@ export function mountFoodRecipeBook({call,$,say}){
     }
     const joined=await call("/api/menu/food-collections");
     if(ticket!==loadEpoch)return;
-    dishes=fresh;dishAccess={canEdit:first.dishAccess?.canEdit===true,canDelete:first.dishAccess?.canDelete===true};menus=joined.menus||[];canEdit=joined.canEdit===true; // Only server-authorised reviewers may edit or link card items.
+    dishes=fresh;dishAccess={canAdd:first.dishAccess?.canAdd===true,canEdit:first.dishAccess?.canEdit===true,canDelete:first.dishAccess?.canDelete===true};menus=joined.menus||[];canEdit=joined.canEdit===true; // Only server-authorised reviewers may edit or link card items.
     loaded=true;
    }catch(e){say("Food Dish Master: "+e.message);text("food-recipe-count","Cannot load the linked Food Dish Master.");return;}
   }

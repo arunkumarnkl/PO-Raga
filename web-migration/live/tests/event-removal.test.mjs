@@ -100,3 +100,14 @@ test("changed linked draft prevents restoration without partial writes",async()=
  await assert.rejects(restoreEventRemoval(f.db,f.state(),arc,"actor"),/EVENT_RESTORE_CONFLICT/);
  assert.equal(f.archive().restored_at,null);assert.equal(f.state().revision,3);assert.equal(f.row("po_orders").status,"Cancelled");
 });
+
+test("Restricted table-valued pragmas still detect new linked tables and fail closed on incomplete metadata",async()=>{
+ const f=fixture(),prepare=f.db.prepare.bind(f.db);
+ f.db.prepare=sql=>{if(sql.includes("JOIN pragma_table_info"))throw Error("not authorized");return prepare(sql);};
+ f.db.batch=statements=>Promise.all(statements.map(s=>s.all()));
+ assert.equal((await f.preview()).blockers.length,0);
+ f.sqlite.exec("CREATE TABLE new_links(event_id TEXT); INSERT INTO new_links VALUES('e1')");
+ assert.ok((await f.preview()).blockers.length);
+ f.db.batch=async()=>[];
+ await assert.rejects(f.preview(),/EVENT_REMOVAL_SCHEMA_REVIEW/);
+});

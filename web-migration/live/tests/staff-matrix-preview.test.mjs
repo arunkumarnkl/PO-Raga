@@ -10,6 +10,6 @@ test("Staff matrix simulation uses the real calculation and does not mutate inpu
  assert.equal(after.rows.find(r=>r.session==="Lunch").staff,10);
  assert.equal(before.bar,2);
  assert.deepEqual(raw,{lunchGuests:20});
- assert.equal(M.previewStaffMatrix(raw,{...sample,guests:351}).bar,null);
+ assert.equal(M.previewStaffMatrix(raw,{...sample,guests:351}).bar,4);
  assert.throws(()=>M.previewStaffMatrix(raw,{...sample,tables:0}));
 });

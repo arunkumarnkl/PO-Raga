@@ -1,3 +1,4 @@
+import {cleanBatchSettings,counterPlan,shiftTransport as transportSummary} from "./multi-session-floor-batches.mjs";
 (function methodModule(root) {
 "use strict";
 const E = root.WeeklyPlanning;
@@ -306,7 +307,7 @@ const STAFF_MATRIX=Object.freeze({
  breakfastGuests:30,breakfastMinutes:120,lunchGuests:20,lunchMinutes:255,
  regularNearRatio:0.5,regularFarRatio:2/3,premiumRatio:2/3,
  dinnerServiceMinutes:360,regularSetupMinutes:30,premiumSetupMinutes:40,regularClearMinutes:15,premiumClearMinutes:20,
- barFirstGuests:250,barFirstCount:2,barSecondGuests:350,barSecondCount:3,
+ counterGuests:150,counterTeam:5,extraCounterSupport:2,counterSetupMinutes:180,counterClearMinutes:30,barStepGuests:100,barFirstGuests:250,barFirstCount:2,barSecondGuests:350,barSecondCount:3,
  wineWaiterGuestsPerStaff:0
 });
 function cleanStaffMatrix(raw={}){
@@ -318,6 +319,7 @@ function cleanStaffMatrix(raw={}){
    throw Error("Enter a valid staffing matrix value for "+key+".");
   return [key,Math.round(n*100)/100];
  }));
+ if(!matrix.counterTeam||matrix.counterTeam>100||matrix.extraCounterSupport>100||!matrix.counterSetupMinutes||!matrix.counterClearMinutes)throw Error("Check counter team, support and fixed allowances.");
  if(matrix.barSecondGuests<=matrix.barFirstGuests||matrix.barFirstCount<1||matrix.barSecondCount<matrix.barFirstCount||matrix.barSecondCount>1000)throw Error("Enter increasing bar guest thresholds and positive staffing counts up to 1,000.");
  if(raw.ratioOptions!==undefined)matrix.ratioOptions=cleanStaffRatioOptions(raw.ratioOptions);
  if(raw.batchSettings!==undefined)matrix.batchSettings=cleanBatchSettings(raw.batchSettings);
@@ -357,28 +359,6 @@ function configuredStaffShift(e,role,matrix={}){
  const roundedEnd=Math.ceil((start+elapsed)/30)*30;
  const capped=rule.maxMinutes?Math.min(roundedEnd,roundedStart+rule.maxMinutes):roundedEnd;
  return {start:clock(roundedStart),end:clock(capped),reason:"Admin timing rule"};
-}
-function cleanBatchSettings(raw={}){
- if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid batch settings");
- const number=(key,fallback,min,max,step=1)=>{
-  const value=raw[key]==null||raw[key]===""?fallback:Number(raw[key]);
-  if(value===null)return null;
-  if(!Number.isFinite(value)||value<min||value>max||(step!==0&&value%step!==0))throw Error("Invalid "+key);
-  return value;
- };
- const slots=(key)=>{
-  const input=raw[key]??[];
-  if(!Array.isArray(input)||input.length>48)throw Error("Invalid transport schedule");
-  const seen=new Set();
-  return input.map(r=>{
-   const time=Number(r.time),capacity=Number(r.capacity);
-   if(!Number.isSafeInteger(time)||time<0||time>2850||time%30||!Number.isSafeInteger(capacity)||capacity<1||capacity>1000||seen.has(time))throw Error("Use unique half-hour transport times and positive capacity");
-   seen.add(time);return {time,capacity};
-  }).sort((a,b)=>a.time-b.time);
- };
- const result={enabled:raw.enabled===true,arrivals:slots("arrivals"),departures:slots("departures"),minimumBreak:number("minimumBreak",30,30,60,30),maxContinuous:number("maxContinuous",360,60,720,30),maxSpan:number("maxSpan",720,60,1440,30),maxPaid:number("maxPaid",690,30,1440,30),guestSetupMinutes:number("guestSetupMinutes",null,0,120,0),guestClosingMinutes:number("guestClosingMinutes",null,0,120,0),openingStaff:number("openingStaff",null,1,1000)};
- if(result.maxPaid>result.maxSpan||result.minimumBreak>=result.maxContinuous)throw Error("Check shift and break limits");
- return result;
 }
 function actualShift(row){
  const start=hm(row.start),end=hm(row.end),count=row.count;
@@ -445,7 +425,8 @@ function tableServiceRequirement(n,band,m,override=null){
  const staff=override?.staff??Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
  return {staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes))};
 }
- function staffCalc(s,e){
+// Each person belongs to one staggered team. Both teams cover service.
+function staffCalc(s,e){
  const opts=e.calc||{},v=E.venueFor(s,e),m=cleanStaffMatrix(s.staffMatrix);
  const sessionHall=name=>e.sessions.find(x=>norm(x.name)===norm(name))?.hall||e.hall||"";
  const hallBand=hall=>E.hallVenue(v,hall)?.band||"";
@@ -461,6 +442,20 @@ function tableServiceRequirement(n,band,m,override=null){
   const override=staffRatioOverride(opts,session,"tables",n),req=tableServiceRequirement(n,band,m,override);
   return {name:label,session,...req,formula:override?n+" tables × "+override.ratio:legacy?req.staff+" suggested floor waiters · includes setup and clearance"+tierNote(band):n+" session tables · existing table-service matrix"+tierNote(band),ratioBasis:"tables",ratioQuantity:n,ratioKey:staffRatioKey(session,"tables"),ratioDefault:band==="Premium"?"Premium "+m.premiumRatio:"Near "+m.regularNearRatio+" / Far "+m.regularFarRatio};
  };
+ const buffet=(basis,name)=>{
+  const breakfast=name==="breakfast",dinner=name==="dinner";
+  const duration=breakfast?m.breakfastMinutes:dinner?m.dinnerServiceMinutes:m.lunchMinutes;
+  const r=guestRow(basis.session,Number(basis.pax),breakfast?m.breakfastGuests:m.lunchGuests,duration,breakfast?"Breakfast":basis.session+" buffet");
+  if(dinner||norm(basis.style)==="thali"){
+   const input=opts.counterInputs?.[basis.session];
+   const plan=counterPlan(Number(basis.pax),r.staff,input?.count||basis.counters,input?.team,m);
+   if(plan.staff>1000){missing.push(basis.session+": staffing exceeds 1,000. Check counters.");return;}
+   r.counter=plan;r.staff=plan.staff;
+   r.minutes=r.staff*duration+plan.opening*m.counterSetupMinutes+plan.closing*m.counterClearMinutes;
+   r.formula+=" · "+plan.counters+" counters × "+plan.perCounter+" included · support "+plan.support+" · open "+plan.opening+" / close "+plan.closing;
+  }
+  rows.push(r);
+ };
  if(usesSessionStaffBasis(e)){
   let tables=0;
   for(const basis of e.floorBasis){
@@ -472,8 +467,7 @@ function tableServiceRequirement(n,band,m,override=null){
     if(basis.complete&&basis.hasLayout&&basis.tables===0){missing.push(basis.session+": table service conflicts with a theatre-only layout. Confirm service style or dining tables.");continue;}
      if(!band||!n){missing.push(basis.session+": confirm venue staffing tier and session table count.");continue;}
     tables+=n;rows.push(tableRow(basis.session,n,band,basis.session+" table service"));
-   }else if(name==="lunch"&&style==="buffet"){rows.push(guestRow(basis.session,basis.pax,m.lunchGuests,m.lunchMinutes,"Lunch buffet"));}
-   else if(name==="breakfast"&&style==="buffet"){rows.push(guestRow(basis.session,basis.pax,m.breakfastGuests,m.breakfastMinutes,"Breakfast"));}
+   }else if(style==="thali"||style==="buffet"&&["breakfast","lunch","dinner"].includes(name))buffet(basis,name);
    else if(!["reception","canapes"].includes(name))missing.push(basis.session+": no confirmed staffing matrix for "+(basis.style||"unspecified service")+".");
   }
   let actual=0;const shifts=(e.waiterShifts||[]).map(shift=>{const r=actualShift(shift);actual+=r.minutes;return {...shift,...r};});
@@ -534,11 +528,11 @@ function staffingSuggestions(s,e,calculated=null){
  const result=calculated||staffCalc(s,{...e,waiterShifts:[]});
  const sessions=(e.sessions||[]).map(x=>[norm(x.name),Number(x.pax)||0]);
  const pax=Math.max(0,...sessions.filter(([name])=>["reception","dinner","evening","late night snack"].includes(name)).map(([,n])=>n));
- const bands=staffBarBands(matrix),barCount=pax>0?(bands.find(b=>pax<=b.max)?.count??null):null;
+ const bands=staffBarBands(matrix),barCount=pax>0?(bands.find(b=>pax<=b.max)?.count??bands.at(-1).count+Math.ceil((pax-bands.at(-1).max)/matrix.barStepGuests)):null;
  const floorCount=result.rows.length&&!result.incomplete?Math.max(...result.rows.map(row=>row.staff)):null;
  return {
   floor:{count:floorCount,basis:floorCount==null?"":JSON.stringify([floorCount,result.tables,...result.rows.map(r=>[r.name,r.formula,r.minutes])]),rows:result.rows,missing:result.missing},
-  bar:{count:barCount,pax,basis:barCount==null?"":JSON.stringify([pax,...bands.flatMap(b=>[b.max,b.count])])}
+  bar:{count:barCount,pax,basis:barCount==null?"":JSON.stringify([pax,matrix.barStepGuests,...bands.flatMap(b=>[b.max,b.count])])}
  };
 }
 // Simulate using the same production functions and a synthetic isolated event.
@@ -570,6 +564,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,wineStaffingSuggestion,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={shiftTransport:rows=>transportSummary(rows,actualShift,hm),counterPlan,norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,wineStaffingSuggestion,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);

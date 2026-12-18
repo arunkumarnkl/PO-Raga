@@ -216,6 +216,21 @@ function cleanEvent(raw,old,admin,workflow,masters){
   const k=M.staffRatioKey(session,basis);delete event.calc[k];
  }
  Object.assign(event.calc,ratios);
+ const overrides=c.counterInputs===undefined?old?.calc?.counterInputs:c.counterInputs;
+ if(overrides){
+  const inputs=[];
+  for(const meal of event.sessions){
+   const entry=overrides[meal.name];if(!entry)continue;
+   const clean={};
+   for(const k of ["count","team"]){
+    if(entry[k]==null||entry[k]==="")continue;
+    if(!Number.isSafeInteger(entry[k])||entry[k]<1||entry[k]>(k==="team"?100:1000))throw Error("Invalid counter staffing input");
+    clean[k]=entry[k];
+   }
+   if(Object.keys(clean).length)inputs.push([meal.name,clean]);
+  }
+  if(inputs.length)event.calc.counterInputs=Object.fromEntries(inputs);
+ }
  const linen=event.bookings.Linen,cc=event.bookings.CCG;
  if(!linen.supplierOverridden&&linen.status!=="Not required")linen.supplier=cc.supplier||"";
  for(const [kind,review] of Object.entries(countReview)){

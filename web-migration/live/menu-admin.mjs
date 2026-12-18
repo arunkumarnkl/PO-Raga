@@ -211,20 +211,10 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
    }else{
     const name=safe(body.name,500),section=safe(body.section,180),subsection=safe(body.subsection,180);
     if(!name)return fail("DISH_NAME_REQUIRED");
-    const selected=body.recipeId?await env.DB.prepare("SELECT master_uid FROM ms_dishes WHERE id=? AND archived=0").bind(body.recipeId).first():null;
-    if(body.recipeId&&!selected)return fail("RECIPE_UNAVAILABLE",409);
-    if(body.confirmed&&!selected)return fail("SELECT_RECIPE_TO_CONFIRM");
-    let uid=selected?.master_uid||null;
-    let status=selected?(body.confirmed?"Admin confirmed":"Review"):"Create recipe";
-    if(!entry&&!selected){
-     const matches=await env.DB.prepare("SELECT master_uid FROM ms_dishes WHERE archived=0 AND name=? COLLATE NOCASE LIMIT 2").bind(name).all();
-     if(matches.results.length>1)return fail("Choose the matching Recipe Book dish by name and category.",409);
-     if(matches.results.length===1){uid=matches.results[0].master_uid;status="Review";}
-    }
-    if(entry&&!selected){
-     const prior=await env.DB.prepare("SELECT master_uid,match_status FROM ms_workbook_card_items WHERE code=? AND entry_id=?").bind(code,entry).first();
-     if(prior?.master_uid){uid=prior.master_uid;status=prior.match_status;}
-    }
+    const selected=body.recipeId?await env.DB.prepare("SELECT master_uid,name FROM ms_dishes WHERE id=? AND archived=0").bind(body.recipeId).first():null;
+    if(!selected?.master_uid)return fail("SELECT_ACTIVE_ALLERGEN_MASTER_DISH",409);
+    if(!entry&&name!==selected.name)return fail("USE_MASTER_DISH_NAME",409);
+    const uid=selected.master_uid,status=body.confirmed===true?"Admin confirmed":"Review";
     if(entry){
      result=await env.DB.prepare("UPDATE ms_workbook_card_items SET display_name=?,section=?,subsection=?,master_uid=?,match_status=?,revision=revision+1 WHERE code=? AND entry_id=? AND revision=?")
       .bind(name,section,subsection,uid||null,status,code,entry,body.revision).run();
@@ -244,7 +234,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
    const rows=await env.DB.prepare("SELECT id,master_uid,name,category,subcategory,data_json,revision,updated_at FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?) ORDER BY category,name,id LIMIT ? OFFSET ?")
     .bind(q,"%"+q+"%","%"+q+"%",limit,offset).all();
    const total=await env.DB.prepare("SELECT COUNT(*) AS total FROM ms_dishes WHERE archived=0 AND (?='' OR name LIKE ? OR category LIKE ?)").bind(q,"%"+q+"%","%"+q+"%").first();
-   return response({ok:true,items:(rows.results||[]).map(dishView),total:total?.total||0,offset,limit,dishAccess:{canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","edit"),canDelete:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","delete")}});
+   return response({ok:true,items:(rows.results||[]).map(dishView),total:total?.total||0,offset,limit,dishAccess:{canAdd:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","add"),canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","edit"),canDelete:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuMaster","delete")}});
   }
   if(path==="/api/menu/food-collections"&&request.method==="GET"){
    if(denied(session,"recipeBook")&&denied(session,"menuMaster"))return fail("ROLE_FORBIDDEN",403);

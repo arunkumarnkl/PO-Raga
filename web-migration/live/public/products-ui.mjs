@@ -101,7 +101,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const searchLabel=search.closest("label")||search;
  filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
  container.append(productTools,filters);
- let catalogueView="all";
+ let catalogueView=reviewIds.length?"all":"soft";
  const catalogueTabs=element("div");
  catalogueTabs.className="admin-form-actions";
  const tabs=new Map();
@@ -109,7 +109,10 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
   const tab=action(title,()=>changeView(key));tabs.set(key,tab);catalogueTabs.append(tab);
  }
  function changeView(view){
-  catalogueView=view;reviewOnly=false;reviewBar.hidden=true;
+  catalogueView=view;
+  const scope=view==="matching"?pending:records.map(r=>r.p).filter(p=>view==="all"||productMasterType(p)===view);
+  category.replaceChildren(new Option("All categories",""),...[...new Set(scope.map(p=>p.category).filter(Boolean))].sort().map(v=>new Option(v,v)));
+  reviewOnly=false;reviewBar.hidden=true;
   category.value="";filter.value="";page.index=0;chosen.clear();render();
  }
  container.insertBefore(catalogueTabs,filters);
@@ -151,7 +154,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  }else reviewBar.hidden=true;
  const records=m.rows.map((row,index)=>({p:product(m,row),index})).filter(x=>x.p.id&&x.p.item);
  const pending=m.productAvailability?.unmatched||[];
- const categories=[...new Set(records.map(r=>r.p.category).filter(Boolean))].sort();
+ const categories=[...new Set(records.filter(r=>catalogueView==="all"||productMasterType(r.p)===catalogueView).map(r=>r.p.category).filter(Boolean))].sort();
  const category=element("select"),categoryLabel=element("label","Category ");
  category.append(new Option("All categories",""),...categories.map(v=>new Option(v,v)));categoryLabel.append(category);filters.append(categoryLabel);
  const chosen=new Set(),count=element("span"),visible=[];
@@ -327,7 +330,10 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    const buttons=tr.insertCell();
    if(ref){
     buttons.setAttribute("aria-label","Legacy reference "+ref.item);
-    if(mayMatch)buttons.append(action("Match to existing product",()=>match(ref)));
+    const inline=run=>{resetInline();const row=body.insertRow(tr.sectionRowIndex+1);row.dataset.productEditor="";
+     const cell=row.insertCell();cell.colSpan=head.cells.length;cell.append(panel);run();};
+    if(mayMatch)buttons.append(action("Match to existing product",()=>inline(()=>match(ref))));
+    if(mayAdd)buttons.append(action("+ Add new record",()=>inline(()=>add({ref}))));
    }else{
     if(refs.length)buttons.title="Matching warehouse references: "+refs.map(r=>r.item).join(", ");
     if(info.needsSupplier)buttons.append(element("small","Supplier to assign · "));
@@ -358,7 +364,7 @@ export function showProductMatch(m,ref,existing,save){
  const search=element("input");search.type="search";search.placeholder="Find a product";
  const select=element("select"),label=element("label","Matched product");label.append(select);
  const searchLabel=element("label","Find product");searchLabel.append(search);
- const products=m.rows.map(row=>product(m,row)).filter(x=>x.id&&x.item);
+ const products=m.rows.map(row=>product(m,row)).filter(x=>x.id&&x.item&&(productMasterType(ref)==="review"||productMasterType(x)===productMasterType(ref)));
  const submit=action("Save warehouse match",async()=>{
   if(!select.value)return;submit.disabled=true;
   try{await save(ref.key,select.value);}finally{submit.disabled=!select.value;}

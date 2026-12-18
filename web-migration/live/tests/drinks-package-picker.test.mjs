@@ -114,3 +114,28 @@ test("Planner category navigation filters checklist choices, preserves selection
  const checks=walk(beerPanel).filter(x=>x.type==="checkbox");assert.equal(checks[0].checked,true);assert.equal(checks[1].disabled,true);
  checks[0].checked=false;checks[0].onchange();checks[1].checked=true;checks[1].onchange();assert.deepEqual(collect().alcohol.selected.beer,["B"]);wine.onclick();assert.equal(beerPanel.hidden,true);assert.deepEqual(collect().alcohol.selected.beer,["B"]);
 });
+
+import {normalizePackageRequest} from "../public/drinks-package-master.mjs";
+test("Category requests stay with the right session and group through a full draft round trip",()=>{
+ const soft=makePackage("silver","soft","Silver",1);
+ soft.groups.push({id:"water",kind:"product",name:"Water",fixed:true,choices:[{label:"Still"}]});
+ const model={sessions:["Lunch","Dinner"],packages:[soft]};
+ const root=doc.createElement("div");
+ const pick=renderPackagePicker(root,model,{soft:model.sessions.map(session=>({session,packageId:"silver",selected:{beer:["A"]}}))});
+ const water=walk(root).filter(e=>e.attrs?.["aria-label"]==="Non Menu Item Request · Water");
+ assert.equal(water.length,2);
+ water[1].onclick();
+ assert.throws(()=>pick(),/Complete or remove/);
+ doc.activeElement.value="Sparkling mineral water";
+ const draft=normalizePackageRequest(pick(),model.packages,model.sessions);
+ assert.equal(draft.soft.length,2);
+ assert.equal(draft.special.length,1);
+ assert.deepEqual(draft.special[0],{groupId:"water",category:"Water",session:"Dinner",meal:"Dinner",packageId:"silver",kind:"custom",label:"Sparkling mineral water",note:""});
+ const again=renderPackagePicker(root,model,draft);
+ assert.deepEqual(again().special,draft.special);
+ const request=walk(root).find(e=>e.className==="drinks-package-request");
+ assert.equal(request.parentElement.parentElement.children[0].children[0].textContent,"Water");
+ walk(request).find(e=>e.textContent==="Remove").onclick();assert.equal(again().special.length,0);
+ draft.special[0].groupId="other";
+ assert.throws(()=>normalizePackageRequest(draft,model.packages,model.sessions),/INVALID_REQUEST_CATEGORY/);
+});
