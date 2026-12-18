@@ -575,7 +575,8 @@ async function showProfile(profile){
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
-  if(workspace==="venues"&&!$("open-venues").hidden){await openVenues();return;}
+  // Legacy Venue settings links resolve once at sign-in, not on every Master Settings click.
+  if((workspace==="venues"||(["planning","admin"].includes(workspace)&&query.get("section")==="venues"))&&!$("open-venues").hidden){await openVenues();return;}
   if(workspace==="staff-profiles"&&!$("open-staff-profiles").hidden){await openStaffProfiles();return;}
   if(workspace==="staffing"&&!$("open-staffing").hidden){await openPlanningPanel("Staffing",query.get("plan")||null);return;}
   if(["portfolio","tasks","my-tasks","allocation"].includes(workspace)){openDashboardHome();return;}

@@ -740,7 +740,6 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await page.locator('[data-op="staff-calc"].quiet').innerText(),"22 hrs");
 
  await page.goto(base+"/?workspace=planning&section=venues");
- await page.getByRole("button",{name:"Open Venue Profiles",exact:true}).click();
  const venuePanel=page.locator("#venue-profiles-workspace");
  const venueRow=venuePanel.locator("tbody tr").filter({hasText:"Sample Hall"});
  await venueRow.waitFor();
@@ -777,6 +776,9 @@ async function verifyPlanningHandoff(page,base){
  await venueRow.waitFor();
  assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),"Provided");
 
+ // Both legacy links resolve to the same Venue module; the sidebar must still permit Settings.
+ await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).waitFor();
+ await page.goto(base+"/?workspace=admin&section=venues"); await venueRow.waitFor();
  await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).click(); await page.locator('[data-admin-tab="appearance"]').click();
  await page.locator("#admin-grid-ops #grid-settings").waitFor();
  await page.getByLabel("Default column width",{exact:true}).selectOption("Wide");

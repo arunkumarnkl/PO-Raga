@@ -1253,8 +1253,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   showTool("admin-studio");$("admin").hidden=true;
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
   for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.hidden=!datasetAllowed(button.dataset.adminFormulaEdit);
-  const query=new URL(location.href).searchParams;const requested=query.get("section")||(query.get("workspace")==="venues"?"venues":null);
-  if(requested==="venues"){const link=$("open-venues");if(link&&!link.hidden){link.click();return;} }
+  const query=new URL(location.href).searchParams;const requested=query.get("section");
+  // Venue bookmarks are handled by app startup; they must not hijack manual Settings navigation.
   if(requested==="vendors"||requested==="contacts"){
    activeTab=requested==="contacts"?"staffing":"vendors";if(requested!=="contacts")$("admin-vendor-dataset").value="vendor_data";
   }else if(["warehouse","products"].includes(requested)&&paneAllowed("ingredients"))activeTab="ingredients";

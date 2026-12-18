@@ -37,6 +37,9 @@ test("Master Settings has no second venue editor; historical links lead to the V
  assert.doesNotMatch(html,/data-directory-tab="venue"|<option value="venue">/);
  assert.doesNotMatch(admin,/function renderVenueContacts/);
  assert.match(plan,/Venue management has moved to the Venue module/);
+ const app=readFileSync(new URL("../public/app.mjs",import.meta.url),"utf8");
+ assert.match(app,/\["planning","admin"\]\.includes\(workspace\)&&query\.get\("section"\)==="venues"/);
+ assert.doesNotMatch(admin,/if\(requested==="venues"\)/);
  const css=readFileSync(new URL("../public/operations-workspaces.css",import.meta.url),"utf8");
  assert.match(css,/#venue-profiles-workspace \.venue-inline-table td:first-child,[^{]*\{[^}]*position:sticky;left:0/);
  assert.match(ui,/function detailsPopup/);
