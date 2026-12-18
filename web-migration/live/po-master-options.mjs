@@ -12,6 +12,14 @@ export function contactPhone(value){
  if(/^7\d{9}$/.test(s))return "0"+s; // Legacy Excel numeric UK mobile lost its initial 0
  return s;
 }
+export const venueContactField=k=>/^(address_?\d+|postcode|town|city|county|country|contact(?:_name|_phone|\d+_(?:name|phone|mobile|email))?|tel|phone|telephone|mobile|email|website)$/i.test(k);
+export function venueDirectoryOverlay(v,p){
+ if(!p)return v;
+ const c=p.contactDetails||{};
+ return {...v,...(typeof p.name==="string"&&p.name.trim()?{originalName:v.name,name:p.name,previousNames:p.previousNames||[]}:{}),...(Object.hasOwn(p,"address")?{address:p.address}:{}),
+ ...(Object.hasOwn(c,"contact_name")?{contactName:masterText(c.contact_name,120)}:{}),
+ ...(Object.hasOwn(c,"contact_phone")||Object.hasOwn(c,"tel")?{contactPhone:contactPhone(c.contact_phone)||contactPhone(c.tel)}:{})};
+}
 export function venueOptions(matrix){
  return records(matrix).filter(x=>masterText(x.name)).map(x=>({
   id:String(x.id),name:masterText(x.name,150),

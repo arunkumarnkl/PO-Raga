@@ -856,3 +856,32 @@ body.ops-unified #workspace .ops-mise-zone-nav,.ops-mise-zone-nav{display:flex!i
 .ops-mise-zone-nav [data-ops-action="kitchen-dispatch:PURPLE"]{border-bottom:3px solid #8051aa}
 .ops-mise-zone-nav [data-ops-action="kitchen-dispatch:GREEN"]{border-bottom:3px solid #36834b}
 .ops-mise-zone-nav [data-ops-action="kitchen-dispatch:YELLOW"]{border-bottom:3px solid #c69d14}
+
+/* Venue directory: static rules so the strict style-src policy permits frozen table axes. */
+#venue-profiles-workspace .venue-inline-grid{width:100%;max-width:100%;min-width:0;max-height:70vh;overflow:auto}
+ #venue-profiles-workspace .venue-inline-table{table-layout:fixed;width:100%;min-width:var(--venue-table-width)!important;border-collapse:separate;border-spacing:0;font-size:12px;line-height:1.3}
+ #venue-profiles-workspace .venue-inline-table th,#venue-profiles-workspace .venue-inline-table td{padding:3px 2px!important;min-width:0!important;overflow-wrap:anywhere;vertical-align:middle;text-align:center}
+ #venue-profiles-workspace .venue-inline-table th{white-space:normal!important;position:sticky;top:0;z-index:3;background:var(--ui-surface,#fff)}
+ #venue-profiles-workspace .venue-inline-table td:first-child,#venue-profiles-workspace .venue-inline-table th:first-child{text-align:left;position:sticky;left:0;background:var(--ui-surface,#fff);z-index:2;box-shadow:1px 0 0 var(--ui-border,#ccc)}
+ #venue-profiles-workspace .venue-inline-table th:first-child{z-index:4}
+ #venue-profiles-workspace .venue-address{display:block;font-size:11px;line-height:1.35;color:var(--ui-muted,#535b54);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+ #venue-profiles-workspace .venue-address[hidden]{display:none}
+#venue-profiles-workspace .venue-ex-dialog .venue-detail-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
+#venue-profiles-workspace .venue-ex-dialog .venue-detail-fields label{display:flex;flex-direction:column;gap:4px}
+#venue-profiles-workspace .venue-ex-dialog .venue-detail-fields input,.venue-ex-dialog .venue-detail-fields select{min-width:0;width:100%;box-sizing:border-box}
+ #venue-profiles-workspace .venue-inline-table input,#venue-profiles-workspace .venue-inline-table select,#venue-profiles-workspace .venue-inline-table textarea{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 1px!important;font-size:11px!important;margin:0!important;min-height:25px!important;height:auto}
+ #venue-profiles-workspace .venue-inline-table select.venue-cell-select{appearance:none;text-align:center;font-weight:700;cursor:pointer;border:1px solid var(--ui-border,#aaa);border-radius:3px}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Provided"],#venue-profiles-workspace .venue-inline-table select[data-state="Provided"]{color:#18743a}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Not provided"],#venue-profiles-workspace .venue-inline-table select[data-state="Not provided"]{color:#ad3030}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Limited"],#venue-profiles-workspace .venue-inline-table select[data-state="Limited"]{color:#936000}
+ #venue-profiles-workspace .venue-inline-table td[data-state="Ex"],#venue-profiles-workspace .venue-inline-table select[data-state="Ex"]{color:#68459a}
+ #venue-profiles-workspace .venue-inline-table button{padding:2px 4px!important;min-width:0!important;min-height:24px!important;font-size:12px!important;max-width:100%}
+ #venue-profiles-workspace .venue-inline-table .venue-row-actions{display:flex;flex-wrap:wrap;gap:2px;justify-content:center}
+ #venue-profiles-workspace .venue-inline-table .venue-ex-view{color:inherit;font-weight:700;background:transparent;border:0}
+ #venue-profiles-workspace .venue-inline-table tr[data-editing]{outline:1px solid var(--ui-border,#a98c55)}
+#venue-profiles-workspace .venue-ex-dialog{width:min(640px,calc(100vw - 30px));max-height:85vh;overflow:auto;padding:16px;border:1px solid #999;border-radius:8px;background:var(--ui-surface,#fff);color:var(--ui-text,#222)}
+#venue-profiles-workspace .venue-ex-dialog::backdrop{background:rgba(0,0,0,.4)}
+#venue-profiles-workspace .venue-ex-dialog table{width:100%;border-collapse:collapse;font-size:12px}
+#venue-profiles-workspace .venue-ex-dialog td,.venue-ex-dialog th{padding:4px;text-align:left}
+#venue-profiles-workspace .venue-ex-dialog select{min-width:100px}
+#venue-profiles-workspace .venue-ex-dialog .venue-ex-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}

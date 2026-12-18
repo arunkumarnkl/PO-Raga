@@ -75,7 +75,11 @@ let cachedRecipes=null;
 const titleNodes=[...document.querySelectorAll("[data-section-title]")];
 const defaultTitles=new Map(titleNodes.map(node=>[node.dataset.sectionTitle,node.textContent]));
 function showTitles(titles={}){
- for(const node of titleNodes)node.textContent=titles[node.dataset.sectionTitle]||defaultTitles.get(node.dataset.sectionTitle);
+ for(const node of titleNodes){
+  const key=node.dataset.sectionTitle,title=titles[key]||defaultTitles.get(key);
+  // Retain intentional custom titles, but retire saved headings for the removed Venue directory.
+  node.textContent=key==="vendors"&&/^(?:Venues & Suppliers|Vendors, Venues, Contacts & Prices)$/i.test(title.trim())?defaultTitles.get(key):title;
+ }
 }
 function installTitleEditors(admin){
  document.querySelectorAll(".admin-title-edit").forEach(node=>node.remove());
@@ -575,7 +579,8 @@ async function showProfile(profile){
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
-  if(workspace==="venues"&&!$("open-venues").hidden){await openVenues();return;}
+  // Legacy Venue settings links resolve once at sign-in, not on every Master Settings click.
+  if((workspace==="venues"||(["planning","admin"].includes(workspace)&&query.get("section")==="venues"))&&!$("open-venues").hidden){await openVenues();return;}
   if(workspace==="staff-profiles"&&!$("open-staff-profiles").hidden){await openStaffProfiles();return;}
   if(workspace==="staffing"&&!$("open-staffing").hidden){await openPlanningPanel("Staffing",query.get("plan")||null);return;}
   if(["portfolio","tasks","my-tasks","allocation"].includes(workspace)){openDashboardHome();return;}

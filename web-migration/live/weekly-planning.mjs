@@ -32,6 +32,7 @@ import {addMissingWarehouseItems,WAREHOUSE_ADDITIONS,warehouseRef,poLocations,wa
 import "./public/planning-engine.mjs";
 import "./public/planning-method.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
+import {masterText,venueContactField} from "./po-master-options.mjs";
 import {indexIngredients,records,displayCategory,routingPacks} from "./po-engine.mjs";
 import {venueProfile,legacyVenuePlanningFields,VENUE_FACILITIES} from "./venue-profile.mjs";
 import {sha256Hex} from "./auth.mjs";
@@ -63,6 +64,7 @@ const dict=x=>x==null?{}:typeof x==="object"&&!Array.isArray(x)?x:bad();
 const unique=(x,get=y=>y.id)=>new Set(x.map(get)).size===x.length?x:bad("Duplicate record ID.");
 const activeDay=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const baseFields=[...Object.values(VENUE_FACILITIES),"Ramekins","Jugs","Bowls","Trays","Trolleys","Thali","Katori"];
+const activeVenueFields=data=>[...new Set([...baseFields,...(data.fields||[])])].filter(f=>baseFields.includes(f)||!Object.hasOwn(data.venueFieldArchive||{},f));
 const dispatchStates=["To prepare","Prepared","Printed","Needs review","Needs reprint"];
 const unitItems=[["thali","Thali"],["katori","Katori"],["ramekins","Ramekins"],["bowls","Bowls"],["glasses","Cocktail glasses"],["mocktail-glasses","Mocktail glasses"],["jugs","Water jugs"],["trays","Trays"],["trolleys","Trolleys"],["dinner-plates","Dinner plates"],["dessert-plates","Dessert plates"],["dinner-forks","Dinner forks"],["dinner-knives","Dinner knives"],["water-glasses","Water glasses"],["table-numbers","Table numbers"],["flasks","Tea / coffee flasks"],["hot-water-urn","Hot water urn"]].map(([id,name])=>({id:"unit-"+id,name,category:E.ACCESSORIES,unit:"each",pack:1}));
 const period=()=>[{id:"current",mode:"Auto",...E.autoRange(E.periodRange("Mon–Sun",activeDay()).start)}];
@@ -432,11 +434,13 @@ function cleanVenueItemExceptions(raw){
  }));
 }
 function cleanVenueProfile(r,fields,previous={}){return {
+  ...(Object.hasOwn(r,"address")||Object.hasOwn(previous,"address")?{address:txt(r.address??previous.address,350)}:{}),
+  ...(r.contactDetails!==undefined||previous.contactDetails!==undefined?{contactDetails:Object.fromEntries(Object.entries(dict(r.contactDetails??previous.contactDetails)).map(([k,v])=>venueContactField(k)?[k,txt(v,350)]:bad("Invalid venue contact field.")))}:{}),
   ...(previous?.name?{name:previous.name}:{}),
   ...(Array.isArray(previous?.previousNames)?{previousNames:previous.previousNames}:{}),
   ...(r.itemExceptions!==undefined||previous?.itemExceptions!==undefined?{itemExceptions:cleanVenueItemExceptions(r.itemExceptions??previous?.itemExceptions)}:{}),
   hire:select(r.hire,E.HIRE),band:select(r.band,["","Regular","Premium"]),halls:array(r.halls,30).map(s=>txt(s,65)).filter(Boolean),
-  hallProfiles:unique(array(r.hallProfiles,30).map(h=>({name:txt(h.name,65)||bad(),hire:select(h.hire,E.HIRE),band:select(h.band,["","Regular","Premium"]),facilities:Object.fromEntries(fields.filter(f=>Object.hasOwn(h.facilities||{},f)).map(f=>[f,{status:select(h.facilities[f].status,E.FACILITY_STATES,"Unknown")}]))})),h=>M.norm(h.name)),
+  hallProfiles:unique(array(r.hallProfiles,30).map(h=>({name:txt(h.name,65)||bad(),hire:select(h.hire,E.HIRE),band:select(h.band,["","Regular","Premium"]),facilities:Object.fromEntries(fields.filter(f=>Object.hasOwn(h.facilities||{},f)).map(f=>[f,{status:select(h.facilities[f].status,E.FACILITY_STATES,"Unknown"),...(h.facilities[f].amount!==undefined?{amount:h.facilities[f].amount===""||h.facilities[f].amount==null?"":q(h.facilities[f].amount)}:{})}]))})),h=>M.norm(h.name)),
   facilities:Object.fromEntries(fields.flatMap(f=>r.facilities&&Object.hasOwn(r.facilities,f)?[[f,{status:select(r.facilities[f].status,E.FACILITY_STATES),amount:r.facilities[f].amount===""||r.facilities[f].amount==null?"":q(r.facilities[f].amount)}]]:[]))
  };}
 function cleanState(raw,prior,masters,admin){
@@ -472,7 +476,7 @@ function cleanState(raw,prior,masters,admin){
  }));
  if(!admin&&!masters.allowEventDelete&&prior.events.some(e=>!events.some(n=>n.id===e.id)))bad("Only the Operations Manager can remove an event.");
  unique(events.filter(e=>e.manualNo&&e.no),e=>e.date+"|"+e.no.toLowerCase());
- const fields=admin?[...new Set([...baseFields,...array(x.fields,55).map(s=>txt(s,48)).filter(s=>s&&!["__proto__","prototype","constructor"].includes(s))])]:prior.fields;
+ const fields=admin?[...new Set([...baseFields,...array(x.fields,55).map(s=>txt(s,48)).filter(s=>s&&!["__proto__","prototype","constructor"].includes(s)),...Object.keys(prior.venueFieldArchive||{})])]:prior.fields;
  const profiles=admin?Object.fromEntries(Object.entries(dict(x.venueProfiles)).filter(([k])=>venueIds.has(k)).map(([k,r])=>[k,cleanVenueProfile(r,fields,prior.venueProfiles?.[k])])):prior.venueProfiles;
  const stock=admin?Object.fromEntries(Object.entries(dict(x.stock)).filter(([k])=>planIds.has(k)).map(([k,v])=>[k,Object.fromEntries(Object.entries(dict(v)).slice(0,1800).map(([i,n])=>[/^[\w:.-]{1,140}$/.test(i)&&i!=="__proto__"?i:bad(),q(n)]))])):prior.stock;
  const {staffRecords,teams}=admin?cleanStaffDirectory(x,prior):prior;
@@ -486,7 +490,7 @@ function cleanState(raw,prior,masters,admin){
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
 
- return {venueArchive:prior.venueArchive||{},cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
+ return {venueArchive:prior.venueArchive||{},venueFieldArchive:prior.venueFieldArchive||{},cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function loadReviewedCCLGOffers(db,masters){
  masters.reviewedCCLGOffers=(await db.prepare("SELECT * FROM r22_supplier_offers WHERE available=1 AND price_basis='hire'").all()).results||[];
@@ -497,6 +501,7 @@ async function masterData(db){
  const raw=Object.fromEntries(Object.entries(matrices).map(([k,v])=>[k,records(v)]));
  const venueRecords=new Map();
  for(const row of raw.venue||[]){const id=String(row.id),group=venueRecords.get(id)||[];group.push(row);venueRecords.set(id,group);}
+ const venueContacts=new Map();
  const venues=l.venues.map(v=>{
   const group=venueRecords.get(v.id)||[],source=group.at(-1)||{},p=venueProfile(source),duplicateId=group.length>1;
   // Shared legacy IDs cannot safely select a staffing profile. Match only the
@@ -504,6 +509,7 @@ async function masterData(db){
   // until the linked venue identities have been reconciled separately.
   const named=duplicateId?group.filter(r=>M.norm(r.name)===M.norm(v.originalName||v.name)):group;
   const planningFields=legacyVenuePlanningFields(named.length===1?named[0]:{},duplicateId);
+  if(!duplicateId)venueContacts.set(v.id,Object.fromEntries(Object.entries(source).filter(([k])=>venueContactField(k)).map(([k,value])=>[k,masterText(value,350)])));
   const map={provided:"Provided",limited:"Limited",arrange:"Not provided",check:"Limited"};
   return {...v,hire:p.hireType,...planningFields,...(duplicateId?{venueIdentityConflict:true}:{}),facilities:Object.fromEntries(p.facilities.flatMap(f=>map[f.status]?[[f.label,{status:map[f.status],note:f.detail||""}]]:[]))};
  });
@@ -516,7 +522,7 @@ async function masterData(db){
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>(isUnitEquipmentProduct(x)||group(displayCategory(x,x.Source))===E.ACCESSORIES)?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
- return {productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
+ return {productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,venueContacts,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
 }
 function group(raw){
  if(/wine|beer|spirit|tequila|liqueur|champagne|alcohol/i.test(raw))return "Alcohol";
@@ -570,7 +576,7 @@ function guardedSplitWrite(db,rec,payload,actor,context){
  return db.prepare("UPDATE weekly_planning_state SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id IN (SELECT value FROM json_each(?)))").bind(payload,actor,rec.revision,ids);
 }
 function pickVenue(v,data){
- const overlay=data.venueProfiles[v.id],venue={...v,...overlay};
+ const overlay=data.venueProfiles[v.id],{contactDetails:_privateContacts,...venue}={...v,...overlay};
  const base=venue.hire==="Dry Hire"?{...v.facilities,...Object.fromEntries(data.fields.filter(isCCLGCoveredFacility).map(f=>[f,{status:"Not provided",amount:""}]))}:v.facilities;
  const facilities={...base,...overlay?.facilities};
  if(facilities.CCLG?.status==="Not provided")for(const field of ["Linen","Cutlery","Crockery","Glassware"]){
@@ -1131,7 +1137,7 @@ function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,ha
  if(match.venue){if(!venueAssignmentAllowed(data,match.venue.id,old,date))bad("VENUE_ARCHIVED");return {venueId:match.venue.id};}
  if(newVenue!==null&&(!newVenue||typeof newVenue!=="object"||!["one-time","register"].includes(newVenue.mode)))bad("INVALID_NEW_VENUE");
  const register=newVenue?.mode==="register";
- const fields=[...new Set([...baseFields,...(data.fields||[])])];
+ const fields=activeVenueFields(data);
  if(register&&!canRegister)bad("VENUE_REGISTRATION_FORBIDDEN");
  if(register&&!completeVenueRegistration(newVenue.profile,fields,E.HIRE,E.FACILITY_STATES))bad("Complete the venue hire type, staffing tier, halls and every availability field before registering.");
  if((data.temporaryVenues||[]).length>=1300)bad("TOO_MANY_TEMPORARY_VENUES");
@@ -1155,7 +1161,7 @@ export async function eventSheetCreationOptions(db,session,access){
  const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
  const temporary=temporaryFor(rec.data.temporaryVenues||[],visible);
  return {ok:true,venues:[...masters.venues,...temporary.filter(v=>v.registered===true)].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,halls:v.halls||[]})),
-  canCreate:true,canRegisterVenue:can(session,"venueProfiles","add"),venueFields:[...new Set([...baseFields,...(rec.data.fields||[])])],hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,eventTypes:EVENT_TYPES,revision:rec.revision};
+  canCreate:true,canRegisterVenue:can(session,"venueProfiles","add"),venueFields:activeVenueFields(rec.data),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,eventTypes:EVENT_TYPES,revision:rec.revision};
 }
 export async function checkEventSheetDuplicate(db,session,access,input,{excludeId=""}={}){
  if(!sheetCanAdd(session,access)&&!["OPM","GM"].includes(access.role))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
@@ -1556,15 +1562,51 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
   const allVenues=[...masters.venues,...(rec.data.temporaryVenues||[]).filter(v=>v.registered===true)];
   const fields=[...new Set([...baseFields,...(rec.data.fields||[])])];
-  const response=(data,revision)=>json({ok:true,revision,fields,displayFields:E.venueDisplayFields(fields),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:Object.entries(cclgItems).map(([id,[category,name]])=>({id,category,name})),venues:[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)].map(v=>pickVenue(v,data)),canAdd:can(session,"venueProfiles","add"),canEdit:can(session,"venueProfiles","edit"),canArchive:admin&&can(session,"planning","edit"),requireCompleteAdd:access.role==="Planner"});
+  const seeContacts=can(session,"vendors"),editContacts=can(session,"vendors","edit")&&can(session,"venueProfiles","edit");
+  const contactFields=[...new Set(["contact_name","contact_phone","email","website",...[...masters.venueContacts.values()].flatMap(v=>Object.keys(v))])];
+  const response=(data,revision)=>json({ok:true,revision,fields:activeVenueFields(data),displayFields:E.venueDisplayFields(activeVenueFields(data)),fieldCatalog:(data.fields||[]).filter(f=>!baseFields.includes(f)).map(name=>({name,archived:Object.hasOwn(data.venueFieldArchive||{},name)})),canManageFields:admin&&can(session,"planning","edit"),canBatch:admin&&can(session,"planning","edit")&&can(session,"venueProfiles","edit"),contactFields:seeContacts?contactFields:[],canEditContacts:editContacts,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:Object.entries(cclgItems).map(([id,[category,name]])=>({id,category,name})),venues:[...masters.venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)].map(v=>({...pickVenue(v,data),...(seeContacts&&!v.venueIdentityConflict?{contactDetails:{...masters.venueContacts.get(v.id),...data.venueProfiles[v.id]?.contactDetails}}:{})})),canAdd:can(session,"venueProfiles","add"),canEdit:can(session,"venueProfiles","edit"),canArchive:admin&&can(session,"planning","edit"),requireCompleteAdd:access.role==="Planner"});
   if(method==="GET")return response(rec.data,rec.revision);
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const input=await request.json().catch(()=>null);
-  if(!input||!["add","edit"].includes(input.action)||!can(session,"venueProfiles",input.action))return fail("ROLE_FORBIDDEN",403);
+  if(!input||!["add","edit","field","batch"].includes(input.action))return fail("INVALID_INPUT",422);
   if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  if(input.action==="field"){
+   if(!admin||!can(session,"planning","edit"))return fail("ROLE_FORBIDDEN",403);
+   try{
+    const name=txt(input.name,48),op=input.operation,fieldKey=x=>M.norm(x).replace(/[^a-z0-9]/g,""),match=fields.find(f=>fieldKey(f)===fieldKey(name));
+    if(!fieldKey(name)||["proto","prototype","constructor"].includes(fieldKey(name))||!["add","archive","restore"].includes(op))bad("Invalid facility field.");
+    const next=structuredClone(rec.data);next.venueFieldArchive={...next.venueFieldArchive};
+    if(op==="add"){if(match||fields.length>=55)bad("Facility already exists or field limit reached.");next.fields=[...fields,name];}
+    else {if(!match||baseFields.includes(match))bad("Standard facility fields are protected.");if(op==="archive")next.venueFieldArchive[match]=true;else delete next.venueFieldArchive[match];}
+    const [saved]=await db.batch([stateWrite(db,rec,JSON.stringify(next),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-field",match||name,op,JSON.stringify({field:match||name}),session.id)]);
+    return saved.meta?.changes?response(next,rec.revision+1):fail("PLANNING_REVISION_CONFLICT",409);
+   }catch(e){return json({ok:false,error:"INVALID_INPUT",message:String(e.message)},422);}
+  }
+  if(input.action==="batch"?!(admin&&can(session,"planning","edit")&&can(session,"venueProfiles","edit")):!can(session,"venueProfiles",input.action))return fail("ROLE_FORBIDDEN",403);
   try{
-   const next=structuredClone(rec.data);
+   const next=structuredClone(rec.data),changedIds=new Set();
    let venue=allVenues.find(v=>v.id===input.venueId);
+   if(input.action==="batch"){
+    const ids=unique(array(input.venueIds,250),id=>id);
+    if(!ids.length)bad("Select at least one venue.");
+    const kind=input.kind,field=input.field,value=input.value;
+    if(!["hire","band","halls","status","amount"].includes(kind)||(["status","amount"].includes(kind)&&!activeVenueFields(next).includes(field)))bad("Invalid batch column.");
+    for(const id of ids){
+     const v=allVenues.find(x=>x.id===id);
+     if(!v||v.venueIdentityConflict||venueArchived(next,id))bad("One or more venues are no longer available.");
+     const previous=next.venueProfiles[id]||{},current=pickVenue(v,next);
+     const draft={...previous,hire:current.hire||"",band:current.band||"",halls:current.halls||[],hallProfiles:current.hallProfiles||[],facilities:structuredClone(current.facilities||{})};
+     if(kind==="hire"){draft.hire=select(value,E.HIRE);if(draft.hire==="Dry Hire")for(const f of activeVenueFields(next).filter(isCCLGCoveredFacility))draft.facilities[f]={status:"Not provided",amount:""};else if(current.hire==="Dry Hire")for(const f of activeVenueFields(next).filter(isCCLGCoveredFacility))draft.facilities[f]={status:"Unknown",amount:""};}
+     else if(kind==="band")draft.band=select(value,["","Regular","Premium"]);
+     else if(kind==="halls")draft.halls=txt(value,600).split(",").map(x=>x.trim()).filter(Boolean);
+     else if(draft.hire!=="Dry Hire"||!isCCLGCoveredFacility(field)){
+      const old=draft.facilities[field]||{status:"Unknown",amount:""};
+      draft.facilities[field]={status:kind==="status"?select(value,E.FACILITY_STATES):old.status,amount:kind==="amount"?(value===""?"":q(value)):value==="Not provided"?"":old.amount};
+      if(kind==="status"&&field==="CCLG"&&["Provided","Not provided","Limited"].includes(value))for(const f of activeVenueFields(next).filter(x=>x!=="CCLG"&&isCCLGCoveredFacility(x)))draft.facilities[f]={status:value,amount:""};
+     }
+     next.venueProfiles[id]=cleanVenueProfile(draft,fields,previous);changedIds.add(id);
+    }
+   }else{
    if(input.action==="add"){
     const name=txt(input.name,150);
     if(!name)bad("Enter a venue name.");
@@ -1574,9 +1616,15 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     venue={id:"temp-"+crypto.randomUUID(),name,halls:[],hire:"",temporary:true,registered:true,facilities:{}};
     next.temporaryVenues=[...(next.temporaryVenues||[]),venue];
    }else if(!venue||venueArchived(next,venue.id))return fail("VENUE_NOT_AVAILABLE",404);
+   if(venue.venueIdentityConflict)return fail("VENUE_IDENTITY_CONFLICT",409);
    if(!input.profile||typeof input.profile!=="object"||Array.isArray(input.profile))bad("Enter a venue profile.");
-   if(input.action==="add"&&access.role==="Planner"&&!completeVenueRegistration(input.profile,fields,E.HIRE,E.FACILITY_STATES))bad("Complete the venue hire type, staffing tier, halls and every availability field before registering.");
-   const profile=cleanVenueProfile(input.profile,fields,next.venueProfiles?.[venue.id]);
+   if(input.action==="add"&&access.role==="Planner"&&!completeVenueRegistration(input.profile,activeVenueFields(next),E.HIRE,E.FACILITY_STATES))bad("Complete the venue hire type, staffing tier, halls and every availability field before registering.");
+   if(input.profile.contactDetails!==undefined&&!editContacts)return fail("ROLE_FORBIDDEN",403);
+   const priorProfile=next.venueProfiles?.[venue.id]||{};
+   const archivedFields=fields.filter(f=>!activeVenueFields(next).includes(f));
+   const supplied={...input.profile,facilities:{...input.profile.facilities}};
+   for(const f of archivedFields){if(Object.hasOwn(priorProfile.facilities||{},f))supplied.facilities[f]=priorProfile.facilities[f];else delete supplied.facilities[f];}
+   const profile=cleanVenueProfile(supplied,fields,priorProfile);
    const currentName=next.venueProfiles?.[venue.id]?.name||venue.name;
    const name=input.name===undefined?currentName:txt(input.name,150);
    if(!name)bad("Enter a venue name.");
@@ -1584,9 +1632,10 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(match.error||match.venue)bad("Venue already exists or needs duplicate review.");
    if(name!==currentName){profile.previousNames=[...new Set([currentName,...(profile.previousNames||[])])].filter(n=>n!==name).slice(0,25);profile.name=name;}
    else if(profile.name)profile.name=name;
-   if(profile.hire==="Dry Hire")for(const f of fields.filter(isCCLGCoveredFacility))profile.facilities[f]={status:"Not provided",amount:""};
-   next.venueProfiles={...next.venueProfiles,[venue.id]:profile};
-   const affected=(next.events||[]).filter(e=>e.venueId===venue.id),refreshed=[],review=[];
+   if(profile.hire==="Dry Hire")for(const f of activeVenueFields(next).filter(isCCLGCoveredFacility))profile.facilities[f]={status:"Not provided",amount:""};
+   next.venueProfiles={...next.venueProfiles,[venue.id]:profile};changedIds.add(venue.id);
+   }
+   const affected=(next.events||[]).filter(e=>changedIds.has(e.venueId)),refreshed=[],review=[];
    if(affected.length){
     const lockSQL="SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved'";
     const locked=new Set(((await db.prepare(lockSQL).all()).results||[]).map(r=>r.event_id)),linked=await links(db,affected);
@@ -1594,7 +1643,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const newView={...next,venues:[...masters.venues,...(next.temporaryVenues||[])].map(v=>pickVenue(v,next))};
     const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
     next.events=next.events.map(e=>{
-     if(e.venueId!==venue.id)return e;
+     if(!changedIds.has(e.venueId))return e;
      const old=rec.data.events.find(x=>x.id===e.id);
      const result=refreshVenueBookingDefaults(old,e,{today,locked:locked.has(e.id),linked:linked.has(e.id),oldDefault:k=>M.bookingDefault(oldView,old,k),newDefault:k=>M.bookingDefault(newView,e,k)});
      if(result.changes.length)refreshed.push(e.id);
@@ -1603,7 +1652,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     });
    }
    const payload=JSON.stringify(next),write=refreshed.length?db.prepare("UPDATE weekly_planning_state SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM (SELECT event_id FROM ops_event_sheet WHERE status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL UNION SELECT event_id FROM ops_event_section_release WHERE state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE status='approved' UNION SELECT event_id FROM weekly_planning_po_links) locks WHERE locks.event_id IN (SELECT value FROM json_each(?)))").bind(payload,session.id,rec.revision,JSON.stringify(refreshed)):stateWrite(db,rec,payload,session.id);
-   const [saved]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master",venue.id,input.action==="add"?"registered":"profile-updated",JSON.stringify({before:rec.data.venueProfiles?.[venue.id]||null,after:profile,review}),session.id)]);
+   const [saved]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master",input.action==="batch"?"batch":[...changedIds][0],input.action==="add"?"registered":input.action==="batch"?"batch-updated":"profile-updated",JSON.stringify(input.action==="batch"?{before:Object.fromEntries([...changedIds].map(id=>[id,rec.data.venueProfiles?.[id]||null])),after:Object.fromEntries([...changedIds].map(id=>[id,next.venueProfiles[id]])),review}:{before:rec.data.venueProfiles?.[venue.id]||null,after:next.venueProfiles[venue.id],review}),session.id)]);
    if(!saved.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
    return response(next,rec.revision+1);
   }catch(e){return json({ok:false,error:"INVALID_INPUT",message:String(e.message||"Invalid venue profile.")},422);}
@@ -1616,6 +1665,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
   if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
   const venue=[...masters.venues,...(rec.data.temporaryVenues||[])].find(v=>v.id===input.venueId);
+  if(venue?.venueIdentityConflict)return fail("VENUE_IDENTITY_CONFLICT",409);
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const changed=archiveVenueChange(rec.data,venue,input.archive,today);
   if(!changed.ok)return fail(changed.error,409);
