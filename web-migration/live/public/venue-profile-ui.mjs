@@ -29,35 +29,7 @@ export async function mountVenueProfiles({root,call,active}){
  const button=(label,fn,title=label)=>{const b=el("button",label);b.type="button";b.className="secondary";b.title=title;b.setAttribute("aria-label",title);b.onclick=fn;return b;};
  const input=(type,value)=>{const n=el("input");n.type=type;n.value=value??"";return n;};
  const select=(choices,value)=>{const s=el("select");for(const v of choices){const [key,label]=Array.isArray(v)?v:[v,v||"—"];const o=el("option",label);o.value=key;s.append(o);}s.value=value??"";return s;};
- const style=el("style",`
- #venue-profiles-workspace .venue-inline-grid{width:100%;max-width:100%;min-width:0;max-height:70vh;overflow:auto}
- #venue-profiles-workspace .venue-inline-table{table-layout:fixed;width:100%;min-width:var(--venue-table-width)!important;border-collapse:separate;border-spacing:0;font-size:12px;line-height:1.3}
- #venue-profiles-workspace .venue-inline-table th,#venue-profiles-workspace .venue-inline-table td{padding:3px 2px!important;min-width:0!important;overflow-wrap:anywhere;vertical-align:middle;text-align:center}
- #venue-profiles-workspace .venue-inline-table th{white-space:normal!important;position:sticky;top:0;z-index:3;background:var(--ui-surface,#fff)}
- #venue-profiles-workspace .venue-inline-table td:first-child,#venue-profiles-workspace .venue-inline-table th:first-child{text-align:left;position:sticky;left:0;background:var(--ui-surface,#fff);z-index:2;box-shadow:1px 0 0 var(--ui-border,#ccc)}
- #venue-profiles-workspace .venue-inline-table th:first-child{z-index:4}
- #venue-profiles-workspace .venue-address{display:block;font-size:11px;line-height:1.35;color:var(--ui-muted,#535b54);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
- #venue-profiles-workspace .venue-address[hidden]{display:none}
- .venue-ex-dialog .venue-detail-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
- .venue-ex-dialog .venue-detail-fields label{display:flex;flex-direction:column;gap:4px}
- .venue-ex-dialog .venue-detail-fields input,.venue-ex-dialog .venue-detail-fields select{min-width:0;width:100%;box-sizing:border-box}
- #venue-profiles-workspace .venue-inline-table input,#venue-profiles-workspace .venue-inline-table select,#venue-profiles-workspace .venue-inline-table textarea{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 1px!important;font-size:11px!important;margin:0!important;min-height:25px!important;height:auto}
- #venue-profiles-workspace .venue-inline-table select.venue-cell-select{appearance:none;text-align:center;font-weight:700;cursor:pointer;border:1px solid var(--ui-border,#aaa);border-radius:3px}
- #venue-profiles-workspace .venue-inline-table td[data-state="Provided"],#venue-profiles-workspace .venue-inline-table select[data-state="Provided"]{color:#18743a}
- #venue-profiles-workspace .venue-inline-table td[data-state="Not provided"],#venue-profiles-workspace .venue-inline-table select[data-state="Not provided"]{color:#ad3030}
- #venue-profiles-workspace .venue-inline-table td[data-state="Limited"],#venue-profiles-workspace .venue-inline-table select[data-state="Limited"]{color:#936000}
- #venue-profiles-workspace .venue-inline-table td[data-state="Ex"],#venue-profiles-workspace .venue-inline-table select[data-state="Ex"]{color:#68459a}
- #venue-profiles-workspace .venue-inline-table button{padding:2px 4px!important;min-width:0!important;min-height:24px!important;font-size:12px!important;max-width:100%}
- #venue-profiles-workspace .venue-inline-table .venue-row-actions{display:flex;flex-wrap:wrap;gap:2px;justify-content:center}
- #venue-profiles-workspace .venue-inline-table .venue-ex-view{color:inherit;font-weight:700;background:transparent;border:0}
- #venue-profiles-workspace .venue-inline-table tr[data-editing]{outline:1px solid var(--ui-border,#a98c55)}
- .venue-ex-dialog{width:min(640px,calc(100vw - 30px));max-height:85vh;overflow:auto;padding:16px;border:1px solid #999;border-radius:8px;background:var(--ui-surface,#fff);color:var(--ui-text,#222)}
- .venue-ex-dialog::backdrop{background:rgba(0,0,0,.4)}
- .venue-ex-dialog table{width:100%;border-collapse:collapse;font-size:12px}
- .venue-ex-dialog td,.venue-ex-dialog th{padding:4px;text-align:left}
- .venue-ex-dialog select{min-width:100px}
- .venue-ex-dialog .venue-ex-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
- `);
+
  let data,busy=false,draft=null;
  const bar=el("div"),grid=el("div"),notice=el("p"),search=input("search",""),hireFilter=select([["","All hire types"]],""),tierFilter=select([["","All staffing tiers"],"Regular","Premium"],""),archiveFilter=select([["active","Active venues"],["archived","Archived venues"],["all","All venues"]],"active");
  bar.className="ops-work-actions";grid.className="venue-inline-grid";notice.setAttribute("role","status");
@@ -65,7 +37,7 @@ export async function mountVenueProfiles({root,call,active}){
  const add=button("+ Add venue",()=>start(null)),refresh=button("Refresh",()=>{if(!draft||window.confirm("Discard unsaved venue edits?"))void load();});
  const addressToggle=input("checkbox",false),addressLabel=el("label","Show addresses");addressToggle.checked=true;addressToggle.setAttribute("aria-label","Show addresses");addressLabel.prepend(addressToggle);
  const fieldsButton=button("Facility fields",()=>fieldPopup()),batchButton=button("Batch edit a column",()=>batchPopup());
- bar.append(el("h2","Venue"),search,hireFilter,tierFilter,archiveFilter,addressLabel,add,fieldsButton,batchButton,refresh);root.replaceChildren(style,bar,notice,grid);
+ bar.append(el("h2","Venue"),search,hireFilter,tierFilter,archiveFilter,addressLabel,add,fieldsButton,batchButton,refresh);root.replaceChildren(bar,notice,grid);
  const legend="Y = available · N = not available · LTD = limited · Ex = item exceptions · — = not recorded. Existing approved documents are protected.";
  async function load(){
   if(busy||!active())return;busy=true;notice.textContent="Loading venue profiles…";

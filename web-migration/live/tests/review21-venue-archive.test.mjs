@@ -22,8 +22,10 @@ test("dedicated Venue Profiles offers revision-checked archive/restore only with
  assert.match(ui,/if\(busy\|\|draft\|\|!active\(\)\|\|!data\?\.canArchive\)return/);
  assert.match(ui,/call\("\/api\/planning\/venue-archive","POST",\{venueId:venue.id,archive,revision:data.revision\}\)/);
  assert.match(ui,/VENUE_HAS_CURRENT_OR_FUTURE_EVENTS/);
- assert.match(ui,/max-height:70vh;overflow:auto/);
- assert.match(ui,/position:sticky;top:0/);
+ const css=readFileSync(new URL("../public/operations-workspaces.css",import.meta.url),"utf8");
+ assert.doesNotMatch(ui,/el\("style"/);
+ assert.match(css,/#venue-profiles-workspace \.venue-inline-grid\{[^}]*max-height:70vh;overflow:auto/);
+ assert.match(css,/#venue-profiles-workspace \.venue-inline-table th\{[^}]*position:sticky;top:0/);
  assert.match(ui,/archiveFilter\.onchange=render/);
 });
 
@@ -35,7 +37,8 @@ test("Master Settings has no second venue editor; historical links lead to the V
  assert.doesNotMatch(html,/data-directory-tab="venue"|<option value="venue">/);
  assert.doesNotMatch(admin,/function renderVenueContacts/);
  assert.match(plan,/Venue management has moved to the Venue module/);
- assert.match(ui,/position:sticky;left:0/);
+ const css=readFileSync(new URL("../public/operations-workspaces.css",import.meta.url),"utf8");
+ assert.match(css,/#venue-profiles-workspace \.venue-inline-table td:first-child,[^{]*\{[^}]*position:sticky;left:0/);
  assert.match(ui,/function detailsPopup/);
  assert.match(ui,/function fieldPopup/);
  assert.match(ui,/function batchPopup/);
