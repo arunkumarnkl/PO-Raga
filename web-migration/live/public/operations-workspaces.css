@@ -885,3 +885,16 @@ body.ops-unified #workspace .ops-mise-zone-nav,.ops-mise-zone-nav{display:flex!i
 #venue-profiles-workspace .venue-ex-dialog td,.venue-ex-dialog th{padding:4px;text-align:left}
 #venue-profiles-workspace .venue-ex-dialog select{min-width:100px}
 #venue-profiles-workspace .venue-ex-dialog .venue-ex-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+
+@media screen{
+ [data-dispatch-zone] .ops-work-grid{max-height:65vh;isolation:isolate}
+ [data-dispatch-zone] .ops-work-grid tr>:first-child:not([colspan]){position:sticky;left:0;background:#fffdf7;z-index:1}
+ [data-dispatch-zone] .ops-work-grid thead th{top:0;z-index:3;background:#f6edd7}
+ [data-dispatch-zone] .ops-work-grid thead tr>th:first-child{z-index:4}
+ [data-dispatch-zone] .ops-work-actions:empty{display:none}
+ [data-dispatch-zone] .ops-zone-tools{display:flex;flex-wrap:nowrap;gap:4px;margin:0}
+ [data-dispatch-zone] .ops-zone-tools button{font-size:18px;min-width:36px}
+ [data-dispatch-zone] .ops-blue-warning{background:#a41f2f;color:white;padding:10px;border-radius:6px}
+ [data-split-editor] label{display:flex;justify-content:space-between;align-items:center}
+ [data-split-editor] input{width:6em}
+}

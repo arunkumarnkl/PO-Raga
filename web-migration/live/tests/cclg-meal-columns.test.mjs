@@ -62,7 +62,7 @@ test("CCLG quantity table has a separate editable column for every event meal an
  ui.cells.set('[data-summary="SG14"]',order);
  ui.input("SG14",0,10);ui.input("SG14",1,18);ui.input("SG14",2,5);ui.input("SG14",3,9);
  assert.equal(required.textContent,"42","sum of all four meal demands");
- assert.equal(order.textContent,"27","same-hall reuse uses 18 in Main and 9 in West");
+ assert.equal(order.textContent,"42","Table number stands cannot be reused even in the same hall");
  await ui.press("data-save");
  assert.equal(ui.saved.sessions.Breakfast.qty.SG14,10);
  assert.equal(ui.saved.sessions.Lunch.qty.SG14,18);
@@ -97,7 +97,7 @@ test("Additional variety quantities are editable independently in every CCLG ses
  ui.extraInput("v1","Breakfast",7);ui.extraInput("v1","Lunch",5);
  ui.extraInput("v1","Reception",8);ui.extraInput("v1","Dinner",4);
  assert.equal(required.textContent,"24");
- assert.equal(order.textContent,"15","separate extra row obeys same-hall reuse");
+ assert.equal(order.textContent,"24","Extra table number stands also require the full sum");
  await ui.press("data-save");
  assert.deepEqual(ui.saved.extraLines[0].qty,{Breakfast:7,Lunch:5,Reception:8,Dinner:4});
 });

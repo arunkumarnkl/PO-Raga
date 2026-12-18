@@ -182,7 +182,7 @@
       <p class="po-hint">Blank hall fields use the default. The venue address stays the same.</p>
       </div>
       <div class="po-event-packages">
-      <fieldset class="po-meal-packages"><legend>Drink packages by meal</legend>
+      <fieldset class="po-meal-packages"><legend>Drink packages by meal</legend><div id="po-linked-meals" class="po-package-grid"></div>
         <div class="po-package-grid">
           <div class="po-package-card">
             <strong>Breakfast</strong>
@@ -239,7 +239,7 @@
         </div>
       <section class="po-ribbon-block" id="po-recipe-inputs" aria-labelledby="po-recipe-heading">
         <h3 id="po-recipe-heading" data-section-title="cocktails">Cocktails &amp; Mocktails</h3>
-          <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" placeholder="Total servings" aria-label="Total servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail">+ Add</button></div>
+          <div class="po-inline"><input id="po-drink-filter" type="search" placeholder="Search drink" aria-label="Find a cocktail or mocktail"><input id="po-drink-servings" type="number" min="1" max="100000" placeholder="Total servings" aria-label="Total servings"><button type="button" id="po-add-drink" class="secondary" aria-label="Add cocktail or mocktail" title="Add cocktail or mocktail">＋</button></div>
           <p id="po-drink-split-note" class="po-hint" hidden>Different halls · initial 50:50 split.</p>
           <div id="po-drink-split" class="po-grid" hidden>
            <label hidden>Breakfast servings<input id="po-drink-breakfast" type="number" min="0" max="100000" placeholder="0 if not served"></label>
@@ -367,7 +367,7 @@
   <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Master Settings</h2><p class="po-hint">Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
-    <button type="button" data-admin-tab="vendors" class="secondary">📦 Supplier Records</button>
+    <button type="button" data-admin-tab="zones">Zone instructions</button><button type="button" data-admin-tab="vendors" class="secondary">📦 Supplier Records</button>
     <button type="button" data-admin-tab="ingredients" class="secondary">📦 Products</button><button type="button" data-admin-tab="additional" class="secondary">＋ Additional Packing Records</button><button type="button" data-admin-tab="prices" class="secondary">Supplier prices</button>
     <button type="button" data-admin-tab="recipes" class="secondary">Cocktail &amp; Mocktail Recipes</button>
     <button type="button" data-admin-tab="drinkpackages" class="secondary" hidden>Drinks Package Master</button>
@@ -383,7 +383,7 @@
     
   </nav>
   <section class="admin-pane" data-admin-pane="portfolio" hidden><div id="admin-portfolio-root"></div></section>
-  <section class="admin-pane" data-admin-pane="arrangements" hidden><h3>Event Arrangement Templates</h3><p>Reusable labels and layouts only. Existing events retain their saved instructions.</p><div id="admin-arrangement-root"></div></section><section class="admin-pane" data-admin-pane="workflow" hidden><div id="admin-workflow-root"></div></section><section class="admin-pane" data-admin-pane="prices" hidden><div id="admin-prices-root"></div></section><section class="admin-pane" data-admin-pane="additional" hidden><div id="admin-additional-root"></div></section>
+  <section class="admin-pane" data-admin-pane="zones" hidden><div id="admin-zone-root" style="overflow:auto"></div></section><section class="admin-pane" data-admin-pane="arrangements" hidden><h3>Event Arrangement Templates</h3><p>Reusable labels and layouts only. Existing events retain their saved instructions.</p><div id="admin-arrangement-root"></div></section><section class="admin-pane" data-admin-pane="workflow" hidden><div id="admin-workflow-root"></div></section><section class="admin-pane" data-admin-pane="prices" hidden><div id="admin-prices-root"></div></section><section class="admin-pane" data-admin-pane="additional" hidden><div id="admin-additional-root"></div></section>
   <section class="admin-pane" data-admin-pane="appearance" hidden>
     <h3>Appearance</h3>
     <p>Set the purchase order navigation. Document styles are managed separately.</p>

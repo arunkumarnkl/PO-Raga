@@ -884,3 +884,9 @@ button.secondary.po-delete{color:#842e31}
 @media screen and (prefers-reduced-motion:reduce) {
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important;animation-iteration-count:1!important}
 }
+
+#po-workspace .po-inline:has(#po-add-drink){display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,25%) auto;gap:6px;align-items:center}
+#po-workspace .po-inline:has(#po-add-drink) :is(input,div){min-width:0;width:100%;box-sizing:border-box}
+#po-workspace .po-package-card[hidden],#po-workspace label[hidden],#po-workspace [data-po-session-filter][hidden],#po-linked-meals:empty{display:none!important}
+#po-linked-meals .po-package-card{border:1px solid #dec99b;border-radius:9px;background:#fffaf0;padding:10px;display:grid;gap:5px}
+#po-workspace .dp-group{border:1px solid #dac499;border-radius:10px;padding:8px;background:white}
