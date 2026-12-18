@@ -68,15 +68,6 @@ body.ops-unified #workspace > .panel{min-height:calc(100vh - 83px);background:va
 #ops-kpi-detail[hidden]{display:none!important}
 #ops-kpi-detail ul{margin:5px 0;padding-inline-start:22px}
 #ops-kpi-detail li{margin:4px 0}
-.ops-module-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;margin:0 0 25px}
-.ops-module{min-width:0;height:213px;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:15px 13px 0;background:radial-gradient(ellipse at 95% 3%,#3c444e7b,transparent 63%),linear-gradient(145deg,#253246,#151e2e);color:#f8fafc;border:1px solid #334359;border-radius:11px;overflow:hidden;box-shadow:var(--ops-shadow)}
-.ops-module:nth-child(2),.ops-module:nth-child(3),.ops-module:nth-child(5){background:radial-gradient(ellipse at 98% 2%,#85613a77,transparent 65%),linear-gradient(135deg,#2f2d30,#1b2330)}
-.ops-module:hover:not(:disabled){transform:translateY(-2px);border-color:#c29852;background-color:#25364f}
-.ops-module .ops-module-icon{font:700 31px/1 Georgia,serif;color:#f1ca76;margin:0 0 11px}
-.ops-module strong{display:block;min-height:44px;line-height:1.13;font-size:16px;font-weight:750;letter-spacing:-.02em}
-.ops-module>span:not(.ops-module-icon){display:block;font-size:11px;color:#d8e1eb;font-weight:400;line-height:1.36;margin-top:4px;flex:1}
-.ops-module small{font-size:10px;color:#eed7ab;display:flex;align-items:center;justify-content:space-between;min-height:37px;border-top:1px solid #445063;margin:9px -13px 0;padding:8px 12px;background:#10182749}
-.ops-module b{font-size:17px;color:#f1ca76}
 .ops-module[hidden],.ops-side-nav button[hidden]{display:none!important}
 .ops-bottom-grid{display:grid;grid-template-columns:minmax(360px,2fr) minmax(210px,1fr) minmax(220px,1.12fr);gap:14px}
 .ops-dashboard-panel{min-width:0;background:linear-gradient(135deg,#1b283d,#141e30);border:1px solid #2d3c52;border-radius:10px;padding:14px 15px;box-shadow:var(--ops-shadow)}
@@ -116,7 +107,6 @@ body.ops-unified #workspace .ops-dashboard :is(.ops-module,.ops-panel-heading bu
 body.ops-unified #workspace .ops-dashboard .ops-panel-heading button{color:var(--ops-gold)}
 body.ops-unified #workspace input[type=checkbox]{accent-color:#d6ab55}
 body.ops-unified #workspace :is(button,input,select,textarea):focus-visible{outline:2px solid #f2c96e;outline-offset:2px}
-body.ops-unified #workspace .ops-module:focus-visible{outline:2px solid #f2c96e}
 @media(max-width:1370px){.ops-module-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.ops-module{height:183px}.ops-bottom-grid{grid-template-columns:minmax(350px,1.7fr) minmax(220px,1fr)}.ops-activity{grid-column:1/-1}}
 @media(max-width:990px){.ops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-module-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.ops-bottom-grid{grid-template-columns:1fr}.ops-activity{grid-column:auto}.ops-top-actions .ops-search{min-width:160px}}
 @media(max-width:740px){body.ops-unified #workspace{padding-left:0;padding-bottom:58px}.ops-sidebar{height:58px;top:auto;right:0;width:100%;border-right:0;border-top:1px solid #34445d}.ops-brand,.ops-sidebar-footer{display:none}.ops-side-nav{display:flex;flex-direction:row;gap:5px;align-items:center;padding:4px 8px;overflow-x:auto}.ops-side-nav button{flex:0 0 auto;width:auto;min-width:55px;padding:5px 8px;min-height:43px;font-size:10px;gap:3px;flex-direction:column}.ops-side-nav .ops-icon{font-size:18px}.ops-topbar{padding:10px 14px;position:relative}.ops-topbar h1{font-size:20px}.ops-topbar p{font-size:10px}.ops-top-actions .ops-search{display:none}.ops-hero{flex-direction:column}.ops-hero-filters{width:100%;justify-content:stretch}.ops-hero-filters label{flex:1;min-width:0}.ops-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-module{height:166px}.ops-module strong{min-height:33px;font-size:14px}body.ops-unified #workspace > :is(.panel,.ops-dashboard){padding:16px}}
@@ -343,11 +333,6 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
  body.ops-unified .ops-hero-filters select{min-height:29px;height:29px;padding:3px 7px;margin-top:3px}
  body.ops-unified .ops-kpis{gap:10px;margin-bottom:15px}
  body.ops-unified .ops-kpi{min-height:78px;padding:10px 12px;gap:9px}
- body.ops-unified .ops-module-grid{gap:10px;margin-bottom:16px}
- body.ops-unified .ops-module{height:176px;padding:12px 10px 0}
- body.ops-unified .ops-module strong{font-size:14px;min-height:38px}
- body.ops-unified .ops-module .ops-module-icon{font-size:26px;margin-bottom:8px}
- body.ops-unified .ops-module small{min-height:29px;margin:7px -10px 0;padding:6px 9px}
  body.ops-unified .ops-bottom-grid{gap:10px}
  body.ops-unified .ops-dashboard-panel{padding:10px 11px}
  body.ops-unified .ops-panel-heading{padding-bottom:7px}
@@ -363,8 +348,6 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
 @media screen and (max-width:740px){
  body.ops-unified{--ops-control-h:32px}
  body.ops-unified #workspace :is(.ops-dashboard,.panel){padding:12px}
- body.ops-unified .ops-module{height:157px}
- body.ops-unified .ops-module strong{font-size:13px;min-height:31px}
  body.ops-unified .ops-kpi{padding:9px}
  body.ops-unified #workspace :is(input:not([type="checkbox"]):not([type="radio"]),select){font-size:13px}
 }
@@ -418,13 +401,6 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
  }
  /* Cards grow vertically when copy wraps, especially on 125–200% browser zoom.
     This keeps card footers inside the visible border without text clipping. */
- body.ops-unified .ops-module{
-  height:auto;
-  min-height:176px;
-  overflow:hidden;
- }
- body.ops-unified .ops-module>span:not(.ops-module-icon){flex:1 0 auto}
- body.ops-unified .ops-module small{margin-top:auto;min-width:0}
  body.ops-unified .ops-kpi{min-width:0}
  body.ops-unified .ops-kpi>div:last-child{min-width:0}
  body.ops-unified .ops-kpi strong{font-size:clamp(20px,2.2vw,30px);overflow-wrap:anywhere}
@@ -483,7 +459,6 @@ body.ops-unified #planning-host :is(.badge,.notice,.milestones){border-color:#3a
  body.ops-unified .ops-topbar{min-width:0;gap:8px}
  body.ops-unified .ops-topbar>div:first-child{flex:1 1 180px}
  body.ops-unified .ops-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
- body.ops-unified .ops-module{min-height:150px;height:auto}
  body.ops-unified .ops-hero-filters label{flex:1 1 115px}
  body.ops-unified #workspace :is(.ms-master-fields,.ms-setting-fields){grid-template-columns:1fr}
 }
@@ -1524,8 +1499,6 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  body.ops-unified #workspace > :is(.panel,.ops-dashboard){padding-inline:12px}
  body.ops-unified #workspace .ops-topbar{padding:8px 12px;min-height:58px;gap:10px}
  body.ops-unified #workspace .ops-top-actions .ops-search{min-width:140px;max-width:220px}
- body.ops-unified #workspace .ops-module-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
- body.ops-unified #workspace .ops-module{height:auto;min-height:142px}
  body.ops-unified #workspace .ops-bottom-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
 }
 @media screen and (max-height:800px){
@@ -1763,7 +1736,6 @@ body.ops-unified #workspace .ops-top-actions #ops-main-logout{width:auto;min-wid
 #dashboard-portfolio-root .ops-work-tools>label:has(#portfolio-show-all){display:flex;align-items:center;white-space:nowrap;flex:0 0 auto}
 
 @media screen{
-body.ops-unified #dashboard-home .ops-module-grid{display:none!important}
 body.ops-unified #workspace .ops-operations-workspace :is(.ops-finance-kpis strong,.ops-kitchen-entry td:nth-child(2),.ops-weekly-matrix td:nth-child(2)){color:var(--ui-text,#111827)!important;-webkit-text-fill-color:currentColor!important}
 body.ops-unified #workspace .ops-operations-workspace :is(.ops-finance-kpis small,.ops-work-event span,.ops-work-event small,.ops-work-note){color:var(--ui-muted,#425161)!important;-webkit-text-fill-color:currentColor!important}
 body.ops-unified #workspace .ops-operations-workspace .ops-finance-kpis>div{background:var(--ui-surface,#fff)!important;color:var(--ui-text,#111827)!important}
@@ -2043,18 +2015,23 @@ body.ops-unified #workspace #ops-event-workspace
 }
 
 /* Auto-hide module and Event Sheet ribbons. Expansion overlays the document;
-   pinning deliberately reserves space. The mobile module bar stays unchanged. */
+   pinning deliberately reserves space. Unpinned module rows keep their position
+   when labels appear, so moving onto an icon never changes its click target. */
 .ops-ribbon-pin{display:none}
 @media screen and (min-width:741px){
  body.ops-unified #workspace{padding-left:42px}
  body.ops-unified #workspace:has(>.ops-sidebar[data-ribbon-pinned]){padding-left:var(--ops-nav-width)}
  body.ops-unified #workspace>.ops-sidebar{width:var(--ops-nav-width);overflow:hidden}
- body.ops-unified #workspace>.ops-sidebar>.ops-ribbon-pin{display:block;width:100%;min-height:34px;padding:4px;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--ui-border,#aaa);white-space:nowrap;text-align:left}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within){width:42px}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) :is(.ops-brand,.ops-sidebar-footer,.ops-ribbon-pin span){display:none}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav{padding:3px}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav button{font-size:0!important;gap:0;padding:4px;min-height:34px;justify-content:center}
- body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:hover):not(:focus-within) .ops-side-nav .ops-icon{font-size:18px!important;min-width:18px}
+ body.ops-unified #workspace>.ops-sidebar>.ops-ribbon-pin{display:block;width:100%;height:34px;flex:0 0 34px;padding:4px;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--ui-border,#aaa);white-space:nowrap;text-align:left;box-sizing:border-box}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) :is(.ops-brand,.ops-sidebar-footer){display:none}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-side-nav{padding:3px;scrollbar-width:thin}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-nav-group{flex-shrink:0}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-nav-heading{height:15px;box-sizing:border-box;padding:0 4px;line-height:15px;white-space:nowrap;overflow:hidden}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]) .ops-side-nav button{height:34px;box-sizing:border-box;padding:4px;justify-content:flex-start;white-space:nowrap;overflow:hidden;gap:6px;font-size:clamp(11px,1vw,13px)}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]){width:42px}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-ribbon-pin span{display:none}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-side-nav button{font-size:0!important;gap:0}
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-nav-heading{visibility:hidden}
 }
 @media screen and (min-width:1025px){
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell:not([data-document-view=overview]){grid-template-columns:38px minmax(0,1fr)}
@@ -2067,14 +2044,7 @@ body.ops-unified #workspace #ops-event-workspace
 }
 @media print{.ops-ribbon-pin{display:none!important}}
 
-/* Dismiss hover overlay immediately after choosing a module or section. */
-@media screen and (min-width:741px){
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]){width:42px}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) :is(.ops-brand,.ops-sidebar-footer,.ops-ribbon-pin span){display:none}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav{padding:3px}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav button{font-size:0!important;gap:0;padding:4px;min-height:34px;justify-content:center}
- body.ops-unified #workspace>.ops-sidebar[data-ribbon-dismissed]:not([data-ribbon-pinned]) .ops-side-nav .ops-icon{font-size:18px!important;min-width:18px}
-}
+/* Dismiss the Event Sheet hover overlay after choosing a section. */
 @media screen and (min-width:1025px){
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned]){width:38px;overflow:hidden;box-shadow:none}
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned])>:not(.ops-ribbon-pin),body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav[data-ribbon-dismissed]:not([data-ribbon-pinned])>.ops-ribbon-pin span{display:none!important}
@@ -2510,3 +2480,80 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[dat
 .ops-timing-warning .raga-correction-link{display:inline-block;margin:3px 5px 3px 0;text-align:left;white-space:normal}
 @media(max-width:800px){.dp-price-overrides .dp-price-override-row{grid-template-columns:repeat(2,minmax(0,1fr))}.dp-commercial-table{min-width:0}.dp-commercial-table thead,.dp-commercial-table tr:has(th){display:none}.dp-commercial-table tbody,.dp-commercial-table tr{display:block}.dp-commercial-table tr{margin-bottom:8px;border:1px solid #cfc8bb;padding:5px}.dp-commercial-table td{display:grid;grid-template-columns:minmax(95px,.7fr) minmax(0,1fr);gap:4px;border:0!important}.dp-commercial-table td::before{content:attr(data-label);font-size:11px;font-weight:600;color:inherit}}
 @media(max-width:450px){.dp-price-overrides .dp-price-override-row{grid-template-columns:minmax(0,1fr)}}
+
+/* Workspace shell: a single scoped set of new navigation and dashboard styles.
+   Retain the existing gold token values and all module/print layout rules. */
+@media screen {
+ body.ops-unified { --shell-ink:#24221f;--shell-muted:#59534a;--shell-action:#58431b;--shell-accent:#b69a58;--shell-soft:#f6f0e5;--shell-line:#d9cdb7;--shell-paper:#fff; }
+ body.ops-unified .ops-icon{width:20px;height:20px;min-width:20px;flex:none;vertical-align:middle}
+ body.ops-unified .ops-side-nav .ops-nav-group{display:flex;flex-direction:column;gap:3px;padding:3px 0;border-bottom:1px solid var(--shell-line)}
+ body.ops-unified .ops-side-nav .ops-nav-heading{font-size:11px;font-weight:700;letter-spacing:.025em;color:var(--shell-muted);padding:8px 8px 2px}
+ body.ops-unified .ops-side-nav .ops-nav-group:last-child{border-bottom:0}
+ body.ops-unified .ops-side-nav .ops-nav-admin{margin-top:auto;border-top:1px solid var(--shell-line)}
+ body.ops-unified #workspace .ops-side-nav button{font-size:13px;line-height:1.26}
+ body.ops-unified #workspace .ops-top-actions #ops-search-open{display:flex;align-items:center;justify-content:center;gap:7px;width:auto;min-width:42px;min-height:40px;height:auto;border-radius:7px;padding:6px 10px;font-size:13px;color:var(--shell-ink);white-space:nowrap}
+ #ops-search-open kbd{font:11px system-ui;padding:2px 4px;border:1px solid var(--shell-line);border-radius:4px;color:var(--shell-muted)}
+ #ops-main-logout{width:auto!important;padding-inline:9px!important;border-radius:7px!important}
+ body.ops-unified #workspace .ops-quick-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
+ body.ops-unified #workspace .ops-quick-actions button{display:flex;align-items:center;gap:7px;min-height:40px;padding:7px 13px;font-size:13px;font-weight:650;border-radius:7px;background:var(--shell-soft);color:var(--shell-action);border:1px solid var(--shell-accent)}
+ body.ops-unified #workspace .ops-quick-actions button:first-child{background:var(--shell-action);color:white;border-color:var(--shell-action)}
+ body.ops-unified #workspace .ops-quick-actions button:hover{box-shadow:0 0 0 2px var(--shell-accent)}
+ body.ops-unified #workspace #dashboard-home .ops-hero{margin-bottom:12px;align-items:end}
+ body.ops-unified #workspace #dashboard-home .ops-hero-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:min(100%,300px)}
+ body.ops-unified #workspace #dashboard-home .ops-hero-filters label{font-size:13px;color:var(--shell-muted);min-width:0;width:auto}
+ body.ops-unified #workspace #dashboard-home .ops-hero-filters select{font-size:13px;min-height:36px}
+ body.ops-unified #workspace #dashboard-home .ops-kpi{position:relative;grid-template-columns:30px minmax(0,1fr);padding:12px 24px 12px 10px;gap:8px;transition:box-shadow .12s}
+ body.ops-unified #workspace #dashboard-home .ops-kpi[data-kpi-detail]:is(:hover,[aria-expanded=true]){box-shadow:0 0 0 2px var(--shell-accent)}
+ body.ops-unified #workspace #dashboard-home .ops-kpi-icon{display:grid;place-items:center;padding:0;border:0}
+ body.ops-unified #workspace #dashboard-home .ops-kpi-icon svg{width:25px;height:25px}
+ body.ops-unified #workspace #dashboard-home .ops-kpi-arrow{width:17px;height:17px;position:absolute;right:6px;top:calc(50% - 8px);color:var(--shell-action)}
+ body.ops-unified #workspace #dashboard-home .ops-kpi span{font-size:13px}
+ body.ops-unified #workspace #dashboard-home .ops-kpi small{font-size:12px;line-height:1.35}
+ body.ops-unified #workspace #dashboard-home .ops-kpi strong{font-size:clamp(18px,2vw,28px);overflow-wrap:anywhere}
+ body.ops-unified #workspace #dashboard-home .ops-kpi strong:not(.ops-loading-value):is([aria-label="Loading"]){min-width:3ch}
+ .ops-skeleton,.ops-loading-value{display:block;min-height:17px;width:min(100%,130px);border-radius:4px;background:#ded7ca}
+ body.ops-unified #workspace .ops-loading-value{height:27px;width:48px;margin-block:5px}
+ body.ops-unified #workspace .ops-bottom-grid{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;align-items:start}
+ body.ops-unified #workspace .ops-activity{grid-column:1/-1}
+ body.ops-unified #workspace #dashboard-home .ops-panel-heading h3{font-size:15px}
+ body.ops-unified #workspace #dashboard-home .ops-panel-heading button{color:var(--shell-action)!important;-webkit-text-fill-color:var(--shell-action)!important;font-size:13px;text-decoration:underline;background:none!important}
+ body.ops-unified #workspace #dashboard-home :is(.ops-events td,.ops-events th,.ops-panel-row,.ops-panel-row b,.ops-empty){font-size:13px}
+ body.ops-unified #workspace #dashboard-home .ops-panel-row small{font-size:12px}
+ body.ops-unified #workspace #dashboard-home #ops-event-progress{margin-top:12px;padding:11px 14px}
+ body.ops-unified #workspace #ops-event-progress summary{cursor:pointer;font-size:14px;font-weight:650}
+ #ops-progress-count{margin-left:8px;font-weight:500;font-size:12px;color:var(--shell-muted)}
+ body.ops-unified #workspace :is(#ops-search-dialog,#ops-more-dialog){width:min(600px,calc(100% - 24px));max-height:85dvh;overflow:auto;box-sizing:border-box;padding:18px;background:var(--shell-paper);border:1px solid var(--shell-line);border-radius:12px;color:var(--shell-ink);box-shadow:0 12px 50px #0004}
+ #ops-search-dialog::backdrop,#ops-more-dialog::backdrop{background:#241c1466}
+ .ops-dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px}
+ .ops-dialog-heading h2{font-size:20px;margin:0}
+ body.ops-unified #workspace :is(#ops-search-dialog,#ops-more-dialog) button{min-height:40px;font-size:14px}
+ #ops-search-dialog #ops-search{width:100%;box-sizing:border-box;font-size:16px;min-height:44px;margin-top:6px}
+ #ops-search-message{font-size:13px}
+ #ops-search-results section{margin-top:12px}
+ #ops-search-results h3{font-size:13px;margin:0 0 4px;color:var(--shell-muted)}
+ body.ops-unified #workspace .ops-search-result{display:flex;flex-direction:column;align-items:start;text-align:left;width:100%;margin:3px 0;padding:9px;border:1px solid var(--shell-line);border-radius:6px;background:var(--shell-paper);color:var(--shell-ink);white-space:normal}
+ .ops-search-result small{font-size:12px;color:var(--shell-muted)}
+ #ops-more-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ body.ops-unified #workspace #ops-more-links .ops-mobile-link{display:flex;align-items:center;justify-content:start;gap:8px;min-width:0;text-align:left;white-space:normal}
+ #ops-mobile-nav{display:none}
+ body.ops-unified #workspace :is(#ops-mobile-nav,#ops-more-links) button[aria-current=page]{background:var(--shell-soft);border-color:var(--shell-accent);color:var(--shell-action)}
+ body.ops-unified #workspace :is(#ops-search-open,.ops-mobile-link,.ops-quick-actions button,.ops-search-result,.ops-kpi):focus-visible{outline:2px solid #57421b!important;outline-offset:2px}
+}
+@media screen and (max-width:1000px){
+ body.ops-unified #workspace .ops-bottom-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:740px){
+ body.ops-unified #workspace>.ops-sidebar{display:none}
+ body.ops-unified #workspace{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+ body.ops-unified #workspace>#ops-mobile-nav:not([hidden]){position:fixed;z-index:200;bottom:0;left:0;right:0;display:flex;align-items:stretch;gap:4px;padding:5px 5px calc(5px + env(safe-area-inset-bottom));border-top:1px solid var(--shell-line);background:var(--shell-paper);box-shadow:0 -2px 8px #0001}
+ body.ops-unified #workspace #ops-mobile-nav .ops-mobile-link{min-height:54px;min-width:0;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px 1px;font-size:11px;line-height:1.2;text-align:center;white-space:normal;color:var(--shell-ink);border-radius:6px;background:var(--shell-paper);border:1px solid transparent}
+ body.ops-unified #workspace #ops-mobile-nav .ops-mobile-link[aria-current=page]{background:var(--shell-soft);color:var(--shell-action);border-color:var(--shell-accent)}
+ body.ops-unified #workspace #ops-search-open{width:42px;padding:6px}
+ body.ops-unified #workspace #ops-more-dialog{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:600px;max-height:85dvh;border-radius:14px 14px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+ #ops-search-open :is(span,kbd){display:none}
+ body.ops-unified #workspace #dashboard-home .ops-hero-filters{width:100%;min-width:0}
+ body.ops-unified #workspace #dashboard-home .ops-kpi{grid-template-columns:24px minmax(0,1fr);padding:8px 19px 8px 6px;gap:5px}
+ body.ops-unified #workspace #dashboard-home .ops-kpi small{font-size:11px}
+ body.ops-unified #workspace #dashboard-home .ops-kpi-icon svg{width:21px;height:21px}
+}
+@media print{#ops-mobile-nav,#ops-more-dialog,#ops-search-dialog,.ops-quick-actions{display:none!important}}

@@ -4,10 +4,11 @@ import {readFileSync} from "node:fs";
 
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Finance has a role-gated sidebar entry and dashboard tile",()=>{
+test("Finance has one role-gated sidebar entry without a duplicate dashboard tile",()=>{
  const html=read("../public/index.html");
  assert.match(html,/data-ops-target="open-ops-finance" data-ops-module="finance"/);
- assert.match(html,/<strong>Finance<\/strong>/);
+ assert.equal((html.match(/data-ops-target="open-ops-finance" data-ops-module="finance"/g)||[]).length,1);
+ assert.doesNotMatch(html,/class="ops-module-grid"/);
  assert.match(html,/id="ops-finance-workspace"/);
 });
 test("Finance visibility follows account authorization; no Planner or Kitchen Finance grant",()=>{

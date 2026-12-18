@@ -2391,6 +2391,7 @@ if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order sa
 return {
  dispose(){lifecycle.abort();changes?.close();close();},
  startOrder(kind){if(cfg.createCCLG)openStandalone(null,kind);},
+ startEvent(){if(tab==="Plan"&&rights.add)editEvent();},
  async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
  async openEventAction(id,task){
   close();await refreshPlanning();const e=event(id);if(!e)throw Error("Event is no longer accessible.");

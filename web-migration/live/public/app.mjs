@@ -515,7 +515,7 @@ async function showProfile(profile){
  profile.portfolioRole=portfolioRole;
  $("open-portfolio").hidden=true;
  for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=true;
- $("cancel-password").hidden=false;show("workspace");if(profile.policyRole!=="Kitchen")dashboard.open(profile);
+ $("cancel-password").hidden=false;show("workspace");
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
@@ -559,6 +559,7 @@ async function showProfile(profile){
  $("open-allergen-db").hidden=!can(profile,"menuMaster");
  for(const id of ["open-recipe-book","open-allergen-db"])for(const node of document.querySelectorAll('[data-ops-target="'+id+'"]'))node.hidden=$(id).hidden;
  if(!can(profile,"orders")){$("po-workspace").hidden=true;$("po-history").hidden=true;}
+ dashboard.open(profile);
  installTitleEditors(profile.role==="Admin");
  const requestedLogoVersion=logoVersion;
  call("/api/po/company-logo").then(result=>{if(signedIn===profile&&requestedLogoVersion===logoVersion)setCompanyLogo(result.logo);}).catch(()=>{});
@@ -864,7 +865,7 @@ const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onOpenPackages
 const portfolioUI=mountPortfolioUI({call,$,say,getProfile:()=>signedIn});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onAccountAppearance:showAccountAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
-const dashboard=mountOperationsDashboard({call,$,can,getProfile:()=>signedIn,selectTask:(workspace,e)=>openSelectedEventTask(workspace,e),navigate:id=>$(id)?.click(),selectEvent:async e=>{rememberPlanningEvent(e);if(!$("open-planning").hidden){await openPlanningPanel("Plan",e.planId||null);await planningUI?.selectEvent(e.id);}else if(can(signedIn,"kitchenDashboard"))await openSelectedEventTask("kitchen",e);}});
+const dashboard=mountOperationsDashboard({call,$,can,getProfile:()=>signedIn,newDrinks:()=>{$("po-start-new").click();},newEvent:async()=>{if(!can(signedIn,"planning","add"))return;await openPlanningPanel("Plan");if(!$("planning-workspace").hidden)planningUI?.startEvent();},selectOrder:o=>poUI.openStored(o),selectRecipe:r=>{if(!can(signedIn,"recipeBook"))return;$("recipe-book-filter").value=r.name||"";$("recipe-book-category").value="";$("open-recipe-book").click();},selectTask:(workspace,e)=>openSelectedEventTask(workspace,e),navigate:id=>$(id)?.click(),selectEvent:async e=>{rememberPlanningEvent(e);if(!$("open-planning").hidden){await openPlanningPanel("Plan",e.planId||null);await planningUI?.selectEvent(e.id);}else if(can(signedIn,"kitchenDashboard"))await openSelectedEventTask("kitchen",e);}});
 $("ops-suppliers-link").addEventListener("click",()=>{
  if(!can(signedIn,"vendors","view"))return;
  document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"vendors",dataset:"vendor_data"}}));

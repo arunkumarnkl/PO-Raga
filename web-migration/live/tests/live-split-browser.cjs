@@ -829,6 +829,72 @@ async function openPurchaseTab(page,target){
   await page.locator("#po-workspace").waitFor({state:"visible"});
  }
 }
+// Exercise the deployed shell interaction with actual pointer events and viewport
+// dimensions. The surrounding HTTP fixture contains synthetic data only.
+async function verifyWorkspaceShell(page,{admin=false}={}){
+ const sidebar=page.locator("#ops-sidebar"),home=page.locator("#dashboard-home");
+ const railWidth=()=>sidebar.evaluate(n=>Math.round(n.getBoundingClientRect().width));
+ const positions=()=>sidebar.locator(".ops-side-nav button:not([hidden])").evaluateAll(nodes=>nodes.map(n=>({module:n.dataset.opsModule,y:n.getBoundingClientRect().y,height:n.getBoundingClientRect().height})));
+ const pressCollapsed=async(module)=>{
+  const width=page.viewportSize().width;
+  await page.mouse.move(width-15,80);
+  assert.equal(await railWidth(),42,"Navigation returns to collapsed state");
+  const target=sidebar.locator('[data-ops-module="'+module+'"]');
+  const before=await positions(),box=await target.boundingBox();
+  assert.ok(box,"Collapsed module is visible");
+  const x=box.x+Math.min(14,box.width/2),y=box.y+box.height/2;
+  await page.mouse.move(x,y);
+  assert.ok(await railWidth()>42,"Pointer expands the unpinned navigation");
+  const after=await positions();
+  assert.equal(after.length,before.length);
+  for(let i=0;i<before.length;i++){
+   assert.equal(after[i].module,before[i].module);
+   assert.ok(Math.abs(after[i].y-before[i].y)<=1&&Math.abs(after[i].height-before[i].height)<=1,"Hover must not move "+before[i].module+" out of its original position");
+  }
+  assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest("[data-ops-module]")?.dataset.opsModule,{x,y}),module,"Original icon coordinate must still hit intended module");
+  await page.mouse.move(width-15,80);
+  await page.mouse.click(x,y);
+ };
+ await home.waitFor({state:"visible"});
+ const initial=page.viewportSize();
+ for(const width of admin?[1280]:[1100,1440]){
+  await page.setViewportSize({width,height:900});
+  await pressCollapsed("planning");
+  await page.locator("#planning-workspace").waitFor({state:"visible"});
+  await pressCollapsed("dashboard");
+  await home.waitFor({state:"visible"});
+ }
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  const mobile=page.locator("#ops-mobile-nav"),dialog=page.locator("#ops-more-dialog");
+  await mobile.waitFor({state:"visible"});
+  assert.equal(await sidebar.isVisible(),false,"Desktop navigation is hidden at phone width");
+  const permissions=await page.evaluate(()=>{
+   const allowed=[...document.querySelectorAll(".ops-side-nav [data-ops-module]:not([hidden])")].map(n=>n.dataset.opsModule);
+   const first=[...document.querySelectorAll("#ops-mobile-nav [data-mobile-module]")].map(n=>n.dataset.mobileModule);
+   const rest=[...document.querySelectorAll("#ops-more-links [data-mobile-module]")].map(n=>n.dataset.mobileModule);
+   return {allowed,first,rest};
+  });
+  assert.equal(permissions.allowed.includes("admin"),admin,"Role-specific Master Settings visibility");
+  assert.ok(permissions.first.length<=5&&permissions.first.filter(k=>k!=="more").length<=4,"Mobile navigation has at most four primary modules and More");
+  assert.deepEqual([...permissions.first.filter(k=>k!=="more"),...permissions.rest].sort(),[...permissions.allowed].sort(),"More contains exactly the remaining permitted modules");
+  assert.ok(await mobile.evaluate(n=>n.scrollWidth<=n.clientWidth+1),"Mobile navigation fits its width");
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,"Dashboard fits phone width "+width);
+  const more=mobile.locator('[data-mobile-module="more"]');
+  if(permissions.rest.length){
+   await more.click();await dialog.waitFor({state:"visible"});
+   assert.ok(await dialog.evaluate(n=>n.getBoundingClientRect().bottom<=innerHeight+1&&n.getBoundingClientRect().right<=innerWidth+1),"More sheet fits viewport");
+   await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
+  }
+  const search=page.locator("#ops-search-open"),searchDialog=page.locator("#ops-search-dialog");
+  assert.ok(await search.isVisible(),"Search icon is visible on mobile");
+  await search.click();await searchDialog.waitFor({state:"visible"});
+  assert.equal(await page.locator("#ops-search").evaluate(n=>document.activeElement===n),true,"Search input receives focus");
+  await page.keyboard.press("Escape");await searchDialog.waitFor({state:"hidden"});
+ }
+ await page.setViewportSize(initial);
+ console.log("Workspace shell pointer, mobile and role navigation regression passed ("+(admin?"Admin":"Standard user")+")");
+}
 async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
@@ -875,6 +941,7 @@ async function verify(){
   await page.mouse.move(600,100);
   assert.equal(await moduleWidth(),42,"Auto-hide resumes after unpin");
   assert.equal(await workspacePadding(),42);
+  await verifyWorkspaceShell(page);
   // Catch compact-layout clipping and unintentional page-wide overflow at
   // desktop/laptop/mobile sizes. Wide data tables may scroll inside their own
   // wrapper but dashboard content and card footers must stay in their borders.
@@ -1309,6 +1376,7 @@ async function verify(){
   await context.addCookies([{name:"test-admin",value:"1",url:"http://127.0.0.1:"+server.address().port}]);
   const adminPage=await context.newPage();adminPage.setDefaultTimeout(8000);
   await adminPage.goto("http://127.0.0.1:"+server.address().port);
+  await verifyWorkspaceShell(adminPage,{admin:true});
   await openPurchaseTab(adminPage,"po-history-open");
   await openFolders(adminPage);
   adminPage.once("dialog",dialog=>dialog.accept());

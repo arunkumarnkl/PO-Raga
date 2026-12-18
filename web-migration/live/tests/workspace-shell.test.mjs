@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {mobilePrimaryModules,searchWorkspaceRows,workspaceHeading} from "../public/operations-dashboard.mjs";
+const read=name=>readFileSync(new URL("../public/"+name,import.meta.url),"utf8");
+const html=read("index.html"),css=read("operations-theme.css"),dashboard=read("operations-dashboard.mjs"),app=read("app.mjs");
+
+test("the dashboard has direct actions instead of repeated module cards",()=>{
+ assert.doesNotMatch(html,/class="ops-module-grid"/);
+ for(const id of ["ops-new-drinks","ops-new-event","ops-search-dialog","ops-more-dialog","ops-mobile-nav"])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(html,/data-ops-target="po-history-open" data-ops-module="history"/);
+ assert.ok(html.indexOf('id="ops-upcoming-events"')<html.indexOf('id="ops-event-progress"'));
+ assert.match(html,/<details id="ops-event-progress"/);
+ assert.match(html,/data-ops-module="newDrinks" hidden/);
+ assert.match(html,/data-ops-module="newEvent" hidden/);
+ assert.match(dashboard,/module==="newDrinks"\)return !profile\.planningOnly&&can\(profile,"orders","add"\)/);
+ assert.match(dashboard,/module==="newEvent"\)return can\(profile,"planning","add"\)/);
+ assert.match(app,/newDrinks:\(\)=>\{\$\("po-start-new"\)\.click\(\)/);
+ assert.match(app,/planningUI\?\.startEvent\(\)/);
+});
+test("mobile navigation never grows beyond four primary authorised modules",()=>{
+ const admin=["dashboard","planning","event","staffing","staffProfiles","venues","purchaseGroup","stock","suppliers","products","kitchen","menu","menuGroup","finance","reports","admin"];
+ assert.deepEqual(mobilePrimaryModules(admin),["dashboard","planning","purchaseGroup","event"]);
+ assert.deepEqual(mobilePrimaryModules(["dashboard","kitchen"]),["dashboard","kitchen"]);
+ assert.deepEqual(mobilePrimaryModules(["dashboard","menuGroup","reports","venues","admin"]),["dashboard","menuGroup","reports","venues"]);
+ assert.deepEqual(mobilePrimaryModules(["dashboard","dashboard"]),["dashboard"]);
+ assert.match(css,/#ops-more-dialog\{position:fixed;inset:auto 0 0/);
+ assert.match(dashboard,/visible=navButtons\(\)\.filter\(b=>!b\.hidden\)/);
+});
+test("workspace search matches multiple keywords in any order without returning unrelated rows",()=>{
+ const rows=[{title:"Patel Wedding",search:"Patel Wedding EVT-026 North Mymms"},{title:"DRK-026",search:"DRK-026 Patel North Mymms"},{title:"Mocktail",search:"Mango Mule Mocktail ginger beer"}];
+ assert.deepEqual(searchWorkspaceRows(rows,"Mymms Patel"),rows.slice(0,2));
+ assert.deepEqual(searchWorkspaceRows(rows,"GINGER mango"),rows.slice(2));
+ for(const term of ["","a","unmatched","<script>"])assert.deepEqual(searchWorkspaceRows(rows,term),[]);
+ assert.match(dashboard,/if\(accessible\("history"\)\)jobs\.push/);
+ assert.match(dashboard,/if\(accessible\("recipeBook"\)\)jobs\.push/);
+ assert.match(dashboard,/ticket===searchEpoch&&profile===current/);
+ assert.match(dashboard,/older Drinks POs|Older Drinks POs/);
+ assert.match(dashboard,/e\.ctrlKey\|\|e\.metaKey/);
+});
+test("shared module names, SVG icons and keyboard and motion rules are present",()=>{
+ assert.equal(workspaceHeading("planning").title,"Event Planning");
+ assert.equal(workspaceHeading("staffing").title,"Staffing");
+ assert.equal(workspaceHeading("kitchen").title,"Kitchen Dept");
+ assert.match(html,/<svg class="ops-icon" aria-hidden="true"/);
+ assert.match(read("style.css"),/prefers-reduced-motion:reduce/);
+ assert.match(read("style.css"),/:focus-visible/);
+ assert.match(html,/id="ops-search-open".*aria-haspopup="dialog"/);
+});
