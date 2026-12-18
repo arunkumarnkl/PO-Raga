@@ -1,6 +1,7 @@
 // Independent accountability assignment; does not grant PO/Staffing data permissions.
 // Existing API permission checks continue to control actual document creation.
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
+import {loadLookupMasters} from "./po-api.mjs";
 const ROLES=["Planner","Operations","Kitchen","Finance","Management"];
 const STATUSES=["Not started","In progress","Ready for review","Completed","Blocked","Not required"];
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -40,8 +41,20 @@ async function visible(db,s,role,data,e){
  }
  return false;
 }
-const eventInfo=(e,data)=>({
- id:e.id,no:e.no||e.id,date:e.date||"",venue:(data.venues||[]).find(v=>v.id===e.venueId)?.name||e.venueName||e.venueId||"",
+async function portfolioVenueNames(db,data){
+ // The saved weekly state contains events and temporary venues, not the registered master.
+ // Use the same revisioned master/overlay projection as Planning and Drinks PO.
+ const {venues}=await loadLookupMasters(db),names=new Map();
+ for(const v of [...venues,...(data.temporaryVenues||[]),...(data.venues||[])]){
+  if(v.id==null)continue;
+  const id=String(v.id),name=String(data.venueProfiles?.[id]?.name||v.name||"").trim();
+  if(id&&name&&!names.has(id))names.set(id,name);
+ }
+ return names;
+}
+const eventInfo=(e,names)=>({
+ id:e.id,no:e.no||e.id,date:e.date||"",
+ venue:names.get(String(e.venueId))||(e.venueName&&String(e.venueName)!==String(e.venueId)?e.venueName:e.venueId?"Venue unavailable":"Venue not set"),
  planner:e.plannerId||"",hireType:e.hireType||""
 });
 async function audit(db,eventId,type,id,action,user,payload){
@@ -109,7 +122,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   return response({ok:true});
  }
  if(p==="/api/portfolio/events"&&method==="GET"){
-  const data=await planning(db),out=[];
+  const data=await planning(db),out=[],venueNames=await portfolioVenueNames(db,data);
   const rows=eventList(data).sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
   const active=(await allRules(db)).filter(r=>r.enabled&&(role==="Admin"||role==="Management"||r.ownerRole===role||r.reviewerRole===role));
   const taskStatuses=(await db.prepare("SELECT event_id,task_key,status,assigned_user_id AS assignedUserId FROM ops_portfolio_event_tasks").all()).results||[];
@@ -124,7 +137,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    const map=new Map(assignments.map(x=>[x.task_key,x]));
    const mine=active.filter(r=>isMyPortfolioTask(role,session.id,r,map.get(r.taskKey)));
    const done=mine.filter(r=>["Completed","Not required"].includes(map.get(r.taskKey)?.status)).length;
-   out.push({...eventInfo(e,data),pending:mine.length-done,total:mine.length,done,records:assignments.length});
+   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length});
   }
   return response({ok:true,role,events:out});
  }
@@ -136,7 +149,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    (role==="Admin"||x.ownerRole===role||x.reviewerRole===role||
     role==="Planner"||role==="Management"||role==="Finance"));
   const tasks=await taskRows(db,e.id),map=new Map(tasks.map(x=>[x.taskKey,x]));
-  return response({ok:true,event:eventInfo(e,data),role,
+  return response({ok:true,event:eventInfo(e,await portfolioVenueNames(db,data)),role,
     tasks:rules.map(x=>{const record=map.get(x.taskKey)||{status:"Not started",assignedUserId:null,note:"",revision:0};return {...x,record,isMine:isMyPortfolioTask(role,session.id,x,record),canEdit:isMyPortfolioTask(role,session.id,x,record)};})});
  }
  if(p==="/api/portfolio/task"&&method==="POST"){

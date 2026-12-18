@@ -75,7 +75,11 @@ let cachedRecipes=null;
 const titleNodes=[...document.querySelectorAll("[data-section-title]")];
 const defaultTitles=new Map(titleNodes.map(node=>[node.dataset.sectionTitle,node.textContent]));
 function showTitles(titles={}){
- for(const node of titleNodes)node.textContent=titles[node.dataset.sectionTitle]||defaultTitles.get(node.dataset.sectionTitle);
+ for(const node of titleNodes){
+  const key=node.dataset.sectionTitle,title=titles[key]||defaultTitles.get(key);
+  // Retain intentional custom titles, but retire saved headings for the removed Venue directory.
+  node.textContent=key==="vendors"&&/^(?:Venues & Suppliers|Vendors, Venues, Contacts & Prices)$/i.test(title.trim())?defaultTitles.get(key):title;
+ }
 }
 function installTitleEditors(admin){
  document.querySelectorAll(".admin-title-edit").forEach(node=>node.remove());
