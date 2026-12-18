@@ -27,18 +27,16 @@ test("dedicated Venue Profiles offers revision-checked archive/restore only with
  assert.match(ui,/archiveFilter\.onchange=render/);
 });
 
-test("Master Settings no longer renders a second venue grid or legacy deletion UI",()=>{
+test("Master Settings has no second venue editor; historical links lead to the Venue module",()=>{
  const plan=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
  const admin=readFileSync(new URL("../public/admin-ui.mjs",import.meta.url),"utf8");
- const view=plan.slice(plan.indexOf("function venueView()"),plan.indexOf("function changeVenue("));
- assert.doesNotMatch(view,/<table\b/);
- assert.match(view,/Open Venue Profiles/);
- assert.match(view,/Hall details/);
- assert.match(view,/Facility quantities/);
- assert.match(view,/Batch edit a column/);
- assert.match(plan,/function settingsVenues\(\)\{return state.venues.filter\(v=>!v.archived&&\(!v.temporary\|\|v.registered===true\)\)/);
- const contact=admin.slice(admin.indexOf("function renderVenueContacts("),admin.indexOf("function renderDirectory("));
- assert.doesNotMatch(contact,/<table\b|createElement\("table"\)|showEditForm|operation:"delete"/);
- assert.match(contact,/expectedRevision:m.revision/);
- assert.match(admin,/if\(m.dataset==="venue"\)return renderVenueContacts\(container\)/);
+ const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const ui=readFileSync(new URL("../public/venue-profile-ui.mjs",import.meta.url),"utf8");
+ assert.doesNotMatch(html,/data-directory-tab="venue"|<option value="venue">/);
+ assert.doesNotMatch(admin,/function renderVenueContacts/);
+ assert.match(plan,/Venue management has moved to the Venue module/);
+ assert.match(ui,/position:sticky;left:0/);
+ assert.match(ui,/function detailsPopup/);
+ assert.match(ui,/function fieldPopup/);
+ assert.match(ui,/function batchPopup/);
 });

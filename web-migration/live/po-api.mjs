@@ -6,7 +6,7 @@ import {loadVenueOverlays} from "./venue-profile.mjs";
 import {venueMatchesName} from "./venue-registration.mjs";
 import {can} from "./public/permissions.mjs";
 import {calculateOrder,records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,isSparkling,DISPLAY_CATEGORIES,DEFAULT_GUESTS_PER_TABLE} from "./po-engine.mjs";
-import {venueOptions,contactOptions} from "./po-master-options.mjs";
+import {venueOptions,contactOptions,venueDirectoryOverlay} from "./po-master-options.mjs";
 const datasets=["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"];
 export const preparedNames=datasets;
 const out=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY"}});
@@ -21,7 +21,7 @@ export async function loadLookupMasters(db){
  }
  const missing=names.filter(name=>!Array.isArray(tables[name])||!Array.isArray(tables[name][0]));
  let venues=venueOptions(tables.venue||[]);const contacts=contactOptions(tables.contacts||[]);
- let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;venues=venues.map(v=>typeof saved.venueProfiles?.[v.id]?.name==="string"&&saved.venueProfiles[v.id].name.trim()?{...v,originalName:v.name,name:saved.venueProfiles[v.id].name,previousNames:saved.venueProfiles[v.id].previousNames||[]}:v);}catch{}
+ let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;venues=venues.map(v=>venueDirectoryOverlay(v,saved.venueProfiles?.[v.id]));}catch{}
  const vendors=records(tables.vendor_data||[]).map(v=>supplierWithPlanningProfile(v,profiles));
  return {venues,contacts,vendors,missing,dates,counts:{venues:venues.length,contacts:contacts.length,vendors:vendors.length}};
 }

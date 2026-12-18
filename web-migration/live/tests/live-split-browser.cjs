@@ -181,7 +181,7 @@ const server=http.createServer(async(req,res)=>{
    assert.ok(req.headers.cookie?.includes("test-admin=1"),"Only synthetic Admin may edit venue fixture");
    const E=globalThis.WeeklyPlanning;
    if(req.method==="POST"){
-    assert.equal(data.revision,planningWrites);assert.equal(data.action,"edit");assert.equal(data.venueId,"test-venue");
+    assert.equal(data.revision,planningWrites);if(data.action==="batch"){assert.deepEqual(data.venueIds,["test-venue"]);assert.equal(data.kind,"status");planningState.venues[0].facilities[data.field]={status:data.value};planningWrites++;return json({ok:true,revision:planningWrites,fields:planningState.fields,displayFields:E.venueDisplayFields(planningState.fields),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:[],venues:planningState.venues,canAdd:true,canEdit:true,canArchive:true,canBatch:true});}assert.equal(data.action,"edit");assert.equal(data.venueId,"test-venue");
     const venue=planningState.venues.find(v=>v.id===data.venueId);
     assert.ok(venue);
     const profile={...data.profile,name:data.name};
@@ -189,7 +189,7 @@ const server=http.createServer(async(req,res)=>{
     Object.assign(venue,profile);
     planningWrites++;
    }else assert.equal(req.method,"GET");
-   return json({ok:true,revision:planningWrites,fields:planningState.fields,displayFields:E.venueDisplayFields(planningState.fields),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:[],venues:planningState.venues.map(v=>({...v,archived:!!v.archived})),canAdd:true,canEdit:true,canArchive:true});
+   return json({ok:true,revision:planningWrites,fields:planningState.fields,displayFields:E.venueDisplayFields(planningState.fields),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,items:[],venues:planningState.venues.map(v=>({...v,archived:!!v.archived})),canAdd:true,canEdit:true,canArchive:true,canBatch:true});
   }
   if(p==="/api/planning"){
    const admin=Boolean(req.headers.cookie?.includes("test-admin=1"));
@@ -744,27 +744,36 @@ async function verifyPlanningHandoff(page,base){
  const venuePanel=page.locator("#venue-profiles-workspace");
  const venueRow=venuePanel.locator("tbody tr").filter({hasText:"Sample Hall"});
  await venueRow.waitFor();
+ assert.equal(await venueRow.locator('td:first-child .venue-address').innerText(),options.venues[0].address);
+ await venuePanel.getByLabel("Show addresses",{exact:true}).uncheck();
+ assert.equal(await venueRow.locator(".venue-address").isVisible(),false);
+ await venuePanel.getByLabel("Show addresses",{exact:true}).check();
+ const venueViewport=page.viewportSize();await page.setViewportSize({width:390,height:844});
+ const scrollGrid=venuePanel.locator(".venue-inline-grid");
+ const sticky=await scrollGrid.evaluate(grid=>{const first=grid.querySelector("tbody tr:first-child td:first-child"),head=grid.querySelector("thead th:first-child");const body=grid.querySelector("tbody");for(let k=0;k<40;k++)body.append(body.rows[0].cloneNode(true));const a=first.getBoundingClientRect().left,b=head.getBoundingClientRect().top;grid.scrollLeft=100;grid.scrollTop=100;const result={x:grid.scrollLeft,y:grid.scrollTop,dx:Math.abs(first.getBoundingClientRect().left-a),dy:Math.abs(head.getBoundingClientRect().top-b)};while(body.rows.length>1)body.deleteRow(-1);grid.scrollTop=grid.scrollLeft=0;return result;});
+ assert.ok(sticky.x>0&&sticky.y>0&&sticky.dx<2&&sticky.dy<2,JSON.stringify(sticky));
+ await page.setViewportSize(venueViewport);
  const iceBeforeDryHire=await venueRow.locator('[data-label="Ice"]').getAttribute("data-state");
  await venueRow.getByRole("button",{name:"Edit Sample Hall",exact:true}).click();
  const venueEditor=venuePanel.locator("tr[data-editing]");
+ await venueEditor.getByLabel("Venue address",{exact:true}).fill("Updated Sample Road");
  await venueEditor.getByLabel("Hire type",{exact:true}).selectOption("Dry Hire");
  await venueEditor.getByRole("button",{name:"Save & Sync venue",exact:true}).click();
  await venuePanel.getByText(/Venue profile saved & synced/).waitFor();
  assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),iceBeforeDryHire,"Ice availability is independent of the Dry Hire CCLG rule");
- assert.equal(planningState.venues[0].hire,"Dry Hire");
+ assert.equal(planningState.venues[0].hire,"Dry Hire");assert.equal(planningState.venues[0].address,"Updated Sample Road");
  await venuePanel.getByLabel("Hire type",{exact:true}).selectOption("Full Hire");
  await venuePanel.getByText("No venues match the filters.",{exact:true}).waitFor();
  await venuePanel.getByLabel("Hire type",{exact:true}).selectOption("Dry Hire");
  await venueRow.waitFor();
- await page.goto(base+"/?workspace=planning&section=venues");
- await page.getByRole("button",{name:"Batch edit a column",exact:true}).click();
- await agency.getByLabel("Column",{exact:true}).selectOption("status|Ice");
- await agency.getByLabel("New availability",{exact:true}).selectOption("Provided");
- await agency.getByLabel("Select all venues",{exact:true}).check();
- await agency.getByRole("button",{name:"Apply column changes",exact:true}).click();
+ await venuePanel.getByRole("button",{name:"Batch edit a column",exact:true}).click();
+ const batchDialog=venuePanel.getByRole("dialog",{name:"Batch edit a venue column"});
+ await batchDialog.getByLabel("Column",{exact:true}).selectOption("status|Ice");
+ await batchDialog.getByLabel("New availability",{exact:true}).selectOption("Provided");
+ await batchDialog.getByLabel("Select all venues",{exact:true}).check();
+ await batchDialog.getByRole("button",{name:"Apply column changes",exact:true}).click();
  await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
  assert.equal(planningState.venues[0].facilities.Ice.status,"Provided");
- await page.getByRole("button",{name:"Open Venue Profiles",exact:true}).click();
  await venueRow.waitFor();
  assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),"Provided");
 
@@ -1583,7 +1592,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Suppliers & Venues",exact:true}).click();
+  await adminPage.getByRole("button",{name:"Suppliers & Prices",exact:true}).click();
   await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
   const uploadPanel=adminPage.locator("#admin-price-import");
   await uploadPanel.waitFor({state:"visible"});

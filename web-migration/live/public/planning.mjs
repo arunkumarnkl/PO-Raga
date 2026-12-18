@@ -41,7 +41,7 @@ const localKey="raga-planning-view";
 let eventView="planning",folderEventId="",folderSearch="",folderYear="",folderMonth="";
 function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
-let settingsVenueId="",standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
+let standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 async function api(path="/api/planning",input,method="POST"){
   // Refresh the CSRF token after same-account reauthentication, without replaying writes.
@@ -767,71 +767,7 @@ function print(kind,e) {
   $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false,true,true)}</section>`).join("");
   window.print();
 }
-const venueSymbol=x=>({"Provided":"Y","Not provided":"X","Limited":"LTD","Unknown":"N/A"})[x]||"N/A";
-function settingsVenues(){return state.venues.filter(v=>!v.archived&&(!v.temporary||v.registered===true));}
-function venueView(){
-  const registered=settingsVenues(),venue=registered.find(v=>v.id===settingsVenueId);
-  return `<div class="bar"><h1>Venue configuration</h1><div class="tools">${button("Open Venue Profiles","open-venue-profiles")}${button("Batch edit a column","batch-venue")}${button("+ Add facility field","new-facility")}</div></div>
-  <p class="notice">Add, edit or archive venues in Venue Profiles. Use these settings for hall-specific configuration, quantities and bulk availability changes.</p>
-  ${select("settingsVenue","Configure a venue",[[ "","Select a venue"],...lookup(registered)],venue?.id||"",'id="settings-venue"')}
-  ${venue?`<section class="panel"><h2>${html(venue.name)} · Hall details</h2><div class="tools">${(state.venueProfiles[venue.id]?.hallProfiles||[]).map(h=>button("Edit "+h.name,"edit-hall",venue.id+"|"+encodeURIComponent(h.name))).join("")}${button("+ Add hall details","add-hall",venue.id)}</div>
-  <h2>Facility quantities</h2><div class="contact-compact">${E.facilityProfile(venue,E.venueDisplayFields(state.fields)).facilities.filter(f=>!isDryHire(venue)||!isCCLGCoveredFacility(f.name)).map(f=>`<label>${html(f.name)}<input type="number" min="0" max="1000000" step="1" data-venue-id="${html(venue.id)}" data-venue-edit="amount" data-facility="${html(f.name)}" value="${html(f.amount)}" placeholder="Qty"></label>`).join("")}</div></section>`:""}`;
-}
-function changeVenue(v,kind,value,key){
-  const stored=state.venueProfiles[v.id]||{};
-  const next={...stored,hire:v.hire||"",band:v.band||"",halls:[...v.halls],facilities:{...stored.facilities},hallProfiles:Array.isArray(stored.hallProfiles)?stored.hallProfiles:[]};
-  if(kind==="hire"){
-    next.hire=value;
-    if(value==="Dry Hire")for(const f of state.fields.filter(isCCLGCoveredFacility))next.facilities[f]={status:"Not provided",amount:""};
-    else if(v.hire==="Dry Hire")for(const f of state.fields.filter(isCCLGCoveredFacility))next.facilities[f]={status:"Unknown",amount:""};
-  }else if(kind==="band")next.band=value;
-  else if(kind==="halls")next.halls=value.split(",").map(x=>x.trim()).filter(Boolean);
-  else if(kind==="status"||kind==="amount"){
-    if(isDryHire(v)&&isCCLGCoveredFacility(key))return;
-    const old=E.facilityProfile(v,state.fields).facilities.find(x=>x.name===key);
-    if(!old)return;
-    next.facilities[key]={status:kind==="status"?value:old.status,amount:kind==="amount"?(value===""?"":E.quantity(value)):value==="Not provided"?"":old.amount};
-    if(kind==="status"&&key==="CCLG"&&["Provided","Not provided","Limited"].includes(value))
-      for(const f of state.fields.filter(x=>x!=="CCLG"&&isCCLGCoveredFacility(x)))next.facilities[f]={status:value,amount:""};
-  }
-  state.venueProfiles[v.id]=next;
-}
-function editHallProfile(v,hallName=""){
-  const stored=state.venueProfiles[v.id]||{},profiles=Array.isArray(stored.hallProfiles)?stored.hallProfiles:[],old=profiles.find(x=>M.norm(x.name)===M.norm(hallName));
-  const content=field("name","Hall name",old?.name||"","text",'required maxlength="65"')+
-    select("hire","Hall hire type",[["","Use venue default"],...E.HIRE.filter(Boolean)],old?.hire||"")+
-    select("band","Hall staffing tier",[["","Use venue default"],"Regular","Premium"],old?.band||"")+
-    state.fields.map(name=>select("facility|"+name,name+" availability",[["","Venue default"],...E.FACILITY_STATES.map(x=>[x,venueSymbol(x)])],old?.facilities?.[name]?.status||"")).join("");
-  form((old?"Edit ":"Add ")+v.name+" · Hall details",`<div class="contact-compact">${content}</div>`,f=>{
-    const name=val(f,"name").trim();if(!name)throw Error("Enter a hall name.");
-    const facilities=Object.fromEntries(state.fields.filter(k=>val(f,"facility|"+k)).map(k=>[k,{status:val(f,"facility|"+k)}]));
-    const next={...stored,halls:[...new Set([...(stored.halls||v.halls||[]),name])],hallProfiles:[...profiles.filter(x=>M.norm(x.name)!==M.norm(old?.name||"")),{name,hire:val(f,"hire"),band:val(f,"band"),facilities}]};
-    state.venueProfiles[v.id]=next;store("Hall profile saved for "+v.name+".");
-  });
-}
-function batchVenue(){
-  const displayFields=E.venueDisplayFields(state.fields);
-  const columns=[["hire","Hire type"],["band","Staffing tier"],["halls","Halls"],...displayFields.map(f=>["status|"+f,f+" availability"]),...displayFields.map(f=>["amount|"+f,f+" quantity"])];
-  form("Batch edit a venue column",fields(select("column","Column",columns,"hire",'aria-label="Column"'))+
-    '<div id="venue-batch-value"></div><label><input type="checkbox" id="venue-all"> Select all venues</label>'+
-    settingsVenues().map(v=>`<label class="sub"><input type="checkbox" name="venue" value="${html(v.id)}"> ${html(v.name)}</label>`).join(""),f=>{
-      const ids=new Set(f.getAll("venue"));
-      if(!ids.size)throw Error("Select at least one venue.");
-      const [kind,key]=val(f,"column").split("|"),value=val(f,"value");
-      if(kind==="amount"&&value!==""&&(!Number.isSafeInteger(Number(value))||Number(value)<0||Number(value)>1000000))throw Error("Enter a valid facility quantity.");
-      for(const v of settingsVenues().filter(v=>ids.has(v.id)))changeVenue(v,kind,value,key);
-      store("Updated "+ids.size+" venue profiles.");
-    },{save:"Apply column changes"});
-  const active=$("active-form");
-  const update=()=>{
-    const kind=active.elements.column.value.split("|")[0];
-    $("venue-batch-value").innerHTML=kind==="hire"?select("value","New hire type",E.HIRE,""):kind==="band"?select("value","New staffing tier",["","Regular","Premium"],""):
-      kind==="status"?select("value","New availability",E.FACILITY_STATES.map(x=>[x,venueSymbol(x)]),"Unknown",'aria-label="New availability"'):kind==="halls"?field("value","Halls · separate by commas","","text",'maxlength="200"'):
-      field("value","New quantity · blank clears","","number",'min="0" max="1000000" step="1"');
-  };
-  active.elements.column.addEventListener("change",update);update();
-  $("venue-all").addEventListener("change",e=>active.querySelectorAll('[name="venue"]').forEach(x=>x.checked=e.target.checked));
-}
+function venueView(){return `<div class="bar"><h1>Venue</h1>${button("Open Venue Profiles","open-venue-profiles")}</div><p>Venue management has moved to the Venue module.</p>`;}
 function share(){
   const url=new URL("/planning.html",location.origin);url.searchParams.set("plan",plan().id);
   show("Share this planning period",`<p><strong>${html(range(plan()))}</strong></p>${fields(field("share-url","Copy this link",url.href,"url","readonly"))}<p>Recipients sign in with their own accounts. This link does not give anyone additional access.</p>`);
@@ -2296,21 +2232,12 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "print-shortages":printShortages();break;case "print-weekly-po":printWeeklyPO();break;
    case "print-matrix":print("matrix");break;case "print-all":print("all");break;case "print-event":if(e)print("event",e);break;
    case "open-venue-profiles":{const link=document.getElementById("open-venues");if(link&&!link.hidden)link.click();else say("Open Venue Profiles from the main navigation.");break;}
-   case "batch-venue":if(allowed("venue:manage"))batchVenue();break;
-    case "add-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v);break;}
-    case "edit-hall":{const v=state.venues.find(x=>x.id===id);if(v&&allowed("venue:manage"))editHallProfile(v,decodeURIComponent(sub));break;}
    case "stock-recommend":if(allowed("unit:manage"))suggestStock();break;
    case "allocate-stock":if(e)allocateStock(e);break;
    case "use-stock-match":if(e){const match=E.stockMatch(state,plan()).find(x=>x.event.id===e.id&&x.scope===sub);if(match)allocateStock(e,match.changes);}break;
    case "print-stock-po":if(e)printWeeklyPO(e);break;
    case "alcohol-stock":if(allowed("unit:manage"))alcoholStock();break;
    case "print-alcohol-stock":if(allowed("unit:manage"))printAlcoholStock();break;
-   case "new-facility":
-    if(allowed("venue:manage"))form("Add venue facility",fields(field("name","Facility name","","text",'required maxlength="48"')),f=>{
-      const name=val(f,"name"),key=name.toLowerCase().replace(/[^a-z0-9]/g,"");
-      if(!key||["prototype","constructor","proto"].includes(key)||state.fields.some(x=>x.toLowerCase().replace(/[^a-z0-9]/g,"")===key))throw Error("Enter a new facility name.");
-      state.fields.push(name);store("Facility field added to all venue profiles.");
-    });break;
 
   }
 });
@@ -2368,13 +2295,6 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="show-calc"){showCalc=t.checked;render();}
   else if(t.id==="browse-days"){browse=t.checked;render();}
   else if(t.id==="attention"){attention=t.checked;render();}
-  else if(t.id==="settings-venue"){settingsVenueId=t.value;render();}
-  else if(t.dataset.venueEdit&&allowed("venue:manage")){
-    const v=byId(state.venues,t.dataset.venueId);
-    if(!v||!t.reportValidity())return;
-    changeVenue(v,t.dataset.venueEdit,t.value,t.dataset.facility);
-    store("Venue profile updated.");
-  }
   else if(t.dataset.stock&&allowed("unit:manage")){
     const p=plan(),stock=state.stock[p.id]||={};
     if(t.value==="")delete stock[t.dataset.stock];else stock[t.dataset.stock]=E.quantity(t.value);
