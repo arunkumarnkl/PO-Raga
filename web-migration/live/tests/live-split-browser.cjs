@@ -547,8 +547,9 @@ async function verifyPlanningHandoff(page,base){
  legacyPackageFixture=false;
  await page.goto(base+"/?workspace=admin&section=staffing");
  const settings=page.locator("#admin-staffing-ops");
- await settings.getByRole("heading",{name:"Agencies & independent staff",exact:true}).waitFor();
- const directory=settings.locator(".staff-directory-inline");
+ await settings.getByRole("button",{name:"Open Staff Profiles",exact:true}).click();
+ const directory=page.locator("#staff-profiles-workspace.staff-directory-inline");
+ await directory.getByRole("heading",{name:"Staff Profiles",exact:true}).waitFor();
  await directory.getByLabel("New profile type",{exact:true}).selectOption("agency");
  await directory.getByRole("button",{name:"Add selected profile type",exact:true}).click();
  const row=directory.locator("[data-staff-editing]");
