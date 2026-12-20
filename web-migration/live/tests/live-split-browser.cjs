@@ -910,6 +910,8 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
+  const counterContext=await browser.newContext({viewport:{width:1280,height:900}});
+  try{const base="http://127.0.0.1:"+server.address().port;await counterContext.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(counterContext,base,{counterOnly:true});}finally{await counterContext.close();}
   const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(String(e)));
   const $=s=>page.locator(s);
@@ -1633,7 +1635,7 @@ async function verify(){
 // Exercise the deployed Event Sheet renderer itself, not just its Planning link.
 // A populated source-menu element and Office to Arrange table reproduce the
 // production table-shadowing defect. Use synthetic data only.
-async function verifyLiveAcceptance(context,base){
+async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
  try{
   await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></body></html>'}));
@@ -1673,6 +1675,32 @@ async function verifyLiveAcceptance(context,base){
   });
   const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
   assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
+  if(counterOnly){
+   const mealTable=page.locator(".ops-meal-session-table");
+  // Exercise the actual Event Sheet meal counter controls with a real browser.
+  const service=mealTable.locator('select[name="eventSessionStyle"]'),counters=mealTable.locator('input[name="mealCounters"]');
+  await counters.waitFor({state:"visible"});
+  for(const value of ["Buffet","Buffet Multi","Thali","Live Station"]){
+   await service.selectOption(value);
+   assert.equal(await counters.isEnabled(),true,value+" enables counters");
+   assert.equal(await counters.inputValue(),"1",value+" defaults to one");
+   assert.equal(await counters.evaluate(el=>el.required),true,value+" requires counters");
+  }
+  await counters.fill("4");
+  assert.equal(await counters.evaluate(el=>el.checkValidity()),true);
+  await counters.fill("1.5");
+  assert.equal(await counters.evaluate(el=>el.checkValidity()),false,"Fractional counter quantities are invalid");
+  await counters.fill("4");
+  for(const value of ["Plated Service","Bowl Food","Canapé","Mixed","Other",""]){
+   await service.selectOption(value);
+   assert.equal(await counters.isEnabled(),false,value+" disables counters");
+   assert.equal(await counters.inputValue(),"",value+" clears stale counter quantity");
+  }
+  await service.selectOption("Buffet");
+  assert.equal(await counters.inputValue(),"1","Counter quantity resets when eligible service is reselected");
+   console.log("Event Sheet meal counter controls: Chromium acceptance passed");
+   return;
+  }
   const office=page.locator("#ops-event-workspace .ops-reference-office");
   await office.waitFor({state:"attached"});
   assert.match(await office.innerText(),/Office to Arrange/);
@@ -1700,27 +1728,6 @@ async function verifyLiveAcceptance(context,base){
   assert.equal(await plannerNote.getAttribute("contenteditable"),"true","Free-text Office note is editable for the planner");
   const mealTable=page.locator(".ops-meal-session-table"),mirror=mealTable.locator("[data-event-package-mirror]");
   await mirror.waitFor({state:"visible"});
-  // Exercise the actual Event Sheet meal counter controls with a real browser.
-  const service=mealTable.locator('select[name="eventSessionStyle"]'),counters=mealTable.locator('input[name="mealCounters"]');
-  await counters.waitFor({state:"visible"});
-  for(const value of ["Buffet","Buffet Multi","Thali","Live Station"]){
-   await service.selectOption(value);
-   assert.equal(await counters.isEnabled(),true,value+" enables counters");
-   assert.equal(await counters.inputValue(),"1",value+" defaults to one");
-   assert.equal(await counters.evaluate(el=>el.required),true,value+" requires counters");
-  }
-  await counters.fill("4");
-  assert.equal(await counters.evaluate(el=>el.checkValidity()),true);
-  await counters.fill("1.5");
-  assert.equal(await counters.evaluate(el=>el.checkValidity()),false,"Fractional counter quantities are invalid");
-  await counters.fill("4");
-  for(const value of ["Plated Service","Bowl Food","Canapé","Mixed","Other",""]){
-   await service.selectOption(value);
-   assert.equal(await counters.isEnabled(),false,value+" disables counters");
-   assert.equal(await counters.inputValue(),"",value+" clears stale counter quantity");
-  }
-  await service.selectOption("Buffet");
-  assert.equal(await counters.inputValue(),"1","Counter quantity resets when eligible service is reselected");
   assert.equal(await mirror.isEnabled(),true,"Planner package selector must be usable, not a hidden clone");
   assert.equal(await mirror.inputValue(),"soft:qa-soft");
   assert.equal(await mirror.locator('option[value="soft:qa-alternate"]').count(),1,"Catalogue alternatives are available");
