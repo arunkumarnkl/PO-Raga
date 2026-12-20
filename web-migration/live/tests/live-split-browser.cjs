@@ -437,15 +437,15 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await cocktailGroup.locator(".dp-count").innerText(),"1 / 2 selected");
  assert.equal(await cocktailGroup.getByRole("combobox").count(),2,"Required group keeps its empty slot");
  await cocktailGroup.getByRole("combobox",{name:"Cocktail choices choice 2",exact:true}).selectOption("Daiquiri");
- await packagePanel.getByRole("button",{name:"Save planner draft (all sessions & shared alcohol)",exact:true}).click();
- await packagePanel.getByText("Draft saved. Not released to PO.",{exact:true}).waitFor();
+ await packagePanel.getByRole("button",{name:"Save draft",exact:true}).click();
+ await packagePanel.getByText("All sessions saved · awaiting approval",{exact:true}).waitFor();
  assert.equal(packageDraft.alcohol.packageId,"gold");
  assert.deepEqual(packageDraft.alcohol.selected.juice,["Orange","Mango"],"Replacement is saved within the juice limit; removed defaults do not return");
  assert.deepEqual(packageDraft.alcohol.selected.cocktail,["Mojito","Daiquiri"],"Limited group saves replacement without removed item");
  assert.deepEqual(packageDraft.soft.map(x=>x.session),["Breakfast","Lunch"]);
  assert.equal(packageApproval,null,"Draft save must not approve");
  page.once("dialog",d=>d.accept());
- await packagePanel.getByRole("button",{name:"Approve saved package draft",exact:true}).click();
+ await packagePanel.getByRole("button",{name:"Approved List",exact:true}).click();
  await packagePanel.getByText(/Approved\. Linked PO requires review/).waitFor();
  assert.equal(packageApproval.expectedRevision,1);
  assert.equal(creates,priorCreates,"Package approval does not send or create a PO automatically");
