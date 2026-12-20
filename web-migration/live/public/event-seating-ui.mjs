@@ -1,3 +1,4 @@
+import {counterFields} from "./session-service.mjs";
 import {renderRichNote} from "./rich-instructions.mjs";
 import {tableDrinksForSession,packageTableDrinkRows} from "./drinks-package-master.mjs";
 import {arrangementPrintRows} from "./event-arrangements.mjs";
@@ -334,8 +335,8 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const mealTiming=x=>(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>r.session===x.name&&[x.name,x.name+" service","Formal "+x.name+" service"].some(v=>String(r.activity||"").toLowerCase()===v.toLowerCase()));
  const access=(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>!r.session&&/^supplier access$/i.test(r.activity||""));
  if(access?.start)sections.push(boxNotes("Supplier access","event-overview",[para("Access",access.start)]));
- const showPackages=!preliminary&&(internal||client);
- sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing",...(showPackages?["Drinks package"]:[])],sessions.map(x=>{const timing=mealTiming(x),packages=rows(d.approvedDrinksPackages).filter(p=>p.sessions?.includes(x.name));return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):"",...(showPackages?[packages.map(p=>p.name+(p.sessions.length>1?" · shared "+p.sessions.join(" & "):"")).join(" + ")||legacyDrinksPackageName(x.pack)]:[])];})));
+ const showPackages=!preliminary&&(internal||client),showCounters=sessions.some(s=>counterFields(s)?.counters);
+ sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing",...(showCounters?["Counters"]:[]),...(showPackages?["Drinks package"]:[])],sessions.map(x=>{const timing=mealTiming(x),packages=rows(d.approvedDrinksPackages).filter(p=>p.sessions?.includes(x.name));return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):"",...(showCounters?[counterFields(x)?.counters??"—"]:[]),...(showPackages?[packages.map(p=>p.name+(p.sessions.length>1?" · shared "+p.sessions.join(" & "):"")).join(" + ")||legacyDrinksPackageName(x.pack)]:[])];})));
  const timeline=combinedRunSheet(event,sheet,{includeCourses:!venue,menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
  sections.push(table("Itinerary / run sheet",["Time","Activity",...(internal?["Ownership / Instructions"]:[])],timeline.rows.map(x=>[[x.start,runSheetFinish(x)].filter(Boolean).join(" – "),[x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / ")].filter(Boolean).join("\n"),...(internal?[[x.team,x.notes].filter(Boolean).join("\n")]:[])]),"event-itinerary"));
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));

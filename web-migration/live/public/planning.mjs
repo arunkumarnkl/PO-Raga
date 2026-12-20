@@ -1358,7 +1358,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
   let batchDraftApplied=false;
   // Itinerary and calculation inputs are maintained at their source; staffing edits never erase them.
-  const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&(M.norm(x.style)==="thali"||M.norm(x.style)==="buffet"&&M.norm(x.session)==="dinner"));
+  const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&M.usesCounterStaffing(x));
   const configFrom=f=>{
    const inputs={...e.calc?.counterInputs};
    counterMeals.forEach((x,i)=>{
@@ -1371,13 +1371,13 @@ function staffCalcPanel(e,{legacy=false}={}){
   const matrix=M.cleanStaffMatrix(state.staffMatrix);
   const balance=candidate=>M.staffCalc(state,candidate).rows.filter(x=>x.counter).map(x=>{
    const p=x.counter;
-   return "<tr>"+[x.session,p.base,p.duty+" included",p.opening,p.closing,p.staff,p.counters<p.suggested?"Check capacity · "+p.suggested+" suggested":"—"].map(y=>td(html(String(y)))).join("")+"</tr>";
+   return "<tr>"+[x.session,x.liveStation?"—":p.base,p.duty+" included",x.liveStation?"—":p.opening,x.liveStation?"—":p.closing,p.staff,x.timingMissing?"Confirm service timings":p.counters<p.suggested?"Check capacity · "+p.suggested+" suggested":"—"].map(y=>td(html(String(y)))).join("")+"</tr>";
   }).join("");
-  const counterTools=counterMeals.length?'<section class="panel"><h3>Buffet and thali teams</h3><p>Leave blank to use Event Sheet counters and Admin defaults. Both teams work during service.</p>'+
+  const counterTools=counterMeals.length?'<section class="panel"><h3>Buffet, thali &amp; Live Station teams</h3><p>Leave blank to use Event Sheet counters and Admin defaults. Live Stations use staff per counter, not per item.</p>'+
    table(["Meal","Guests","Counters","Staff per counter"],counterMeals.map((x,i)=>{
     const v=c.counterInputs?.[x.session]||{};
     const input=(key,value,placeholder,max)=>'<input type="number" name="'+key+i+'" min="1" max="'+max+'" step="1" aria-label="'+html(x.session+" "+key)+'" placeholder="'+placeholder+'" value="'+html(String(value??""))+'">';
-    return "<tr>"+td(html(x.session))+td(x.pax)+td(input("counterCount",v.count,x.counters||Math.ceil(x.pax/matrix.counterGuests),1000))+td(input("counterTeam",v.team,matrix.counterTeam,100))+"</tr>";
+    return "<tr>"+td(html(x.session))+td(x.pax)+td(input("counterCount",v.count,x.counters||(M.basisCounterKind(x)==="live"?1:Math.ceil(x.pax/matrix.counterGuests)),1000))+td(input("counterTeam",v.team,M.basisCounterKind(x)==="live"?matrix.liveStationTeam:matrix.counterTeam,100))+"</tr>";
    }).join(""))+'<div data-counter-preview aria-live="polite">'+table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(e))+"</div></section>":"";
 
   const suggestionCell=(key,candidate)=>{
@@ -2006,7 +2006,7 @@ function matrixSettings(){
  const transportText=rows=>rows.map(r=>String(Math.floor(r.time/60)).padStart(2,"0")+":"+String(r.time%60).padStart(2,"0")+"="+r.capacity).join(", ");
  const batchRows=[["Opening team capacity","openingStaff"],["Setup staff-minutes / buffet guest","guestSetupMinutes"],["Clearance staff-minutes / buffet guest","guestClosingMinutes"],["Short break (minutes)","minimumBreak"],["Maximum continuous minutes","maxContinuous"],["Maximum shift span (minutes)","maxSpan"],["Maximum paid minutes","maxPaid"]];
  const transport='<label><input type="checkbox" name="batchEnabled" '+(batch.enabled?"checked":"")+'> Enable floor batch suggestions</label>'+table(["Rule","Value"],batchRows.map(([label,key])=>'<tr>'+td(html(label))+td('<input type="number" min="0" step="any" name="batch'+key+'" value="'+html(batch[key]??"")+'">')+'</tr>').join(""))+table(["Transport","Time=capacity (24:30 means next day)"],["arrivals","departures"].map(key=>'<tr>'+td(html(key))+td('<input name="batch'+key+'" value="'+html(transportText(batch[key]))+'">')+'</tr>').join(""));
- const counterGrid='<h3>Dinner buffet and thali</h3><p>Counter staff are included in the floor total. A manual count replaces the suggested number of counters.</p>'+table(["Rule","Default"],[["Guests per counter","counterGuests"],["Staff per counter","counterTeam"],["Floor support per extra counter","extraCounterSupport"],["Fixed setup minutes","counterSetupMinutes"],["Fixed clearance minutes","counterClearMinutes"]].map(([label,key])=>"<tr>"+td(label)+td(num(key))+"</tr>").join(""),"compact-matrix");
+ const counterGrid='<h3>Dinner buffet, thali &amp; Live Station</h3><p>Counter staff are included in the floor total. A manual count replaces the suggested number of counters.</p>'+table(["Rule","Default"],[["Guests per counter","counterGuests"],["Staff per counter","counterTeam"],["Live Station staff per counter","liveStationTeam"],["Floor support per extra counter","extraCounterSupport"],["Fixed setup minutes","counterSetupMinutes"],["Fixed clearance minutes","counterClearMinutes"]].map(([label,key])=>"<tr>"+td(label)+td(num(key))+"</tr>").join(""),"compact-matrix");
  const panels=[["requirements","Staff requirements",grid+counterGrid+"<h3>Session ratio choices</h3>"+ratioTable],["timing","Shift & timing",'<p class="muted">Unchecked roles retain their existing timing behaviour. Custom rules affect suggestions only; missing anchors require review. Offsets and limits use 30-minute steps.</p>'+timing],["bands","Bar staffing",bandTable],["transport","Transport & breaks",transport]];
  return '<h2>Staffing calculation matrix</h2><form id="matrix-settings"><div class="tools compact-plan-filters">'+panels.map(([id,label])=>'<button type="button" data-staff-matrix-tab="'+id+'" aria-pressed="'+(staffMatrixTab===id)+'" class="'+(staffMatrixTab===id?"primary":"secondary")+'">'+label+'</button>').join("")+'</div><div class="tools formula-fields"><label>Test PAX <input name="sampleGuests" type="number" min="1" max="100000" value="200" required></label><label>Counters <input name="sampleCounters" type="number" min="1" max="1000" placeholder="Auto"></label><label>Tables <input name="sampleTables" type="number" min="1" max="10000" value="20" required></label><label>Venue tier <select name="sampleTier"><option>Regular</option><option>Premium</option></select></label></div>'+panels.map(([id,label,body])=>'<section class="staff-formula-panel" data-staff-matrix-panel="'+id+'" '+(staffMatrixTab===id?"":"hidden")+'>'+body+'</section>').join("")+'<div id="staff-matrix-preview" aria-live="polite"></div><div class="actions"><button class="primary">Save all formula changes</button></div><p class="muted">Configuration changes do not rewrite saved staffing allocations. Roles without existing automatic headcount rules remain manual.</p></form>';
 }

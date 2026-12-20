@@ -1,7 +1,7 @@
 import {inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officeEquipmentStockDemand} from "./office-warehouse-demand.mjs";
-import {normalizeSessionService} from "./public/session-service.mjs";
+import {normalizeSessionService,counterServiceKind} from "./public/session-service.mjs";
 import {supplierActive,supplierPlanningTypes} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
@@ -221,9 +221,11 @@ function cleanEvent(raw,old,admin,workflow,masters){
   const inputs=[];
   for(const meal of event.sessions){
    const entry=overrides[meal.name];if(!entry)continue;
+   const previous=old?.sessions?.find(s=>s.name===meal.name);
+   if(meal.style&&!counterServiceKind(meal.style)||previous?.style&&counterServiceKind(previous.style)!==counterServiceKind(meal.style))continue;
    const clean={};
    for(const k of ["count","team"]){
-    if(entry[k]==null||entry[k]==="")continue;
+    if(entry[k]==null||entry[k]===""||k==="count"&&previous?.counters!==meal.counters&&meal.counters!==undefined)continue;
     if(!Number.isSafeInteger(entry[k])||entry[k]<1||entry[k]>(k==="team"?100:1000))throw Error("Invalid counter staffing input");
     clean[k]=entry[k];
    }
@@ -237,7 +239,9 @@ function cleanEvent(raw,old,admin,workflow,masters){
   if(review.source!=="formula")continue;
   const role=M.staffingRoles[kind],previous=old?.staffing?.countReview?.[kind];
   if(previous?.source==="formula"&&previous.basis===review.basis&&E.staffCount(old.staffing,role)===E.staffCount(event.staffing,role))continue;
-  const suggestion=M.staffingSuggestions(masters,event)[kind];
+  const sheet=masters.staffingSheets?.get(event.id);
+  const basisEvent=sheet||event.sessions.some(s=>counterServiceKind(s.style))?{...event,floorBasis:floorSessionBasis(event,sheet||{})}:event;
+  const suggestion=M.staffingSuggestions(masters,basisEvent)[kind];
   if(suggestion.basis!==review.basis||suggestion.count!==E.staffCount(event.staffing,role))bad("The staffing suggestion has changed. Review the current number and confirm it again.");
  }
  return event;
@@ -564,6 +568,15 @@ function snapshotLines(row,ingredients={}){
   return {recipeGlass:y.recipeGlass===true,item:stockItem({unit:y.unit,factor}),warehouseItem:y.source==="warehouse-alc"?{...stockItem(packs.Unit),id:stockItem(packs.Unit).id+"-alc",name:y.ingredient+" · Warehouse-ALC"}:stockItem(packs.Unit),productId,factor,packs,directSource,qty:y.quantity,source:y.source,toUnit:warehouseSource(y.source),halls:(y.orderHallQuantities||[]).map(h=>({hall:h.hall,qty:h.quantity})).filter(h=>h.hall&&h.qty)};
  });
 }
+async function staffingSheetsFor(db,events,before){
+ const changed=events.filter(e=>Object.entries(e.staffing?.countReview||{}).some(([kind,review])=>review?.source==="formula"&&(JSON.stringify(before.get(e.id)?.staffing?.countReview?.[kind])!==JSON.stringify(review)||E.staffCount(before.get(e.id)?.staffing,M.staffingRoles[kind])!==E.staffCount(e.staffing,M.staffingRoles[kind]))));
+ const result=new Map();
+ for(const ids of batches(changed.map(e=>e.id))){
+  const rows=await db.prepare("SELECT event_id,payload FROM ops_event_sheet WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
+  for(const r of rows.results||[])result.set(r.event_id,JSON.parse(r.payload||"{}"));
+ }
+ return result;
+}
 function batches(list,n=60){return Array.from({length:Math.ceil(list.length/n)},(_,i)=>list.slice(i*n,(i+1)*n));}
 async function links(db,events){
  const merged=[];
@@ -686,7 +699,7 @@ async function projected(db,rec,access,masters){
   const {ownerAccountId,blueDispatchOverrides,bluePrintedQuantities,bluePrintedAt,...event}=e;
   const commercial=drinksCommercialByEvent.get(e.id)||[];
   if(commercial.length)event.drinksCommercialStatus={approval:commercial.some(x=>x.syncStatus!=="Current")?"Needs review":commercial.some(x=>x.status==="Provisional")?"Provisional":commercial.some(x=>x.status==="Confirmed")?"Confirmed":"Cancelled",payment:commercial.some(x=>x.syncStatus!=="Current"||x.overpaidPence>0)?"Needs review":commercial.some(x=>x.outstandingPence>0)?commercial.some(x=>x.paidPence>0)?"Part paid":"Unpaid":commercial.some(x=>x.provisionalPence>0)?"Awaiting approval":commercial.some(x=>x.paidPence>0)?"Paid":"No extra charge"};
-  const sheet=savedSheets.get(e.id),floorBasis=sheet?floorSessionBasis(e,JSON.parse(sheet.payload||"{}")):null;
+  const sheet=savedSheets.get(e.id),floorBasis=sheet||e.sessions.some(s=>counterServiceKind(s.style))?floorSessionBasis(e,JSON.parse(sheet?.payload||"{}")):null;
   if(floorBasis&&can(access.session,"staffTiming"))event.floorBasis=floorBasis;
   if(sheet&&(admin||planner||access.role==="GM"))event.sheetStatus=sheet.status;
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
@@ -1134,7 +1147,7 @@ const sheetInputSessions=input=>{
   const key=sheetName(name);
   if(seen.has(key))bad("Duplicate meal/session names.");
   seen.add(key);
-  return {name,pax,hall,pack,...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
+  return {name,pax,hall,pack,...(counterServiceKind(row.style)?{counters:1}:{}),...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
  });
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,hall=""},old=null,date="",canRegister=false){
@@ -1294,7 +1307,7 @@ export async function createPlanningEventFromSheet(db,session,access,input){
   const initialSheet={eventType:next.eventType||"",eventInfo:{
    date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",
    hall:next.hall||"",arrivalTime:next.arrivalTime||"",dayName:next.dayName||"",
-   dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack}))
+   dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack,...normalizeSessionService(x)}))
   }};
   let sheetReady=false;
   try{
@@ -1751,6 +1764,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    try{
     const masters=await masterData(db),workflow=cleanWorkflow(rec.data.workflow,rec.data.workflow);
     masters.splitContext=await splitContext(db,rec,masters,[input.event]);
+    masters.staffingSheets=await staffingSheetsFor(db,[input.event],new Map([[old.id,old]]));
     if(input.event.cclg?.deliveries?.some(d=>d.supplierOffer))await loadReviewedCCLGOffers(db,masters);
     const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
     const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
@@ -1849,6 +1863,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
    return safe;
   });
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
+  masters.staffingSheets=await staffingSheetsFor(db,raw.state.events||[],before);
   if((raw.state.events||[]).some(e=>e.cclg?.deliveries?.some(d=>d.supplierOffer)))await loadReviewedCCLGOffers(db,masters);
   data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:false},admin);
   for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams,staffRecords:data.staffRecords});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}

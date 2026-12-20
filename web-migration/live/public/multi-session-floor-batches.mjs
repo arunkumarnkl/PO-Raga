@@ -1,3 +1,4 @@
+import {validCounterQuantity} from "./session-service.mjs";
 // Draft floor-team scheduler. Uses explicit Admin transport slots and confirmed task windows. Heuristic only; no saved staffing writes.
 export function planFloorBatches(input) {
  const {tasks,arrivals,departures,breakWindows,minimumBreak,maxContinuous,maxSpan,maxPaid=maxSpan,briefing=30,step=30,restConfirmed=false}=input;
@@ -154,9 +155,17 @@ export function buildEventFloorPlan(state,event,M){
  const timing={breakfast:[t.breakfastStart,t.breakfastEnd],lunch:[t.lunchStart,t.lunchEnd],reception:[t.receptionStart,t.dinnerStart],dinner:[t.dinnerStart,t.dessertEnd]};
  for(const s of active){
   const key=M.norm(s.name),row=calc.rows.find(r=>M.norm(r.session)===key);
-  const pair=timing[key],start=time(pair?.[0]),rawEnd=time(pair?.[1]);
+  const basis=event.floorBasis?.find(b=>b.session===s.name);
+  const pair=row?.liveStation&&basis?.serviceStart&&basis?.serviceEnd?[basis.serviceStart,basis.serviceEnd]:timing[key],start=time(pair?.[0]),rawEnd=time(pair?.[1]);
   if(!row||!Number.isSafeInteger(row.staff)||row.staff<1||start===null||rawEnd===null||rawEnd===start){warnings.push(s.name+": confirm service staffing and timings.");continue;}
   const end=rawEnd<start?rawEnd+1440:rawEnd;
+  if(row.liveStation){
+   const serviceStart=roundStart(start),serviceEnd=roundEnd(end);
+   // Live station attendants cover service; no buffet opening/closing multiplier.
+   tasks.push({start:serviceStart,end:serviceEnd,staff:row.staff});
+   windows.push({name:s.name,opening:serviceStart,serviceStart,serviceEnd,finish:serviceEnd,limit:row.staff});
+   continue;
+  }
   if(row.counter){
    const p=row.counter,serviceStart=roundStart(start),serviceEnd=roundEnd(end);
    const opening=roundStart(start-matrix.counterSetupMinutes),finish=roundEnd(end+matrix.counterClearMinutes);
@@ -249,6 +258,17 @@ export function validateEditableFloorBatches(rows,plan,settings,restConfirmed){
  return true;
 }
 
+export function liveStationRow(b,opts,m,norm,hm){
+ const input=opts.counterInputs?.[b.session]||{},counters=input.count??b.counters??1,perCounter=input.team??m.liveStationTeam;
+ if(!validCounterQuantity(counters)||!Number.isSafeInteger(perCounter)||perCounter<1||perCounter>100)throw Error("Check Live Station counter quantity and staff per counter.");
+ const staff=counters*perCounter;
+ const key=norm(b.session),pair={breakfast:[opts.breakfastStart,opts.breakfastEnd],lunch:[opts.lunchStart,opts.lunchEnd],dinner:[opts.dinnerStart,opts.dessertEnd]}[key];
+ const start=hm(b.serviceStart||pair?.[0]),end=hm(b.serviceEnd||pair?.[1]);
+ const duration=start!==null&&end!==null&&start!==end?(end-start+1440)%1440:null;
+ return {name:b.session+" · Live Station",session:b.session,staff,minutes:duration===null?0:staff*duration,
+  formula:counters+" counters × "+perCounter+" staff per counter",liveStation:true,
+  counter:{counters,perCounter,duty:staff,staff,base:0,support:0,suggested:counters,opening:0,closing:0},timingMissing:duration===null};
+}
 export function counterPlan(pax,base,count,team,m){
  const suggested=Math.ceil(pax/m.counterGuests);
  const counters=Number(count)||suggested,perCounter=Number(team)||m.counterTeam;

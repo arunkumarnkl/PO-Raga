@@ -1,4 +1,4 @@
-import {normalizeSessionService,sessionServiceIssues,validServiceCatalogue} from "./public/session-service.mjs";
+import {normalizeSessionService,sessionServiceIssues,validServiceCatalogue,counterFields,counterServiceKind} from "./public/session-service.mjs";
 import {validRichNote} from "./public/rich-instructions.mjs";
 import {readManualStatus,recordManualStatus,manualDocumentReview} from "./manual-whatsapp-status.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
@@ -139,7 +139,7 @@ const evMeta=(event,venues,people)=>({
  id:event.id,no:event.no||"",date:event.date||"",venueId:event.venueId||"",
  venue:venues.find(v=>v.id===event.venueId)?.name||event.venueId||"",
  planner:people.find(p=>p.id===event.plannerId)?.name||event.plannerId||"",
- title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||"",courseSelection:s.courseSelection||[]})),
+ title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||"",courseSelection:s.courseSelection||[],...(counterFields(s)||{})})),
  hall:event.hall||"",hireType:event.hireType||""
 });
 export function proposeVenueMiseenplace(event,venue,formulaRules={}){
@@ -252,7 +252,7 @@ export function eventSupplierDirectory(lookup,planning,{includeAgencyEmail=false
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
  const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",
-  pack:s.pack||"",style:s.style||"",courseSelection:s.courseSelection||[],
+  pack:s.pack||"",style:s.style||"",courseSelection:s.courseSelection||[],...(counterFields(s)||{}),
   tables:Number.isSafeInteger(Number(event.cclg?.sessions?.[s.name]?.tables))&&Number(event.cclg.sessions[s.name].tables)>0?Number(event.cclg.sessions[s.name].tables):null}));
  const bookings=Object.entries(event.bookings||{}).map(([type,rec])=>({
   type,status:String(rec?.status||""),supplier:String(rec?.supplier||"")
@@ -1671,10 +1671,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||
     !Array.isArray(info.sessions)||info.sessions.length>20||
     info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection","counters"].includes(k))||
-     (s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
+     (counterServiceKind(s.style)&&s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
      text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
      text(s.hall||"",65)===null||!normalizeSessionService(s)||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
     return fail("INVALID_EVENT_INFO");
+   // Discard counters from ineligible styles, including stale legacy values.
+   info.sessions=info.sessions.map(s=>{const {counters,...session}=s;return {...session,...(counterServiceKind(s.style)?{counters:1}:{}),...counterFields(s)};});
   }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");

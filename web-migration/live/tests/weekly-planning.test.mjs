@@ -1140,3 +1140,33 @@ test("Agency rates and historical Kitchen rows stay private and protected from O
   assert.ok(draft);assert.match(draft.body,/Bar staff 5/);assert.doesNotMatch(draft.body,/Kitchen Porter|Chef 1.*Double shift/);assert.doesNotMatch(draft.body,/16\.25|320/);
  }finally{sql.close();}
 });
+
+test("saved Live Station counter quantities drive and confirm staffing, with stale values removed for other service styles",async()=>{
+ const {sql,request}=await fixture(),M=globalThis.WeeklyMethod;
+ try{
+  let doc=await load(request);
+  const e={...event(doc.state),sessions:[{name:"Dinner",pax:200,style:"Live Station",counters:4}],staffing:{status:"To plan"}};
+  doc.state.events.push(e);
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);
+  let current=doc.state.events[0];
+  assert.equal(current.sessions[0].counters,4);
+  assert.equal(current.floorBasis[0].counters,4);
+  const suggestion=M.staffingSuggestions(doc.state,current).floor;
+  assert.equal(suggestion.count,4);
+  current.staffing.counts["Floor waiter"]=4;
+  current.staffing.countReview={floor:{source:"formula",basis:suggestion.basis}};
+  const confirmed=await save(request,doc);
+  assert.equal(confirmed.status,200,await confirmed.clone().text());
+  doc=await load(request);current=doc.state.events[0];
+  current.sessions[0].counters=6;
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);current=doc.state.events[0];
+  assert.equal(M.staffingSuggestions(doc.state,current).floor.count,6);
+  assert.equal(current.staffing.counts["Floor waiter"],4,"saved allocations require review, not silent rewriting");
+  current.sessions[0].style="Bowl Food";
+  assert.equal((await save(request,doc)).status,200);
+  doc=await load(request);
+  assert.equal(doc.state.events[0].sessions[0].counters,undefined);
+ }finally{sql.close();}
+});
