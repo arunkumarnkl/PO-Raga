@@ -1498,8 +1498,21 @@ async function verify(){
   await productEditor.getByRole("button",{name:"+ Add product",exact:true}).click();
   assert.equal(await productEditor.getByLabel("Raga-Unit",{exact:true}).isChecked(),false,
    "The generic Products editor must not assume a warehouse location");
-  assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"",
-   "New products must explicitly choose their PO source");
+  // Availability is authoritative. The old independent PO-source selector is removed.
+  const availability=productEditor.locator("fieldset.product-availability");
+  assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).count(),0);
+  assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),0,
+   "New products must explicitly choose one or more availability locations");
+  await productEditor.getByLabel("Product / variety name",{exact:true}).fill("Availability QA test");
+  await productEditor.getByLabel("category",{exact:true}).selectOption("Water");
+  const revisionBeforeMissingAvailability=productRevision;
+  await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
+  const availabilityError=adminPage.getByRole("dialog",{name:"Unable to complete action"});
+  await availabilityError.getByText("Select at least one supplier or Raga-Unit in Availability.",{exact:true}).waitFor();
+  assert.equal(productRevision,revisionBeforeMissingAvailability,"Missing availability must prevent a product write");
+  await availabilityError.getByRole("button",{name:"OK",exact:true}).click();
+  await availability.getByLabel("Example Drinks Ltd",{exact:true}).check();
+  assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),1);
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
@@ -1542,7 +1555,9 @@ async function verify(){
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("mail_group")],"orders@example.test");
-  await adminPage.getByRole("button",{name:"Staff",exact:true}).click();
+  // Supplier Records is now a detached workspace. Reopen Master Settings for the team records.
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await adminPage.locator(".admin-group-nav").getByRole("button",{name:"Ragasaan Team",exact:true}).click();
   await adminPage.locator("[data-admin-pane=staffing]").waitFor();
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-team-editor [data-edit-index='0']");
@@ -1613,8 +1628,8 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-live-main").isVisible(),true);
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Suppliers & Prices",exact:true}).click();
+  // Supplier records and their price list now have a dedicated workspace.
+  await adminPage.locator("#ops-suppliers-link").click();
   await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
   const uploadPanel=adminPage.locator("#admin-price-import");
   await uploadPanel.waitFor({state:"visible"});
