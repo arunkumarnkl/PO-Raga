@@ -774,10 +774,10 @@ async function verifyPlanningHandoff(page,base){
  await venuePanel.getByLabel("Hire type",{exact:true}).selectOption("Dry Hire");
  await venueRow.waitFor();
  await venuePanel.getByRole("button",{name:"Batch edit a column",exact:true}).click();
- const batchDialog=venuePanel.getByRole("dialog",{name:"Batch edit a venue column"});
+ const batchDialog=venuePanel.getByRole("region",{name:"Batch edit a venue column",exact:true});
  await batchDialog.getByLabel("Column",{exact:true}).selectOption("status|Ice");
  await batchDialog.getByLabel("New availability",{exact:true}).selectOption("Provided");
- await batchDialog.getByLabel("Select all venues",{exact:true}).check();
+ await batchDialog.getByLabel("Select all visible venues",{exact:true}).check();
  await batchDialog.getByRole("button",{name:"Apply column changes",exact:true}).click();
  await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
  assert.equal(planningState.venues[0].facilities.Ice.status,"Provided");
