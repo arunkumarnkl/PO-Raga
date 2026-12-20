@@ -1643,7 +1643,7 @@ async function verifyLiveAcceptance(context,base){
    const $=id=>document.getElementById(id),profile={role:"Admin",username:"acceptance"};
    const sessions=[{name:"Lunch",pax:100,hall:"Main Hall",style:"Buffet",pack:"Full"}];
    const e={id:"acceptance-event",no:"QA-1",title:"QA event",date:"2026-12-10",venue:"Sample Hall",hall:"Main Hall",sessions,planner:"QA Planner"};
-   const sheet={ok:true,source:{sessions,bookings:[{type:"Drinks",supplier:"QA supplier",status:"Assigned"}]},sheet:{revision:1,status:"Draft",plannerApproved:false,clientApproved:false,data:{eventType:"Wedding",menus:[{session:"Lunch",course:"Single Menu",servingType:"Buffet",time:"12:00",dishes:["Sample dish"]}],seating:[],floorFixtures:[],floorAttachments:[]}}};
+   const sheet={ok:true,source:{sessions,serviceCatalogue:["Buffet","Buffet Multi","Thali","Live Station","Plated Service","Bowl Food","Canapé","Mixed","Other"].map(id=>({id,label:id})),bookings:[{type:"Drinks",supplier:"QA supplier",status:"Assigned"}]},sheet:{revision:1,status:"Draft",plannerApproved:false,clientApproved:false,data:{eventType:"Wedding",menus:[{session:"Lunch",course:"Single Menu",servingType:"Buffet",time:"12:00",dishes:["Sample dish"]}],seating:[],floorFixtures:[],floorAttachments:[]}}};
    const yellow={ok:true,eventId:e.id,editable:true,items:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",unit:"Each"}],sessions,quantities:[{itemId:"YEL-1",session:"Lunch",quantity:4,revision:1}],handover:{status:"Draft"}};
    const showWorkspace=id=>{for(const name of ["ops-event-workspace","ops-kitchen-workspace","ops-dispatch-workspace"])$(name).hidden=name!==id;};
    const call=async(path,method="GET")=>{
@@ -1700,6 +1700,27 @@ async function verifyLiveAcceptance(context,base){
   assert.equal(await plannerNote.getAttribute("contenteditable"),"true","Free-text Office note is editable for the planner");
   const mealTable=page.locator(".ops-meal-session-table"),mirror=mealTable.locator("[data-event-package-mirror]");
   await mirror.waitFor({state:"visible"});
+  // Exercise the actual Event Sheet meal counter controls with a real browser.
+  const service=mealTable.locator('select[name="eventSessionStyle"]'),counters=mealTable.locator('input[name="mealCounters"]');
+  await counters.waitFor({state:"visible"});
+  for(const value of ["Buffet","Buffet Multi","Thali","Live Station"]){
+   await service.selectOption(value);
+   assert.equal(await counters.isEnabled(),true,value+" enables counters");
+   assert.equal(await counters.inputValue(),"1",value+" defaults to one");
+   assert.equal(await counters.evaluate(el=>el.required),true,value+" requires counters");
+  }
+  await counters.fill("4");
+  assert.equal(await counters.evaluate(el=>el.checkValidity()),true);
+  await counters.fill("1.5");
+  assert.equal(await counters.evaluate(el=>el.checkValidity()),false,"Fractional counter quantities are invalid");
+  await counters.fill("4");
+  for(const value of ["Plated Service","Bowl Food","Canapé","Mixed","Other",""]){
+   await service.selectOption(value);
+   assert.equal(await counters.isEnabled(),false,value+" disables counters");
+   assert.equal(await counters.inputValue(),"",value+" clears stale counter quantity");
+  }
+  await service.selectOption("Buffet");
+  assert.equal(await counters.inputValue(),"1","Counter quantity resets when eligible service is reselected");
   assert.equal(await mirror.isEnabled(),true,"Planner package selector must be usable, not a hidden clone");
   assert.equal(await mirror.inputValue(),"soft:qa-soft");
   assert.equal(await mirror.locator('option[value="soft:qa-alternate"]').count(),1,"Catalogue alternatives are available");
