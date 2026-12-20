@@ -1504,7 +1504,7 @@ async function verify(){
   assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),0,
    "New products must explicitly choose one or more availability locations");
   await productEditor.getByLabel("Product / variety name",{exact:true}).fill("Availability QA test");
-  const categoryChoice=productEditor.locator('select:has(option[value="__new__"])');
+  const categoryChoice=productEditor.locator('#admin-current-edit select:has(option[value="__new__"])');
   assert.equal(await categoryChoice.count(),1,"The new-product editor offers its category selector");
   await categoryChoice.selectOption("Water");
   const revisionBeforeMissingAvailability=productRevision;
