@@ -586,8 +586,9 @@ test("bar recommendations use the largest evening session and require explicit r
  assert.deepEqual(e.staffing.counts,{});
  e.sessions[2].pax=251;assert.equal(get().count,3);
  e.sessions[2].pax=350;assert.equal(get().count,3);
- e.sessions[2].pax=351;assert.equal(get().count,null);
- assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"missing");
+ e.sessions[2].pax=351;assert.equal(get().count,4);
+ assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"pending");
+ assert.equal(M.staffingReviewState(e.staffing,M.staffingSuggestions({venues:[]},{...e,sessions:[]}).bar,"bar"),"missing");
  assert.equal(M.staffingSuggestions({venues:[],staffMatrix:{barFirstGuests:300,barFirstCount:4,barSecondGuests:400,barSecondCount:5}},e).bar.count,5);
  assert.throws(()=>M.cleanStaffMatrix({barFirstGuests:350,barSecondGuests:250}),/increasing bar guest thresholds/);
  e.staffing={counts:{"Bar staff":0},countReview:{bar:{source:"manual"}}};

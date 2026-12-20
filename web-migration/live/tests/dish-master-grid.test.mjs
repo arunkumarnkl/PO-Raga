@@ -22,6 +22,6 @@ test("Both master grids use revision checked edits and archive, with server-auth
  assert.match(food,/const dish=\{\.\.\.d\}/);
  assert.match(admin,/offset<=10000/);
  assert.match(api,/ORDER BY category,name,id LIMIT/);
- assert.match(api,/dishAccess:\{canEdit:env\.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied\(session,"menuMaster","edit"\),canDelete:env\.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied\(session,"menuMaster","delete"\)/);
+ assert.match(api,/dishAccess:\{canAdd:env\.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied\(session,"menuMaster","add"\),canEdit:env\.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied\(session,"menuMaster","edit"\),canDelete:env\.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied\(session,"menuMaster","delete"\)/);
  assert.match(api,/SET archived=1,revision=revision\+1/);
 });
