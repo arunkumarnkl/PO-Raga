@@ -51,6 +51,14 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true});
   if(p==="/api/ops/events")return json({ok:true,events:planningState.events.map(e=>({...e,venue:"Sample Hall"}))});
+  // Master Settings opens Zone Instructions by default; mirror the read-only route.
+  if(p==="/api/ops/zone-settings"){
+   assert.equal(req.method,"GET");
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   const {ZONE_GUIDES}=await import("../public/warehouse-guidance.mjs"),zone=url.searchParams.get("zone");
+   assert.ok(Object.hasOwn(ZONE_GUIDES,zone));
+   return json({ok:true,zone,guide:ZONE_GUIDES[zone],settings:[]});
+  }
   if(p==="/api/drinks-packages/event/"+plannedEventId){
    if(req.method==="POST"){
     assert.equal(data.expectedRevision,packageRevision);
@@ -1412,6 +1420,8 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await adminPage.locator("#admin-zone-root").getByText("Instructions only. Change supplier availability in Products.",{exact:true}).waitFor();
+  assert.equal(await adminPage.locator('dialog[open][aria-labelledby="raga-error-title"]').count(),0);
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
   await adminPage.locator('[data-admin-tab="company"]').click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
