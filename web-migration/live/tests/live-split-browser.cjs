@@ -691,9 +691,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByText("Standalone order",{exact:true}).waitFor();
  await agency.getByText("Standalone browser order",{exact:false}).waitFor();
  await agency.getByRole("button",{name:"Confirm event",exact:true}).click();
- assert.equal(await agency.getByRole("checkbox",{name:"Service equipment re-used for all sessions"}).isChecked(),true);
- await agency.getByRole("button",{name:"Continue",exact:true}).click();
  await agency.getByRole("heading",{name:"Service choices",exact:true}).waitFor();
+ assert.equal(await agency.getByRole("checkbox",{name:"Allow reuse between sessions",exact:true}).isChecked(),true,"Reuse remains enabled by default for eligible equipment");
  for(const key of ["coffee","dessert","lassi","thali"]){
   const choice=agency.locator('select[data-choice="'+key+'"]');
   await choice.selectOption("no");
