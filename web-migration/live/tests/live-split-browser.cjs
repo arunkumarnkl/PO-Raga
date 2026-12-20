@@ -1134,7 +1134,15 @@ async function verify(){
   assert.equal(await beerRow.getByLabel(/^Order Qty quantity/).inputValue(),"3");
   await event();
   await $("#po-hall-Reception").fill("Garden hall");
-  for(const meal of allMeals)await $("#po-soft-"+meal).selectOption("no");
+  // Package controls are only offered for active sessions. Provide guest counts
+  // before exercising the Lunch and Dinner package settings.
+  assert.equal(await $("#po-soft-Lunch").isVisible(),false);
+  await $("#po-l").fill("50");
+  await $("#po-d").fill("50");
+  for(const meal of allMeals){
+   await $("#po-soft-"+meal).waitFor({state:"visible"});
+   await $("#po-soft-"+meal).selectOption("no");
+  }
   assert.equal(await $("#po-table-only-Lunch").isVisible(),true);
   assert.equal(await $("#po-table-only-Lunch").inputValue(),"no");
   await calc();
@@ -1198,10 +1206,10 @@ async function verify(){
   await $('[data-po-group="Supplier"]').getByText("Still Water",{exact:true}).waitFor();
   const mealQty=water.getByLabel("Breakfast quantity for Still Water",{exact:true});
   await mealQty.fill("1234");
-  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="25");
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="27");
   assert.ok((await mealQty.boundingBox()).width>=34,"four digits fit in the meal quantity");
   await mealQty.fill("40");
-  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="1");
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="3");
   await $("#po-line-details").click();
   await $("#po-order-table.po-show-details").waitFor();
   assert.equal(await $("#po-line-details").getAttribute("aria-expanded"),"true");
