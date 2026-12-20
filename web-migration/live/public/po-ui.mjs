@@ -60,8 +60,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  const routeChoices=id=>{
   if(manualItems.some(x=>!x.catalogId&&"manual-"+x.key===id))
    return Array.from($("po-manual-source").options,o=>({source:o.value,name:o.textContent}));
-  return catalogItem(id)?.locations||[];
+  const mapped=catalogItem(id)?.locations||[];
+  return [...new Map([...mapped,...(options?.orderDestinations||[])].map(x=>[x.source,x])).values()];
  };
+ const mappedRoute=(id,source)=>(catalogItem(id)?.locations||[]).some(x=>x.source===source||source==="Supplier"&&/^champers$/i.test(x.name)||source==="Majestics"&&/^majestics?$/i.test(x.name));
  const sourceLabel=source=>warehouseSource(source)?"Raga-Unit":routeMap.get(source)||(source==="Supplier"?"Champers":source);
  const destinationLabel=source=>source==="warehouse-alc"?"Warehouse · Alcohol":source==="Unit"?"Warehouse · General":sourceLabel(source);
  const pickers=new Map();
@@ -480,6 +482,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const visible=rows.filter(row=>(!source||row.source===source)&&(!category||categoryOf(row)===category)&&(!search||cleanName(row.id+" "+row.ingredient+" "+categoryText(categoryOf(row))).includes(search))&&poSessionMatches(row,sessionFilter));
   const groupNames=[...new Set(["Supplier","Majestics","Unit",...rows.map(row=>row.source)])];
   for(const item of options.catalog||[])for(const loc of item.locations||[])routeMap.set(loc.source,loc.name);
+  for(const loc of options.orderDestinations||[])routeMap.set(loc.source,loc.name);
   const left=el("div"),right=el("div");left.className="po-live-suppliers";right.className="po-live-warehouse";
   body.append(left,right);
   const groupKey=(group,name)=>group+"|"+name;
@@ -492,9 +495,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   syncBulk=()=>{
    const write=canSave(),count=selectedProducts.size;
    const shared=count?routeChoices([...selectedProducts][0]).map(x=>x.source).filter(source=>[...selectedProducts].every(id=>routeChoices(id).some(x=>x.source===source))):[];
-   fillSelect("po-bulk-destination",shared,!count?"Select products first":shared.length?"Choose available location…":"No shared mapped location");
+   fillSelect("po-bulk-destination",shared,!count?"Select products first":shared.length?"Choose destination…":"No valid destination");
    $("po-bulk-destination").disabled=!write||!shared.length;
-   $("po-bulk-destination").title=count&&!shared.length?"Each selected product must have the same active supplier or warehouse mapping. Review product availability in Products & Supplier Catalogue.":"";
+   $("po-bulk-destination").title=count&&!shared.length?"No valid common destination. Review registered supplier records.":"Availability warnings do not prevent quantities being retained.";
    $("po-bulk-supplier").hidden=!write||(!eligible.length&&!count);
    $("po-selected-count").textContent=count+" selected";
    $("po-select-products").disabled=!write||!shown.some(id=>!selectedProducts.has(id));
@@ -719,7 +722,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const availableRoutes=routeChoices(row.id).map(c=>c.source);
    const validSaved=availableRoutes.includes(row.source)||row.source==="Supplier"&&availableRoutes.some(x=>/^champers$/i.test(sourceLabel(x)))||row.source==="Majestics"&&availableRoutes.some(x=>/^majestics?$/i.test(sourceLabel(x)));
    const shownRoutes=garnish(row)?["Unit"]:[...new Set([row.source,...availableRoutes].filter(Boolean))];
-   for(const name of shownRoutes){const isLegacy=!garnish(row)&&name===row.source&&!validSaved;const option=el("option",isLegacy?destinationLabel(name)+" · review required":destinationLabel(name));option.value=name;option.selected=!splitActive&&name===row.source;option.disabled=isLegacy;select.append(option);}
+   for(const name of shownRoutes){const invalid=!garnish(row)&&name===row.source&&!validSaved;const option=el("option",invalid?destinationLabel(name)+" · review required":destinationLabel(name));option.value=name;option.selected=!splitActive&&name===row.source;option.disabled=invalid;select.append(option);}
    if(!garnish(row)&&!availableRoutes.length){
     const unavailable=el("option","No mapped location · review Products");unavailable.disabled=true;unavailable.value="";unavailable.selected=true;select.append(unavailable);select.disabled=true;
     select.title="No active supplier or warehouse location is mapped to this product. Review product availability in Products & Supplier Catalogue, then reopen the draft.";
@@ -739,10 +742,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     collapsedCategories.delete(destination);expandedCategories.add(destination);
     changedOrder();
    });
-   if(!garnish(row)&&availableRoutes.length<=1){
-    const hint=el("small",availableRoutes.length?"One mapped source · edit locations in Products":"No source · map in Products");
-    hint.className="po-row-warning-text";text.append(hint);
-   }
+   const availabilityWarnings=(last?.availabilityWarnings||[]).filter(w=>String(w.id)===String(row.id));
+   if(!garnish(row)&&catalogItem(row.id)&&Number(row.quantity)>0&&!mappedRoute(row.id,row.source)&&!availabilityWarnings.length&&!row.routeParts?.length)
+    availabilityWarnings.push({message:"Availability not confirmed · quantity and route retained."});
+   for(const w of availabilityWarnings){const hint=el("small",w.message);hint.className="po-row-warning-text";text.append(hint);}
    line.append(select,text);
    const offers=last?.supplierOfferChoices?.[row.id]||[],selectedOffer=supplierOffers[row.id];
    if(!row.routeParts?.length&&(offers.length||selectedOffer)){
@@ -835,11 +838,12 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    chip.textContent=meal+" · "+guests+" "+(guests===1?"guest":"guests")+" · "+tables+" "+(tables===1?"table":"tables");
   }
   for(const item of options?.catalog||[])for(const loc of item.locations||[])routeMap.set(loc.source,loc.name);
+  for(const loc of options?.orderDestinations||[])routeMap.set(loc.source,loc.name);
   fillSelect("po-filter-supplier",[...new Set(["Supplier","Majestics","Unit",...(result.order||[]).map(x=>x.source)])],"All locations");
   fillSelect("po-filter-category",CATEGORY_SEQUENCE,"All categories");
   renderTable();
   $("po-total").textContent="All suppliers · Net £"+result.totals.net.toFixed(2)+" · VAT £"+result.totals.vat.toFixed(2)+" · Gross £"+result.totals.gross.toFixed(2)+(result.totals.unpriced?" · Excludes "+result.totals.unpriced+" unpriced line(s)":"");
-  const issues=$("po-issues");issues.textContent=(result.issues||[]).join(" · ");issues.hidden=!issues.textContent;
+  const issues=$("po-issues");issues.textContent=[...(result.issues||[]),...(result.availabilityWarnings||[]).map(w=>w.message)].join(" · ");issues.hidden=!issues.textContent;
   $("po-no-alcohol-note").textContent=Array.isArray(result.externalAlcoholRequirements)?"Full recipe quantities calculated; client/external alcohol excluded from procurement. See requirements above.":result.excludedAlcohol?.length?
    "Alcohol package off. Excluded from recipes: "+result.excludedAlcohol.join(", ")+".":"Alcohol package off. Alcoholic ingredients are excluded.";
 
@@ -1351,6 +1355,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    // Keep the saved PO identity visible after the transient success notification.
    $("po-save-status").textContent="Saved draft "+savedDraft.number+" · revision "+savedDraft.revision;
    if(result.mail?.submitted)$("po-save-status").textContent+=" · "+result.mail.submitted+" supplier update email(s) submitted.";
+   if(result.snapshot?.availabilityWarnings?.length)$("po-save-status").textContent+=" · "+result.snapshot.availabilityWarnings.map(w=>w.message).join(" ");
    const warnings=[result.dispatchAlert,result.routingAlert,...(result.mail?.warnings||[]),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].filter(Boolean);
    if(warnings.length){
     $("po-save-status").textContent+=" · "+warnings.join(" ");

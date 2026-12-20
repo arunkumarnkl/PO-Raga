@@ -30,6 +30,23 @@ export function cclgRouteKey(source){
 export function cclgRouteAvailable(locations,source){
  return (locations||[]).some(location=>cclgRouteKey(location)===cclgRouteKey(source));
 }
+// Availability is advisory, not part of the save/finalise validation.
+export function cclgAvailabilityWarnings(deliveries,inventory={}){
+ const mapping=new Map(),totals=new Map();
+ for(const d of deliveries||[]){
+  if(!(Number(d.qty)>0)||!d.source||d.source==="Venue provided")continue;
+  if(Array.isArray(d.locations)&&!cclgRouteAvailable(d.locations,d.source)){
+   const key=d.name+"|"+d.source;
+   mapping.set(key,d.name+" · "+cclgRouteLabel(d.source)+": availability not confirmed; order retained.");
+  }
+  const sku=String(d.sku||"");
+  if(!Object.hasOwn(inventory,sku)||!cclgRouteAvailable(["Warehouse / Unit"],d.source))continue;
+  const item=inventory[sku],n=totals.get(sku)||{name:item.name||d.name,required:0,available:item.qty};
+  n.required+=Number.isFinite(d.order)&&Number(d.pack)>0?d.order*d.pack:d.qty;
+  totals.set(sku,n);
+ }
+ return [...mapping.values(),...[...totals.values()].filter(x=>Number.isFinite(x.available)&&x.required>x.available).map(x=>x.name+" · Raga-Unit: "+x.required+" required / "+x.available+" in stock / "+(x.required-x.available)+" short; order retained.")];
+}
 export function cclgRouteLabel(source){
  return cclgRouteKey(source)==="warehouse / unit"?"Raga-Unit":String(source||"");
 }

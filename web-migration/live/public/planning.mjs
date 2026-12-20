@@ -661,6 +661,8 @@ function allocateStock(e,preset={}){
    rows.forEach((r,i)=>{
      const w=Number(frm.elements["w"+i].value),source=frm.elements["s"+i].value,d=r.packs[source],output=frm.querySelector('[data-direct="'+i+'"]');
      output.textContent=E.canRoute(r,w,source)?((r.totalBase-w*r.packs.Unit.factor)/d.factor)+" × "+d.unit:"Check pack size";
+     const allocation=week.get(r.item.id),free=allocation?.stock==null?null:Math.max(0,Math.floor(allocation.stock-Math.max(0,allocation.unit-(allocation.by[e.id]?.qty||0))));
+     if(free!==null&&Number.isFinite(w)&&w>free){output.textContent+=" · Warehouse stock short by "+(w-free)+"; allocation retained.";output.classList.add("warning");}else output.classList.remove("warning");
    });
  }
  const bulk=toUnit=>{
@@ -1861,7 +1863,7 @@ function openEventOrder(e,kind="CCLG"){
  const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
  const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
  if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
- Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]).then(([{openCCLG},supplierCatalogue])=>openCCLG({kind,supplierCatalogue,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,show,host:$,save:async order=>{
+ Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]).then(([{openCCLG},supplierCatalogue])=>openCCLG({kind,supplierCatalogue,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,unitInventory:state.unitInventory||{},productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const current=event(e.id);if(!current)throw Error("Event no longer available. Reopen the PO.");
   const before=JSON.stringify(current[key]?.routingUpdates||[]);current[key]=order;
   const ok=await store(kind+" PO saved for "+eventLabel(current),false);
@@ -1876,7 +1878,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
  const make=async(event,venue)=>{
   let savedId=existing?.id,savedRevision=existing?.revision;
   const [{openCCLG},supplierCatalogue]=await Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]);
-  openCCLG({kind,supplierCatalogue,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,standalone:true,show,host:$,close,
+  openCCLG({kind,supplierCatalogue,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,unitInventory:state.unitInventory||{},productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,standalone:true,show,host:$,close,
    save:async order=>{
     const id=savedId;
     const saved=await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{kind,expectedRevision:savedRevision,

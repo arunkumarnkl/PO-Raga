@@ -1171,3 +1171,45 @@ test("saved Live Station counter quantities drive and confirm staffing, with sta
   assert.equal(doc.state.events[0].sessions[0].counters,undefined);
  }finally{sql.close();}
 });
+
+test("Unmapped registered Drinks destination saves demand with a non-blocking availability warning",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const products=templates.ingredients.map(r=>[...r]);products[0].push("available_locations");products[1].push("[]");products[2].push("");
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='ingredients'").run(JSON.stringify(products));
+  const input={eventName:"Availability warning",eventDate:"2026-11-21",venue:"Test venue",deliveryTime:"12:30",contactOnDayId:"2",guests:{Breakfast:120},tables:{Breakfast:10},mealPackages:{Breakfast:"Full",Lunch:"None",Dinner:"None"},sourceOverrides:{54:"vendor:1"}};
+  const options=await (await request("/api/po/options",ROOT)).json();
+  assert.deepEqual(options.catalog.find(x=>x.id==="54").locations,[]);
+  assert.ok(options.orderDestinations.some(x=>x.source==="vendor:1"));
+  assert.ok(!options.orderDestinations.some(x=>x.source==="vendor:2"),"Wrong-category supplier must not be offered");
+  const calc=await request("/api/po/calculate",ROOT,input);
+  assert.equal(calc.status,200,await calc.clone().text());
+  const result=await calc.json();assert.equal(result.order.find(x=>x.id==="54").source,"vendor:1");
+  assert.ok(result.availabilityWarnings.some(w=>w.id==="54"&&w.source==="vendor:1"));
+  const created=await request("/api/po/orders",ROOT,input);assert.equal(created.status,201,await created.clone().text());
+  const saved=await created.json();assert.ok(saved.snapshot.availabilityWarnings.some(w=>w.id==="54"));
+  const path="/api/po/orders/"+saved.order.id,qty=saved.snapshot.order.find(x=>x.id==="54").quantity;
+  const rerouted=await request(path,ROOT,{...input,sourceOverrides:{54:"Unit"},expectedRevision:1},"PATCH");
+  assert.equal(rerouted.status,200,await rerouted.clone().text());
+  const moved=await rerouted.json();assert.equal(moved.snapshot.order.find(x=>x.id==="54").source,"Unit");
+  assert.equal(moved.snapshot.order.find(x=>x.id==="54").quantity,qty);
+  assert.ok(moved.snapshot.availabilityWarnings.some(w=>w.id==="54"&&w.source==="Unit"));
+  for(const source of ["vendor:2","vendor:99999"]){
+   const rejected=await request(path,ROOT,{...input,sourceOverrides:{54:source},expectedRevision:2},"PATCH");
+   assert.equal(rejected.status,422);assert.equal((await rejected.json()).error,"PRODUCT_NOT_AVAILABLE_AT_LOCATION");
+  }
+ }finally{sql.close();}
+});
+
+test("CCLG availability and zero or insufficient inventory produce warnings without changing order quantities or routing",async()=>{
+ const {cclgAvailabilityWarnings}=await import("../public/cclg-variant-selection.mjs");
+ const lines=[{name:"Water glass",sku:"1",source:"Warehouse / Unit",qty:13,pack:12,order:2,locations:[]},{name:"Linen",sku:"2",source:"Registered Supplier",qty:20,pack:1,order:20,locations:[]},{name:"Venue plate",sku:"3",source:"Venue provided",qty:20,pack:1,order:20,locations:[]}];
+ const original=structuredClone(lines);
+ const warnings=cclgAvailabilityWarnings(lines,{"1":{qty:0,name:"Water glass"}});
+ assert.equal(warnings.length,3);
+ assert.ok(warnings.some(x=>x.includes("24 required / 0 in stock / 24 short")));
+ assert.ok(warnings.some(x=>x.includes("Registered Supplier: availability not confirmed")));
+ assert.deepEqual(lines,original);
+ assert.ok(cclgAvailabilityWarnings(lines,{"1":{qty:10,name:"Water glass"}}).some(x=>x.includes("14 short")));
+ assert.ok(!cclgAvailabilityWarnings(lines,{}).some(x=>x.includes("in stock")),"Unknown stock is not treated as zero");
+});

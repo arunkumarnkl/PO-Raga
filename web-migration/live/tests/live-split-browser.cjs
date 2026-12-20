@@ -9,7 +9,7 @@ const root=path.join(__dirname,"../public");
 const order={id:"22222222-2222-4222-8222-222222222222",number:"RAG-2026-00420",revision:1,status:"Draft",
  eventName:"Sample reception",eventDate:"2026-11-21",venue:"Sample Hall"};
 const availableDrinkLocations=[{source:"Supplier",name:"Champers"},{source:"Majestics",name:"Majestics"},{source:"Unit",name:"Warehouse"}];
-const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
+const options={orderDestinations:[{source:"vendor:19",name:"Example Drinks Ltd"}],venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
  contacts:[{id:"10",name:"Duty Manager",phone:"07700000002"},{id:"11",name:"Event Lead",phone:"07700000011"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
  alcohol:[{id:"705",name:"Example Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"706",name:"Second Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",category:"Gin",categoryKey:"gin",services:[]},
   {id:"501",name:"Corona · 24 bottles per case",category:"Beers",categoryKey:"beers",services:["Bar"]},
@@ -1189,6 +1189,15 @@ async function verify(){
   await $("#po-order-table").getByText("Other Water",{exact:true}).waitFor({state:"hidden"});
   const source=page.getByLabel("Source for Still Water",{exact:true});
   await source.waitFor({state:"visible"});
+  const qtyBeforeUnmapped=await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue();
+  await source.selectOption("vendor:19");
+  await page.locator('[data-po-group="vendor:19"]').getByText("Availability not confirmed · quantity and route retained.",{exact:true}).waitFor();
+  await upToDate();
+  assert.equal(await source.inputValue(),"vendor:19");
+  assert.equal(await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue(),qtyBeforeUnmapped);
+  await source.selectOption("Supplier");
+  await upToDate();
+  console.log("Drinks PO unmapped registered destination: Chromium acceptance passed");
   assert.ok(await source.evaluate(node=>node.getBoundingClientRect().height)<=31,
    "Drinks PO source selectors must use the same compact control height");
 
