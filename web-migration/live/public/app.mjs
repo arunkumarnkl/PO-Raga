@@ -343,7 +343,7 @@ async function call(path,method="GET",data=null,extra={},signal){
  if(!response.ok){const reason=errorText[result.error]||(result.error==="INVALID_INPUT"&&result.message?result.message:result.error)||"Request failed";const e=Error(reason);if(Array.isArray(result.details))e.details=result.details.filter(x=>typeof x==="string").slice(0,200);throw e;}
  return result;
 }
-// Cross-workspace Blue UNIT Prep alert. Poll only visible authenticated views;
+// Cross-workspace preparation alerts. Poll only visible authenticated views;
  // same-origin saves refresh immediately. Existing stale alerts survive a read error.
 let warehouseAlertProfile=null,warehouseAlertBusy=false,warehouseAlertKeys=null,warehouseAlertTimer=0,warehouseAlertAudio=null;
 const warehouseAlertChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
@@ -356,10 +356,10 @@ async function checkWarehouseAlerts(){
  warehouseAlertBusy=true;
  try{
   const data=await call("/api/ops/dispatch-alerts");if(signedIn!==profile||warehouseAlertProfile!==profile||$("workspace").hidden)return;
-  const rows=data.alerts||[],keys=new Set(rows.map(r=>r.eventId+":"+r.status)),newAlert=warehouseAlertKeys&&[...keys].some(k=>!warehouseAlertKeys.has(k));warehouseAlertKeys=keys;
+  const rows=data.alerts||[],keys=new Set(rows.map(r=>r.eventId+":"+r.zone+":"+r.status)),newAlert=warehouseAlertKeys&&[...keys].some(k=>!warehouseAlertKeys.has(k));warehouseAlertKeys=keys;
   root.hidden=!rows.length&&!data.more;
-  $("ops-global-dispatch-message").textContent=rows.length?"Blue UNIT Prep · "+rows.length+" event(s) require review: "+rows.slice(0,4).map(r=>(r.eventNo||r.date)+" — "+r.status).join(" · ")+(rows.length>4||data.more?" · More in UNIT Prep":""):data.more?"Blue UNIT Prep · additional events not checked here.":"";
-  const button=$("ops-global-dispatch-open"),stock=!$("open-stock").hidden,kitchen=!$("open-ops-kitchen").hidden;
+  $("ops-global-dispatch-message").textContent=rows.length?rows.slice(0,4).map(r=>r.zone+" · "+(r.eventNo||r.date)+" — "+r.status).join(" · ")+(rows.length>4||data.more?" · More in preparation":""):data.more?"More events not checked here.":"";
+  const button=$("ops-global-dispatch-open"),kitchen=!$("open-ops-kitchen").hidden,stock=!$("open-stock").hidden&&(!kitchen||rows[0]?.zone==="BLUE");
   button.hidden=!stock&&!kitchen;button.textContent=stock?"Open UNIT Prep":"Open Kitchen";button.onclick=()=>$(stock?"open-stock":"open-ops-kitchen").click();
   if(newAlert&&warehouseAlertAudio?.state==="running"){const a=warehouseAlertAudio,o=a.createOscillator(),g=a.createGain();g.gain.value=.06;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.22);}
  }catch{/* Don't clear a verified warning when a read is unavailable. */}

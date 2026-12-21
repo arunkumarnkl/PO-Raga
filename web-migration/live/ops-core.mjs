@@ -86,9 +86,9 @@ import {readLogoUpload} from "./company-logo.mjs";
 import {artworkRequest,generateArtwork,checkArtworkReferences} from "./menu-ai-artwork.mjs";
 import {validateSeating,validateFloorFixtures,withoutGuestNames,floorSessionBasis,floorAttachmentScopes,floorAttachmentRequestError,floorImageInfo,isFloorImageName,floorMeasurements} from "./public/event-seating.mjs";
 import {sharedEventTemplate,EVENT_TYPES} from "./public/event-sheet-templates.mjs";
-import {yellowRoute} from "./yellow-ops.mjs";
+import {yellowRoute,yellowDispatchSnapshot} from "./yellow-ops.mjs";
 import {ZONE_GUIDES} from "./public/warehouse-guidance.mjs";
-import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView,operationalTaskSources,eventStaffingSummary} from "./weekly-planning.mjs";
+import {plannerOwnsEvent,eventSheetCreationOptions,checkEventSheetDuplicate,createPlanningEventFromSheet,syncPlanningEventFromSheet,blueZoneDispatchView,yellowAlertBase,operationalTaskSources,eventStaffingSummary} from "./weekly-planning.mjs";
 import {REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./public/event-sheet-templates.mjs";
 import {can as permitted} from "./public/permissions.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -371,10 +371,53 @@ async function readArrangementTemplates(db){
  if(!templates)throw Error("Arrangement template database unavailable or invalid");
  return {revision:row.revision,templates};
 }
-export function warehouseAlertCandidates(events,now=new Date()){
+// Same basis for the kitchen screen and workspace-wide alerts. Query helpers
+// return rows without event/zone metadata in the fingerprint, as before.
+export async function kitchenPackingReview(e,zone,items,qty,pack,dept,revision,receipt,finance){
+ const id=e.id;
+  const scope=new Set((e.sessions||[]).map(x=>x.name)),activeQty=qty.filter(x=>scope.has(x.session));
+  const assessed=item=>activeQty.some(q=>q.itemId===item.itemId&&q.quantity!==null)||pack.some(p=>p.itemId===item.itemId&&(p.required===0||p.prepareQty!==null));
+  const missing=items.filter(item=>pack.some(p=>p.itemId===item.itemId&&p.required===1)&&!assessed(item)).map(x=>x.name);
+  const conflict=items.filter(item=>qty.some(q=>q.itemId===item.itemId&&!scope.has(q.session)&&q.quantity>0)||((dept.some(d=>d.department===item.department&&d.required===0)||pack.some(p=>p.itemId===item.itemId&&p.required===0))&&(activeQty.some(q=>q.itemId===item.itemId&&q.quantity>0)||pack.some(p=>p.itemId===item.itemId&&p.prepareQty>0)))).map(x=>x.name);
+  for(const w of finance.warnings)conflict.push(w.name+" · "+w.status);
+  const basis=financePackingBasis([id,zone,e.date,e.venueId,e.hall,e.sessions,revision||0,items,qty,pack,dept],finance);
+  const fingerprint=await sha256Hex(JSON.stringify(basis));
+  const current=receipt?.fingerprint===fingerprint,ready=!missing.length&&!conflict.length;
+  const status=current&&ready?(receipt.printedAt?"PE":"Y"):"N";
+ return {status,fingerprint,missing,conflict,finance,current,ready,needsReprint:!!receipt?.printedAt&&!current};
+}
+async function kitchenPackingReviews(db,events,receipts){
+ const result=new Map();if(!receipts.length)return result;
+ const ids=JSON.stringify(events.map(e=>e.id)),zones=[...new Set(receipts.map(r=>r.zone))];
+ const [catalog,quantities,packs,sections,sheets]=await Promise.all([
+  db.prepare("SELECT zone,item_id AS itemId,department,item_name AS name,unit FROM ops_kitchen_items WHERE active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY item_id").all(),
+  db.prepare("SELECT event_id,item_id AS itemId,session_name AS session,quantity,revision FROM ops_kitchen_session_qty WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY item_id,session_name").bind(ids).all(),
+  db.prepare("SELECT event_id,item_id AS itemId,required,prepare_qty AS prepareQty,override_reason AS reason FROM ops_kitchen_event_packing WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY item_id").bind(ids).all(),
+  db.prepare("SELECT event_id,zone,department,required FROM ops_kitchen_section_review WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY department").bind(ids).all(),
+  db.prepare("SELECT event_id,revision FROM ops_event_sheet WHERE event_id IN (SELECT value FROM json_each(?))").bind(ids).all()
+ ]);
+ for(const zone of zones){
+  const matching=events.filter(e=>receipts.some(r=>r.zone===zone&&r.event_id===e.id));
+  const finance=await readWarehouseDispatchExtras(db,matching,zone);
+  const items=(catalog.results||[]).filter(r=>r.zone===zone).map(({zone,...row})=>row),itemIds=new Set(items.map(x=>x.itemId));
+  for(const e of matching){
+   const qty=(quantities.results||[]).filter(r=>r.event_id===e.id&&itemIds.has(r.itemId)).map(({event_id,...r})=>r);
+   const pack=(packs.results||[]).filter(r=>r.event_id===e.id&&itemIds.has(r.itemId)).map(({event_id,...r})=>r);
+   const dept=(sections.results||[]).filter(r=>r.event_id===e.id&&r.zone===zone).map(({event_id,zone,...r})=>r);
+   const receipt=receipts.find(r=>r.event_id===e.id&&r.zone===zone),revision=sheets.results?.find(r=>r.event_id===e.id)?.revision||0;
+   result.set(e.id+":"+zone,await kitchenPackingReview(e,zone,items,qty,pack,dept,revision,receipt,finance.get(e.id)||{allocations:[],warnings:[]}));
+  }
+ }
+ return result;
+}
+function warehouseAlertWindow(events,now){
  const day=n=>new Date(now.getTime()+n*86400000).toISOString().slice(0,10),from=day(-7),to=day(21);
- return events.filter(e=>validId(e?.id)&&date(e.date)&&e.date>=from&&e.date<=to&&["Prepared","Printed","Needs reprint","Needs review"].includes(e.dispatch))
-  .sort((a,b)=>Number(b.dispatch.startsWith("Needs"))-Number(a.dispatch.startsWith("Needs"))||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+ return events.filter(e=>validId(e?.id)&&date(e.date)&&e.date>=from&&e.date<=to);
+}
+export function warehouseAlertCandidates(events,now=new Date(),receipted=new Set()){
+ const stale=e=>Number(String(e.dispatch).startsWith("Needs"));
+ return warehouseAlertWindow(events,now).filter(e=>receipted.has(e.id)||["Prepared","Printed","Needs reprint","Needs review"].includes(e.dispatch))
+  .sort((a,b)=>stale(b)-stale(a)||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
 export async function operationsRoute(request,env,session,csrfOkay,access){
  const db=env.DB,u=new URL(request.url),path=u.pathname,method=request.method;
@@ -389,15 +432,36 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const rec=await state(db);
   // Bound the visible operational window. Do not calculate every historical
   // event or fetch supplier mail/task information for a background banner.
-  let events=warehouseAlertCandidates(rec.data.events||[],new Date()).filter(e=>allowedEvent(session,access,e,kitchenView));
+  const now=new Date();let events=warehouseAlertWindow(rec.data.events||[],now).filter(e=>allowedEvent(session,access,e,kitchenView));
   if(kitchenView&&!["OPM","GM","Finance","Planner"].includes(access.role)&&events.length){
    const finals=(await db.prepare("SELECT event_id FROM ops_event_sheet WHERE status='Final' AND planner_approved_at IS NOT NULL AND client_approved_at IS NOT NULL AND event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(events.map(e=>e.id))).all()).results||[];
    const ids=new Set(finals.map(x=>x.event_id));events=events.filter(e=>ids.has(e.id));
   }
+  if(!events.length)return reply({ok:true,alerts:[],more:false});
+  const ids=JSON.stringify(events.map(e=>e.id)),[kitchenRows,yellowRows]=await Promise.all([
+   db.prepare("SELECT event_id,zone,fingerprint,printed_at AS printedAt FROM ops_dispatch_review_receipts WHERE event_id IN (SELECT value FROM json_each(?))").bind(ids).all(),
+   db.prepare("SELECT * FROM ops_yellow_dispatch_receipts WHERE event_id IN (SELECT value FROM json_each(?))").bind(ids).all()
+  ]);
+  const kitchenReceipts=(kitchenRows.results||[]).filter(r=>["GREEN","PURPLE"].includes(r.zone)),yellowReceipts=new Map((yellowRows.results||[]).map(r=>[r.event_id,r]));
+  events=warehouseAlertCandidates(events,now,new Set([...kitchenReceipts.map(r=>r.event_id),...yellowReceipts.keys()]));
   const more=events.length>30,visible=events.slice(0,30),check=visible.filter(e=>["Prepared","Printed"].includes(e.dispatch));
-  const sources=check.length?await operationalTaskSources(db,rec,check,{dispatchOnly:true}):new Map();
-  const alerts=visible.map(e=>({eventId:e.id,eventNo:e.no||"",date:e.date,status:sources.get(e.id)?.dispatch||e.dispatch})).filter(e=>["Needs reprint","Needs review"].includes(e.status));
-  return reply({ok:true,zone:"BLUE",alerts,more});
+  const selected=new Set(visible.map(e=>e.id)),kitchenSelected=kitchenReceipts.filter(r=>selected.has(r.event_id)),yellowSelected=visible.filter(e=>yellowReceipts.has(e.id));
+  const [sources,kitchenResults,yellowResults]=await Promise.all([
+   check.length?operationalTaskSources(db,rec,check,{dispatchOnly:true}):new Map(),
+   kitchenPackingReviews(db,visible,kitchenSelected),
+   yellowSelected.length?yellowAlertBase(db,rec,session,access,yellowSelected).then(base=>yellowDispatchSnapshot(db,base,yellowReceipts)):null
+  ]);
+  const alerts=[],add=(e,zone,status)=>{if(["Needs reprint","Needs review"].includes(status))alerts.push({eventId:e.id,eventNo:e.no||"",date:e.date,zone,status});};
+  for(const e of visible){
+   add(e,"BLUE",sources.get(e.id)?.dispatch||e.dispatch);
+   for(const zone of ["GREEN","PURPLE"]){
+    const review=kitchenResults.get(e.id+":"+zone);
+    if(review?.status==="N")add(e,zone,review.needsReprint||kitchenSelected.find(r=>r.event_id===e.id&&r.zone===zone)?.printedAt?"Needs reprint":"Needs review");
+   }
+   const yellow=yellowResults?.eventStatuses.find(r=>r.id===e.id);
+   if(yellow)add(e,"YELLOW",yellow.yellowDispatch);
+  }
+  return reply({ok:true,alerts,more:more||yellowResults?.incomplete===true});
  }
  const dispatchAlert=path.match(/^\/api\/ops\/dispatch-alert\/([a-z0-9-]{1,64})$/i);
  if(dispatchAlert){
@@ -1190,7 +1254,31 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const itemPath=path.match(/^\/api\/ops\/kitchen\/event\/([a-z0-9-]{1,64})$/i);
  if(path==="/api/ops/kitchen/catalog"&&method==="GET"){
   const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_id").all();
-  return reply({ok:true,items:r.results||[]});
+  return reply({ok:true,items:r.results||[],canManage:access.role==="OPM"&&permitted(session,"eventSheets","edit")});
+ }
+ if(path==="/api/ops/kitchen/catalog-item"&&method==="POST"){
+  if(access.role!=="OPM"||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request),id=x?.id||"",action=x?.action;
+  if(!["create","update","archive"].includes(action)||!["GREEN","PURPLE"].includes(x?.zone)||action!=="create"&&!/^KCU-[a-f0-9-]{36}$/i.test(id))return fail("INVALID_KITCHEN_ITEM");
+  const inUse="NOT EXISTS(SELECT 1 FROM ops_kitchen_session_qty WHERE item_id=ops_kitchen_items.item_id) AND NOT EXISTS(SELECT 1 FROM ops_kitchen_event_packing WHERE item_id=ops_kitchen_items.item_id)";
+  let result,itemId=id;
+  if(action==="archive"){
+   result=await db.prepare("UPDATE ops_kitchen_items SET active=0,updated_at=unixepoch() WHERE item_id=? AND zone=? AND active=1 AND "+inUse).bind(id,x.zone).run();
+  }else{
+   if(!text(x.name,160)||!x.name.trim()||!text(x.unit,32)||!x.unit.trim()||!text(x.department,100)||!x.department.trim())return fail("INVALID_KITCHEN_ITEM");
+   const department=await db.prepare("SELECT department FROM ops_kitchen_items WHERE zone=? AND department=? AND active=1 LIMIT 1").bind(x.zone,x.department).first();
+   if(!department)return fail("INVALID_KITCHEN_DEPARTMENT");
+   const name=x.name.trim(),unit=x.unit.trim();
+   if(action==="create"){
+    itemId="KCU-"+crypto.randomUUID();
+    result=await db.prepare("INSERT INTO ops_kitchen_items(item_id,zone,department,item_name,unit) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM ops_kitchen_items WHERE zone=? AND department=? AND lower(trim(item_name))=lower(?) AND active=1)").bind(itemId,x.zone,x.department,name,unit,x.zone,x.department,name).run();
+   }else{
+    result=await db.prepare("UPDATE ops_kitchen_items SET item_name=?,unit=?,updated_at=unixepoch() WHERE item_id=? AND zone=? AND department=? AND active=1 AND (unit=? OR ("+inUse+")) AND NOT EXISTS(SELECT 1 FROM ops_kitchen_items other WHERE other.zone=? AND other.department=? AND lower(trim(other.item_name))=lower(?) AND other.active=1 AND other.item_id<>?)").bind(name,unit,id,x.zone,x.department,unit,x.zone,x.department,name,id).run();
+   }
+  }
+  if(!result.meta?.changes)return fail("KITCHEN_ITEM_IN_USE_OR_DUPLICATE",409);
+  await audit(db,"","kitchen-catalog",itemId,action,session.id,{zone:x.zone,department:x.department||"",name:x.name||"",unit:x.unit||""});
+  return reply({ok:true,itemId},action==="create"?201:200);
  }
  const reviewPath=path.match(/^\/api\/ops\/kitchen\/zone-review\/([a-z0-9-]{1,64})$/i);
  if(reviewPath){
@@ -1198,26 +1286,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!found)return fail("EVENT_NOT_FOUND",404);
   if(!canKitchenEdit(session,access,kitchen))return fail("ROLE_FORBIDDEN",403);
   if(!["GREEN","PURPLE"].includes(zone))return fail("INVALID_ZONE");
-  const [catalog,quantities,packs,sections,sheet,receipt]=await Promise.all([
-   db.prepare("SELECT item_id AS itemId,department,item_name AS name,unit FROM ops_kitchen_items WHERE zone=? AND active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY item_id").bind(zone).all(),
-   db.prepare("SELECT item_id AS itemId,session_name AS session,quantity,revision FROM ops_kitchen_session_qty WHERE event_id=? ORDER BY item_id,session_name").bind(id).all(),
-   db.prepare("SELECT item_id AS itemId,required,prepare_qty AS prepareQty,override_reason AS reason FROM ops_kitchen_event_packing WHERE event_id=? ORDER BY item_id").bind(id).all(),
-   db.prepare("SELECT department,required FROM ops_kitchen_section_review WHERE event_id=? AND zone=? ORDER BY department").bind(id,zone).all(),
-   db.prepare("SELECT revision FROM ops_event_sheet WHERE event_id=?").bind(id).first(),
-   db.prepare("SELECT fingerprint,printed_at AS printedAt FROM ops_dispatch_review_receipts WHERE event_id=? AND zone=?").bind(id,zone).first()
-  ]);
-  const items=catalog.results||[],ids=new Set(items.map(x=>x.itemId)),qty=(quantities.results||[]).filter(x=>ids.has(x.itemId)),pack=(packs.results||[]).filter(x=>ids.has(x.itemId)),dept=sections.results||[];
-  const e=found.event,scope=new Set((e.sessions||[]).map(x=>x.name)),activeQty=qty.filter(x=>scope.has(x.session));
-  const assessed=item=>activeQty.some(q=>q.itemId===item.itemId&&q.quantity!==null)||pack.some(p=>p.itemId===item.itemId&&(p.required===0||p.prepareQty!==null));
-  const missing=items.filter(item=>pack.some(p=>p.itemId===item.itemId&&p.required===1)&&!assessed(item)).map(x=>x.name);
-  const conflict=items.filter(item=>qty.some(q=>q.itemId===item.itemId&&!scope.has(q.session)&&q.quantity>0)||((dept.some(d=>d.department===item.department&&d.required===0)||pack.some(p=>p.itemId===item.itemId&&p.required===0))&&(activeQty.some(q=>q.itemId===item.itemId&&q.quantity>0)||pack.some(p=>p.itemId===item.itemId&&p.prepareQty>0)))).map(x=>x.name);
-  const finance=(await readWarehouseDispatchExtras(db,[e],zone)).get(id)||{allocations:[],warnings:[]};
-  for(const w of finance.warnings)conflict.push(w.name+" · "+w.status);
-  const basis=financePackingBasis([id,zone,e.date,e.venueId,e.hall,e.sessions,sheet?.revision||0,items,qty,pack,dept],finance);
-  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(basis))))).map(x=>x.toString(16).padStart(2,"0")).join("");
-  const current=receipt?.fingerprint===fingerprint,ready=!missing.length&&!conflict.length;
-  const status=current&&ready?(receipt.printedAt?"PE":"Y"):"N";
-  if(method==="GET")return reply({ok:true,status,fingerprint,missing,conflict,finance,needsReprint:!!receipt?.printedAt&&!current});
+  const receipt=await db.prepare("SELECT fingerprint,printed_at AS printedAt FROM ops_dispatch_review_receipts WHERE event_id=? AND zone=?").bind(id,zone).first();
+  const review=(await kitchenPackingReviews(db,[found.event],[{event_id:id,zone,...receipt}])).get(id+":"+zone);
+  const {status,fingerprint,missing,conflict,finance,current,ready,needsReprint}=review;
+  if(method==="GET")return reply({ok:true,status,fingerprint,missing,conflict,finance,needsReprint});
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const x=await body(request);
   if(!["save","printed"].includes(x?.action)||x.fingerprint!==fingerprint)return fail("REVISION_CONFLICT",409);

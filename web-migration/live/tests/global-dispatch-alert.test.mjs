@@ -17,9 +17,9 @@ test('Planner dispatch alerts contain only assigned events and minimal fields',a
   {id:'other',plannerId:'contact-b',date,dispatch:'Needs review',no:'B'},
   {id:'own-draft',ownerAccountId:'planner',date,dispatch:'Needs review',no:'C'},
   {id:'unassigned',date,dispatch:'Needs review',no:'D'}];
- const db={prepare(sql){return {bind(){return this},async first(){if(sql.includes('ops_team_access'))return null;if(sql.includes('weekly_planning_state'))return {payload:JSON.stringify({events}),revision:1};throw Error(sql);}}}};
+ const db={prepare(sql){return {bind(){return this},async all(){assert.match(sql,/ops_(dispatch_review|yellow_dispatch)_receipts/);return {results:[]};},async first(){if(sql.includes('ops_team_access'))return null;if(sql.includes('weekly_planning_state'))return {payload:JSON.stringify({events}),revision:1};throw Error(sql);}}}};
  const r=await operationsRoute(new Request('https://example.test/api/ops/dispatch-alerts'),{DB:db},{id:'planner',planner_contact_id:'contact-a',policyRole:'Planner'},()=>true,{role:'Planner'});
  assert.equal(r.status,200);
  const data=await r.json();
- assert.deepEqual(data.alerts,[{eventId:'assigned',eventNo:'A',date,status:'Needs reprint'},{eventId:'own-draft',eventNo:'C',date,status:'Needs review'}]);
+ assert.deepEqual(data.alerts,[{eventId:'assigned',eventNo:'A',date,zone:'BLUE',status:'Needs reprint'},{eventId:'own-draft',eventNo:'C',date,zone:'BLUE',status:'Needs review'}]);
 });

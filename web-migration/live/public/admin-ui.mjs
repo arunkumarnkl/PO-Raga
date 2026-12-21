@@ -2,7 +2,7 @@ import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
 import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
 import {SUPPLIER_GROUPS,supplierRecordMatches} from "./supplier-record-groups.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
-import {mountCalculationGuide} from "./calculation-guide.mjs";
+import {mountCalculationGuide,openInlineMealBatch} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
 import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,PLANNING_ONLY_FEATURES,defaults,can,canManage} from "./permissions.mjs";
@@ -1343,7 +1343,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  $("admin-vendor-dataset").addEventListener("change",e=>showVendorDataset(e.target.value).catch(error=>status(error.message,true)));
  for(const button of document.querySelectorAll("[data-formula-group]"))button.addEventListener("click",()=>{
   if(drinkSaving)return;if(drinkEdits.size&&!confirm("Discard unsaved matrix changes?"))return;drinkEdits.clear();
-  formulaGroup=button.dataset.formulaGroup;batchMode=false;
+  document.querySelector("[data-meal-batch]")?.remove();formulaGroup=button.dataset.formulaGroup;batchMode=false;
   for(const tab of document.querySelectorAll("[data-formula-group]"))tab.setAttribute("aria-pressed",String(tab===button));
   $("admin-formula-type").value="";applyFormulaView();
   $("admin-save-guide-batch").hidden=true;
@@ -1351,25 +1351,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  });
  $("admin-batch-guide").addEventListener("click",async()=>{
   if(formulaGroup==="alcohol"){batchMode=!batchMode;$("admin-save-guide-batch").hidden=!batchMode;renderGuide();return;}
-  const visible=[...$("admin-formula-grid-body").querySelectorAll("tr[data-ingredient]")];
-  if(!visible.length||visible.length>50)return status("Filter to between 1 and 50 products to edit as a batch.",true);
-  const formula=window.prompt("Enter one formula for the visible products, in individual units. Variables include GST and TBL.");
-  if(!formula?.trim())return;
-  try{
-   const master=await fetchMaster("po_rules"),meal=$("admin-formula-meal").value;
-   const operations=visible.map(tr=>{
-    const iid=tr.dataset.ingredient,code="batch-"+meal.toLowerCase()+"-"+iid;
-    const values={rule_id:code,meal,group:tr.dataset.formulaCategory,package:"Any",ingredient_id:iid,formula:formula.trim(),enabled:"TRUE",quantity_basis:"Individual"};
-    const item=latestGuide.rows.find(row=>row.id===iid);
-    if(item?.hybridMethod)throw Error("Remove any existing product override before replacing its base formula.");
-    const current=item?.ruleIds||[];
-    if(current.length>1)throw Error("Filter or edit products with multiple active rules individually.");
-    const existing=master.rows.findIndex(row=>String(row[0])===code||current.includes(String(row[0])));
-    if(existing<0)return {operation:"add",values};
-    return {operation:"patch",index:existing+master.rowStart,changes:{formula:values.formula,quantity_basis:"Individual"}};
-   });
-   await call(masterPath("po_rules"),"POST",{operation:"batch",operations,expectedRevision:master.revision});await refreshGrid();status(syncMessage);
-  }catch(e){status("Could not save batch: "+e.message,true);}
+  const visible=()=>[...$("admin-formula-grid-body").querySelectorAll("tr[data-ingredient]")].map(tr=>({id:tr.dataset.ingredient,category:tr.dataset.formulaCategory,item:latestGuide.rows.find(r=>r.id===tr.dataset.ingredient)}));
+  const rows=visible(),meal=$("admin-formula-meal").value,guide=latestGuide,group=formulaGroup,identity=JSON.stringify(rows.map(r=>[r.id,r.category]));
+  await openInlineMealBatch({button:$("admin-batch-guide"),rows,meal,load:()=>fetchMaster("po_rules"),current:()=>activeTab==="formulas"&&guide===latestGuide&&group===formulaGroup&&meal===$("admin-formula-meal").value&&identity===JSON.stringify(visible().map(r=>[r.id,r.category])),save:async(operations,revision)=>{await call(masterPath("po_rules"),"POST",{operation:"batch",operations,expectedRevision:revision});await refreshGrid();status(syncMessage);},status});
  });
  $("admin-save-guide-batch").addEventListener("click",()=>commitGuideRows([...$("admin-formula-grid-body").querySelectorAll("[data-guide-check]:checked")].map(x=>x.closest("tr"))));
  for(const select of ["admin-formula-meal","admin-formula-soft","admin-formula-mixer","admin-formula-service"])$(select).addEventListener("change",refreshGrid);

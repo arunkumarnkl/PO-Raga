@@ -269,7 +269,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const x=await call("/api/ops/events");state.events=x.events||[];
   if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
  }
- async function loadCatalog(){if(state.catalog.length)return;const x=await call("/api/ops/kitchen/catalog");state.catalog=x.items||[];}
+ async function loadCatalog(){if(state.catalog.length)return;const x=await call("/api/ops/kitchen/catalog");state.catalog=x.items||[];state.kitchenCatalogueEditable=x.canManage===true;}
  async function loadKitchen(){
   if(!state.eventId){state.zoneReview=null;return state.detail=null;}
   const id=state.eventId,zone=state.zone;state.zoneReview=null;
@@ -539,7 +539,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    return out+'<section data-finance-zone-week></section>'+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
   }
   if(!state.eventId||!event())return out;
-  const ss=event().sessions||[];
+  const ss=event().sessions||[],manage=state.kitchenCatalogueEditable===true;
+  const itemField=(field,value)=>'<input data-kitchen-item-'+field+' aria-label="Item '+field+'" maxlength="'+(field==="name"?160:32)+'" value="'+esc(value)+'">';
   const headings=["ID","Kitchen item","Unit",...ss.map(s=>s.name),"Combined Qty",...(state.zone==="PURPLE"?["Pack Override"]:[]),"Details"];
   const body=grouped.flatMap(([department,matching])=>{
    const review=data.sections.find(s=>s.zone===state.zone&&s.department===department);
@@ -550,14 +551,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const qtys=ss.map(s=>data.quantities.find(r=>r.itemId===item.id&&r.session===s.name));
    const sum=itemTotal(data.quantities,item.id,pack);
    const missing=pack?.required===1&&!qtys.some(x=>x?.quantity!==null&&x?.quantity!==undefined);
-   return '<tr'+(missing?' class="ops-work-missing"':'')+'><td><small>'+esc(item.id)+'</small></td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+
+   const custom=manage&&item.id.startsWith("KCU-");
+   return '<tr'+(missing?' class="ops-work-missing"':'')+' data-kitchen-department="'+esc(item.department)+'"><td><small>'+esc(item.id)+'</small></td><td>'+(custom?itemField("name",item.name):esc(item.name))+'</td><td>'+(custom?itemField("unit",item.unit):esc(item.unit))+'</td>'+
     ss.map((s,i)=>'<td><input class="ops-qty-input" inputmode="numeric" type="number" min="0" max="1000000" placeholder="—" data-ops-qty="'+esc(item.id)+'" data-ops-session="'+esc(s.name)+'" value="'+esc(qtys[i]?.quantity??"")+'" aria-label="'+esc(item.name+" "+s.name+" quantity")+'"></td>').join("")+
     '<td class="num"><strong>'+esc(qtys.every(q=>q?.quantity==null)&&pack?.prepareQty==null?"—":sum)+'</strong></td>'+
     (state.zone==="PURPLE"?'<td><input class="ops-qty-input" type="number" min="0" data-ops-override="'+esc(item.id)+'" placeholder="Auto" value="'+esc(pack?.prepareQty??"")+'" aria-label="'+esc(item.name+" final pack quantity")+'"><input data-pack-reason placeholder="Override reason" maxlength="250" aria-label="Override reason" value="'+esc(pack?.reason||"")+'"></td>':"")+
 
-    '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+'</td></tr>';
+    '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+(custom?'<button type="button" data-ops-action="kitchen-item-update:'+esc(item.id)+'" title="Save item details">✓</button><button type="button" data-ops-action="kitchen-item-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')+'</td></tr>';
    })];
   });
+  if(manage&&sections().length)body.push(dispatchHeading("Add shared custom item",headings.length),'<tr><td><select data-kitchen-item-department aria-label="Department">'+sections().map(v=>opt(v,v,"")).join("")+'</select></td><td>'+itemField("name","")+'</td><td>'+itemField("unit","Each")+'</td><td colspan="'+(headings.length-4)+'">Shared catalogue; changes may require reprinting prepared lists.</td><td><button type="button" data-ops-action="kitchen-item-create" title="Add shared item">+</button></td></tr>');
   out+='<section class="ops-work-panel"><div class="ops-work-panel-head"><h3>'+esc(state.zone==="GREEN"?"Food Preparation":"Kitchen Equipment")+'</h3></div>'+
    table(headings,body,"ops-kitchen-entry")+
    ((data.financeDispatch?.[state.zone]?.allocations||[]).length?'<h3>Finance additions</h3>'+table(["Item","Unit","Hall","Combined qty"],data.financeDispatch[state.zone].allocations.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td>'+esc(r.quantity)+'</td></tr>')):"")+
@@ -624,7 +627,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const latest=await call(path);if(latest.fingerprint!==review.fingerprint||!["Y","PE"].includes(latest.status)||state.eventId!==id||state.zone!==zone||profile!==getProfile()||root!==host()||root.hidden)throw Error("Packing data changed. Refresh and review before printing.");
   const printRoot=root.querySelector(".ops-print-root");printRoot.innerHTML=markup;
   window.print();
-  if(window.confirm("Confirm that the selected event packing sheet was printed or saved as PDF?")){await call(path,"POST",{action:"printed",fingerprint:review.fingerprint});if(state.eventId===id&&state.zone===zone&&profile===getProfile()&&root===host()){await loadKitchen();render();}}
+  if(window.confirm("Confirm that the selected event packing sheet was printed or saved as PDF?")){await call(path,"POST",{action:"printed",fingerprint:review.fingerprint});dispatchUpdates?.postMessage("warehouse-requirements-saved");if(state.eventId===id&&state.zone===zone&&profile===getProfile()&&root===host()){await loadKitchen();render();}}
  }
  const staffingDirty=()=>!!host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.();
  async function loadKitchenStaffingWeek(){
@@ -2164,7 +2167,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const itemId=t.dataset.opsQty,session=t.dataset.opsSession,old=state.detail?.quantities?.find(r=>r.itemId===itemId&&r.session===session);
     const value=t.value===""?null:Number(t.value);
     if(value!==null&&(!Number.isSafeInteger(value)||value<0||value>1000000))throw Error("Enter a whole quantity between 0 and 1,000,000.");
-    await call("/api/ops/kitchen/quantity","POST",{eventId:state.eventId,itemId,session,quantity:value,expectedRevision:old?.revision||0});
+    await call("/api/ops/kitchen/quantity","POST",{eventId:state.eventId,itemId,session,quantity:value,expectedRevision:old?.revision||0});dispatchUpdates?.postMessage("warehouse-requirements-saved");
     await loadKitchen();render();
    }catch(e){showError(e);await loadKitchen();render();}finally{busy=false;}return;
   }
@@ -2177,7 +2180,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(t===reasonInput&&prepareQty===null)return;
    if(prepareQty!==null&&!reason){reasonInput?.setCustomValidity("Enter the reason for this pack override.");reasonInput?.reportValidity();reasonInput?.focus();return;}
    reasonInput?.setCustomValidity("");if(busy)return;busy=true;
-   try{await call("/api/ops/kitchen/packing","POST",{eventId:state.eventId,itemId,required,prepareQty,reason});await loadKitchen();render();}catch(e){showError(e);render();}finally{busy=false;}
+   try{await call("/api/ops/kitchen/packing","POST",{eventId:state.eventId,itemId,required,prepareQty,reason});dispatchUpdates?.postMessage("warehouse-requirements-saved");await loadKitchen();render();}catch(e){showError(e);render();}finally{busy=false;}
   }
  }
  let autoSaving=false;
@@ -2377,7 +2380,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   let saved=0;try{
    for(const {id,session,prior,value} of edits){
     if(!active())throw Error("Selected event changed. Remaining quantities were not saved.");
-    const result=await call("/api/ops/yellow/quantity","POST",{eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0});
+    const result=await call("/api/ops/yellow/quantity","POST",{eventId,itemId:id,session,quantity:value,expectedRevision:prior?.revision||0});dispatchUpdates?.postMessage("warehouse-requirements-saved");
     detail.quantities=[...(detail.quantities||[]).filter(q=>q.itemId!==id||q.session!==session),{eventId,itemId:id,session,quantity:value,revision:result.revision}];saved++;
    }
    if(active()){await refresh();if(active())say("Yellow Zone quantities saved.",true);}
@@ -2850,17 +2853,26 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      if(selected.yellowBlocked)throw Error("Review outstanding Finance or Office additions before preparing or printing.");
      if(a==="yellow-prepare"){
       if(!window.confirm("Confirm the current packing quantities, including any overlapping Kitchen and PO lines, have been reviewed?"))return;
-      await call(path,"POST",{action:"prepare",eventId:id,fingerprint:selected.yellowFingerprint,reviewed:true});
+      await call(path,"POST",{action:"prepare",eventId:id,fingerprint:selected.yellowFingerprint,reviewed:true});dispatchUpdates?.postMessage("warehouse-requirements-saved");
       if(active()){await refresh();say("Yellow preparation saved.",true);}return;
      }
      if(!["Prepared","Printed"].includes(selected.yellowDispatch))throw Error("Save preparation before printing the current Yellow packing sheet.");
      const printRoot=root.querySelector(".ops-print-root");if(!printRoot)throw Error("Print area unavailable.");
      printRoot.innerHTML=yellowPrintMarkup({...latest,events:[selected]});window.print();
      if(active()&&window.confirm("Confirm the selected event sheet was printed or saved as PDF?")){
-      await call(path,"POST",{action:"printed",eventId:id,fingerprint:selected.yellowFingerprint});
+      await call(path,"POST",{action:"printed",eventId:id,fingerprint:selected.yellowFingerprint});dispatchUpdates?.postMessage("warehouse-requirements-saved");
       if(active())await refresh();
      }
     }finally{busy=false;b.disabled=false;}
+    return;
+   }
+   if(a.startsWith("yellow-archive:")){
+    const detail=state.yellowEvent,id=a.slice("yellow-archive:".length),eventId=state.eventId,profile=getProfile();
+    if(busy||detail?.canArchive!==true||!id.startsWith("YEL-"))return;
+    if(yellowDraftInputs().length)throw Error("Save edited quantities first.");
+    if(!window.confirm("Archive this unused custom item? Items with saved quantities cannot be archived."))return;
+    busy=true;b.disabled=true;
+    try{await call("/api/ops/yellow/item","POST",{action:"archive",id});if(getProfile()===profile&&state.eventId===eventId){state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(eventId));render();say("Unused Yellow item archived.",true);}dispatchUpdates?.postMessage("warehouse-requirements-saved");}finally{busy=false;b.disabled=false;}
     return;
    }
    if(a==="yellow-add-inline"||a.startsWith("yellow-edit:")){
@@ -2868,6 +2880,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(busy||detail?.editable!==true||!row||(id&&(!item||!id.startsWith("YEL-"))))return;
     const name=row.querySelector("[data-yellow-item-name]")?.value.trim(),unit=row.querySelector("[data-yellow-item-unit]")?.value.trim(),category=item?.category||row.querySelector("[data-yellow-item-category]")?.value;
     if(!name||!unit||!category)throw Error("Enter item name, unit and category in this row.");
+    if(yellowDraftInputs().length)throw Error("Save edited quantities first.");
     busy=true;b.disabled=true;const eventId=state.eventId,profile=getProfile();
     try{
      await call("/api/ops/yellow/item","POST",{...(id?{id}:{}),name,unit,category});
@@ -3145,10 +3158,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }
     if(a==="menu-studio"){navigate("menu");return;}
    if(a==="kitchen-green"||a==="kitchen-purple"){if(!dispatchAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";revealHost();await refresh();return;}
-   if(["zone-save","print-a3"].includes(a)&&state.zone==="PURPLE"){
+   if((["zone-save","print-a3"].includes(a)||a.startsWith("kitchen-item-"))&&state.zone==="PURPLE"){
     if(busy)return;
     const incomplete=[...host().querySelectorAll("[data-ops-override]")].find(input=>input.value!==""&&!input.closest("td").querySelector("[data-pack-reason]")?.value.trim());
     if(incomplete)throw Error("Complete the Purple pack override reason before saving or printing.");
+   }
+   if(a.startsWith("kitchen-item-")){
+    if(busy||state.kitchenCatalogueEditable!==true||!["GREEN","PURPLE"].includes(state.zone))return;
+    const [command,id]=a.split(":"),action=command.slice("kitchen-item-".length),row=b.closest("tr");
+    if(!row||!["create","update","archive"].includes(action))return;
+    const zone=state.zone,eventId=state.eventId,profile=getProfile(),department=row.dataset.kitchenDepartment||row.querySelector("[data-kitchen-item-department]")?.value;
+    const name=row.querySelector("[data-kitchen-item-name]")?.value.trim(),unit=row.querySelector("[data-kitchen-item-unit]")?.value.trim();
+    if(action!=="archive"&&(!name||!unit||!department))throw Error("Enter the department, name and unit.");
+    if(action==="archive"&&!window.confirm("Archive this unused shared custom item? Items with saved packing quantities cannot be archived."))return;
+    busy=true;b.disabled=true;
+    try{await call("/api/ops/kitchen/catalog-item","POST",{action,id,zone,department,name,unit});state.catalog=[];if(getProfile()===profile&&state.eventId===eventId&&state.zone===zone){await loadCatalog();await loadKitchen();render();say("Shared kitchen catalogue updated.",true);}dispatchUpdates?.postMessage("warehouse-requirements-saved");}
+    catch(e){if(String(e.message).includes("KITCHEN_ITEM_IN_USE_OR_DUPLICATE"))throw Error("Name already exists, or the item has saved quantities. Use a replacement item rather than changing its unit or archiving it.");throw e;}finally{busy=false;b.disabled=false;}
+    return;
    }
    if(a==="zone-save"){
     if(busy||!state.eventId||!["GREEN","PURPLE"].includes(state.zone))return;
@@ -3156,7 +3182,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(!review)throw Error("Refresh the packing data before saving.");
     if(review.missing?.length||review.conflict?.length)throw Error("Resolve missing or conflicting packing quantities before saving.");
     busy=true;b.disabled=true;
-    try{await call("/api/ops/kitchen/zone-review/"+encodeURIComponent(id)+"?zone="+zone,"POST",{action:"save",fingerprint:review.fingerprint});if(state.eventId===id&&state.zone===zone&&profile===getProfile()&&root===host()){await loadKitchen();render();say("Event preparation saved.",true);}}finally{busy=false;b.disabled=false;}return;
+    try{await call("/api/ops/kitchen/zone-review/"+encodeURIComponent(id)+"?zone="+zone,"POST",{action:"save",fingerprint:review.fingerprint});dispatchUpdates?.postMessage("warehouse-requirements-saved");if(state.eventId===id&&state.zone===zone&&profile===getProfile()&&root===host()){await loadKitchen();render();say("Event preparation saved.",true);}}finally{busy=false;b.disabled=false;}return;
    }
    if(a==="print-a3"){await printA3();return;}
    if(a==="section-required"||a==="section-not-required"||a==="section-reviewed"){
@@ -3165,7 +3191,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const review=state.detail?.sections?.find(s=>s.zone===state.zone&&s.department===department);
     const required=a==="section-required"?true:a==="section-not-required"?false:review?.required===1?true:review?.required===0?false:null;
     const reviewed=a==="section-reviewed"?!(review?.reviewedAt):false;
-    await call("/api/ops/kitchen/section","POST",{eventId:state.eventId,zone:state.zone,department,required,reviewed});
+    await call("/api/ops/kitchen/section","POST",{eventId:state.eventId,zone:state.zone,department,required,reviewed});dispatchUpdates?.postMessage("warehouse-requirements-saved");
     await loadKitchen();render();return;
    }
    if(["hall-instruction-add","hall-location-add","hall-instruction-remove","hall-location-remove"].includes(a)){
@@ -3356,7 +3382,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
      render();say("Kitchen Yellow item added.",true);
     }else if(kind==="yellow-handover"){
-     await call("/api/ops/yellow/handover","POST",{eventId:state.eventId,status:x.status,note:x.note||""});
+     await call("/api/ops/yellow/handover","POST",{eventId:state.eventId,status:x.status,note:x.note||""});dispatchUpdates?.postMessage("warehouse-requirements-saved");
      state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
      render();say("Kitchen Yellow handover status updated.",true);
     }else if(kind==="planner-approve"){

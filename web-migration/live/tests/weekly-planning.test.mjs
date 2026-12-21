@@ -1213,3 +1213,79 @@ test("CCLG availability and zero or insufficient inventory produce warnings with
  assert.ok(cclgAvailabilityWarnings(lines,{"1":{qty:10,name:"Water glass"}}).some(x=>x.includes("14 short")));
  assert.ok(!cclgAvailabilityWarnings(lines,{}).some(x=>x.includes("in stock")),"Unknown stock is not treated as zero");
 });
+
+test("All four preparation alerts compare actual saved receipts, keep event scope, and clear after re-preparing",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  await planners(request);
+  sql.prepare("INSERT INTO auth_staff_access(user_id,planner_contact_id) VALUES (?,?)").run(PLANNER,"2");
+  const doc=await load(request),e=event(doc.state);doc.state.events.push(e);
+  assert.equal((await save(request,doc)).status,200);
+  const id=e.id,date=e.date;
+  const green=sql.prepare("SELECT item_id FROM ops_kitchen_items WHERE zone='GREEN' AND active=1 LIMIT 1").get().item_id,
+   purple=sql.prepare("SELECT item_id FROM ops_kitchen_items WHERE zone='PURPLE' AND active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) LIMIT 1").get().item_id;
+  const yellow=(await (await request("/api/ops/yellow/event/"+id,ROOT)).json()).items[0].id;
+  const quantity=(path,item,qty,revision)=>request(path,ROOT,{eventId:id,itemId:item,session:"Breakfast",quantity:qty,expectedRevision:revision});
+  for(const item of [green,purple])assert.equal((await quantity("/api/ops/kitchen/quantity",item,4,0)).status,200);
+  assert.equal((await quantity("/api/ops/yellow/quantity",yellow,4,0)).status,200);
+  const review=async zone=>{
+   const path="/api/ops/kitchen/zone-review/"+id+"?zone="+zone,r=await request(path,ROOT);
+   assert.equal(r.status,200,await r.clone().text());const data=await r.json();
+   for(const action of ["save","printed"]){const w=await request(path,ROOT,{action,fingerprint:data.fingerprint});assert.equal(w.status,200,await w.clone().text());}
+  };
+  await review("GREEN");await review("PURPLE");
+  const yellowPath="/api/ops/yellow/week?week="+date;
+  const yellowReview=async()=>{
+   const r=await request(yellowPath,ROOT);assert.equal(r.status,200,await r.clone().text());const data=await r.json(),fingerprint=data.events.find(x=>x.id===id).yellowFingerprint;
+   for(const action of ["prepare","printed"]){const w=await request(yellowPath,ROOT,{action,eventId:id,fingerprint,reviewed:true});assert.equal(w.status,200,await w.clone().text());}
+  };
+  await yellowReview();
+  const bluePath="/api/ops/blue-zone?week="+date;
+  const prepareBlue=async()=>{
+   for(const action of ["prepare","printed"]){const current=await (await request(bluePath,ROOT)).json(),w=await request(bluePath,ROOT,{action,eventId:id,reviewKey:current.reviewKey});assert.equal(w.status,200,await w.clone().text());}
+  };
+  await prepareBlue();
+  const alerts=async account=>{const r=await request("/api/ops/dispatch-alerts",account);assert.equal(r.status,200,await r.clone().text());return (await r.json()).alerts;};
+  assert.deepEqual(await alerts(ROOT),[]);
+  assert.deepEqual(await alerts(PLANNER),[]);
+  for(const item of [green,purple])assert.equal((await quantity("/api/ops/kitchen/quantity",item,7,1)).status,200);
+  assert.equal((await quantity("/api/ops/yellow/quantity",yellow,7,1)).status,200);
+  // A changed saved Blue packing quantity also invalidates its preparation.
+  const blue=await (await request(bluePath,ROOT)).json(),row=blue.rows.find(x=>x.events?.[id]);
+  const changed=await request(bluePath,ROOT,{action:"set-quantity",eventId:id,itemId:row.id,quantity:20,halls:[{hall:"Main Hall",qty:20}],reviewKey:blue.reviewKey});
+  assert.equal(changed.status,200,await changed.clone().text());
+  for(const account of [ROOT,PLANNER]){
+   const warnings=await alerts(account);assert.deepEqual(warnings.map(x=>x.zone).sort(),["BLUE","GREEN","PURPLE","YELLOW"]);
+   assert.ok(warnings.every(x=>x.eventId===id&&x.status==="Needs reprint"&&Object.keys(x).length===5));
+  }
+  await review("GREEN");await review("PURPLE");await yellowReview();await prepareBlue();
+  assert.deepEqual(await alerts(ROOT),[]);
+ }finally{sql.close();}
+});
+
+test("Custom kitchen catalogue changes are inline-ready, restricted, and retain historical quantities",async()=>{
+ const {sql,request}=await fixture();
+ try{
+  const department=sql.prepare("SELECT department FROM ops_kitchen_items WHERE zone='GREEN' AND active=1 LIMIT 1").get().department;
+  const path="/api/ops/kitchen/catalog-item",data={action:"create",zone:"GREEN",department,name:"Synthetic custom item",unit:"Each"};
+  assert.equal((await request(path,PLANNER,data)).status,403);
+  let r=await request(path,ROOT,data);assert.equal(r.status,201,await r.clone().text());const id=(await r.json()).itemId;
+  assert.equal((await request(path,ROOT,data)).status,409);
+  assert.equal((await request(path,ROOT,{...data,action:"update",id,name:"Renamed custom"})).status,200);
+  const doc=await load(request);doc.state.events.push(event(doc.state));assert.equal((await save(request,doc)).status,200);
+  assert.equal((await request("/api/ops/kitchen/quantity",ROOT,{eventId:"event-example",itemId:id,session:"Breakfast",quantity:5,expectedRevision:0})).status,200);
+  assert.equal((await request(path,ROOT,{...data,action:"update",id,name:"Renamed custom",unit:"Box"})).status,409);
+  assert.equal((await request(path,ROOT,{action:"archive",zone:"GREEN",id})).status,409);
+  assert.equal(sql.prepare("SELECT quantity FROM ops_kitchen_session_qty WHERE item_id=?").get(id).quantity,5);
+  r=await request(path,ROOT,{...data,name:"Unused custom"});assert.equal(r.status,201);const unused=(await r.json()).itemId;
+  assert.equal((await request(path,ROOT,{action:"archive",zone:"GREEN",id:unused})).status,200);
+  assert.equal(sql.prepare("SELECT active FROM ops_kitchen_items WHERE item_id=?").get(unused).active,0);
+  const yellowPath="/api/ops/yellow/item",category="Canapé & Service Accessories";
+  r=await request(yellowPath,ROOT,{name:"Unused Yellow custom tray",unit:"Each",category});assert.equal(r.status,201);const y=(await r.json()).itemId;
+  assert.equal((await request(yellowPath,ROOT,{action:"archive",id:y})).status,200);
+  r=await request(yellowPath,ROOT,{name:"Used Yellow custom tray",unit:"Each",category});assert.equal(r.status,201);const used=(await r.json()).itemId;
+  assert.equal((await request("/api/ops/yellow/quantity",ROOT,{eventId:"event-example",itemId:used,session:"Breakfast",quantity:3,expectedRevision:0})).status,200);
+  assert.equal((await request(yellowPath,ROOT,{action:"archive",id:used})).status,409);
+  assert.equal((await request(yellowPath,ROOT,{id:used,name:"Used Yellow custom tray",unit:"Box",category})).status,409);
+ }finally{sql.close();}
+});

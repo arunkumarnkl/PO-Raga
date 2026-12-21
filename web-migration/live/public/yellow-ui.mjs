@@ -78,7 +78,7 @@ export function renderYellowKitchen({data,event}){
    grouped.push('<tr data-yellow-search-row="'+esc((item.name+" "+item.id+" "+cat).toLowerCase())+'">'+
     [esc(item.productSku||item.id),custom?itemInput("name",item.name,"Custom item name",160):esc(item.name),custom?itemInput("unit",item.unit,"Custom unit",32):esc(item.unit),
       ...sessions.map((ss,i)=>quantityInput(item,ss.name,values[i]?.quantity,data.editable===true)),
-      esc(num(total)),custom?'<button type="button" data-ops-action="yellow-edit:'+esc(item.id)+'" title="Save item details" aria-label="Save item details">✓</button>':''
+      esc(num(total)),(custom?'<button type="button" data-ops-action="yellow-edit:'+esc(item.id)+'" title="Save item details" aria-label="Save item details">✓</button>':'')+(custom&&data.canArchive===true?'<button type="button" data-ops-action="yellow-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')
     ].map(x=>'<td>'+x+'</td>').join("")+'</tr>');
   }
  }

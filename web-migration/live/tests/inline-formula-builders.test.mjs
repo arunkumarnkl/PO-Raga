@@ -21,3 +21,13 @@ test('Purple packing override reason is inline and incomplete overrides prevent 
  assert.match(src,/Complete the Purple pack override reason before saving or printing/);
  assert.doesNotMatch(src,/window\.prompt\("Reason for Purple Zone final pack quantity/);
 });
+import {batchMealOperations} from '../public/calculation-guide.mjs';
+test('Inline batch edits preserve the captured rule identity and reject hybrid/ambiguous rules',()=>{
+ const master={rows:[['rule-old']],rowStart:2,revision:9},rows=[{id:'1',category:'Water',item:{ruleIds:['rule-old']}},{id:'2',category:'Water',item:{ruleIds:[]}}];
+ const ops=batchMealOperations(master,rows,'Dinner','GST*0.5');
+ assert.deepEqual(ops[0],{operation:'patch',index:2,changes:{formula:'GST*0.5',quantity_basis:'Individual'}});
+ assert.equal(ops[1].values.meal,'Dinner');assert.equal(ops[1].values.ingredient_id,'2');
+ assert.throws(()=>batchMealOperations(master,[{...rows[0],item:{ruleIds:['a','b']}}],'Dinner','GST'));
+ assert.throws(()=>batchMealOperations(master,[{...rows[0],item:{hybridMethod:'fixed'}}],'Dinner','GST'));
+ assert.throws(()=>batchMealOperations(master,[{...rows[0],item:{ruleIds:['not-present']}}],'Dinner','GST'));
+});
