@@ -1,0 +1,90 @@
+name: Read-only Ragasaan QA and live diagnostics 0e61c174
+# No deployment, no migrations, no account creation, no event/customer reads.
+on:
+  push:
+    branches: ['qa/read-only-acceptance-0e61c174-20261221']
+    paths: ['.github/workflows/qa-read-only-acceptance-0e61c174.yml']
+permissions:
+  contents: read
+jobs:
+  read-only-checks:
+    if: ${{ github.event_name == 'push' && github.event.before == '0e61c1747edec3c5fa6ea3d9d1279c53b7c20198' && github.run_attempt == 1 && github.ref == 'refs/heads/qa/read-only-acceptance-0e61c174-20261221' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '0e61c1747edec3c5fa6ea3d9d1279c53b7c20198'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify reviewed configuration identities
+        run: node scripts/validate-unified-qa.mjs
+      - name: Compare public live and QA HTTP boundaries (GET only)
+        run: |
+          node --input-type=module <<'NODE'
+          const hosts={QA:'https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev',LIVE:'https://ragasaan-po-live.arunkumarnkl.workers.dev'};
+          const paths=['/','/api/setup/status','/api/auth/me','/api/ops/dispatch-alerts','/api/ops/events','/api/po/options','/api/po/orders','/__menu-local/index.html'];
+          const known=new Set(['LOGIN_REQUIRED','D1_NOT_CONFIGURED','D1_SCHEMA_MISSING','SERVER_ERROR','RATE_LIMIT_SECRET_REQUIRED','SETUP_SECRET_REQUIRED','NOT_FOUND','METHOD_NOT_ALLOWED']);
+          for(const [target,host] of Object.entries(hosts)){
+            for(const path of paths){
+              const start=Date.now();
+              try{
+                const r=await fetch(host+path,{method:'GET',redirect:'manual',headers:{'Cache-Control':'no-cache','User-Agent':'Ragasaan-readonly-release-QA'},signal:AbortSignal.timeout(18000)});
+                const type=(r.headers.get('content-type')||'').split(';')[0];
+                const row={target,path,http:r.status,ms:Date.now()-start,type,ray:r.headers.get('cf-ray')};
+                if(type==='application/json'&&path.startsWith('/api/')){
+                  const data=await r.json().catch(()=>null);
+                  if(data&&known.has(data.error))row.error=data.error;
+                  if(path==='/api/setup/status'&&typeof data?.needsSetup==='boolean')row.needsSetup=data.needsSetup;
+                }else if(path==='/'&&type==='text/html'){
+                  const body=await r.text();
+                  row.currentQaMarker=body.includes('id="ops-global-dispatch-alert"');
+                }
+                console.log(JSON.stringify(row));
+              }catch(e){console.log(JSON.stringify({target,path,requestFailed:true,reason:e.name,ms:Date.now()-start}));}
+            }
+          }
+          NODE
+      - name: Check Worker versions and settings without logging variable or secret values
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const token=process.env.CLOUDFLARE_API_TOKEN,acct=process.env.CLOUDFLARE_ACCOUNT_ID;
+          if(!token||!acct){console.log('Cloudflare credentials unavailable; metadata diagnostics incomplete.');process.exit(0);}
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(acct);
+          const config=JSON.parse(fs.readFileSync('wrangler.staging.example.json','utf8'));
+          const expected={
+            QA:{worker:config.name,db:config.d1_databases[0].database_id,dbBinding:'MENU_STAGING_DB',bucket:config.r2_buckets[0].bucket_name,flags:config.vars},
+            LIVE:{worker:'ragasaan-po-live',db:'ba8051c4-259d-4c0c-aacd-cfc596653bef',dbBinding:'DB',bucket:'ragasaan-po-menu-live-assets',flags:{MENU_STUDIO_WRITE_ENABLED:'true',MENU_PRODUCTION_ENABLED:'yes',MENU_PRODUCTION_ORIGIN:'https://ragasaan-po-live.arunkumarnkl.workers.dev',MENU_CLIENT_REVIEW_ENABLED:'yes',MENU_DESIGN_AI_ENABLED:'yes',MENU_PRODUCTION_PRINT_ENABLED:'yes',MENU_EVENT_ASSETS_ENABLED:'yes'}}
+          };
+          async function cf(path,options={}){try{
+            const res=await fetch(base+path,{...options,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(25000)});
+            const json=await res.json().catch(()=>null);return {http:res.status,ok:res.ok&&json?.success===true,result:json?.result};
+          }catch(e){return {http:null,ok:false,reason:e.name};}}
+          for(const [target,e] of Object.entries(expected)){
+            const settings=await cf('/workers/scripts/'+e.worker+'/settings');
+            const bindings=Array.isArray(settings.result?.bindings)?settings.result.bindings:[];
+            const d1=bindings.filter(b=>b.type==='d1'),r2=bindings.filter(b=>b.type==='r2_bucket');
+            const result={target,settingsHttp:settings.http,settingsReadable:settings.ok,dbMatch:d1.length===1&&d1[0].name===e.dbBinding&&(d1[0].id??d1[0].database_id)===e.db,bucketMatch:r2.length===1&&r2[0].name==='EVENT_LOGOS'&&r2[0].bucket_name===e.bucket,requiredSecretNamesPresent:['ADMIN_SETUP_KEY','AUTH_RATE_SECRET'].every(n=>bindings.some(b=>b.name===n&&b.type==='secret_text')),flagMatches:Object.fromEntries(Object.entries(e.flags).map(([name,want])=>[name,bindings.some(b=>b.name===name&&b.type==='plain_text'&&b.text===want)]))};
+            console.log(JSON.stringify(result));
+            const versions=await cf('/workers/scripts/'+e.worker+'/deployments');
+            const deployments=versions.result?.deployments||[];
+            const latest=deployments[0];
+            console.log(JSON.stringify({target,deploymentsHttp:versions.http,latestId:latest?.id||null,created:latest?.created_on||null,versions:latest?.versions?.map(v=>({id:v.version_id,percentage:v.percentage}))||[]}));
+            // D1 API executes only two literal SELECTs. Never query application/customer records.
+            const query=sql=>cf('/d1/database/'+e.db+'/query',{method:'POST',body:JSON.stringify({sql,params:[]})});
+            const actual=await query('SELECT name FROM d1_migrations ORDER BY name');
+            const applied=actual.result?.[0]?.results;
+            const local=fs.readdirSync('web-migration/live/migrations').filter(n=>n.endsWith('.sql')).sort();
+            const appliedNames=Array.isArray(applied)?applied.map(r=>r.name):[];
+            const required=['auth_setup','auth_users','auth_sessions','auth_user_deletions','auth_role_permissions','auth_staff_access','auth_login_attempts'];
+            const schema=await query("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('auth_setup','auth_users','auth_sessions','auth_user_deletions','auth_role_permissions','auth_staff_access','auth_login_attempts')");
+            const tables=schema.result?.[0]?.results?.map(r=>r.name)||[];
+            console.log(JSON.stringify({target,migrationsHttp:actual.http,migrationsReadable:actual.ok&&Array.isArray(applied),expectedCount:local.length,appliedCount:appliedNames.length,pending:actual.ok&&Array.isArray(applied)?local.filter(n=>!appliedNames.includes(n)):null,extraCount:actual.ok&&Array.isArray(applied)?appliedNames.filter(n=>!local.includes(n)).length:null,schemaHttp:schema.http,authTablesMissing:schema.ok?required.filter(n=>!tables.includes(n)):null}));
+          }
+          NODE
