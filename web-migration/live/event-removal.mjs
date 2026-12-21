@@ -44,7 +44,10 @@ export async function removalDependencies(db){
  // Any PO claiming this event in its saved JSON but not in the exact
  // canonical link needs explicit reconciliation, never fuzzy matching.
  select.push("SELECT 'unmatched_po_order' AS linked_table FROM target WHERE EXISTS(SELECT 1 FROM po_orders WHERE json_extract(plan_json,'$.planningEventId')=target.event_id AND (target.po_id IS NULL OR id<>target.po_id))");
- return select.join(" UNION ALL ");
+ // Keep the guard atomic even when dozens of new linked tables are added.
+ // Scalar subqueries produce NULL for absent links. Filter those out before
+ // the same query is used by preview, archive and restore.
+ return "SELECT column1 AS linked_table FROM (VALUES "+select.map(sql=>"(("+sql+"))").join(",")+") WHERE column1 IS NOT NULL";
 }
 async function digest(value){
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value)));

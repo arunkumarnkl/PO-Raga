@@ -111,3 +111,13 @@ test("Restricted table-valued pragmas still detect new linked tables and fail cl
  f.db.batch=async()=>[];
  await assert.rejects(f.preview(),/EVENT_REMOVAL_SCHEMA_REVIEW/);
 });
+
+test("Large dependency list still checks the last linked table",async()=>{
+ const f=fixture();
+ for(let i=0;i<90;i++)f.sqlite.exec("CREATE TABLE extra_"+i+"(event_id TEXT)");
+ const p=await f.preview();
+ assert.deepEqual(p.blockers,[]);
+ assert.doesNotMatch(p.dependencies,/UNION ALL/);
+ f.sqlite.prepare("INSERT INTO extra_89 VALUES(?)").run(f.event.id);
+ assert.ok((await f.preview()).blockers.length);
+});
