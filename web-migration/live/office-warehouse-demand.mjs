@@ -5,13 +5,15 @@ export function officeWarehouseDemand(rows,event,catalogue){
  const allocations=[],warnings=[],seen=new Set();
  const halls=new Set([event.hall,...(event.sessions||[]).map(s=>s.hall)].filter(Boolean));
  for(const r of rows||[]){
-  const item=catalogue.find(x=>x.zone===r.zone&&x.id===r.itemId);
-  const key=JSON.stringify([event.id,r.zone,r.itemId||r.name,r.session||"",r.hall||""]);
+  const custom=!r.itemId&&["BLUE","YELLOW"].includes(r.zone)&&typeof r.name==="string"&&r.name.trim()&&typeof r.unit==="string"&&r.unit.trim();
+  const nameKey=String(r.name||"").trim().toLowerCase().replace(/\s+/g," "),unitKey=String(r.unit||"").trim().toLowerCase();
+  const item=custom?{id:"office-custom:"+encodeURIComponent(JSON.stringify([r.zone,nameKey,unitKey])),name:r.name.trim(),category:"Office requirements",unit:r.unit.trim(),pack:1,custom:true}:catalogue.find(x=>x.zone===r.zone&&x.id===r.itemId);
+  const key=JSON.stringify([event.id,r.zone,r.itemId||(custom?nameKey:r.name),r.session||"",r.hall||""]);
   if(seen.has(key)){warnings.push({name:r.name,status:"Duplicate additional requirement"});continue;}seen.add(key);
   if(!item||!Number.isSafeInteger(r.qty)||r.qty<=0||r.qty>1000000||r.unit!==item.unit||r.hall&&!halls.has(r.hall)||r.session&&!(event.sessions||[]).some(s=>s.name===r.session&&(!r.hall||r.hall===(s.hall||event.hall)))){
    warnings.push({name:r.name,status:"Review unmapped item, unit or allocation"});continue;
   }
-  allocations.push({key,zone:r.zone,itemId:r.itemId,name:item.name,category:item.category,productId:item.productId||null,unit:item.unit,pack:Number(item.pack)||1,quantity:r.qty,hall:r.hall||((event.sessions||[]).find(s=>s.name===r.session)?.hall||"")||event.hall||"",session:r.session||""});
+  allocations.push({key,zone:r.zone,itemId:item.id,name:item.name,category:item.category,...(item.custom?{custom:true}:{}),productId:item.productId||null,unit:item.unit,pack:Number(item.pack)||1,quantity:r.qty,hall:r.hall||((event.sessions||[]).find(s=>s.name===r.session)?.hall||"")||event.hall||"",session:r.session||""});
  }
  return {allocations,warnings};
 }
@@ -28,9 +30,16 @@ export async function readOfficeWarehouseDemand(db,events,blueCatalogue){
  return entries;
 }
 export function officeDispatchRows(entries,zone){
- const result=[];
+ const result=[],customRows=new Map();
  for(const [eventId,entry] of entries)for(const a of entry.allocations.filter(x=>x.zone===zone)){
   const halls=a.hall?[{hall:a.hall,qty:a.quantity}]:[];
+  if(a.custom){
+   let row=customRows.get(a.itemId);
+   if(!row){row={id:a.itemId,name:a.name+" · Custom",category:"Office requirements",unit:a.unit,pack:1,stockTracked:false,officeRequirement:true,events:{}};customRows.set(a.itemId,row);result.push(row);}
+   const line=row.events[eventId]||={qty:0,sourceQty:0,halls:[],sourceHalls:[],picked:0,topup:0,topupKnown:false};
+   line.qty+=a.quantity;line.sourceQty+=a.quantity;line.halls.push(...halls);line.sourceHalls.push(...halls);
+   continue;
+  }
   result.push({id:"office-requirement:"+encodeURIComponent(a.key),name:a.name+" · Additional requirement",category:"Office requirements",unit:a.unit,pack:a.pack,stockTracked:false,officeRequirement:true,events:{[eventId]:{qty:a.quantity,sourceQty:a.quantity,halls,sourceHalls:halls,picked:0,topup:0,topupKnown:false}}});
  }
  return result;
@@ -39,7 +48,7 @@ export function officeDispatchRows(entries,zone){
  // Canonical Blue quantities consume the same allocation and stock balance
  // as saved PO rows. Keep the source register authoritative and read-only.
 export function officeBlueAllocation(entry){
- return (entry?.allocations||[]).filter(a=>a.zone==="BLUE").map(a=>({key:a.key,item:{id:a.itemId,name:a.name,category:a.category,unit:a.unit,pack:a.pack},qty:a.quantity,hall:a.hall}));
+ return (entry?.allocations||[]).filter(a=>a.zone==="BLUE").map(a=>({key:a.key,item:{id:a.itemId,name:a.name,category:a.category,unit:a.unit,pack:a.pack,officeZone:a.custom?"BLUE":undefined},qty:a.quantity,hall:a.hall}));
 }
 
 /** A linked PO's live supplemental warehouse schedule. This is a projection,

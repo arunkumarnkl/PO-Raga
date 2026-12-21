@@ -621,18 +621,21 @@ export async function eventStaffingSummary(db,found,raw){
 }
 const potext=e=>eventPackageRows(e).map(s=>s.session+": "+s.label).join(" · ")||"Not set";
 // Restricted caller supplies already authorised, paged events. Return only task status inputs.
-export async function operationalTaskSources(db,rec,events){
+export async function operationalTaskSources(db,rec,events,{dispatchOnly=false}={}){
  if(!events.length)return new Map();
  const d=rec.data,masters=await masterData(db),linked=await links(db,events);
  const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
  const view={...d,venues};
  const financeDispatch=await readWarehouseDispatchExtras(db,events,"BLUE");
  const officeDemand=await readOfficeWarehouseDemand(db,events,blueCatalogueRows(rec,masters).filter(i=>i.category!=="Garnishes"));
- // Use the same venue/overlay source as the confirmation and Planning mail routes.
- const lookup=await loadLookupMasters(db);
- const mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
- const supplierSources=await Promise.all(events.map(e=>supplierTaskSource(e,mailVenues.find(v=>v.id===e.venueId),lookup.vendors)));
- const supplierStates=await readSupplierTaskStates(db,supplierSources);
+ const supplierStates=new Map();
+ if(!dispatchOnly){
+  // Use the same venue/overlay source as confirmation and Planning mail.
+  const lookup=await loadLookupMasters(db);
+  const mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
+  const supplierSources=await Promise.all(events.map(e=>supplierTaskSource(e,mailVenues.find(v=>v.id===e.venueId),lookup.vendors)));
+  for(const entry of await readSupplierTaskStates(db,supplierSources))supplierStates.set(...entry);
+ }
  return new Map(await Promise.all(events.map(async e=>{
   const po=linked.get(e.id),stamp=await inputStamp(e,venues.find(v=>v.id===e.venueId)),current=po?.input_stamp===stamp;
   const ready=po?.status==="Draft"&&current&&e.readyRevision===po.revision&&e.readyStamp===stamp;
@@ -643,6 +646,7 @@ export async function operationalTaskSources(db,rec,events){
   const extra=financeDispatch.get(e.id),office=officeDemand.get(e.id),financeProof=extra?.allocations.length||extra?.warnings.length?await sha256Hex(JSON.stringify([baseProof,extra])):baseProof;
   const proof=office?await sha256Hex(JSON.stringify([financeProof,office])):financeProof;
   const dispatch=["Prepared","Printed"].includes(e.dispatch)&&e.printFingerprint!==proof?(e.dispatch==="Printed"?"Needs reprint":"Needs review"):e.dispatch;
+  if(dispatchOnly)return [e.id,{dispatch}];
   const bookingStatus=Object.fromEntries(["CCG","Linen","Furniture","Ice"].map(k=>[k,effectiveBooking(view,e,k)]));
   const drinkStatus=po?(po.status==="Cancelled"?"Deleted":!current?"Needs review":ready?"Ready":po.status==="Draft"?"Draft":"Needs review"):null;
   // Only saved positive external deliveries qualify; warehouse and venue supply are internal.

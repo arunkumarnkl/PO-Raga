@@ -1513,6 +1513,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const ribbonSwitch=document.createElement('div');ribbonSwitch.className='ops-ribbon-switch';ribbonSwitch.setAttribute('aria-label','Event navigation group');
    const groupButtons=new Map();for(const [key,label] of [['sheet','Event Sheet'],['management','Event Management']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{const target=validTabs.has(remembered[key])&&groupOf(remembered[key])===key?remembered[key]:[...validTabs].find(t=>groupOf(t)===key);if(target)nav.querySelector('[data-ops-pro-tab="'+target+'"]')?.click();};ribbonSwitch.append(b);groupButtons.set(key,b);}nav.prepend(ribbonSwitch);
    const pin=document.createElement('button');pin.type='button';pin.className='ops-ribbon-pin';pin.setAttribute('aria-pressed','false');pin.setAttribute('aria-label','Keep Event Sheet sections expanded');pin.innerHTML='☰ <span>Pin sections</span>';nav.prepend(pin);
+   state.eventRibbonPinned??=true;
    if(state.eventRibbonPinned)nav.setAttribute('data-ribbon-pinned','');pin.setAttribute('aria-pressed',String(!!state.eventRibbonPinned));
    pin.onclick=()=>{state.eventRibbonPinned=nav.toggleAttribute('data-ribbon-pinned');pin.setAttribute('aria-pressed',String(state.eventRibbonPinned));pin.setAttribute('aria-label',state.eventRibbonPinned?'Auto-hide Event Sheet sections':'Keep Event Sheet sections expanded');pin.querySelector('span').textContent=state.eventRibbonPinned?'Auto-hide':'Pin sections';};
    if(state.eventRibbonPinned){pin.querySelector('span').textContent='Auto-hide';pin.setAttribute('aria-label','Auto-hide Event Sheet sections');}
@@ -1865,6 +1866,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     b.title=b.textContent;b.setAttribute("aria-label",b.title);b.textContent=icon;bar.append(b);
    }
    const tools=root.querySelector(".ops-work-tools");if(tools&&bar)tools.append(bar);
+  }
+  if(["event","kitchen"].includes(state.mode)&&state.eventId&&!state.eventQueue){
+   const banner=document.createElement("div");banner.className="ops-blue-warning";banner.setAttribute("role","alert");banner.dataset.dispatchAlert="";banner.hidden=true;
+   root.querySelector(".ops-work-layout").prepend(banner);
+   if(lastAlert?.profile===getProfile()&&lastAlert.id===state.eventId)paintDispatchAlert(banner,lastAlert.status);
+   void checkDispatchAlert();
   }
   const newEventForm=root.querySelector('[data-ops-form="new-event"]');
   if(newEventForm){
@@ -3501,10 +3508,36 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  // Existing PO save channel: refresh an open Blue Zone in another same-origin tab.
  const dispatchUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
+ let alertBusy=false,lastAlert=null;
+ function paintDispatchAlert(banner,status){
+  banner.hidden=!["Needs reprint","Needs review"].includes(status);
+  banner.textContent=banner.hidden?"":status==="Needs reprint"?"UNIT Prep changed after printing. Replace the previous preparation sheet.":"UNIT Prep quantities changed. Review before dispatch.";
+ }
+ async function checkDispatchAlert(){
+  const root=host(),profile=getProfile(),id=state.eventId;
+  const banner=root?.querySelector("[data-dispatch-alert]");
+  if(alertBusy||!banner||!id||!profile||root.hidden||document.hidden)return;
+  alertBusy=true;
+  try{
+   const data=await call("/api/ops/dispatch-alert/"+encodeURIComponent(id));
+   if(id!==state.eventId||profile!==getProfile()||!banner.isConnected)return;
+   paintDispatchAlert(banner,data.status);
+   if(data.status==="Needs reprint"&&lastAlert?.profile===profile&&lastAlert.id===id&&lastAlert.status!==data.status)try{
+    const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();g.gain.value=.05;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.2);o.onended=()=>a.close();
+   }catch{}
+   lastAlert={profile,id,status:data.status};
+  }catch{/* Retain last verified status; no automatic changes to event forms. */}
+  finally{alertBusy=false;}
+ }
  const refreshVisibleBlue=()=>{
-  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy)refresh().catch(showError);
+  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy&&!busy&&!host().querySelector("input:focus,select:focus,textarea:focus"))refresh().catch(showError);
  };
- if(dispatchUpdates)dispatchUpdates.onmessage=e=>{if(e.data==="po-saved")refreshVisibleBlue();};
- if(typeof window!=="undefined")window.addEventListener("focus",refreshVisibleBlue);
+ if(dispatchUpdates)dispatchUpdates.onmessage=e=>{
+  if(["po-saved","planning-updated","warehouse-requirements-saved"].includes(e.data)){refreshVisibleBlue();void checkDispatchAlert();}
+ };
+ if(typeof window!=="undefined"){
+  window.addEventListener("focus",()=>{refreshVisibleBlue();void checkDispatchAlert();});
+  setInterval(()=>void checkDispatchAlert(),30000);
+ }
  return {open};
 }

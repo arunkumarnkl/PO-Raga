@@ -377,6 +377,20 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+ const dispatchAlert=path.match(/^\/api\/ops\/dispatch-alert\/([a-z0-9-]{1,64})$/i);
+ if(dispatchAlert){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  const planner=["OPM","Planner","GM"].includes(access.role)&&permitted(session,"eventSheets");
+  const kitchenView=kitchen&&permitted(session,"kitchenDashboard");
+  if(!planner&&!kitchenView)return fail("ROLE_FORBIDDEN",403);
+  const found=await eventContext(db,session,access,dispatchAlert[1],kitchenView);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  const original=found.event.dispatch;
+  // Only check a fingerprint once a preparation was saved or printed.
+  const sources=["Prepared","Printed"].includes(original)?await operationalTaskSources(db,{data:found.data,revision:found.planningRevision},[found.event],{dispatchOnly:true}):null;
+  const status=sources?.get(found.event.id)?.dispatch||original||"To prepare";
+  return reply({ok:true,eventId:found.event.id,status});
+ }
  const cclgQuote=path.match(/^\/api\/ops\/cclg-cost-quote\/([a-z0-9-]{1,64})$/i);
  if(cclgQuote){
   if(!["OPM","Finance"].includes(access.role)||!permitted(session,"supplierCataloguePrices")||!permitted(session,"planning"))return fail("ROLE_FORBIDDEN",403);

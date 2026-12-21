@@ -898,3 +898,6 @@ body.ops-unified #workspace .ops-mise-zone-nav,.ops-mise-zone-nav{display:flex!i
  [data-split-editor] label{display:flex;justify-content:space-between;align-items:center}
  [data-split-editor] input{width:6em}
 }
+
+[data-dispatch-alert]:not([hidden]){position:sticky;top:0;z-index:6;background:#a11e2b;color:white;padding:8px 12px;border-radius:6px;font-weight:700}
+[data-dispatch-alert][hidden]{display:none!important}

@@ -1,7 +1,7 @@
 import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices,roundShiftClock} from "./staffing-summary.mjs";
 import {saveNotice,errorPopup} from "./save-notice.mjs";
-import {renderPackagePicker} from "./drinks-package-ui.mjs";
+import {renderPackagePicker,mountEventPackagePicker} from "./drinks-package-ui.mjs";
 import {mountEventBeverages} from "./event-beverages.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
 import {can} from "./permissions.mjs";
@@ -360,10 +360,27 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    tile.append(el("strong",row.session+" · "+row.pax+" guests"),el("span",row.label));
    summary.append(tile);
   }
-  if(event&&onOpenPackages){
-   const edit=el("button","Choose packages by meal →");edit.type="button";edit.className="secondary";
-   edit.onclick=()=>{if(!dirty||window.confirm("Leave unsaved PO edits and open Drinks Packages?"))onOpenPackages(event);};
-   summary.append(edit);
+  const editor=$("po-linked-editor"),packageHost=$("po-linked-picker");
+  editor.hidden=!event;
+  const key=event?event.id+":"+workspaceSerial:"";
+  if(packageHost.dataset.context!==key){editor.open=false;packageHost.replaceChildren();packageHost.dataset.context=key;delete packageHost.dataset.loaded;}
+  if(event){
+   const items=event.approvedDrinksPackages?.items||[];
+   for(const [i,row] of linked.entries()){
+    const names=[...new Set(items.filter(x=>x.sessions?.includes(row.session)).map(x=>x.label))];
+    if(names.length)summary.children[i].append(el("small",names.join(" · ")));
+   }
+   editor.ontoggle=async()=>{
+    if(!editor.open||packageHost.dataset.loaded===key)return;
+    packageHost.dataset.loaded=key;
+    const active=()=>packageHost.dataset.context===key&&!$("po-workspace").hidden&&planningContext?.event?.id===event.id;
+    await mountEventPackagePicker({host:packageHost,eventId:event.id,call,active,locked:!!event.sheetStatus&&event.sheetStatus!=="Draft",say,onApproved:async()=>{
+     await checkLatestPlanningPackages();
+     if(active()&&planningContext?.needsRefresh&&!planningContext.remoteOrderChanged){
+      refreshPlanningDraft();
+     }
+    }});
+   };
   }
   for(const meal of MEALS)$("po-soft-"+meal).closest(".po-package-card").hidden=!!event||!!standalonePackageSelection||!available.includes(meal);
   for(const meal of MEALS){
@@ -405,11 +422,12 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  }
  function canSetDeliveryTime(){return canSave()||!!(readOnlyOrder&&savedDraft&&permitted("word")&&!hasSavedDeliveryTime);}
  let planningContext=null, planningReview=null, planningSyncNotice=null, planningSyncRetry=false, planningExports=null;
- let previousPackagePlan=null,previousPackagePrefill=null,planningRefreshSerial=0;
+ let previousPackagePlan=null,previousPackagePrefill=null,planningRefreshSerial=0,checkingPlanning=false;
  const planningUpdates=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
  async function checkLatestPlanningPackages(){
-  const context=planningContext,version=workspaceSerial,serial=++planningRefreshSerial,profile=getProfile();
-  if(!context?.event?.id||$("po-workspace").hidden||!canSave()||savingVersion===version)return;
+  const context=planningContext,version=workspaceSerial,profile=getProfile();
+  if(checkingPlanning||!context?.event?.id||$("po-workspace").hidden||!canSave()||savingVersion===version)return;
+  const serial=++planningRefreshSerial;checkingPlanning=true;
   try{
    const fresh=await call("/api/planning/event/"+encodeURIComponent(context.event.id));
    if(serial!==planningRefreshSerial||version!==workspaceSerial||context!==planningContext||profile!==getProfile()||$("po-workspace").hidden)return;
@@ -419,10 +437,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    cancelCalculation();$("po-word-export").hidden=true;renderPlanningContext();
    if(!remoteChanged&&!dirty&&fresh.event?.approvedDrinksPackages)refreshPlanningDraft();
    else liveStatus(remoteChanged?"Linked PO changed — reopen the saved order.":"Package changed — apply latest details before saving.","warning");
-  }catch(e){if(version===workspaceSerial&&context===planningContext&&!$("po-workspace").hidden)liveStatus("Could not verify current Planning details · "+e.message,"warning");}
+  }catch(e){if(version===workspaceSerial&&context===planningContext&&!$("po-workspace").hidden)liveStatus("Could not verify current Planning details · "+e.message,"warning");}finally{checkingPlanning=false;}
  }
  planningUpdates?.addEventListener("message",e=>{if(e.data==="planning-updated")void checkLatestPlanningPackages();});
  window.addEventListener("focus",()=>void checkLatestPlanningPackages());
+ setInterval(()=>{if(!document.hidden&&!$("po-workspace").hidden)void checkLatestPlanningPackages();},30000);
  function returnToPlanning(marker){
   if(!planningContext)return;
   const planId=planningContext.event.planId;
