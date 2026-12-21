@@ -61,6 +61,7 @@ const $=id=>document.getElementById(id);
   scan(root);new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)scan(node);}).observe(root,{childList:true,subtree:true});
  }
  installWorkspaceHelp($('workspace'));
+const topbar=$("ops-topbar");new ResizeObserver(()=>topbar.parentElement.style.setProperty("--ops-header-height",topbar.offsetHeight+"px")).observe(topbar);
 const modulePin=$("ops-module-pin"),moduleRibbon=$("ops-sidebar");
 function pinModules(pinned){moduleRibbon.toggleAttribute("data-ribbon-pinned",pinned);modulePin.setAttribute("aria-pressed",String(pinned));const label=pinned?"Auto-hide module ribbon":"Keep module ribbon expanded";modulePin.setAttribute("aria-label",label);modulePin.title=label;modulePin.querySelector("span").textContent=pinned?"Auto-hide":"Pin modules";}
 modulePin.onclick=()=>pinModules(!moduleRibbon.hasAttribute("data-ribbon-pinned"));
@@ -82,10 +83,12 @@ function showTitles(titles={}){
  }
 }
 function installTitleEditors(admin){
+ $("admin-title-settings")?.remove();
  document.querySelectorAll(".admin-title-edit").forEach(node=>node.remove());
  if(!admin)return;
+ const settings=document.createElement("details");settings.id="admin-title-settings";settings.append(Object.assign(document.createElement("summary"),{textContent:"Custom section titles"}));document.querySelector('[data-admin-pane="company"]').append(settings);
  for(const node of titleNodes){
-  const edit=document.createElement("button");edit.type="button";edit.className="secondary admin-title-edit";edit.textContent="Edit title";
+  const edit=document.createElement("button");edit.type="button";edit.className="secondary admin-title-edit";edit.textContent=defaultTitles.get(node.dataset.sectionTitle);
   edit.setAttribute("aria-label","Edit title for "+defaultTitles.get(node.dataset.sectionTitle));
   edit.addEventListener("click",async()=>{
    const title=window.prompt("Section title (up to 60 characters)",node.textContent);
@@ -93,7 +96,7 @@ function installTitleEditors(admin){
    try{const result=await call("/api/admin/studio/titles","POST",{key:node.dataset.sectionTitle,title:title.trim()});showTitles(result.titles);say("Title saved. GitHub JSON publishes automatically.",true);}
    catch(e){say(e.message);}
   });
-  if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
+  settings.append(edit);
  }
 }
 // Keep the existing PO, Staffing, Menu Studio and Recipe Book screens, but present
@@ -122,7 +125,7 @@ function showWorkspaceTabs(group,activeId=""){
  const title=document.createElement("strong");
  title.className="ops-workspace-tabs-title";
  title.textContent=group==="purchase"?"Purchase Orders":group==="staffing"?"Staffing":"Menu Card";
- nav.append(title);
+ nav.setAttribute("aria-label",title.textContent+" sections");
  if(group==="staffing"){
   nav.replaceChildren();nav.hidden=true;dashboard.highlight("staffing");return;
  }
@@ -335,7 +338,7 @@ async function call(path,method="GET",data=null,extra={},signal){
  // same-origin saves refresh immediately. Existing stale alerts survive a read error.
 let warehouseAlertProfile=null,warehouseAlertBusy=false,warehouseAlertKeys=null,warehouseAlertTimer=0,warehouseAlertAudio=null;
 const warehouseAlertChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
-function resetWarehouseAlert(){warehouseAlertProfile=null;warehouseAlertKeys=null;const root=$("ops-global-dispatch-alert");if(root){root.hidden=true;$("ops-global-dispatch-message").textContent="";}}
+function resetWarehouseAlert(){warehouseAlertProfile=null;warehouseAlertKeys=null;const root=$("ops-global-dispatch-alert");if(root){root.hidden=true;root.open=false;$("ops-global-dispatch-message").textContent="";}}
 async function checkWarehouseAlerts(){
  const profile=signedIn,root=$("ops-global-dispatch-alert");
  if(!root||!profile||profile.mustReset||$("workspace").hidden||document.hidden)return;
@@ -346,9 +349,10 @@ async function checkWarehouseAlerts(){
   const data=await call("/api/ops/dispatch-alerts");if(signedIn!==profile||warehouseAlertProfile!==profile||$("workspace").hidden)return;
   const rows=data.alerts||[],keys=new Set(rows.map(r=>r.eventId+":"+r.zone+":"+r.status)),newAlert=warehouseAlertKeys&&[...keys].some(k=>!warehouseAlertKeys.has(k));warehouseAlertKeys=keys;
   root.hidden=!rows.length&&!data.more;
+  $("ops-global-dispatch-count").textContent=(rows.length+(data.more?"+":""))+" need review";if(root.hidden)root.open=false;
   $("ops-global-dispatch-message").textContent=rows.length?rows.slice(0,4).map(r=>r.zone+" · "+(r.eventNo||r.date)+" — "+r.status).join(" · ")+(rows.length>4||data.more?" · More in preparation":""):data.more?"More events not checked here.":"";
   const button=$("ops-global-dispatch-open"),kitchen=!$("open-ops-kitchen").hidden,stock=!$("open-stock").hidden&&(!kitchen||rows[0]?.zone==="BLUE");
-  button.hidden=!stock&&!kitchen;button.textContent=stock?"Open UNIT Prep":"Open Kitchen";button.onclick=()=>$(stock?"open-stock":"open-ops-kitchen").click();
+  button.hidden=!stock&&!kitchen;button.textContent=stock?"Open UNIT Prep":"Open Kitchen";button.onclick=()=>{root.open=false;$(stock?"open-stock":"open-ops-kitchen").click();};
   if(newAlert&&warehouseAlertAudio?.state==="running"){const a=warehouseAlertAudio,o=a.createOscillator(),g=a.createGain();g.gain.value=.06;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.22);}
  }catch{/* Don't clear a verified warning when a read is unavailable. */}
  finally{warehouseAlertBusy=false;}

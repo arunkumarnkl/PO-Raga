@@ -343,9 +343,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  }
  function makeToolbar(container){
   const toolbar=el("div");toolbar.className="admin-edit-toolbar";
-  const search=makeInput("Find item","","search");search.label.className="admin-find";
+  const search=makeInput("Find item","","search");search.label.className="admin-find";search.input.setAttribute("aria-label","Find item");
   search.input.type="search";search.input.placeholder=currentEditor.dataset==="ingredients"?"Search by product or category":"Search by ID or name";
-  const backup=el("button","Download JSON backup");backup.type="button";backup.className="secondary";
+  const backup=el("button","↓ Backup");backup.title="Download JSON backup";backup.setAttribute("aria-label",backup.title);backup.type="button";backup.className="secondary";
   backup.addEventListener("click",()=>{
    const m=currentEditor;if(!m)return;
    const payload=JSON.stringify({dataset:m.dataset,revision:m.revision,headers:m.headers,rows:m.rows,downloadedAt:new Date().toISOString()},null,2);
@@ -446,7 +446,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    }
    const options=supplierGroup==="CCLG"?["","Linen only","All equipment"]:supplierGroup==="Event Supply"?["",...routingTypes.filter(x=>!["CCLG","LINEN","DRINKS","ICE","FURNITURE","Warehouse"].includes(x))]:[];
    if(options.length){const sub=el("select");sub.setAttribute("aria-label","Supplier subcategory");for(const v of options)sub.add(new Option(v||"All subcategories",v));sub.value=supplierSubcategory;sub.onchange=()=>{supplierSubcategory=sub.value;list();};tabs.append(sub);}
-   container.prepend(tabs);
+   search.closest(".admin-edit-toolbar").prepend(tabs);
   }
   if(m.dataset==="po_supplier_prices"&&priceVendorScope){
    const scope=priceVendorScope,back=el("button","← Suppliers"),heading=el("strong",scope.label+" · Price list");back.type="button";back.onclick=()=>{priceVendorScope=null;$("admin-vendor-dataset").value="vendor_data";showVendorDataset("vendor_data");};
@@ -1200,7 +1200,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const products=productGroup.includes(tab),group=adminGroups.find(([,tabs])=>tabs.includes(tab)),members=products?productGroup:group?.[1]||[];
   const host=$("admin-studio");host.dataset.adminMode=products?"products":"settings";host.querySelector(".workspace-head h2").textContent=products?"Products":"Master Settings";
   host.querySelector(".workspace-head .po-hint").textContent=products?"Product records, availability, routing and packing settings.":"Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.";
-  const standalone=detachedMasterTabs.has(tab);
+  const standalone=detachedMasterTabs.has(tab);host.dataset.masterTab=tab;
   host.toggleAttribute("data-allergen-tab",tab==="menustudio");
   if(standalone){host.dataset.adminMode="products";host.querySelector(".workspace-head h2").textContent=tab==="vendors"?"Supplier Records":tab==="menustudio"?"Allergen Database":tab==="recipes"?"Recipe Book · Manage recipes":"Menu Cards";host.querySelector(".workspace-head .po-hint").textContent=tab==="vendors"?"Directory, recipients and prices":tab==="menustudio"?"Shared dish master · Allergen and dietary records":tab==="recipes"?"Shared cocktail and mocktail recipes":"Shared menu cards";}
   nav.hidden=standalone;

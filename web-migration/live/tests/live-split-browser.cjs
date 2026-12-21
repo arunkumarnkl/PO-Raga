@@ -549,7 +549,9 @@ async function verifyPlanningHandoff(page,base){
  const settings=page.locator("#admin-staffing-ops");
  await settings.getByRole("button",{name:"Open Staff Profiles",exact:true}).click();
  const directory=page.locator("#staff-profiles-workspace.staff-directory-inline");
- await directory.getByRole("heading",{name:"Staff Profiles",exact:true}).waitFor();
+ await directory.waitFor({state:"visible"});
+ await page.locator("#ops-topbar").getByRole("heading",{name:"Staff Profiles",exact:true}).waitFor();
+ assert.equal(await directory.locator(".ops-work-actions>h2").isVisible(),false,"Staff directory uses the single shared module title");
  await directory.getByLabel("New profile type",{exact:true}).selectOption("agency");
  await directory.getByRole("button",{name:"Add selected profile type",exact:true}).click();
  const row=directory.locator("[data-staff-editing]");
@@ -1552,6 +1554,12 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Save email templates",exact:true}).click();
   await adminPage.locator('#admin-email-templates button[type="submit"] + .raga-save-notice').getByText("✓ Saved",{exact:true}).waitFor();
   await adminPage.getByRole("button",{name:"Edit supplier recipients",exact:true}).click();
+  await adminPage.locator("#admin-vendor-editor .admin-edit-toolbar").waitFor({state:"visible"});
+  assert.equal(await adminPage.locator("#admin-studio[data-master-tab=vendors] [data-admin-pane=vendors]>h3").isVisible(),false,"Duplicate supplier heading removed");
+  assert.equal(await adminPage.locator("#admin-vendor-editor .admin-edit-toolbar .directory-tabs").isVisible(),true,"Supplier categories and search share the toolbar");
+  assert.equal(await adminPage.getByRole("button",{name:"Download JSON backup",exact:true}).isVisible(),true,"Compact backup retains accessible action");
+  assert.equal(await adminPage.locator("#admin-studio .admin-title-edit:visible").count(),0,"Title editors moved out of operational master tables");
+  assert.ok((await adminPage.locator("#ops-topbar").boundingBox()).height<=100,"Compact shared header remains within two lines");
   await adminPage.getByRole("button",{name:"Edit Example Drinks Ltd",exact:true}).click();
   const vendorForm=adminPage.locator("#admin-vendor-editor [data-edit-index='0']");
   const vendorBoundaryIssues=await vendorForm.evaluate(root=>{
@@ -1812,6 +1820,15 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
    await name.fill("QA event");
+   const mirror=page.locator(".ops-meal-session-table [data-event-package-mirror]");
+   await mirror.waitFor({state:"visible"});
+   await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("QA soft package · Draft — not approved"));
+   await mirror.selectOption("soft:qa-alternate");
+   await page.waitForFunction(()=>{const h=document.querySelector(".ops-event-live-preview iframe")?.srcdoc||"";return h.includes("QA alternate")&&h.includes("QA cola")&&!h.includes("QA lemonade");});
+   await mirror.selectOption("");
+   await page.waitForFunction(()=>{const h=document.querySelector(".ops-event-live-preview iframe")?.srcdoc||"";return h.includes("No Drinks · Not selected")&&!h.includes("QA cola");});
+   await mirror.selectOption("soft:qa-soft");
+   await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("QA lemonade"));
    await page.locator('[data-event-preview-mode="grid"]').click();
    assert.equal(await preview.isVisible(),false);
    const mealTable=page.locator(".ops-meal-session-table");

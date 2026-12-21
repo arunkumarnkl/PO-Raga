@@ -109,3 +109,22 @@ test("Live Event Sheet preview uses current values but cannot imply approval or 
  assert.match(eventSheetPrintDocument("planner",event,saved),/FINAL — approved Event Sheet/);
  assert.equal(saved.data.eventInfo.title,"Old name");
 });
+
+test("Live package preview reflects draft choices, removals and item names without changing saved documents", async()=>{
+ const {eventSheetPreviewDocument}=await import("../public/event-seating-ui.mjs");
+ const sessions=[{name:"Dinner",pax:120,hall:"Main",pack:"No drinks"}],event={id:"preview",sessions};
+ const saved={revision:3,status:"Draft",data:{eventInfo:{sessions},approvedDrinksPackages:[{name:"Existing package",packageId:"old",sessions:["Dinner"],items:[{group:"Soft drinks",label:"Old cola"}]}]}};
+ const live={eventInfo:{sessions}};
+ const rows=[{session:"Dinner",name:"New package",status:"Draft — not approved",shared:[],labels:[{name:"Soft drinks",value:"New lemonade"}],tableItems:[]}];
+ const preview=eventSheetPreviewDocument(event,saved,live,"",rows);
+ assert.match(preview,/New package · Draft — not approved/);
+ assert.match(preview,/New lemonade/);
+ assert.doesNotMatch(preview,/Existing package|Old cola/);
+ const removed=eventSheetPreviewDocument(event,saved,live,"",[{session:"Dinner",name:"No Drinks",status:"Changes — approval required",labels:[],tableItems:[]}]);
+ assert.match(removed,/No Drinks · Changes — approval required/);
+ assert.doesNotMatch(removed,/Existing package|Old cola|New lemonade/);
+ const issued=eventSheetPrintDocument("planner",event,saved,{previewDrinks:rows});
+ assert.match(issued,/Existing package/);assert.doesNotMatch(issued,/New package|New lemonade/);
+ assert.match(eventSheetPreviewDocument(event,saved,null,"",rows),/Existing package/);
+ assert.equal(saved.data.approvedDrinksPackages[0].name,"Existing package");
+});
