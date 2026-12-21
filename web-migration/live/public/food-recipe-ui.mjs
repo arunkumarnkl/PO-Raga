@@ -1,5 +1,6 @@
 /* Food Recipe Book reads ms_dishes (Menu Studio canonical dish IDs).
    Menu collections hold references, never copied dish/allergen values. */
+import {loadDocumentStyles} from "./document-export.mjs";
 // Both Dish Master screens share one category-grouped, revision-safe spreadsheet view.
 export function dishGridGroups(rows,category=""){
  const groups=new Map();
@@ -81,15 +82,12 @@ export function foodCardTheme(menu,selection="auto"){
 export function renderFoodGuestPreview(win,menu,theme=foodCardTheme(menu)){
  win.opener=null;const doc=win.document;doc.title=menu.title;
  doc.documentElement.dataset.foodCardTheme=theme.name;
- const css=doc.createElement("link");css.rel="stylesheet";css.href=window.location.origin+"/food-card-print.css";
  const make=(tag,text)=>{const el=doc.createElement(tag);el.textContent=text;return el;};
  const print=make("button","Print / Save PDF"),status=make("p","");status.className="food-print-status";status.setAttribute("role","status");
  print.disabled=true;print.onclick=()=>win.print();
- css.addEventListener("load",()=>{print.disabled=false;});css.addEventListener("error",()=>{status.textContent="Print styling could not load. Close and reopen this preview.";});
- doc.head.append(css);
  const page=make("main",""),header=make("header","");header.append(make("small","RAGASAAN"),make("h1",menu.title));page.append(header);
  let last="";for(const r of menu.dishes){const group=[r.section,r.subsection].filter(Boolean).join(" · ");if(group&&group!==last)page.append(make("h2",group));last=group;page.append(make("p",r.name));}
- doc.body.append(print,status,page);
+ doc.body.append(print,status,page);loadDocumentStyles(win,"/food-card-print.css",()=>{print.disabled=false;},()=>{status.textContent="Print styling could not load. Close and reopen this preview.";});
 }
 // The menu and Recipe Book share the same stored recipe, not a separate copy.
 export function makeDrinkRecipeCard(item,say=()=>{}){
@@ -114,8 +112,7 @@ export function makeDrinkRecipeCard(item,say=()=>{}){
   const doc=win.document;doc.title=item.name;doc.documentElement.dataset.drinkRecipePrint="";
   const copy=doc.importNode(card,true);copy.querySelectorAll("button").forEach(x=>x.remove());for(const img of copy.querySelectorAll("img")){img.loading="eager";img.src=new URL(img.getAttribute("src"),location.href).href;}
   const b=doc.createElement("button"),status=doc.createElement("p");b.textContent="Print / Save PDF";b.disabled=true;b.onclick=()=>win.print();status.className="food-print-status";status.setAttribute("role","status");
-  const css=doc.createElement("link");css.rel="stylesheet";css.href=window.location.origin+"/food-card-print.css";css.addEventListener("load",()=>{b.disabled=false;});css.addEventListener("error",()=>{status.textContent="Print styling could not load. Close and reopen the preview.";});
-  doc.body.append(b,status,copy);doc.head.append(css);
+  doc.body.append(b,status,copy);loadDocumentStyles(win,"/food-card-print.css",()=>{b.disabled=false;},()=>{status.textContent="Print styling could not load. Close and reopen the preview.";});
  };card.append(print);return card;
 }
 const dishKey=value=>String(value||"").normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();

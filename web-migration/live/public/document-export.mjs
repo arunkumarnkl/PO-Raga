@@ -81,8 +81,21 @@ export async function exportDocumentWord(doc,w=doc.defaultView){
  entries['word/document.xml']='<w:document xmlns:w="'+ns+'" xmlns:r="'+rel+'" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="624" w:right="624" w:bottom="624" w:left="624"/></w:sectPr></w:body></w:document>';
  return zipStored(entries);
 }
+// about:blank print windows can inherit a policy that refuses link loads. Use
+// the fixed same-origin CSS resource through a constructed stylesheet if needed;
+// the parent never applies arbitrary user-provided stylesheet text.
+export function loadDocumentStyles(popup,path,onReady,onError){
+ if(!['/event-document-print.css','/food-card-print.css'].includes(path))throw Error('Unknown document stylesheet');
+ const doc=popup.document,url=window.location.origin+path,css=doc.createElement('link');
+ let done=false,pending=false,timer;css.rel='stylesheet';css.href=url;
+ const ready=()=>{if(done)return;done=true;clearTimeout(timer);onReady();};
+ const fallback=async()=>{if(done||pending)return;pending=true;
+  try{const res=await fetch(url,{credentials:'same-origin'});if(!res.ok||!/^text\/css(?:;|$)/i.test(res.headers.get('content-type')||''))throw Error('Unavailable stylesheet');const text=await res.text();if(done||popup.closed)return;const sheet=new popup.CSSStyleSheet();sheet.replaceSync(text);doc.adoptedStyleSheets=[...doc.adoptedStyleSheets,sheet];ready();}
+  catch{if(!done&&!popup.closed){done=true;clearTimeout(timer);onError();}}
+ };
+ css.addEventListener('load',ready);css.addEventListener('error',fallback);timer=setTimeout(fallback,1200);doc.head.append(css);
+}
 export function installDocumentToolbar(popup,markup,{seating=false,logo=true,supplier=false,word:allowWord=true,downloadWord=null}={}){
- const source=window.location.origin+'/event-document-print.css';
  const html=markup.replace(/<style>[\s\S]*?<\/style>/gi,'').replace(/\sstyle="([^"]*)"/gi,' data-document-style="$1"').replace('<body>',supplier?'<body class="document-supplier">':seating?'<body class="document-seating">':'<body>');
  popup.opener=null;popup.document.open();popup.document.write(html);popup.document.close();
  const doc=popup.document,old=doc.querySelector('#print-event-sheet,#print-seating');old?.remove();
@@ -96,8 +109,5 @@ export function installDocumentToolbar(popup,markup,{seating=false,logo=true,sup
  // layout and rich-note declarations via DOM properties, never CSS text or URLs.
  const allowed=new Set(['width','min-height','white-space','vertical-align','background','color','background-color','font-family','font-size','font-weight','font-style','text-decoration','text-align','break-before','page-break-before']);
  for(const node of doc.querySelectorAll('[data-document-style]'))for(const rule of node.dataset.documentStyle.split(';')){const [name,value]=rule.split(':');if(allowed.has(name)&&/^[-#% .,a-z0-9]+$/i.test(value||''))node.style.setProperty(name,value);}
- const css=doc.createElement('link');css.rel='stylesheet';css.href=source;
- css.addEventListener('load',()=>{status.textContent='Saved document preview';for(const b of printButtons)b.disabled=false;});
- css.addEventListener('error',()=>{status.textContent='Document styling could not load. Close and reopen the preview.';});
- doc.head.append(css);
+ loadDocumentStyles(popup,'/event-document-print.css',()=>{status.textContent='Saved document preview';for(const b of printButtons)b.disabled=false;},()=>{status.textContent='Document styling could not load. Close and reopen the preview.';});
 }

@@ -1851,13 +1851,13 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     }
    });
    const guestOpened=page.waitForEvent("popup");await page.locator("#qa-guest-print").click();const guest=await guestOpened;
-   await guest.locator("main").waitFor();await guest.waitForFunction(()=>!document.querySelector("button")?.disabled);
+   await guest.locator("main").waitFor();await guest.waitForFunction(()=>!document.querySelector("button")?.disabled||document.querySelector(".food-print-status")?.textContent,{},{timeout:10000});assert.equal(await guest.locator("button").isEnabled(),true,await guest.locator(".food-print-status").textContent());
    assert.equal(await guest.locator("main").evaluate(el=>getComputedStyle(el).borderTopStyle),"double");
    assert.equal(await guest.locator("main").evaluate(el=>getComputedStyle(el).color),"rgb(37, 78, 134)");
    assert.equal(await guest.locator('link[href$="/food-card-print.css"]').count(),1);await guest.close();
    assert.match(await page.locator("#qa-drink-recipe").innerText(),/Lime juice\s+20 ml/);assert.match(await page.locator("#qa-drink-recipe").innerText(),/Garnish\s+Not recorded/);
    const recipeOpened=page.waitForEvent("popup");await page.locator("#qa-drink-recipe button").click();const recipe=await recipeOpened;
-   await recipe.waitForFunction(()=>document.querySelector("button")&&!document.querySelector("button").disabled);
+   await recipe.waitForFunction(()=>document.querySelector("button")&&!document.querySelector("button").disabled||document.querySelector(".food-print-status")?.textContent,{},{timeout:10000});assert.equal(await recipe.locator("button").isEnabled(),true,await recipe.locator(".food-print-status").textContent());
    assert.match(await recipe.locator(".drink-recipe-card").innerText(),/Lime juice\s+20 ml/);
    assert.equal(await recipe.locator(".drink-recipe-card").evaluate(el=>getComputedStyle(el).borderTopWidth),"1px");await recipe.close();
    const food=page.locator("#qa-food-menu .catalogue-preview");
@@ -1867,7 +1867,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    for(const kind of ["planner","client","venue","operations","staffing","hall-setup","drinks-package"]){
     const opened=page.waitForEvent("popup");await page.locator("#qa-print-"+kind).click();const doc=await opened;
     await doc.getByRole("button",{name:"Print",exact:true}).waitFor();
-    await doc.waitForFunction(()=>document.querySelector(".document-status")?.textContent==="Saved document preview");
+    await doc.waitForFunction(()=>/Saved document preview|could not load/.test(document.querySelector(".document-status")?.textContent||""),{},{timeout:10000});assert.equal(await doc.locator(".document-status").textContent(),"Saved document preview");
     assert.equal(await doc.locator("h1").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 67)",kind+" print document uses themed heading");
     assert.equal(await doc.locator('link[href$="/event-document-print.css"]').count(),1);
     assert.equal(await doc.getByRole("button",{name:"Print",exact:true}).isEnabled(),true);
