@@ -61,6 +61,8 @@ th,td{padding:5px;border-color:#c9bfa8;overflow-wrap:anywhere}
 .hall-grouped-print th[colspan]{background:#d5c5a0;text-align:left}
 .hall-grouped-print th:not([colspan]){width:24%;vertical-align:middle}
 .hall-grouped-print td{white-space:pre-wrap}
+.bar-service-table col:nth-child(1){width:18%}.bar-service-table col:nth-child(2){width:35%}.bar-service-table col:nth-child(3){width:47%}
+.ops-rich-print{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}.ops-rich-print :is(h1,h2,h3,p,div){margin:0 0 3px;line-height:1.25}
 .event-note-box>p,.event-instruction{padding:3px 7px}
 @media(max-width:580px){
  .reference-overview,.reference-menu-row[data-menu-columns="2"],.ops-inline-menu-grid{grid-template-columns:minmax(0,1fr)}

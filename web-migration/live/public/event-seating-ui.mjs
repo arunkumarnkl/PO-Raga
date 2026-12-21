@@ -365,7 +365,10 @@ export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewO
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
  }
  const previewStyle=preview?'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src '+esc(previewOrigin||"'self'")+'; img-src data:; base-uri \'none\'; form-action \'none\'"><link rel="stylesheet" href="/event-sheet-reference.css">':'<style>'+EVENT_PRINT_STYLE+'</style>';
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title>'+previewStyle+'<body>'+sections.join("")+(preview?'':'<button id="print-event-sheet">Print / Save PDF</button>')+'</body></html>';
+ // Preserve validated rich notes and fixed table widths without blocked inline declarations.
+ const body=sections.join("");
+ const rendered=preview?body.replace(/(<[a-z][^<>]*?) style="([^"]*)"/gi,'$1 data-preview-style="$2"'):body;
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title>'+previewStyle+'<body>'+rendered+(preview?'':'<button id="print-event-sheet">Print / Save PDF</button>')+'</body></html>';
 }
 // Hall grouping and the three-column Bar table are shared by entry and print.
 // Render callbacks supply editable controls or saved, escaped text, never copies
@@ -441,6 +444,10 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  heading.className="ops-event-preview-heading";heading.textContent="Live Event Sheet preview";
  note.className="ops-work-note";note.textContent="Reference only · linked approvals and orders use saved records.";
  frameBox.className="ops-event-preview-frame";frame.title="Live Event Sheet reference preview";frame.setAttribute("sandbox","allow-same-origin");frame.setAttribute("referrerpolicy","no-referrer");frameBox.append(frame);
+ // The parent applies only the fixed layout and validated rich-note properties;
+ // the sandboxed child never executes script or loosens its CSP.
+ frame.addEventListener("load",()=>{const allowed=new Set(["width","min-height","white-space","vertical-align","background","color","background-color","font-family","font-size","font-weight","font-style","text-decoration","text-align"]);for(const node of frame.contentDocument?.querySelectorAll("[data-preview-style]")||[]){for(const rule of node.dataset.previewStyle.split(";")){const [name,value]=rule.split(":");if(allowed.has(name)&&/^[-#% .,a-z0-9]+$/i.test(value||""))node.style.setProperty(name,value);}}});
+
  const print=doc.createElement("button");print.type="button";print.dataset.opsAction="print-event-sheet:planner";print.textContent="Print saved Event Sheet";aside.append(heading,note,frameBox,print);
  const choices=[["split","Editor + preview"],["grid","Full-width editor"],["preview","Full preview"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
  if(canRemove){const b=doc.createElement("button");b.type="button";b.className="ops-event-remove-action";b.dataset.opsAction="event-workspace-task:remove-event";b.textContent="Remove event / sheet";b.title="Review event removal and choose linked drafts to archive";tools.append(b);}

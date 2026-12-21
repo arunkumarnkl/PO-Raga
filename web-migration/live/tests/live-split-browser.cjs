@@ -587,6 +587,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await barHint.innerText(),"2");
  assert.equal(await barHint.evaluate(n=>getComputedStyle(n).fontStyle),"italic");
  assert.equal(await barHint.evaluate(n=>getComputedStyle(n.closest("td")).backgroundColor),"rgb(244, 243, 241)");
+ assert.equal(await barHint.evaluate(n=>getComputedStyle(n.closest("td")).color),"rgb(153, 80, 82)");
  const barRow=agency.locator("[data-staff-primary]").filter({has:page.getByLabel("Bar Staff required",{exact:true})});
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
  const barShiftCount=barRow.getByLabel("Bar Staff shift staff",{exact:true});
