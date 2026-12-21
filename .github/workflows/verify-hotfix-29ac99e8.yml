@@ -1,0 +1,31 @@
+name: Read-only verification of the deployed QA hotfix 29ac99e8
+on:
+  push:
+    branches: ['qa/verify-hotfix-29ac99e8-20261221']
+    paths: ['.github/workflows/verify-hotfix-29ac99e8.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: ${{ github.event_name == 'push' && github.event.before == '29ac99e8273c51913d993da6bc5bd593ad230caf' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify public staging page, protected API and deployed print files
+        run: |
+          set -euo pipefail
+          host="https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev"
+          html=$(curl --retry 8 --retry-all-errors --retry-delay 3 -fsS "$host/")
+          grep -q 'id="ops-global-dispatch-alert"' <<< "$html"
+          for path in /api/auth/me /api/ops/dispatch-alerts /api/ops/events /api/po/options /api/po/orders; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$path")
+            echo "$path HTTP $code"
+            [[ "$code" == 401 ]]
+          done
+          for spec in 'event-sheet-reference.css:reference-overview' 'food-card-print.css:guest-paper' 'event-document-print.css:document-toolbar'; do
+            path=${spec%%:*}; token=${spec#*:}
+            echo "Verifying $path"
+            curl --retry 8 --retry-all-errors --retry-delay 3 -fsS "$host/$path" -o "$RUNNER_TEMP/$path"
+            grep -q "$token" "$RUNNER_TEMP/$path"
+          done
+          echo 'Public QA verification passed. No deployment or data writes performed.'
