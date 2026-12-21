@@ -2018,6 +2018,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    assert.equal(await kitchen.locator("[data-kitchen-requirements][data-zone-filter=YELLOW]").count(),1,"Yellow Zone retains its zone-filtered operational requests");
    assert.equal(await kitchen.locator("[data-office-requirements]").count(),0,"Kitchen must not expose the Office requirements editor");
   assert.equal(await page.locator("#ops-dispatch-workspace").isVisible(),false);
+  assert.equal(await kitchen.locator(".ops-yellow-table [data-zone-filter=YELLOW]").count(),1);
   assert.match(await kitchen.locator(".ops-yellow-dispatch").innerText(),/Acceptance tray/);
   await kitchen.locator('[data-ops-action="yellow-open-kitchen"]').click();
   await kitchen.locator(".ops-yellow-kitchen").waitFor();
@@ -2026,6 +2027,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   await page.locator("#ops-dispatch-workspace [data-dispatch-zone=BLUE]").waitFor();
    assert.equal(await page.locator("#ops-dispatch-workspace [data-kitchen-requirements][data-zone-filter=BLUE]").count(),1,"UNIT Prep retains its Blue Zone operational requests");
    assert.equal(await page.locator("#ops-dispatch-workspace [data-office-requirements]").count(),0);
+  assert.equal(await page.locator("#ops-dispatch-workspace .ops-blue-table [data-zone-filter=BLUE]").count(),1);
   assert.equal(await page.locator("#ops-kitchen-workspace").isVisible(),false);
   assert.equal(await page.locator("#ops-dispatch-workspace .ops-mise-zone-nav").count(),0);
   assert.equal(await popup.count(),0);

@@ -103,13 +103,14 @@ export function yellowPrintMarkup(data,category=""){
  return groups.map((selected,i)=>{
   const heads=["Product name / Source","Unit",...selected.map(compactDispatchEventHeader),"Page qty","Checked"];
   const body=[];
-  for(const [cat,matching] of dispatchGroups(rows,"category",data?.categories||[])){
+  for(const [cat,matching] of dispatchGroups(rows.filter(row=>selected.some(e=>Number(row.events?.[e.id]?.qty)>0)),"category",data?.categories||[])){
    body.push(dispatchHeading(cat,heads.length));
    for(const x of matching){
     body.push(tr([esc(x.name)+" <small>"+esc(x.source)+"</small>",esc(x.unit||"Each"),
      ...selected.map(e=>esc(num(x.events?.[e.id]?.qty??null))),esc(num(sum(x,selected))),"□"]));
    }
   }
+  if(!body.length)return "";
   return '<section class="ops-a3-page ops-yellow-print"><header><strong>Ragasaan · Yellow Zone — Warehouse CCLG &amp; Kitchen Accessories</strong>'+
    '<span>Week '+esc(data?.week||"")+' to '+esc(data?.weekEnd||"")+' · Page '+(i+1)+'/'+groups.length+' · '+(selected.length&&selected.every(e=>["Prepared","Printed"].includes(e.yellowDispatch)&&!e.yellowBlocked)?"REVIEWED PACKING SHEET":"REVIEW DRAFT")+'</span></header>'+
    table(heads,body,"ops-a3-table")+

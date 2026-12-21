@@ -604,7 +604,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   for(const e of es)data.set(e.id,await call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)));
   let markup="";
   for(const department of [...new Set(catalog.map(i=>i.department))]){
-   const rows=catalog.filter(i=>i.department===department);
+   const rows=catalog.filter(i=>i.department===department&&es.some(e=>{
+    const d=data.get(e.id);return itemTotal(d.quantities||[],i.id,d.packs?.find(p=>p.itemId===i.id))>0;
+   }));
    for(let offset=0;offset<rows.length;offset+=35){
     const part=rows.slice(offset,offset+35);
     for(const group of chunks){
@@ -623,7 +625,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }
    }
   }
-  const extraRows=data.get(id)?.financeDispatch?.[zone]?.allocations||[];
+  const extraRows=(data.get(id)?.financeDispatch?.[zone]?.allocations||[]).filter(r=>Number(r.quantity)>0);
+  if(!markup&&!extraRows.length)throw Error("No positive packing quantities to print.");
   for(let offset=0;offset<extraRows.length;offset+=30){const part=extraRows.slice(offset,offset+30);markup+='<section class="ops-a3-page"><header><strong>Ragasaan · '+esc(zone)+' Zone — Finance additions</strong><span>'+esc(es[0].date)+' · '+esc(es[0].venue)+'</span></header>'+table(["Product name","Unit","Hall","Packing qty"],part.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td class="num"><strong>'+esc(r.quantity)+'</strong> <span class="ops-porter-square" aria-label="Manual check"></span></td></tr>'),"ops-a3-table")+'<footer>Packing list prepared by: ___________________</footer></section>';}
   const latest=await call(path);if(latest.fingerprint!==review.fingerprint||!["Y","PE"].includes(latest.status)||state.eventId!==id||state.zone!==zone||profile!==getProfile()||root!==host()||root.hidden)throw Error("Packing data changed. Refresh and review before printing.");
   const printRoot=root.querySelector(".ops-print-root");printRoot.innerHTML=markup;
@@ -1952,7 +1955,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    void renderReview().catch(error=>{if(active())warehouseExtra.textContent=error.message;});
   }
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
-  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:!['BLUE','YELLOW'].includes(kitchenItems.dataset.zoneFilter),zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
+  if(kitchenItems?.dataset.zoneFilter){
+   const matrix=root.querySelector(kitchenItems.dataset.zoneFilter==="BLUE"?".ops-blue-table":".ops-yellow-table");
+   const panel=kitchenItems.closest("details");
+   if(matrix?.tBodies[0]&&panel){
+    const tr=matrix.tBodies[0].insertRow(0),cell=tr.insertCell();
+    cell.colSpan=matrix.tHead.rows[0].cells.length;cell.append(panel);
+    panel.hidden=!state.eventId;
+   }
+  }
+  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:!['BLUE','YELLOW'].includes(kitchenItems.dataset.zoneFilter),zoneFilter:kitchenItems.dataset.zoneFilter||"",onSaved:async()=>{if(active()){await refresh();say("Additional items saved. Review the updated packing quantities.",true);}}});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
   const quote=root.querySelector("[data-cclg-cost-quote]");
   if(quote&&state.eventId){
    const id=state.eventId,profile=getProfile(),active=()=>quote.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.eventId===id&&getProfile()===profile;
@@ -2859,7 +2871,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      }
      if(!["Prepared","Printed"].includes(selected.yellowDispatch))throw Error("Save preparation before printing the current Yellow packing sheet.");
      const printRoot=root.querySelector(".ops-print-root");if(!printRoot)throw Error("Print area unavailable.");
-     printRoot.innerHTML=yellowPrintMarkup({...latest,events:[selected]});window.print();
+     printRoot.innerHTML=yellowPrintMarkup({...latest,events:[selected]});if(!printRoot.querySelector("tbody td"))throw Error("No positive packing quantities to print.");window.print();
      if(active()&&window.confirm("Confirm the selected event sheet was printed or saved as PDF?")){
       await call(path,"POST",{action:"printed",eventId:id,fingerprint:selected.yellowFingerprint});dispatchUpdates?.postMessage("warehouse-requirements-saved");
       if(active())await refresh();
@@ -3570,7 +3582,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   finally{alertBusy=false;}
  }
  const refreshVisibleBlue=()=>{
-  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy&&!busy&&!host().querySelector("input:focus,select:focus,textarea:focus"))refresh().catch(showError);
+  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy&&!busy&&!host().querySelector("details[open] [data-zone-filter],input:focus,select:focus,textarea:focus"))refresh().catch(showError);
  };
  if(dispatchUpdates)dispatchUpdates.onmessage=e=>{
   if(["po-saved","planning-updated","warehouse-requirements-saved"].includes(e.data)){refreshVisibleBlue();void checkDispatchAlert();}
