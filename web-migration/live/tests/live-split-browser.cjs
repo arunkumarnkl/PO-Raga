@@ -1730,8 +1730,8 @@ async function verifySingleMenuEditor(context){
   await lunch.getByLabel("Dish category").selectOption("Dessert");await lunch.getByRole("option",{name:/QA extra/}).click();
   assert.match(await lunch.innerText(),/QA extra/);
   await compact.getByRole("button",{name:"Select dishes",exact:true}).click();await compact.getByLabel("Select visible dishes").click();
-  await compact.getByLabel("Printed category heading").fill("QA heading");await compact.getByLabel("Apply printed category heading").click();
-  assert.equal(await compact.getByRole("button",{name:"Done selecting",exact:true}).isVisible(),true);
+  await compact.getByLabel("Printed category heading",{exact:true}).fill("QA heading");await compact.getByLabel("Apply printed category heading").click();
+  assert.equal(await compact.getByRole("button",{name:"Done selecting",exact:true}).isVisible(),true);assert.match(await compact.locator(".lab-compact-bulk").innerText(),/0 selected/);
   console.log("Single-section Event Sheet menu editor: real renderer acceptance passed");
  }finally{await p.close();}
 }
