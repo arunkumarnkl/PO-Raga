@@ -661,6 +661,8 @@ function allocateStock(e,preset={}){
    rows.forEach((r,i)=>{
      const w=Number(frm.elements["w"+i].value),source=frm.elements["s"+i].value,d=r.packs[source],output=frm.querySelector('[data-direct="'+i+'"]');
      output.textContent=E.canRoute(r,w,source)?((r.totalBase-w*r.packs.Unit.factor)/d.factor)+" × "+d.unit:"Check pack size";
+     const allocation=week.get(r.item.id),free=allocation?.stock==null?null:Math.max(0,Math.floor(allocation.stock-Math.max(0,allocation.unit-(allocation.by[e.id]?.qty||0))));
+     if(free!==null&&Number.isFinite(w)&&w>free){output.textContent+=" · Warehouse stock short by "+(w-free)+"; allocation retained.";output.classList.add("warning");}else output.classList.remove("warning");
    });
  }
  const bulk=toUnit=>{
@@ -1358,7 +1360,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
   let batchDraftApplied=false;
   // Itinerary and calculation inputs are maintained at their source; staffing edits never erase them.
-  const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&(M.norm(x.style)==="thali"||M.norm(x.style)==="buffet"&&M.norm(x.session)==="dinner"));
+  const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&M.usesCounterStaffing(x));
   const configFrom=f=>{
    const inputs={...e.calc?.counterInputs};
    counterMeals.forEach((x,i)=>{
@@ -1371,13 +1373,13 @@ function staffCalcPanel(e,{legacy=false}={}){
   const matrix=M.cleanStaffMatrix(state.staffMatrix);
   const balance=candidate=>M.staffCalc(state,candidate).rows.filter(x=>x.counter).map(x=>{
    const p=x.counter;
-   return "<tr>"+[x.session,p.base,p.duty+" included",p.opening,p.closing,p.staff,p.counters<p.suggested?"Check capacity · "+p.suggested+" suggested":"—"].map(y=>td(html(String(y)))).join("")+"</tr>";
+   return "<tr>"+[x.session,x.liveStation?"—":p.base,p.duty+" included",x.liveStation?"—":p.opening,x.liveStation?"—":p.closing,p.staff,x.timingMissing?"Confirm service timings":p.counters<p.suggested?"Check capacity · "+p.suggested+" suggested":"—"].map(y=>td(html(String(y)))).join("")+"</tr>";
   }).join("");
-  const counterTools=counterMeals.length?'<section class="panel"><h3>Buffet and thali teams</h3><p>Leave blank to use Event Sheet counters and Admin defaults. Both teams work during service.</p>'+
+  const counterTools=counterMeals.length?'<section class="panel"><h3>Buffet, thali &amp; Live Station teams</h3><p>Leave blank to use Event Sheet counters and Admin defaults. Live Stations use staff per counter, not per item.</p>'+
    table(["Meal","Guests","Counters","Staff per counter"],counterMeals.map((x,i)=>{
     const v=c.counterInputs?.[x.session]||{};
     const input=(key,value,placeholder,max)=>'<input type="number" name="'+key+i+'" min="1" max="'+max+'" step="1" aria-label="'+html(x.session+" "+key)+'" placeholder="'+placeholder+'" value="'+html(String(value??""))+'">';
-    return "<tr>"+td(html(x.session))+td(x.pax)+td(input("counterCount",v.count,x.counters||Math.ceil(x.pax/matrix.counterGuests),1000))+td(input("counterTeam",v.team,matrix.counterTeam,100))+"</tr>";
+    return "<tr>"+td(html(x.session))+td(x.pax)+td(input("counterCount",v.count,x.counters||(M.basisCounterKind(x)==="live"?1:Math.ceil(x.pax/matrix.counterGuests)),1000))+td(input("counterTeam",v.team,M.basisCounterKind(x)==="live"?matrix.liveStationTeam:matrix.counterTeam,100))+"</tr>";
    }).join(""))+'<div data-counter-preview aria-live="polite">'+table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(e))+"</div></section>":"";
 
   const suggestionCell=(key,candidate)=>{
@@ -1861,7 +1863,7 @@ function openEventOrder(e,kind="CCLG"){
  const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
  const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
  if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
- Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]).then(([{openCCLG},supplierCatalogue])=>openCCLG({kind,supplierCatalogue,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,show,host:$,save:async order=>{
+ Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]).then(([{openCCLG},supplierCatalogue])=>openCCLG({kind,supplierCatalogue,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,unitInventory:state.unitInventory||{},productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const current=event(e.id);if(!current)throw Error("Event no longer available. Reopen the PO.");
   const before=JSON.stringify(current[key]?.routingUpdates||[]);current[key]=order;
   const ok=await store(kind+" PO saved for "+eventLabel(current),false);
@@ -1876,7 +1878,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
  const make=async(event,venue)=>{
   let savedId=existing?.id,savedRevision=existing?.revision;
   const [{openCCLG},supplierCatalogue]=await Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]);
-  openCCLG({kind,supplierCatalogue,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,standalone:true,show,host:$,close,
+  openCCLG({kind,supplierCatalogue,event,venue,products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,unitInventory:state.unitInventory||{},productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,standalone:true,show,host:$,close,
    save:async order=>{
     const id=savedId;
     const saved=await api("/api/planning/cclg"+(id?"/"+encodeURIComponent(id):""),{kind,expectedRevision:savedRevision,
@@ -2006,7 +2008,7 @@ function matrixSettings(){
  const transportText=rows=>rows.map(r=>String(Math.floor(r.time/60)).padStart(2,"0")+":"+String(r.time%60).padStart(2,"0")+"="+r.capacity).join(", ");
  const batchRows=[["Opening team capacity","openingStaff"],["Setup staff-minutes / buffet guest","guestSetupMinutes"],["Clearance staff-minutes / buffet guest","guestClosingMinutes"],["Short break (minutes)","minimumBreak"],["Maximum continuous minutes","maxContinuous"],["Maximum shift span (minutes)","maxSpan"],["Maximum paid minutes","maxPaid"]];
  const transport='<label><input type="checkbox" name="batchEnabled" '+(batch.enabled?"checked":"")+'> Enable floor batch suggestions</label>'+table(["Rule","Value"],batchRows.map(([label,key])=>'<tr>'+td(html(label))+td('<input type="number" min="0" step="any" name="batch'+key+'" value="'+html(batch[key]??"")+'">')+'</tr>').join(""))+table(["Transport","Time=capacity (24:30 means next day)"],["arrivals","departures"].map(key=>'<tr>'+td(html(key))+td('<input name="batch'+key+'" value="'+html(transportText(batch[key]))+'">')+'</tr>').join(""));
- const counterGrid='<h3>Dinner buffet and thali</h3><p>Counter staff are included in the floor total. A manual count replaces the suggested number of counters.</p>'+table(["Rule","Default"],[["Guests per counter","counterGuests"],["Staff per counter","counterTeam"],["Floor support per extra counter","extraCounterSupport"],["Fixed setup minutes","counterSetupMinutes"],["Fixed clearance minutes","counterClearMinutes"]].map(([label,key])=>"<tr>"+td(label)+td(num(key))+"</tr>").join(""),"compact-matrix");
+ const counterGrid='<h3>Dinner buffet, thali &amp; Live Station</h3><p>Counter staff are included in the floor total. A manual count replaces the suggested number of counters.</p>'+table(["Rule","Default"],[["Guests per counter","counterGuests"],["Staff per counter","counterTeam"],["Live Station staff per counter","liveStationTeam"],["Floor support per extra counter","extraCounterSupport"],["Fixed setup minutes","counterSetupMinutes"],["Fixed clearance minutes","counterClearMinutes"]].map(([label,key])=>"<tr>"+td(label)+td(num(key))+"</tr>").join(""),"compact-matrix");
  const panels=[["requirements","Staff requirements",grid+counterGrid+"<h3>Session ratio choices</h3>"+ratioTable],["timing","Shift & timing",'<p class="muted">Unchecked roles retain their existing timing behaviour. Custom rules affect suggestions only; missing anchors require review. Offsets and limits use 30-minute steps.</p>'+timing],["bands","Bar staffing",bandTable],["transport","Transport & breaks",transport]];
  return '<h2>Staffing calculation matrix</h2><form id="matrix-settings"><div class="tools compact-plan-filters">'+panels.map(([id,label])=>'<button type="button" data-staff-matrix-tab="'+id+'" aria-pressed="'+(staffMatrixTab===id)+'" class="'+(staffMatrixTab===id?"primary":"secondary")+'">'+label+'</button>').join("")+'</div><div class="tools formula-fields"><label>Test PAX <input name="sampleGuests" type="number" min="1" max="100000" value="200" required></label><label>Counters <input name="sampleCounters" type="number" min="1" max="1000" placeholder="Auto"></label><label>Tables <input name="sampleTables" type="number" min="1" max="10000" value="20" required></label><label>Venue tier <select name="sampleTier"><option>Regular</option><option>Premium</option></select></label></div>'+panels.map(([id,label,body])=>'<section class="staff-formula-panel" data-staff-matrix-panel="'+id+'" '+(staffMatrixTab===id?"":"hidden")+'>'+body+'</section>').join("")+'<div id="staff-matrix-preview" aria-live="polite"></div><div class="actions"><button class="primary">Save all formula changes</button></div><p class="muted">Configuration changes do not rewrite saved staffing allocations. Roles without existing automatic headcount rules remain manual.</p></form>';
 }
@@ -2074,7 +2076,7 @@ function cclgFormulaSettings(){
  const saved=state.cclgRules||{};
  const body=Object.entries(grouped).map(([category,entries])=>'<tr class="section"><th colspan="'+(columns.length+1)+'">'+html(category)+'</th></tr>'+entries.map(([id,r])=>'<tr><th scope="row">'+html(r[1])+'</th>'+columns.map(col=>{
   const key=cclgRuleKey(col.style,col.session,col.course,id),value=formulaEdits.has(key)?formulaEdits.get(key):matrixFormulaText(saved[key]),base=matrixValue(key,{...saved,[key]:undefined});
-  return '<td><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><strong data-matrix-result="'+html(key)+'"></strong></td>';
+  return '<td><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><button type="button" class="matrix-rule-builder" data-matrix-build>Build rule</button><strong data-matrix-result="'+html(key)+'"></strong></td>';
  }).join("")+'</tr>').join("")).join("");
  return '<h2>CCLG formula matrix</h2><div class="tools compact-plan-filters">'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
  '<label>Search <input data-matrix-control="search" value="'+html(formulaScope.search)+'" placeholder="Item or code"></label>'+select("matrix-category","Category",[["","All categories"],...cats],formulaScope.category,'data-matrix-control="category"')+
@@ -2083,6 +2085,31 @@ function cclgFormulaSettings(){
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
 }
+// The builder lives inside the selected formula cell; all edits still use the
+// existing draft map, live quantity preview and revision-checked Save all.
+host.addEventListener("click",ev=>{
+ const button=ev.target.closest("[data-matrix-build]");if(!button)return;
+ const td=button.closest("td"),input=td.querySelector("[data-matrix-key]");if(!input)return;
+ const root=td.closest("table");root.querySelector(".matrix-builder-fields")?.remove();
+ let current;try{current=parseMatrixFormula(input.value);}catch{}
+ const box=document.createElement("div");box.className="matrix-builder-fields";box.style.cssText="display:grid;gap:4px;min-width:150px";
+ const bases=[["inherit","Inherit existing"],["guests","Guests"],["tables","Tables"],["plates","Thali plates"],["fixed","Fixed quantity"]];
+ box.innerHTML='<label>Basis <select>'+bases.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join("")+'</select></label><label>Quantity per basis <input type="number" min="0" max="10000" step="any"></label><label>Extra / deduction <input type="number" step="1"></label><label>Minimum <input type="number" min="0" step="1"></label><button type="button">Apply to cell</button><small role="status"></small>';
+ const base=box.querySelector("select"),[factor,offset,min]=box.querySelectorAll("input"),apply=box.querySelector("button"),status=box.querySelector("small");
+ base.value=current?.base||(!input.value?"inherit":"guests");factor.value=current?.factor??1;offset.value=current?.offset??0;min.value=current?.min??0;
+ const sync=()=>{factor.disabled=min.disabled=base.value==="inherit";offset.disabled=factor.disabled||base.value==="fixed";};base.onchange=sync;sync();
+ apply.onclick=()=>{try{
+  if(base.value==="inherit")input.value="";
+  else{
+   if(factor.value===""||min.value===""||(!offset.disabled&&offset.value===""))throw Error("Complete the quantities.");
+   const rule={base:base.value,factor:Number(factor.value),offset:offset.disabled?0:Number(offset.value),min:Number(min.value)};
+   const formula=matrixFormulaText(rule);parseMatrixFormula(formula);input.value=formula;
+  }
+  input.dispatchEvent(new Event("input",{bubbles:true}));box.remove();
+ }catch(e){status.textContent=e.message;}};
+ if(input.value&&!current)status.textContent="Existing advanced value retained until Apply.";
+ button.after(box);
+});
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
  let rules;

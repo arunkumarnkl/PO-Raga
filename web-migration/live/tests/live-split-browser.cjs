@@ -9,7 +9,7 @@ const root=path.join(__dirname,"../public");
 const order={id:"22222222-2222-4222-8222-222222222222",number:"RAG-2026-00420",revision:1,status:"Draft",
  eventName:"Sample reception",eventDate:"2026-11-21",venue:"Sample Hall"};
 const availableDrinkLocations=[{source:"Supplier",name:"Champers"},{source:"Majestics",name:"Majestics"},{source:"Unit",name:"Warehouse"}];
-const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
+const options={orderDestinations:[{source:"vendor:19",name:"Example Drinks Ltd"}],venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road, London",contactName:"Duty Manager"}],
  contacts:[{id:"10",name:"Duty Manager",phone:"07700000002"},{id:"11",name:"Event Lead",phone:"07700000011"}],recipes:[{name:"Virgin Mojito",category:"Mocktails"}],
  alcohol:[{id:"705",name:"Example Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"706",name:"Second Vodka",category:"Vodka",categoryKey:"vodka",services:["Bar"]},{id:"999",name:"No Guide Gin",category:"Gin",categoryKey:"gin",services:[]},
   {id:"501",name:"Corona · 24 bottles per case",category:"Beers",categoryKey:"beers",services:["Bar"]},
@@ -51,6 +51,14 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true});
   if(p==="/api/ops/events")return json({ok:true,events:planningState.events.map(e=>({...e,venue:"Sample Hall"}))});
+  // Master Settings opens Zone Instructions by default; mirror the read-only route.
+  if(p==="/api/ops/zone-settings"){
+   assert.equal(req.method,"GET");
+   assert.ok(req.headers.cookie?.includes("test-admin=1"));
+   const {ZONE_GUIDES}=await import("../public/warehouse-guidance.mjs"),zone=url.searchParams.get("zone");
+   assert.ok(Object.hasOwn(ZONE_GUIDES,zone));
+   return json({ok:true,zone,guide:ZONE_GUIDES[zone],settings:[]});
+  }
   if(p==="/api/drinks-packages/event/"+plannedEventId){
    if(req.method==="POST"){
     assert.equal(data.expectedRevision,packageRevision);
@@ -429,15 +437,15 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await cocktailGroup.locator(".dp-count").innerText(),"1 / 2 selected");
  assert.equal(await cocktailGroup.getByRole("combobox").count(),2,"Required group keeps its empty slot");
  await cocktailGroup.getByRole("combobox",{name:"Cocktail choices choice 2",exact:true}).selectOption("Daiquiri");
- await packagePanel.getByRole("button",{name:"Save planner draft (all sessions & shared alcohol)",exact:true}).click();
- await packagePanel.getByText("Draft saved. Not released to PO.",{exact:true}).waitFor();
+ await packagePanel.getByRole("button",{name:"Save draft",exact:true}).click();
+ await packagePanel.getByText("All sessions saved · awaiting approval",{exact:true}).waitFor();
  assert.equal(packageDraft.alcohol.packageId,"gold");
  assert.deepEqual(packageDraft.alcohol.selected.juice,["Orange","Mango"],"Replacement is saved within the juice limit; removed defaults do not return");
  assert.deepEqual(packageDraft.alcohol.selected.cocktail,["Mojito","Daiquiri"],"Limited group saves replacement without removed item");
  assert.deepEqual(packageDraft.soft.map(x=>x.session),["Breakfast","Lunch"]);
  assert.equal(packageApproval,null,"Draft save must not approve");
  page.once("dialog",d=>d.accept());
- await packagePanel.getByRole("button",{name:"Approve saved package draft",exact:true}).click();
+ await packagePanel.getByRole("button",{name:"Approved List",exact:true}).click();
  await packagePanel.getByText(/Approved\. Linked PO requires review/).waitFor();
  assert.equal(packageApproval.expectedRevision,1);
  assert.equal(creates,priorCreates,"Package approval does not send or create a PO automatically");
@@ -539,8 +547,9 @@ async function verifyPlanningHandoff(page,base){
  legacyPackageFixture=false;
  await page.goto(base+"/?workspace=admin&section=staffing");
  const settings=page.locator("#admin-staffing-ops");
- await settings.getByRole("heading",{name:"Agencies & independent staff",exact:true}).waitFor();
- const directory=settings.locator(".staff-directory-inline");
+ await settings.getByRole("button",{name:"Open Staff Profiles",exact:true}).click();
+ const directory=page.locator("#staff-profiles-workspace.staff-directory-inline");
+ await directory.getByRole("heading",{name:"Staff Profiles",exact:true}).waitFor();
  await directory.getByLabel("New profile type",{exact:true}).selectOption("agency");
  await directory.getByRole("button",{name:"Add selected profile type",exact:true}).click();
  const row=directory.locator("[data-staff-editing]");
@@ -682,9 +691,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByText("Standalone order",{exact:true}).waitFor();
  await agency.getByText("Standalone browser order",{exact:false}).waitFor();
  await agency.getByRole("button",{name:"Confirm event",exact:true}).click();
- assert.equal(await agency.getByRole("checkbox",{name:"Service equipment re-used for all sessions"}).isChecked(),true);
- await agency.getByRole("button",{name:"Continue",exact:true}).click();
  await agency.getByRole("heading",{name:"Service choices",exact:true}).waitFor();
+ assert.equal(await agency.getByRole("checkbox",{name:"Allow reuse between sessions",exact:true}).isChecked(),true,"Reuse remains enabled by default for eligible equipment");
  for(const key of ["coffee","dessert","lassi","thali"]){
   const choice=agency.locator('select[data-choice="'+key+'"]');
   await choice.selectOption("no");
@@ -766,10 +774,10 @@ async function verifyPlanningHandoff(page,base){
  await venuePanel.getByLabel("Hire type",{exact:true}).selectOption("Dry Hire");
  await venueRow.waitFor();
  await venuePanel.getByRole("button",{name:"Batch edit a column",exact:true}).click();
- const batchDialog=venuePanel.getByRole("dialog",{name:"Batch edit a venue column"});
+ const batchDialog=venuePanel.getByRole("region",{name:"Batch edit a venue column",exact:true});
  await batchDialog.getByLabel("Column",{exact:true}).selectOption("status|Ice");
  await batchDialog.getByLabel("New availability",{exact:true}).selectOption("Provided");
- await batchDialog.getByLabel("Select all venues",{exact:true}).check();
+ await batchDialog.getByLabel("Select all visible venues",{exact:true}).check();
  await batchDialog.getByRole("button",{name:"Apply column changes",exact:true}).click();
  await page.getByText("Updated 1 venue profiles.",{exact:true}).waitFor();
  assert.equal(planningState.venues[0].facilities.Ice.status,"Provided");
@@ -910,6 +918,8 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
+  const counterContext=await browser.newContext({viewport:{width:1280,height:900}});
+  try{const base="http://127.0.0.1:"+server.address().port;await counterContext.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(counterContext,base,{counterOnly:true});}finally{await counterContext.close();}
   const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(String(e)));
   const $=s=>page.locator(s);
@@ -1132,7 +1142,15 @@ async function verify(){
   assert.equal(await beerRow.getByLabel(/^Order Qty quantity/).inputValue(),"3");
   await event();
   await $("#po-hall-Reception").fill("Garden hall");
-  for(const meal of allMeals)await $("#po-soft-"+meal).selectOption("no");
+  // Package controls are only offered for active sessions. Provide guest counts
+  // before exercising the Lunch and Dinner package settings.
+  assert.equal(await $("#po-soft-Lunch").isVisible(),false);
+  await $("#po-l").fill("50");
+  await $("#po-d").fill("50");
+  for(const meal of allMeals){
+   await $("#po-soft-"+meal).waitFor({state:"visible"});
+   await $("#po-soft-"+meal).selectOption("no");
+  }
   assert.equal(await $("#po-table-only-Lunch").isVisible(),true);
   assert.equal(await $("#po-table-only-Lunch").inputValue(),"no");
   await calc();
@@ -1171,6 +1189,15 @@ async function verify(){
   await $("#po-order-table").getByText("Other Water",{exact:true}).waitFor({state:"hidden"});
   const source=page.getByLabel("Source for Still Water",{exact:true});
   await source.waitFor({state:"visible"});
+  const qtyBeforeUnmapped=await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue();
+  await source.selectOption("vendor:19");
+  await page.locator('[data-po-group="vendor:19"]').getByText("Availability not confirmed · quantity and route retained.",{exact:true}).waitFor();
+  await upToDate();
+  assert.equal(await source.inputValue(),"vendor:19");
+  assert.equal(await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue(),qtyBeforeUnmapped);
+  await source.selectOption("Supplier");
+  await upToDate();
+  console.log("Drinks PO unmapped registered destination: Chromium acceptance passed");
   assert.ok(await source.evaluate(node=>node.getBoundingClientRect().height)<=31,
    "Drinks PO source selectors must use the same compact control height");
 
@@ -1196,10 +1223,10 @@ async function verify(){
   await $('[data-po-group="Supplier"]').getByText("Still Water",{exact:true}).waitFor();
   const mealQty=water.getByLabel("Breakfast quantity for Still Water",{exact:true});
   await mealQty.fill("1234");
-  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="25");
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="27");
   assert.ok((await mealQty.boundingBox()).width>=34,"four digits fit in the meal quantity");
   await mealQty.fill("40");
-  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="1");
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Order Qty quantity for Still Water"]')?.value==="3");
   await $("#po-line-details").click();
   await $("#po-order-table.po-show-details").waitFor();
   assert.equal(await $("#po-line-details").getAttribute("aria-expanded"),"true");
@@ -1402,6 +1429,8 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await adminPage.locator("#admin-zone-root").getByText("Instructions only. Change supplier availability in Products.",{exact:true}).waitFor();
+  assert.equal(await adminPage.locator('dialog[open][aria-labelledby="raga-error-title"]').count(),0);
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
   await adminPage.locator('[data-admin-tab="company"]').click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
@@ -1478,8 +1507,23 @@ async function verify(){
   await productEditor.getByRole("button",{name:"+ Add product",exact:true}).click();
   assert.equal(await productEditor.getByLabel("Raga-Unit",{exact:true}).isChecked(),false,
    "The generic Products editor must not assume a warehouse location");
-  assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).inputValue(),"",
-   "New products must explicitly choose their PO source");
+  // Availability is authoritative. The old independent PO-source selector is removed.
+  const availability=productEditor.locator("fieldset.product-availability");
+  assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).count(),0);
+  assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),0,
+   "New products must explicitly choose one or more availability locations");
+  await productEditor.getByLabel("Product / variety name",{exact:true}).fill("Availability QA test");
+  const categoryChoice=productEditor.locator('#admin-current-edit select:has(option[value="__new__"])');
+  assert.equal(await categoryChoice.count(),1,"The new-product editor offers its category selector");
+  await categoryChoice.selectOption("Water");
+  const revisionBeforeMissingAvailability=productRevision;
+  await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
+  const availabilityError=adminPage.getByRole("dialog",{name:"Unable to complete action"});
+  await availabilityError.getByText("Select at least one supplier or Raga-Unit in Availability.",{exact:true}).waitFor();
+  assert.equal(productRevision,revisionBeforeMissingAvailability,"Missing availability must prevent a product write");
+  await availabilityError.getByRole("button",{name:"OK",exact:true}).click();
+  await availability.getByLabel("Example Drinks Ltd",{exact:true}).check();
+  assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),1);
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
   await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
@@ -1522,7 +1566,9 @@ async function verify(){
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("mail_group")],"orders@example.test");
-  await adminPage.getByRole("button",{name:"Staff",exact:true}).click();
+  // Supplier Records is now a detached workspace. Reopen Master Settings for the team records.
+  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await adminPage.locator(".admin-group-nav").getByRole("button",{name:"Ragasaan Team",exact:true}).click();
   await adminPage.locator("[data-admin-pane=staffing]").waitFor();
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-team-editor [data-edit-index='0']");
@@ -1593,8 +1639,8 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-live-main").isVisible(),true);
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Suppliers & Prices",exact:true}).click();
+  // Supplier records and their price list now have a dedicated workspace.
+  await adminPage.locator("#ops-suppliers-link").click();
   await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
   const uploadPanel=adminPage.locator("#admin-price-import");
   await uploadPanel.waitFor({state:"visible"});
@@ -1633,7 +1679,7 @@ async function verify(){
 // Exercise the deployed Event Sheet renderer itself, not just its Planning link.
 // A populated source-menu element and Office to Arrange table reproduce the
 // production table-shadowing defect. Use synthetic data only.
-async function verifyLiveAcceptance(context,base){
+async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
  try{
   await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></body></html>'}));
@@ -1643,7 +1689,7 @@ async function verifyLiveAcceptance(context,base){
    const $=id=>document.getElementById(id),profile={role:"Admin",username:"acceptance"};
    const sessions=[{name:"Lunch",pax:100,hall:"Main Hall",style:"Buffet",pack:"Full"}];
    const e={id:"acceptance-event",no:"QA-1",title:"QA event",date:"2026-12-10",venue:"Sample Hall",hall:"Main Hall",sessions,planner:"QA Planner"};
-   const sheet={ok:true,source:{sessions,bookings:[{type:"Drinks",supplier:"QA supplier",status:"Assigned"}]},sheet:{revision:1,status:"Draft",plannerApproved:false,clientApproved:false,data:{eventType:"Wedding",menus:[{session:"Lunch",course:"Single Menu",servingType:"Buffet",time:"12:00",dishes:["Sample dish"]}],seating:[],floorFixtures:[],floorAttachments:[]}}};
+   const sheet={ok:true,source:{sessions,serviceCatalogue:["Buffet","Buffet Multi","Thali","Live Station","Plated Service","Bowl Food","Canapé","Mixed","Other"].map(id=>({id,label:id})),bookings:[{type:"Drinks",supplier:"QA supplier",status:"Assigned"}]},sheet:{revision:1,status:"Draft",plannerApproved:false,clientApproved:false,data:{eventType:"Wedding",menus:[{session:"Lunch",course:"Single Menu",servingType:"Buffet",time:"12:00",dishes:["Sample dish"]}],seating:[],floorFixtures:[],floorAttachments:[]}}};
    const yellow={ok:true,eventId:e.id,editable:true,items:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",unit:"Each"}],sessions,quantities:[{itemId:"YEL-1",session:"Lunch",quantity:4,revision:1}],handover:{status:"Draft"}};
    const showWorkspace=id=>{for(const name of ["ops-event-workspace","ops-kitchen-workspace","ops-dispatch-workspace"])$(name).hidden=name!==id;};
    const call=async(path,method="GET")=>{
@@ -1673,6 +1719,46 @@ async function verifyLiveAcceptance(context,base){
   });
   const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
   assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
+  if(counterOnly){
+   const split=page.locator('[data-event-preview-mode="split"]');
+   await split.click();
+   const preview=page.locator(".ops-event-live-preview");
+   await preview.waitFor({state:"visible"});
+   const frame=preview.locator("iframe");
+   await frame.locator("xpath=..").waitFor();
+   await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("LIVE REFERENCE PREVIEW"));
+   assert.equal(await frame.getAttribute("sandbox"),"");
+   const name=page.locator('[name="eventTitle"]');
+   await name.fill("Preview update only");
+   await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
+   await name.fill("QA event");
+   await page.locator('[data-event-preview-mode="grid"]').click();
+   assert.equal(await preview.isVisible(),false);
+   const mealTable=page.locator(".ops-meal-session-table");
+  // Exercise the actual Event Sheet meal counter controls with a real browser.
+  const service=mealTable.locator('select[name="eventSessionStyle"]'),counters=mealTable.locator('input[name="mealCounters"]');
+  await counters.waitFor({state:"visible"});
+  for(const value of ["Buffet","Buffet Multi","Thali","Live Station"]){
+   await service.selectOption(value);
+   assert.equal(await counters.isEnabled(),true,value+" enables counters");
+   assert.equal(await counters.inputValue(),"1",value+" defaults to one");
+   assert.equal(await counters.evaluate(el=>el.required),true,value+" requires counters");
+  }
+  await counters.fill("4");
+  assert.equal(await counters.evaluate(el=>el.checkValidity()),true);
+  await counters.fill("1.5");
+  assert.equal(await counters.evaluate(el=>el.checkValidity()),false,"Fractional counter quantities are invalid");
+  await counters.fill("4");
+  for(const value of ["Plated Service","Bowl Food","Canapé","Mixed","Other",""]){
+   await service.selectOption(value);
+   assert.equal(await counters.isEnabled(),false,value+" disables counters");
+   assert.equal(await counters.inputValue(),"",value+" clears stale counter quantity");
+  }
+  await service.selectOption("Buffet");
+  assert.equal(await counters.inputValue(),"1","Counter quantity resets when eligible service is reselected");
+   console.log("Event Sheet meal counter controls: Chromium acceptance passed");
+   return;
+  }
   const office=page.locator("#ops-event-workspace .ops-reference-office");
   await office.waitFor({state:"attached"});
   assert.match(await office.innerText(),/Office to Arrange/);

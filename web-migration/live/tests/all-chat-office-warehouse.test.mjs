@@ -69,3 +69,22 @@ test("Yellow PO, Finance and Office quantities share the same equipment inventor
  assert.equal(result.length,1);assert.equal(result[0].required,8);assert.equal(result[0].available,5);assert.equal(result[0].shortage,3);assert.equal(result[0].officeRequired,3);assert.equal(result[0].financeRequired,2);
  assert.equal(result[0].byEvent[event.id],8);
 });
+
+test("Explicitly assigned non-catalogue items appear across events without assuming stock or unit conversion",()=>{
+ const custom={zone:"BLUE",itemId:"",name:"Tea coffee flasks",unit:"each",qty:4,session:"Dinner",hall:"Hall A"};
+ const first=officeWarehouseDemand([custom],event,catalogue);
+ const second=officeWarehouseDemand([{...custom,qty:7}],{...event,id:"event-2"},catalogue);
+ assert.equal(first.warnings.length,0);
+ assert.equal(first.allocations[0].itemId,second.allocations[0].itemId);
+ assert.equal(officeBlueAllocation(first)[0].item.officeZone,"BLUE");
+ assert.equal(globalThis.WeeklyPlanning.countsStock(officeBlueAllocation(first)[0].item),false);
+ const yellow=officeWarehouseDemand([{...custom,zone:"YELLOW"}],event,catalogue);
+ const rows=officeDispatchRows(new Map([[event.id,yellow],["event-2",yellow]]),"YELLOW");
+ assert.equal(rows.length,1);assert.equal(rows[0].events[event.id].qty,4);assert.equal(rows[0].events["event-2"].qty,4);
+ assert.equal(officeWarehouseDemand([{...custom,zone:"REVIEW"}],event,catalogue).warnings.length,1);
+});
+
+test("Mapped Office rows keep their original stored fingerprint shape",()=>{
+ const entry=officeWarehouseDemand([water],event,catalogue);
+ assert.deepEqual(entry.allocations[0],{key:JSON.stringify([event.id,"BLUE","po-1","Dinner","Hall A"]),zone:"BLUE",itemId:"po-1",name:"Water",category:undefined,productId:null,unit:"case",pack:12,quantity:2,hall:"Hall A",session:"Dinner"});
+});

@@ -4,6 +4,28 @@ import {focusCorrectionField} from "./save-notice.mjs";
 const modes=["Buffet","Buffet Multi","Plated Service","Thali","Bowl Food","Canapé","Live Station","Mixed","Other"];
 const courses=["Starter","Main Course","Dessert","Canapé","Live Station","Single Menu"];
 const courseModes=["Buffet","Plated Service","Thali","Bowl Food","Canapé","Live Station","Other"];
+// Eligibility follows the stable catalogue IDs, not translated display labels.
+export function counterServiceKind(style){
+ if(["Buffet","Buffet Multi","Thali"].includes(style))return "buffet";
+ if(style==="Live Station")return "live";
+ return "";
+}
+export const validCounterQuantity=n=>Number.isSafeInteger(n)&&n>=1&&n<=1000;
+export function counterFields(row,prior={}){
+ const style=row?.style??prior?.style??"";
+ const kind=counterServiceKind(style);
+ if(!kind)return {};
+ const count=row?.counters??(counterServiceKind(prior?.style)===kind?prior.counters:undefined);
+ return count===undefined?{}:validCounterQuantity(count)?{counters:count}:null;
+}
+export function refreshCounterInput(input,style,editable=true){
+ if(!input)return;
+ const enabled=!!counterServiceKind(style);
+ input.disabled=!editable||!enabled;
+ input.required=editable&&enabled;
+ if(!enabled)input.value="";
+ else if(editable&&!input.value)input.value="1";
+}
 export function normalizeSessionService(row,prior={}){
  const style=row?.style??prior?.style??"";
  const selection=row?.courseSelection??prior?.courseSelection??[];
@@ -14,7 +36,8 @@ export function normalizeSessionService(row,prior={}){
   if(!c||typeof c!=="object"||Array.isArray(c)||Object.keys(c).some(k=>!["course","style"].includes(k))||!courses.includes(c.course)||!courseModes.includes(c.style)||names.has(c.course))return null;
   names.add(c.course);clean.push({course:c.course,style:c.style});
  }
- return {...(style||Object.hasOwn(row||{},"style")||Object.hasOwn(prior||{},"style")?{style}:{}),...(clean.length||Object.hasOwn(row||{},"courseSelection")||Object.hasOwn(prior||{},"courseSelection")?{courseSelection:clean}:{})};
+ const counters=counterFields(row,prior);if(!counters)return null;
+ return {...counters,...(style||Object.hasOwn(row||{},"style")||Object.hasOwn(prior||{},"style")?{style}:{}),...(clean.length||Object.hasOwn(row||{},"courseSelection")||Object.hasOwn(prior||{},"courseSelection")?{courseSelection:clean}:{})};
 }
 export const requiresCourseSelection=style=>["Plated Service","Buffet Multi","Mixed","Other"].includes(style);
 export const defaultCourseSelection=style=>requiresCourseSelection(style)?["Starter","Main Course","Dessert"].map(course=>({course,style:style==="Buffet Multi"?"Buffet":style==="Mixed"||style==="Other"?"Other":"Plated Service"})):[];
@@ -56,9 +79,9 @@ export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
 
  for(const row of form.querySelectorAll("[data-event-session-row]")){
   const style=row.querySelector('[name="eventSessionStyle"]'),store=row.querySelector('[name="eventSessionCourses"]'),button=row.querySelector("[data-course-select]");if(!style||!store||!button)continue;
-  const refresh=()=>{const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
-  style.disabled=!editable;
-  style.addEventListener("change",()=>{const prior=readCourseSelection(row);if(prior.length&&requiresCourseSelection(style.value)){store.value=JSON.stringify(prior);}else store.value=JSON.stringify(defaultCourseSelection(style.value));refresh();});
+  const refresh=()=>{refreshCounterInput(row.querySelector('[name="mealCounters"]'),style.value,editable);const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
+  style.disabled=!editable;let previousKind=counterServiceKind(style.value);
+  style.addEventListener("change",()=>{const currentKind=counterServiceKind(style.value);if(previousKind!==currentKind){const counters=row.querySelector('[name="mealCounters"]');if(counters)counters.value="";}previousKind=currentKind;const prior=readCourseSelection(row);if(prior.length&&requiresCourseSelection(style.value)){store.value=JSON.stringify(prior);}else store.value=JSON.stringify(defaultCourseSelection(style.value));refresh();});
   button.onclick=()=>{
    if(button.disabled)return;const dialog=el("dialog"),head=el("div"),title=el("strong","Course Select · "+row.querySelector('[name="eventSessionName"]').value),list=el("div"),actions=el("div");
    dialog.className="ops-course-dialog";head.className="ops-arrangement-head";head.append(title);list.className="ops-course-options";actions.className="ops-work-actions";const saved=readCourseSelection(row);

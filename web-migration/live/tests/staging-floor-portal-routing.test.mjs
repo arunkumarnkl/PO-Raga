@@ -68,9 +68,10 @@ test("reopening a stored PO always reloads live product mappings and never inven
  assert.match(section,/call\("\/api\/po\/options"\)/);
  assert.doesNotMatch(section,/options\|\|call/);
  assert.match(section,/options=lookupOptions;populateOptions/);
- assert.match(ui,/No mapped location · review Products/);
- assert.match(ui,/!availableRoutes\.includes\(select\.value\)/);
- assert.match(ui,/No shared mapped location/);
+ assert.match(ui,/options\?\.orderDestinations/,"Registered destinations are available without a product mapping");
+ assert.match(ui,/!availableRoutes\.includes\(select\.value\)/,"Invalid destinations remain blocked");
+ assert.match(ui,/No valid destination/);
+ assert.match(ui,/Availability not confirmed · quantity and route retained/);
 });
 test("server schedule confirms no staffed bar without bar times and preserves unrelated Planning data",()=>{
  const input={access:"10:00",meals:[{session:"Lunch",start:"12:00",end:"14:00"},{session:"Dinner",start:"18:00",end:"22:00"}],bars:[{session:"Lunch",required:false},{session:"Dinner",required:false}],lastOrders:"",carriages:"23:00",clearance:""};

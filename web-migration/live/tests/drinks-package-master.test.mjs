@@ -60,3 +60,16 @@ test("Authorised event price override affects only selected package pricing, nev
  assert.throws(()=>normalizeEventPackagePrices([...overrides,...overrides],selection,packages),/DUPLICATE_PACKAGE_ENTRY/);
  assert.deepEqual(normalizeEventPackagePrices([],selection,packages),[]);
 });
+
+test("PO service review compares choices, not quantities or suppliers; private proposal is exact and bounded",async()=>{
+ const {procurementChoiceReview,proposeProcurementChoices}=await import("../public/drinks-package-master.mjs");
+ const beer={id:"10",name:"Beer"},opt={alcohol:[beer],recipes:[]},sessions=[{name:"Dinner",pax:100}],plan={items:[{kind:"product",groupId:"beer",ref:"product:10",label:"Beer",formula:{method:"existing-po"},sessions:["Dinner"]}]};
+ assert.deepEqual(procurementChoiceReview({plan,alcohol:[{id:"10",override:9,source:"Other"}],sessions,options:opt}).lines,[]);
+ assert.match(procurementChoiceReview({plan,alcohol:[],sessions,options:opt}).lines[0],/missing PO product/);
+ const initial={alcohol:{packageId:"gold",selected:{}},soft:[],special:[]};
+ const packages=[{id:"gold",enabled:true,groups:[{id:"beer",name:"Beer",kind:"product",fixed:false,limit:1,choices:[{label:"Beer",ref:"product:10"},{label:"Other",ref:"product:11"}]}]}];
+ const r=proposeProcurementChoices(initial,packages,["Dinner"],{productRefs:["product:10","product:11"],recipeRefs:[]});
+ assert.deepEqual(r.selection.alcohol.selected.beer,["Beer"]);assert.equal(r.added.length,1);assert.match(r.unresolved[0],/choice limit/);assert.deepEqual(initial.alcohol.selected,{});
+ const shared=proposeProcurementChoices(initial,packages,["Reception","Dinner"],{recipeRefs:[{ref:"recipe:Example",session:"Dinner"}]});
+ assert.equal(shared.added.length,0);assert.match(shared.unresolved[0],/manually/);
+});

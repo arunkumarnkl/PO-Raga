@@ -32,3 +32,35 @@ export function mountCalculationGuide(host,kind){
  }
  wrap.append(grid);host.prepend(wrap);
 }
+
+// A scoped bulk edit remains inside the calculation toolbar. Capture the
+// source revision and visible rule identities before showing Apply.
+export function batchMealOperations(master,rows,meal,formula){
+ if(typeof formula!=="string"||!formula.trim()||!rows.length||rows.length>50)throw Error("Enter a formula for 1–50 products.");
+ return rows.map(({id,category,item})=>{
+  if(!item||item.hybridMethod)throw Error("Review product overrides individually before replacing their formula.");
+  const current=item.ruleIds||[];
+  if(current.length>1)throw Error("Review products with multiple rules individually.");
+  const code="batch-"+meal.toLowerCase()+"-"+id,values={rule_id:code,meal,group:category,package:"Any",ingredient_id:id,formula:formula.trim(),enabled:"TRUE",quantity_basis:"Individual"};
+  const index=master.rows.findIndex(row=>String(row[0])===code||current.includes(String(row[0])));
+  if(current.length&&index<0)throw Error("A saved formula changed. Refresh and review.");
+  return index<0?{operation:"add",values}:{operation:"patch",index:index+master.rowStart,changes:{formula:values.formula,quantity_basis:"Individual"}};
+ });
+}
+export async function openInlineMealBatch({button,rows,meal,load,current,save,status}){
+ const toolbar=button.parentElement;toolbar.querySelector("[data-meal-batch]")?.remove();
+ if(!rows.length||rows.length>50)return status("Filter to between 1 and 50 products to edit as a batch.",true);
+ const doc=button.ownerDocument,panel=doc.createElement("div");panel.dataset.mealBatch="";panel.className="admin-form-actions";
+ const note=doc.createElement("small");note.textContent=meal+" · "+rows.length+" visible products · individual items (not supplier packs). Existing quantity basis will become Individual.";
+ const field=doc.createElement("input");field.placeholder="e.g. GST*0.5 or TBL*2";field.setAttribute("aria-label","Formula for visible products");
+ const apply=doc.createElement("button");apply.type="button";apply.textContent="Apply "+rows.length+" rules";apply.disabled=true;
+ const cancel=doc.createElement("button");cancel.type="button";cancel.textContent="Cancel";cancel.className="secondary";cancel.onclick=()=>panel.remove();
+ panel.append(note,field,apply,cancel);button.after(panel);field.focus();
+ try{const master=await load();if(!panel.isConnected)return;apply.disabled=false;
+  apply.onclick=async()=>{
+   if(!current())return status("Calculation view changed. Reopen the batch editor.",true);
+   apply.disabled=true;
+   try{await save(batchMealOperations(master,rows,meal,field.value),master.revision);panel.remove();}catch(e){status("Could not save batch: "+e.message,true);}finally{apply.disabled=false;}
+  };
+ }catch(e){panel.remove();status(e.message,true);}
+}

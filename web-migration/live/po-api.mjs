@@ -118,18 +118,30 @@ export async function orderLocations(db,ingredients,vendors){
  const drinks=new Set(lookup.vendors.filter(v=>supplierActive(v)&&supplierPlanningTypes(v).includes("DRINKS")).map(v=>"vendor:"+String(v.id).replace(/\.0+$/,"")));
  return Object.fromEntries(Object.entries(routes).map(([id,choices])=>[id,choices.filter(x=>x.source==="Unit"||x.source==="warehouse-alc"||drinks.has(x.source))]));
 }
-export function validateOrderLocations(plan,ingredients,locations){
- const products=indexIngredients(records(ingredients));
+// Registered Drinks destinations are valid even when a product has no availability mapping.
+// Never turn an unknown, inactive or wrong-category supplier into a valid order destination.
+export function orderDestinations(vendors){
+ return [{source:"Unit",name:"Warehouse"},{source:"warehouse-alc",name:"Warehouse-ALC"},...vendors.filter(v=>supplierActive(v)&&supplierPlanningTypes(v).includes("DRINKS")).map(v=>({source:"vendor:"+String(v.id).replace(/\.0+$/,""),name:String(v.vendor_name||"").trim()})).filter(v=>validPOSource(v.source)&&v.name)];
+}
+const mappedDestination=(choices,source)=>choices.some(x=>x.source===source||source==="Supplier"&&/^champers$/i.test(x.name)||source==="Majestics"&&/^majestics?$/i.test(x.name));
+export function validateOrderLocations(plan,ingredients,locations,destinations=[]){
  for(const [id,source] of Object.entries(plan.sourceOverrides||{})){
-  const choices=locations[id]||[], explicit=products[id]?.available_locations;
-  // Historical routes retain the old three-channel vocabulary unless Products has an explicit availability record.
-  const legacy=["Unit","Supplier","Majestics"].includes(source);
-  if(legacy&&!explicit)continue;
-  const matches=choices.some(x=>x.source===source||source==="Supplier"&&/^champers$/i.test(x.name)||source==="Majestics"&&/^majestics?$/i.test(x.name));
-  if(!matches)throw Error("PRODUCT_NOT_AVAILABLE_AT_LOCATION");
+  if(["Unit","Supplier","Majestics","warehouse-alc"].includes(source)||mappedDestination(locations[id]||[],source)||destinations.some(v=>v.source===source))continue;
+  throw Error("PRODUCT_NOT_AVAILABLE_AT_LOCATION");
  }
 }
-export async function calculationRoute(request,env,session,csrfOkay){if(!can(session,"orders"))return out({ok:false,error:"ROLE_FORBIDDEN"},403);if(!csrfOkay(request,session))return out({ok:false,error:"CSRF_CHECK_FAILED"},403);if(!String(request.headers.get("Content-Type")||"").includes("application/json"))return out({ok:false,error:"JSON_REQUIRED"},415);const text=await request.text();if(text.length>65536)return out({ok:false,error:"PLAN_TOO_LARGE"},413);let input,body;try{body=JSON.parse(text);input=validatePlan(body);}catch(e){return out({ok:false,error:e.message==="INVALID_PLAN"?"INVALID_PLAN":"INVALID_INPUT",message:e.message},422);}const masters=await loadMasters(env.DB);let supplierOfferChoices;try{await resolvePOPackagePolicy(env.DB,body,input,session);validateOrderLocations(input,masters.ingredients,await orderLocations(env.DB,masters.ingredients));supplierOfferChoices=await prepareReviewedOffers(env.DB,masters,input,body.eventDate);}catch(e){return out({ok:false,error:e.message},e.status===409?409:422);}if(await warehouseRecipeGlasses(env.DB,body.venue))input.warehouseRecipeGlasses=true;let results;try{results=calculateOrder(masters,input);}catch(e){if(/^MIXER_|^INVALID_PREMIUM_MIXER_/.test(String(e.message)))return out({ok:false,error:e.message},422);throw e;}const vat=results.meta.vat;results.totals.vat=Math.round(results.totals.net*vat)/100;results.totals.gross=Math.round((results.totals.net+results.totals.vat)*100)/100;return out({ok:true,...results,supplierOfferChoices});}
+export function orderAvailabilityWarnings(order,locations,destinations=[]){
+ const seen=new Set(),warnings=[];
+ for(const row of order||[]){
+  const id=String(row.id),source=row.source,key=id+"|"+source;
+  if(!Object.hasOwn(locations,id)||!source||!(Number(row.quantity)>0)||seen.has(key)||mappedDestination(locations[id],source))continue;
+  seen.add(key);
+  const label=destinations.find(x=>x.source===source)?.name||source;
+  warnings.push({id,source,message:row.ingredient+" · "+label+": availability not confirmed; quantity and route retained."});
+ }
+ return warnings;
+}
+export async function calculationRoute(request,env,session,csrfOkay){if(!can(session,"orders"))return out({ok:false,error:"ROLE_FORBIDDEN"},403);if(!csrfOkay(request,session))return out({ok:false,error:"CSRF_CHECK_FAILED"},403);if(!String(request.headers.get("Content-Type")||"").includes("application/json"))return out({ok:false,error:"JSON_REQUIRED"},415);const text=await request.text();if(text.length>65536)return out({ok:false,error:"PLAN_TOO_LARGE"},413);let input,body;try{body=JSON.parse(text);input=validatePlan(body);}catch(e){return out({ok:false,error:e.message==="INVALID_PLAN"?"INVALID_PLAN":"INVALID_INPUT",message:e.message},422);}const masters=await loadMasters(env.DB);let supplierOfferChoices,locations,destinations;try{await resolvePOPackagePolicy(env.DB,body,input,session);const {vendors}=await loadLookupMasters(env.DB);locations=await orderLocations(env.DB,masters.ingredients,vendors);destinations=orderDestinations(vendors);validateOrderLocations(input,masters.ingredients,locations,destinations);supplierOfferChoices=await prepareReviewedOffers(env.DB,masters,input,body.eventDate);}catch(e){return out({ok:false,error:e.message},e.status===409?409:422);}if(await warehouseRecipeGlasses(env.DB,body.venue))input.warehouseRecipeGlasses=true;let results;try{results=calculateOrder(masters,input);}catch(e){if(/^MIXER_|^INVALID_PREMIUM_MIXER_/.test(String(e.message)))return out({ok:false,error:e.message},422);throw e;}const vat=results.meta.vat;results.totals.vat=Math.round(results.totals.net*vat)/100;results.totals.gross=Math.round((results.totals.net+results.totals.vat)*100)/100;return out({ok:true,...results,supplierOfferChoices,availabilityWarnings:orderAvailabilityWarnings(results.order,locations,destinations)});}
 export async function optionsRoute(env,session){if(!can(session,"orders"))return out({ok:false,error:"ROLE_FORBIDDEN"},403);const data=await loadMasters(env.DB),ingredients=indexIngredients(records(data.ingredients)),recipes=recipeMatrix(data.recipe,ingredients).recipes,matrix=records(data.po_alcohol_matrix),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));const alcoholCats=new Set(matrix.map(row=>String(row.category).trim().toLowerCase()));
 const eligible=Object.entries(ingredients).filter(([,x])=>{
  const cat=String(x.category||"").trim().toLowerCase();
@@ -140,4 +152,4 @@ const eligible=Object.entries(ingredients).filter(([,x])=>{
 });const juices=Object.entries(ingredients).filter(([,x])=>String(x.category||"").trim().toLowerCase()==="juices").map(([id,x])=>({id,name:x.item}));const [masterLookups,overlays]=await Promise.all([loadLookupMasters(env.DB),session.role==="Admin"?loadVenueOverlays(env.DB):Promise.resolve({})]);
  const routeChoices=await orderLocations(env.DB,data.ingredients,masterLookups.vendors);
  const venues=masterLookups.venues.map(v=>({...v,...overlays[v.id]}));
- return out({ok:true,recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,catalog:Object.entries(ingredients).map(([id,x])=>({id,name:x.item,locations:routeChoices[id]||[],source:x.Source,category:x.category,softPackageProduct:isSoftPackageProduct(x)})).sort((a,b)=>a.name.localeCompare(b.name)),venues,contacts:masterLookups.contacts,masterSync:{...masterLookups.counts,ingredients:Object.keys(ingredients).length,recipes:recipes.length,mealRules:records(data.po_rules).length,alcoholGuides:matrix.length,missing:masterLookups.missing,checkedAt:new Date().toISOString()},defaults:{guestsPerTable:DEFAULT_GUESTS_PER_TABLE,vat:Number(settings.Default_VAT_Percent||20),juiceIds:{Breakfast:String(settings.Breakfast_Juice_ID||""),Lunch:String(settings.Lunch_Juice_ID||""),Dinner:String(settings.Dinner_Juice_ID||"")}}});}
+ return out({ok:true,orderDestinations:orderDestinations(masterLookups.vendors),recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,catalog:Object.entries(ingredients).map(([id,x])=>({id,name:x.item,locations:routeChoices[id]||[],source:x.Source,category:x.category,softPackageProduct:isSoftPackageProduct(x)})).sort((a,b)=>a.name.localeCompare(b.name)),venues,contacts:masterLookups.contacts,masterSync:{...masterLookups.counts,ingredients:Object.keys(ingredients).length,recipes:recipes.length,mealRules:records(data.po_rules).length,alcoholGuides:matrix.length,missing:masterLookups.missing,checkedAt:new Date().toISOString()},defaults:{guestsPerTable:DEFAULT_GUESTS_PER_TABLE,vat:Number(settings.Default_VAT_Percent||20),juiceIds:{Breakfast:String(settings.Breakfast_Juice_ID||""),Lunch:String(settings.Lunch_Juice_ID||""),Dinner:String(settings.Dinner_Juice_ID||"")}}});}

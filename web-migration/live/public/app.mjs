@@ -325,7 +325,7 @@ function setCompanyLogo(value){
   }catch{/* Keep the safe fallback if logo pixels are unavailable. */}
  };image.src=companyLogo;
 }
-function show(id){if(id==="login")void refreshPinLogin();if(id==="workspace")void refreshPinSettings();for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
+function show(id){if(id==="login")void refreshPinLogin();if(id==="workspace")void refreshPinSettings();for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){resetWarehouseAlert();companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
 async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
@@ -343,6 +343,33 @@ async function call(path,method="GET",data=null,extra={},signal){
  if(!response.ok){const reason=errorText[result.error]||(result.error==="INVALID_INPUT"&&result.message?result.message:result.error)||"Request failed";const e=Error(reason);if(Array.isArray(result.details))e.details=result.details.filter(x=>typeof x==="string").slice(0,200);throw e;}
  return result;
 }
+// Cross-workspace preparation alerts. Poll only visible authenticated views;
+ // same-origin saves refresh immediately. Existing stale alerts survive a read error.
+let warehouseAlertProfile=null,warehouseAlertBusy=false,warehouseAlertKeys=null,warehouseAlertTimer=0,warehouseAlertAudio=null;
+const warehouseAlertChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
+function resetWarehouseAlert(){warehouseAlertProfile=null;warehouseAlertKeys=null;const root=$("ops-global-dispatch-alert");if(root){root.hidden=true;$("ops-global-dispatch-message").textContent="";}}
+async function checkWarehouseAlerts(){
+ const profile=signedIn,root=$("ops-global-dispatch-alert");
+ if(!root||!profile||profile.mustReset||$("workspace").hidden||document.hidden)return;
+ if(warehouseAlertProfile!==profile){resetWarehouseAlert();warehouseAlertProfile=profile;}
+ if(warehouseAlertBusy||!(can(profile,"eventSheets")||can(profile,"kitchenDashboard"))||profile.finance)return;
+ warehouseAlertBusy=true;
+ try{
+  const data=await call("/api/ops/dispatch-alerts");if(signedIn!==profile||warehouseAlertProfile!==profile||$("workspace").hidden)return;
+  const rows=data.alerts||[],keys=new Set(rows.map(r=>r.eventId+":"+r.zone+":"+r.status)),newAlert=warehouseAlertKeys&&[...keys].some(k=>!warehouseAlertKeys.has(k));warehouseAlertKeys=keys;
+  root.hidden=!rows.length&&!data.more;
+  $("ops-global-dispatch-message").textContent=rows.length?rows.slice(0,4).map(r=>r.zone+" · "+(r.eventNo||r.date)+" — "+r.status).join(" · ")+(rows.length>4||data.more?" · More in preparation":""):data.more?"More events not checked here.":"";
+  const button=$("ops-global-dispatch-open"),kitchen=!$("open-ops-kitchen").hidden,stock=!$("open-stock").hidden&&(!kitchen||rows[0]?.zone==="BLUE");
+  button.hidden=!stock&&!kitchen;button.textContent=stock?"Open UNIT Prep":"Open Kitchen";button.onclick=()=>$(stock?"open-stock":"open-ops-kitchen").click();
+  if(newAlert&&warehouseAlertAudio?.state==="running"){const a=warehouseAlertAudio,o=a.createOscillator(),g=a.createGain();g.gain.value=.06;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.22);}
+ }catch{/* Don't clear a verified warning when a read is unavailable. */}
+ finally{warehouseAlertBusy=false;}
+}
+function scheduleWarehouseAlerts(){clearTimeout(warehouseAlertTimer);warehouseAlertTimer=setTimeout(()=>void checkWarehouseAlerts(),500);}
+warehouseAlertChannel?.addEventListener("message",e=>{if(["po-saved","planning-updated","warehouse-requirements-saved"].includes(e.data))scheduleWarehouseAlerts();});
+window.addEventListener("focus",scheduleWarehouseAlerts);document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleWarehouseAlerts();});
+setInterval(()=>void checkWarehouseAlerts(),60000);
+document.addEventListener("pointerdown",()=>{if(!signedIn||warehouseAlertAudio?.state==="running")return;try{warehouseAlertAudio??=new AudioContext();void warehouseAlertAudio.resume().catch(()=>{});}catch{}},{passive:true});
 const fields=form=>Object.fromEntries(new FormData(form).entries());
 let pinLoginEpoch=0;
 function pinLoginMode(pin){$("pin-login-form").hidden=!pin;$("login-form").hidden=pin;$("pin-login-toggle").textContent=pin?"Use password instead":"Use PIN instead";$("pin-login-form").elements.pin.value="";}
@@ -502,7 +529,7 @@ async function returnToSelectedPlanningEvent(){
 }
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- signedIn=profile;const label=profile.username+" · "+(profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
+ if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
  $("who").textContent=label;
  $("self-account").hidden=profile.role==="Admin";
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
@@ -520,7 +547,7 @@ async function showProfile(profile){
  profile.portfolioRole=portfolioRole;
  $("open-portfolio").hidden=true;
  for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=true;
- $("cancel-password").hidden=false;show("workspace");
+ $("cancel-password").hidden=false;show("workspace");scheduleWarehouseAlerts();
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);

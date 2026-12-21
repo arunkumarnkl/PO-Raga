@@ -1,6 +1,6 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession} from "./drinks-package-master.mjs";
+import {normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -370,7 +370,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
 
 // The Event Sheet uses the same authoritative event package draft and
 // approval endpoints as the dedicated package planner, not legacy meal modes.
-export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{}}){
+export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{},procurementReview=null}){
  const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const endpoint="/api/drinks-packages/event/"+encodeURIComponent(eventId);
  host.replaceChildren(make("p","Loading event drinks packages…"));
@@ -378,14 +378,21 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const master=await call("/api/drinks-packages");if(!active())return;
   if(!master.canSelect){host.replaceChildren(make("p","Package selection is available to authorised event planners."));return;}
   const event=await call(endpoint);if(!active())return;
-  const draft=event.draft||{},initial=draft.selection||event.approved?.selection||event.legacySelection||{};
+  const draft=event.draft||{},baseInitial=draft.selection||event.approved?.selection||event.legacySelection||{};
+  const proposal=procurementReview&&!event.approved&&!locked?proposeProcurementChoices(baseInitial,master.packages,event.event.sessions,procurementReview):null,initial=proposal?.selection||baseInitial;
   const picker=make("div"),actions=make("div"),status=make("p");actions.className="ops-work-actions dp-event-package-actions";status.setAttribute("role","status");
   host.replaceChildren(picker,actions,status);
+  if(procurementReview){const review=make("details");review.open=true;review.className="dp-group";review.append(make("summary","PO selection review"),make("p",event.approved?"Approved package is unchanged. Review these service differences in an amendment.":"Review suggested draft choices before saving. No commercial or approved values have changed."));
+   for(const l of procurementReview.lines||[])review.append(make("p",l));
+   for(const l of proposal?.added||[])review.append(make("p","Suggested: "+l));
+   for(const l of proposal?.unresolved||[])review.append(make("p","Manual review: "+l));
+   host.prepend(review);
+  }
   if(event.approved&&event.canConfigureAlcoholService){
    const amendment=make("details"),submit=make("button","Record amendment request"),kind=make("select"),change=make("input"),reason=make("input"),history=make("div");
    amendment.append(make("summary","Approved service amendment requests"));
    for(const label of ["Service","Mixer format","Cancellation","Rebooking"])kind.append(make("option",label));
-   kind.setAttribute("aria-label","Amendment type");change.placeholder="Requested change";change.maxLength=2000;reason.placeholder="Reason for change";reason.maxLength=500;submit.type="button";
+   kind.setAttribute("aria-label","Amendment type");change.placeholder="Requested change";change.maxLength=2000;reason.placeholder="Reason for change";reason.maxLength=500;submit.type="button";if(procurementReview?.lines?.length&&!locked){amendment.open=true;kind.value="Service";change.value=procurementReview.lines.join("; ").slice(0,2000);}
    const renderRequests=rows=>{history.replaceChildren();for(const r of rows||[]){
     const line=make("div");line.append(make("p",r.kind+" · "+r.requestedChange+" · "+r.status+" · linked POs: "+r.linkedOrders.map(o=>o.reference+" rev "+o.revision).join(", ")));history.append(line);
 
@@ -859,6 +866,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   refreshQuoteControls=updateServiceControls;updateServiceControls();
   actions.append(save,quoteButton,review,approve);save.onclick=()=>run(false);approve.onclick=()=>run(true);
   host.savePackageDraftIfDirty=()=>dirty?run(false,true):Promise.resolve(true);
+  if(proposal?.added.length&&!locked)markPending();
  }catch(e){if(active())host.replaceChildren(make("p","Package selection unavailable: "+e.message));}
 }
 

@@ -95,3 +95,16 @@ test("Reference planner PDF includes Office to Arrange and compact run sheet wit
  assert.match(h,/class="reference-overview"/);assert.match(h,/Office to Arrange/);assert.match(h,/Assigned supplier/);assert.match(h,/Ownership \/ Instructions/);assert.match(h,/Prepare tables/);assert.match(h,/background:#d5c5a0/);
  assert.doesNotMatch(eventSheetPrintDocument("client",e,s),/Assigned supplier|Office to Arrange|Prepare tables/);
 });
+
+test("Live Event Sheet preview uses current values but cannot imply approval or print",async()=>{
+ const {eventSheetPreviewDocument}=await import("../public/event-seating-ui.mjs");
+ const event={id:"e",title:"Old name",sessions:[{name:"Dinner",pax:100}]};
+ const saved={revision:4,status:"Final",plannerApproved:true,clientApproved:true,data:{eventInfo:{title:"Old name"}}};
+ const live=eventSheetPreviewDocument(event,saved,{eventInfo:{title:"Edited <event>",sessions:[{name:"Dinner",pax:200,style:"Buffet",counters:2}]}});
+ assert.match(live,/Edited &lt;event&gt;/);assert.match(live,/LIVE REFERENCE PREVIEW/);assert.match(live,/Saved revision 4/);
+ assert.doesNotMatch(live,/FINAL — approved Event Sheet|id="print-event-sheet"/);
+ assert.match(live,/default-src 'none'/);
+ assert.match(eventSheetPreviewDocument(event,{data:{}},{eventInfo:{title:"New event"}}),/Not yet saved/);
+ assert.match(eventSheetPrintDocument("planner",event,saved),/FINAL — approved Event Sheet/);
+ assert.equal(saved.data.eventInfo.title,"Old name");
+});

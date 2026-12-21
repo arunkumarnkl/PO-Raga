@@ -1,3 +1,5 @@
+import {mealServiceMatches} from "./run-sheet-model.mjs";
+import {counterServiceKind,counterFields} from "./session-service.mjs";
 /* Event-scoped seating and dietary requirements. Seat 0 denotes whole-table instructions. */
 export function validateSeating(value,sessions=[],defaultHall=""){
  if(value===undefined)return true;
@@ -73,14 +75,19 @@ export function floorSessionBasis(event,data={}){
  const info=data.eventInfo?.sessions||[],menus=Array.isArray(data.menus)?data.menus:[],setup=Array.isArray(data.hallSetup)?data.hallSetup:[];
  return (event.sessions||[]).map(s=>{
   const hall=s.hall||event.hall||"",pax=Number(s.pax)||0,source=info.find(x=>x.name===s.name);
-  const synced=(!info.length||!!source&&Number(source.pax)===pax&&(source.hall||data.eventInfo?.hall||event.hall||"")===hall);
+  const synced=(!info.length||!!source&&Number(source.pax)===pax&&(source.hall||data.eventInfo?.hall||event.hall||"")===hall&&(!s.style||source.style==null||source.style===s.style)&&(!(s.counters&&source.counters)||s.counters===source.counters));
   const types=[...new Set(menus.filter(m=>m.session===s.name&&m.servingType&&!["Drinks","Canapés","Canapé"].includes(m.course)).map(m=>String(m.servingType)))];
   const mapped=[...new Set(types.map(t=>["Plated Service","Plated","Table service"].includes(t)?"Table service":t))];
-  const mode=mapped.length===1?mapped[0]:mapped.length>1?"Mixed":source?.style||s.style||"";
+  const selected=source?.style??s.style??"";
+  // Explicit counter service selections take precedence over inferred menu groups.
+  const mode=counterServiceKind(selected)?selected:mapped.length===1?mapped[0]:mapped.length>1?"Mixed":selected;
   const style=mode==="Buffet Multi"?"Buffet":mode==="Plated Service"?"Table service":mode;
   const layout=(data.seating||[]).filter(t=>t.session===s.name&&t.hall===hall),chairs=layout.reduce((n,t)=>n+t.capacity,0),dining=layout.filter(t=>t.layout?.shape!=="theatre");
   const row=setup.find(r=>r.session===s.name&&(r.hall||hall)===hall);
-  return {session:s.name,hall,pax,style,...(source?.counters?{counters:source.counters}:{}),synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
+  const timings=(data.itinerary||[]).filter(r=>mealServiceMatches(r,s.name));
+  const window=timings.length===1&&/^([01]\d|2[0-3]):[0-5]\d$/.test(timings[0].start)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(timings[0].end)?{serviceStart:timings[0].start,serviceEnd:timings[0].end}:{};
+
+  return {session:s.name,hall,pax,style,...(selected||source?.style===""?{counterKind:counterServiceKind(selected)}:{}),...(counterFields(source??s,s)||{}),...(counterServiceKind(selected)==="live"?window:{}),synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
  });
 }
 

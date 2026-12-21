@@ -1006,3 +1006,5 @@ color-scheme:light!important;
   text-shadow:none!important;
  }
 }
+
+.cclg-matrix-scroll[data-display=qty] :is(.matrix-rule-builder,.matrix-builder-fields){display:none}

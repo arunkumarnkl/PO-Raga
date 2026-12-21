@@ -146,7 +146,7 @@ test("Unrecorded headcounts use matrix advice, explicit zero stays zero",()=>{
  assert.equal(api.staffTimingProjection(timingState,zero).roles.find(r=>r.role==="Floor waiter").count,0);
 });
 test("Timing projection is refreshed on input and change, separately from actual shift totals",()=>{
- assert.match(source,/form\(title,header\+staffingControls\(e,suggestionCell\)/);assert.doesNotMatch(source,/id="staff-timing-preview"|id="staff-settings"/);assert.match(source,/updatePendingStaffRows\(frm,candidate\);refreshStaffLabour\(frm\)/);
+ assert.match(source,/form\(title,header\+counterTools\+staffingControls\(e,suggestionCell\)/);assert.doesNotMatch(source,/id="staff-timing-preview"|id="staff-settings"/);assert.match(source,/updatePendingStaffRows\(frm,candidate\);refreshStaffLabour\(frm\)/);
  assert.match(source,/frm\.addEventListener\("input",onEdit\);frm\.addEventListener\("change",onEdit\);refresh\(\)/);
  assert.match(source,/updatePendingStaffRows\(frm,candidate\)/);
  assert.match(source,/timingFields\.map\(\(\[k\]\)=>k\)/);

@@ -36,7 +36,8 @@ export const yellowCatalogId=productId=>"YPR-"+String(productId).replace(/\.0+$/
 export function splitWarehouseZoneRows(rows){
  const blue=[],yellow=[];
  for(const row of rows||[]){
-  const category=kitchenYellowCategory(row.item||row);
+  const item=row.item||row;
+  const category=item.officeZone==="BLUE"?"":kitchenYellowCategory(item);
   if(category)yellow.push({...row,yellowCategory:category});
   else blue.push(row);
  }

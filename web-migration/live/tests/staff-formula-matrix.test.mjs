@@ -12,10 +12,11 @@ test("legacy guest and table ratios remain unchanged",()=>{
  assert.equal(rows.find(x=>x.name==="Table service").staff,12);
  assert.equal(preview(200,"Premium").rows.find(x=>x.name==="Table service").staff,14);
 });
-test("bar staff bands preserve old thresholds and accept new boundaries",()=>{
- for(const [guests,expected] of [[250,2],[251,3],[350,3],[351,null]])assert.equal(preview(guests).bar,expected);
+test("bar staff bands preserve thresholds and add staff per started group above the final band",()=>{
+ for(const [guests,expected] of [[250,2],[251,3],[350,3],[351,4],[450,4],[451,5]])assert.equal(preview(guests).bar,expected);
  const barBands=[{max:250,count:2},{max:350,count:3},{max:500,count:4}];
- for(const [guests,expected] of [[351,4],[500,4],[501,null]])assert.equal(preview(guests,"Regular",{barBands}).bar,expected);
+ for(const [guests,expected] of [[351,4],[500,4],[501,5],[600,5],[601,6]])assert.equal(preview(guests,"Regular",{barBands}).bar,expected);
+ assert.equal(preview(451,"Regular",{barStepGuests:50}).bar,6);
  assert.throws(()=>M.cleanBarBands([{max:250,count:2},{max:200,count:3}]));
  assert.throws(()=>M.cleanBarBands([{max:250,count:2},{max:350,count:1}]));
 });

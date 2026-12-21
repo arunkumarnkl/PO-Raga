@@ -54,27 +54,9 @@ export function yellowReceiptStatus(fingerprint,receipt,blocked=false){
 async function yellowFingerprint(basis){
  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(basis))))).map(x=>x.toString(16).padStart(2,"0")).join("");
 }
-export async function yellowRoute({request,db,session,access,kitchen,eventContext,canKitchenEdit,audit,blueView}){
- const url=new URL(request.url),path=url.pathname,method=request.method;
- const privileged=access.role==="OPM",editor=canKitchenEdit(session,access,kitchen);
- if(!privileged&&!kitchen)return error("ROLE_FORBIDDEN",403);
- if(path==="/api/ops/yellow/catalog"&&method==="GET")return out({ok:true,categories:YELLOW_CATEGORIES,items:await yellowCatalog(db)});
- const eventMatch=path.match(/^\/api\/ops\/yellow\/event\/([a-z0-9-]{1,64})$/i);
- if(eventMatch&&method==="GET"){
-  const found=await eventContext(eventMatch[1]);
-  if(!found)return error("EVENT_NOT_FOUND",404);
-  const [items,saved,stamp]=await Promise.all([
-   yellowCatalog(db),quantities(db,eventMatch[1]),
-   db.prepare("SELECT status,version,note FROM ops_blue_accessory_handover WHERE event_id=?").bind(eventMatch[1]).first()
-  ]);
-  return out({ok:true,eventId:eventMatch[1],items,quantities:saved,sessions:(found.event.sessions||[]).map(s=>({name:s.name})),
-   handover:stamp||{status:"Draft",version:0,note:""},editable:editor});
- }
- if(path==="/api/ops/yellow/week"&&["GET","POST"].includes(method)){
-  if(!privileged||method==="POST"&&!editor)return error("ROLE_FORBIDDEN",403);
-  const base=await blueView(url.searchParams.get("week")||"");
-  if(!base.ok)return out(base,base.status||400);
-  if(method==="POST"&&!base.canEdit)return error("ROLE_FORBIDDEN",403);
+// Canonical saved preparation comparison: single source for weekly screen and global alert.
+export async function yellowDispatchSnapshot(db,base,receiptMap=null){
+ if(base.incomplete)return {rows:[],eventStatuses:[],incomplete:true};
   const catalog=await yellowCatalog(db),eventIds=base.events.map(e=>e.id),saved=[];
   for(let i=0;i<eventIds.length;i+=80){
    const ids=eventIds.slice(i,i+80);
@@ -96,16 +78,45 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    events:Object.fromEntries(Object.entries(row.events||{}).map(([eventId,x])=>[eventId,{qty:x.qty??null,halls:x.halls||[]}])),
    possibleDuplicate:!row.financeExtra&&!row.officeRequirement&&catalog.some(item=>yellowRowConflict(item,{name:row.name}))
   }));
-  const handovers=await Promise.all(base.events.map(e=>db.prepare(
-   "SELECT status,version FROM ops_blue_accessory_handover WHERE event_id=?").bind(e.id).first()));
+  const handovers=new Map(),receipts=receiptMap||new Map();
+  for(let i=0;i<eventIds.length;i+=80){
+   const ids=JSON.stringify(eventIds.slice(i,i+80));
+   const h=await db.prepare("SELECT event_id,status,version FROM ops_blue_accessory_handover WHERE event_id IN (SELECT value FROM json_each(?))").bind(ids).all();
+   for(const row of h.results||[])handovers.set(row.event_id,row);
+   if(!receiptMap){const r=await db.prepare("SELECT * FROM ops_yellow_dispatch_receipts WHERE event_id IN (SELECT value FROM json_each(?))").bind(ids).all();for(const row of r.results||[])receipts.set(row.event_id,row);}
+  }
   const rows=[...manual,...fromPO];
-  const receipts=await Promise.all(base.events.map(e=>db.prepare("SELECT * FROM ops_yellow_dispatch_receipts WHERE event_id=?").bind(e.id).first()));
-  const eventStatuses=await Promise.all(base.events.map(async(e,i)=>{
-   const fingerprint=await yellowFingerprint(yellowPackingBasis(e,rows,handovers[i],saved.filter(x=>x.eventId===e.id)));
+  const eventStatuses=await Promise.all(base.events.map(async e=>{
+   const receipt=receipts.get(e.id),handover=handovers.get(e.id);
+   const fingerprint=await yellowFingerprint(yellowPackingBasis(e,rows,handover,saved.filter(x=>x.eventId===e.id)));
    const blocked=!!(e.yellowFinanceWarnings?.length||e.officeWarnings?.length);
-   let previous=null;try{previous=JSON.parse(receipts[i]?.printed_quantities||"null");}catch{}
-   return {...e,kitchenHandover:handovers[i]?.status||"Draft",yellowFingerprint:fingerprint,yellowDispatch:yellowReceiptStatus(fingerprint,receipts[i],blocked),yellowBlocked:blocked,yellowPrintedAt:receipts[i]?.snapshot_printed_at||null,yellowQuantityChanges:dispatchQuantityChanges(previous,dispatchQuantitySnapshot(rows,e.id))};
+   let previous=null;try{previous=JSON.parse(receipt?.printed_quantities||"null");}catch{}
+   return {...e,kitchenHandover:handover?.status||"Draft",yellowFingerprint:fingerprint,yellowDispatch:yellowReceiptStatus(fingerprint,receipt,blocked),yellowBlocked:blocked,yellowPrintedAt:receipt?.snapshot_printed_at||null,yellowQuantityChanges:dispatchQuantityChanges(previous,dispatchQuantitySnapshot(rows,e.id))};
   }));
+ return {rows,eventStatuses,incomplete:base.incomplete===true};
+}
+export async function yellowRoute({request,db,session,access,kitchen,eventContext,canKitchenEdit,audit,blueView}){
+ const url=new URL(request.url),path=url.pathname,method=request.method;
+ const privileged=access.role==="OPM",editor=canKitchenEdit(session,access,kitchen);
+ if(!privileged&&!kitchen)return error("ROLE_FORBIDDEN",403);
+ if(path==="/api/ops/yellow/catalog"&&method==="GET")return out({ok:true,categories:YELLOW_CATEGORIES,items:await yellowCatalog(db)});
+ const eventMatch=path.match(/^\/api\/ops\/yellow\/event\/([a-z0-9-]{1,64})$/i);
+ if(eventMatch&&method==="GET"){
+  const found=await eventContext(eventMatch[1]);
+  if(!found)return error("EVENT_NOT_FOUND",404);
+  const [items,saved,stamp]=await Promise.all([
+   yellowCatalog(db),quantities(db,eventMatch[1]),
+   db.prepare("SELECT status,version,note FROM ops_blue_accessory_handover WHERE event_id=?").bind(eventMatch[1]).first()
+  ]);
+  return out({ok:true,eventId:eventMatch[1],items,quantities:saved,sessions:(found.event.sessions||[]).map(s=>({name:s.name})),
+   handover:stamp||{status:"Draft",version:0,note:""},editable:editor,canArchive:privileged&&editor});
+ }
+ if(path==="/api/ops/yellow/week"&&["GET","POST"].includes(method)){
+  if(!privileged||method==="POST"&&!editor)return error("ROLE_FORBIDDEN",403);
+  const base=await blueView(url.searchParams.get("week")||"");
+  if(!base.ok)return out(base,base.status||400);
+  if(method==="POST"&&!base.canEdit)return error("ROLE_FORBIDDEN",403);
+  const {rows,eventStatuses}=await yellowDispatchSnapshot(db,base);
   if(method==="POST"){
    let x;try{x=await request.json()}catch{return error("INVALID_JSON");}
    const e=eventStatuses.find(e=>e.id===x?.eventId);
@@ -131,6 +142,12 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
  if(!editor)return error("ROLE_FORBIDDEN",403);
  let x;try{x=await request.json()}catch{return error("INVALID_JSON")}
  if(path==="/api/ops/yellow/item"){
+  if(x?.action==="archive"){
+   if(!privileged||!/^YEL-[a-f0-9-]{36}$/i.test(x.id||""))return error("ROLE_FORBIDDEN",403);
+   const result=await db.prepare("UPDATE ops_blue_accessories SET active=0,updated_at=unixepoch() WHERE item_id=? AND active=1 AND NOT EXISTS(SELECT 1 FROM ops_blue_accessory_qty WHERE item_id=ops_blue_accessories.item_id)").bind(x.id).run();
+   if(!result.meta?.changes)return error("YELLOW_ITEM_IN_USE",409);
+   await audit(db,"","yellow-item",x.id,"archived",session.id,{});return out({ok:true,itemId:x.id});
+  }
   if(!textOk(x?.name,160)||!YELLOW_CATEGORIES.includes(x.category)||!textOk(x.unit,32))
    return error("INVALID_YELLOW_ITEM");
   const catalog=await manualItems(db);
@@ -141,8 +158,9 @@ export async function yellowRoute({request,db,session,access,kitchen,eventContex
    if(!/^YEL-[a-z0-9-]{1,40}$/i.test(itemId))return error("ONLY_CUSTOM_ITEMS_EDITABLE",403);
    const prior=await db.prepare("SELECT item_id FROM ops_blue_accessories WHERE item_id=? AND active=1").bind(itemId).first();
    if(!prior)return error("UNKNOWN_YELLOW_ITEM",404);
-   await db.prepare("UPDATE ops_blue_accessories SET item_name=?,department=?,unit=?,updated_at=unixepoch() WHERE item_id=?")
-    .bind(x.name.trim(),x.category,x.unit.trim(),itemId).run();
+   const changed=await db.prepare("UPDATE ops_blue_accessories SET item_name=?,department=?,unit=?,updated_at=unixepoch() WHERE item_id=? AND active=1 AND ((unit=? AND department=?) OR NOT EXISTS(SELECT 1 FROM ops_blue_accessory_qty WHERE item_id=ops_blue_accessories.item_id))")
+    .bind(x.name.trim(),x.category,x.unit.trim(),itemId,x.unit.trim(),x.category).run();
+   if(!changed.meta?.changes)return error("YELLOW_ITEM_IN_USE",409);
   }else{
    itemId="YEL-"+crypto.randomUUID();
    await db.prepare("INSERT INTO ops_blue_accessories(item_id,item_name,department,unit) VALUES(?,?,?,?)")

@@ -14,7 +14,7 @@ import {readOfficeWarehouseDemand,officePOSupplement} from "./office-warehouse-d
 import {can} from "./public/permissions.mjs";
 import {loadCompanyLogo} from "./company-logo.mjs";
 // D1-backed draft purchase order history. Every saved snapshot is server-calculated.
-import {loadMasters,validatePlan,loadLookupMasters,cleanSourceAllocation,warehouseRecipeGlasses,orderLocations,validateOrderLocations} from "./po-api.mjs";
+import {loadMasters,validatePlan,loadLookupMasters,cleanSourceAllocation,warehouseRecipeGlasses,orderLocations,validateOrderLocations,orderDestinations,orderAvailabilityWarnings} from "./po-api.mjs";
 import {masterText,masterSelection} from "./po-master-options.mjs";
 import {calculateOrder,records,indexIngredients,resolveHalls} from "./po-engine.mjs";
 import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierExportTable} from "./supplier-docx.mjs";
@@ -183,9 +183,10 @@ export async function calculateSnapshot(env,input,session=null,{previewMixerQuot
  const venue=lookup.venues.find(v=>v.name.trim().toLowerCase()===meta.venue.trim().toLowerCase());
  const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
  if(await warehouseRecipeGlasses(env.DB,meta.venue,lookup))plan.warehouseRecipeGlasses=true;
- validateOrderLocations(plan,data.ingredients,await orderLocations(env.DB,data.ingredients,lookup.vendors));
+ const locations=await orderLocations(env.DB,data.ingredients,lookup.vendors),destinations=orderDestinations(lookup.vendors);
+ validateOrderLocations(plan,data.ingredients,locations,destinations);
  await prepareReviewedOffers(env.DB,data,plan,meta.eventDate);
- Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);assertProtectedProcurementSnapshot(plan,result);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Object.assign(Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED"),{details:result.issues});const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
+ Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);result.availabilityWarnings=orderAvailabilityWarnings(result.order,locations,destinations);assertProtectedProcurementSnapshot(plan,result);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Object.assign(Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED"),{details:result.issues});const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 // Auto-send only to an exact previously submitted source/vendor pair.
 export function drinksAmendmentLogistics(previous,saved,oldSaved,record){
  const p=previous.logistics||{},changed=k=>JSON.stringify(saved[k]??"")!==JSON.stringify(oldSaved[k]??"");
@@ -437,8 +438,9 @@ export async function historyRoute(request,env,session,csrfOkay){
    if(saved.customPORecipes)updatedPlan.customPORecipes=saved.customPORecipes;
    if(saved.standalonePackageSelection)updatedPlan.standalonePackageSelection=saved.standalonePackageSelection;
    const data=await loadMasters(env.DB);
-   const locations=await orderLocations(env.DB,data.ingredients);
-   validateOrderLocations({sourceOverrides:Object.fromEntries(Object.entries(changes).filter(([,x])=>x.warehouseQty>0).map(([id])=>[id,"Unit"]))},data.ingredients,locations);
+   const {vendors}=await loadLookupMasters(env.DB);
+   const locations=await orderLocations(env.DB,data.ingredients,vendors),destinations=orderDestinations(vendors);
+   validateOrderLocations({sourceOverrides:Object.fromEntries(Object.entries(changes).filter(([,x])=>x.warehouseQty>0).map(([id])=>[id,"Unit"]))},data.ingredients,locations,destinations);
    if(saved.warehouseRecipeGlasses===true)updatedPlan.warehouseRecipeGlasses=true;
    await prepareReviewedOffers(env.DB,data,updatedPlan,saved.eventDate);
    snapshot=calculateOrder(data,updatedPlan);assertProtectedProcurementSnapshot(updatedPlan,snapshot);
@@ -451,11 +453,11 @@ export async function historyRoute(request,env,session,csrfOkay){
    return result;
   };
   const newDestinations=snapshot.order.filter(row=>Object.hasOwn(changes,String(row.id))&&!before.order.some(old=>String(old.id)===String(row.id)&&old.source===row.source));
+  let routingLocations,routingDestinations;
   try{
-   if(newDestinations.length){
-    const data=await loadMasters(env.DB),locations=await orderLocations(env.DB,data.ingredients);
-    for(const row of newDestinations)validateOrderLocations({sourceOverrides:{[row.id]:row.source}},data.ingredients,locations);
-   }
+   const data=await loadMasters(env.DB),{vendors}=await loadLookupMasters(env.DB);
+   routingLocations=await orderLocations(env.DB,data.ingredients,vendors);routingDestinations=orderDestinations(vendors);
+   for(const row of newDestinations)validateOrderLocations({sourceOverrides:{[row.id]:row.source}},data.ingredients,routingLocations,routingDestinations);
   }catch(e){return refuse(e.message==="PRODUCT_NOT_AVAILABLE_AT_LOCATION"?e.message:"INVALID_SOURCE_ALLOCATION",422);}
   const old=totals(before.order),fresh=totals(snapshot.order);
   if(old.size!==fresh.size||[...old].some(([key,qty])=>fresh.get(key)!==qty))
@@ -475,6 +477,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   }
   // Routing changes only the selected destinations. Keep all other saved lines as they were.
   snapshot.order=[...before.order.filter(row=>!Object.hasOwn(changes,String(row.id))),...snapshot.order.filter(row=>Object.hasOwn(changes,String(row.id)))].sort((a,b)=>a.source.localeCompare(b.source)||a.ingredient.localeCompare(b.ingredient));
+  snapshot.availabilityWarnings=orderAvailabilityWarnings(snapshot.order,routingLocations,routingDestinations);
   const recalculated=new Map(snapshot.breakdownRows.map(row=>[String(row.id),row]));
   snapshot.breakdownRows=(before.breakdownRows||[]).map(row=>Object.hasOwn(changes,String(row.id))?recalculated.get(String(row.id))||row:row);
   snapshot.meta=before.meta||snapshot.meta;
