@@ -19,7 +19,7 @@ import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} fro
 import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {floorAttachmentScopes,floorAttachmentURL,floorMeasurements,isFloorImageName} from "./event-seating.mjs";
-import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint,openFloorReference} from "./event-seating-ui.mjs";
+import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint,openFloorReference,mountEventDocumentPreview} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
@@ -1501,6 +1501,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const overviewOnly=[...layout.children].filter(n=>n===banner||n===reuse||n.classList.contains('ops-work-tools'));
    const sections=[...form.querySelectorAll('[data-doc-section]')];
+   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,mode:state.eventPreviewMode||(matchMedia("(min-width:1200px)").matches?"split":"grid"),onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live};}}):null;
    const independent=()=>[...content.children].filter(n=>n!==main);
    const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
@@ -1526,7 +1527,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const chosen=tabTargets.get(which);updateRibbonGroup(which);
+    const chosen=tabTargets.get(which);updateRibbonGroup(which);documentPreview?.section(groupOf(which)==='management'?'other':which);
     shell.dataset.documentView='ribbon';
     content.removeAttribute('data-event-inactive');
     for(const node of overviewOnly)setInactive(node,which!=='details');

@@ -1720,6 +1720,20 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
   assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
   if(counterOnly){
+   const split=page.locator('[data-event-preview-mode="split"]');
+   await split.click();
+   const preview=page.locator(".ops-event-live-preview");
+   await preview.waitFor({state:"visible"});
+   const frame=preview.locator("iframe");
+   await frame.locator("xpath=..").waitFor();
+   await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("LIVE REFERENCE PREVIEW"));
+   assert.equal(await frame.getAttribute("sandbox"),"");
+   const name=page.locator('[name="eventTitle"]');
+   await name.fill("Preview update only");
+   await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
+   await name.fill("QA event");
+   await page.locator('[data-event-preview-mode="grid"]').click();
+   assert.equal(await preview.isVisible(),false);
    const mealTable=page.locator(".ops-meal-session-table");
   // Exercise the actual Event Sheet meal counter controls with a real browser.
   const service=mealTable.locator('select[name="eventSessionStyle"]'),counters=mealTable.locator('input[name="mealCounters"]');

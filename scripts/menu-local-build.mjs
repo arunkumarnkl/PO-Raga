@@ -7,6 +7,19 @@ const once=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Integrated renderer s
 // Opaque-origin sandbox cannot use browser storage. Supply private in-memory
 // storage only inside the isolated document, before any original code runs.
 const shim=`<script>(function(){for(const name of ['localStorage','sessionStorage']){const data=new Map();Object.defineProperty(window,name,{value:Object.freeze({getItem:k=>data.has(String(k))?data.get(String(k)):null,setItem:(k,v)=>data.set(String(k),String(v)),removeItem:k=>data.delete(String(k)),clear:()=>data.clear(),key:i=>[...data.keys()][i]??null,get length(){return data.size}})});}})();</script>`;
+// Integrated print workspace: left editing/format rail and live paper on the right.
+// Preserve the original theme gallery as a separate right-hand rail on wide screens.
+const integratedWorkspaceStyle=`<style id="raga-integrated-workspace-layout">
+@media screen{
+#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(245px,32fr) minmax(0,50fr) minmax(175px,18fr)!important;grid-template-areas:"editor canvas gallery"!important}
+#lab-workspace[data-studio-view="print"]:not([data-expanded=yes]){grid-template-columns:minmax(245px,36fr) minmax(0,64fr)!important;grid-template-areas:"editor canvas"!important}
+#lab-workspace[data-studio-view="style"] #lab-original-theme-gallery,#lab-workspace[data-studio-view="style"] #lab-editor,#lab-workspace[data-studio-view="print"] #lab-editor{background:#fffdf7!important;border-color:#cdbb91!important}
+#lab-workspace[data-studio-view]:not([data-studio-view=""]) #po-raga-lab-output{background:#f5f0e4!important}
+#lab-workspace[data-studio-view="style"] #lab-editor-heading,#lab-workspace[data-studio-view="print"] #lab-editor-heading{color:#59431d}
+@media(max-width:960px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(205px,38fr) minmax(0,62fr)!important;grid-template-areas:"editor canvas"!important}#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]) #lab-original-theme-gallery{display:none!important}}
+@media(max-width:640px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]),#lab-workspace[data-studio-view="print"]:not([data-expanded=yes]){grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(160px,43%) minmax(0,57%);grid-template-areas:"editor" "canvas"!important}}
+}
+</style>`;
 export function integratedHtml(original,logo){
  let h=makePreviewHtml(original);
  h=once(h,'<head>','<head>'+shim);
@@ -16,6 +29,7 @@ export function integratedHtml(original,logo){
  h=once(h,'async function loadGitHubCompanyLogo() {',`async function loadGitHubCompanyLogo() { state.sharedCompanyLogo='data:image/png;base64,${logo}';applySharedLogos();renderPreview();return true;`);
  // Suppress the unsupported original file picker in linked-only workspace.
  h=once(h,'<label>Open saved-menu preview file','<label hidden>Open saved-menu preview file');
+ h=once(h,'</head>',integratedWorkspaceStyle+'</head>');
  return h;
 }
 export function integratedBridge(source){

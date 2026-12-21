@@ -311,9 +311,9 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 5px}
 .reference-menu-column[data-meal-kind="reception"]>h4{background:#E3D9ED;color:#58406D}
 .reference-menu-column[data-meal-kind="dinner"]>h4{background:#CBB78D;color:#513D20}
 `;
-export function eventSheetPrintDocument(kind,event,sheet){
+export function eventSheetPrintDocument(kind,event,sheet,{preview=false}={}){
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
- if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
+ if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<(preview?0:1))throw Error("Save the Event Sheet first.");
  const d=sheet.data||{},info=d.eventInfo||{},rows=v=>Array.isArray(v)?v:[];
  const final=sheet.status==="Final"&&sheet.plannerApproved===true&&sheet.clientApproved===true;
  if(kind==='staffing'&&!final)throw Error("Final Client and Planner approval is required for staffing handover.");
@@ -325,12 +325,12 @@ export function eventSheetPrintDocument(kind,event,sheet){
  const sections=[];
  const sessions=Array.isArray(info.sessions)?info.sessions:rows(event.sessions);
  const label=kind.charAt(0).toUpperCase()+kind.slice(1);
- const status=sheet.archive?"ARCHIVED REVISION — NOT A CURRENT SERVICE ISSUE":final?"FINAL — approved Event Sheet":preliminary?"PRELIMINARY — Event Overview & Run Sheet only":"DRAFT / UNDER REVIEW — NOT APPROVED FOR SERVICE";
+ const status=preview?"LIVE REFERENCE PREVIEW — NOT A SERVICE OR PRINT ISSUE":sheet.archive?"ARCHIVED REVISION — NOT A CURRENT SERVICE ISSUE":final?"FINAL — approved Event Sheet":preliminary?"PRELIMINARY — Event Overview & Run Sheet only":"DRAFT / UNDER REVIEW — NOT APPROVED FOR SERVICE";
  const detailRows=[["Event no.",info.eventNo||event.no],["Event title",info.title||event.title],["Venue",info.venueName||event.venue],["Date",info.date||event.date],["Event type",d.eventType],["Arrival",info.arrivalTime],...(client||planner||internal&&!preliminary?[["Bride / Groom",[d.brideName,d.groomName].filter(Boolean).join(" / ")]]:[]),...(internal&&!preliminary?[["Contact on the day",[info.dayName,info.dayPhone].filter(Boolean).join(" · ")]]:[]),...(planner?[["Venue contact",[info.venueContactName,info.venueContactPhone].filter(Boolean).join(" · ")],["Client contact",[info.clientContactName,info.clientContactPhone].filter(Boolean).join(" · ")]]:[])];
  const office=planner?rows(event.officeBookings).filter(x=>x.status!=="Not required"||x.supplier):[];
  const details='<table><tbody>'+detailRows.filter(x=>x[1]).map(([k,v])=>'<tr><th scope="row">'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join("")+'</tbody></table>';
  const allocations=planner?'<table><thead><tr><th colspan="2">Office to Arrange</th></tr></thead><tbody>'+(office.length?office.map(x=>'<tr><th>'+esc(x.type)+'</th><td>'+esc([x.supplier||"Not assigned",x.status].filter(Boolean).join(" · "))+'</td></tr>').join(""):'<tr><td colspan="2">No linked allocations recorded in this document.</td></tr>')+'</tbody></table>':"";
- sections.push('<header class="event-heading"><p class="brand">RAGASAAN</p><h1>Event Sheet · '+esc(label)+' version</h1><p class="event-approval'+(final?' is-final':'')+'">'+esc(status)+' · Revision '+esc(sheet.revision)+'</p><div class="reference-overview'+(planner?'':' single')+'">'+details+allocations+'</div></header>');
+ sections.push('<header class="event-heading"><p class="brand">RAGASAAN</p><h1>Event Sheet · '+esc(label)+' version</h1><p class="event-approval'+(final?' is-final':'')+'">'+esc(status)+(preview?(sheet.revision?' · Saved revision '+esc(sheet.revision):' · Not yet saved'):' · Revision '+esc(sheet.revision))+'</p><div class="reference-overview'+(planner?'':' single')+'">'+details+allocations+'</div></header>');
  if(sheet.archive)sections.push(boxNotes("Historical copy","event-notes",[para("Capture type",sheet.archive.provenance==="legacy-capture"?"Legacy capture — linked Planning details reflect migration capture, not necessarily original approval.":"Captured at final approval"),para("Captured",sheet.archive.capturedAt?new Date(sheet.archive.capturedAt*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}):""),para("Planning snapshot",sheet.archive.hasPlanningSnapshot?"Captured":"Unavailable; no live data substituted")]));
  const mealTiming=x=>(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>r.session===x.name&&[x.name,x.name+" service","Formal "+x.name+" service"].some(v=>String(r.activity||"").toLowerCase()===v.toLowerCase()));
  const access=(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>!r.session&&/^supplier access$/i.test(r.activity||""));
@@ -364,7 +364,7 @@ export function eventSheetPrintDocument(kind,event,sheet){
   if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes]),"event-supplier"));
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
  }
- return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title><style>'+EVENT_PRINT_STYLE+'</style><body>'+sections.join("")+'<button id="print-event-sheet">Print / Save PDF</button></body></html>';
+ return '<!doctype html><html lang="en"><meta charset="utf-8">'+(preview?'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">':'')+'<title>Event Sheet · '+esc(label)+'</title><style>'+EVENT_PRINT_STYLE+(preview?'@media screen{body{padding:9mm;width:210mm;min-height:297mm}.event-approval{color:#713f12!important}}':'')+'</style><body>'+sections.join("")+(preview?'':'<button id="print-event-sheet">Print / Save PDF</button>')+'</body></html>';
 }
 // Hall grouping and the three-column Bar table are shared by entry and print.
 // Render callbacks supply editable controls or saved, escaped text, never copies
@@ -425,6 +425,33 @@ export function eventSectionPrintDocument(kind,event,sheet){
  const group=(name,rows)=>'<section class="event-setup"><h2>'+esc(name)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
  let body=kind==='hall-setup'?groupedSetupPrint(sessions,d,event):group("Meal package overview",sessions.map(m=>[m.hall,m.pax,(d.approvedDrinksPackages||[]).filter(p=>p.sessions?.includes(m.name)).map(p=>p.name).join(" + ")||legacyDrinksPackageName(m.pack)]))+barServicePrint(sessions,hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||''),d);
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>'+EVENT_PRINT_STYLE+'</style><body><header class="event-heading"><p class="brand">RAGASAAN</p><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p class="event-approval'+(final?' is-final':'')+'">'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</p></header><div class="'+''+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
+}
+// Live reference preview, never a print/approval action. Keep the original form
+// and the saved-document endpoint separate. No script or top navigation in the frame.
+export function eventSheetPreviewDocument(event,saved,liveData){
+ const sheet={...saved,revision:saved?.revision||0,data:{...(saved?.data||{}),...(liveData||{})}};
+ if(liveData){sheet.status="Draft";sheet.plannerApproved=false;sheet.clientApproved=false;sheet.menuReview=null;delete sheet.archive;}
+ return eventSheetPrintDocument("planner",event,sheet,{preview:true});
+}
+export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChange}){
+ const doc=shell.ownerDocument,tools=doc.createElement("div"),aside=doc.createElement("aside"),heading=doc.createElement("div"),note=doc.createElement("p"),frameBox=doc.createElement("div"),frame=doc.createElement("iframe");
+ tools.className="ops-event-preview-tools";aside.className="ops-event-live-preview";aside.setAttribute("aria-label","Live Event Sheet preview");
+ heading.className="ops-event-preview-heading";heading.textContent="Live A4 preview";
+ note.className="ops-work-note";note.textContent="Reference only · linked approvals and orders use saved records.";
+ frameBox.className="ops-event-preview-frame";frame.title="Live Event Sheet reference preview";frame.setAttribute("sandbox","");frame.setAttribute("referrerpolicy","no-referrer");frameBox.append(frame);
+ const print=doc.createElement("button");print.type="button";print.dataset.opsAction="print-event-sheet:planner";print.textContent="Print saved Event Sheet";aside.append(heading,note,frameBox,print);
+ const choices=[["split","Editor + preview"],["grid","Full-width grid"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
+ shell.before(tools);shell.append(aside);let section="",timer=0,last="";
+ const eligible=()=>!["menu","floor","prints","other","finance","client","tasting","client-portal","approval-department-handover"].includes(section);
+ const fit=()=>{const w=frameBox.clientWidth;if(!w)return;const scale=Math.min(1,w/794),h=frameBox.clientHeight||600;frame.style.width="794px";frame.style.height=Math.ceil(h/scale)+"px";frame.style.transform="scale("+scale+")";};
+ if(typeof ResizeObserver==="function"){const observer=new ResizeObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}fit();});observer.observe(frameBox);}
+ const refresh=()=>{if(!aside.isConnected||aside.hidden)return;try{const {event,saved,live}=readModel();if(!event)return;const markup=eventSheetPreviewDocument(event,saved,live);if(markup!==last){last=markup;frame.srcdoc=markup;}print.disabled=!saved?.revision;note.textContent=live?"Live draft · approval and linked PO details use saved records.":"Saved reference · use Print saved for the issued document.";fit();}catch{note.textContent="Complete the current inputs to refresh the draft preview.";print.disabled=true;}};
+ const update=()=>{const active=eligible();tools.hidden=!active;aside.hidden=!active||mode!=="split";shell.toggleAttribute("data-live-preview",!aside.hidden);for(const [key,b] of choices)b.setAttribute("aria-pressed",String(key===mode));if(!aside.hidden)requestAnimationFrame(refresh);};
+ const schedule=()=>{clearTimeout(timer);timer=setTimeout(refresh,250);};
+ for(const name of ["input","change"])form.addEventListener(name,schedule);
+ // Structural edits (add/remove meal, itinerary or setup rows) also update the preview.
+ if(typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!form.isConnected){observer.disconnect();return;}schedule();});observer.observe(form,{childList:true,subtree:true});}
+ update();return {section:key=>{section=key;update();}};
 }
 export function openEventSheetPrint(kind,event,sheet,popup){
  const markup=['hall-setup','drinks-package'].includes(kind)?eventSectionPrintDocument(kind,event,sheet):eventSheetPrintDocument(kind,event,sheet);
