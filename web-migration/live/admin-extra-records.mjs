@@ -62,12 +62,14 @@ export async function adminExtraRecordsRoute(request,env,session,csrfOkay){
    const match=old.find(r=>escName(r.name)===key);
    if(match)return fail("USE_EXISTING_ITEM_INSTEAD",409,{existingId:match.id,existingName:match.name});
   }
-  const id="X-"+crypto.randomUUID(),nativeStatus=INTEGRATED.has(x.recordType)?"Integrated":"Reference Only";
+  const bluePacking=x.recordType==="Blue Zone"&&x.scope==="Permanent"&&x.destination==="blue-packing";
+  if(bluePacking&&/\bgarnish(?:es)?\b/i.test(x.name+" "+x.category))return fail("INVALID_EXTRA_RECORD");
+  const id=(bluePacking?"BZ-":"X-")+crypto.randomUUID(),nativeStatus=INTEGRATED.has(x.recordType)?"Integrated":"Reference Only";
   const q=[
    db.prepare("INSERT INTO ops_admin_extra_records(id,record_type,record_name,name_key,category,unit,description,record_scope,event_id,valid_from,valid_to,native_status,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
     .bind(id,x.recordType,x.name.trim(),key,x.category?.trim()||"",x.unit||"Each",x.description?.trim()||"",x.scope,eventId,from,to,nativeStatus,session.id,session.id)
   ];
-  if(x.recordType==="Blue Zone")
+  if(x.recordType==="Blue Zone"&&!bluePacking)
    q.push(db.prepare("INSERT INTO ops_blue_accessories(item_id,item_name,department,unit,active) VALUES(?,?,?,?,1)")
     .bind(id,x.name.trim(),x.category?.trim()||"Additional Service Accessories",x.unit||"Each"));
   else if(x.recordType==="Purple Zone"||x.recordType==="Green Zone")

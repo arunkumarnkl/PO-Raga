@@ -21,7 +21,7 @@ export function cleanKitchenRequirements(input,catalogue,event){
   if(!item&&catalogue.some(x=>(row.zone==='REVIEW'||x.zone===row.zone)&&x.name.trim().toLowerCase()===name.toLowerCase()))throw Error('Select the existing catalogue item instead of duplicating it');
   const key=JSON.stringify([row.zone,itemId||name.toLowerCase(),session,hall]);
   if(seen.has(key))throw Error('Duplicate requirement — edit its quantity instead');seen.add(key);
-  return {zone:row.zone,itemId,name,unit,qty:row.qty,session,hall};
+  return {zone:row.zone,itemId,name,unit,qty:row.qty,session,hall,...(!item&&row.zone!=='REVIEW'&&row.eventOnly===true?{eventOnly:true}:{})};
  });
 }
 // Saved Yellow quantities share the existing catalogue identifiers. Keep them
@@ -44,7 +44,7 @@ export async function kitchenRequirementsRoute({db,request,found,session,canEdit
  const [blue,yellow,sheet,linked]=await Promise.all([kitchenBlueCatalogue(db),yellowCatalog(db),db.prepare('SELECT revision,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id=?').bind(id).first(),kitchenRequirementLinks(db,found.event)]);
  const catalogue=[...blue.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'BLUE'})),...yellow.map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.category,zone:'YELLOW'}))].filter(i=>!/\bgarnish(?:es)?\b/i.test(i.category+' '+i.name));
  const editable=canEdit&&(!plannerEdit||!!sheet&&sheet.status!=='Final'&&!sheet.planner_approved_at&&!sheet.client_approved_at);
- if(request.method==='GET')return result({ok:true,eventId:id,revision:existing?.revision||0,rows:existing?JSON.parse(existing.payload):[],linked,editable,catalogue:editable?catalogue:[],sessions:(found.event.sessions||[]).map(s=>({name:s.name,hall:s.hall||found.event.hall||''})),hall:found.event.hall||''});
+ if(request.method==='GET')return result({ok:true,eventId:id,revision:existing?.revision||0,rows:existing?JSON.parse(existing.payload):[],linked,editable,canCreatePermanent:editable&&session.role==='Admin',catalogue:editable?catalogue:[],sessions:(found.event.sessions||[]).map(s=>({name:s.name,hall:s.hall||found.event.hall||''})),hall:found.event.hall||''});
  if(request.method!=='POST')return result({ok:false,error:'METHOD_NOT_ALLOWED'},405);
  if(!editable)return result({ok:false,error:'KITCHEN_REQUIREMENTS_READ_ONLY'},403);
  const raw=await request.text();if(raw.length>100000)return result({ok:false,error:'REQUEST_TOO_LARGE'},413);

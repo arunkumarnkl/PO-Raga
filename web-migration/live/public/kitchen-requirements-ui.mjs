@@ -68,14 +68,38 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
   if(zoneFilter){meal.parentElement.hidden=true;hall.parentElement.hidden=true;}
   const refreshHall=()=>fill(hall,[['','All halls'],...[...new Set([data.hall,...data.sessions.filter(x=>!meal.value||x.name===meal.value).map(x=>x.hall)].filter(Boolean))].map(h=>[h,h])]);meal.onchange=refreshHall;refreshHall();
   const items=()=>{const q=search.value.trim().toLowerCase();fill(item,[['','Choose item'],['custom','+ Custom item'],...data.catalogue.filter(x=>x.zone===zone.value&&(!q||[x.name,x.category].join(' ').toLowerCase().includes(q))).map(x=>[x.id,x.name+' · '+x.unit])]);toggle();};
-  const toggle=()=>{const custom=item.value==='custom';customName.parentElement.hidden=customUnit.parentElement.hidden=!custom;unitDisplay.hidden=custom;unitDisplay.textContent=data.catalogue.find(x=>x.id===item.value&&x.zone===zone.value)?.unit||'—';};
+  let permanent;
+  const toggle=()=>{const custom=item.value==='custom';if(permanent)permanent.hidden=!custom;customName.parentElement.hidden=customUnit.parentElement.hidden=!custom;unitDisplay.hidden=custom;unitDisplay.textContent=data.catalogue.find(x=>x.id===item.value&&x.zone===zone.value)?.unit||'—';};
   zone.onchange=items;search.oninput=items;item.onchange=toggle;items();
   const add=el('button','+');add.type='button';add.className='ops-floor-icon';add.title='Add item';add.setAttribute('aria-label','Add item');const addCell=el('td');addCell.append(add);fields.append(addCell);
-  add.onclick=()=>{try{if(busy||!item.value)throw Error('Select an item');const master=data.catalogue.find(x=>x.zone===zone.value&&x.id===item.value),name=master?.name||customName.value.trim(),unit=master?.unit||customUnit.value.trim(),n=Number(qty.value);if(!name||!unit||!Number.isSafeInteger(n)||n<1||n>1000000)throw Error('Enter item and positive whole quantity');const row={zone:zone.value,itemId:master?.id||'',name,unit,qty:n,session:meal.value,hall:hall.value};if(rows.some(r=>r.zone===row.zone&&(r.itemId||r.name.toLowerCase())===(row.itemId||row.name.toLowerCase())&&r.session===row.session&&r.hall===row.hall))throw Error('Already listed — edit quantity in the table');const matching=(data.linked||[]).filter(x=>x.zone===row.zone&&(x.id===row.itemId||x.name.trim().toLowerCase()===row.name.trim().toLowerCase()));if(matching.length&&!d.defaultView.confirm('This item is already on a linked PO ('+matching.map(x=>x.qty+' '+x.unit).join(', ')+'). Add only a genuinely additional requirement?'))return;rows.push(row);dirty=true;customName.value='';qty.value='1';render();status.textContent='Unsaved requirements';}catch(e){status.textContent=e.message;}};
+  add.onclick=()=>{try{if(busy||!item.value)throw Error('Select an item');const master=data.catalogue.find(x=>x.zone===zone.value&&x.id===item.value),name=master?.name||customName.value.trim(),unit=master?.unit||customUnit.value.trim(),n=Number(qty.value);if(!name||!unit||!Number.isSafeInteger(n)||n<1||n>1000000)throw Error('Enter item and positive whole quantity');const row={...(zoneFilter&&!master?{eventOnly:true}:{}),zone:zone.value,itemId:master?.id||'',name,unit,qty:n,session:meal.value,hall:hall.value};if(rows.some(r=>r.zone===row.zone&&(r.itemId||r.name.toLowerCase())===(row.itemId||row.name.toLowerCase())&&r.session===row.session&&r.hall===row.hall))throw Error('Already listed — edit quantity in the table');const matching=(data.linked||[]).filter(x=>x.zone===row.zone&&(x.id===row.itemId||x.name.trim().toLowerCase()===row.name.trim().toLowerCase()));if(matching.length&&!d.defaultView.confirm('This item is already on a linked PO ('+matching.map(x=>x.qty+' '+x.unit).join(', ')+'). Add only a genuinely additional requirement?'))return;rows.push(row);dirty=true;customName.value='';qty.value='1';render();status.textContent='Unsaved requirements';}catch(e){status.textContent=e.message;}};
   if(zoneFilter){
    const line=el('div');line.className='ops-work-actions';
    line.append(...itemCell.children,...unitCell.children,qty,add);entryRow=line;
    add.textContent='+ Add to event';add.className='secondary';
+   if(data.canCreatePermanent){
+    permanent=el('span');permanent.hidden=true;
+    const category=el('select'),create=el('button','Save permanently');
+    category.setAttribute('aria-label','Permanent item category');
+    const categories=zoneFilter==='YELLOW'?['Warehouse CCLG & service equipment','Tea, coffee & creams','Canapé & Service Accessories','Glassware']:['Unit List',...new Set(data.catalogue.filter(i=>i.zone==='BLUE'&&i.category!=='Unit List').map(i=>i.category))];
+    fill(category,categories.map(v=>[v,v]));create.type='button';
+    create.onclick=async()=>{
+     const name=customName.value.trim(),unit=customUnit.value.trim();
+     if(!name||name.length>150||!unit||/\bgarnish(?:es)?\b/i.test(name)){status.textContent='Enter a valid packing item and unit.';return;}
+     if(data.catalogue.some(i=>i.zone===zoneFilter&&i.name.trim().toLowerCase()===name.toLowerCase())){status.textContent='Already listed. Select the existing item.';return;}
+     if(busy||dirty){status.textContent='Save event changes first.';return;}
+     busy=true;list.inert=true;
+     try{
+      const payload={name,unit,category:category.value};
+      const result=zoneFilter==='BLUE'?await call('/api/admin/extra-records','POST',{...payload,scope:'Permanent',recordType:'Blue Zone',destination:'blue-packing'}):await call('/api/ops/yellow/item','POST',payload);
+      if(!active())return;
+      const id=result.itemId||result.id;
+      data.catalogue.push({...payload,id,zone:zoneFilter});search.value='';items();item.value=id;toggle();
+      status.textContent='Catalogue item saved. Add a quantity only if needed for this event.';
+     }catch(e){if(active())status.textContent=e.message;}finally{busy=false;list.inert=false;}
+    };
+    permanent.append(category,create);line.append(permanent);
+   }
   }
   actions.append(save);
   save.onclick=async()=>{if(!active()||busy||!dirty)return;busy=true;save.disabled=true;if(zoneFilter&&rows.some(r=>r.zone===zoneFilter&&(!Number.isSafeInteger(r.qty)||r.qty<1||r.qty>1000000))){busy=false;save.disabled=false;status.textContent='Enter positive whole quantities.';return;}fields.inert=list.inert=true;status.textContent='Saving requirements…';try{const r=await call(path,'POST',{expectedRevision:data.revision,rows});if(!active())return;data.revision=r.revision;rows=structuredClone(r.rows);dirty=false;if(typeof BroadcastChannel==='function'){const c=new BroadcastChannel('ragasaan-workspace-updates');c.postMessage('warehouse-requirements-saved');c.close();}status.textContent='Saved · Warehouse review required. Existing PO quantities unchanged.';if(zoneFilter&&onSaved){try{await onSaved();}catch{if(active())status.textContent='Saved. Refresh to reload packing quantities.';}}else void refreshLinked();}catch(e){if(active())status.textContent='Save failed: '+e.message;}finally{busy=false;if(active()){fields.inert=list.inert=false;render();}}};

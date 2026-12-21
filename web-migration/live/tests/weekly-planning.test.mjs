@@ -1316,3 +1316,25 @@ test("Temporary packing items stay on one event and reject stale edits",async()=
  }
  }finally{sql.close();}
 });
+test("Permanent packing items stay in their own zone and temporary items stay off both catalogues",async()=>{
+ const {request,sql}=await fixture();
+ try{
+ const doc=await load(request),e=event(doc.state);doc.state.events.push(e);assert.equal((await save(request,doc)).status,200);
+ sql.prepare("INSERT INTO ops_event_sheet(event_id,updated_by) VALUES(?,?)").run(e.id,ROOT);
+ const path="/api/ops/kitchen-requirements/"+e.id;
+ const payload={name:"Blue test tote",unit:"Each",category:"Unit List",scope:"Permanent",recordType:"Blue Zone",destination:"blue-packing"};
+ assert.equal((await request("/api/admin/extra-records",PLANNER,payload)).status,403);
+ const blue=await request("/api/admin/extra-records",ROOT,payload);assert.equal(blue.status,201,await blue.clone().text());
+ const yellow=await request("/api/ops/yellow/item",ROOT,{name:"Yellow test tray",category:"Canapé & Service Accessories",unit:"Each"});assert.equal(yellow.status,201);
+ const data=await (await request(path,ROOT)).json();
+ assert.deepEqual(data.catalogue.filter(i=>i.name===payload.name).map(i=>i.zone),["BLUE"]);
+ assert.deepEqual(data.catalogue.filter(i=>i.name==="Yellow test tray").map(i=>i.zone),["YELLOW"]);
+ const rows=["BLUE","YELLOW"].map(zone=>({zone,name:"Temporary "+zone,unit:"Each",qty:3,eventOnly:true}));
+ const saved=await request(path,ROOT,{expectedRevision:data.revision,rows});assert.equal(saved.status,200,await saved.clone().text());
+ const after=await (await request(path,ROOT)).json();assert.equal(after.rows.filter(i=>i.eventOnly).length,2);
+ assert.ok(!after.catalogue.some(i=>i.name.startsWith("Temporary ")));
+ const view=await (await request("/api/ops/blue-zone?week="+e.date,ROOT)).json();
+ assert.ok(view.rows.some(i=>i.name.includes("Temporary BLUE")&&i.events[e.id]?.qty===3));
+ assert.ok(view.yellowRows.some(i=>i.name.includes("Temporary YELLOW")&&i.events[e.id]?.qty===3));
+ }finally{sql.close();}
+});

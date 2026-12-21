@@ -515,7 +515,7 @@ async function loadReviewedCCLGOffers(db,masters){
  masters.reviewedCCLGOffers=(await db.prepare("SELECT * FROM r22_supplier_offers WHERE available=1 AND price_basis='hire'").all()).results||[];
 }
 async function masterData(db){
- const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
+ const [l,rows,packing]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all(),db.prepare("SELECT id,record_name AS name,category,unit FROM ops_admin_extra_records WHERE active=1 AND record_type='Blue Zone' AND record_scope='Permanent' AND id LIKE 'BZ-%' ORDER BY record_name").all()]);
  const matrices=Object.fromEntries((rows.results||[]).map(r=>[r.dataset,JSON.parse(r.payload)]));
  const raw=Object.fromEntries(Object.entries(matrices).map(([k,v])=>[k,records(v)]));
  const venueRecords=new Map();
@@ -541,7 +541,7 @@ async function masterData(db){
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>(isUnitEquipmentProduct(x)||group(displayCategory(x,x.Source))===E.ACCESSORIES)?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
- return {productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,venueContacts,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
+ return {bluePacking:packing.results||[],productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,venueContacts,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
 }
 function group(raw){
  if(/wine|beer|spirit|tequila|liqueur|champagne|alcohol/i.test(raw))return "Alcohol";
@@ -783,7 +783,7 @@ function blueCatalogueRows(rec,masters){
   }
  }
  const catalog=splitWarehouseZoneRows(catalogue).blue.sort((a,b)=>E.CATEGORIES.indexOf(a.category)-E.CATEGORIES.indexOf(b.category)||a.name.localeCompare(b.name));
- return catalog;
+ return catalog.concat((masters.bluePacking||[]).map(i=>({...i,pack:1,stockTracked:false,events:{}})));
 }
 // Read-only event projection of the two saved PO sources. Reuse the same
 // allocation calculation as Warehouse, including linked glassware exclusion.
