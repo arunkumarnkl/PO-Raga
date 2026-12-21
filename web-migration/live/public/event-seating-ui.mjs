@@ -428,7 +428,7 @@ export function eventSectionPrintDocument(kind,event,sheet){
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>'+title+'</title><style>'+EVENT_PRINT_STYLE+'</style><body><header class="event-heading"><p class="brand">RAGASAAN</p><h1>'+title+'</h1><p>'+esc([event.no||event.id,event.date,event.venue].filter(Boolean).join(' · '))+' · Revision '+sheet.revision+'</p><p class="event-approval'+(final?' is-final':'')+'">'+(final?'FINAL — approved Event Sheet':'DRAFT — not approved for service')+'</p></header><div class="'+''+'">'+body+'</div><p>'+(kind==='drinks-package'?'Package selections only. Use the linked Drinks PO for quantities and procurement.':'Use the separate Venue Mis-en-place Sheet for venue equipment quantities.')+'</p><button id="print-event-sheet">Print / Save PDF</button></body></html>';
 }
 // Live reference preview, never a print/approval action. Keep the original form
-// and the saved-document endpoint separate. No script or top navigation in the frame.
+// and the saved-document endpoint separate. No script or top navigation in the frame. Preserve origin only for the CSP-approved local stylesheet.
 export function eventSheetPreviewDocument(event,saved,liveData,origin=""){
  let previewOrigin="";try{const u=new URL(origin);if(["http:","https:"].includes(u.protocol)&&u.origin===origin)previewOrigin=u.origin;}catch{}
  const sheet={...saved,revision:saved?.revision||0,data:{...(saved?.data||{}),...(liveData||{})}};
@@ -440,7 +440,7 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  tools.className="ops-event-preview-tools";aside.className="ops-event-live-preview";aside.setAttribute("aria-label","Live Event Sheet preview");
  heading.className="ops-event-preview-heading";heading.textContent="Live Event Sheet preview";
  note.className="ops-work-note";note.textContent="Reference only · linked approvals and orders use saved records.";
- frameBox.className="ops-event-preview-frame";frame.title="Live Event Sheet reference preview";frame.setAttribute("sandbox","");frame.setAttribute("referrerpolicy","no-referrer");frameBox.append(frame);
+ frameBox.className="ops-event-preview-frame";frame.title="Live Event Sheet reference preview";frame.setAttribute("sandbox","allow-same-origin");frame.setAttribute("referrerpolicy","no-referrer");frameBox.append(frame);
  const print=doc.createElement("button");print.type="button";print.dataset.opsAction="print-event-sheet:planner";print.textContent="Print saved Event Sheet";aside.append(heading,note,frameBox,print);
  const choices=[["split","Editor + preview"],["grid","Full-width editor"],["preview","Full preview"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
  if(canRemove){const b=doc.createElement("button");b.type="button";b.className="ops-event-remove-action";b.dataset.opsAction="event-workspace-task:remove-event";b.textContent="Remove event / sheet";b.title="Review event removal and choose linked drafts to archive";tools.append(b);}

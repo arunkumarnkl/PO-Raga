@@ -591,6 +591,8 @@ async function verifyPlanningHandoff(page,base){
  await barCount.waitFor({state:"visible"});
  assert.equal(await barCount.inputValue(),"","Advisory demand must not become a confirmed requirement");
  assert.equal(await barShiftCount.inputValue(),"2","Calculated count is visible in the editable primary shift");
+ assert.equal(await barHint.evaluate(n=>n.closest("td").querySelector('input[name="allocationCount"]')!==null),true,"Suggested quantity sits in the same Staff cell");
+ assert.equal(await barCount.evaluate(n=>n.closest("td").querySelector('input[name="allocationCount"]')!==null),true,"Target stays in the same Staff cell");
  assert.equal(await barRow.getAttribute("data-staff-state"),"pending");
  assert.equal(await barRow.locator('input[name="allocationDraft"]').inputValue(),"pending");
  assert.equal(await agency.locator(".staff-live-table").count(),1,"Only one staffing table");
@@ -1682,6 +1684,7 @@ async function verify(){
 // production table-shadowing defect. Use synthetic data only.
 async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
+ if(counterOnly){page.on("console",m=>{if(m.type()==="error"&&/Content Security Policy|event-sheet-reference/.test(m.text()))console.log("Preview console:",m.text());});page.on("requestfailed",r=>{if(r.url().includes("event-sheet-reference"))console.log("Preview stylesheet failed:",r.failure());});}
  try{
   await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",...(counterOnly?{headers:{"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}}:{}),body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css">'+(counterOnly?'<link rel="stylesheet" href="/operations-theme.css">':'')+'</head><body'+(counterOnly?' class="ops-unified"':'')+'><main id="workspace"><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></main></body></html>'}));
   await page.goto(base+"/acceptance-harness.html");
@@ -1728,9 +1731,10 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const frame=preview.locator("iframe");
    await frame.locator("xpath=..").waitFor();
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("LIVE REFERENCE PREVIEW"));
-   assert.equal(await frame.getAttribute("sandbox"),"");
+   assert.equal(await frame.getAttribute("sandbox"),"allow-same-origin");
    const documentFrame=page.frameLocator(".ops-event-live-preview iframe"),title=documentFrame.locator("h1");
-   await title.waitFor();await title.evaluate(el=>document.fonts.ready);
+   await title.waitFor();
+   await page.waitForFunction(()=>{const f=document.querySelector(".ops-event-live-preview iframe"),h=f?.contentDocument?.querySelector("h1");return h&&f.contentWindow.getComputedStyle(h).backgroundColor==="rgb(213, 197, 160)";},{},{timeout:8000});
    assert.equal(await title.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(213, 197, 160)","CSP permits styled gold header");
    assert.equal(await title.evaluate(el=>getComputedStyle(el).fontSize),"18px","Readable unscaled document");
    const shell=page.locator(".ops-event-fixed-shell"),separator=page.getByRole("separator",{name:"Resize Event Sheet preview"});
