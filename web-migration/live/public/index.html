@@ -32,6 +32,7 @@
  <div><h1>Ragasaan <span>Operations Studio</span></h1><p>Unified Planning, Purchase Orders &amp; Menu Operations</p></div>
  <div id="ops-page-actions" class="ops-page-actions"><div id="selected-event-return" class="ops-event-return" hidden><button type="button" class="secondary">← Return to Event Planning / selected event</button><span id="selected-event-caption"></span></div></div>
  <div class="ops-top-actions">
+  <details id="ops-global-dispatch-alert" hidden><summary aria-live="polite" id="ops-global-dispatch-count">Needs review</summary><div class="ops-dispatch-popover"><span id="ops-global-dispatch-message" role="alert"></span><button type="button" id="ops-global-dispatch-open">Open UNIT Prep</button></div></details>
   <button type="button" id="ops-search-open" class="ops-search-trigger" aria-label="Search workspace (Ctrl or Command K)" aria-haspopup="dialog"><svg class="ops-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search workspace</span><kbd>Ctrl K</kbd></button>
   <button type="button" id="ops-priorities-toggle" title="View priorities" aria-label="View priorities"><svg class="ops-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 18H2zM12 9v4m0 4h.01"/></svg></button>
   <button type="button" id="ops-user-menu" title="Open account settings">RS</button><button type="button" id="ops-main-logout" title="Log out of Ragasaan Operations Studio">Log out</button>
@@ -40,7 +41,7 @@
 <dialog id="ops-search-dialog" aria-labelledby="ops-search-title"><div class="ops-dialog-heading"><h2 id="ops-search-title">Search workspace</h2><button type="button" data-close-dialog>Close</button></div><label for="ops-search">Events, saved drinks POs and drink recipes</label><input id="ops-search" type="search" autocomplete="off" placeholder="Search by name, number, venue or ingredient" maxlength="120"><p id="ops-search-message" role="status">Enter at least two characters.</p><div id="ops-search-results"></div></dialog>
 <nav id="ops-workspace-tabs" class="ops-workspace-tabs" aria-label="Workspace sections" hidden></nav>
 <section id="ops-related-settings" class="ops-related-settings" aria-label="Settings for current workspace" hidden></section>
-<section id="ops-global-dispatch-alert" role="alert" hidden><span id="ops-global-dispatch-message"></span><button type="button" id="ops-global-dispatch-open">Open UNIT Prep</button></section>
+
 <section id="dashboard-home" class="ops-dashboard" aria-label="Operations dashboard" hidden>
  <div class="ops-hero">
   <div><h2>Operations overview</h2></div>
@@ -365,7 +366,7 @@
 
 <section id="recipe-book-workspace" class="panel" hidden><div class="workspace-head"><div><h2>Recipe Book</h2><p class="po-hint">Internal serving recipes · Read-only</p></div><button type="button" class="secondary" id="recipe-book-edit" hidden>Manage recipes</button></div><div class="ops-work-actions"><label>Search recipes<input type="search" id="recipe-book-filter" placeholder="Drink, ingredient or category"></label><label>Category<select id="recipe-book-category"><option value="">All categories</option></select></label></div><p id="recipe-book-count" role="status"></p><div id="recipe-book-results"></div></section>
 <section id="admin-studio" class="panel admin-studio" hidden>
-  <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Master Settings</h2><p class="po-hint">Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.</p></div><button type="button" class="secondary" id="close-admin-studio">Return to Workspace</button></div>
+  <div class="workspace-head"><div><h2 data-section-title="admin">⚙️ Ragasaan Master Settings</h2><p class="po-hint">Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.</p></div><button type="button" class="secondary" id="close-admin-studio" aria-label="Return to Workspace" title="Return to Workspace">← Workspace</button></div>
   <div id="admin-status" role="status" aria-live="polite"></div>
   <nav class="admin-nav" aria-label="Administrator sections">
     <button type="button" data-admin-tab="zones">Zone instructions</button><button type="button" data-admin-tab="vendors" class="secondary">📦 Supplier Records</button>

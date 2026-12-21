@@ -233,8 +233,9 @@ export function renderPackagePicker(root,model,initial={}){
  };
  for(const x of initial.special||[])addRequest(x);
  placeRequests();
- return (onlySession)=>{const result={alcohol:null,soft:[],special:[]};
+ return (onlySession,{choicesOnly=false}={})=>{const result={alcohol:null,soft:[],special:[]};
   for(const p of picks){if(onlySession!==undefined&&(p.type!=="soft"||p.session!==onlySession))continue;if(!p.select.value)continue;const value=entryValue(p);if(p.type==="alcohol")result.alcohol={...value,tableWine:p.tableWine?.checked===true};else result.soft.push({session:p.session,...value});}
+  if(choicesOnly)return result;
   for(const s of special){if(onlySession!==undefined&&s.session.value!==onlySession)continue;if(s.kind.value==="catalogue"&&!s.list.value||s.kind.value==="custom"&&!s.custom.value.trim())throw Error("Complete or remove each special request.");result.special.push({session:s.session.value,kind:s.kind.value,...(s.groupId?{packageId:s.packageId,groupId:s.groupId,meal:s.meal,category:s.category}:{}),...(s.kind.value==="catalogue"?{itemId:s.list.value}:{label:s.custom.value.trim()}),note:s.note.value.trim()});}
   return result;
  };
@@ -478,8 +479,11 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    const p=master.packages.find(p=>p.id===choice?.packageId);if(!p)return [];
    return packageTableDrinkRows(tableScope(p,choice,name),p.groups.flatMap(g=>groupChoices(g,choice).map(label=>({groupId:g.id,label})))).filter(r=>r.session===name);
   };
+  let previewRows=null;
+  host.readPackagePreview=()=>previewRows;
   const sync=()=>{
-   let current;try{current=collect();}catch{current=null;}
+   let current;try{current=collect(undefined,{choicesOnly:true});}catch{current=null;}
+   previewRows=current?[]:null;
    const shared=inlineControls.filter(x=>x.alcohol&&x.alcohol.value);
    const primary=shared.find(x=>x.name==="Reception")||shared[0];
    for(const x of inlineControls){
@@ -502,6 +506,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     if(secondary||!labels.length)x.drinkSummary.textContent=secondary?"See shared drinks above.":control.value?"Select / review drinks":"No drinks selected";
     else{if(labels.length>6)x.drinkSummary.dataset.longList="yes";for(const item of labels){const line=make("div");line.className="dp-summary-line";line.append(make("strong",item.name+": "),doc.createTextNode(item.value));x.drinkSummary.append(line);}}
     const tableItems=tableRows(current?choice:ap,name),previousTableItems=tableRows(ap,name);
+    if(previewRows&&(!x.detailName||x.detailName.value===name))previewRows.push({session:name,name:p?.name||(!choice?"No Drinks":"Package — review selection"),status:state,shared:covered&&shared.length>1?shared.map(y=>y.name):[],labels:secondary?[{name:"Shared drinks",value:"See "+primary.name}]:labels,tableItems});
     const populateTableDrinks=(target)=>{
      target.replaceChildren();
      if(!tableItems.length&&!previousTableItems.length)return;
@@ -526,6 +531,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      const tag=make('small','Draft · approval required');tag.dataset.localDrinksDraft='';target.append(tag);}
    }
    refreshDisclosure();
+   host.dispatchEvent(new Event("event-package-preview",{bubbles:true}));
   };
   host.refreshPackageIndicators=sync;
   if(barTable&&editorRow){

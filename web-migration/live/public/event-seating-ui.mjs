@@ -311,7 +311,9 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 5px}
 .reference-menu-column[data-meal-kind="reception"]>h4{background:#E3D9ED;color:#58406D}
 .reference-menu-column[data-meal-kind="dinner"]>h4{background:#CBB78D;color:#513D20}
 `;
-export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewOrigin=""}={}){
+export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewOrigin="",previewDrinks=null}={}){
+ // Package-picker snapshots are reference-only; never use them in issued documents.
+ if(!preview||kind!=="planner")previewDrinks=null;
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
  if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<(preview?0:1))throw Error("Save the Event Sheet first.");
  const d=sheet.data||{},info=d.eventInfo||{},rows=v=>Array.isArray(v)?v:[];
@@ -336,13 +338,13 @@ export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewO
  const access=(Array.isArray(d.itinerary)?d.itinerary:[]).find(r=>!r.session&&/^supplier access$/i.test(r.activity||""));
  if(access?.start)sections.push(boxNotes("Supplier access","event-overview",[para("Access",access.start)]));
  const showPackages=!preliminary&&(internal||client),showCounters=sessions.some(s=>counterFields(s)?.counters);
- sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing",...(showCounters?["Counters"]:[]),...(showPackages?["Drinks package"]:[])],sessions.map(x=>{const timing=mealTiming(x),packages=rows(d.approvedDrinksPackages).filter(p=>p.sessions?.includes(x.name));return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):"",...(showCounters?[counterFields(x)?.counters??"—"]:[]),...(showPackages?[packages.map(p=>p.name+(p.sessions.length>1?" · shared "+p.sessions.join(" & "):"")).join(" + ")||legacyDrinksPackageName(x.pack)]:[])];})));
+ sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing",...(showCounters?["Counters"]:[]),...(showPackages?["Drinks package"]:[])],sessions.map(x=>{const timing=mealTiming(x),packages=rows(d.approvedDrinksPackages).filter(p=>p.sessions?.includes(x.name)),draft=previewDrinks?.find(p=>p.session===x.name);return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):"",...(showCounters?[counterFields(x)?.counters??"—"]:[]),...(showPackages?[draft?[draft.name,draft.shared?.length?"shared "+draft.shared.join(" & "):"",draft.status].filter(Boolean).join(" · "):packages.map(p=>p.name+(p.sessions.length>1?" · shared "+p.sessions.join(" & "):"")).join(" + ")||legacyDrinksPackageName(x.pack)]:[])];})));
  const timeline=combinedRunSheet(event,sheet,{includeCourses:!venue,menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
  sections.push(table("Itinerary / run sheet",["Time","Activity",...(internal?["Ownership / Instructions"]:[])],timeline.rows.map(x=>[[x.start,runSheetFinish(x)].filter(Boolean).join(" – "),[x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / ")].filter(Boolean).join("\n"),...(internal?[[x.team,x.notes].filter(Boolean).join("\n")]:[])]),"event-itinerary"));
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
  if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet,d.runSheetRich)]));
  if(!preliminary){
-  sections.push(groupedSetupPrint(sessions,d,event,internal||client,internal));
+  sections.push(groupedSetupPrint(sessions,d,event,internal||client,internal,previewDrinks));
   if(rows(d.seating).length)sections.push('<p class="document-reference">Floor Plan — separate document. Use the Floor Plan tab to print the saved schematic for this event.</p>');
   if(internal||venue)sections.push(boxNotes("Venue instructions","event-setup",[para("Setup instructions",d.venueNotes,d.venueNotesRich),para("Seating instructions",d.seatingNotes,d.seatingNotesRich)]));
   if(internal||client){
@@ -392,11 +394,17 @@ export function barServiceTable(sessions,groups,{editable=false,internalStatus=t
  }).join("")).join("");
  return '<table class="hall-grouped-print bar-service-table" data-bar-service-table><colgroup><col style="width:18%"><col style="width:35%"><col style="width:47%"></colgroup><thead><tr><th>Meal / PAX</th><th>Selected drinks</th><th>Bar / Service instructions</th></tr></thead><tbody>'+body+(editor?'<tr data-bar-editor-row><td colspan="3">'+editor+'</td></tr>':"")+'</tbody></table>';
 }
-function barServicePrint(sessions,groups,d,internalStatus=true){
+function previewTableDrinks(draft){
+ const groups=new Map();for(const item of draft.tableItems||[]){if(!groups.has(item.kind))groups.set(item.kind,[]);groups.get(item.kind).push(item.label);}
+ return groups.size?'<div class="ops-table-drinks"><strong>Table drinks · '+esc(draft.status)+'</strong>'+[...groups].map(([kind,labels])=>'<div>'+esc(kind)+': '+labels.map(esc).join(", ")+'</div>').join("")+'</div>':"";
+}
+function barServicePrint(sessions,groups,d,internalStatus=true,previewDrinks=null){
  const seen=new Set(),plans=Array.isArray(d.approvedDrinksPackages)?d.approvedDrinksPackages:[];
  const itinerary=Array.isArray(d.itinerary)?d.itinerary:[];
  return barServiceTable(sessions,groups,{internalStatus,itinerary,packageCell:(x,meal,primary)=>{
   if(!primary)return "";
+  const draft=previewDrinks?.find(p=>p.session===meal.name);
+  if(draft)return '<div><strong>'+esc(draft.name)+'</strong> · '+esc(draft.status)+'</div>'+(draft.labels||[]).map(item=>'<div><strong>'+esc(item.name)+':</strong> '+esc(item.value)+'</div>').join("")+previewTableDrinks(draft);
   const chosen=plans.filter(p=>p.sessions?.includes(meal.name));
   if(!chosen.length)return internalStatus?'<p>No approved item list recorded for this session.</p>':'<p>Item list not available.</p>';
   return chosen.map(p=>{
@@ -412,14 +420,15 @@ function barServicePrint(sessions,groups,d,internalStatus=true){
   return (timing?timing.hidden?'<div>Continuous bar service — linked hall timing</div>':'<div><strong>Open:</strong> '+esc(timing.start||"Not set")+' · <strong>Close:</strong> '+esc(timing.end||"Not set")+(timing.endDay===1?' (+1 day)':'')+'</div>':"")+(last?'<div><strong>Last orders:</strong> '+esc(last.start||"Not set")+'</div>':"")+'<div class="ops-rich-print">'+renderRichNote(x.stage||"",x.stageRich)+'</div>';
  }});
 }
-export function groupedSetupPrint(sessions,d,event,includeBar=true,internalStatus=true){
+export function groupedSetupPrint(sessions,d,event,includeBar=true,internalStatus=true,previewDrinks=null){
  const groups=hallSetupGroups(sessions,d.hallSetup,d.eventInfo?.hall||event.hall||"");
  const setup='<section class="event-setup"><h2>Setup Instructions</h2><table class="hall-grouped-print"><tbody>'+[...groups].map(([hall,rows])=>'<tr><th colspan="2" style="background:#d5c5a0;color:#222;text-align:left">'+esc(hall)+'</th></tr>'+rows.map(x=>{
   const note=typeof x.setupText==='string'?x.setupText:[x.activity,x.tables!=null&&x.tables!==""?x.tables+' tables':'',x.layout,x.seating,x.equipment,x.notes].filter(Boolean).join(' · ');
   const primary=rows.find(row=>row.session===x.session)===x&&sessions.some(m=>m.name===x.session&&(!m.hall||m.hall===hall));
-  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#e8dfca;color:#222">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+'<div class="ops-rich-print">'+renderRichNote(note,x.setupRich)+'</div>'+(primary&&includeBar?tableDrinksMarkup(d.approvedDrinksPackages,x.session):"")+'</td></tr>';
+  const draft=previewDrinks?.find(p=>p.session===x.session);
+  return '<tr><th style="width:24%;text-align:center;vertical-align:middle;background:#e8dfca;color:#222">'+esc(x.session||'General / activity')+'</th><td style="white-space:pre-wrap;min-height:30px">'+'<div class="ops-rich-print">'+renderRichNote(note,x.setupRich)+'</div>'+(primary&&includeBar?(draft?previewTableDrinks(draft):tableDrinksMarkup(d.approvedDrinksPackages,x.session)):"")+'</td></tr>';
  }).join("")).join("")+'</tbody></table></section>';
- return setup+(includeBar?'<section class="event-drinks"><h2>Bar Setup &amp; Drinks Instructions</h2>'+barServicePrint(sessions,groups,d,internalStatus)+'</section>':"");
+ return setup+(includeBar?'<section class="event-drinks"><h2>Bar Setup &amp; Drinks Instructions</h2>'+barServicePrint(sessions,groups,d,internalStatus,previewDrinks)+'</section>':"");
 }
 export function eventSectionPrintDocument(kind,event,sheet){
  if(!['hall-setup','drinks-package'].includes(kind)||!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)throw Error("Save the Event Sheet first.");
@@ -432,11 +441,11 @@ export function eventSectionPrintDocument(kind,event,sheet){
 }
 // Live reference preview, never a print/approval action. Keep the original form
 // and the saved-document endpoint separate. No script or top navigation in the frame. Preserve origin only for the CSP-approved local stylesheet.
-export function eventSheetPreviewDocument(event,saved,liveData,origin=""){
+export function eventSheetPreviewDocument(event,saved,liveData,origin="",previewDrinks=null){
  let previewOrigin="";try{const u=new URL(origin);if(["http:","https:"].includes(u.protocol)&&u.origin===origin)previewOrigin=u.origin;}catch{}
  const sheet={...saved,revision:saved?.revision||0,data:{...(saved?.data||{}),...(liveData||{})}};
  if(liveData){sheet.status="Draft";sheet.plannerApproved=false;sheet.clientApproved=false;sheet.menuReview=null;delete sheet.archive;}
- return eventSheetPrintDocument("planner",event,sheet,{preview:true,previewOrigin});
+ return eventSheetPrintDocument("planner",event,sheet,{preview:true,previewOrigin,previewDrinks:liveData?previewDrinks:null});
 }
 export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChange,canRemove=false,previewFraction,onPreviewFraction}){
  const doc=shell.ownerDocument,tools=doc.createElement("div"),aside=doc.createElement("aside"),heading=doc.createElement("div"),note=doc.createElement("p"),frameBox=doc.createElement("div"),frame=doc.createElement("iframe"),divider=doc.createElement("div");
@@ -476,10 +485,10 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  if(typeof ResizeObserver==="function"){const observer=new ResizeObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}resize();});observer.observe(shell);const topbar=doc.querySelector(".ops-topbar");if(topbar)observer.observe(topbar);}
  const nav=shell.querySelector(":scope > .ops-event-fixed-nav");
  if(nav&&typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}resize();});observer.observe(nav,{attributes:true,attributeFilter:["data-ribbon-pinned"]});}
- const refresh=()=>{if(!aside.isConnected||aside.hidden)return;try{const {event,saved,live}=readModel();if(!event)return;const markup=eventSheetPreviewDocument(event,saved,live,doc.location.origin);if(markup!==last){last=markup;frame.srcdoc=markup;}print.disabled=!saved?.revision;note.textContent=live?"Live draft · approval and linked PO details use saved records.":"Saved reference · use Print saved for the issued document.";}catch{note.textContent="Complete the current inputs to refresh the draft preview.";print.disabled=true;}};
+ const refresh=()=>{if(!aside.isConnected||aside.hidden)return;try{const {event,saved,live,previewDrinks}=readModel();if(!event)return;const markup=eventSheetPreviewDocument(event,saved,live,doc.location.origin,previewDrinks);if(markup!==last){last=markup;frame.srcdoc=markup;}print.disabled=!saved?.revision;note.textContent=live?"Live draft · drinks selections are provisional; approvals and linked POs use saved records.":"Saved reference · use Print saved for the issued document.";}catch{note.textContent="Complete the current inputs to refresh the draft preview.";print.disabled=true;}};
  const update=()=>{const active=eligible();tools.hidden=!active&&!canRemove;aside.hidden=!active||mode==="grid";shell.toggleAttribute("data-live-preview",!aside.hidden);shell.toggleAttribute("data-event-preview-only",active&&mode==="preview");for(const [key,b] of choices){b.hidden=!active;b.setAttribute("aria-pressed",String(key===mode));}resize();if(!aside.hidden)requestAnimationFrame(refresh);};
  const schedule=()=>{clearTimeout(timer);timer=setTimeout(refresh,250);};
- for(const name of ["input","change"])form.addEventListener(name,schedule);
+ for(const name of ["input","change","event-package-preview"])form.addEventListener(name,schedule);
  if(typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!form.isConnected){observer.disconnect();return;}schedule();});observer.observe(form,{childList:true,subtree:true});}
  update();return {section:key=>{section=key;update();}};
 }

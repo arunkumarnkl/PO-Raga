@@ -2602,3 +2602,48 @@ body.ops-unified #workspace .drink-recipe-details td{padding:4px 8px;border-bott
 body.ops-unified #workspace .drink-recipe-details td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 body.ops-unified #workspace .drink-recipe-details p{margin:6px 8px;color:#645a4b;font-size:12px}
 body.ops-unified #workspace .food-menu-collection{scroll-margin-top:120px}
+
+
+/* Shared compact workspace chrome. Screen-only: does not change print layouts. */
+@media screen{
+ body.ops-unified #workspace #ops-topbar{min-height:48px;padding:5px 10px;gap:6px}
+ body.ops-unified #workspace #ops-topbar>div:first-child{min-width:0;flex:1 1 auto}
+ body.ops-unified #workspace #ops-topbar h1{font:700 22px/1.15 system-ui,sans-serif;letter-spacing:-.025em}
+ body.ops-unified #workspace #ops-topbar p{font-size:11px;line-height:1.2;margin:2px 0 0}
+ body.ops-unified #workspace #ops-topbar .ops-top-actions{gap:5px;align-items:center}
+ body.ops-unified #workspace #ops-topbar :is(.ops-top-actions>button,.ops-page-action){min-height:30px;padding:4px 8px;font-size:12px}
+ body.ops-unified #workspace #ops-workspace-tabs{top:var(--ops-header-height,48px);min-height:36px;padding:3px 9px;gap:4px;box-shadow:none}
+ body.ops-unified #workspace #ops-workspace-tabs .ops-workspace-tab{min-height:29px;padding:4px 9px;border-radius:4px;font-size:12px}
+ body.ops-unified #workspace :is(.admin-group-nav,.admin-nav,.admin-subnav,.ops-work-actions,.ops-work-tools,.po-table-tools){gap:5px;margin-block:3px}
+ body.ops-unified #workspace :is(.admin-group-nav,.admin-nav,.admin-subnav) button{min-height:28px;padding:4px 8px;border-radius:4px;font-size:12px}
+ body.ops-unified #workspace :is(.workspace-head,.ops-work-header){align-items:center;gap:6px;margin-block:0 4px;padding-block:3px}
+ body.ops-unified #workspace :is(.workspace-head,.ops-work-header) h2{font:650 16px/1.2 system-ui,sans-serif;margin:0}
+ body.ops-unified #workspace :is(.workspace-head,.ops-work-header) p{font-size:12px;margin:2px 0}
+ body.ops-unified #workspace #ops-global-dispatch-alert:not([hidden]){position:relative;display:block;background:#f9e6e3!important;color:#85252a!important;border:1px solid #c58b86;border-radius:5px;padding:0;margin:0;font-size:12px;white-space:nowrap}
+ #ops-global-dispatch-alert>summary{padding:6px 8px;cursor:pointer;font-weight:650}
+ #ops-global-dispatch-alert .ops-dispatch-popover{position:absolute;right:0;top:calc(100% + 4px);z-index:300;display:grid;gap:8px;padding:10px;width:min(340px,85vw);white-space:normal;background:#fffafa;color:#85252a;border:1px solid #c58b86;border-radius:5px;box-shadow:0 4px 12px #0002}
+ #ops-global-dispatch-alert:not([open]) .ops-dispatch-popover{display:none}
+ #ops-global-dispatch-alert .ops-dispatch-popover button{justify-self:end}
+ body.ops-unified #workspace :is(#staff-profiles-workspace,#venue-profiles-workspace)>.ops-work-actions>h2{display:none}
+ body.ops-unified #workspace #admin-studio>.workspace-head{justify-content:flex-end}
+ body.ops-unified #workspace #admin-studio>.workspace-head>div:first-child{display:none}
+ body.ops-unified #workspace #admin-studio[data-master-tab=vendors] [data-admin-pane=vendors]>h3{display:none}
+ body.ops-unified #workspace #admin-studio[data-master-tab=vendors] [data-admin-pane=vendors]>p{font-size:11px;margin:2px 0 4px}
+ body.ops-unified #workspace #admin-studio #admin-status{font-size:12px;margin:2px 0}
+ body.ops-unified #workspace #admin-studio .admin-edit-toolbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+ body.ops-unified #workspace #admin-studio .admin-edit-toolbar .directory-tabs{flex:1 1 auto;margin:0!important;padding:0!important}
+ body.ops-unified #workspace #admin-studio .admin-edit-toolbar .admin-find{flex:0 1 180px;min-width:120px;max-width:240px;display:flex;align-items:center;gap:0;font-size:0}
+ body.ops-unified #workspace #admin-studio .admin-edit-toolbar .admin-find input{margin:0;font-size:12px;height:28px;min-height:28px}
+ body.ops-unified #workspace #admin-studio .admin-edit-toolbar button{min-height:28px;padding:4px 7px;font-size:12px}
+ body.ops-unified #workspace #admin-studio .admin-directory :is(th,td){padding:5px 7px!important;line-height:1.3}
+ body.ops-unified #workspace #admin-studio .admin-directory td:last-child button{min-height:27px;padding:3px 6px;margin:1px 2px;white-space:nowrap;font-size:12px}
+ body.ops-unified #workspace #admin-title-settings button{margin:3px}
+}
+@media screen and (max-width:740px){
+ body.ops-unified #workspace #ops-topbar h1{font-size:18px}
+ body.ops-unified #workspace #ops-topbar .ops-top-actions>button{min-height:38px}
+ body.ops-unified #workspace #ops-workspace-tabs .ops-workspace-tab{min-height:36px}
+ body.ops-unified #workspace #ops-global-dispatch-alert .ops-dispatch-popover{position:fixed;right:8px;top:var(--ops-header-height,70px)}
+ body.ops-unified #workspace #admin-studio .admin-edit-toolbar .admin-find{flex:1 1 160px}
+}
+@media print{#ops-global-dispatch-alert{display:none!important}}
