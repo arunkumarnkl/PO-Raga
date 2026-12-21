@@ -2557,3 +2557,32 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[dat
  body.ops-unified #workspace #dashboard-home .ops-kpi-icon svg{width:21px;height:21px}
 }
 @media print{#ops-mobile-nav,#ops-more-dialog,#ops-search-dialog,.ops-quick-actions{display:none!important}}
+
+/* Explicit tracks prevent the pinned ribbon from forcing an implicit preview column. */
+@media screen {
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview] {grid-template-columns:38px minmax(0,1fr);gap:7px;align-items:start}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview]:not([data-event-split-wide],[data-event-preview-only]):has(>.ops-event-fixed-nav[data-ribbon-pinned]){grid-template-columns:minmax(150px,21%) minmax(0,1fr)}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview]>.ops-event-live-preview{grid-column:2;grid-row:2;position:relative;top:auto;margin-top:0;max-width:100%;box-sizing:border-box}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview][data-event-split-wide]{grid-template-columns:var(--event-nav-width,190px) minmax(0,1fr) 12px var(--event-preview-width,40%);gap:6px}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview][data-event-split-wide]>.ops-event-live-preview{grid-column:4;grid-row:1;position:sticky;top:var(--event-sticky-top,88px)}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-event-split-wide]>.ops-event-fixed-nav{top:var(--event-sticky-top,88px)}
+ .ops-event-preview-divider{grid-column:3;grid-row:1;align-self:stretch;min-height:80px;position:relative;cursor:col-resize;touch-action:none;background:#eee5d1;border-radius:4px}
+ .ops-event-preview-divider::before{content:"";position:sticky;display:block;top:45vh;height:44px;width:4px;border-radius:3px;margin:10px auto;background:#9a783d}
+ .ops-event-preview-divider:hover,.ops-event-preview-divider:focus-visible{background:#d8c398;outline:2px solid #937337;outline-offset:1px}
+ .ops-event-preview-divider[hidden]{display:none!important}
+ .ops-event-fixed-shell[data-event-resizing] iframe{pointer-events:none}
+ .ops-event-preview-tools{flex-wrap:wrap;justify-content:flex-end}
+ .ops-event-preview-tools .ops-event-remove-action{color:#9b2929;border-color:#cf9d99;margin-left:6px}
+ .ops-event-preview-frame{height:clamp(380px,68vh,880px)}
+ .ops-event-preview-frame iframe{width:100%;height:100%;transform:none}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-event-preview-only]{grid-template-columns:minmax(0,1fr)}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-event-preview-only]>:is(.ops-event-fixed-nav,.ops-event-fixed-content){display:none!important}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-event-preview-only]>.ops-event-live-preview{grid-column:1;grid-row:1;width:100%;max-width:980px;justify-self:center;position:relative;top:auto}
+}
+@media screen and (max-width:740px){
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview]{grid-template-columns:minmax(0,1fr)}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview]:not([data-event-split-wide],[data-event-preview-only]):has(>.ops-event-fixed-nav[data-ribbon-pinned]){grid-template-columns:minmax(0,1fr)}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview]>.ops-event-fixed-content{grid-column:1;grid-row:2}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview]>.ops-event-live-preview{grid-column:1;grid-row:3}
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-event-preview-only]>.ops-event-live-preview{grid-row:1!important}
+}

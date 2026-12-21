@@ -918,8 +918,9 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
-  const counterContext=await browser.newContext({viewport:{width:1280,height:900}});
+  const counterContext=await browser.newContext({viewport:{width:1600,height:900}});
   try{const base="http://127.0.0.1:"+server.address().port;await counterContext.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(counterContext,base,{counterOnly:true});}finally{await counterContext.close();}
+  if(process.env.PO_TEST_EVENT_PREVIEW_ONLY==="1")return;
   const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(String(e)));
   const $=s=>page.locator(s);
@@ -1682,7 +1683,7 @@ async function verify(){
 async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
  try{
-  await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></body></html>'}));
+  await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",...(counterOnly?{headers:{"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}}:{}),body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css">'+(counterOnly?'<link rel="stylesheet" href="/operations-theme.css">':'')+'</head><body'+(counterOnly?' class="ops-unified"':'')+'><main id="workspace"><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></main></body></html>'}));
   await page.goto(base+"/acceptance-harness.html");
   await page.evaluate(async()=>{
    const {mountOperationsWorkspaces}=await import("/operations-workspaces.mjs");
@@ -1713,7 +1714,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
     throw Error("Optional fixture endpoint unavailable: "+path);
    };
-   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
+   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg","remove-event"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
    window.acceptance={ops,showWorkspace,eventId:e.id};
    await ops.open("event",e.id);
   });
@@ -1728,6 +1729,25 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    await frame.locator("xpath=..").waitFor();
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("LIVE REFERENCE PREVIEW"));
    assert.equal(await frame.getAttribute("sandbox"),"");
+   const documentFrame=page.frameLocator(".ops-event-live-preview iframe"),title=documentFrame.locator("h1");
+   await title.waitFor();await title.evaluate(el=>document.fonts.ready);
+   assert.equal(await title.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(213, 197, 160)","CSP permits styled gold header");
+   assert.equal(await title.evaluate(el=>getComputedStyle(el).fontSize),"18px","Readable unscaled document");
+   const shell=page.locator(".ops-event-fixed-shell"),separator=page.getByRole("separator",{name:"Resize Event Sheet preview"});
+   await separator.waitFor({state:"visible"});
+   const initial=Number(await separator.getAttribute("aria-valuenow"));
+   const box=await separator.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+25);await page.mouse.down();await page.mouse.move(box.x-70,box.y+25,{steps:5});await page.mouse.up();
+   assert.ok(Number(await separator.getAttribute("aria-valuenow"))>initial,"Pointer adjusts preview width");
+   const enlarged=Number(await separator.getAttribute("aria-valuenow"));await separator.focus();await page.keyboard.press("ArrowRight");assert.ok(Number(await separator.getAttribute("aria-valuenow"))<enlarged,"Keyboard adjusts preview width");
+   assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4,"Four explicit columns");
+   const editor=page.locator(".ops-event-fixed-content").first();assert.ok((await editor.boundingBox()).width>=450,"Editor remains readable");
+   const remove=page.locator(".ops-event-preview-tools [data-ops-action='event-workspace-task:remove-event']");
+   await remove.click();assert.deepEqual(await page.evaluate(()=>window.lastPOTask),{task:"remove-event",id:"acceptance-event"},"Removal opens existing permission-gated review");
+   await page.locator('[data-event-preview-mode="preview"]').click();assert.equal(await editor.isVisible(),false);assert.equal(await preview.isVisible(),true);
+   await page.locator('[data-event-preview-mode="split"]').click();assert.equal(await editor.isVisible(),true);
+   await page.setViewportSize({width:800,height:900});await separator.waitFor({state:"hidden"});assert.equal(await preview.isVisible(),true);
+   await page.setViewportSize({width:1600,height:900});await separator.waitFor({state:"visible"});
+
    const name=page.locator('[name="eventTitle"]');
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));

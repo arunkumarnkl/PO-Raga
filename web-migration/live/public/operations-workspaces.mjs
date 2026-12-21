@@ -1473,7 +1473,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     action(finance,'Open Finance Dashboard','finance');
    }
    layout.append(finance);
-   const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');action(info,'Remove event','remove-event');
+   const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');if(!state.sheet?.source)action(info,'Remove event','remove-event');
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
@@ -1504,7 +1504,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const overviewOnly=[...layout.children].filter(n=>n===banner||n===reuse||n.classList.contains('ops-work-tools'));
    const sections=[...form.querySelectorAll('[data-doc-section]')];
-   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,mode:state.eventPreviewMode||(matchMedia("(min-width:1200px)").matches?"split":"grid"),onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live};}}):null;
+   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,canRemove:canEventTask("remove-event",event()),previewFraction:state.eventPreviewFraction,onPreviewFraction:ratio=>{state.eventPreviewFraction=ratio;},mode:state.eventPreviewMode||(matchMedia("(min-width:1200px)").matches?"split":"grid"),onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live};}}):null;
    const independent=()=>[...content.children].filter(n=>n!==main);
    const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);

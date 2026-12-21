@@ -104,6 +104,7 @@ test("Live Event Sheet preview uses current values but cannot imply approval or 
  assert.match(live,/Edited &lt;event&gt;/);assert.match(live,/LIVE REFERENCE PREVIEW/);assert.match(live,/Saved revision 4/);
  assert.doesNotMatch(live,/FINAL — approved Event Sheet|id="print-event-sheet"/);
  assert.match(live,/default-src 'none'/);
+ assert.match(live,/href="\/event-sheet-reference\.css"/);assert.doesNotMatch(live,/<style>|<script|unsafe-inline/);
  assert.match(eventSheetPreviewDocument(event,{data:{}},{eventInfo:{title:"New event"}}),/Not yet saved/);
  assert.match(eventSheetPrintDocument("planner",event,saved),/FINAL — approved Event Sheet/);
  assert.equal(saved.data.eventInfo.title,"Old name");

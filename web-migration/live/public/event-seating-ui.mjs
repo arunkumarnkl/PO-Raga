@@ -311,7 +311,7 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 5px}
 .reference-menu-column[data-meal-kind="reception"]>h4{background:#E3D9ED;color:#58406D}
 .reference-menu-column[data-meal-kind="dinner"]>h4{background:#CBB78D;color:#513D20}
 `;
-export function eventSheetPrintDocument(kind,event,sheet,{preview=false}={}){
+export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewOrigin=""}={}){
  if(!['planner','client','venue','operations','staffing'].includes(kind))throw Error("Unknown Event Sheet print version.");
  if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<(preview?0:1))throw Error("Save the Event Sheet first.");
  const d=sheet.data||{},info=d.eventInfo||{},rows=v=>Array.isArray(v)?v:[];
@@ -364,7 +364,8 @@ export function eventSheetPrintDocument(kind,event,sheet,{preview=false}={}){
   if(planner||kind==='operations')sections.push(table("Supplier coordination",["Type","Supplier","Contact","Status","Arrival","Collection","Instructions"],rows(d.supplierPlan).map(x=>[x.kind,x.supplier,[x.contact,x.phone,x.email].filter(Boolean).join(" · "),x.status,x.arrival,x.collection,x.notes]),"event-supplier"));
   if(venue)sections.push('<p>Use the separate Venue Mis-en-place Sheet for venue-provided CCLG equipment and quantities.</p>');
  }
- return '<!doctype html><html lang="en"><meta charset="utf-8">'+(preview?'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">':'')+'<title>Event Sheet · '+esc(label)+'</title><style>'+EVENT_PRINT_STYLE+(preview?'@media screen{body{padding:9mm;width:210mm;min-height:297mm}.event-approval{color:#713f12!important}}':'')+'</style><body>'+sections.join("")+(preview?'':'<button id="print-event-sheet">Print / Save PDF</button>')+'</body></html>';
+ const previewStyle=preview?'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src '+esc(previewOrigin||"'self'")+'; img-src data:; base-uri \'none\'; form-action \'none\'"><link rel="stylesheet" href="/event-sheet-reference.css">':'<style>'+EVENT_PRINT_STYLE+'</style>';
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Event Sheet · '+esc(label)+'</title>'+previewStyle+'<body>'+sections.join("")+(preview?'':'<button id="print-event-sheet">Print / Save PDF</button>')+'</body></html>';
 }
 // Hall grouping and the three-column Bar table are shared by entry and print.
 // Render callbacks supply editable controls or saved, escaped text, never copies
@@ -428,28 +429,50 @@ export function eventSectionPrintDocument(kind,event,sheet){
 }
 // Live reference preview, never a print/approval action. Keep the original form
 // and the saved-document endpoint separate. No script or top navigation in the frame.
-export function eventSheetPreviewDocument(event,saved,liveData){
+export function eventSheetPreviewDocument(event,saved,liveData,origin=""){
+ let previewOrigin="";try{const u=new URL(origin);if(["http:","https:"].includes(u.protocol)&&u.origin===origin)previewOrigin=u.origin;}catch{}
  const sheet={...saved,revision:saved?.revision||0,data:{...(saved?.data||{}),...(liveData||{})}};
  if(liveData){sheet.status="Draft";sheet.plannerApproved=false;sheet.clientApproved=false;sheet.menuReview=null;delete sheet.archive;}
- return eventSheetPrintDocument("planner",event,sheet,{preview:true});
+ return eventSheetPrintDocument("planner",event,sheet,{preview:true,previewOrigin});
 }
-export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChange}){
- const doc=shell.ownerDocument,tools=doc.createElement("div"),aside=doc.createElement("aside"),heading=doc.createElement("div"),note=doc.createElement("p"),frameBox=doc.createElement("div"),frame=doc.createElement("iframe");
+export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChange,canRemove=false,previewFraction,onPreviewFraction}){
+ const doc=shell.ownerDocument,tools=doc.createElement("div"),aside=doc.createElement("aside"),heading=doc.createElement("div"),note=doc.createElement("p"),frameBox=doc.createElement("div"),frame=doc.createElement("iframe"),divider=doc.createElement("div");
  tools.className="ops-event-preview-tools";aside.className="ops-event-live-preview";aside.setAttribute("aria-label","Live Event Sheet preview");
- heading.className="ops-event-preview-heading";heading.textContent="Live A4 preview";
+ heading.className="ops-event-preview-heading";heading.textContent="Live Event Sheet preview";
  note.className="ops-work-note";note.textContent="Reference only · linked approvals and orders use saved records.";
  frameBox.className="ops-event-preview-frame";frame.title="Live Event Sheet reference preview";frame.setAttribute("sandbox","");frame.setAttribute("referrerpolicy","no-referrer");frameBox.append(frame);
  const print=doc.createElement("button");print.type="button";print.dataset.opsAction="print-event-sheet:planner";print.textContent="Print saved Event Sheet";aside.append(heading,note,frameBox,print);
- const choices=[["split","Editor + preview"],["grid","Full-width grid"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
- shell.before(tools);shell.append(aside);let section="",timer=0,last="";
+ const choices=[["split","Editor + preview"],["grid","Full-width editor"],["preview","Full preview"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
+ if(canRemove){const b=doc.createElement("button");b.type="button";b.className="ops-event-remove-action";b.dataset.opsAction="event-workspace-task:remove-event";b.textContent="Remove event / sheet";b.title="Review event removal and choose linked drafts to archive";tools.append(b);}
+ divider.className="ops-event-preview-divider";divider.tabIndex=0;divider.setAttribute("role","separator");divider.setAttribute("aria-orientation","vertical");divider.setAttribute("aria-label","Resize Event Sheet preview");divider.title="Drag to resize · arrow keys adjust · double-click resets";
+ shell.before(tools);shell.append(divider,aside);let section="",timer=0,last="",ratio=Number.isFinite(previewFraction)?previewFraction:.43,available=0,min=340,max=340,width=340;
  const eligible=()=>!["menu","floor","prints","other","finance","client","tasting","client-portal","approval-department-handover"].includes(section);
- const fit=()=>{const w=frameBox.clientWidth;if(!w)return;const scale=Math.min(1,w/794),h=frameBox.clientHeight||600;frame.style.width="794px";frame.style.height=Math.ceil(h/scale)+"px";frame.style.transform="scale("+scale+")";};
- if(typeof ResizeObserver==="function"){const observer=new ResizeObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}fit();});observer.observe(frameBox);}
- const refresh=()=>{if(!aside.isConnected||aside.hidden)return;try{const {event,saved,live}=readModel();if(!event)return;const markup=eventSheetPreviewDocument(event,saved,live);if(markup!==last){last=markup;frame.srcdoc=markup;}print.disabled=!saved?.revision;note.textContent=live?"Live draft · approval and linked PO details use saved records.":"Saved reference · use Print saved for the issued document.";fit();}catch{note.textContent="Complete the current inputs to refresh the draft preview.";print.disabled=true;}};
- const update=()=>{const active=eligible();tools.hidden=!active;aside.hidden=!active||mode!=="split";shell.toggleAttribute("data-live-preview",!aside.hidden);for(const [key,b] of choices)b.setAttribute("aria-pressed",String(key===mode));if(!aside.hidden)requestAnimationFrame(refresh);};
+ const resize=()=>{
+  const topbar=doc.querySelector(".ops-topbar");shell.style.setProperty("--event-sticky-top",((topbar?.offsetHeight||0)+6)+"px");
+  const w=shell.clientWidth,nav=shell.querySelector(":scope > .ops-event-fixed-nav"),navWidth=nav?.hasAttribute("data-ribbon-pinned")?Math.min(220,Math.max(190,Math.round(w*.15))):38;
+  available=w-navWidth-31;max=available-460;
+  const wide=eligible()&&mode==="split"&&w>=1025&&max>=min;
+  shell.toggleAttribute("data-event-split-wide",wide);divider.hidden=!wide;
+  if(!wide)return;
+  width=Math.round(Math.max(min,Math.min(max,available*ratio)));
+  shell.style.setProperty("--event-nav-width",navWidth+"px");shell.style.setProperty("--event-preview-width",width+"px");
+  divider.setAttribute("aria-valuemin",String(min));divider.setAttribute("aria-valuemax",String(Math.floor(max)));divider.setAttribute("aria-valuenow",String(width));divider.setAttribute("aria-valuetext",width+" pixels");
+ };
+ const setWidth=next=>{if(!available||max<min)return;ratio=Math.max(min,Math.min(max,next))/available;onPreviewFraction?.(ratio);resize();};
+ let drag=null;
+ divider.addEventListener("pointerdown",e=>{if(e.button!==0||divider.hidden)return;e.preventDefault();drag={id:e.pointerId,x:e.clientX,width};divider.setPointerCapture(e.pointerId);shell.setAttribute("data-event-resizing","");});
+ divider.addEventListener("pointermove",e=>{if(drag?.id===e.pointerId)setWidth(drag.width+drag.x-e.clientX);});
+ const done=e=>{if(drag?.id!==e.pointerId)return;drag=null;shell.removeAttribute("data-event-resizing");};
+ for(const name of ["pointerup","pointercancel","lostpointercapture"])divider.addEventListener(name,done);
+ divider.addEventListener("dblclick",()=>{ratio=.43;onPreviewFraction?.(ratio);resize();});
+ divider.addEventListener("keydown",e=>{const next={ArrowLeft:width+24,ArrowRight:width-24,Home:min,End:max}[e.key];if(next!==undefined){e.preventDefault();setWidth(next);}});
+ if(typeof ResizeObserver==="function"){const observer=new ResizeObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}resize();});observer.observe(shell);const topbar=doc.querySelector(".ops-topbar");if(topbar)observer.observe(topbar);}
+ const nav=shell.querySelector(":scope > .ops-event-fixed-nav");
+ if(nav&&typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}resize();});observer.observe(nav,{attributes:true,attributeFilter:["data-ribbon-pinned"]});}
+ const refresh=()=>{if(!aside.isConnected||aside.hidden)return;try{const {event,saved,live}=readModel();if(!event)return;const markup=eventSheetPreviewDocument(event,saved,live,doc.location.origin);if(markup!==last){last=markup;frame.srcdoc=markup;}print.disabled=!saved?.revision;note.textContent=live?"Live draft · approval and linked PO details use saved records.":"Saved reference · use Print saved for the issued document.";}catch{note.textContent="Complete the current inputs to refresh the draft preview.";print.disabled=true;}};
+ const update=()=>{const active=eligible();tools.hidden=!active&&!canRemove;aside.hidden=!active||mode==="grid";shell.toggleAttribute("data-live-preview",!aside.hidden);shell.toggleAttribute("data-event-preview-only",active&&mode==="preview");for(const [key,b] of choices){b.hidden=!active;b.setAttribute("aria-pressed",String(key===mode));}resize();if(!aside.hidden)requestAnimationFrame(refresh);};
  const schedule=()=>{clearTimeout(timer);timer=setTimeout(refresh,250);};
  for(const name of ["input","change"])form.addEventListener(name,schedule);
- // Structural edits (add/remove meal, itinerary or setup rows) also update the preview.
  if(typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!form.isConnected){observer.disconnect();return;}schedule();});observer.observe(form,{childList:true,subtree:true});}
  update();return {section:key=>{section=key;update();}};
 }
