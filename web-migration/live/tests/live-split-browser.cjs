@@ -1608,9 +1608,11 @@ async function verify(){
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"hidden"});
   const card=adminPage.locator("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"});
   await card.waitFor();
-  assert.equal(await card.getByText("Glassware",{exact:true}).count(),0);
-  assert.equal(await card.getByText("Garnish",{exact:true}).count(),0);
-  assert.equal(await card.locator(".recipe-serving-footer,details").count(),0,"Public presentation does not show recipe preparation details");
+  assert.equal(await card.getByText("Glassware",{exact:true}).count(),1,"Selected mocktail displays the stored recipe");
+  assert.equal(await card.getByText("Garnish",{exact:true}).count(),1);
+  assert.match(await card.innerText(),/Highball glass/);
+  assert.match(await card.innerText(),/Lime wedge/);
+  assert.equal(await card.locator(".drink-recipe-details").count(),1,"The recipe appears in the same selected card");
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
