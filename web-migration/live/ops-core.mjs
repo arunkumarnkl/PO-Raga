@@ -371,12 +371,34 @@ async function readArrangementTemplates(db){
  if(!templates)throw Error("Arrangement template database unavailable or invalid");
  return {revision:row.revision,templates};
 }
+export function warehouseAlertCandidates(events,now=new Date()){
+ const day=n=>new Date(now.getTime()+n*86400000).toISOString().slice(0,10),from=day(-7),to=day(21);
+ return events.filter(e=>validId(e?.id)&&date(e.date)&&e.date>=from&&e.date<=to&&["Prepared","Printed","Needs reprint","Needs review"].includes(e.dispatch))
+  .sort((a,b)=>Number(b.dispatch.startsWith("Needs"))-Number(a.dispatch.startsWith("Needs"))||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+}
 export async function operationsRoute(request,env,session,csrfOkay,access){
  const db=env.DB,u=new URL(request.url),path=u.pathname,method=request.method;
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const kitchen=await kitchenMember(db,session);
  if(!access.role&&!kitchen)return fail("ROLE_FORBIDDEN",403);
  if(!access.role&&kitchen&&!permitted(session,"kitchenDashboard"))return fail("ROLE_FORBIDDEN",403);
+ if(path==="/api/ops/dispatch-alerts"){
+  if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
+  const planner=["OPM","Planner","GM"].includes(access.role)&&permitted(session,"eventSheets"),kitchenView=kitchen&&permitted(session,"kitchenDashboard");
+  if(!planner&&!kitchenView)return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db);
+  // Bound the visible operational window. Do not calculate every historical
+  // event or fetch supplier mail/task information for a background banner.
+  let events=warehouseAlertCandidates(rec.data.events||[],new Date()).filter(e=>allowedEvent(session,access,e,kitchenView));
+  if(kitchenView&&!["OPM","GM","Finance","Planner"].includes(access.role)&&events.length){
+   const finals=(await db.prepare("SELECT event_id FROM ops_event_sheet WHERE status='Final' AND event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(events.map(e=>e.id))).all()).results||[];
+   const ids=new Set(finals.map(x=>x.event_id));events=events.filter(e=>ids.has(e.id));
+  }
+  const more=events.length>30,visible=events.slice(0,30),check=visible.filter(e=>["Prepared","Printed"].includes(e.dispatch));
+  const sources=check.length?await operationalTaskSources(db,rec,check,{dispatchOnly:true}):new Map();
+  const alerts=visible.map(e=>({eventId:e.id,eventNo:e.no||"",date:e.date,status:sources.get(e.id)?.dispatch||e.dispatch})).filter(e=>["Needs reprint","Needs review"].includes(e.status));
+  return reply({ok:true,zone:"BLUE",alerts,more});
+ }
  const dispatchAlert=path.match(/^\/api\/ops\/dispatch-alert\/([a-z0-9-]{1,64})$/i);
  if(dispatchAlert){
   if(method!=="GET")return fail("METHOD_NOT_ALLOWED",405);

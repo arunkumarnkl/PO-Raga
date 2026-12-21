@@ -894,3 +894,5 @@ button.secondary.po-delete{color:#842e31}
 #po-linked-editor>summary{cursor:pointer;font-weight:650;color:var(--ui-ink,#283229);padding:7px}
 #po-linked-editor[open]{border:1px solid #c9a65a;border-radius:7px;padding:6px;background:#fffdf7}
 #po-linked-meals .po-package-card small{line-height:1.35;max-height:5em;overflow:auto}
+
+#ops-global-dispatch-alert:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;background:#9f2630;color:#fff;border-radius:5px;padding:8px 11px;margin:4px 0;font-size:12px;font-weight:600}#ops-global-dispatch-alert[hidden],#ops-global-dispatch-alert button[hidden]{display:none!important}#ops-global-dispatch-alert button{flex:none;background:#fff;color:#8f1e2a;border:1px solid #fff;min-height:24px;font-size:11px;padding:3px 8px}
