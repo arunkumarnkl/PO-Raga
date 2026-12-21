@@ -1,0 +1,28 @@
+@page{size:A4;margin:18mm}
+html{--guest-ink:#125a59;--guest-accent:#ae7b32;--guest-paper:#e9f6f2;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+html[data-food-card-theme="Marigold"]{--guest-ink:#984415;--guest-accent:#d09a2d;--guest-paper:#fff4df}
+html[data-food-card-theme="Royal Plum"]{--guest-ink:#593570;--guest-accent:#b28a51;--guest-paper:#f5edf9}
+html[data-food-card-theme="Sapphire"]{--guest-ink:#254e86;--guest-accent:#b49a66;--guest-paper:#eaf1fb}
+html[data-food-card-theme="Rose Garden"]{--guest-ink:#913f59;--guest-accent:#b28a51;--guest-paper:#fceef0}
+html[data-food-card-theme="Olive"]{--guest-ink:#4e682d;--guest-accent:#b09353;--guest-paper:#f1f5e6}
+body{margin:0;background:#f2eee5;color:var(--guest-ink);font:16px/1.4 Georgia,serif}
+main{box-sizing:border-box;max-width:760px;width:calc(100% - 24px);margin:16px auto;background:var(--guest-paper);border:3px double var(--guest-accent);padding:28px 40px;text-align:center}
+header{text-align:center;padding:12px 0 22px;border-bottom:1px solid var(--guest-accent)}
+header:before{content:"✦";font-size:32px;color:var(--guest-accent);display:block;margin-bottom:12px}
+header:after{content:"◆";display:block;color:var(--guest-accent);margin-top:10px}
+small{letter-spacing:.32em}h1{font-size:36px;font-weight:normal;margin:12px 0;overflow-wrap:anywhere}
+h2{font-size:19px;margin:25px 0 4px;border-bottom:1px solid var(--guest-accent);padding-bottom:4px;break-after:avoid}
+main p{margin:0;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--guest-accent) 27%,transparent);break-inside:avoid;overflow-wrap:anywhere}
+button{display:block;margin:12px auto;padding:8px 20px;background:white;border:1px solid var(--guest-accent);border-radius:4px;cursor:pointer;color:var(--guest-ink)}
+.food-print-status{text-align:center;font:12px Arial,sans-serif;color:#992b2b}.food-print-status:empty{display:none}
+@media(max-width:520px){main{padding:16px}h1{font-size:26px}}
+@media print{body{background:#fff}main{width:100%;max-width:none;margin:0;padding:8mm 10mm}button,.food-print-status{display:none!important}}
+
+html[data-drink-recipe-print]{--guest-ink:#332b1e;--guest-accent:#a88b53;--guest-paper:#fff}
+html[data-drink-recipe-print] body{font:14px/1.45 Arial,sans-serif}
+html[data-drink-recipe-print] .drink-recipe-card{max-width:720px;margin:16px auto;padding:24px;border:1px solid var(--guest-accent);background:#fff}
+html[data-drink-recipe-print] .recipe-card-head{display:flex;gap:18px;align-items:center;border-bottom:1px solid var(--guest-accent);padding-bottom:12px}
+html[data-drink-recipe-print] .recipe-card-head img{width:120px;max-height:160px;object-fit:contain}
+html[data-drink-recipe-print] .recipe-card-head h3{font:26px Georgia,serif;margin:0 0 4px}
+.drink-recipe-details h4{font-size:15px;margin:12px 0 4px;break-after:avoid}.drink-recipe-details table{width:100%;border-collapse:collapse;table-layout:auto}.drink-recipe-details td{border-bottom:1px solid #dccfb5;padding:5px 8px;overflow-wrap:anywhere}.drink-recipe-details td:last-child{text-align:right;white-space:nowrap}.drink-recipe-details tr{break-inside:avoid}.drink-recipe-details section{break-inside:avoid}.recipe-photo-credit{font:11px Arial,sans-serif;color:#625c50}
+@media print{html[data-drink-recipe-print] .drink-recipe-card{margin:0;max-width:none;padding:12px}}

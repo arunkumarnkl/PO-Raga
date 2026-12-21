@@ -2586,3 +2586,19 @@ body.ops-unified #workspace #po-live-main #po-order-table .po-supplier-group[dat
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon][data-live-preview]>.ops-event-live-preview{grid-column:1;grid-row:3}
  body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-event-preview-only]>.ops-event-live-preview{grid-row:1!important}
 }
+
+/* Master-dish entry inside the Food Menu mapping row uses the current light theme. */
+body.ops-unified #workspace #recipe-catalogue .food-recipe-detail .ms-master-form{background:#fffdf7!important;color:#241d16!important;border:1px solid #c4ae7f!important;border-radius:5px;padding:10px}
+body.ops-unified #workspace #recipe-catalogue .food-recipe-detail .ms-master-form :is(h4,label,small,span){color:#241d16!important;-webkit-text-fill-color:currentColor!important}
+body.ops-unified #workspace #recipe-catalogue .food-recipe-detail .ms-master-form :is(input,textarea,select){background:#fff!important;color:#211b13!important;-webkit-text-fill-color:currentColor!important;border:1px solid #c4ae7f!important}
+body.ops-unified #workspace #recipe-catalogue .food-recipe-detail .ms-master-form button{background:#eadcb8!important;color:#211b13!important;-webkit-text-fill-color:currentColor!important;border:1px solid #b69a58!important}
+
+body.ops-unified #workspace .drink-recipe-card .recipe-card-head{align-items:center;gap:12px}
+body.ops-unified #workspace .drink-recipe-details{display:grid;gap:6px;margin:8px 0;color:#29241c}
+body.ops-unified #workspace .drink-recipe-details section{border:1px solid #d5c5a0;border-radius:4px;overflow:hidden}
+body.ops-unified #workspace .drink-recipe-details h4{padding:5px 8px;margin:0;background:#eee5d0;color:#302719;font-size:12px}
+body.ops-unified #workspace .drink-recipe-details table{width:100%;border-collapse:collapse;margin:0}
+body.ops-unified #workspace .drink-recipe-details td{padding:4px 8px;border-bottom:1px solid #e2dbcb}
+body.ops-unified #workspace .drink-recipe-details td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+body.ops-unified #workspace .drink-recipe-details p{margin:6px 8px;color:#645a4b;font-size:12px}
+body.ops-unified #workspace .food-menu-collection{scroll-margin-top:120px}

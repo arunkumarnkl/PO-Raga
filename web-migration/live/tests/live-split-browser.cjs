@@ -1787,6 +1787,46 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   }
   await service.selectOption("Buffet");
   assert.equal(await counters.inputValue(),"1","Counter quantity resets when eligible service is reselected");
+   // Check actual popup styles under the same restrictive CSP as the live app.
+   await page.evaluate(async()=>{
+    const {renderFoodGuestPreview,foodCardTheme,makeDrinkRecipeCard,mountFoodRecipeBook}=await import("/food-recipe-ui.mjs");
+    const {openEventSheetPrint}=await import("/event-seating-ui.mjs");
+    const guest=document.createElement("button");guest.id="qa-guest-print";guest.textContent="Guest card test";
+    guest.onclick=()=>renderFoodGuestPreview(window.open("","_blank"),{title:"QA guest card",dishes:[{section:"Lunch",name:"Sample dish"}]},foodCardTheme({title:"QA guest card"},"Sapphire"));
+    document.body.append(guest);
+    const drink=makeDrinkRecipeCard({name:"QA drink",category:"Mocktails",ingredients:[{name:"Lime juice",qty:20,unit:"ml"}],glassware:[{name:"Highball",qty:1,unit:"each"}],garnish:[]});drink.id="qa-drink-recipe";document.body.append(drink);
+    const mockRoot=document.createElement("div");mockRoot.id="qa-food-menu";for(const [tag,id] of [["div","recipe-drinks-panel"],["div","recipe-food-panel"],["div","food-recipe-results"],["input","food-recipe-filter"],["div","food-recipe-count"]]){const n=document.createElement(tag);n.id=id;mockRoot.append(n);}document.body.append(mockRoot);
+    const mockBook=mountFoodRecipeBook({$:id=>document.getElementById(id),say:()=>{},call:async p=>p.startsWith("/api/menu/food-catalog")?{total:1,dishAccess:{canAdd:true},items:[{id:"qa1",name:"QA dish",category:"Sample",allergens:[],mayContain:[]}]}:{canEdit:true,menus:[{code:"qa-menu",title:"QA menu",dishes:[{entryId:"qa-entry",name:"QA dish",section:"Lunch",dishId:"qa1",matchStatus:"Exact Match",revision:1}]}]}});
+    await mockBook.open();
+    for(const kind of ["planner","client","venue","operations","staffing","hall-setup","drinks-package"]){
+     const b=document.createElement("button");b.id="qa-print-"+kind;b.textContent="Test print "+kind;
+     b.onclick=()=>openEventSheetPrint(kind,{id:"qa",no:"QA",title:"QA event",date:"2026-12-10",venue:"Sample Hall",sessions:[{name:"Lunch",pax:100,hall:"Main Hall",style:"Buffet"}]},{revision:1,status:"Final",plannerApproved:true,clientApproved:true,data:{}},window.open("","_blank"));document.body.append(b);
+    }
+   });
+   const guestOpened=page.waitForEvent("popup");await page.locator("#qa-guest-print").click();const guest=await guestOpened;
+   await guest.locator("main").waitFor();await guest.waitForFunction(()=>!document.querySelector("button")?.disabled);
+   assert.equal(await guest.locator("main").evaluate(el=>getComputedStyle(el).borderTopStyle),"double");
+   assert.equal(await guest.locator("main").evaluate(el=>getComputedStyle(el).color),"rgb(37, 78, 134)");
+   assert.equal(await guest.locator('link[href$="/food-card-print.css"]').count(),1);await guest.close();
+   assert.match(await page.locator("#qa-drink-recipe").innerText(),/Lime juice\s+20 ml/);assert.match(await page.locator("#qa-drink-recipe").innerText(),/Garnish\s+Not recorded/);
+   const recipeOpened=page.waitForEvent("popup");await page.locator("#qa-drink-recipe button").click();const recipe=await recipeOpened;
+   await recipe.waitForFunction(()=>document.querySelector("button")&&!document.querySelector("button").disabled);
+   assert.match(await recipe.locator(".drink-recipe-card").innerText(),/Lime juice\s+20 ml/);
+   assert.equal(await recipe.locator(".drink-recipe-card").evaluate(el=>getComputedStyle(el).borderTopWidth),"1px");await recipe.close();
+   const food=page.locator("#qa-food-menu .catalogue-preview");
+   assert.equal(await food.locator("details.food-menu-collection").evaluate(el=>el.open),false);
+   assert.equal(await food.locator(".catalogue-food-card").evaluate(el=>el.nextElementSibling.matches("details.food-menu-collection")),true);
+   await food.getByRole("button",{name:"Match dishes ↓"}).click();assert.equal(await food.locator("details.food-menu-collection").evaluate(el=>el.open),true);
+   for(const kind of ["planner","client","venue","operations","staffing","hall-setup","drinks-package"]){
+    const opened=page.waitForEvent("popup");await page.locator("#qa-print-"+kind).click();const doc=await opened;
+    await doc.getByRole("button",{name:"Print",exact:true}).waitFor();
+    await doc.waitForFunction(()=>document.querySelector(".document-status")?.textContent==="Saved document preview");
+    assert.equal(await doc.locator("h1").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 67)",kind+" print document uses themed heading");
+    assert.equal(await doc.locator('link[href$="/event-document-print.css"]').count(),1);
+    assert.equal(await doc.getByRole("button",{name:"Print",exact:true}).isEnabled(),true);
+    await doc.emulateMedia({media:"print"});assert.equal(await doc.locator(".document-toolbar").isVisible(),false);await doc.close();
+   }
+   console.log("Food Menu guest and Event Sheet saved print styling: Chromium acceptance passed");
    console.log("Event Sheet meal counter controls: Chromium acceptance passed");
    return;
   }

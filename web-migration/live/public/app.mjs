@@ -10,7 +10,7 @@ import {mountEventPrintStudio,linkedMenuAccess} from "./menu-linked-library.mjs"
 import {basicMenuAccess,mountBasicMenu} from "./menu-basic-workspace.mjs";
 import {mountOperationsWorkspaces} from "./operations-workspaces.mjs";
 import {mountDrinksPackages} from "./drinks-package-ui.mjs";
-import {mountFoodRecipeBook} from "./food-recipe-ui.mjs";
+import {mountFoodRecipeBook,makeDrinkRecipeCard} from "./food-recipe-ui.mjs";
 import {mountPortfolioUI} from "./portfolio-ui.mjs";
 import {mountAdditionalRecordsUI} from "./admin-additional-records-ui.mjs";
 import {relatedSettingsFor} from "./related-settings.mjs";
@@ -236,19 +236,7 @@ function recipeResults(book=false){
  const node=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
  const layout=node("div");layout.className="catalogue-split";const list=node("aside"),pane=node("section");list.className="catalogue-list";pane.className="catalogue-preview";layout.append(list,pane);out.append(layout);
  const choices=[];function show(item){pane.replaceChildren();for(const c of choices)c.button.setAttribute("aria-pressed",String(c.item===item));draw(item);}
- function draw(item){
-  const card=node("article");card.className="recipe-card";
-  const head=node("div");head.className="recipe-card-head";head.append(node("h3",item.name),node("small",item.category));
-  if(item.photo?.path){
-   const img=node("img");img.src=item.photo.path;img.loading="lazy";img.decoding="async";img.alt=item.photo.reference?"Reference photo for "+item.name:item.photo.illustration?"AI illustration for "+item.name:item.name;
-   head.prepend(img);card.append(head);
-   if(item.photo.reference||item.photo.illustration){const hint=node("small",item.photo.illustration?"AI serving illustration":"Reference photo"+(item.photo.credit?" · "+item.photo.credit:""));hint.className="recipe-photo-credit";card.append(hint);}
-  }else card.append(head);
-   if(item.description||item.desc)card.append(node("p",item.description||item.desc));
-   if(book){for(const [label,items] of [["Ingredients",item.ingredients],["Glassware",item.glassware],["Garnish",item.garnish]]){card.append(node("h4",label));const ul=node("ul");for(const row of items||[])ul.append(node("li",[row.qty,row.unit,row.name].filter(v=>v!==undefined&&v!==null&&v!=="").join(" ")));card.append(ul);if(!items?.length)card.append(node("p","Not recorded"));}}
-   const print=node("button","Print / Save PDF");print.type="button";print.onclick=()=>{const win=window.open("","_blank");if(!win){say("Allow pop-ups to print the recipe.");return;}win.opener=null;const d=win.document;d.title=item.name;const style=d.createElement("style");style.textContent="@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}img{width:140px;height:auto;object-fit:contain}h4{margin-bottom:4px}li{margin:3px 0}@media print{button{display:none}}";d.head.append(style);const copy=d.importNode(card,true);copy.querySelectorAll("button").forEach(x=>x.remove());for(const img of copy.querySelectorAll("img")){img.loading="eager";img.src=new URL(img.getAttribute("src"),location.href).href;}d.body.append(copy);const b=d.createElement("button");b.textContent="Print / Save PDF";b.onclick=()=>win.print();d.body.append(b);};card.append(print);
-   pane.append(card);
- }
+ function draw(item){pane.append(makeDrinkRecipeCard(item,say));}
  for(const item of filtered){const button=node("button",item.name);button.type="button";button.className="catalogue-choice";button.append(node("small",item.category));button.addEventListener("click",()=>show(item));choices.push({item,button});list.append(button);}
  if(filtered.length)show(filtered[0]);else pane.append(node("p","No matching drinks."));
 }
