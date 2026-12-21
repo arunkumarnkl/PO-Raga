@@ -14,3 +14,10 @@ test('CCLG builder basis/offset/minimum round trips through existing validated p
  }
  assert.equal(parseMatrixFormula(''),null);
 });
+import fs from 'node:fs';
+test('Purple packing override reason is inline and incomplete overrides prevent save or print',()=>{
+ const src=fs.readFileSync(new URL('../public/operations-workspaces.mjs',import.meta.url),'utf8');
+ assert.match(src,/<input data-pack-reason placeholder="Override reason"/);
+ assert.match(src,/Complete the Purple pack override reason before saving or printing/);
+ assert.doesNotMatch(src,/window\.prompt\("Reason for Purple Zone final pack quantity/);
+});

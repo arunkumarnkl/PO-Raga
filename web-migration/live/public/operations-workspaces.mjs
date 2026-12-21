@@ -553,7 +553,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    return '<tr'+(missing?' class="ops-work-missing"':'')+'><td><small>'+esc(item.id)+'</small></td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+
     ss.map((s,i)=>'<td><input class="ops-qty-input" inputmode="numeric" type="number" min="0" max="1000000" placeholder="—" data-ops-qty="'+esc(item.id)+'" data-ops-session="'+esc(s.name)+'" value="'+esc(qtys[i]?.quantity??"")+'" aria-label="'+esc(item.name+" "+s.name+" quantity")+'"></td>').join("")+
     '<td class="num"><strong>'+esc(qtys.every(q=>q?.quantity==null)&&pack?.prepareQty==null?"—":sum)+'</strong></td>'+
-    (state.zone==="PURPLE"?'<td><input class="ops-qty-input" type="number" min="0" data-ops-override="'+esc(item.id)+'" placeholder="Auto" value="'+esc(pack?.prepareQty??"")+'" aria-label="'+esc(item.name+" final pack quantity")+'"></td>':"")+
+    (state.zone==="PURPLE"?'<td><input class="ops-qty-input" type="number" min="0" data-ops-override="'+esc(item.id)+'" placeholder="Auto" value="'+esc(pack?.prepareQty??"")+'" aria-label="'+esc(item.name+" final pack quantity")+'"><input data-pack-reason placeholder="Override reason" maxlength="250" aria-label="Override reason" value="'+esc(pack?.reason||"")+'"></td>':"")+
 
     '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+'</td></tr>';
    })];
@@ -2168,13 +2168,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     await loadKitchen();render();
    }catch(e){showError(e);await loadKitchen();render();}finally{busy=false;}return;
   }
-  if(t.hasAttribute("data-ops-required")||t.hasAttribute("data-ops-override")){
-   const itemId=t.dataset.opsRequired||t.dataset.opsOverride,pack=state.detail?.packs?.find(p=>p.itemId===itemId);
+  if(t.matches("[data-ops-required],[data-ops-override],[data-pack-reason]")){
+   const row=t.closest("tr"),qty=row.querySelector("[data-ops-override]"),reasonInput=row.querySelector("[data-pack-reason]");
+   const itemId=t.dataset.opsRequired||qty?.dataset.opsOverride,pack=state.detail?.packs?.find(p=>p.itemId===itemId);
    const required=t.hasAttribute("data-ops-required")?(t.value===""?null:t.value==="1"):pack?.required==null?null:pack.required===1;
-   const prepareQty=t.hasAttribute("data-ops-override")?(t.value===""?null:Number(t.value)):pack?.prepareQty??null;
-   let reason=pack?.reason||"";
-   if(prepareQty!==null&&!reason){reason=window.prompt("Reason for Purple Zone final pack quantity (e.g. reuse across two sessions)","")||"";if(!reason)return render();}
-   try{await call("/api/ops/kitchen/packing","POST",{eventId:state.eventId,itemId,required,prepareQty,reason});await loadKitchen();render();}catch(e){showError(e);render();}
+   const prepareQty=qty?(qty.value===""?null:Number(qty.value)):pack?.prepareQty??null;
+   const reason=reasonInput?reasonInput.value.trim():pack?.reason||"";
+   if(t===reasonInput&&prepareQty===null)return;
+   if(prepareQty!==null&&!reason){reasonInput?.setCustomValidity("Enter the reason for this pack override.");reasonInput?.reportValidity();reasonInput?.focus();return;}
+   reasonInput?.setCustomValidity("");if(busy)return;busy=true;
+   try{await call("/api/ops/kitchen/packing","POST",{eventId:state.eventId,itemId,required,prepareQty,reason});await loadKitchen();render();}catch(e){showError(e);render();}finally{busy=false;}
   }
  }
  let autoSaving=false;
@@ -3142,6 +3145,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }
     if(a==="menu-studio"){navigate("menu");return;}
    if(a==="kitchen-green"||a==="kitchen-purple"){if(!dispatchAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";revealHost();await refresh();return;}
+   if(["zone-save","print-a3"].includes(a)&&state.zone==="PURPLE"){
+    if(busy)return;
+    const incomplete=[...host().querySelectorAll("[data-ops-override]")].find(input=>input.value!==""&&!input.closest("td").querySelector("[data-pack-reason]")?.value.trim());
+    if(incomplete)throw Error("Complete the Purple pack override reason before saving or printing.");
+   }
    if(a==="zone-save"){
     if(busy||!state.eventId||!["GREEN","PURPLE"].includes(state.zone))return;
     const id=state.eventId,zone=state.zone,profile=getProfile(),root=host(),review=state.zoneReview;
