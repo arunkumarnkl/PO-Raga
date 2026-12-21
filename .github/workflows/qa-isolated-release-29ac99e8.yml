@@ -1,0 +1,94 @@
+name: One-time isolated QA release 29ac99e8 (no production)
+# User-approved staging-only launch. This branch is not a merge target.
+# Deploys only the immutable, successfully tested PR candidate.
+on:
+  push:
+    branches: ['qa/isolated-hotfix-29ac99e8-20261221']
+    paths: ['.github/workflows/qa-isolated-release-29ac99e8.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-menu-qa-unified-deploy
+  cancel-in-progress: false
+jobs:
+  unified-qa:
+    if: ${{ github.event_name == 'push' && github.event.before == '29ac99e8273c51913d993da6bc5bd593ad230caf' && github.run_attempt == 1 && github.ref == 'refs/heads/qa/isolated-hotfix-29ac99e8-20261221' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        working-directory: PO-Raga-Menu-Staging-Candidate
+    steps:
+      - name: Confirm one-time launch for exact reviewed candidate
+        working-directory: .
+        env:
+          RELEASE_REF: ${{ github.ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_REF" == 'refs/heads/qa/isolated-hotfix-29ac99e8-20261221' ]]
+          [[ "$BEFORE_SHA" == '29ac99e8273c51913d993da6bc5bd593ad230caf' ]]
+          echo 'Approved isolated QA candidate: 29ac99e8273c51913d993da6bc5bd593ad230caf'
+      - uses: actions/checkout@v4
+        with:
+          ref: '29ac99e8273c51913d993da6bc5bd593ad230caf'
+          path: PO-Raga-Menu-Staging-Candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: PO-Raga-Menu-Staging-Candidate/package-lock.json
+      - name: Assert isolated QA configuration before building
+        run: node scripts/validate-unified-qa.mjs
+      - name: Install locked dependencies and run all local regression tests
+        run: |
+          npm ci
+          npm test
+          npm run build:unified -- production
+      - name: Prepare dedicated QA assets and perform deployment dry run
+        run: |
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          npx --no-install wrangler deploy --dry-run --keep-vars --config wrangler.staging.example.json --outdir "$RUNNER_TEMP/qa-dry-run"
+          node scripts/validate-unified-qa.mjs
+      - name: Authenticate and independently verify QA resources (read only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          export QA_D1_INFO="$RUNNER_TEMP/qa-d1.json" QA_R2_INFO="$RUNNER_TEMP/qa-r2.json" QA_SECRETS="$RUNNER_TEMP/qa-secrets.json"
+          trap 'rm -f "$QA_D1_INFO" "$QA_R2_INFO" "$QA_SECRETS"' EXIT
+          npx --no-install wrangler d1 info MENU_STAGING_DB --json --config wrangler.staging.example.json > "$QA_D1_INFO"
+          npx --no-install wrangler r2 bucket info ragasaan-po-menu-qa-logos-mwxk6db6-89b37287 --json --config wrangler.staging.example.json > "$QA_R2_INFO"
+          npx --no-install wrangler secret list --name ragasaan-po-menu-staging --config wrangler.staging.example.json > "$QA_SECRETS"
+          node scripts/validate-unified-qa.mjs --remote-check
+          echo 'Prior QA deployment identifiers (for rollback):'
+          npx --no-install wrangler deployments list --name ragasaan-po-menu-staging --config wrangler.staging.example.json --json
+      - name: Deploy the verified QA Worker only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/validate-unified-qa.mjs
+          npx --no-install wrangler deploy --keep-vars --config wrangler.staging.example.json
+      - name: Verify QA UI and protected API boundaries (no account or event writes)
+        run: |
+          set -euo pipefail
+          host="https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev"
+          html=$(curl --retry 8 --retry-all-errors --retry-delay 3 -fsS "$host/")
+          grep -q 'id="ops-global-dispatch-alert"' <<< "$html"
+          for path in /api/auth/me /api/ops/dispatch-alerts /api/ops/events /api/po/options /api/po/orders; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$path")
+            [[ "$code" == 401 ]] || { echo "Unexpected authentication boundary: $path HTTP $code"; exit 1; }
+          done
+          curl -fsS "$host/event-sheet-reference.css" | grep -q "reference-overview"
+          curl -fsS "$host/food-card-print.css" | grep -q "guest-paper"
+          curl -fsS "$host/event-document-print.css" | grep -q "document-toolbar"
+          echo "QA Worker deployment and public authentication checks passed. Authenticated operator review remains required."
+          echo "### Isolated QA deployed: $host" >> "$GITHUB_STEP_SUMMARY"
+          echo "Candidate commit: 29ac99e8273c51913d993da6bc5bd593ad230caf. Production deployment was not performed." >> "$GITHUB_STEP_SUMMARY"
