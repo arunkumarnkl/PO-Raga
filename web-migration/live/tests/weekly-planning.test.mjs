@@ -1289,3 +1289,30 @@ test("Custom kitchen catalogue changes are inline-ready, restricted, and retain 
   assert.equal((await request(yellowPath,ROOT,{id:used,name:"Used Yellow custom tray",unit:"Box",category})).status,409);
  }finally{sql.close();}
 });
+
+test("Temporary packing items stay on one event and reject stale edits",async()=>{
+ const {sql,request}=await fixture();
+ try{
+ const doc=await load(request),first=event(doc.state),second={...first,id:"event-second",no:"SECOND",title:"Second",date:doc.state.events[0]?.date||first.date};
+ doc.state.events.push(first,second);assert.equal((await save(request,doc)).status,200);
+ for(const zone of ["GREEN","PURPLE"]){
+ const department=sql.prepare("SELECT department FROM ops_kitchen_items WHERE zone=? AND active=1 LIMIT 1").get(zone).department;
+ const path="/api/ops/kitchen/event-item",data={action:"create",eventId:first.id,zone,department,name:"Event only "+zone,unit:"Each",quantity:4};
+ const review=async eventId=>(await (await request("/api/ops/kitchen/zone-review/"+eventId+"?zone="+zone,ROOT)).json()).fingerprint;
+ const before=await review(first.id),other=await review(second.id);
+ assert.ok(before&&other);
+ const r=await request(path,ROOT,data);assert.equal(r.status,200,await r.clone().text());const id=(await r.json()).itemId;
+ assert.notEqual(await review(first.id),before);assert.equal(await review(second.id),other);
+ assert.equal((await request(path,ROOT,data)).status,409);
+ const read=async id=>(await request("/api/ops/kitchen/event/"+id,ROOT)).json();
+ assert.ok((await read(first.id)).temporaryItems.some(i=>i.id===id));
+ assert.equal((await read(second.id)).temporaryItems.length,0);
+ assert.ok(!(await (await request("/api/ops/kitchen/catalog",ROOT)).json()).items.some(i=>i.id===id));
+ const edit={...data,id,action:"quantity",quantity:7,previous:4};
+ assert.equal((await request(path,ROOT,{...edit,eventId:second.id})).status,409);
+ assert.equal((await request(path,ROOT,edit)).status,200);
+ assert.equal((await request(path,ROOT,edit)).status,409);
+ assert.equal((await read(first.id)).temporaryItems.find(i=>i.id===id).quantity,7);
+ }
+ }finally{sql.close();}
+});

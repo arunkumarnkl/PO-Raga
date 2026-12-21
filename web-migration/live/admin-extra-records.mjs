@@ -28,7 +28,7 @@ export async function adminExtraRecordsRoute(request,env,session,csrfOkay){
    db.prepare("SELECT id,record_type AS recordType,record_name AS name,category,unit,description,record_scope AS scope,event_id AS eventId,valid_from AS validFrom,valid_to AS validTo,native_status AS nativeStatus,revision,active,created_at AS createdAt FROM ops_admin_extra_records ORDER BY created_at DESC,id LIMIT 1000").all(),
    db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first(),
    db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active FROM ops_blue_accessories ORDER BY department,item_name").all(),
-   db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active,zone FROM ops_kitchen_items WHERE zone IN ('PURPLE','GREEN') AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_name").all()
+   db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active,zone FROM ops_kitchen_items WHERE zone IN ('PURPLE','GREEN') AND item_id NOT LIKE 'KTE-%' AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_name").all()
   ]);
   const events=planning?.payload?(JSON.parse(planning.payload).events||[]):[];
   return respond({ok:true,types:TYPES,records:list.results||[],packing:[...(blue.results||[]).map(r=>({...r,recordType:"Blue Zone"})),...(kitchen.results||[]).map(r=>({...r,recordType:r.zone==="PURPLE"?"Purple Zone":"Green Zone"}))],

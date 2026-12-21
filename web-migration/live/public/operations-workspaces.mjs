@@ -269,7 +269,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const x=await call("/api/ops/events");state.events=x.events||[];
   if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
  }
- async function loadCatalog(){if(state.catalog.length)return;const x=await call("/api/ops/kitchen/catalog");state.catalog=x.items||[];state.kitchenCatalogueEditable=x.canManage===true;}
+ async function loadCatalog(){if(state.catalog.length)return;const x=await call("/api/ops/kitchen/catalog");state.catalog=x.items||[];state.kitchenCatalogueEditable=x.canManage===true;state.canAddEventItem=x.canAddEventItem===true;}
  async function loadKitchen(){
   if(!state.eventId){state.zoneReview=null;return state.detail=null;}
   const id=state.eventId,zone=state.zone;state.zoneReview=null;
@@ -532,7 +532,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   out+='<div class="ops-work-tools"><span>'+count+" "+(state.zone==="GREEN"?"food-prep":"kitchen equipment")+' items · All manual quantities</span></div>';
   const rows=items(),grouped=dispatchGroups(rows,"department");
   const data=state.detail||{quantities:[],sections:[],packs:[]};
-  const addShared=(department,width)=>state.kitchenCatalogueEditable===true?'<tr data-kitchen-department="'+esc(department)+'"><td colspan="'+width+'"><details><summary>+ Add shared item · '+esc(department)+'</summary><div class="ops-work-actions"><label>Item <input data-kitchen-item-name maxlength="160"></label><label>Unit <input data-kitchen-item-unit maxlength="32" value="Each"></label><button type="button" data-ops-action="kitchen-item-create">Save to shared catalogue</button></div></details></td></tr>':"";
+  const addShared=(department,width)=>{
+   if(!state.canAddEventItem&&!state.kitchenCatalogueEditable)return '<tr hidden data-kitchen-department="'+esc(department)+'"><td colspan="'+width+'"></td></tr>';
+   const targets=state.view==="weekly"?zonePage(eventsThisWeek(),state.page).shown:[event()].filter(Boolean);
+   return '<tr data-kitchen-department="'+esc(department)+'"><td colspan="'+width+'"><details><summary>+ Add item · '+esc(department)+'</summary><div class="ops-work-actions"><label>Item <input data-kitchen-item-name maxlength="160"></label><label>Unit <input data-kitchen-item-unit maxlength="32" value="Each"></label>'+
+    (state.canAddEventItem&&targets.length?'<label>Event <select data-temp-event>'+targets.map(e=>opt(e.id,(e.no||e.id)+" · "+e.date+" · "+(e.venue||e.title||""),state.eventId)).join("")+'</select></label><label>Qty <input type="number" min="1" max="1000000" value="1" data-temp-qty></label><button type="button" data-ops-action="temporary-create">Add to event only</button>':"")+
+    (state.kitchenCatalogueEditable===true?'<button type="button" data-ops-action="kitchen-item-create">Add permanently to catalogue</button>':"")+'</div></details></td></tr>';
+  };
   if(state.view==="weekly"){
    const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),...grid.empty];
    const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),addShared(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
@@ -547,7 +553,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const review=data.sections.find(s=>s.zone===state.zone&&s.department===department);
    const pending=review?.required==null?"Department not assessed":review.required===1&&state.zoneReview?.status==="N"?"Save event after review":"";
    const controls='<div class="ops-work-actions" data-dispatch-department="'+esc(department)+'">'+buttons([["section-required","Mark section required",review?.required===1],["section-not-required","Not required",review?.required===0]])+(pending?'<span class="ops-warning" role="status">'+esc(pending)+'</span>':'')+'</div>';
-   return [dispatchHeading(department,headings.length,controls),addShared(department,headings.length),...matching.map(item=>{
+   return [dispatchHeading(department,headings.length,controls),addShared(department,headings.length),...(data.temporaryItems||[]).filter(i=>i.zone===state.zone&&i.department===department).map(i=>temporaryRow(i,[],headings.length)),...matching.map(item=>{
    const pack=data.packs.find(p=>p.itemId===item.id);
    const qtys=ss.map(s=>data.quantities.find(r=>r.itemId===item.id&&r.session===s.name));
    const sum=itemTotal(data.quantities,item.id,pack);
@@ -568,6 +574,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    notes("Review each category. Blank = not entered; zero = explicitly none. Existing required-item and conflicting-quantity checks remain in force. Purple Zone pack overrides require a reason.")+'</section>';
   return out;
  }
+ function temporaryRow(item,events,width){
+  const qty=!state.canAddEventItem?esc(item.quantity):'<input type="number" min="0" max="1000000" data-temp-qty value="'+esc(item.quantity)+'" aria-label="'+esc(item.name)+' event quantity"><button type="button" data-ops-action="temporary-update" title="Save quantity" aria-label="Save '+esc(item.name)+' quantity">✓</button>';
+  return '<tr data-temp-id="'+esc(item.id)+'" data-temp-owner="'+esc(item.eventId)+'" data-temp-previous="'+esc(item.quantity)+'"><td>Event only</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+(events.length?events.map(e=>'<td>'+(e.id===item.eventId?qty:'')+'</td>').join("")+'<td></td>'.repeat(8-events.length):'<td colspan="'+(width-3)+'">'+qty+'</td>')+'</tr>';
+ }
  async function fillWeek(){
   const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,root=host(),profile=getProfile(),layout=root?.firstElementChild;
   const zone=state.zone;
@@ -581,6 +591,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const warnings=all.flatMap((d,i)=>d.unavailable?[compactDispatchEventHeader(es[i])+" · quantities unavailable"]:(d.financeDispatch?.[zone]?.warnings||[]).map(w=>compactDispatchEventHeader(es[i])+" · "+w.name+" · "+w.status));
    extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(compactDispatchEventHeader),...grid.empty,"Page qty"],[...rows.values()].map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+grid.blankCells+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>')):"")+(warnings.length?notes(warnings.join(" | ")):"");
   }
+  const anchors=new Map([...root.querySelectorAll(".ops-weekly-matrix tr[data-kitchen-department]")].map(tr=>[tr.dataset.kitchenDepartment,tr]));
+  for(const d of all)for(const i of d.temporaryItems||[])if(i.zone===zone)anchors.get(i.department)?.insertAdjacentHTML("afterend",temporaryRow(i,es,11));
   const departmentItems=items();
   const cells=new Map([...root.querySelectorAll("[data-ops-total]")].map(el=>[el.dataset.opsTotal,el]));
   for(let k=0;k<es.length;k++){
@@ -602,6 +614,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const chunks=[];for(let n=0;n<es.length;n+=6)chunks.push(es.slice(n,n+6));
   const data=new Map();
   for(const e of es)data.set(e.id,await call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)));
+  catalog.push(...(data.get(id)?.temporaryItems||[]).filter(i=>i.zone===zone));
   let markup="";
   for(const department of [...new Set(catalog.map(i=>i.department))]){
    const rows=catalog.filter(i=>i.department===department&&es.some(e=>{
@@ -3175,6 +3188,22 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(busy)return;
     const incomplete=[...host().querySelectorAll("[data-ops-override]")].find(input=>input.value!==""&&!input.closest("td").querySelector("[data-pack-reason]")?.value.trim());
     if(incomplete)throw Error("Complete the Purple pack override reason before saving or printing.");
+   }
+   if(a==="temporary-create"||a==="temporary-update"){
+    if(busy||!["GREEN","PURPLE"].includes(state.zone))return;
+    const row=b.closest("tr"),create=a==="temporary-create",zone=state.zone,profile=getProfile();
+    const eventId=create?row.querySelector("[data-temp-event]").value:row.dataset.tempOwner;
+    const input=row.querySelector("[data-temp-qty]"),quantity=input.valueAsNumber;
+    if(!Number.isSafeInteger(quantity)||quantity<(create?1:0)||quantity>1000000)throw Error("Enter a valid whole quantity.");
+    const extra=create?{department:row.dataset.kitchenDepartment,name:row.querySelector("[data-kitchen-item-name]").value.trim(),unit:row.querySelector("[data-kitchen-item-unit]").value.trim()}:{id:row.dataset.tempId,previous:Number(row.dataset.tempPrevious)};
+    if(create&&(!extra.name||!extra.unit))throw Error("Enter an item name and unit.");
+    busy=true;b.disabled=true;
+    try{
+     await call("/api/ops/kitchen/event-item","POST",{action:create?"create":"quantity",eventId,zone,quantity,...extra});
+     dispatchUpdates?.postMessage("warehouse-requirements-saved");
+     if(profile===getProfile()&&state.zone===zone&&row.isConnected){await loadKitchen();render();say("Event quantity saved.",true);}
+    }finally{busy=false;b.disabled=false;}
+    return;
    }
    if(a.startsWith("kitchen-item-")){
     if(busy||state.kitchenCatalogueEditable!==true||!["GREEN","PURPLE"].includes(state.zone))return;
