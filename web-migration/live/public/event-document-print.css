@@ -123,3 +123,10 @@ body.document-seating .floor-print-page svg{width:100%;max-width:180mm!important
 
 .reference-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:start}.reference-overview.single{grid-template-columns:minmax(0,1fr)}.document-toolbar button:disabled{opacity:.45;cursor:default}
 @media screen and (max-width:600px){body{padding:12px}.reference-overview{grid-template-columns:minmax(0,1fr)}}
+
+/* Compact dish declaration line: keep both labelled values legible and wrap naturally. */
+.ops-allergen-line{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.ops-allergen-line>span{display:inline!important}
+.ops-allergen-line .ops-menu-declared{color:#a00000!important;-webkit-text-fill-color:#a00000!important}
+.ops-allergen-line .ops-menu-may{color:#805500!important;-webkit-text-fill-color:#805500!important}
+.ops-allergen-legend{font-size:11px;margin:3px 0 5px;color:#333}

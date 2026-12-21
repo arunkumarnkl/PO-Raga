@@ -22,3 +22,17 @@ test('Word document contains valid ZIP signatures, OPC parts and identical dish 
 test('Export links visible only on final local revision and safe event identity',()=>{const h=eventMenuSummaryMarkup(result,5,'e1',origin);assert.match(h,/menu-summary-export\/e1\/html\?sheetRevision=5&amp;menuRevision=4/);assert.match(h,/menu-summary-export\/e1\/docx/);assert.equal(approvedSummaryLinks({...result,approvalStatus:'Under approval'},5,'e1',origin),'');assert.equal(approvedSummaryLinks(result,5,'e1','https://example.com'),'');assert.equal(approvedSummaryLinks(result,5,'e1/other',origin),'');assert.equal(approvedSummaryLinks(result,6,'e1',origin),'');});
 test('Route is local, read-only, event-assignment scoped, blocks stale and unapproved exports',async()=>{assert.equal((await call(request('html','sheetRevision=5&menuRevision=4','https://example.com'))).status,403);assert.equal((await call(request(),sheet,'Planner',false)).status,404);assert.equal((await call(request(),sheet,'Finance')).status,403);assert.equal((await call(request(),{...sheet,status:'Draft'})).status,409);assert.equal((await call(request('html','sheetRevision=5&menuRevision=3'))).status,409);assert.equal((await call(new Request(request().url,{method:'POST'}))).status,403);});
 test('Assigned editor and authorised Kitchen receive only approved exports with private cache policy',async()=>{const h=await call();assert.equal(h.status,200);assert.equal(h.headers.get('Cache-Control'),'private, no-store');assert.match(h.headers.get('Content-Security-Policy'),/default-src 'none'/);assert.match(await h.text(),/E-123/);const doc=await call(request('docx'),sheet,'',true,true);assert.equal(doc.status,200);assert.match(doc.headers.get('Content-Disposition'),/Menu-Allergen-Summary-e1-r4\.docx/);assert.match(doc.headers.get('Content-Type'),/wordprocessingml/);assert.equal(new DataView(await doc.arrayBuffer()).getUint32(0,true),0x04034b50);assert.equal((await call(request(),{...sheet,status:'Draft'},'',true,true)).status,409);});
+
+
+test('Approved PDF and Word group serving styles and keep MC only where recorded',()=>{
+ const h=approvedSummaryHtml(m),word=new TextDecoder().decode(approvedSummaryDocx(m));
+ assert.match(h,/<h3 class="course">Starter · Plated Service · 18:30<\/h3>/);
+ assert.doesNotMatch(h,/<small>[^<]*Plated Service/);
+ assert.match(h,/class="allergen-line"><span class="declared" title="Declared allergens">Milk &amp; Soya<\/span><\/div>/);
+ assert.match(h,/MC: Sesame/);
+ assert.doesNotMatch(h,/MC: No entries recorded/);
+ assert.match(word,/Starter · Plated Service · 18:30/);
+ assert.match(word,/MC: Sesame/);
+ assert.doesNotMatch(word,/MC: No entries recorded/);
+ for(const output of [h,word])assert.match(output,/Blank MC = no entries recorded — verify before service/);
+});

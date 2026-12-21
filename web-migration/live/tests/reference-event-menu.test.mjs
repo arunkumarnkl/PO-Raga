@@ -18,8 +18,8 @@ test('reference projection uses separate daytime and evening stacks without losi
  const kinds=[...html.matchAll(/data-meal-kind="([^"]+)"/g)].map(m=>m[1]);
  assert.deepEqual(kinds,['breakfast','lunch','hi-tea','reception','dinner']);
  assert.equal((html.match(/class="reference-menu-stack"/g)||[]).length,2);
- assert.ok(html.indexOf('<h5>Starter</h5>')<html.indexOf('<h5>Main Course</h5>'));
- assert.ok(html.indexOf('<h5>Main Course</h5>')<html.indexOf('<h5>Dessert</h5>'));
+ assert.ok(html.indexOf('<h5>Starter · Buffet</h5>')<html.indexOf('<h5>Main Course · Buffet</h5>'));
+ assert.ok(html.indexOf('<h5>Main Course · Buffet</h5>')<html.indexOf('<h5>Dessert · Buffet</h5>'));
 });
 test('reference output is revision-gated and shared by planner print',()=>{
  assert.doesNotMatch(eventMenuSummaryMarkup(result,6,'',null,{reference:true}),/Main dish/);
@@ -66,4 +66,21 @@ test('Event Details package selector mirrors the existing revision-checked Bar p
  assert.ok(ui.includes('Pricing, client sharing & approval'));
  assert.ok(ui.includes('Share reviewed quotation with client'));
  assert.ok(ui.includes('Commercial classification & quotation'));
+});
+
+test('Course headings show the correct serving style once, dishes keep one explicit declaration line',()=>{
+ const mixed={...result,saved:{...result.saved,snapshot:{sessions:[{id:'x',name:'Dinner',time:'19:00',serviceMode:'Plated Service',courseServices:{Starter:'Buffet','Main Course':'Plated Service'}}],items:[dish('x','S1','Starter',['Milk'],['Nuts']),dish('x','S2','Starter',[],[]),dish('x','M1','Main Course',['Gluten']),dish('x','C1','Canapé',['Sesame'])]}}};
+ for(const reference of [true,false]){
+  const html=eventMenuSummaryMarkup(mixed,5,'',null,{reference});
+  assert.equal((html.match(/<h5>Starter · Buffet<\/h5>/g)||[]).length,1);
+  assert.match(html,/<h5>Main Course · Plated Service<\/h5>/);
+  assert.match(html,/<h5>Canapé<\/h5>/);
+  assert.doesNotMatch(html,/<small>[^<]*(Buffet|Plated Service|Canapé)/);
+  assert.equal((html.match(/class="ops-allergen-line"/g)||[]).length,4);
+  assert.match(html,/title="Declared allergens">Milk<\/span> · <span[^>]*>MC: Nuts/);
+  assert.match(html,/title="Declared allergens">No entries recorded — verify<\/span><\/div>/);
+  assert.doesNotMatch(html,/MC: No entries recorded|>D: /);
+  assert.match(html,/MC = may contain. Blank MC = no entries recorded — verify before service/);
+  assert.match(html,/An empty declaration is not confirmation/);
+ }
 });
