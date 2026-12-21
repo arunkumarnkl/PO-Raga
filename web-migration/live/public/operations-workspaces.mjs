@@ -532,9 +532,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   out+='<div class="ops-work-tools"><span>'+count+" "+(state.zone==="GREEN"?"food-prep":"kitchen equipment")+' items · All manual quantities</span></div>';
   const rows=items(),grouped=dispatchGroups(rows,"department");
   const data=state.detail||{quantities:[],sections:[],packs:[]};
+  const addShared=(department,width)=>state.kitchenCatalogueEditable===true?'<tr data-kitchen-department="'+esc(department)+'"><td colspan="'+width+'"><details><summary>+ Add shared item · '+esc(department)+'</summary><div class="ops-work-actions"><label>Item <input data-kitchen-item-name maxlength="160"></label><label>Unit <input data-kitchen-item-unit maxlength="32" value="Each"></label><button type="button" data-ops-action="kitchen-item-create">Save to shared catalogue</button></div></details></td></tr>':"";
   if(state.view==="weekly"){
    const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),...grid.empty];
-   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
+   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),addShared(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
    out+=table(headers,body,"ops-weekly-matrix")+grid.nav;
    return out+'<section data-finance-zone-week></section>'+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
   }
@@ -546,7 +547,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const review=data.sections.find(s=>s.zone===state.zone&&s.department===department);
    const pending=review?.required==null?"Department not assessed":review.required===1&&state.zoneReview?.status==="N"?"Save event after review":"";
    const controls='<div class="ops-work-actions" data-dispatch-department="'+esc(department)+'">'+buttons([["section-required","Mark section required",review?.required===1],["section-not-required","Not required",review?.required===0]])+(pending?'<span class="ops-warning" role="status">'+esc(pending)+'</span>':'')+'</div>';
-   return [dispatchHeading(department,headings.length,controls),...matching.map(item=>{
+   return [dispatchHeading(department,headings.length,controls),addShared(department,headings.length),...matching.map(item=>{
    const pack=data.packs.find(p=>p.itemId===item.id);
    const qtys=ss.map(s=>data.quantities.find(r=>r.itemId===item.id&&r.session===s.name));
    const sum=itemTotal(data.quantities,item.id,pack);
@@ -560,7 +561,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+(custom?'<button type="button" data-ops-action="kitchen-item-update:'+esc(item.id)+'" title="Save item details">✓</button><button type="button" data-ops-action="kitchen-item-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')+'</td></tr>';
    })];
   });
-  if(manage&&sections().length)body.push(dispatchHeading("Add shared custom item",headings.length),'<tr><td><select data-kitchen-item-department aria-label="Department">'+sections().map(v=>opt(v,v,"")).join("")+'</select></td><td>'+itemField("name","")+'</td><td>'+itemField("unit","Each")+'</td><td colspan="'+(headings.length-4)+'">Shared catalogue; changes may require reprinting prepared lists.</td><td><button type="button" data-ops-action="kitchen-item-create" title="Add shared item">+</button></td></tr>');
+  if(manage&&!grouped.length&&sections().length)body.push(dispatchHeading("Add shared custom item",headings.length),'<tr><td><select data-kitchen-item-department aria-label="Department">'+sections().map(v=>opt(v,v,"")).join("")+'</select></td><td>'+itemField("name","")+'</td><td>'+itemField("unit","Each")+'</td><td colspan="'+(headings.length-4)+'">Shared catalogue; changes may require reprinting prepared lists.</td><td><button type="button" data-ops-action="kitchen-item-create" title="Add shared item">+</button></td></tr>');
   out+='<section class="ops-work-panel"><div class="ops-work-panel-head"><h3>'+esc(state.zone==="GREEN"?"Food Preparation":"Kitchen Equipment")+'</h3></div>'+
    table(headings,body,"ops-kitchen-entry")+
    ((data.financeDispatch?.[state.zone]?.allocations||[]).length?'<h3>Finance additions</h3>'+table(["Item","Unit","Hall","Combined qty"],data.financeDispatch[state.zone].allocations.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td>'+esc(r.quantity)+'</td></tr>')):"")+
@@ -588,7 +589,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    for(const item of departmentItems){
     const cell=cells.get(es[k].id+"|"+item.id);if(!cell)continue;
     const pack=packs.get(item.id),x=quantities.get(item.id)||[];
-    cell.textContent=x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
+    cell.textContent=all[k].unavailable?"Unavailable":x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
    }
   }
  }
