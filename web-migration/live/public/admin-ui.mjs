@@ -1189,9 +1189,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
   }else await showDataset("ingredients",parentFor("ingredients"));
  }
- const adminGroups=[["Mise en Place",["zones"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["Ragasaan Team",["staffing"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow","arrangements"]],["Company & Email",["company","email","appearance"]]];
+ const adminGroups=[["Mise en Place",["zones"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","drinkpackages","cclgformulas","staffmatrix"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow","arrangements"]],["Company & Email",["company","email","appearance"]]];
  const productGroup=["ingredients","additional","prices"];
- const detachedMasterTabs=new Set(["vendors","foodmenus","recipes","menustudio"]);
+ const detachedMasterTabs=new Set(["staffing","vendors","foodmenus","recipes","menustudio"]);
  const generalSettingsTab=t=>!productGroup.includes(t)&&!detachedMasterTabs.has(t)&&paneAllowed(t);
  const tabLabels={zones:"Zone instructions",arrangements:"Event Arrangement Templates",vendors:"Supplier directory",menustudio:"Menu Allergen Master",foodmenus:"Food Menu",menuconfig:"Menu Studio Setup",recipes:"Cocktails & Mocktails",formulas:"Drinks formulas",drinkpackages:"Drinks packages",cclgformulas:"CCLG calculations",staffmatrix:"Staffing matrix",staffing:"Staff Profiles",users:"Users & permissions",portfolio:"Allocation",workflow:"Workflow statuses",company:"Company profile",email:"Email configuration",appearance:"Appearance",ingredients:"Product master",additional:"Additional packing",prices:"Supplier price import"};
  const nav=document.querySelector("#admin-studio .admin-nav");
@@ -1201,8 +1201,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const host=$("admin-studio");host.dataset.adminMode=products?"products":"settings";host.querySelector(".workspace-head h2").textContent=products?"Products":"Master Settings";
   host.querySelector(".workspace-head .po-hint").textContent=products?"Product records, availability, routing and packing settings.":"Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.";
   const standalone=detachedMasterTabs.has(tab);host.dataset.masterTab=tab;
+  if(products||tab==="vendors"||tab==="staffing")document.dispatchEvent(new CustomEvent("ops:resource-tab",{detail:products?"ops-products-link":tab==="vendors"?"ops-suppliers-link":"open-resource-team"}));
   host.toggleAttribute("data-allergen-tab",tab==="menustudio");
-  if(standalone){host.dataset.adminMode="products";host.querySelector(".workspace-head h2").textContent=tab==="vendors"?"Supplier Records":tab==="menustudio"?"Allergen Database":tab==="recipes"?"Recipe Book · Manage recipes":"Menu Cards";host.querySelector(".workspace-head .po-hint").textContent=tab==="vendors"?"Directory, recipients and prices":tab==="menustudio"?"Shared dish master · Allergen and dietary records":tab==="recipes"?"Shared cocktail and mocktail recipes":"Shared menu cards";}
+  if(standalone){host.dataset.adminMode="products";host.querySelector(".workspace-head h2").textContent=tab==="staffing"?"Ragasaan Team":tab==="vendors"?"Supplier Records":tab==="menustudio"?"Allergen Database":tab==="recipes"?"Recipe Book · Manage recipes":"Menu Cards";host.querySelector(".workspace-head .po-hint").textContent=tab==="staffing"?"Ragasaan Team":tab==="vendors"?"Directory, recipients and prices":tab==="menustudio"?"Shared dish master · Allergen and dietary records":tab==="recipes"?"Shared cocktail and mocktail recipes":"Shared menu cards";}
   nav.hidden=standalone;
   groupNav.hidden=products||standalone;groupNav.replaceChildren();
   if(!products)for(const [title,tabs] of adminGroups){const allowedTabs=tabs.filter(paneAllowed);if(!allowedTabs.length)continue;const b=el("button",title);b.type="button";b.className="secondary";b.setAttribute("aria-pressed",String(group===adminGroups.find(g=>g[0]===title)));b.onclick=()=>showTab(allowedTabs[0]);groupNav.append(b);}
@@ -1280,11 +1281,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="prices"){ priceVendorScope=null;$("admin-prices-root").append($("admin-price-import"),$("admin-vendor-editor"));await showDataset("po_supplier_prices",parentFor("vendors")); }
    else if(tab==="additional")await onAdditionalOpen();
    else if(tab==="staffing"){
-    const ops=$("admin-staffing-ops"),team=$("admin-team-section");ops.hidden=getProfile()?.role!=="Admin";team.hidden=!datasetAllowed("contacts");
-    if(!ops.hidden){
-     const link=document.createElement("button");link.type="button";link.textContent="Open Staff Profiles";
-     link.onclick=()=>$("open-staff-profiles").click();ops.replaceChildren(link);
-    }
+    const ops=$("admin-staffing-ops"),team=$("admin-team-section");ops.hidden=true;team.hidden=!datasetAllowed("contacts");
     if(!team.hidden)await showDataset("contacts",$("admin-team-editor"));
    }
    else if(tab==="cclgformulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="cclgformulas"]'),"cclg");await showOperations(tab,$("admin-cclg-formulas"));}

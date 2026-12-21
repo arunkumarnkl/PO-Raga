@@ -116,6 +116,7 @@ const menuTabs=[
  ["open-food-recipes","Food Menu"],
  ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"],["open-recipe-book","Recipe Book"]
 ];
+const resourceTabs=[["ops-products-link","Products"],["ops-suppliers-link","Suppliers"],["open-staff-profiles","Staff profiles"],["open-resource-team","Ragasaan Team"],["open-venues","Venue profiles"]];
 function showWorkspaceTabs(group,activeId=""){
  const nav=$("ops-workspace-tabs");if(!nav)return;
  activeWorkspaceGroup=group||"";
@@ -124,12 +125,12 @@ function showWorkspaceTabs(group,activeId=""){
  if(!group){nav.hidden=true;return;}
  const title=document.createElement("strong");
  title.className="ops-workspace-tabs-title";
- title.textContent=group==="purchase"?"Purchase Orders":group==="staffing"?"Staffing":"Menu Card";
+ title.textContent=group==="resource"?"Resource":group==="purchase"?"Purchase Orders":group==="staffing"?"Staffing":"Menu Card";
  nav.setAttribute("aria-label",title.textContent+" sections");
  if(group==="staffing"){
   nav.replaceChildren();nav.hidden=true;dashboard.highlight("staffing");return;
  }
- const entries=(group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>!$(id)?.hidden);
+ const entries=(group==="resource"?resourceTabs:group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>!$(id)?.hidden);
  for(const [id,label] of entries){
   const b=document.createElement("button");b.type="button";
   b.className="ops-workspace-tab"+(id===activeId?" is-active":"");
@@ -139,7 +140,7 @@ function showWorkspaceTabs(group,activeId=""){
   nav.append(b);
  }
  nav.hidden=false;
- dashboard.highlight(group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===activeId)?.[1]||"");
+ dashboard.highlight(group==="resource"?"resource":group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===activeId)?.[1]||"");
 }
  const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace","staff-profiles-workspace","venue-profiles-workspace"];
  const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book","open-staff-profiles","open-venues"];
@@ -223,6 +224,7 @@ function showWorkspaceTabs(group,activeId=""){
   else if(active==="recipe-book-workspace"){lastMenuTab="open-recipe-book";showWorkspaceTabs("menu",lastMenuTab);}
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
   else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
+  else if(operation==="staffProfiles"||operation==="venues")showWorkspaceTabs("resource",operation==="venues"?"open-venues":"open-staff-profiles");
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
   renderRelatedSettings(active);
@@ -891,15 +893,18 @@ const portfolioUI=mountPortfolioUI({call,$,say,getProfile:()=>signedIn});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onAccountAppearance:showAccountAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
 const dashboard=mountOperationsDashboard({call,$,can,getProfile:()=>signedIn,newDrinks:()=>{$("po-start-new").click();},newEvent:async()=>{if(!can(signedIn,"planning","add"))return;await openPlanningPanel("Plan");if(!$("planning-workspace").hidden)planningUI?.startEvent();},selectOrder:o=>poUI.openStored(o),selectRecipe:r=>{if(!can(signedIn,"recipeBook"))return;$("recipe-book-filter").value=r.name||"";$("recipe-book-category").value="";$("open-recipe-book").click();},selectTask:(workspace,e)=>openSelectedEventTask(workspace,e),navigate:id=>$(id)?.click(),selectEvent:async e=>{rememberPlanningEvent(e);if(!$("open-planning").hidden){await openPlanningPanel("Plan",e.planId||null);await planningUI?.selectEvent(e.id);}else if(can(signedIn,"kitchenDashboard"))await openSelectedEventTask("kitchen",e);}});
+$("ops-resource-link").addEventListener("click",()=>{const first=resourceTabs.find(([id])=>!$(id).hidden);if(first)$(first[0]).click();});
+$("open-resource-team").addEventListener("click",()=>{if(can(signedIn,"vendors","view"))document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"staffing",dataset:"contacts"}}));});
+document.addEventListener("ops:resource-tab",e=>{if(!$("admin-studio").hidden)showWorkspaceTabs("resource",e.detail);});
 $("ops-suppliers-link").addEventListener("click",()=>{
  if(!can(signedIn,"vendors","view"))return;
  document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"vendors",dataset:"vendor_data"}}));
- dashboard.highlight("suppliers");
+
 });
 $("ops-products-link").addEventListener("click",()=>{
  if(!can(signedIn,"ingredients","view"))return;
  document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"ingredients",view:"catalogue"}}));
- dashboard.highlight("products");
+
 });
 document.addEventListener("ops:event-section-title",e=>{if(!$("ops-event-workspace").hidden&&typeof e.detail?.title==="string")dashboard.highlight("event",e.detail.title.slice(0,120));});
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});

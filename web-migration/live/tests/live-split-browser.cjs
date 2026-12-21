@@ -1500,7 +1500,9 @@ async function verify(){
    return false;
   });
   assert.deepEqual(await allergenOutcome.jsonValue(),{loaded:true},"Allergen Database must finish loading without a blocking application error");
-  await adminPage.locator("#ops-products-link").click();
+  await adminPage.locator("#ops-resource-link").click();
+  const resourceTab=id=>adminPage.locator('#ops-workspace-tabs [data-workspace-target="'+id+'"]');
+  for(const id of ["ops-products-link","ops-suppliers-link","open-staff-profiles","open-resource-team","open-venues"])await resourceTab(id).waitFor();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
   await productEditor.getByRole("columnheader",{name:"Raga-Unit",exact:true}).waitFor();
@@ -1584,9 +1586,7 @@ async function verify(){
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("mail_group")],"orders@example.test");
-  // Supplier Records is now a detached workspace. Reopen Master Settings for the team records.
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.locator(".admin-group-nav").getByRole("button",{name:"Ragasaan Team",exact:true}).click();
+  await resourceTab("open-resource-team").click();
   await adminPage.locator("[data-admin-pane=staffing]").waitFor();
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-team-editor [data-edit-index='0']");
@@ -1660,7 +1660,8 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
   // Supplier records and their price list now have a dedicated workspace.
-  await adminPage.locator("#ops-suppliers-link").click();
+  await adminPage.locator("#ops-resource-link").click();
+  await resourceTab("ops-suppliers-link").click();
   await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
   const uploadPanel=adminPage.locator("#admin-price-import");
   await uploadPanel.waitFor({state:"visible"});

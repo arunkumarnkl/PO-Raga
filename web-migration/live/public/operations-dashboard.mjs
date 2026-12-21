@@ -1,6 +1,6 @@
 import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 // Navigation-owned heading: one source of truth for the active workspace.
-const headings={
+const headings={resource:["Resource","Directories"],
  dashboard:["Operations Studio","Unified planning, purchase orders & menu operations"],
  planning:["Event Planning","Weekly planning · Event requirements · Folder view"],
  purchaseGroup:["Purchase Orders","Drinks · CCLG · Linen · Furniture · Ice"],
@@ -50,6 +50,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
  const text=(id,value)=>{const n=$(id);if(n){n.textContent=String(value);n.classList.remove("ops-loading-value");if(n.getAttribute("aria-label")==="Loading")n.removeAttribute("aria-label");}};
  const open=(target)=>navigate(target);
  const accessible=(module)=>{
+  if(module==="resource")return ["products","suppliers","staffProfiles","venues"].some(accessible);
   if(!profile)return false;
   if(module==="dashboard")return true;
   if(module==="portfolio")return false;
