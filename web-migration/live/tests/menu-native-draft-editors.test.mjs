@@ -30,8 +30,8 @@ test('Draft edits are detached from the received snapshot and do not publish mas
 });
 
 test('Event Sheet has a single visible compact menu editor without repeated legacy inputs',()=>{
- const branch=bridge.slice(bridge.indexOf("if(menuBuildOnly){selector.closest"),bridge.indexOf("if(printStudio){toggle.hidden",bridge.indexOf("if(menuBuildOnly){selector.closest")));
- for(const part of ['legacyMenu.hidden=true','builder.hidden=true','mealBox.hidden=true','summarySlot.hidden=true','output.hidden=true'])assert.ok(branch.includes(part),part);
+ const branch=bridge.slice(bridge.indexOf("if(menuBuildOnly){if(compactMenu.parentElement"),bridge.indexOf("if(printStudio){toggle.hidden",bridge.indexOf("if(menuBuildOnly){if(compactMenu.parentElement")));
+ for(const part of ['summarySlot.before(compactMenu)','legacyMenu.hidden=true','builder.hidden=true','mealBox.hidden=true','summarySlot.hidden=true','output.hidden=true'])assert.ok(branch.includes(part),part);
  for(const control of ['compactPicker(meal,course,station,items,key)','compactMealTools(meal,native)','compactBulkBar(meals,visible)','compactNewMeal(meals[0])','compactDishEditor(item,items)','compactCourseStyle(meal,course,style.value)','compactTiming(meal,null,time.value)'])assert.ok(bridge.includes(control),control);
  assert.match(bridge,/cSelect\('Dish category'/);
  assert.match(bridge,/eventRecords=reorderPrintItems/);

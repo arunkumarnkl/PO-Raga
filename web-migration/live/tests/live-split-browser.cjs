@@ -1689,6 +1689,53 @@ async function verify(){
 // Exercise the deployed Event Sheet renderer itself, not just its Planning link.
 // A populated source-menu element and Office to Arrange table reproduce the
 // production table-shadowing defect. Use synthetic data only.
+async function verifySingleMenuEditor(context){
+ const {buildLocalMenuAssets}=await import("../../../scripts/menu-local-build.mjs");
+ buildLocalMenuAssets();
+ const {MENU_LOCAL_ASSETS}=await import("../../../scripts/menu-local-assets.generated.mjs");
+ const {localMenuResponse}=await import("../../../scripts/menu-local-route.mjs");
+ const origin="http://127.0.0.1:8787",p=await context.newPage();p.setDefaultTimeout(12000);
+ p.on("pageerror",e=>console.log("Single menu editor error:",e.message));
+ try{
+  // Use the actual isolated renderer asset builder on a fully intercepted loopback origin.
+  // No app server, remote endpoint or persisted event is touched.
+  await p.route(origin+"/**",async route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname.startsWith("/__menu-local/")){
+    const response=localMenuResponse(new Request(url),MENU_LOCAL_ASSETS);
+    return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+   }
+   if(url.pathname==="/qa-menu")return route.fulfill({contentType:"text/html",body:'<!doctype html><body><div id="qa-mount"></div></body>'});
+   const name=url.pathname.slice(1);
+   if(/^[a-z0-9-]+\.mjs$/.test(name)&&fs.existsSync(path.join(root,name)))return route.fulfill({contentType:"text/javascript",body:fs.readFileSync(path.join(root,name))});
+   return route.fulfill({status:404,body:"Not found"});
+  });
+  await p.goto(origin+"/qa-menu");
+  await p.evaluate(async()=>{
+   const {openIntegratedRenderer}=await import("/menu-renderer-direct.mjs");
+   const dish={id:"qa-dish",name:"QA dish",category:"Sample",dietaryType:"vegetarian",allergens:["Milk"],mayContain:[]};
+   const extra={...dish,id:"qa-extra",name:"QA extra",category:"Dessert",allergens:[]};
+   const draft={format:"po-raga-renderer-preview-v1",printApproval:false,sourceRevision:1,draftRevision:0,snapshot:{format:"ragasaan-event-v2",title:"QA menu",name:"QA menu",date:"2026-12-10",venue:"Sample Hall",sessions:[{id:"lunch",name:"Lunch",serviceMode:"Buffet",time:"12:00"},{id:"dinner",name:"Dinner",serviceMode:"Plated Service",time:"19:00"}],items:[{...dish,sessionId:"lunch",menuCourse:"Other"}]},catalog:{items:[dish,extra]},liveSave:false};
+   window.qaEditor=await openIntegratedRenderer(async()=>draft,window,async()=>{throw Error("Unexpected test save");},{menuBuildOnly:true,mount:document.getElementById("qa-mount")});
+  });
+  const iframe=p.frameLocator("iframe[title='Isolated Menu Studio draft editor']");
+  const compact=iframe.locator("#lab-compact-menu");await compact.waitFor({state:"visible"});
+  assert.equal(await iframe.locator("#lab-advanced-menu").isVisible(),false);
+  assert.equal(await iframe.locator("#lab-summary-editor-slot").isVisible(),false);
+  assert.equal(await compact.locator(".lab-card-session").count(),2);
+  const lunch=compact.locator('.lab-card-session[data-meal-kind="lunch"]');
+  assert.match(await lunch.innerText(),/QA dish/);
+  await lunch.getByLabel("Lunch time").fill("12:30");assert.equal(await lunch.getByLabel("Lunch time").inputValue(),"12:30");
+  await lunch.getByLabel("Add dish to Other · Lunch").or(lunch.getByLabel("Add dish to Single Menu · Lunch")).click();
+  await lunch.getByLabel("Dish category").selectOption("Dessert");await lunch.getByRole("option",{name:/QA extra/}).click();
+  assert.match(await lunch.innerText(),/QA extra/);
+  await compact.getByRole("button",{name:"Select dishes",exact:true}).click();await compact.getByLabel("Select visible dishes").click();
+  await compact.getByLabel("Printed category heading").fill("QA heading");await compact.getByLabel("Apply printed category heading").click();
+  assert.equal(await compact.getByRole("button",{name:"Done selecting",exact:true}).isVisible(),true);
+  console.log("Single-section Event Sheet menu editor: real renderer acceptance passed");
+ }finally{await p.close();}
+}
+
 async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
  if(counterOnly){page.on("console",m=>{if(m.type()==="error"&&/Content Security Policy|event-sheet-reference/.test(m.text()))console.log("Preview console:",m.text());});page.on("requestfailed",r=>{if(r.url().includes("event-sheet-reference"))console.log("Preview stylesheet failed:",r.failure());});}
@@ -1827,6 +1874,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     await doc.emulateMedia({media:"print"});assert.equal(await doc.locator(".document-toolbar").isVisible(),false);await doc.close();
    }
    console.log("Food Menu guest and Event Sheet saved print styling: Chromium acceptance passed");
+   await verifySingleMenuEditor(context);
    console.log("Event Sheet meal counter controls: Chromium acceptance passed");
    return;
   }
