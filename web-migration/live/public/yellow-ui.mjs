@@ -1,6 +1,7 @@
 // Yellow Zone quantity authority: editable Kitchen inputs or read-only saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
 import {compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
+import {YELLOW_CATEGORIES} from "./yellow-zone.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
 const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+
@@ -64,35 +65,37 @@ export function renderYellowKitchen({data,event}){
  if(!data?.ok)return '<section class="ops-work-panel"><p>Loading Kitchen Yellow items…</p></section>';
  const categories=data.items.reduce((o,x)=>(o[x.category]??=[],o[x.category].push(x),o),{});
  const sessions=data.sessions||event.sessions||[],quantities=data.quantities||[],grouped=[];
- const heads=["ID / SKU","Item / Product","Unit",...sessions.map(x=>x.name),"Combined","Edit"];
+ const heads=["ID / SKU","Item / Product","Unit",...sessions.map(x=>x.name),"Combined","Action"];
+ const cats=YELLOW_CATEGORIES;
+ const itemInput=(field,value,label,max)=>'<input type="text" data-yellow-item-'+field+' maxlength="'+max+'" value="'+esc(value)+'" aria-label="'+esc(label)+'" required>';
  for(const [cat,items] of Object.entries(categories)){
   grouped.push(dispatchHeading(cat,heads.length));
   for(const item of items){
    const values=sessions.map(s=>quantities.find(q=>q.itemId===item.id&&q.session===s.name));
    const total=values.some(x=>x?.quantity!==null&&x?.quantity!==undefined)?
     values.reduce((n,x)=>n+(x?.quantity||0),0):null;
+   const custom=item.id.startsWith("YEL-")&&data.editable===true;
    grouped.push('<tr data-yellow-search-row="'+esc((item.name+" "+item.id+" "+cat).toLowerCase())+'">'+
-    [esc(item.productSku||item.id),esc(item.name),esc(item.unit),
+    [esc(item.productSku||item.id),custom?itemInput("name",item.name,"Custom item name",160):esc(item.name),custom?itemInput("unit",item.unit,"Custom unit",32):esc(item.unit),
       ...sessions.map((ss,i)=>quantityInput(item,ss.name,values[i]?.quantity,data.editable===true)),
-      esc(num(total)),item.id.startsWith("YEL-")?'<button type="button" data-ops-action="yellow-edit:'+esc(item.id)+'">Edit</button>':'Master item'
+      esc(num(total)),custom?'<button type="button" data-ops-action="yellow-edit:'+esc(item.id)+'" title="Save item details" aria-label="Save item details">✓</button>':''
     ].map(x=>'<td>'+x+'</td>').join("")+'</tr>');
   }
  }
+ if(data.editable===true){
+  grouped.push(dispatchHeading("Add custom item",heads.length));
+  grouped.push(tr([categoryChoices(cats,"",'data-yellow-item-category aria-label="New item category" required'),itemInput("name","","New item name",160),itemInput("unit","Each","New item unit",32),...sessions.map(()=>"—"),"—",'<button type="button" data-ops-action="yellow-add-inline" aria-label="Add Yellow item" title="Add Yellow item">+</button>']));
+ }
  return '<section class="ops-work-panel ops-yellow-kitchen"><h3>Kitchen Input · Yellow Zone</h3>'+
-  '<p class="ops-work-note">Separate Kitchen add/edit screen. Enter quantities per event and meal session, then select Save quantities. No PO item is overwritten. Source Product IDs remain fixed. Blank = not entered; 0 = none.</p>'+
+  '<p class="ops-work-note">Enter quantities per meal and save. Add or rename custom items in the table. PO items remain unchanged. Blank = not entered; 0 = none.</p>'+
   '<p><strong>'+esc(event.no||event.id)+' · '+esc(event.venue)+'</strong> · '+esc(event.date)+
    ' · Handover: '+esc(data.handover?.status||"Draft")+'</p>'+
   '<div class="ops-work-tools"><label>Search item <input type="search" data-ops-yellow-search placeholder="Name, SKU or category"></label></div>'+
   (data.editable?'<div class="ops-work-actions"><button type="button" class="primary" data-ops-action="yellow-save-quantities">Save quantities</button><span data-yellow-save-status role="status">No unsaved changes</span></div>':"")+table(heads,grouped)+
-  '<section class="ops-work-subpanel"><h4>Add a Kitchen Yellow item</h4>'+
-  '<form data-ops-form="yellow-item" class="ops-work-fields"><label>Category'+categoryChoices(data.items.length?[...new Set(data.items.map(x=>x.category))]:["Warehouse CCLG & service equipment","Tea, coffee & creams","Canapé & Service Accessories","Glassware"],"",'name="category" required')+'</label>'+
-  '<label>Item name<input name="name" required maxlength="160" placeholder="Additional service item"></label>'+
-  '<label>Unit<input name="unit" required maxlength="32" value="Each"></label>'+
-  '<button type="submit" class="primary">Add item</button></form></section>'+
-  '<form data-ops-form="yellow-handover" class="ops-work-fields"><label>Kitchen handover<select name="status">'+
+  (data.editable?'<form data-ops-form="yellow-handover" class="ops-work-fields"><label>Kitchen handover<select name="status">'+
   ["Draft","Ready for Operations","Changes Requested"].map(x=>'<option'+(x===data.handover?.status?' selected':'')+'>'+esc(x)+'</option>').join("")+'</select></label>'+
   '<label>Handover note<input name="note" maxlength="500" value="'+esc(data.handover?.note||"")+'"></label>'+
-  '<button type="submit">Save handover</button></form>'+
+  '<button type="submit">Save handover</button></form>':"")+
   '<p class="ops-work-note">Only added items (YEL IDs) can have their names edited here. Existing Products and CCLG names are edited in the master product editor.</p></section>';
 }
 export function yellowPrintMarkup(data,category=""){

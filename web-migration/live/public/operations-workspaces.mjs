@@ -2859,14 +2859,18 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }finally{busy=false;b.disabled=false;}
     return;
    }
-   if(a.startsWith("yellow-edit:")){
-    const id=a.slice("yellow-edit:".length),item=state.yellowEvent?.items?.find(x=>x.id===id);
-    if(!item||!id.startsWith("YEL-"))return;
-    const name=window.prompt("Edit Yellow item name",item.name);if(name===null)return;
-    const unit=window.prompt("Edit unit",item.unit);if(unit===null)return;
-    await call("/api/ops/yellow/item","POST",{id,name:name.trim(),unit:unit.trim(),category:item.category});
-    state.yellowEvent=await call("/api/ops/yellow/event/"+encodeURIComponent(state.eventId));
-    render();say("Yellow custom item updated.",true);return;
+   if(a==="yellow-add-inline"||a.startsWith("yellow-edit:")){
+    const detail=state.yellowEvent,row=b.closest("tr"),id=a==="yellow-add-inline"?"":a.slice("yellow-edit:".length),item=detail?.items?.find(x=>x.id===id);
+    if(busy||detail?.editable!==true||!row||(id&&(!item||!id.startsWith("YEL-"))))return;
+    const name=row.querySelector("[data-yellow-item-name]")?.value.trim(),unit=row.querySelector("[data-yellow-item-unit]")?.value.trim(),category=item?.category||row.querySelector("[data-yellow-item-category]")?.value;
+    if(!name||!unit||!category)throw Error("Enter item name, unit and category in this row.");
+    busy=true;b.disabled=true;const eventId=state.eventId,profile=getProfile();
+    try{
+     await call("/api/ops/yellow/item","POST",{...(id?{id}:{}),name,unit,category});
+     if(state.eventId===eventId&&getProfile()===profile){const updated=await call("/api/ops/yellow/event/"+encodeURIComponent(eventId));if(state.eventId===eventId&&getProfile()===profile){state.yellowEvent=updated;render();say(id?"Yellow custom item updated.":"Kitchen Yellow item added.",true);}}
+     dispatchUpdates?.postMessage("warehouse-requirements-saved");
+    }finally{busy=false;b.disabled=false;}
+    return;
    }
    if(a==="refresh"){await loadEvents();await refresh();return;}
    if(a.startsWith("kitchen-staff-period:")){if(!state.kitchenStaffingWeek)return;const period=a.split(":")[1];if(!["all","-1","0","1"].includes(period))return;state.kitchenStaffingAll=period==="all";if(!state.kitchenStaffingAll)state.week=relativeKitchenWeek(Number(period));state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}

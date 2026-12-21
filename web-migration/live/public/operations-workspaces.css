@@ -901,3 +901,5 @@ body.ops-unified #workspace .ops-mise-zone-nav,.ops-mise-zone-nav{display:flex!i
 
 [data-dispatch-alert]:not([hidden]){position:sticky;top:0;z-index:6;background:#a11e2b;color:white;padding:8px 12px;border-radius:6px;font-weight:700}
 [data-dispatch-alert][hidden]{display:none!important}
+
+.ops-yellow-table [data-yellow-item-name]{min-width:148px;max-width:220px}.ops-yellow-table [data-yellow-item-unit]{width:78px}.ops-yellow-table [data-yellow-item-category]{max-width:180px}

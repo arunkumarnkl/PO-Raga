@@ -165,3 +165,14 @@ test("new Blue dispatch includes CCLG and glassware; Yellow retains tea and cana
  assert.deepEqual(split.yellow.map(r=>r.item.name),["Coffee Powder","Wooden Cones"]);
  assert.equal(split.blue[0].unit,20);assert.equal(split.yellow[1].unit,50);
 });
+
+import {renderYellowKitchen} from "../public/yellow-ui.mjs";
+test("Yellow custom items can be added and renamed in table cells only with edit permission",()=>{
+ const event={id:"event-1",sessions:[{name:"Lunch"}]},data={ok:true,editable:true,items:[{id:"YEL-1",name:"Tray",category:YELLOW_CATEGORIES[0],unit:"Each"},{id:"YPR-1",name:"Master tray",category:YELLOW_CATEGORIES[0],unit:"Each"}],quantities:[]};
+ const html=renderYellowKitchen({data,event});
+ assert.match(html,/data-yellow-item-name[^>]*value="Tray"/);
+ assert.match(html,/data-ops-action="yellow-add-inline"/);
+ assert.match(html,/data-ops-action="yellow-edit:YEL-1"/);
+ assert.doesNotMatch(html,/yellow-edit:YPR-1/);
+ assert.doesNotMatch(renderYellowKitchen({data:{...data,editable:false},event}),/data-yellow-item-name|yellow-add-inline|yellow-edit:/);
+});
