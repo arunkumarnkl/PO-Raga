@@ -523,7 +523,7 @@ async function bluePackingRecords(db){
  }
 }
 async function masterData(db){
- const [l,rows,packing]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all(),bluePackingRecords(db)]);
+ const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
  const matrices=Object.fromEntries((rows.results||[]).map(r=>[r.dataset,JSON.parse(r.payload)]));
  const raw=Object.fromEntries(Object.entries(matrices).map(([k,v])=>[k,records(v)]));
  const venueRecords=new Map();
@@ -549,7 +549,7 @@ async function masterData(db){
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>(isUnitEquipmentProduct(x)||group(displayCategory(x,x.Source))===E.ACCESSORIES)?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
- return {bluePacking:packing.results||[],productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,venueContacts,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
+ return {productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,venueContacts,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
 }
 function group(raw){
  if(/wine|beer|spirit|tequila|liqueur|champagne|alcohol/i.test(raw))return "Alcohol";
@@ -635,7 +635,7 @@ export async function operationalTaskSources(db,rec,events,{dispatchOnly=false}=
  const venues=[...masters.venues,...(d.temporaryVenues||[])].map(v=>pickVenue(v,d));
  const view={...d,venues};
  const financeDispatch=await readWarehouseDispatchExtras(db,events,"BLUE");
- const officeDemand=await readOfficeWarehouseDemand(db,events,blueCatalogueRows(rec,masters).filter(i=>i.category!=="Garnishes"));
+ const officeDemand=await readOfficeWarehouseDemand(db,events,(await blueCatalogueRows(db,rec,masters)).filter(i=>i.category!=="Garnishes"));
  const supplierStates=new Map();
  if(!dispatchOnly){
   // Use the same venue/overlay source as confirmation and Planning mail.
@@ -682,7 +682,7 @@ async function projected(db,rec,access,masters,dispatchIds=null){
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
  const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
  const financeDispatch=admin?await readWarehouseDispatchExtras(db,visible,"BLUE"):new Map();
- const officeDemand=await readOfficeWarehouseDemand(db,visible,blueCatalogueRows(rec,masters).filter(i=>i.category!=="Garnishes"));
+ const officeDemand=await readOfficeWarehouseDemand(db,visible,(await blueCatalogueRows(db,rec,masters)).filter(i=>i.category!=="Garnishes"));
  let mailStatus=new Map(),mailStatusUnavailable=false;
  if(!dispatchOnly&&(admin||planner))try{
   const lookup=await loadLookupMasters(db),mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
@@ -774,7 +774,8 @@ function bluePlanRows(view,plan,catalog){
  return {rows,stale};
 }
 
-function blueCatalogueRows(rec,masters){
+async function blueCatalogueRows(db,rec,masters){
+ masters.bluePacking??=(await bluePackingRecords(db)).results||[];
  const locations=poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches);
  const catalogue=[];
  for(const [id,master] of Object.entries(masters.ingredients)){
@@ -817,7 +818,7 @@ export async function kitchenLinkedUnitView(db,event){
 }
 export async function kitchenBlueCatalogue(db){
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
- return blueCatalogueRows(rec,masters).filter(i=>i.category!=='Garnishes').map(({id,name,category,unit,pack})=>({id,name,category,unit,pack}));
+ return (await blueCatalogueRows(db,rec,masters)).filter(i=>i.category!=='Garnishes').map(({id,name,category,unit,pack})=>({id,name,category,unit,pack}));
 }
 // Both the full Yellow workspace and the read-only alert use the same allocation.
 function yellowAllocationRows(view,events,financeYellow,office){
@@ -851,7 +852,7 @@ export async function yellowAlertBase(db,rec,session,access,events){
  if(contextIds.size>200)return {events:[],yellowRows:[],incomplete:true};
  const masters=await masterData(db),view=await projected(db,rec,{...access,session},masters,contextIds),venues=new Map(view.venues.map(v=>[v.id,v.name]));
  const ev=view.events.filter(e=>valid(e)&&weeks.has(monday(e.date))),target=ev.filter(e=>ids.has(e.id));
- const [finance,office]=await Promise.all([readWarehouseDispatchExtras(db,ev,"YELLOW"),readOfficeWarehouseDemand(db,ev,blueCatalogueRows(rec,masters).filter(i=>i.category!=="Garnishes"))]);
+ const [finance,office]=await Promise.all([readWarehouseDispatchExtras(db,ev,"YELLOW"),readOfficeWarehouseDemand(db,ev,(await blueCatalogueRows(db,rec,masters)).filter(i=>i.category!=="Garnishes"))]);
  const rows=[];
  for(const week of weeks){
   const group=ev.filter(e=>monday(e.date)===week),groupIds=new Set(group.map(e=>e.id));
@@ -878,7 +879,7 @@ export async function blueZoneDispatchView(db,session,access,week,action=null){
  const coveredPlans=view.plans.filter(p=>ev.some(e=>e.planId===p.id));
  const venues=new Map(view.venues.map(v=>[v.id,v.name]));
  // Catalogue rows are reference-only unless Operations explicitly saves a packing quantity.
- const catalog=blueCatalogueRows(rec,masters);
+ const catalog=(await blueCatalogueRows(db,rec,masters));
  const blue=new Map(),stale=new Map();
  const merge=(map,r)=>{
   if(!map.has(r.id))map.set(r.id,{...r,events:{}});
