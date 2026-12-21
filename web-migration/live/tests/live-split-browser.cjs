@@ -549,7 +549,9 @@ async function verifyPlanningHandoff(page,base){
  const settings=page.locator("#admin-staffing-ops");
  await settings.getByRole("button",{name:"Open Staff Profiles",exact:true}).click();
  const directory=page.locator("#staff-profiles-workspace.staff-directory-inline");
- await directory.getByRole("heading",{name:"Staff Profiles",exact:true}).waitFor();
+ await directory.waitFor({state:"visible"});
+ await page.locator("#ops-topbar").getByRole("heading",{name:"Staff Profiles",exact:true}).waitFor();
+ assert.equal(await directory.locator(".ops-work-actions>h2").isVisible(),false,"Staff directory uses the single shared module title");
  await directory.getByLabel("New profile type",{exact:true}).selectOption("agency");
  await directory.getByRole("button",{name:"Add selected profile type",exact:true}).click();
  const row=directory.locator("[data-staff-editing]");
