@@ -1850,3 +1850,34 @@ export function reconcilePackagePOSelection({alcohol=[],drinks=[],previous=null,
  d.push(...latestAuto.values());
  return {alcohol:a,drinks:d,warnings};
 }
+
+// Only service selection identifiers participate in this comparison. Purchase
+// quantities, ingredient rows, supplier routing, stock and pack changes do not.
+export function procurementChoiceReview({plan=null,alcohol=[],drinks=[],options={},sessions=[]}={}){
+ const a=new Map(alcohol.map(x=>[String(x.id),x])),recipes=drinks.filter(x=>Number(x.servings)>0&&x.name);
+ const names=new Map((options.alcohol||[]).map(p=>[String(p.id),p.name||p.item||p.label||String(p.id)]));
+ const baseline=packagePOPrefill(plan,sessions,options),approvedItems=plan?.items||[],lines=[];
+ for(const [id] of a)if(!approvedItems.some(x=>x.kind==="product"&&x.ref==="product:"+id))lines.push("Add product for review: "+(names.get(id)||id));
+ for(const prev of baseline.alcohol)if(!a.has(String(prev.id)))lines.push("Review missing PO product: "+(names.get(String(prev.id))||prev.id));
+ for(const d of recipes)if(!approvedItems.some(x=>x.kind==="recipe"&&x.productName===d.name&&(!d.session||x.sessions?.includes(d.session))))lines.push("Review recipe: "+d.name+(d.session?" / "+d.session:" / session to confirm"));
+ for(const prev of baseline.drinks)if(!recipes.some(d=>d.name===prev.name&&(!d.session||d.session===prev.session)))lines.push("Review missing PO recipe: "+prev.name+" / "+prev.session);
+ return {lines:[...new Set(lines)],productRefs:[...a.keys()].map(id=>"product:"+id),recipeRefs:recipes.map(x=>({ref:"recipe:"+x.name,session:x.session||""}))};
+}
+// Apply only unambiguous additions to a selected, unapproved package. Never
+// choose a tier, remove an existing selection, exceed a choice limit, or guess
+// whether a single-meal recipe applies to the shared Reception/Dinner scope.
+export function proposeProcurementChoices(initial,packages,sessions,review){
+ const selection=structuredClone(initial||{}),added=[],unresolved=[];
+ const scopes=[...(selection.alcohol?[{choice:selection.alcohol,sessions:sessions.filter(x=>x==="Reception"||x==="Dinner"),type:"alcohol"}]:[]),...(selection.soft||[]).filter(x=>!selection.alcohol||!["Reception","Dinner"].includes(x.session)).map(choice=>({choice,sessions:[choice.session],type:"soft"}))];
+ const targets=[...(review?.productRefs||[]).map(ref=>({ref,type:"product"})),...(review?.recipeRefs||[]).map(x=>({...x,type:"recipe"}))];
+ for(const t of targets){
+  const applicable=scopes.filter(s=>t.type==="product"?s.type==="alcohol":t.session&&s.sessions.length===1&&s.sessions[0]===t.session);
+  const matches=applicable.flatMap(scope=>{const p=packages.find(x=>x.id===scope.choice.packageId&&x.enabled!==false);return (p?.groups||[]).flatMap(raw=>{const g=effectivePackageGroup(raw);if(g.fixed||isMixerGroup(g)||g.kind!==t.type)return [];return g.choices.filter(c=>c.ref===t.ref).map(c=>({scope,g,c}));});});
+  if(matches.length!==1){unresolved.push(t.ref.replace(/^(product|recipe):/,"")+" · select category/scope manually");continue;}
+  const {scope,g,c}=matches[0],choice=scope.choice;choice.selected??={};const current=choice.selected[g.id]||[];
+  if(current.includes(c.label))continue;
+  if(g.limit!==null&&current.length>=g.limit){unresolved.push(c.label+" · choice limit reached");continue;}
+  choice.selected[g.id]=[...current,c.label];added.push(c.label+" · "+g.name);
+ }
+ return {selection,added,unresolved:[...new Set(unresolved)]};
+}

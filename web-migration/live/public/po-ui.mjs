@@ -5,7 +5,7 @@ import {renderPackagePicker,mountEventPackagePicker} from "./drinks-package-ui.m
 import {mountEventBeverages} from "./event-beverages.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
 import {can} from "./permissions.mjs";
-import {packagePOPrefill,eventPackageRows,reconcilePackagePOSelection} from "./drinks-package-master.mjs";
+import {packagePOPrefill,eventPackageRows,reconcilePackagePOSelection,procurementChoiceReview} from "./drinks-package-master.mjs";
 import {SERVICE_DRINK_SESSIONS,serviceDrinkSessions,serviceRecipeOptions,groupServiceDrinks,isProcurementProduct} from "./po-service-view.mjs";
 import "./planning-engine.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
@@ -347,6 +347,24 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    rows.some(r=>Number(r.sessionQuantities?.[col]??r.components?.[col])||
     (col==="Reception"&&r.components?.RecDrinks)||(col==="Dinner"&&r.components?.Alcohol)));
  }
+ // Service selections from procurement can be reviewed in the canonical package
+ // editor. Do not equate zero stock/manual quantity changes with a service cancellation.
+ let pendingProcurementReview=null;
+ function renderProcurementReview(){
+  const host=$("po-linked-meals"),event=planningContext?.event;
+  if(!host)return;host.querySelector("[data-po-service-review]")?.remove();
+  if(!event||!options||!canSave())return;
+  const review=procurementChoiceReview({plan:event.approvedDrinksPackages,alcohol,drinks,options,sessions:event.sessions});
+  if(!review.lines.length)return;
+  const tile=el("div");tile.className="po-package-card";tile.dataset.poServiceReview="";
+  tile.append(el("strong","PO service choice review · "+review.lines.length),el("small",review.lines.slice(0,4).join(" · ")));
+  const button=el("button",event.approvedDrinksPackages?"Review package amendment":"Review in package draft");button.type="button";button.className="secondary";
+  button.onclick=()=>{const details=$("po-linked-editor"),picker=$("po-linked-picker");
+   if(picker.dataset.loaded&&typeof picker.savePackageDraftIfDirty==="function"&&picker.dataset.packagePending==="yes"){say("Save or review the open package draft before importing PO choices.");return;}
+   pendingProcurementReview=review;delete picker.dataset.loaded;delete picker.dataset.packagePending;
+   details.open=true;void details.ontoggle?.();};
+  tile.append(button);host.append(tile);
+ }
  function showSoftPackage(){
   const available=availableColumns([]),event=planningContext?.event;
   const linked=event?eventPackageRows(event):[];
@@ -363,7 +381,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const editor=$("po-linked-editor"),packageHost=$("po-linked-picker");
   editor.hidden=!event;
   const key=event?event.id+":"+workspaceSerial:"";
-  if(packageHost.dataset.context!==key){editor.open=false;packageHost.replaceChildren();packageHost.dataset.context=key;delete packageHost.dataset.loaded;}
+  if(packageHost.dataset.context!==key){pendingProcurementReview=null;editor.open=false;packageHost.replaceChildren();packageHost.dataset.context=key;delete packageHost.dataset.loaded;}
   if(event){
    const items=event.approvedDrinksPackages?.items||[];
    for(const [i,row] of linked.entries()){
@@ -374,7 +392,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     if(!editor.open||packageHost.dataset.loaded===key)return;
     packageHost.dataset.loaded=key;
     const active=()=>packageHost.dataset.context===key&&!$("po-workspace").hidden&&planningContext?.event?.id===event.id;
-    await mountEventPackagePicker({host:packageHost,eventId:event.id,call,active,locked:!!event.sheetStatus&&event.sheetStatus!=="Draft",say,onApproved:async()=>{
+    const procurementReview=pendingProcurementReview;pendingProcurementReview=null;
+    await mountEventPackagePicker({host:packageHost,eventId:event.id,call,active,procurementReview,locked:!!event.sheetStatus&&event.sheetStatus!=="Draft",say,onApproved:async()=>{
      await checkLatestPlanningPackages();
      if(active()&&planningContext?.needsRefresh&&!planningContext.remoteOrderChanged){
       refreshPlanningDraft();
@@ -382,6 +401,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     }});
    };
   }
+  renderProcurementReview();
   for(const meal of MEALS)$("po-soft-"+meal).closest(".po-package-card").hidden=!!event||!!standalonePackageSelection||!available.includes(meal);
   for(const meal of MEALS){
    $("po-table-package-field-"+meal).hidden=value("po-soft-"+meal)==="yes";
@@ -1054,7 +1074,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const target=$("po-export-message");target.classList.toggle("error",isError);if(isError){errorPopup(message,target);return;}target.textContent=message;
  }
  function markUnsaved(){
-  editSerial++;dirty=true;$("po-word-export").hidden=true;applyPOControls();
+  editSerial++;dirty=true;$("po-word-export").hidden=true;applyPOControls();renderProcurementReview();
   $("po-export-message").textContent="Save the updated purchase order before downloading Word files.";
   updateReview();
  }
