@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {packagePOPrefill,reconcilePackagePOSelection} from "../public/drinks-package-master.mjs";
+import {hasPlanningPackage,eventPackageRows,packagePOPrefill,reconcilePackagePOSelection} from "../public/drinks-package-master.mjs";
 const product=(id,groupId="beer")=>({kind:"product",ref:"product:"+id,groupId,label:"Product "+id,sessions:["Reception","Dinner"],formula:{method:"existing-po"}});
 const recipe=(name,rate=1)=>({kind:"recipe",productName:name,label:name,sessions:["Reception","Dinner"],formula:{method:"servings-per-guest",servingsPerGuest:rate}});
 const options={alcohol:["1","2","3"].map(id=>({id})),recipes:["Mocktail","Other"].map(name=>({name}))};
@@ -29,8 +29,20 @@ test("manual and uncertain former selections are retained with explicit review w
 test("open PO refresh watches approved package updates and blocks stale draft saves without overwriting dirty or newer records",()=>{
  const ui=readFileSync(new URL("../public/po-ui.mjs",import.meta.url),"utf8"),picker=readFileSync(new URL("../public/drinks-package-ui.mjs",import.meta.url),"utf8");
  assert.match(ui,/fresh.order.revision!==savedDraft.revision/);
- assert.match(ui,/if\(!remoteChanged&&!dirty&&fresh.event\?\.approvedDrinksPackages\)refreshPlanningDraft\(\)/);
+ assert.match(ui,/if\(!remoteChanged&&!dirty&&hasPlanningPackage\(fresh\)\)refreshPlanningDraft\(\)/);
  assert.match(ui,/Apply the latest Planning and package details or reopen the newer saved PO before saving/);
  assert.match(ui,/window.addEventListener\("focus",\(\)=>void checkLatestPlanningPackages\(\)\)/);
  assert.match(picker,/notifyPackageApproval\(\);if\(!active\(\)\)return false;/);
+});
+
+test("saved Planning packages refresh linked drafts without consuming private selections",()=>{
+ const event={sessions:[{name:"Lunch",pax:100},{name:"Dinner",pax:120}],drinkPackages:{"Breakfast + Lunch":{base:"table-only"},Dinner:{base:"standard-soft"}}};
+ const context={event,order:{status:"Draft"}};
+ assert.equal(hasPlanningPackage(context),true);
+ assert.deepEqual(eventPackageRows(event).map(x=>x.mode),["TableOnly","Full"]);
+ assert.equal(hasPlanningPackage({...context,order:{status:"Sent"}}),false);
+ assert.equal(hasPlanningPackage({...context,event:{...event,drinkPackages:null}}),false);
+ assert.equal(hasPlanningPackage({...context,event:{...event,drinkPackages:{Dinner:{base:"unknown"}}}}),false);
+ event.approvedDrinksPackages={scopes:[{packageId:"no-drinks",sessions:["Dinner"]}]};
+ assert.deepEqual(eventPackageRows(event).map(x=>x.mode),["None","None"]);
 });

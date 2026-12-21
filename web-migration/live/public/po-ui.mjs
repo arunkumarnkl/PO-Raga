@@ -5,7 +5,7 @@ import {renderPackagePicker,mountEventPackagePicker} from "./drinks-package-ui.m
 import {mountEventBeverages} from "./event-beverages.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
 import {can} from "./permissions.mjs";
-import {packagePOPrefill,eventPackageRows,reconcilePackagePOSelection,procurementChoiceReview} from "./drinks-package-master.mjs";
+import {packagePOPrefill,eventPackageRows,hasPlanningPackage,reconcilePackagePOSelection,procurementChoiceReview} from "./drinks-package-master.mjs";
 import {SERVICE_DRINK_SESSIONS,serviceDrinkSessions,serviceRecipeOptions,groupServiceDrinks,isProcurementProduct} from "./po-service-view.mjs";
 import "./planning-engine.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
@@ -455,7 +455,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(!remoteChanged&&fresh.stamp===context.stamp)return;
    planningContext={...fresh,apply:false,needsRefresh:true,remoteOrderChanged:remoteChanged};
    cancelCalculation();$("po-word-export").hidden=true;renderPlanningContext();
-   if(!remoteChanged&&!dirty&&fresh.event?.approvedDrinksPackages)refreshPlanningDraft();
+   if(!remoteChanged&&!dirty&&hasPlanningPackage(fresh))refreshPlanningDraft();
    else liveStatus(remoteChanged?"Linked PO changed — reopen the saved order.":"Package changed — apply latest details before saving.","warning");
   }catch(e){if(version===workspaceSerial&&context===planningContext&&!$("po-workspace").hidden)liveStatus("Could not verify current Planning details · "+e.message,"warning");}finally{checkingPlanning=false;}
  }
@@ -1499,7 +1499,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   $("po-save-status").textContent="Opened "+item.number+" · revision "+item.revision+(item.status!=="Draft"?" (new save will create a new draft)":"");
   renderResult(doc.snapshot);applyPOControls();
   liveStatus("Saved quantities shown","ready");
-  if(!fromPlanning&&canSave()&&planningContext?.order?.stale&&planningContext.event?.approvedDrinksPackages)refreshPlanningDraft();
+  if(!fromPlanning&&canSave()&&planningContext?.order?.stale&&hasPlanningPackage(planningContext))refreshPlanningDraft();
   return true;
  }
  const archivePath=item=>"/api/po/orders/"+encodeURIComponent(item.id);
@@ -1866,7 +1866,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(context.order){
    if(!await openDraft(context.order,true))return;
    planningContext={...context,apply:false};
-   if(canSave()&&(applyLatest||context.event?.approvedDrinksPackages)&&context.order.stale)refreshPlanningDraft();
+   if(canSave()&&(applyLatest||hasPlanningPackage(context))&&context.order.stale)refreshPlanningDraft();
    else{renderPlanningContext();renderSelection();showAlcohol();updateReview();}
   }else await openNew(context);
  }

@@ -1570,10 +1570,25 @@ export function withServicePackages(packages){
  const existing=new Set(packages.map(p=>p.id));return [...SERVICE_PACKAGE_DEFAULTS.filter(p=>!existing.has(p.id)).map(p=>JSON.parse(JSON.stringify(p))),...packages];
 }
 export function legacyServicePackageId(base){
+ if(typeof base==="string"){
+  base=base.trim();
+  if(Object.hasOwn(SERVICE_PACKAGE_MODES,base))return base;
+  const known=SERVICE_PACKAGE_DEFAULTS.find(p=>p.name.toLowerCase()===base.toLowerCase()&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id));
+  if(known)return known.id;
+ }
  if(["Full","Soft Drink Package","Standard Soft"].includes(base))return "standard-soft";
  if(["Table drinks","Table Drink Package","TableOnly","Table Only"].includes(base))return "table-only";
  if(["No drinks","No Drinks","None"].includes(base))return "no-drinks";
  return null;
+}
+export function hasPlanningPackage(context){
+ const event=context?.event;
+ if(event?.approvedDrinksPackages)return true;
+ if(context?.order?.status!=="Draft"||!event?.drinkPackages)return false;
+ return (event.sessions||[]).some(({name})=>{
+  const row=event.drinkPackages[name]??(["Breakfast","Lunch"].includes(name)?event.drinkPackages["Breakfast + Lunch"]:null);
+  return !!legacyServicePackageId(row?.base);
+ });
 }
 export function eventPackageRows(event){
  const scopes=event?.approvedDrinksPackages?.scopes||[];
