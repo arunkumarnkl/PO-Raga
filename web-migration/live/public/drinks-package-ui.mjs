@@ -191,7 +191,7 @@ export function renderPackagePicker(root,model,initial={}){
  for(const session of sessions){
   const prior=(initial.soft||[]).find(x=>x.session===session);
   const row=make("div");row.className="dp-meal-row";row.append(make("strong",session));
-  const s=select(row,session+" soft package",[["","Not selected"],...available("soft").map(p=>[p.id,packageDisplayName(p)+(priceLabel(p)?" · "+priceLabel(p):"")])],prior?.packageId);
+  const s=select(row,session+" soft package",[["","Not selected"],...available("soft").map(p=>[p.id,packageDisplayName(p)])],prior?.packageId);
   if(!available("soft").some(p=>p.id===s.value))s.value="";
   if(model.compactAlcohol){if(["Reception","Dinner"].includes(session)){const a=select(row,session+" alcohol package",tierOptions.map(p=>[p.id,p.name]),alcohol.select.value);alcoholDropdowns.push(a);a.onchange=()=>change(alcohol,a.value);}else row.append(make("small","Alcohol: not applicable"));}
   const coverage=make("span");coverage.className="dp-coverage";row.append(coverage);
@@ -250,7 +250,7 @@ export function mountPlannerPackagePrices({host,packages,initial=[]}){
  function add(prior={}){
   const row=make("div");row.className="drinks-package-request dp-price-override-row";list.append(row);
   const field=(label,input)=>{const l=make("label",label);l.append(input);row.append(l);return input;};
-  const select=make("select");for(const p of [{id:"",name:"Select package"},...packages.filter(p=>p.enabled!==false)]){const o=make("option",p.name+(typeof p.price==="number"?" · £"+p.price.toFixed(2):""));o.value=p.id;select.append(o);}
+  const select=make("select");for(const p of [{id:"",name:"Select package"},...packages.filter(p=>p.enabled!==false)]){const o=make("option",packageDisplayName(p));o.value=p.id;select.append(o);}
   select.value=prior.packageId||"";field("Package / catalogue rate",select);
   const price=make("input");price.type="number";price.min="0";price.max="10000";price.step="0.01";price.value=prior.price??"";price.placeholder="0.00";price.setAttribute("aria-label","Agreed price per guest excluding VAT");field("Agreed £ / guest (excl. VAT)",price);
   const reason=make("input");reason.maxLength=250;reason.value=prior.reason||"";reason.placeholder="Why this rate was agreed";field("Reason for override",reason);
