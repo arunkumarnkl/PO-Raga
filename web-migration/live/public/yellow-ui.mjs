@@ -1,6 +1,6 @@
 // Yellow Zone quantity authority: editable Kitchen inputs or read-only saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
-import {compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
+import {zonePage,compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
 import {YELLOW_CATEGORIES} from "./yellow-zone.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
@@ -25,21 +25,20 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
   '<button type="button" data-ops-action="yellow-filter:with" class="'+(filter==="with"?"primary":"secondary")+'">With qty</button>'+
   '<button type="button" data-ops-action="yellow-filter:without" class="'+(filter==="without"?"primary":"secondary")+'">Without qty</button></div>';
  if(view==="weekly"){
-  const shown=events.slice(page*6,page*6+6);
-  const headers=["ID / SKU","Item / Product","Source","Unit",...shown.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),"Week Qty","Review"];
+  const {shown,empty,nav}=zonePage(events,page);
+  const headers=["ID / SKU","Item / Product","Source","Unit",...shown.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),...empty,"Week Qty","Review"];
   const body=[];
   for(const [cat,subset] of dispatchGroups(rows,"category",cats)){
    body.push(dispatchHeading(cat,headers.length));
    for(const item of subset){
     const total=sum(item,events);
     body.push(tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
-      ...shown.map(e=>esc(num(item.events?.[e.id]?.qty??null))),'<strong>'+esc(num(total))+'</strong>',
+      ...shown.map(e=>esc(num(item.events?.[e.id]?.qty??null))),...empty,'<strong>'+esc(num(total))+'</strong>',
       item.possibleDuplicate?'<span class="ops-warning">Possible PO/Kitchen overlap — review</span>':total===null?'Not entered':'Review before print']));
    }
   }
   out+=table(headers,body);
-  out+='<div class="ops-work-actions"><button type="button" data-ops-action="prev-page">Previous six events</button>'+
-   '<button type="button" data-ops-action="next-page">Next six events</button></div>';
+  out+=nav;
  }else{
   const event=events.find(x=>x.id===eventId)||events[0];
   const detail=eventDetail?.ok&&eventDetail.eventId===event?.id?eventDetail:null;

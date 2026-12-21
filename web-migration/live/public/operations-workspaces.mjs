@@ -23,7 +23,7 @@ import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPri
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
-import {ZONE_GUIDES,compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
+import {zonePage,ZONE_GUIDES,compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
@@ -110,7 +110,7 @@ const blueEdit=(data,row,e,line)=>{
 export function blueDispatchMarkup(data,view="event",id="",category="",page=0,allocatedOnly=false){
  if(!data?.ok)return '<section class="ops-work-panel">'+blueNote("Blue Zone allocations unavailable. Refresh to retry.")+'</section>';
  const scope=(data.events||[]).filter(e=>view!=="event"||e.id===id);
- const group=view==="event"?scope:scope.slice(page*6,(page+1)*6);
+ const grid=zonePage(scope,page,true),group=view==="event"?scope:grid.shown;
  const merged=new Map((data.catalog||[]).map(r=>[r.id,r]));
  for(const r of data.rows||[])merged.set(r.id??r.name,r);
  const all=[...merged.values()];
@@ -135,7 +135,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
   }
  }
  if(!all.length)out+=blueNote("No Blue Zone warehouse products configured. Review Product availability for Raga-Unit.");
- const heads=view==="event"?["Product name","Unit","Hall allocation","Packing Qty","Stock picked","Still due in"]:["Product name","Unit",...group.map(compactDispatchEventHeader),"Combined Qty"];
+ const heads=view==="event"?["Product name","Unit","Hall allocation","Packing Qty","Stock picked","Still due in"]:["Product name","Unit",...group.map(compactDispatchEventHeader),...grid.empty,"Page Qty"];
  const body=[];
  for(const [cat,matching] of dispatchGroups(rows)){
   body.push(dispatchHeading(cat,heads.length));
@@ -146,12 +146,12 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
     body.push('<tr>'+lead+'<td>'+(blueHalls(l)||"—")+'</td><td class="num">'+blueEdit(data,r,group[0],l)+'</td><td class="num">'+esc(l&&r.stockTracked&&l.topupKnown!==false?blueQty(l.picked):"—")+'</td><td>'+esc(!l||!r.stockTracked?"—":l.topupKnown===false?"Not counted":blueQty(l.topup))+'</td></tr>');
    }else{
     const cells=group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+blueEdit(data,r,e,l)+(l&&r.stockTracked&&(l.topupKnown===false||l.topup>0)?'<small class="ops-blue-detail">'+esc(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due")+'</small>':"")+'</td>';}).join("");
-    body.push('<tr>'+lead+cells+'<td class="num"><strong>'+esc(hasQty(r)?group.reduce((n,e)=>n+(r.events?.[e.id]?.qty||0),0):"—")+'</strong></td></tr>');
+    body.push('<tr>'+lead+cells+grid.blankCells+'<td class="num"><strong>'+esc(hasQty(r)?group.reduce((n,e)=>n+(r.events?.[e.id]?.qty||0),0):"—")+'</strong></td></tr>');
    }
   }
  }
  out+=blueNote("Dispatch status: "+group.map(e=>(e.no||e.id)+" · "+e.dispatch).join(" | "))+table(heads,body,"ops-blue-table"+(view==="weekly"?" ops-unit-weekly":""));
- if(view!=="event")out+='<div class="ops-work-actions">'+buttons([["prev-blue-page","Previous six events",false],["next-blue-page","Next six events",false]])+'<span>Page '+(page+1)+' of '+Math.max(1,Math.ceil(scope.length/6))+'</span></div>';
+ if(view!=="event")out+=grid.nav;
  return out+'</section>';
 }
 export function blueDispatchPrint(data,id=""){
@@ -515,14 +515,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false]])+'</div>';
    const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
    if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance or Office additions before preparing or printing."):"");
-   out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="YELLOW"></div></section>';
+   out+='<details class="ops-work-panel"><summary>Additional items · '+esc(event()?.no||state.eventId||"Select event")+'</summary><div data-kitchen-requirements data-zone-filter="YELLOW"></div></details>';
    out+=printedQuantityComparison("Yellow",selected);
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,
     filter:state.yellowFilter,page:state.page,eventId:state.eventId,eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]});
   }
   if(state.zone==="BLUE"){
    out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["blue-prepare","Save selected event",false],["blue-print-event","Print selected event A3",false]])+'</div>';
-   out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="BLUE"></div></section>';
+   out+='<details class="ops-work-panel"><summary>Additional items · '+esc(event()?.no||state.eventId||"Select event")+'</summary><div data-kitchen-requirements data-zone-filter="BLUE"></div></details>';
    out+=printedQuantityComparison("Blue",state.blueData?.events?.find(e=>e.id===state.eventId));
    return out+blueDispatchMarkup(state.blueData,state.view,state.eventId,"",state.page,!!state.blueAllocatedOnly)+'<section class="ops-work-panel" data-legacy-unit-prep></section>';
   }
@@ -533,9 +533,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const rows=items(),grouped=dispatchGroups(rows,"department");
   const data=state.detail||{quantities:[],sections:[],packs:[]};
   if(state.view==="weekly"){
-   const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5))];
-   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+'</tr>')]);
-   out+=table(headers,body,"ops-weekly-matrix")+'<div class="ops-work-actions">'+buttons([["prev-page","Previous six events",false],["next-page","Next six events",false]])+'</div>';
+   const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),...grid.empty];
+   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
+   out+=table(headers,body,"ops-weekly-matrix")+grid.nav;
    return out+'<section data-finance-zone-week></section>'+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
   }
   if(!state.eventId||!event())return out;
@@ -568,7 +568,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   return out;
  }
  async function fillWeek(){
-  const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),root=host(),profile=getProfile(),layout=root?.firstElementChild;
+  const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,root=host(),profile=getProfile(),layout=root?.firstElementChild;
   const zone=state.zone;
   const all=await Promise.all(es.map(e=>call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)).catch(()=>({quantities:[],packs:[],unavailable:true}))));
   if(!root||root.hidden||root!==host()||root.firstElementChild!==layout||profile!==getProfile())return;
@@ -578,7 +578,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const rows=new Map();
    all.forEach((d,i)=>{for(const a of d.financeDispatch?.[zone]?.allocations||[]){const r=rows.get(a.id)||{name:a.name,unit:a.unit,values:{}};r.values[es[i].id]=a;rows.set(a.id,r);}});
    const warnings=all.flatMap((d,i)=>d.unavailable?[compactDispatchEventHeader(es[i])+" · quantities unavailable"]:(d.financeDispatch?.[zone]?.warnings||[]).map(w=>compactDispatchEventHeader(es[i])+" · "+w.name+" · "+w.status));
-   extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(compactDispatchEventHeader),"Combined qty"],[...rows.values()].map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>')):"")+(warnings.length?notes(warnings.join(" | ")):"");
+   extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(compactDispatchEventHeader),...grid.empty,"Page qty"],[...rows.values()].map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+grid.blankCells+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>')):"")+(warnings.length?notes(warnings.join(" | ")):"");
   }
   const departmentItems=items();
   const cells=new Map([...root.querySelectorAll("[data-ops-total]")].map(el=>[el.dataset.opsTotal,el]));
@@ -1951,7 +1951,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    void renderReview().catch(error=>{if(active())warehouseExtra.textContent=error.message;});
   }
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
-  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:true,zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
+  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:!['BLUE','YELLOW'].includes(kitchenItems.dataset.zoneFilter),zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
   const quote=root.querySelector("[data-cclg-cost-quote]");
   if(quote&&state.eventId){
    const id=state.eventId,profile=getProfile(),active=()=>quote.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.eventId===id&&getProfile()===profile;
@@ -2026,7 +2026,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
   state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen"){state.kitchenYellow=false;state.kitchenStaffingWeek=false;state.kitchenVan=false;state.kitchenMise=false;}
   if(requestedEventId){state.eventId=requestedEventId;if(mode==="finance"){state.financePeriodMode="plan";state.financePlanId="";state.financeTab="event";}}
-  if(mode==="dispatch"){state.zone=blueAllowed()?"BLUE":"YELLOW";state.kitchenYellow=false;state.view="event";state.page=0;revealHost();}
+  if(mode==="dispatch"){state.zone=blueAllowed()?"BLUE":"YELLOW";state.kitchenYellow=false;state.view="weekly";state.page=0;revealHost();}
   const root=host();if(!root)return;
   root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
   try{
@@ -2896,15 +2896,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(a==="kitchen-staffing-week"){state.kitchenMise=false;state.kitchenVan=false;if(!kitchenAllowed()||!staffingPermission(getProfile(),"kitchenStaffing"))throw Error("Kitchen staffing unavailable.");state.mode="kitchen";state.kitchenYellow=false;state.kitchenStaffingWeek=true;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(a==="kitchen-staffing-expand"){if(!state.kitchenStaffingWeek||!state.kitchenStaffingData?.events.some(e=>e.id===b.dataset.eventId))return;state.kitchenStaffingExpanded=state.kitchenStaffingExpanded===b.dataset.eventId?"":b.dataset.eventId;render();return;}
    if(a==="kitchen-overview"){state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!kitchenAllowed())throw Error("Kitchen overview unavailable.");state.mode="kitchen";state.kitchenYellow=false;await refresh();return;}
-   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW"].includes(zone))throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);revealHost();await refresh();return;}
-   if(a.startsWith("zone:")){const zone=a.split(":")[1];if(!dispatchAllowed()||zone!=="BLUE"||!blueAllowed())throw Error("Dispatch zone unavailable.");state.zone=zone;state.kitchenYellow=false;state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;revealHost();await refresh();return;}
+   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW"].includes(zone))throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="weekly";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);revealHost();await refresh();return;}
+   if(a.startsWith("zone:")){const zone=a.split(":")[1];if(!dispatchAllowed()||zone!=="BLUE"||!blueAllowed())throw Error("Dispatch zone unavailable.");state.zone=zone;state.kitchenYellow=false;state.view="weekly";state.page=0;state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;revealHost();await refresh();return;}
    if(a.startsWith("view:")){const view=a.split(":")[1];if(!["event","weekly"].includes(view))return;state.view=view;state.page=0;if(state.zone==="BLUE"){await refresh();}else render();return;}
    if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
-   if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil(eventsThisWeek().length/6)-1),state.page+1);render();return;}
+   if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil((state.zone==="YELLOW"?(state.yellowWeek?.events||[]):eventsThisWeek()).length/8)-1),state.page+1);render();return;}
    if(a==="blue-reset-quantity"||a==="blue-reset-overrides"){if(a==="blue-reset-overrides"&&!window.confirm("Reset all manual packing quantities for this event to their saved sources?"))return;await saveBlueQuantity(b,a==="blue-reset-overrides",true);return;}
    if(a.startsWith("blue-filter:")){state.blueAllocatedOnly=a==="blue-filter:allocated";render();return;}
    if(a==="prev-blue-page"){state.page=Math.max(0,state.page-1);render();return;}
-   if(a==="next-blue-page"){state.page=Math.min(Math.max(0,Math.ceil((state.blueData?.events||[]).length/6)-1),state.page+1);render();return;}
+   if(a==="next-blue-page"){state.page=Math.min(Math.max(0,Math.ceil((state.blueData?.events||[]).length/8)-1),state.page+1);render();return;}
    if(["blue-prepare","blue-printed","blue-print-event","blue-print-week"].includes(a)){
     if(blueBusy)return;
     if(!state.blueData?.ok)throw Error("Load Blue Zone allocations first.");
@@ -3157,7 +3157,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      return;
     }
     if(a==="menu-studio"){navigate("menu");return;}
-   if(a==="kitchen-green"||a==="kitchen-purple"){if(!dispatchAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";revealHost();await refresh();return;}
+   if(a==="kitchen-green"||a==="kitchen-purple"){if(!dispatchAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="weekly";state.page=0;state.department="";revealHost();await refresh();return;}
    if((["zone-save","print-a3"].includes(a)||a.startsWith("kitchen-item-"))&&state.zone==="PURPLE"){
     if(busy)return;
     const incomplete=[...host().querySelectorAll("[data-ops-override]")].find(input=>input.value!==""&&!input.closest("td").querySelector("[data-pack-reason]")?.value.trim());

@@ -37,6 +37,7 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
   const fields=el('tr');fields.className='ops-kitchen-entry-row';entryRow=fields;const field=(name,n,cell)=>{const c=cell||el('td'),l=el('label');n.setAttribute('aria-label',name);l.append(n);c.append(l);if(!cell)fields.append(c);return n;};
   const fill=(s,items)=>{const old=s.value;s.replaceChildren();for(const [id,name] of items){const opt=el('option',name);opt.value=id;s.append(opt);}if(items.some(x=>x[0]===old))s.value=old;};
   const zone=field('Zone',el('select'));fill(zone,[['BLUE','Blue Zone'],['YELLOW','Yellow Zone']]);
+  if(zoneFilter){zone.value=zoneFilter;zone.disabled=true;}
   const itemCell=el('td');fields.append(itemCell);const search=field('Find item',el('input'),itemCell);search.type='search';search.placeholder='Search catalogue';
   const item=field('Item',el('select'),itemCell);
   const customName=field('Custom item name',el('input'),itemCell);customName.maxLength=160;customName.placeholder='Custom item';
@@ -45,6 +46,7 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
   const qty=field('Additional quantity',el('input'));qty.type='number';qty.min='1';qty.max='1000000';qty.step='1';qty.value='1';
   const meal=field('Meal (optional)',el('select'));fill(meal,[['','All meals'],...data.sessions.map(x=>[x.name,x.name])]);
   const hall=field('Hall (optional)',el('select'));
+  if(zoneFilter){meal.parentElement.hidden=true;hall.parentElement.hidden=true;}
   const refreshHall=()=>fill(hall,[['','All halls'],...[...new Set([data.hall,...data.sessions.filter(x=>!meal.value||x.name===meal.value).map(x=>x.hall)].filter(Boolean))].map(h=>[h,h])]);meal.onchange=refreshHall;refreshHall();
   const items=()=>{const q=search.value.trim().toLowerCase();fill(item,[['','Choose item'],['custom','+ Custom item'],...data.catalogue.filter(x=>x.zone===zone.value&&(!q||[x.name,x.category].join(' ').toLowerCase().includes(q))).map(x=>[x.id,x.name+' · '+x.unit])]);toggle();};
   const toggle=()=>{const custom=item.value==='custom';customName.parentElement.hidden=customUnit.parentElement.hidden=!custom;unitDisplay.hidden=custom;unitDisplay.textContent=data.catalogue.find(x=>x.id===item.value&&x.zone===zone.value)?.unit||'—';};

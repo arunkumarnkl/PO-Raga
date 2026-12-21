@@ -42,3 +42,11 @@ export function dispatchHeading(label,columns,extra=""){
  const safe=String(label).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  return '<tr class="ops-dispatch-category"><td colspan="'+columns+'"><div class="ops-dispatch-category-content"><strong>'+safe+'</strong>'+extra+'</div></td></tr>';
 }
+
+export function zonePage(events,page=0,blue=false){
+ const pages=Math.max(1,Math.ceil(events.length/8)),index=Math.min(pages-1,Math.max(0,Math.trunc(page)||0));
+ const shown=events.slice(index*8,index*8+8),empty=Array(8-shown.length).fill("");
+ const button=(dir,label)=>'<button type="button" data-ops-action="'+dir+(blue?'-blue':'')+'-page">'+label+'</button>';
+ const nav=pages===1?'':'<div class="ops-work-actions">'+(index?button("prev","Previous"):"")+'<span>Page '+(index+1)+' of '+pages+'</span>'+(index+1<pages?button("next","Next"):"")+'</div>';
+ return {shown,empty,nav,blankCells:'<td aria-hidden="true"></td>'.repeat(empty.length)};
+}

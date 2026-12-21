@@ -1866,7 +1866,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(context.order){
    if(!await openDraft(context.order,true))return;
    planningContext={...context,apply:false};
-   if(canSave()&&(applyLatest||hasPlanningPackage(context))&&context.order.stale)refreshPlanningDraft();
+   if(canSave()&&(applyLatest||context.event?.approvedDrinksPackages)&&context.order.stale)refreshPlanningDraft();
    else{renderPlanningContext();renderSelection();showAlcohol();updateReview();}
   }else await openNew(context);
  }
