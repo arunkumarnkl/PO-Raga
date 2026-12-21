@@ -602,6 +602,7 @@ async function showProfile(profile){
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
   // Legacy Venue settings links resolve once at sign-in, not on every Master Settings click.
+  if(workspace==="admin"&&["staffing","contacts"].includes(query.get("section"))&&!$("open-resource-team").hidden){$("open-resource-team").click();return;}
   if((workspace==="venues"||(["planning","admin"].includes(workspace)&&query.get("section")==="venues"))&&!$("open-venues").hidden){await openVenues();return;}
   if(workspace==="staff-profiles"&&!$("open-staff-profiles").hidden){await openStaffProfiles();return;}
   if(workspace==="staffing"&&!$("open-staffing").hidden){await openPlanningPanel("Staffing",query.get("plan")||null);return;}
