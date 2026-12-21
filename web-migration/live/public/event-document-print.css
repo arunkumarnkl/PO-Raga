@@ -120,3 +120,6 @@ body.document-seating .floor-print-page svg{width:100%;max-width:180mm!important
 .ops-rich-print h1{font-size:20px}.ops-rich-print h2{font-size:17px}.ops-rich-print h3{font-size:14px}
 .ops-rich-print :is(ul,ol){margin:3px 0;padding-left:22px}
 .event-instruction{margin:3px 0;break-inside:avoid}
+
+.reference-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:start}.reference-overview.single{grid-template-columns:minmax(0,1fr)}.document-toolbar button:disabled{opacity:.45;cursor:default}
+@media screen and (max-width:600px){body{padding:12px}.reference-overview{grid-template-columns:minmax(0,1fr)}}

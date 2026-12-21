@@ -22,3 +22,16 @@ test("session basis applies distinct hall tiers and keeps no-override matrix out
  const prior=M.staffingSuggestions({venues:[{...venue,hallProfiles:[]}]},event).floor;
  assert.equal(M.staffingReviewState({counts:{"Floor waiter":prior.count},countReview:{floor:{source:"formula",basis:prior.basis}}},M.staffingSuggestions(state,event).floor,"floor"),"stale");
 });
+
+test("100-pax lunch retains five calculated floor staff when dinner has no table basis",()=>{
+ const sessions=[{name:"Lunch",pax:100,hall:"Foyer"},{name:"Dinner",pax:120,hall:"Main"}];
+ const e={...event,sessions,staffing:{counts:{"Floor waiter":1},countReview:{floor:{source:"manual"}}},floorBasis:[
+  {session:"Lunch",hall:"Foyer",pax:100,style:"Buffet",synced:true},
+  {session:"Dinner",hall:"Main",pax:120,style:"Table service",synced:true,hasLayout:false}
+ ]};
+ const result=M.staffingSuggestions(state,e).floor;
+ assert.equal(result.count,null,"Do not claim an incomplete event recommendation");
+ assert.equal(result.rows.find(r=>r.session==="Lunch").staff,5);
+ assert.match(result.missing.join(" "),/Dinner/);
+ assert.equal(e.staffing.counts["Floor waiter"],1,"Existing target remains a separate saved value");
+});

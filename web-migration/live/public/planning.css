@@ -835,35 +835,32 @@ color-scheme:light!important;
 .five-week-heading button{font-weight:700}
 @media(max-width:900px){:host([data-ops-unified="true"]) .compact-po-event{grid-template-columns:1fr}.compact-po-actions{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
 }
-
 @media screen{
 :host([data-ops-unified=true]) :is(.grid,.staff-live-table-wrap) thead th{background:var(--plan-soft)!important;color:var(--plan-text)!important;-webkit-text-fill-color:currentColor!important;border-bottom:1px solid var(--plan-border)!important}
 :host([data-ops-unified=true]) :is(.section td,.staff-group-heading th,.cclg-category th,.five-week-heading th){background:var(--plan-soft)!important;color:var(--plan-text)!important;-webkit-text-fill-color:currentColor!important;border-top:2px solid var(--plan-action)!important;font-weight:700;padding:5px 7px}
-.staff-demand-hint{display:block;font-size:11px}
+:host([data-ops-unified=true]) .staff-live-table tr.staff-calc-row[data-staff-calculated]>td,.staff-calc-row td{background:#f4f3f1!important;color:#995052!important;font-style:italic;font-size:11px;text-align:center}.staff-calc-row td:first-child{text-align:left}
 :host([data-ops-unified=true]) .staff-live-table{min-width:900px}
 :host([data-ops-unified=true]) .staff-live-table tr.shift-row input[type=time]{min-width:100px;width:100px}
 :host([data-ops-unified=true]) .staff-live-table tfoot td{background:var(--plan-soft);color:var(--plan-text);font-weight:600}
 :host([data-ops-unified=true]) .compact-po-actions .po-navigator-section{background:var(--plan-soft);border:1px solid var(--plan-border);border-radius:5px;padding:5px}
 }
-
 /* Compact borderless staffing fields; state colours override unified theme. */
 .staff-inline-key{font-weight:700;padding:2px 5px;border-radius:2px}
-.staff-suggested-key{color:#806000;background:transparent}
-.staff-edited-key{color:#185d35;background:transparent}
+.staff-suggested-key{color:#995052;font-style:italic;background:transparent}
 .staff-saved-key{color:#185d35;background:transparent}
 @media screen{
 .staff-live-table,:host([data-ops-unified=true]) .staff-live-table{min-width:900px;font-size:12px}
 :host .staff-live-table tr.shift-row>td,.staff-live-table tr.shift-row>td{padding:1px 4px!important;line-height:1.2!important}
 :host .staff-live-table :is(th,td),.staff-live-table :is(th,td){padding-block:2px!important;line-height:1.2!important}
 :host .staff-live-table tr.shift-row :is(input:not([type=hidden]):not([type=checkbox]),select),.staff-live-table tr.shift-row :is(input:not([type=hidden]):not([type=checkbox]),select){box-sizing:border-box;border:0!important;border-radius:0!important;box-shadow:none!important;height:22px!important;min-height:22px!important;max-height:22px!important;padding:1px 3px!important;font-size:12px!important;line-height:18px!important}
-:host .staff-live-table tr[data-staff-state=pending]{--staff-field-bg:transparent;--staff-field-fg:var(--quantity-suggested,#806000)}
+:host .staff-live-table tr[data-staff-state=pending]{--staff-field-bg:transparent;--staff-field-fg:#995052}
 :host .staff-live-table tr[data-staff-state=active]{--staff-field-bg:transparent;--staff-field-fg:var(--quantity-accepted,#185d35)}
 :host .staff-live-table tr[data-staff-state=saved]{--staff-field-bg:transparent;--staff-field-fg:var(--quantity-accepted,#185d35)}
 :host([data-ops-unified=true]) .staff-live-table tr[data-staff-state] :is(input:not([type=hidden]):not([type=checkbox]),select),.staff-live-table tr[data-staff-state] :is(input:not([type=hidden]):not([type=checkbox]),select){border:0!important;background:var(--staff-field-bg,var(--plan-field,#fff))!important;color:var(--staff-field-fg,var(--plan-field-text,#111827))!important;-webkit-text-fill-color:currentColor!important}
 :host .staff-live-table tr.shift-row :is(input,select):focus-visible,.staff-live-table tr.shift-row :is(input,select):focus-visible{outline:2px solid var(--plan-action,#523181)!important;outline-offset:-2px}
 .staff-required-inline{display:flex;gap:3px;align-items:center;font-size:10px;margin:0;line-height:1.2}
-.staff-required-inline input[type=number]{width:44px!important;min-width:38px!important}
-.staff-live-table tr[data-staff-state=pending] [data-shift-hours]{color:var(--quantity-suggested,#806000);font-weight:600}
+.staff-required-inline input[type=number]{width:44px!important;min-width:38px!important;outline:1px solid #b8ad99;outline-offset:-1px}
+.staff-live-table tr[data-staff-state=pending] [data-shift-hours]{color:#995052;font-weight:600}
 .staff-live-table [data-staff-suggestion]{font-size:10px;font-weight:600}
 .staff-live-table [data-floor-inline-control] td{white-space:normal}
 :host .staff-live-table tr.shift-row input[type=time],.staff-live-table tr.shift-row input[type=time]{width:100px!important;min-width:100px!important;max-width:100px!important}
@@ -871,14 +868,12 @@ color-scheme:light!important;
 :host .staff-live-table [name=allocationAgency],.staff-live-table [name=allocationAgency]{min-width:120px;max-width:160px}
 :host .staff-live-table :is([data-staff-apply],[data-staff-clear]),.staff-live-table :is([data-staff-apply],[data-staff-clear]){min-height:22px!important;padding:1px 4px!important;font-size:10px!important}
 }
-
 .staff-people{margin:4px 0;max-width:760px;width:100%}
 .staff-people .staff-person-head,.staff-people .staff-person-row{display:grid!important;grid-template-columns:115px minmax(120px,1fr) 105px 76px;align-items:center;gap:4px;padding:2px 4px;margin:0;border-bottom:1px solid var(--plan-border,#ddd);font-size:12px;color:var(--plan-text,#17263a)}
 .staff-people .staff-person-head{background:var(--plan-soft,#eee);font-weight:700}
 .staff-people .staff-person-row label{display:block;font-size:0;min-width:0;margin:0}
 .staff-people .staff-person-row :is(select,input:not([type=hidden])){width:100%;max-width:100%;min-width:0;min-height:22px!important;height:22px!important;padding:1px 3px!important;border:0!important;box-shadow:none!important;font-size:12px!important}
 @media(max-width:650px){.staff-people .staff-person-head,.staff-people .staff-person-row{grid-template-columns:90px minmax(80px,1fr) 90px auto}}
-
 /* Shared calculation-matrix layout: sticky headers and first item column. */
 .cclg-matrix-scroll{max-height:68vh;overflow:auto!important;max-width:100%}
 .cclg-matrix-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;table-layout:auto}
@@ -894,7 +889,6 @@ color-scheme:light!important;
 .cclg-matrix-table td[data-changed=true]{background:#fff3d9}
 .cclg-matrix-table input:invalid{border-color:#a42323}
 .cclg-matrix-scroll[data-display=formula] [data-matrix-result],.cclg-matrix-scroll[data-display=qty] :is(.matrix-cell,.matrix-basis){display:none}
-
 /* Full-width compact staffing formula matrix. */
 #matrix-settings .staff-formula-panel[hidden]{display:none!important}
 #matrix-settings .staff-formula-panel .grid{max-height:60vh;overflow:auto}
@@ -907,9 +901,7 @@ color-scheme:light!important;
 #matrix-settings .staff-formula-panel small{display:block;color:#51465e;font-size:11px}
 #matrix-settings [data-staff-timing] td:first-child{min-width:115px}
 #matrix-settings [data-staff-timing] input[type=number]{width:80px}
-
 .staff-person-actions{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.staff-chef-editor{max-width:900px;margin:6px 0;padding:8px;border:1px solid var(--plan-border,#ccc);border-radius:6px}.staff-chef-editor table{width:100%;table-layout:auto}.staff-chef-editor select{max-width:220px}.staff-chef-editor input[type=number]{max-width:70px}.staff-chef-editor .ops-work-grid{overflow-x:auto}.staff-chef-editor h3{margin:4px 0}.staff-chef-editor p{margin:4px 0}
-
 /* Embedded planning must fit the available workspace, not the monitor width. */
 @media screen{
  :host([data-ops-unified=true]){display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;container-type:inline-size}
@@ -925,13 +917,11 @@ color-scheme:light!important;
   :host([data-ops-unified=true]) .compact-weekly :is(th,td){padding-inline:4px}
  }
 }
-
 @media screen{
 :host([data-po-theme=dark]),:host([data-theme=dark]){--quantity-suggested:#e5c65e;--quantity-accepted:#9bdfad}
 .staff-suggested-key,.staff-live-table [data-staff-suggestion]{color:var(--quantity-suggested,#806000)!important}
 .staff-edited-key,.staff-saved-key,.staff-live-table tr:is([data-staff-state=active],[data-staff-state=saved]) [data-shift-hours]{color:var(--quantity-accepted,#185d35)!important}
 }
-
 /* Restore vertical column dividers in the unified shadow-root workspaces. */
 @media screen {
  :host([data-po-theme][data-ops-unified=true]) #planning-shell table > :is(thead,tbody,tfoot) > tr > :is(th,td) {
@@ -941,15 +931,12 @@ color-scheme:light!important;
   border-inline-end:0!important;
  }
 }
-
-
 /* Formula worksheet values follow the same calculated / edited colour convention. */
 [data-matrix-result],[data-staff-qty]{display:block;color:var(--quantity-suggested,#806000);font-weight:600}
 .cclg-matrix-table td[data-changed=true] .matrix-cell{color:var(--quantity-accepted,#185d35);font-weight:700}
 .cclg-matrix-table .matrix-cell:invalid{border-color:#b85b51}
 .cclg-matrix-table .matrix-basis{display:block;font-size:10px;overflow-wrap:anywhere}
 #matrix-settings .compact-matrix input,#matrix-settings .compact-matrix select{min-width:0;max-width:100%;box-sizing:border-box}
-
 /* Staffing: a single compact heading and period/filter control row. */
 .staffing-period-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:nowrap;margin:0 0 5px;min-width:0}
 .staffing-period-bar h1{flex:0 0 auto;font-size:18px;margin:0!important;white-space:nowrap}
@@ -961,7 +948,6 @@ color-scheme:light!important;
 .staffing-period-bar #plan-mode{flex:0 0 auto}
 .staffing-period-bar button{white-space:nowrap}
 @media(max-width:900px){.staffing-period-bar,.staffing-period-bar>.tools{flex-wrap:wrap}.staffing-period-bar>.tools{justify-content:flex-start}}
-
 /* CONSOLIDATED GOLD PLANNING GRID */
 @media screen {
  :host([data-po-theme="gold"][data-ops-unified="true"]) #screen table {
@@ -1006,5 +992,4 @@ color-scheme:light!important;
   text-shadow:none!important;
  }
 }
-
 .cclg-matrix-scroll[data-display=qty] :is(.matrix-rule-builder,.matrix-builder-fields){display:none}

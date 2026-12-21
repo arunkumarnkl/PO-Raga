@@ -36,7 +36,7 @@ test("Shared screen design preserves separate scoped staffing and PO queues and 
  assert.match(p,/"Description","Floor Staff\/Agency",""/);
  assert.doesNotMatch(p,/"Description","Role agency","Shift agency"/);
  assert.doesNotMatch(p,/class="staff-workbench-links"|id="staff-timing-preview"|id="staff-settings"/);
- assert.match(p,/form\(title,header\+counterTools\+staffingControls\(e,suggestionCell\)/);
+ assert.match(p,/form\(title,header\+counterTools\+staffingControls\(e\)/);
  assert.match(p,/data-staff-state=/);
  assert.match(css,/height:22px!important/);
  assert.match(css,/border:0!important/);

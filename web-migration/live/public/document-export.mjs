@@ -81,15 +81,33 @@ export async function exportDocumentWord(doc,w=doc.defaultView){
  entries['word/document.xml']='<w:document xmlns:w="'+ns+'" xmlns:r="'+rel+'" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="624" w:right="624" w:bottom="624" w:left="624"/></w:sectPr></w:body></w:document>';
  return zipStored(entries);
 }
+// about:blank print windows can inherit a policy that refuses link loads. Use
+// the fixed same-origin CSS resource through a constructed stylesheet if needed;
+// the parent never applies arbitrary user-provided stylesheet text.
+export function loadDocumentStyles(popup,path,onReady,onError){
+ if(!['/event-document-print.css','/food-card-print.css'].includes(path))throw Error('Unknown document stylesheet');
+ const doc=popup.document,url=window.location.origin+path,css=doc.createElement('link');
+ let done=false,pending=false,timer;css.rel='stylesheet';css.href=url;
+ const ready=()=>{if(done)return;done=true;clearTimeout(timer);onReady();};
+ const fallback=async()=>{if(done||pending)return;pending=true;
+  try{const res=await fetch(url,{credentials:'same-origin'});if(!res.ok||!/^text\/css(?:;|$)/i.test(res.headers.get('content-type')||''))throw Error('Unavailable stylesheet');const text=await res.text();if(done||popup.closed)return;const sheet=new popup.CSSStyleSheet();sheet.replaceSync(text);doc.adoptedStyleSheets=[...doc.adoptedStyleSheets,sheet];ready();}
+  catch{if(!done&&!popup.closed){done=true;clearTimeout(timer);onError();}}
+ };
+ css.addEventListener('load',ready);css.addEventListener('error',fallback);timer=setTimeout(fallback,1200);doc.head.append(css);
+}
 export function installDocumentToolbar(popup,markup,{seating=false,logo=true,supplier=false,word:allowWord=true,downloadWord=null}={}){
- const source=window.location.origin+'/event-document-print.css';
- const html=markup.replace(/<style>[\s\S]*?<\/style>/i,'<link rel="stylesheet" href="'+source+'">').replace('<body>',supplier?'<body class="document-supplier">':seating?'<body class="document-seating">':'<body>');
+ const html=markup.replace(/<style>[\s\S]*?<\/style>/gi,'').replace(/\sstyle="([^"]*)"/gi,' data-document-style="$1"').replace('<body>',supplier?'<body class="document-supplier">':seating?'<body class="document-seating">':'<body>');
  popup.opener=null;popup.document.open();popup.document.write(html);popup.document.close();
  const doc=popup.document,old=doc.querySelector('#print-event-sheet,#print-seating');old?.remove();
  if(logo){const original=window.document.getElementById('po-company-header-logo');if(original&&!original.hidden&&original.src){const img=doc.createElement('img');img.src=original.src;img.alt='Company logo';img.className='document-company-logo';(doc.querySelector('.event-heading')||doc.body).prepend(img);}}
- const bar=doc.createElement('div');bar.className='document-toolbar';const status=doc.createElement('span');status.className='document-status';status.textContent='Saved document preview';bar.append(status);
+ const bar=doc.createElement('div');bar.className='document-toolbar';const status=doc.createElement('span');status.className='document-status';status.textContent='Loading document styling…';status.setAttribute('role','status');bar.append(status);
  const button=(kind,label,handler)=>{const b=doc.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.innerHTML=documentIcon(kind);b.addEventListener('click',handler);bar.append(b);return b;};
- button('print','Print',()=>popup.print());button('pdf','Save PDF — select Save as PDF in print dialog',()=>popup.print());
+ const printButtons=[button('print','Print',()=>popup.print()),button('pdf','Save PDF — select Save as PDF in print dialog',()=>popup.print())];for(const b of printButtons)b.disabled=true;
  if(allowWord||downloadWord){const word=button('word','Download editable Word (.docx)',async()=>{word.disabled=true;status.textContent='Preparing Word document…';try{const output=downloadWord?await downloadWord():{blob:await exportDocumentWord(doc,popup),filename:(doc.title||'Ragasaan document').replace(/[^\w -]/g,'-')+'.docx'},url=popup.URL.createObjectURL(output.blob),a=doc.createElement('a');a.href=url;a.download=output.filename;doc.body.append(a);a.click();a.remove();popup.setTimeout(()=>popup.URL.revokeObjectURL(url),30000);status.textContent='Word document prepared';}catch(e){status.textContent=e.message;}finally{word.disabled=false;}});}
  doc.body.prepend(bar);
+ // Avoid blocked inline styles in the about:blank document. Restore only validated
+ // layout and rich-note declarations via DOM properties, never CSS text or URLs.
+ const allowed=new Set(['width','min-height','white-space','vertical-align','background','color','background-color','font-family','font-size','font-weight','font-style','text-decoration','text-align','break-before','page-break-before']);
+ for(const node of doc.querySelectorAll('[data-document-style]'))for(const rule of node.dataset.documentStyle.split(';')){const [name,value]=rule.split(':');if(allowed.has(name)&&/^[-#% .,a-z0-9]+$/i.test(value||''))node.style.setProperty(name,value);}
+ loadDocumentStyles(popup,'/event-document-print.css',()=>{status.textContent='Saved document preview';for(const b of printButtons)b.disabled=false;},()=>{status.textContent='Document styling could not load. Close and reopen the preview.';});
 }

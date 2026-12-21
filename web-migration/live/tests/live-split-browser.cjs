@@ -584,13 +584,19 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
  const barHint=agency.locator('[data-staff-suggestion="bar"]');
  await barHint.waitFor({state:"visible"});
- assert.equal(await barHint.innerText(),"Suggested: 2");
- const barRow=agency.locator("[data-staff-primary]").filter({has:page.locator('[data-staff-suggestion="bar"]')});
+ assert.equal(await barHint.innerText(),"2");
+ assert.equal(await barHint.evaluate(n=>getComputedStyle(n).fontStyle),"italic");
+ assert.equal(await barHint.evaluate(n=>getComputedStyle(n.closest("td")).backgroundColor),"rgb(244, 243, 241)");
+ assert.equal(await barHint.evaluate(n=>getComputedStyle(n.closest("td")).color),"rgb(153, 80, 82)");
+ const barRow=agency.locator("[data-staff-primary]").filter({has:page.getByLabel("Bar Staff required",{exact:true})});
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
  const barShiftCount=barRow.getByLabel("Bar Staff shift staff",{exact:true});
  await barCount.waitFor({state:"visible"});
  assert.equal(await barCount.inputValue(),"","Advisory demand must not become a confirmed requirement");
  assert.equal(await barShiftCount.inputValue(),"2","Calculated count is visible in the editable primary shift");
+ assert.equal(await barHint.evaluate(n=>n.closest("td").cellIndex===n.closest("tr").previousElementSibling.querySelector('input[name="allocationCount"]').closest("td").cellIndex),true,"Calculated row aligns under editable Staff quantity");
+ assert.equal(await barHint.evaluate(n=>n.closest("tr").querySelectorAll("input,select").length),0,"Calculated rows are read-only");
+ assert.equal(await barCount.evaluate(n=>n.closest("td").querySelector('input[name="allocationCount"]')!==null),true,"Target stays in the same Staff cell");
  assert.equal(await barRow.getAttribute("data-staff-state"),"pending");
  assert.equal(await barRow.locator('input[name="allocationDraft"]').inputValue(),"pending");
  assert.equal(await agency.locator(".staff-live-table").count(),1,"Only one staffing table");
@@ -598,6 +604,9 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByRole("button",{name:"Use and confirm Bar Staff count",exact:true}).count(),0);
  const fieldStyle=await barShiftCount.evaluate(el=>({border:getComputedStyle(el).borderTopWidth,height:getComputedStyle(el).height}));
  assert.deepEqual(fieldStyle,{border:"0px",height:"22px"},"Compact borderless staffing input");
+ await barCount.fill("1");
+ assert.equal(await barHint.innerText(),"2","Target does not overwrite the calculated quantity");
+ assert.match(await barHint.getAttribute("title"),/Target below calculation/);
  await barCount.fill("5");
  assert.equal(await barShiftCount.inputValue(),"5","Pending shift follows manually entered demand");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
@@ -918,8 +927,9 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
-  const counterContext=await browser.newContext({viewport:{width:1280,height:900}});
+  const counterContext=await browser.newContext({viewport:{width:1600,height:900}});
   try{const base="http://127.0.0.1:"+server.address().port;await counterContext.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(counterContext,base,{counterOnly:true});}finally{await counterContext.close();}
+  if(process.env.PO_TEST_EVENT_PREVIEW_ONLY==="1")return;
   const page=await browser.newPage({viewport:{width:1100,height:900}}),errors=[];page.setDefaultTimeout(8000);
   page.on("pageerror",e=>errors.push(String(e)));
   const $=s=>page.locator(s);
@@ -1598,9 +1608,11 @@ async function verify(){
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"hidden"});
   const card=adminPage.locator("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"});
   await card.waitFor();
-  assert.equal(await card.getByText("Glassware",{exact:true}).count(),0);
-  assert.equal(await card.getByText("Garnish",{exact:true}).count(),0);
-  assert.equal(await card.locator(".recipe-serving-footer,details").count(),0,"Public presentation does not show recipe preparation details");
+  assert.equal(await card.getByText("Glassware",{exact:true}).count(),1,"Selected mocktail displays the stored recipe");
+  assert.equal(await card.getByText("Garnish",{exact:true}).count(),1);
+  assert.match(await card.innerText(),/Highball glass/);
+  assert.match(await card.innerText(),/Lime wedge/);
+  assert.equal(await card.locator(".drink-recipe-details").count(),1,"The recipe appears in the same selected card");
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
@@ -1679,10 +1691,58 @@ async function verify(){
 // Exercise the deployed Event Sheet renderer itself, not just its Planning link.
 // A populated source-menu element and Office to Arrange table reproduce the
 // production table-shadowing defect. Use synthetic data only.
+async function verifySingleMenuEditor(context){
+ const {buildLocalMenuAssets}=await import("../../../scripts/menu-local-build.mjs");
+ buildLocalMenuAssets();
+ const {MENU_LOCAL_ASSETS}=await import("../../../scripts/menu-local-assets.generated.mjs");
+ const {localMenuResponse}=await import("../../../scripts/menu-local-route.mjs");
+ const origin="http://127.0.0.1:8787",p=await context.newPage();p.setDefaultTimeout(12000);
+ p.on("pageerror",e=>console.log("Single menu editor error:",e.message));
+ try{
+  // Use the actual isolated renderer asset builder on a fully intercepted loopback origin.
+  // No app server, remote endpoint or persisted event is touched.
+  await p.route(origin+"/**",async route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname.startsWith("/__menu-local/")){
+    const response=localMenuResponse(new Request(url),MENU_LOCAL_ASSETS);
+    return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+   }
+   if(url.pathname==="/qa-menu")return route.fulfill({contentType:"text/html",body:'<!doctype html><body><div id="qa-mount"></div></body>'});
+   const name=url.pathname.slice(1);
+   if(/^[a-z0-9-]+\.mjs$/.test(name)&&fs.existsSync(path.join(root,name)))return route.fulfill({contentType:"text/javascript",body:fs.readFileSync(path.join(root,name))});
+   return route.fulfill({status:404,body:"Not found"});
+  });
+  await p.goto(origin+"/qa-menu");
+  await p.evaluate(async()=>{
+   const {openIntegratedRenderer}=await import("/menu-renderer-direct.mjs");
+   const dish={id:"qa-dish",name:"QA dish",category:"Sample",dietaryType:"vegetarian",allergens:["Milk"],mayContain:[]};
+   const extra={...dish,id:"qa-extra",name:"QA extra",category:"Dessert",allergens:[]};
+   const draft={format:"po-raga-renderer-preview-v1",printApproval:false,sourceRevision:1,draftRevision:0,snapshot:{format:"ragasaan-event-v2",title:"QA menu",name:"QA menu",date:"2026-12-10",venue:"Sample Hall",sessions:[{id:"lunch",name:"Lunch",serviceMode:"Buffet",time:"12:00"},{id:"dinner",name:"Dinner",serviceMode:"Plated Service",time:"19:00"}],items:[{...dish,sessionId:"lunch",menuCourse:"Other"}]},catalog:{items:[dish,extra]},liveSave:false};
+   window.qaEditor=await openIntegratedRenderer(async()=>draft,window,async()=>{throw Error("Unexpected test save");},{menuBuildOnly:true,mount:document.getElementById("qa-mount")});
+  });
+  const iframe=p.frameLocator("iframe[title='Isolated Menu Studio draft editor']");
+  const compact=iframe.locator("#lab-compact-menu");await compact.waitFor({state:"visible"});
+  assert.equal(await iframe.locator("#lab-advanced-menu").isVisible(),false);
+  assert.equal(await iframe.locator("#lab-summary-editor-slot").isVisible(),false);
+  assert.equal(await compact.locator(".lab-card-session").count(),2);
+  const lunch=compact.locator('.lab-card-session[data-meal-kind="lunch"]');
+  assert.match(await lunch.innerText(),/QA dish/);
+  await lunch.getByLabel("Lunch time").fill("12:30");assert.equal(await lunch.getByLabel("Lunch time").inputValue(),"12:30");
+  await lunch.getByLabel("Add dish to Other · Lunch").or(lunch.getByLabel("Add dish to Single Menu · Lunch")).click();
+  await lunch.getByLabel("Dish category").selectOption("Dessert");await lunch.getByRole("option",{name:/QA extra/}).click();
+  assert.match(await lunch.innerText(),/QA extra/);
+  await compact.getByRole("button",{name:"Select dishes",exact:true}).click();await compact.getByLabel("Select visible dishes").click();
+  await compact.getByLabel("Printed category heading",{exact:true}).fill("QA heading");await compact.getByLabel("Apply printed category heading").click();
+  assert.equal(await compact.getByRole("button",{name:"Done selecting",exact:true}).isVisible(),true);assert.match(await compact.locator(".lab-compact-bulk").innerText(),/0 selected/);
+  console.log("Single-section Event Sheet menu editor: real renderer acceptance passed");
+ }finally{await p.close();}
+}
+
 async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
+ if(counterOnly){page.on("console",m=>{if(m.type()==="error"&&/Content Security Policy|event-sheet-reference/.test(m.text()))console.log("Preview console:",m.text());});page.on("requestfailed",r=>{if(r.url().includes("event-sheet-reference"))console.log("Preview stylesheet failed:",r.failure());});}
  try{
-  await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></body></html>'}));
+  await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",...(counterOnly?{headers:{"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}}:{}),body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css">'+(counterOnly?'<link rel="stylesheet" href="/operations-theme.css">':'')+'</head><body'+(counterOnly?' class="ops-unified"':'')+'><main id="workspace"><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></main></body></html>'}));
   await page.goto(base+"/acceptance-harness.html");
   await page.evaluate(async()=>{
    const {mountOperationsWorkspaces}=await import("/operations-workspaces.mjs");
@@ -1713,7 +1773,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
     throw Error("Optional fixture endpoint unavailable: "+path);
    };
-   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
+   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg","remove-event"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
    window.acceptance={ops,showWorkspace,eventId:e.id};
    await ops.open("event",e.id);
   });
@@ -1727,7 +1787,27 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const frame=preview.locator("iframe");
    await frame.locator("xpath=..").waitFor();
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("LIVE REFERENCE PREVIEW"));
-   assert.equal(await frame.getAttribute("sandbox"),"");
+   assert.equal(await frame.getAttribute("sandbox"),"allow-same-origin");
+   const documentFrame=page.frameLocator(".ops-event-live-preview iframe"),title=documentFrame.locator("h1");
+   await title.waitFor();
+   await page.waitForFunction(()=>{const f=document.querySelector(".ops-event-live-preview iframe"),h=f?.contentDocument?.querySelector("h1");return h&&f.contentWindow.getComputedStyle(h).backgroundColor==="rgb(213, 197, 160)";},{},{timeout:8000});
+   assert.equal(await title.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(213, 197, 160)","CSP permits styled gold header");
+   assert.equal(await title.evaluate(el=>getComputedStyle(el).fontSize),"18px","Readable unscaled document");
+   const shell=page.locator(".ops-event-fixed-shell"),separator=page.getByRole("separator",{name:"Resize Event Sheet preview"});
+   await separator.waitFor({state:"visible"});
+   const initial=Number(await separator.getAttribute("aria-valuenow"));
+   const box=await separator.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+25);await page.mouse.down();await page.mouse.move(box.x-70,box.y+25,{steps:5});await page.mouse.up();
+   assert.ok(Number(await separator.getAttribute("aria-valuenow"))>initial,"Pointer adjusts preview width");
+   const enlarged=Number(await separator.getAttribute("aria-valuenow"));await separator.focus();await page.keyboard.press("ArrowRight");assert.ok(Number(await separator.getAttribute("aria-valuenow"))<enlarged,"Keyboard adjusts preview width");
+   assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4,"Four explicit columns");
+   const editor=page.locator(".ops-event-fixed-content").first();assert.ok((await editor.boundingBox()).width>=450,"Editor remains readable");
+   const remove=page.locator(".ops-event-preview-tools [data-ops-action='event-workspace-task:remove-event']");
+   await remove.click();assert.deepEqual(await page.evaluate(()=>window.lastPOTask),{task:"remove-event",id:"acceptance-event"},"Removal opens existing permission-gated review");
+   await page.locator('[data-event-preview-mode="preview"]').click();assert.equal(await editor.isVisible(),false);assert.equal(await preview.isVisible(),true);
+   await page.locator('[data-event-preview-mode="split"]').click();assert.equal(await editor.isVisible(),true);
+   await page.setViewportSize({width:800,height:900});await separator.waitFor({state:"hidden"});assert.equal(await preview.isVisible(),true);
+   await page.setViewportSize({width:1600,height:900});await separator.waitFor({state:"visible"});
+
    const name=page.locator('[name="eventTitle"]');
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
@@ -1756,6 +1836,47 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   }
   await service.selectOption("Buffet");
   assert.equal(await counters.inputValue(),"1","Counter quantity resets when eligible service is reselected");
+   // Check actual popup styles under the same restrictive CSP as the live app.
+   await page.evaluate(async()=>{
+    const {renderFoodGuestPreview,foodCardTheme,makeDrinkRecipeCard,mountFoodRecipeBook}=await import("/food-recipe-ui.mjs");
+    const {openEventSheetPrint}=await import("/event-seating-ui.mjs");
+    const guest=document.createElement("button");guest.id="qa-guest-print";guest.textContent="Guest card test";
+    guest.onclick=()=>renderFoodGuestPreview(window.open("","_blank"),{title:"QA guest card",dishes:[{section:"Lunch",name:"Sample dish"}]},foodCardTheme({title:"QA guest card"},"Sapphire"));
+    document.body.append(guest);
+    const drink=makeDrinkRecipeCard({name:"QA drink",category:"Mocktails",ingredients:[{name:"Lime juice",qty:20,unit:"ml"}],glassware:[{name:"Highball",qty:1,unit:"each"}],garnish:[]});drink.id="qa-drink-recipe";document.body.append(drink);
+    const mockRoot=document.createElement("div");mockRoot.id="qa-food-menu";for(const [tag,id] of [["div","recipe-drinks-panel"],["div","recipe-food-panel"],["div","food-recipe-results"],["input","food-recipe-filter"],["div","food-recipe-count"]]){const n=document.createElement(tag);n.id=id;mockRoot.append(n);}document.body.append(mockRoot);
+    const mockBook=mountFoodRecipeBook({$:id=>document.getElementById(id),say:()=>{},call:async p=>p.startsWith("/api/menu/food-catalog")?{total:1,dishAccess:{canAdd:true},items:[{id:"qa1",name:"QA dish",category:"Sample",allergens:[],mayContain:[]}]}:{canEdit:true,menus:[{code:"qa-menu",title:"QA menu",dishes:[{entryId:"qa-entry",name:"QA dish",section:"Lunch",dishId:"qa1",matchStatus:"Exact Match",revision:1}]}]}});
+    await mockBook.open();
+    for(const kind of ["planner","client","venue","operations","staffing","hall-setup","drinks-package"]){
+     const b=document.createElement("button");b.id="qa-print-"+kind;b.textContent="Test print "+kind;
+     b.onclick=()=>openEventSheetPrint(kind,{id:"qa",no:"QA",title:"QA event",date:"2026-12-10",venue:"Sample Hall",sessions:[{name:"Lunch",pax:100,hall:"Main Hall",style:"Buffet"}]},{revision:1,status:"Final",plannerApproved:true,clientApproved:true,data:{}},window.open("","_blank"));document.body.append(b);
+    }
+   });
+   const guestOpened=page.waitForEvent("popup");await page.locator("#qa-guest-print").click();const guest=await guestOpened;
+   await guest.locator("main").waitFor();await guest.waitForFunction(()=>!document.querySelector("button")?.disabled||document.querySelector(".food-print-status")?.textContent,{},{timeout:10000});assert.equal(await guest.locator("button").isEnabled(),true,await guest.locator(".food-print-status").textContent());
+   assert.equal(await guest.locator("main").evaluate(el=>getComputedStyle(el).borderTopStyle),"double");
+   assert.equal(await guest.locator("main").evaluate(el=>getComputedStyle(el).color),"rgb(37, 78, 134)");
+   assert.equal(await guest.locator('link[href$="/food-card-print.css"]').count(),1);await guest.close();
+   assert.match(await page.locator("#qa-drink-recipe").innerText(),/Lime juice\s+20 ml/);assert.match(await page.locator("#qa-drink-recipe").innerText(),/Garnish\s+Not recorded/);
+   const recipeOpened=page.waitForEvent("popup");await page.locator("#qa-drink-recipe button").click();const recipe=await recipeOpened;
+   await recipe.waitForFunction(()=>document.querySelector("button")&&!document.querySelector("button").disabled||document.querySelector(".food-print-status")?.textContent,{},{timeout:10000});assert.equal(await recipe.locator("button").isEnabled(),true,await recipe.locator(".food-print-status").textContent());
+   assert.match(await recipe.locator(".drink-recipe-card").innerText(),/Lime juice\s+20 ml/);
+   assert.equal(await recipe.locator(".drink-recipe-card").evaluate(el=>getComputedStyle(el).borderTopWidth),"1px");await recipe.close();
+   const food=page.locator("#qa-food-menu .catalogue-preview");
+   assert.equal(await food.locator("details.food-menu-collection").evaluate(el=>el.open),false);
+   assert.equal(await food.locator(".catalogue-food-card").evaluate(el=>el.nextElementSibling.matches("details.food-menu-collection")),true);
+   await food.getByRole("button",{name:"Match dishes ↓"}).click();assert.equal(await food.locator("details.food-menu-collection").evaluate(el=>el.open),true);
+   for(const kind of ["planner","client","venue","operations","staffing","hall-setup","drinks-package"]){
+    const opened=page.waitForEvent("popup");await page.locator("#qa-print-"+kind).click();const doc=await opened;
+    await doc.getByRole("button",{name:"Print",exact:true}).waitFor();
+    await doc.waitForFunction(()=>/Saved document preview|could not load/.test(document.querySelector(".document-status")?.textContent||""),{},{timeout:10000});assert.equal(await doc.locator(".document-status").textContent(),"Saved document preview");
+    assert.equal(await doc.locator("h1").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 67)",kind+" print document uses themed heading");
+    assert.equal(await doc.locator('link[href$="/event-document-print.css"]').count(),1);
+    assert.equal(await doc.getByRole("button",{name:"Print",exact:true}).isEnabled(),true);
+    await doc.emulateMedia({media:"print"});assert.equal(await doc.locator(".document-toolbar").isVisible(),false);await doc.close();
+   }
+   console.log("Food Menu guest and Event Sheet saved print styling: Chromium acceptance passed");
+   await verifySingleMenuEditor(context);
    console.log("Event Sheet meal counter controls: Chromium acceptance passed");
    return;
   }
