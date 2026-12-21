@@ -28,3 +28,22 @@ test("typed Thali overrides preserve the Katori dependency and other types",()=>
  assert.equal(cclgQuantity("THALI",session,{...settings,thaliType:"Steel"},rules).quantity,210);
  assert.throws(()=>cleanCCLGRules({[cclgRuleKey("Buffet","Lunch","","THALI")]:parseMatrixFormula("PLATES*2")}));
 });
+
+import {matrixColumns,quantityFormula} from "../public/cclg-matrix-ui.mjs";
+import {evaluateCCLGRule} from "../public/cclg-engine.mjs";
+test("Quantity edits use the chosen basis and round-trip across meal sizes",()=>{
+ const scope={style:"Buffet",pax:200,tables:20,scale:"guests"};
+ assert.deepEqual(matrixColumns(scope).map(c=>c.session),["Breakfast","Lunch","Dinner"]);
+ for(const [scale,expected] of [["guests",460],["tables",345],["fixed",230]]){
+  const rule=parseMatrixFormula(quantityFormula("230",{...scope,scale}));
+  assert.equal(evaluateCCLGRule(rule,200,20),230);
+  assert.equal(evaluateCCLGRule(rule,400,30),expected);
+ }
+ assert.equal(quantityFormula("",scope),"");
+ assert.equal(evaluateCCLGRule(parseMatrixFormula(quantityFormula("1",{...scope,pax:333})),333,30),1);
+ for(const v of ["-1","0.5","NaN"])assert.throws(()=>quantityFormula(v,scope));
+ assert.throws(()=>quantityFormula("3",{...scope,scale:"tables",tables:0}));
+ assert.throws(()=>quantityFormula("3",{...scope,pax:0}));
+ assert.deepEqual(matrixColumns({...scope,style:"Thali",type:"Copper"}).map(c=>c.style),["Thali:Copper","Thali:Copper"]);
+ assert.ok(matrixColumns({...scope,style:"Table service",course:"Starter",period:"other"}).every(c=>c.session!=="Reception"&&c.course==="Starter"));
+});

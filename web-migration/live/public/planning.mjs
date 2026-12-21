@@ -1,3 +1,4 @@
+import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
@@ -2071,13 +2072,8 @@ host.addEventListener("click",ev=>{
  else if(t.hasAttribute("data-band-add")){const body=$("staff-band-body"),last=body.lastElementChild;if(body.children.length>=30)return;body.insertAdjacentHTML("beforeend",staffBandRow({max:Math.min(100000,Number(last.querySelector("[data-band-max]").value)+100),count:Number(last.querySelector("[data-band-count]").value)},body.children.length));compareStaffMatrix();}
  else if(t.hasAttribute("data-band-remove")){const row=t.closest("[data-staff-band]");if(row.parentElement.children.length<=2)return say("Keep at least two bar bands.");row.remove();compareStaffMatrix();}
 });
-const formulaScope={style:"Buffet",search:"",category:"",display:"both",pax:200,tables:20,optional:false};
+const formulaScope={style:"Buffet",search:"",category:"",display:"both",scale:"guests",period:"main",course:"",type:"Steel",pax:200,tables:20,optional:false};
 let formulaEdits=new Map(),formulaBaseRevision=null;
-function matrixColumns(){
- if(formulaScope.style==="Thali")return thaliTypes.flatMap(type=>["Lunch","Dinner"].map(session=>({style:"Thali:"+type,session,course:"",label:type+" · "+session})));
- const style=formulaScope.style;
- return ["Breakfast","Lunch","Hi Tea","Reception","Dinner","Late Night Snack"].flatMap(session=>style==="Table service"&&session!=="Reception"?["",...ruleCourses].map(course=>({style,session,course,label:session+" · "+(course||"Total")})):[{style,session,course:"",label:session}]);
-}
 function effectiveMatrixRules(){
  const merged={...state.cclgRules};
  for(const [key,raw] of formulaEdits){const parsed=parseMatrixFormula(raw);if(parsed)merged[key]=parsed;else delete merged[key];}
@@ -2093,59 +2089,39 @@ function matrixValue(key,rules){
 }
 function cclgFormulaSettings(){
  if(!allowed("plan:manage"))return "";
- const columns=matrixColumns(),all=Object.entries(cclgItems),cats=[...new Set(all.map(([,r])=>r[0]))];
+ const columns=matrixColumns(formulaScope),all=Object.entries(cclgItems),cats=[...new Set(all.map(([,r])=>r[0]))];
  const rows=all.filter(([id,r])=>(formulaScope.style!=="Thali"||["THALI","KATORI"].includes(id))&&(!formulaScope.category||r[0]===formulaScope.category)&&[id,r[1],r[0]].join(" ").toLowerCase().includes(formulaScope.search.toLowerCase()));
  const grouped=Object.groupBy(rows,([,r])=>r[0]);
  const saved=state.cclgRules||{};
  const body=Object.entries(grouped).map(([category,entries])=>'<tr class="section"><th colspan="'+(columns.length+1)+'">'+html(category)+'</th></tr>'+entries.map(([id,r])=>'<tr><th scope="row">'+html(r[1])+'</th>'+columns.map(col=>{
   const key=cclgRuleKey(col.style,col.session,col.course,id),value=formulaEdits.has(key)?formulaEdits.get(key):matrixFormulaText(saved[key]),base=matrixValue(key,{...saved,[key]:undefined});
-  return '<td><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><button type="button" class="matrix-rule-builder" data-matrix-build>Build rule</button><strong data-matrix-result="'+html(key)+'"></strong></td>';
+  if(id==="BOWLFORK")return '<td>Manual on PO</td>';
+  return '<td><input type="number" min="0" max="1000000" step="1" data-matrix-result="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label+" quantity")+'"><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><button type="button" class="matrix-rule-builder" data-matrix-build>Build rule</button></td>';
  }).join("")+'</tr>').join("")).join("");
  return '<h2>CCLG formula matrix</h2><div class="tools compact-plan-filters">'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
  '<label>Search <input data-matrix-control="search" value="'+html(formulaScope.search)+'" placeholder="Item or code"></label>'+select("matrix-category","Category",[["","All categories"],...cats],formulaScope.category,'data-matrix-control="category"')+
- '<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Formula + quantity"],["formula","Formula"],["qty","Quantity"]],formulaScope.display,'data-matrix-control="display"')+
- '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Type PAX+15%, TBL/3, TBL+5, 10 or PAX*0.5; min 30. Clear an override to inherit its existing rule. Thali Katori rules may use PLATES. Whole-session overrides take precedence over course rules. Conditional service rules and linked requirements are retained unless explicitly overridden.</p>'+
+ matrixFilters(formulaScope,select)+'<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Formula + quantity"],["formula","Formula"],["qty","Quantity"]],formulaScope.display,'data-matrix-control="display"')+
+ '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Editing a quantity replaces that cell’s rule using the selected scale. Clear to inherit. Whole-meal rules override course totals.</p>'+
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
 }
 // The builder lives inside the selected formula cell; all edits still use the
 // existing draft map, live quantity preview and revision-checked Save all.
-host.addEventListener("click",ev=>{
- const button=ev.target.closest("[data-matrix-build]");if(!button)return;
- const td=button.closest("td"),input=td.querySelector("[data-matrix-key]");if(!input)return;
- const root=td.closest("table");root.querySelector(".matrix-builder-fields")?.remove();
- let current;try{current=parseMatrixFormula(input.value);}catch{}
- const box=document.createElement("div");box.className="matrix-builder-fields";box.style.cssText="display:grid;gap:4px;min-width:150px";
- const bases=[["inherit","Inherit existing"],["guests","Guests"],["tables","Tables"],["plates","Thali plates"],["fixed","Fixed quantity"]];
- box.innerHTML='<label>Basis <select>'+bases.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join("")+'</select></label><label>Quantity per basis <input type="number" min="0" max="10000" step="any"></label><label>Extra / deduction <input type="number" step="1"></label><label>Minimum <input type="number" min="0" step="1"></label><button type="button">Apply to cell</button><small role="status"></small>';
- const base=box.querySelector("select"),[factor,offset,min]=box.querySelectorAll("input"),apply=box.querySelector("button"),status=box.querySelector("small");
- base.value=current?.base||(!input.value?"inherit":"guests");factor.value=current?.factor??1;offset.value=current?.offset??0;min.value=current?.min??0;
- const sync=()=>{factor.disabled=min.disabled=base.value==="inherit";offset.disabled=factor.disabled||base.value==="fixed";};base.onchange=sync;sync();
- apply.onclick=()=>{try{
-  if(base.value==="inherit")input.value="";
-  else{
-   if(factor.value===""||min.value===""||(!offset.disabled&&offset.value===""))throw Error("Complete the quantities.");
-   const rule={base:base.value,factor:Number(factor.value),offset:offset.disabled?0:Number(offset.value),min:Number(min.value)};
-   const formula=matrixFormulaText(rule);parseMatrixFormula(formula);input.value=formula;
-  }
-  input.dispatchEvent(new Event("input",{bubbles:true}));box.remove();
- }catch(e){status.textContent=e.message;}};
- if(input.value&&!current)status.textContent="Existing advanced value retained until Apply.";
- button.after(box);
-});
+mountMatrixEditor(host,formulaScope);
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
  let rules;
  try{rules=effectiveMatrixRules();}catch(e){status.textContent=e.message;return;}
  for(const input of area.querySelectorAll("[data-matrix-key]")){
   const key=input.dataset.matrixKey;
-  try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");out.textContent=String(result.quantity);out.title=result.basis;input.parentElement.dataset.changed=String(formulaEdits.has(key));}
+  try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");if(out!==document.activeElement){out.value=String(result.quantity);out.setCustomValidity("");}out.title=result.basis;input.parentElement.querySelector(".matrix-basis").textContent=result.basis;input.parentElement.dataset.changed=String(formulaEdits.has(key));}
   catch(e){input.setCustomValidity(e.message);}
  }
  status.textContent=formulaEdits.size+" unsaved formula changes.";
 }
 async function saveFormulaMatrix(){
  if(busy||!allowed("plan:manage")||!formulaEdits.size)return;
+ const invalid=$("cclg-matrix-scroll")?.querySelector("input:invalid");if(invalid){invalid.reportValidity();return;}
  try{
   const rules=effectiveMatrixRules();busy=true;
   const saved=await api("/api/planning/cclg-formulas",{revision:formulaBaseRevision??revision,rules});
