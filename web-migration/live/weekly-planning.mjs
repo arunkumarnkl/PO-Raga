@@ -514,8 +514,16 @@ function cleanState(raw,prior,masters,admin){
 async function loadReviewedCCLGOffers(db,masters){
  masters.reviewedCCLGOffers=(await db.prepare("SELECT * FROM r22_supplier_offers WHERE available=1 AND price_basis='hire'").all()).results||[];
 }
+async function bluePackingRecords(db){
+ try{return await db.prepare("SELECT id,record_name AS name,category,unit FROM ops_admin_extra_records WHERE active=1 AND record_type='Blue Zone' AND record_scope='Permanent' AND id LIKE 'BZ-%' ORDER BY record_name").all();}
+ catch(error){
+  // Older planning-only databases predate the optional extra-record catalogue.
+  if(/no such table: (?:main\.)?ops_admin_extra_records\b/i.test(error.message))return {results:[]};
+  throw error;
+ }
+}
 async function masterData(db){
- const [l,rows,packing]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all(),db.prepare("SELECT id,record_name AS name,category,unit FROM ops_admin_extra_records WHERE active=1 AND record_type='Blue Zone' AND record_scope='Permanent' AND id LIKE 'BZ-%' ORDER BY record_name").all()]);
+ const [l,rows,packing]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all(),bluePackingRecords(db)]);
  const matrices=Object.fromEntries((rows.results||[]).map(r=>[r.dataset,JSON.parse(r.payload)]));
  const raw=Object.fromEntries(Object.entries(matrices).map(([k,v])=>[k,records(v)]));
  const venueRecords=new Map();
