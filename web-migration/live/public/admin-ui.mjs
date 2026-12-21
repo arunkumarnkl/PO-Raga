@@ -6,6 +6,29 @@ import {mountCalculationGuide} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
 import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,PLANNING_ONLY_FEATURES,defaults,can,canManage} from "./permissions.mjs";
+// Simple meal-rule input; keep the existing quantity basis and advanced expression.
+export function simpleDrinkFormula(base,rate){
+ if(!["GST","TBL","fixed"].includes(base)||String(rate).trim()===""||!Number.isFinite(Number(rate))||Number(rate)<0||Number(rate)>10000)throw Error("Enter a quantity between 0 and 10000.");
+ const amount=Number(rate).toFixed(8).replace(/\.?0+$/,"")||"0";
+ if(Number(amount)!==Number(rate))throw Error("Use up to 8 decimal places or the advanced formula.");
+ return base==="fixed"?amount:base+"*"+amount;
+}
+function drinkRuleBuilder(td,input){
+ const details=document.createElement("details"),summary=document.createElement("summary");
+ summary.textContent="Build rule";details.append(summary);td.append(details);
+ details.addEventListener("toggle",()=>{
+  if(!details.open)return;
+  summary.nextElementSibling?.remove();
+  const box=document.createElement("div"),base=document.createElement("select"),rate=document.createElement("input"),apply=document.createElement("button"),status=document.createElement("small");
+  for(const [value,label] of [["GST","Per guest"],["TBL","Per table"],["fixed","Fixed quantity"]])base.add(new Option(label,value));
+  const m=input.value.trim().match(/^(GST|TBL)(?:\s*\*\s*(\d+(?:\.\d+)?))?$/i);
+  const fixed=/^\d+(?:\.\d+)?$/.test(input.value.trim());
+  base.value=m?m[1].toUpperCase():fixed?"fixed":"GST";rate.type="number";rate.min="0";rate.max="10000";rate.step="any";rate.value=m?m[2]||"1":fixed?input.value.trim():"";rate.setAttribute("aria-label","Quantity in existing rule basis");base.setAttribute("aria-label","Calculation basis");
+  apply.type="button";apply.textContent="Apply to cell";apply.onclick=()=>{try{input.value=simpleDrinkFormula(base.value,rate.value);input.oninput();details.open=false;}catch(e){status.textContent=e.message;}};
+  status.textContent=input.value&&!m&&!fixed?"Advanced rule retained until Apply.":"Uses current unit basis; save separately.";
+  box.append(base,rate,apply,status);details.append(box);
+ });
+}
 // Compare against the displayed price, not the original storage representation.
 // Formatting or rounding an existing price for display must not dirty unrelated edits.
 export function masterPriceInputValue(value){
@@ -799,12 +822,12 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(create){
     const key="new:"+create.rule_id,input=el("input");input.className="admin-matrix-cell";input.type="text";input.placeholder="Enter formula";input.setAttribute("aria-label",label+" · new individual-unit formula");input.value=drinkEdits.get(key)?.values?.formula||"";
     input.oninput=()=>{const formula=input.value.trim();if(formula)drinkEdits.set(key,{values:{...create,formula}});else drinkEdits.delete(key);td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
-    td.classList.add("formula-needs-review");td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small","No rule · new formula returns individual items"));return;
+    td.classList.add("formula-needs-review");td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small","No rule · new formula returns individual items"));drinkRuleBuilder(td,input);return;
    }
    const key=record.index+":"+field,input=el("input");input.className="admin-matrix-cell";input.type=numeric?"number":"text";if(numeric){input.min="0";input.step="any";}
    input.value=drinkEdits.has(key)?String(drinkEdits.get(key).value):String(record.fields[field]??"");input.disabled=!editable;input.setAttribute("aria-label",label);
    input.oninput=()=>{const value=numeric?(input.value===""?"":Number(input.value)):input.value.trim();if(String(value)===String(record.fields[field]??""))drinkEdits.delete(key);else drinkEdits.set(key,{index:record.index,field,value});td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
-   td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small",detail));
+   td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small",detail));if(!numeric&&editable)drinkRuleBuilder(td,input);
   }
   let count=0;
   if(alcohol){

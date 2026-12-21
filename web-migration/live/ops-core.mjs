@@ -391,7 +391,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   // event or fetch supplier mail/task information for a background banner.
   let events=warehouseAlertCandidates(rec.data.events||[],new Date()).filter(e=>allowedEvent(session,access,e,kitchenView));
   if(kitchenView&&!["OPM","GM","Finance","Planner"].includes(access.role)&&events.length){
-   const finals=(await db.prepare("SELECT event_id FROM ops_event_sheet WHERE status='Final' AND event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(events.map(e=>e.id))).all()).results||[];
+   const finals=(await db.prepare("SELECT event_id FROM ops_event_sheet WHERE status='Final' AND planner_approved_at IS NOT NULL AND client_approved_at IS NOT NULL AND event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(events.map(e=>e.id))).all()).results||[];
    const ids=new Set(finals.map(x=>x.event_id));events=events.filter(e=>ids.has(e.id));
   }
   const more=events.length>30,visible=events.slice(0,30),check=visible.filter(e=>["Prepared","Printed"].includes(e.dispatch));

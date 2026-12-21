@@ -2076,7 +2076,7 @@ function cclgFormulaSettings(){
  const saved=state.cclgRules||{};
  const body=Object.entries(grouped).map(([category,entries])=>'<tr class="section"><th colspan="'+(columns.length+1)+'">'+html(category)+'</th></tr>'+entries.map(([id,r])=>'<tr><th scope="row">'+html(r[1])+'</th>'+columns.map(col=>{
   const key=cclgRuleKey(col.style,col.session,col.course,id),value=formulaEdits.has(key)?formulaEdits.get(key):matrixFormulaText(saved[key]),base=matrixValue(key,{...saved,[key]:undefined});
-  return '<td><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><strong data-matrix-result="'+html(key)+'"></strong></td>';
+  return '<td><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><button type="button" class="matrix-rule-builder" data-matrix-build>Build rule</button><strong data-matrix-result="'+html(key)+'"></strong></td>';
  }).join("")+'</tr>').join("")).join("");
  return '<h2>CCLG formula matrix</h2><div class="tools compact-plan-filters">'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
  '<label>Search <input data-matrix-control="search" value="'+html(formulaScope.search)+'" placeholder="Item or code"></label>'+select("matrix-category","Category",[["","All categories"],...cats],formulaScope.category,'data-matrix-control="category"')+
@@ -2085,6 +2085,31 @@ function cclgFormulaSettings(){
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
 }
+// The builder lives inside the selected formula cell; all edits still use the
+// existing draft map, live quantity preview and revision-checked Save all.
+host.addEventListener("click",ev=>{
+ const button=ev.target.closest("[data-matrix-build]");if(!button)return;
+ const td=button.closest("td"),input=td.querySelector("[data-matrix-key]");if(!input)return;
+ const root=td.closest("table");root.querySelector(".matrix-builder-fields")?.remove();
+ let current;try{current=parseMatrixFormula(input.value);}catch{}
+ const box=document.createElement("div");box.className="matrix-builder-fields";box.style.cssText="display:grid;gap:4px;min-width:150px";
+ const bases=[["inherit","Inherit existing"],["guests","Guests"],["tables","Tables"],["plates","Thali plates"],["fixed","Fixed quantity"]];
+ box.innerHTML='<label>Basis <select>'+bases.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join("")+'</select></label><label>Quantity per basis <input type="number" min="0" max="10000" step="any"></label><label>Extra / deduction <input type="number" step="1"></label><label>Minimum <input type="number" min="0" step="1"></label><button type="button">Apply to cell</button><small role="status"></small>';
+ const base=box.querySelector("select"),[factor,offset,min]=box.querySelectorAll("input"),apply=box.querySelector("button"),status=box.querySelector("small");
+ base.value=current?.base||(!input.value?"inherit":"guests");factor.value=current?.factor??1;offset.value=current?.offset??0;min.value=current?.min??0;
+ const sync=()=>{factor.disabled=min.disabled=base.value==="inherit";offset.disabled=factor.disabled||base.value==="fixed";};base.onchange=sync;sync();
+ apply.onclick=()=>{try{
+  if(base.value==="inherit")input.value="";
+  else{
+   if(factor.value===""||min.value===""||(!offset.disabled&&offset.value===""))throw Error("Complete the quantities.");
+   const rule={base:base.value,factor:Number(factor.value),offset:offset.disabled?0:Number(offset.value),min:Number(min.value)};
+   const formula=matrixFormulaText(rule);parseMatrixFormula(formula);input.value=formula;
+  }
+  input.dispatchEvent(new Event("input",{bubbles:true}));box.remove();
+ }catch(e){status.textContent=e.message;}};
+ if(input.value&&!current)status.textContent="Existing advanced value retained until Apply.";
+ button.after(box);
+});
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
  let rules;
