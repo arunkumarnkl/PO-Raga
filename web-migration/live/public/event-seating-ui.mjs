@@ -310,6 +310,13 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 5px}
 .reference-menu-column[data-meal-kind="hi-tea"]>h4{background:#EADFCB;color:#594629}
 .reference-menu-column[data-meal-kind="reception"]>h4{background:#E3D9ED;color:#58406D}
 .reference-menu-column[data-meal-kind="dinner"]>h4{background:#CBB78D;color:#513D20}
+
+/* Compact dish declaration line: keep both labelled values legible and wrap naturally. */
+.ops-allergen-line{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.ops-allergen-line>span{display:inline!important}
+.ops-allergen-line .ops-menu-declared{color:#a00000!important;-webkit-text-fill-color:#a00000!important}
+.ops-allergen-line .ops-menu-may{color:#805500!important;-webkit-text-fill-color:#805500!important}
+.ops-allergen-legend{font-size:11px;margin:3px 0 5px;color:#333}
 `;
 export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewOrigin="",previewDrinks=null}={}){
  // Package-picker snapshots are reference-only; never use them in issued documents.

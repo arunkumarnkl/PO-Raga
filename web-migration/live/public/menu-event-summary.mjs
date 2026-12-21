@@ -4,7 +4,7 @@ import {makeRendererPreviewPackage} from './menu-renderer-preview-package.mjs';
 // Inline Event Sheet summary is a read-only projection of the current linked draft.
 // Never present a superseded draft, missing declarations, or a draft as approved.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()):[];
+const labels=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&x.trim()&&!/^[-–—]+$/.test(x.trim())).map(x=>x.trim()):[];
 const unique=a=>[...new Map(a.map(x=>[x.toLowerCase(),x])).values()].sort((a,b)=>a.localeCompare(b));
 export function eventMenuSummary(result,revision){
  if(!Number.isSafeInteger(revision)||revision<1)return {state:'unsaved'};
@@ -39,10 +39,28 @@ export async function resolveEventMenuSummary(call,id,revision,saved,{allowSourc
 }
 const messages={unsaved:'Save the Event Sheet first.',empty:'No linked Pro menu has been saved for this Event Sheet revision. Open Menu Entry and save the draft.',stale:'The saved Pro menu belongs to an older Event Sheet revision. Review and save the current menu before using its allergen summary.',unavailable:'Menu summary unavailable. Review the saved menu and its declarations.'};
 const display=a=>a.length?a.map(esc).join(', '):'No entries recorded — verify';
+export const menuAllergenLegend="Declared allergens first · MC = may contain. Blank MC = no entries recorded — verify before service.";
+const allergenLegend='<p class="ops-allergen-legend">'+esc(menuAllergenLegend)+'</p>';
+const allergenLine=d=>'<div class="ops-allergen-line"><span class="ops-menu-declared" title="Declared allergens">'+display(d.declared||[])+'</span>'+(d.may?.length?' · <span class="ops-menu-may" title="May contain">MC: '+display(d.may)+'</span>':'')+'</div>';
+
 export function approvedSummaryLinks(result,revision,eventId,origin){
  if(!menuOriginAllowed(origin)||!result?.locked||result.approvalStatus!=="Final"||result.sourceRevision!==revision||!Number.isSafeInteger(result.revision)||result.revision<1||typeof eventId!=="string"||!/^[a-z0-9][a-z0-9-]{0,63}$/i.test(eventId))return "";
  const base="/api/ops/menu-summary-export/"+encodeURIComponent(eventId)+"/",query="?sheetRevision="+revision+"&amp;menuRevision="+result.revision;
  return '<div class="ops-work-actions"><a class="secondary" target="_blank" rel="noopener noreferrer" href="'+base+'html'+query+'">Print / Save PDF — approved summary</a><a class="secondary" href="'+base+'docx'+query+'">Download Word — approved summary</a></div><p class="ops-work-note">Approved Event Sheet handover only.</p>';
+}
+// Keep each service/timing combination attached to the correct course. An
+// older or imported mixed course may have multiple styles: retain distinct
+// headings instead of attributing the first dish's style to all dishes.
+export function menuCourseGroups(meal){
+ const rank=name=>/canap[eé]/i.test(name)?0:/live station|^station/i.test(name)?1:/starter/i.test(name)?2:/main course|^main$|general \/ buffet/i.test(name)?3:/dessert|sweet course/i.test(name)?4:5;
+ const groups=new Map();
+ for(const d of meal.dishes||[]){
+  const course=d.course||"General / Buffet Items",service=d.service||"",time=d.time||"";
+  const key=JSON.stringify([course,service,time]);
+  if(!groups.has(key))groups.set(key,{course,service,time,dishes:[],heading:[course,service.toLowerCase()!==course.toLowerCase()?service:"",time!==meal.time?time:""].filter(Boolean).join(" · ")});
+  groups.get(key).dishes.push(d);
+ }
+ return [...groups.values()].sort((a,b)=>rank(a.course)-rank(b.course));
 }
 export function eventMenuSummaryMarkup(result,revision,eventId="",origin=globalThis.location?.origin,{reference=false,mealInstructions=[],instructionSlots=false,selectedSessions=[]}={}){
  const x=eventMenuSummary(result,revision);
@@ -52,10 +70,11 @@ export function eventMenuSummaryMarkup(result,revision,eventId="",origin=globalT
  const notice=x.state==='preview'?'DRAFT SOURCE PREVIEW — declarations come from the current matched dish master. Save and review the menu before approval or service.'+(result.olderMenuRevision?' An older saved designer draft has been retained.':''):locked?(result.approvalStatus==='Final'?'Both approvals recorded on this menu snapshot. Verify ingredients and cross-contact before service.':'Menu snapshot locked while approvals are being collected. Not released to Kitchen or printing.'):result.pendingMaterial?'Current menu changes pending approval. Previous approved handover remains unchanged.':'Current menu — printable; service handover approval is separate.';
  let html='<div class="ops-inline-menu-head"><strong>'+heading+(x.state==='preview'?'':x.revision)+'</strong><span>Event Sheet revision '+x.sourceRevision+' · '+x.count+' dishes</span></div><p class="ops-work-note">'+notice+' An empty declaration is not confirmation that a dish is allergen-free.</p>';
  if(reference)return html+referenceMenuColumns(x.meals,{mealInstructions,instructionSlots,selectedSessions})+approvedSummaryLinks(result,revision,eventId,origin);
+ html+=allergenLegend;
  for(const m of x.meals){
-  html+='<section class="ops-inline-menu-meal"><h4>'+esc(m.name)+' · '+esc(m.service)+(m.time?' · '+esc(m.time):'')+'</h4><div class="ops-inline-menu-grid">';
-  for(const d of m.dishes)html+='<article class="ops-inline-menu-dish"><strong>'+esc(d.name)+'</strong><small>'+esc([d.course,d.service,d.time].filter(Boolean).join(' · '))+'</small><span>'+esc(d.dietary)+'</span><span class="ops-menu-declared">Declared: '+display(d.declared)+'</span><span class="ops-menu-may">May contain: '+display(d.may)+'</span></article>';
-  html+='</div><div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared)+'</span><span class="ops-menu-may">May contain: '+display(m.may)+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+m.unrecordedDeclared+' dish(es) declared; '+m.unrecordedMay+' dish(es) may contain.</small>':'')+'</div></section>';
+  html+='<section class="ops-inline-menu-meal"><h4>'+esc(m.name)+' · '+esc(m.service)+(m.time?' · '+esc(m.time):'')+'</h4>';
+  for(const group of menuCourseGroups(m))html+='<div class="reference-menu-course"><h5>'+esc(group.heading)+'</h5><div class="ops-inline-menu-grid">'+group.dishes.map(d=>'<article class="ops-inline-menu-dish"><strong>'+esc(d.name)+'</strong><small>'+esc(d.dietary)+'</small>'+allergenLine(d)+'</article>').join('')+'</div></div>';
+  html+='<div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared)+'</span><span class="ops-menu-may">May contain: '+display(m.may)+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+m.unrecordedDeclared+' dish(es) declared; '+m.unrecordedMay+' dish(es) may contain.</small>':'')+'</div></section>';
  }
  return html+approvedSummaryLinks(result,revision,eventId,origin);
 }
@@ -81,14 +100,13 @@ export function referenceMenuColumns(meals,{mealInstructions=[],instructionSlots
   if(!s?.name||Number(s.pax)<=0||list.some(m=>norm(m.name)===norm(s.name)))continue;
   list.push({name:s.name,service:s.style||"",dishes:[],declared:[],may:[]});
  }
- const dish=d=>'<div class="reference-menu-dish"><strong>'+esc(d.name)+'</strong><small>'+esc([d.service,d.time,d.dietary].filter(Boolean).join(' · '))+'</small><span class="ops-menu-declared">Declared: '+display(d.declared||[])+'</span><span class="ops-menu-may">May contain: '+display(d.may||[])+'</span></div>';
- const courseRank=name=>/canap[eé]/i.test(name)?0:/live station|^station/i.test(name)?1:/starter/i.test(name)?2:/main course|^main$|general \/ buffet/i.test(name)?3:/dessert|sweet course/i.test(name)?4:5;
- const courseGroups=items=>{const groups=new Map();for(const d of items){const k=d.course||"General / Buffet Items";if(!groups.has(k))groups.set(k,[]);groups.get(k).push(d);}return [...groups].sort((a,b)=>courseRank(a[0])-courseRank(b[0])).map(([name,ds])=>'<div class="reference-menu-course"><h5>'+esc(name)+'</h5>'+ds.map(dish).join('')+'</div>').join('');};
+ const dish=d=>'<div class="reference-menu-dish"><strong>'+esc(d.name)+'</strong><small>'+esc(d.dietary||'')+'</small>'+allergenLine(d)+'</div>';
+ const courseGroups=m=>menuCourseGroups(m).map(group=>'<div class="reference-menu-course"><h5>'+esc(group.heading)+'</h5>'+group.dishes.map(dish).join('')+'</div>').join('');
  const cell=m=>{
   const dishes=m.dishes||[],n=noteFor(m.name),kind=referenceMealKind(m.name);
   const totals=dishes.length?'<div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared||[])+'</span><span class="ops-menu-may">May contain: '+display(m.may||[])+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+(m.unrecordedDeclared||0)+' dish(es) declared; '+(m.unrecordedMay||0)+' dish(es) may contain.</small>':'')+'</div>':'<p class="reference-menu-empty">No dishes recorded in this summary.</p>';
   const notes=instructionSlots?'<div class="reference-meal-note" data-meal-note-slot="'+esc(m.name)+'"></div>':n?.note?.trim()?'<div class="reference-meal-note"><strong>Special Instructions</strong><div class="ops-rich-print">'+renderRichNote(n.note,n.rich)+'</div></div>':'';
-  return '<section class="reference-menu-column" data-meal-kind="'+kind+'"><h4>'+esc([m.name,m.time,m.service].filter(Boolean).join(' · '))+'</h4>'+courseGroups(dishes)+totals+notes+'</section>';
+  return '<section class="reference-menu-column" data-meal-kind="'+kind+'"><h4>'+esc([m.name,m.time,m.service].filter(Boolean).join(' · '))+'</h4>'+courseGroups(m)+totals+notes+'</section>';
  };
  const rank=["breakfast","lunch","hi-tea","reception","dinner","other"];
  const sorted=list.sort((a,b)=>rank.indexOf(referenceMealKind(a.name))-rank.indexOf(referenceMealKind(b.name)));
@@ -101,5 +119,5 @@ export function referenceMenuColumns(meals,{mealInstructions=[],instructionSlots
  else if(evening.length>1&&!day.length)body=stack(evening);
  else body=stack([...day,...evening]);
  if(sorted.length!==1&&other.length)body+=stack(other);
- return '<div class="reference-menu-document">'+body+'</div>';
+ return allergenLegend+'<div class="reference-menu-document">'+body+'</div>';
 }

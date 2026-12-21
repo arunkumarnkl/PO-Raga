@@ -1892,6 +1892,26 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     assert.equal(await doc.getByRole("button",{name:"Print",exact:true}).isEnabled(),true);
     await doc.emulateMedia({media:"print"});assert.equal(await doc.locator(".document-toolbar").isVisible(),false);await doc.close();
    }
+   await page.evaluate(async()=>{
+    const {eventMenuSummaryMarkup}=await import("/menu-event-summary.mjs");
+    const sessions=[{id:"l",name:"Lunch",serviceMode:"Plated Service",courseServices:{Starter:"Buffet","Main Course":"Plated Service"},time:"12:00"}];
+    const items=[{sessionId:"l",name:"QA prawn",menuCourse:"Starter",dietaryType:"unspecified",allergens:["Crustaceans","Gluten"],mayContain:["Sesame"]},{sessionId:"l",name:"QA rice",menuCourse:"Starter",dietaryType:"vegan",allergens:[],mayContain:[]},{sessionId:"l",name:"QA main",menuCourse:"Main Course",dietaryType:"vegetarian",allergens:["Milk"],mayContain:[]}];
+    const root=document.createElement("div");root.id="qa-compact-allergens";root.innerHTML=eventMenuSummaryMarkup({ok:true,sourceRevision:1,revision:1,saved:{sourceRevision:1,printApproval:false,snapshot:{sessions,items}}},1,"",null,{reference:true});
+    document.querySelector("#ops-event-workspace").append(root);
+   });
+   const compact=page.locator("#qa-compact-allergens");
+   assert.deepEqual(await compact.locator(".reference-menu-course>h5").allTextContents(),["Starter · Buffet","Main Course · Plated Service"]);
+   const firstDish=compact.locator(".reference-menu-dish").first(),firstLine=firstDish.locator(".ops-allergen-line");
+   assert.equal(await firstLine.innerText(),"Crustaceans, Gluten · MC: Sesame");
+   assert.equal(await firstLine.locator(".ops-menu-declared").evaluate(el=>getComputedStyle(el).display),"inline");
+   assert.equal(await firstLine.locator(".ops-menu-may").evaluate(el=>getComputedStyle(el).display),"inline");
+   assert.equal(await firstLine.locator(".ops-menu-declared").evaluate(el=>getComputedStyle(el).color),"rgb(160, 0, 0)");
+   assert.equal(await firstLine.locator(".ops-menu-may").evaluate(el=>getComputedStyle(el).color),"rgb(128, 85, 0)");
+   assert.equal(await compact.locator(".reference-menu-dish").nth(1).locator(".ops-menu-may").count(),0);
+   assert.match(await compact.locator(".ops-allergen-legend").innerText(),/Blank MC = no entries recorded/);
+   assert.doesNotMatch(await firstDish.innerText(),/Buffet|Plated Service/);
+   await compact.evaluate(el=>el.remove());
+   console.log("Compact course headings and inline allergen/MC in Chromium: passed");
    console.log("Food Menu guest and Event Sheet saved print styling: Chromium acceptance passed");
    await verifySingleMenuEditor(context);
    console.log("Event Sheet meal counter controls: Chromium acceptance passed");
