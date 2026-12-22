@@ -701,7 +701,9 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Dinner guests",{exact:true}).fill("80");
  await agency.getByRole("button",{name:"Continue to calculation",exact:true}).click();
  await agency.getByText("Standalone order",{exact:true}).waitFor();
- await agency.getByText("Standalone browser order",{exact:false}).waitFor();
+ const standaloneVenue=agency.locator('.cclg-event h3[title="Standalone browser order"]');
+ await standaloneVenue.waitFor();
+ assert.equal(await standaloneVenue.innerText(),"Example Hall");
  await agency.getByRole("button",{name:"Confirm event",exact:true}).click();
  await agency.getByRole("heading",{name:"Service choices",exact:true}).waitFor();
  assert.equal(await agency.getByRole("checkbox",{name:"Allow reuse between sessions",exact:true}).isChecked(),true,"Reuse remains enabled by default for eligible equipment");
