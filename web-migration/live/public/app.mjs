@@ -127,8 +127,20 @@ function showWorkspaceTabs(group,activeId=""){
  if(group==="staffing"){
   nav.replaceChildren();nav.hidden=true;dashboard.highlight("staffing");return;
  }
- const entries=(group==="resource"?resourceTabs:group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>!$(id)?.hidden);
+ const staff="open-staff-profiles",team="open-resource-team";
+ const together=group==="resource"&&!$(staff).hidden&&!$(team).hidden;
+ const entries=(group==="resource"?resourceTabs.filter(([id])=>!together||id!==team):group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>!$(id)?.hidden);
  for(const [id,label] of entries){
+  if(together&&id===staff&&[staff,team].includes(activeId)){
+   const picker=document.createElement("select");
+   picker.className="ops-workspace-tab is-active";
+   picker.setAttribute("aria-label","Staff profiles");
+   picker.add(new Option("Staff profiles · Directory",staff));
+   picker.add(new Option("Staff profiles · Ragasaan Team",team));
+   picker.value=activeId;
+   picker.onchange=()=>$(picker.value).click();
+   nav.append(picker);continue;
+  }
   const b=document.createElement("button");b.type="button";
   b.className="ops-workspace-tab"+(id===activeId?" is-active":"");
   b.textContent=label;b.dataset.workspaceTarget=id;
@@ -137,7 +149,7 @@ function showWorkspaceTabs(group,activeId=""){
   nav.append(b);
  }
  nav.hidden=false;
- dashboard.highlight(group==="resource"?"resource":group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===activeId)?.[1]||"");
+ dashboard.highlight(group==="resource"?"resource":group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===(together&&activeId===team?staff:activeId))?.[1]||"");
 }
  const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace","staff-profiles-workspace","venue-profiles-workspace"];
  const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book","open-staff-profiles","open-venues"];
