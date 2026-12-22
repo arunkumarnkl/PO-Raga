@@ -24,7 +24,7 @@ function draw(reviewIds=[]){
 draw();
 </script></body></html>`;
 const v6Html=`<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body class="ops-unified"><div id="workspace">
-<main id="guide"></main><main id="drinks-package-panel"></main><main id="package"></main><main id="staff"></main><main id="zone" data-dispatch-zone="YELLOW"></main>
+<main id="guide"></main><main id="drinks-package-panel"></main><form id="event-form"><main id="package"></main></form><main id="staff"></main><main id="zone" data-dispatch-zone="YELLOW"></main>
 </div><script type="module" src="/version6-fixture.mjs"></script></body></html>`;
 const v6Script=`
 import {mountCalculationGuide} from "/calculation-guide.mjs";
@@ -112,7 +112,12 @@ await gallery.open();
   await gallery.getByRole("button",{name:"Custom Soft Drinks",exact:true}).click();
   await gallery.getByRole("button",{name:"Configure for an event",exact:true}).waitFor();
   const alcoholConfig=custom.locator("details.dp-workflow-card").filter({has:page.locator("summary").filter({hasText:/^Configure one-off custom alcohol package$/})});
+  const prices=custom.locator("details.dp-workflow-card input[type=number][required]");
+  assert.equal(await prices.count(),4);
+  assert.ok(await prices.evaluateAll(nodes=>nodes.every(n=>!n.form&&n.validity.valueMissing)));
   await alcoholConfig.locator("summary").click();
+  await alcoholConfig.getByRole("button",{name:"Save private custom package",exact:true}).click();
+  await alcoholConfig.getByText("Enter the selling price and estimated cost.",{exact:true}).waitFor();
   await alcoholConfig.getByLabel("Event package name",{exact:true}).fill("Wedding bespoke");
   await alcoholConfig.getByLabel("Selling price per guest ex VAT (£)",{exact:true}).fill("18.50");
   await alcoholConfig.getByLabel("Estimated cost per guest (£)",{exact:true}).fill("7.25");

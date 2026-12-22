@@ -94,7 +94,10 @@ export async function fetchEventWorkspaceReads(call,eventId,creating=false){
   call("/api/ops/venue-prep/"+id),
   call("/api/ops/finance/extras?eventId="+id)
  ]);
- return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraCatalog:extras.catalog||[],customCategories:extras.customCategories||{},extraRelease:extras.release||null};
+ // Bind edits to the same Planning snapshot as the displayed sheet. The parallel
+ // venue/options read can precede creation or fail. Never rebase an edit at save time.
+ const revision=sheet?.source?.sharedTiming?.planningRevision;
+ return {options:Number.isSafeInteger(revision)?{...create,revision}:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraCatalog:extras.catalog||[],customCategories:extras.customCategories||{},extraRelease:extras.release||null};
 }
 
 const blueQty=q=>q==null?"—":String(q);

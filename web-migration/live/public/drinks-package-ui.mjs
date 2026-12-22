@@ -662,7 +662,10 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    const field=(label,control,parent=content)=>{const l=make("label",label);l.append(control);parent.append(l);return control;};
    for(const p of bases){const o=make("option",p.name);o.value=p.id;basis.append(o);}
    basis.value=currentOffer?.basis||basis.options[0]?.value||"";name.value=currentOffer?.definition.name||(isSoft?"Custom Soft Drinks":"Custom Alcohol");name.maxLength=65;
-   for(const n of [price,cost]){n.type="number";n.min="0";n.max="10000";n.step="0.01";n.required=true;}
+   for(const n of [price,cost]){n.type="number";n.min="0";n.max="10000";n.step="0.01";n.required=true;
+    // Private quotes save independently. Exclude their prices from the enclosing Event Sheet form.
+    n.setAttribute("form","dp-private-quote-"+type);
+   }
    price.value=currentOffer?.definition.price??"";cost.value=currentOffer?.definition.manualCost??"";
    field("Base catalogue tier",basis);field("Event package name",name);field("Selling price per guest ex VAT (£)",price);field("Estimated cost per guest (£)",cost);
    if(isSoft){
@@ -705,6 +708,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    saveOffer.onclick=async()=>{
     if(!active()||saveOffer.disabled)return;
     if(price.value===""||cost.value===""){result.textContent="Enter the selling price and estimated cost.";return;}
+    if(!price.reportValidity()||!cost.reportValidity())return;
     if(!doc.defaultView.confirm("Save this private event package? Any unsaved package selections will be discarded; no Finance or PO approval is made."))return;
     saveOffer.disabled=true;
     try{
