@@ -147,5 +147,14 @@ Packaging correction: preserve unchanged 175000/265000/440000 Planning limits;
 consolidated CSS variants and comments instead of increasing them. Local unified
 production build passed (public 601290/620000; Planning 174750/175000 core,
 264271/265000 workspace, 439020/440000 combined); full local suite 1490/1490.
-Local Chromium executable could not launch (binary missing behind wrapper), so
-new nine-event browser assertions require CI or a working installed browser.
+The initial Chromium launcher lacked a binary; a separately installed Chromium
+subsequently passed the focused Event Sheet, Kitchen and Blue-zone acceptance,
+including nine-event combined/individual pagination. Isolated staging Wrangler
+dry-run passed using the QA bindings only (no cloud deployment). The broader
+browser run revealed desktop product-name clipping caused by the unified theme
+overriding column widths. Fixed the desktop rule specificity; the next run passed
+the previously hidden Example Vodka check. Updated the availability-warning
+assertion to require an accessible icon and tooltip, not obsolete visible prose.
+The production bundle still passes (public 601464/620000); 1490/1490 automated
+tests passed after the width adjustment. Full browser and exact-head CI remain
+release gates until complete.

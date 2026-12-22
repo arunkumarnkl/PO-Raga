@@ -1209,7 +1209,9 @@ async function verify(){
   await source.waitFor({state:"visible"});
   const qtyBeforeUnmapped=await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue();
   await source.selectOption("vendor:19");
-  await page.locator('[data-po-group="vendor:19"]').getByText("Availability not confirmed · quantity and route retained.",{exact:true}).waitFor();
+  const availabilityWarning=page.locator('[data-po-group="vendor:19"]').getByRole("img",{name:"Availability not confirmed · quantity and route retained.",exact:true});
+  await availabilityWarning.waitFor();
+  assert.equal(await availabilityWarning.getAttribute("title"),"Availability not confirmed · quantity and route retained.");
   await upToDate();
   assert.equal(await source.inputValue(),"vendor:19");
   assert.equal(await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue(),qtyBeforeUnmapped);

@@ -913,9 +913,10 @@ button.secondary.po-delete{color:#842e31}
  #po-live-main #po-order-table .po-unified-table[data-meal-columns="1"]{--meal-count:1}
  #po-live-main #po-order-table .po-unified-table[data-meal-columns="2"]{--meal-count:2}
  #po-live-main #po-order-table .po-unified-table[data-meal-columns="3"]{--meal-count:3}
- #po-live-main #po-order-table .po-unified-table .po-product-col{width:240px}
- #po-live-main #po-order-table .po-unified-table .po-num{width:46px}
- #po-live-main #po-order-table .po-unified-table .po-order-qty{width:58px}
- #po-live-main #po-order-table .po-unified-table .po-unit-col{width:55px}
- #po-live-main #po-order-table .po-unified-table .po-row-action{width:58px}
+ #po-live-main #po-order-table .po-unified-table .po-product-col{width:240px!important;min-width:240px!important}
+ #po-live-main #po-order-table .po-unified-table .po-num{width:46px!important}
+ #po-live-main #po-order-table .po-unified-table .po-order-qty{width:58px!important}
+ #po-live-main #po-order-table .po-unified-table .po-unit-col{width:55px!important}
+ #po-live-main #po-order-table .po-unified-table .po-row-action{width:58px!important}
+ #po-live-main #po-order-table .po-product-line{grid-template-columns:84px minmax(0,1fr)!important}
 }
