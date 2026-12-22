@@ -1798,7 +1798,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const call=async(path,method="GET")=>{
     if(method!=="GET")throw Error("Unexpected mutation in acceptance fixture: "+path);
     if(path==="/api/ops/events")return {ok:true,events:[e]};
-    if(path==="/api/drinks-packages")return {ok:true,canSelect:true,revision:1,requests:[],packages:[{id:"qa-soft",name:"QA soft package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-lemonade",label:"QA lemonade"}]}]},{id:"qa-alternate",name:"QA alternate package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-cola",label:"QA cola"}]}]}]};
+    if(path==="/api/drinks-packages")return {ok:true,canSelect:true,revision:1,requests:[],packages:[{id:"qa-soft",name:"QA soft package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-lemonade",label:"QA lemonade"}]},{id:"optional",name:"Optional choices",kind:"product",fixed:false,limit:1,choices:[{id:"water",label:"QA water"}]}]},{id:"qa-alternate",name:"QA alternate package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-cola",label:"QA cola"}]}]}]};
     if(path==="/api/drinks-packages/event/"+e.id)return {ok:true,revision:1,event:{sessions:["Lunch"]},draft:{selection:{soft:[{session:"Lunch",packageId:"qa-soft",selected:{},mixersRequired:false}],special:[]}},packageRows:[]};
     if(path==="/api/ops/event-sheet/create/options")return {canCreate:true,venues:[],revision:1};
     if(path==="/api/ops/event-sheet/"+e.id)return sheet;
