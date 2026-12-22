@@ -356,7 +356,12 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      const area=make("div");body.append(area);let generation=0;
      async function loadEvent(id){const turn=++generation;area.replaceChildren();if(!id)return;try{
       const event=await call("/api/drinks-packages/event/"+encodeURIComponent(id));if(turn!==generation||token!==serial||profile!==getProfile()||host.hidden)return;
-      const saved=event.draft||{},controls=make("div"),picker=make("div");area.append(controls,picker);
+      const saved=event.draft||{};
+      if(saved.eventCustomAlcohol){
+       const active=()=>turn===generation&&token===serial&&profile===getProfile()&&!host.hidden&&area.isConnected;
+       await mountEventPackagePicker({host:area,eventId:id,call,active,receiptId:id===requestedEventId?receiptId:"",say});return;
+      }
+      const controls=make("div"),picker=make("div");area.append(controls,picker);
       let share=saved.shareWithClient===true,prices=saved.showPrices===true;
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
       const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection||event.approved?.selection||event.legacySelection||{});
@@ -398,7 +403,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
 
 // The Event Sheet uses the same authoritative event package draft and
 // approval endpoints as the dedicated package planner, not legacy meal modes.
-export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{},procurementReview=null}){
+export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{},procurementReview=null,receiptId=""}){
  const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const endpoint="/api/drinks-packages/event/"+encodeURIComponent(eventId);
  host.replaceChildren(make("p","Loading event drinks packages…"));
@@ -406,7 +411,15 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const master=await call("/api/drinks-packages");if(!active())return;
   if(!master.canSelect){host.replaceChildren(make("p","Package selection is available to authorised event planners."));return;}
   const event=await call(endpoint);if(!active())return;
-  const draft=event.draft||{},baseInitial=draft.selection||event.approved?.selection||event.legacySelection||{};
+  const draft=event.draft||{},offer=draft.eventCustomAlcohol;
+  const globalPackages=master.packages.slice();
+  if(offer?.definition)master.packages=[...globalPackages,offer.definition];
+  let baseInitial=draft.selection||event.approved?.selection||event.legacySelection||{};
+  if(receiptId&&offer){
+   if(locked)throw Error("Reopen the Event Sheet before reviewing client choices.");
+   const receipt=await call(endpoint,"POST",{action:"preview-custom-receipt",receiptId,expectedRevision:event.revision,masterRevision:master.revision});
+   if(!active())return;baseInitial=receipt.selection;
+  }
   const proposal=procurementReview&&!event.approved&&!locked?proposeProcurementChoices(baseInitial,master.packages,event.event.sessions,procurementReview):null,initial=proposal?.selection||baseInitial;
   const picker=make("div"),actions=make("div"),status=make("p");actions.className="ops-work-actions dp-event-package-actions";status.setAttribute("role","status");
   host.replaceChildren(picker,actions,status);
@@ -493,7 +506,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
   let refreshService=()=>{};
   const inlineControls=[];
-  let refreshDisclosure=()=>{},drinksActions=null;
+  let refreshDisclosure=()=>{},drinksActions=null,cleanupPackageMount=()=>{};
   // Keep the meal table package-only. The editor, commercial controls and
   // package save/approval actions belong to the visible Drinks section.
   const drinks=host.closest('[data-doc-section="drinks"]');
@@ -610,8 +623,12 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     legacy.after(detailControl);legacy.hidden=true;
     x.detailControl=detailControl;x.detailName=name;
     detailControl.onchange=()=>{if(detailControl.disabled)return;x.control.value=detailControl.value;x.control.dispatchEvent(new Event("change",{bubbles:true}));sync();};
-    name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
+    x.sessionNameListener=()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();};name.addEventListener("input",x.sessionNameListener);
    }
+   cleanupPackageMount=()=>{
+    for(const x of inlineControls){x.detailName?.removeEventListener("input",x.sessionNameListener);for(const node of [x.control,x.linked,x.drinkSummary,x.view,x.stamp,x.detailControl])node?.remove();}
+    if(dialog.open)dialog.close();dialog.remove();
+   };
    const note=make("small","New or renamed sessions must be saved first. Reception and Dinner share one alcohol package.");
    (drinksActions||host).prepend(note);
   }
@@ -621,6 +638,51 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   sync();
   if(drinksActions)drinksActions.append(actions);
+  if(event.canConfigureCustomAlcohol&&!locked&&!draft.commercialWrite&&!draft.shareWithClient&&!draft.alcoholService&&master.customAlcoholBases?.length){
+   const cfg=make("details"),heading=make("summary",offer?"Edit event custom alcohol package":"Configure one-off custom alcohol package");
+   cfg.className="dp-workflow-card";cfg.append(heading);const content=make("div");cfg.append(content);
+   (drinksActions||host).prepend(cfg);
+   const basis=make("select"),name=make("input"),price=make("input"),cost=make("input"),groups=make("div"),result=make("p"),saveOffer=make("button","Save private custom package");
+   const field=(label,control,parent=content)=>{const l=make("label",label);l.append(control);parent.append(l);return control;};
+   for(const p of master.customAlcoholBases){const o=make("option",p.name);o.value=p.id;basis.append(o);}
+   basis.value=offer?.basis||basis.options[0]?.value||"";name.value=offer?.definition.name||"Custom Alcohol";name.maxLength=65;
+   for(const n of [price,cost]){n.type="number";n.min="0";n.max="10000";n.step="0.01";n.required=true;}
+   price.value=offer?.definition.price??"";cost.value=offer?.definition.manualCost??"";
+   field("Base catalogue tier",basis);field("Event package name",name);field("Selling price per guest ex VAT (£)",price);field("Estimated cost per guest (£)",cost);
+   content.append(make("p","Choose eligible mapped items and how many may be selected. Regular mixers must be included. This is a private event draft, not a shared master package."),groups,saveOffer,result);
+   result.setAttribute("role","status");saveOffer.type="button";let readers=[];
+   function drawGroups(){
+    groups.replaceChildren();readers=[];
+    for(const g of master.customAlcoholBases.find(p=>p.id===basis.value)?.groups||[]){
+     const section=make("fieldset"),limit=make("input"),optional=make("input"),choices=make("div"),count=make("small");
+     const preset=offer?.basis===basis.value?offer.definition.groups.find(x=>x.id===g.id):null;
+     const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
+     section.append(make("legend",g.name));limit.type="number";limit.min="0";limit.max="100";limit.step="1";limit.value=preset?.limit??0;optional.type="checkbox";optional.checked=preset?.optional===true;
+     field("Allowed selection count (0 = exclude)",limit,section);if(!mixer)field("Maximum (rather than exact count)",optional,section);
+     section.append(count,choices);groups.append(section);choices.className="dp-choice-grid";
+     const checks=[];
+     for(const c of g.choices){
+      const check=make("input");check.type="checkbox";check.checked=!!preset?.choices.some(x=>x.label===c.label);check.disabled=c.mapped!==true;
+      const l=make("label");l.append(check,doc.createTextNode(c.label+(check.disabled?" · mapping required":"")));choices.append(l);checks.push([c.label,check]);
+     }
+     const update=()=>{const n=checks.filter(([,c])=>c.checked).length;count.textContent=n+" eligible choices";if(mixer)limit.value=n;};
+     for(const [,c] of checks)c.onchange=update;update();if(mixer)limit.disabled=true;
+     readers.push(()=>Number(limit.value)>0?{id:g.id,limit:Number(limit.value),optional:optional.checked,labels:checks.filter(([,c])=>c.checked&&!c.disabled).map(([label])=>label)}:null);
+    }
+   }
+   basis.onchange=drawGroups;drawGroups();
+   saveOffer.onclick=async()=>{
+    if(!active()||saveOffer.disabled)return;
+    if(price.value===""||cost.value===""){result.textContent="Enter the selling price and estimated cost.";return;}
+    if(!doc.defaultView.confirm("Save this private event package? Any unsaved package selections will be discarded; no Finance or PO approval is made."))return;
+    saveOffer.disabled=true;
+    try{
+     await call(endpoint,"POST",{action:"configure-custom-alcohol",expectedRevision:event.revision,masterRevision:master.revision,offer:{name:name.value,basis:basis.value,price:Number(price.value),cost:Number(cost.value),groups:readers.map(fn=>fn()).filter(Boolean)}});
+     if(active()){cleanupPackageMount();drinksActions?.remove();await mountEventPackagePicker({host,eventId,call,active,locked,onApproved,say,procurementReview});}
+    }catch(e){if(active())result.textContent=e.message;}finally{saveOffer.disabled=false;}
+   };
+  }
+  if(receiptId&&offer&&!locked){markPending();status.textContent="Client choices loaded for review. Review and confirm pricing, save the quotation, then obtain client acceptance before release.";}
   if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))if(!control.hasAttribute("data-menu-view-only")&&control.type!=="search")control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
   const settings=make("details"),settingsTitle=make("summary","Pricing, client sharing & approval");settings.className="dp-event-package-settings";settings.open=!!(draft.classificationPending||draft.commercialWrite||draft.priceOverrides?.length);settings.append(settingsTitle);(drinksActions||host).insertBefore(settings,actions);
   const sharing=make("section"),sharingControls=make("div");sharing.className="dp-workflow-card dp-client-sharing";sharingControls.className="ops-work-actions";sharing.append(make("h4","Client sharing"),make("p","Private selections are not shared. Enable sharing only when saving a reviewed quotation for the client."),sharingControls);
@@ -871,7 +933,14 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      if(activateMixer&&savedMixer.status!=="Client accepted")throw Error("Record client acceptance or cancel the premium mixer quotation before approval.");
      if(!window.confirm(service.enabled()?"Approve the accepted alcohol-service configuration and confirm its Finance charges? Existing linked POs require an amendment first.":activateMixer?"Approve the accepted package and premium mixer quotation? The additional Finance charge will be confirmed. Existing linked POs require an amendment first.":confirmNoAlcohol?"Confirm removal of existing unverified alcohol booking?":"Approve saved packages after client acceptance? Linked POs require review."))return false;
      pending=true;save.disabled=approve.disabled=true;
-     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,...(activateMixer?{activateMixer:true}:{}),...(service.enabled()?{approveService:true}:{})});
+     const customSelected=offer&&selection.alcohol?.packageId===offer.definition.id;
+     if(customSelected){
+      const reviewed=event.commercialQuote?.rows.find(r=>r.package?.label===offer.definition.name);
+      const rate=reviewed?.package?.ratePence;
+      if(!Number.isFinite(rate))throw Error("Refresh the reviewed custom alcohol quotation before confirming the final price.");
+      if(!window.confirm("Confirm "+offer.definition.name+" at £"+(rate/100).toFixed(2)+" per guest, as shown in the reviewed quotation (including its VAT basis and discounts), with the final selected items? This is the planner's final price confirmation."))return false;
+     }
+     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,...(customSelected?{confirmCustomPrice:true}:{}),...(activateMixer?{activateMixer:true}:{}),...(service.enabled()?{approveService:true}:{})});
      notifyPackageApproval();if(!active())return false;
      canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent=(result.alcoholServiceApproved?"Alcohol service approved. Finance confirmed. OPS must review recipe servings and PO quantities. ":result.mixerActivated?"Packages and premium mixer format approved. Finance confirmed. ":"Packages approved. Finance confirmed. Linked PO requires review. ")+(result.warnings||[]).join(" ");sync();
      await onApproved();if(active())say("Drinks packages approved.",true);return true;

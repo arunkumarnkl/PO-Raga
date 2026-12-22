@@ -113,3 +113,49 @@ test("Approved soft-package lunch cocktail prefills and calculates before the se
  const invalid=plan();invalid.drinks=[{name:"Unapproved",session:"Lunch",servings:100}];
  await assert.rejects(resolvePOPackagePolicy(db,{planningEventId:event.id,planningInputStamp:stamp},invalid,{role:"Admin"}),/RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION/);
 });
+
+
+test("An approved event-only alcohol package uses the same saved PO policy; it is unavailable in standalone calculation",async()=>{
+ const {createEventAlcoholOffer,eventScopedPackages}=await import("../event-custom-alcohol.mjs");
+ const copy=structuredClone(packages);
+ copy.find(p=>p.id==="gold").groups.push({...group("mixers","Included mixers","Still water","product:4","manual-review"),fixed:true});
+ const approvedOffer=createEventAlcoholOffer({eventId:"event-custom-test",input:{basis:"gold",name:"Private wedding package",cost:6,price:18,groups:[{id:"beer",labels:["Corona"],limit:1},{id:"mixers",labels:["Still water"],limit:1}]},packages:copy,options:{...options,recipeProducts:[{id:"3",alcoholic:true}]}});
+ const selected=selection(approvedOffer.definition.id);
+ delete selected.alcohol.selected.beer; // exactly one configured beer is fixed.
+ const approved=buildApprovedPackagePlan(selected,eventScopedPackages(copy,approvedOffer,"event-custom-test"),sessions,options);
+ assert.deepEqual(approved.missing,[]);
+ const event={id:"event-custom-test",date:"2026-11-21",no:"CUSTOM",title:"Synthetic event",venueId:venue.id,plannerId:"planner-test",sessions,approvedDrinksPackages:approved};
+ const db=mockDB(event),stamp=await inputStamp(event,venue),p=plan(),actor={role:"Standard user",planningRole:"Planner",planner_contact_id:"planner-test"};
+ await resolvePOPackagePolicy(db,{planningEventId:event.id,planningInputStamp:stamp},p,actor);
+ assert.equal(p.packagePolicy.scopes.find(x=>x.type==="alcohol").packageId,approvedOffer.definition.id);
+ assert.deepEqual(p.alcohol.map(x=>x.id),["3"]);
+ assert.ok(calculateOrder(masters,p).order.some(x=>x.id==="3"&&x.quantity>0));
+ await assert.rejects(resolvePOPackagePolicy(mockDB(),{standalonePackageSelection:{masterRevision:7,selection:selected}},plan(),{role:"Admin"}),/INVALID_PACKAGE/);
+});
+
+test("Custom offer API requires the assigned planner, expected revision and a private first-release draft",async()=>{
+ const {drinksPackageRoute}=await import("../drinks-package-api.mjs");
+ const copy=structuredClone(packages);
+ copy.find(p=>p.id==="gold").groups.push({...group("mixers","Included mixers","Still water","product:4","manual-review"),fixed:true});
+ const event={id:"custom-event",plannerId:"planner-test",sessions};
+ let stored=null,writes=0,linked=false;
+ const base=mockDB(event);
+ const db={prepare(sql){
+  if(sql.includes("INSERT INTO ops_drinks_package_requests"))return {bind(...args){return {async run(){assert.match(sql,/NOT EXISTS\(SELECT 1 FROM weekly_planning_po_links/);assert.match(sql,/ops_mixer_upgrade_draft/);assert.equal(args[0],event.id);stored={payload:args[1],revision:(stored?.revision||0)+1};writes++;return {meta:{changes:1}};}};}};
+  if(sql.includes("ops_drinks_package_master"))return {async first(){return {payload:JSON.stringify(copy),revision:7}}};
+  if(sql.includes("SELECT payload,revision FROM ops_drinks_package_requests"))return {bind(){return this},async first(){return stored}};
+  if(sql.includes("weekly_planning_po_links"))return {bind(){return this},async first(){return linked?{id:"linked"}:null}};
+  if(sql.includes("ops_event_sheet")||sql.includes("ops_drinks_commercial")||sql.includes("ops_mixer_upgrade_draft"))return {bind(){return this},async first(){return null}};
+  return base.prepare(sql);
+ }};
+ const planner={id:"planner-1",role:"Standard user",planner_contact_id:"planner-test"},offer={name:"Event bespoke",basis:"gold",price:18,cost:6,groups:[{id:"beer",labels:["Corona"],limit:1},{id:"mixers",labels:["Still water"],limit:1}]};
+ const call=(actor=planner,revision=0,csrf=true)=>drinksPackageRoute(new Request("https://example.test/api/drinks-packages/event/custom-event",{method:"POST",body:JSON.stringify({action:"configure-custom-alcohol",expectedRevision:revision,masterRevision:7,offer})}),{DB:db},actor,()=>csrf,{role:"Planner"});
+ assert.equal((await call({...planner,planner_contact_id:"other"})).status,404);
+ assert.equal((await call(planner,0,false)).status,403);
+ assert.equal((await call(planner,99)).status,409);
+ linked=true;assert.equal((await call()).status,409);linked=false;
+ assert.equal(writes,0);
+ const result=await call();assert.equal(result.status,200,await result.clone().text());
+ const saved=JSON.parse(stored.payload);assert.equal(saved.classificationPending,true);assert.equal(saved.shareWithClient,false);assert.equal(saved.eventCustomAlcohol.eventId,event.id);assert.equal(writes,1);
+ assert.equal((await call()).status,409);assert.equal(writes,1);
+});

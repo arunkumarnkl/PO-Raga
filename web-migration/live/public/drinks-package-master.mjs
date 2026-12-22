@@ -1772,7 +1772,8 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
    const includedMixer=type==="alcohol"&&mixer&&g.kind==="product";
    const labels=includedMixer||g.fixed&&!(mixer&&choice.mixersRequired===true&&Object.hasOwn(choice.selected,g.id))?g.choices.map(c=>c.label):choice.selected[g.id]||[];
    if(includedMixer&&!labels.length)missing.push(p.name+" / "+g.name+": configure regular mixer products in Admin");
-   if(!includedMixer&&!g.fixed&&!g.optional&&g.limit!==null&&labels.length!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
+   const customCount=options.eventCustomAlcoholId===p.id&&g.kind==="recipe"? (options.eventCustomRecipes||[]).filter(r=>g.id===(r.type==="Cocktail"?"cocktails":"mocktails")).length:0;
+   if(!includedMixer&&!g.fixed&&!g.optional&&g.limit!==null&&labels.length+customCount!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
    for(const label of labels){
     const c=g.choices.find(x=>x.label===label);
     const pool=g.kind==="recipe"?options.recipes:options.products;

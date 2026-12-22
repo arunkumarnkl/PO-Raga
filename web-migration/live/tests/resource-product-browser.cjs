@@ -23,8 +23,35 @@ function draw(reviewIds=[]){
 }
 draw();
 </script></body></html>`;
+const v6Html=`<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body>
+<main id="guide"></main><main id="package"></main><main id="staff"></main><main id="zone" data-dispatch-zone="YELLOW"></main>
+<script type="module" src="/version6-fixture.mjs"></script></body></html>`;
+const v6Script=`
+import {mountCalculationGuide} from "/calculation-guide.mjs";
+import {mountStaffProfiles} from "/staff-profile-ui.mjs";
+import {renderYellowDispatch} from "/yellow-ui.mjs";
+import {mountEventPackagePicker} from "/drinks-package-ui.mjs";
+mountCalculationGuide(document.querySelector("#guide"),"staffing");
+const events=Array.from({length:8},(_,i)=>({id:"e"+i,no:String(i+1),date:"2026-12-26",venue:"Addington Palace"}));
+const rows=Array.from({length:40},(_,i)=>({id:"SKU-"+i,name:"Service item "+i,category:"Crockery",source:"Kitchen",unit:"Each",events:{e0:{qty:0}}}));
+document.querySelector("#zone").innerHTML=renderYellowDispatch({data:{ok:true,events,rows}});
+await mountStaffProfiles({root:document.querySelector("#staff"),active:()=>true,call:async()=>({revision:1,teams:[],staffRecords:Array.from({length:40},(_,i)=>({id:"staff-"+i,name:"Staff member "+i,role:"Chef",active:true}))})});
+const packageGroups=[{id:"spirits",name:"Spirits",kind:"product",fixed:false,limit:1,choices:[{label:"Example gin"},{label:"Example vodka"}]},{id:"mixers",name:"Mixers",kind:"product",fixed:true,limit:null,choices:[{label:"Example tonic"}]}];
+const gold={id:"gold",type:"alcohol",name:"Gold",enabled:true,price:20,groups:packageGroups};
+const customAlcoholBases=[{id:"gold",name:"Gold",groups:packageGroups.map(g=>({...g,choices:g.choices.map(c=>({...c,mapped:true}))}))}];
+let savedOffer=null;
+await mountEventPackagePicker({host:document.querySelector("#package"),eventId:"fixture",active:()=>true,call:async(path,method="GET",body)=>{
+ if(path==="/api/drinks-packages")return {canSelect:true,revision:1,packages:[gold],requests:[],options:{products:[],recipes:[],recipeProducts:[]},customAlcoholBases};
+ if(method==="GET")return {revision:savedOffer?1:0,event:{sessions:["Dinner"]},canConfigureCustomAlcohol:true,eligibleSales:[],packageRows:[],draft:savedOffer};
+ if(body.action==="configure-custom-alcohol"){window.customOfferWrite=body;const definition={id:"event-alcohol-test",name:body.offer.name,type:"alcohol",enabled:true,price:body.offer.price,manualCost:body.offer.cost,groups:packageGroups};savedOffer={eventCustomAlcohol:{eventId:"fixture",basis:"gold",definition},selection:{alcohol:{packageId:definition.id,selected:{}},soft:[],special:[]},classificationPending:true};return {ok:true,revision:1};}
+ throw Error("Unexpected fixture write "+body.action);
+}});
+
+`;
 (async()=>{
  const server=http.createServer((req,res)=>{
+  if(req.url==="/version6"){res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'");res.setHeader("Content-Type","text/html");return res.end(v6Html);}
+  if(req.url==="/version6-fixture.mjs"){res.setHeader("Content-Type","text/javascript");return res.end(v6Script);}
   if(req.url==="/"){res.setHeader("Content-Type","text/html");return res.end(html);}
   const file=path.join(root,req.url);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.statusCode=404;return res.end();}
   res.setHeader("Content-Type",req.url.endsWith(".css")?"text/css":"text/javascript");res.end(fs.readFileSync(file));
@@ -63,5 +90,47 @@ draw();
   await page.waitForFunction(()=>window.offerWrite);
   assert.equal((await page.evaluate(()=>window.offerWrite)).masterSku,"100002");
   assert.equal(errors.length,0,errors.join("\n"));console.log("PASS: product tabs, exact inline patch, same-name SKU scoped supplier offers and locked product identity");
+  const policyErrors=[];page.on("console",msg=>{if(msg.type()==="error"&&msg.text().includes("Content Security Policy"))policyErrors.push(msg.text());});
+  await page.goto("http://127.0.0.1:"+server.address().port+"/version6");
+  const guide=page.locator("#guide .unified-calculation-guide");
+  await guide.waitFor();
+  assert.equal(await guide.locator(":scope > details").evaluate(n=>n.open),false);
+  await guide.getByText("How calculations work",{exact:true}).click();
+  await guide.getByText(/Service staffing/).click();
+  assert.match(await guide.innerText(),/minimum floor staffing \(default 5\)/);
+  const custom=page.locator("#package");
+  await custom.getByText("Configure one-off custom alcohol package",{exact:true}).click();
+  await custom.getByLabel("Event package name",{exact:true}).fill("Wedding bespoke");
+  await custom.getByLabel("Selling price per guest ex VAT (£)",{exact:true}).fill("18.50");
+  await custom.getByLabel("Estimated cost per guest (£)",{exact:true}).fill("7.25");
+  const spirits=custom.locator("fieldset").filter({has:page.locator("legend").filter({hasText:/^Spirits$/})});
+  await spirits.getByLabel("Example gin",{exact:true}).check();
+  await spirits.getByLabel("Example vodka",{exact:true}).check();
+  await spirits.getByLabel("Allowed selection count (0 = exclude)").fill("1");
+  await custom.locator("fieldset").filter({has:page.locator("legend").filter({hasText:/^Mixers$/})}).getByLabel("Example tonic",{exact:true}).check();
+  page.once("dialog",d=>d.accept());
+  await custom.getByRole("button",{name:"Save private custom package",exact:true}).click();
+  await page.waitForFunction(()=>window.customOfferWrite);
+  assert.deepEqual((await page.evaluate(()=>window.customOfferWrite)).offer,{name:"Wedding bespoke",basis:"gold",price:18.5,cost:7.25,groups:[{id:"spirits",limit:1,optional:false,labels:["Example gin","Example vodka"]},{id:"mixers",limit:1,optional:false,labels:["Example tonic"]}]});
+  await custom.getByText("Edit event custom alcohol package",{exact:true}).waitFor();
+  const staffGrid=page.locator("#staff .staff-inline-grid");
+  await staffGrid.getByText("Staff member 20",{exact:true}).waitFor();
+  assert.equal(await staffGrid.evaluate(n=>getComputedStyle(n).containerType),"inline-size");
+  assert.equal(await staffGrid.evaluate(n=>getComputedStyle(n).overflowY),"auto");
+  assert.equal(await staffGrid.locator("th").first().evaluate(n=>getComputedStyle(n).position),"sticky");
+  await page.setViewportSize({width:600,height:750});
+  const grid=page.locator("#zone .ops-work-grid");
+  assert.ok((await grid.locator("thead th").allTextContents()).includes("1 · AP · 26/12"),JSON.stringify(await grid.locator("thead th").allTextContents()));
+  const dimensions=await grid.evaluate(n=>{
+   n.scrollLeft=220;n.scrollTop=140;
+   const [id,name]=n.querySelectorAll("thead th"),b=n.getBoundingClientRect(),a=id.getBoundingClientRect(),c=name.getBoundingClientRect();
+   return {scrolled:n.scrollLeft>0&&n.scrollTop>0,header:Math.abs(a.top-b.top)<3,id:Math.abs(a.left-b.left)<3,name:Math.abs(c.left-a.right)<3};
+  });
+  assert.deepEqual(dimensions,{scrolled:true,header:true,id:true,name:true});
+  assert.equal(await grid.locator("tbody strong").filter({hasText:/^0$/}).count(),40);
+  assert.equal(policyErrors.length,0,policyErrors.join("\n"));
+  assert.equal(errors.length,0,errors.join("\n"));
+  console.log("PASS: compact formula guidance, CSP-compatible Staff Profiles, frozen Yellow axes, explicit zero quantities");
+
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

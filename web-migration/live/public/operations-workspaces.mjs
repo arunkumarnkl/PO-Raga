@@ -23,7 +23,7 @@ import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPri
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
-import {zonePage,ZONE_GUIDES,compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
+import {zonePage,ZONE_GUIDES,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd} from "./warehouse-guidance.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
@@ -138,7 +138,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
  const heads=view==="event"?["Product name","Unit","Hall allocation","Packing Qty","Stock picked","Still due in"]:["Product name","Unit",...group.map(compactDispatchEventHeader),...grid.empty,"Page Qty"];
  const body=[];
  for(const [cat,matching] of dispatchGroups(rows)){
-  body.push(dispatchHeading(cat,heads.length));
+  body.push(dispatchHeading(cat,heads.length,data.canEdit&&group.length?dispatchCategoryAdd(cat):""));
   for(const r of matching){
    const lead='<td>'+esc(r.name)+'</td><td>'+esc(blueUnit(r))+'</td>';
    if(view==="event"){
@@ -146,7 +146,7 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
     body.push('<tr>'+lead+'<td>'+(blueHalls(l)||"—")+'</td><td class="num">'+blueEdit(data,r,group[0],l)+'</td><td class="num">'+esc(l&&r.stockTracked&&l.topupKnown!==false?blueQty(l.picked):"—")+'</td><td>'+esc(!l||!r.stockTracked?"—":l.topupKnown===false?"Not counted":blueQty(l.topup))+'</td></tr>');
    }else{
     const cells=group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+blueEdit(data,r,e,l)+(l&&r.stockTracked&&(l.topupKnown===false||l.topup>0)?'<small class="ops-blue-detail">'+esc(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due")+'</small>':"")+'</td>';}).join("");
-    body.push('<tr>'+lead+cells+grid.blankCells+'<td class="num"><strong>'+esc(hasQty(r)?group.reduce((n,e)=>n+(r.events?.[e.id]?.qty||0),0):"—")+'</strong></td></tr>');
+    body.push('<tr>'+lead+cells+grid.blankCells+'<td class="num"><strong>'+esc(dispatchTotal(group.map(e=>r.events?.[e.id]?.qty))??"—")+'</strong></td></tr>');
    }
   }
  }
@@ -540,7 +540,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     (state.kitchenCatalogueEditable===true?'<button type="button" data-ops-action="kitchen-item-create">Add permanently to catalogue</button>':"")+'</div></details></td></tr>';
   };
   if(state.view==="weekly"){
-   const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),...grid.empty];
+   const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,headers=["Kitchen ID","Item name","Unit",...es.map(compactDispatchEventHeader),...grid.empty];
    const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),addShared(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
    out+=table(headers,body,"ops-weekly-matrix")+grid.nav;
    return out+'<section data-finance-zone-week></section>'+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
@@ -1976,6 +1976,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const tr=matrix.tBodies[0].insertRow(0),cell=tr.insertCell();
     cell.colSpan=matrix.tHead.rows[0].cells.length;cell.append(panel);
     panel.hidden=!state.eventId;
+    for(const add of matrix.querySelectorAll("[data-dispatch-category-add]")){
+     add.disabled=!state.eventId;
+     add.addEventListener("click",()=>{
+      const category=add.dataset.dispatchCategoryAdd;
+      add.closest("tr").after(tr);panel.open=true;
+      kitchenItems.dataset.dispatchCategory=category;
+      kitchenItems.selectDispatchCategory?.(category);
+     });
+    }
    }
   }
   if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:!['BLUE','YELLOW'].includes(kitchenItems.dataset.zoneFilter),zoneFilter:kitchenItems.dataset.zoneFilter||"",onSaved:async()=>{if(active()){await refresh();say("Additional items saved. Review the updated packing quantities.",true);}}});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}

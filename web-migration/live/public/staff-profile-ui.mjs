@@ -17,33 +17,11 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title=
  const editor=el("section"),grid=el("div"),note=el("p");
  editor.className="ops-work-panel";editor.hidden=true;grid.className="ops-work-grid";note.setAttribute("role","status");
  const iconButton=(symbol,label,fn)=>{const b=button(symbol,fn);b.title=label;b.setAttribute("aria-label",label);return b;};
- const css=el("style",`
- .staff-directory-inline .staff-inline-grid{width:100%;min-width:0;container-type:inline-size}
- .staff-directory-inline .staff-inline-table{width:100%;table-layout:fixed;min-width:0!important;border-collapse:collapse;font-size:12px}
- .staff-directory-inline .staff-inline-table th,.staff-directory-inline .staff-inline-table td{padding:4px 3px!important;min-width:0!important;overflow-wrap:anywhere;white-space:normal!important;vertical-align:top;border:1px solid var(--ui-border,#d5cfe1)}
- .staff-directory-inline .staff-inline-table th{position:sticky;top:0;z-index:1;background:var(--ui-surface,#fff)}
- .staff-directory-inline .staff-inline-table input,.staff-directory-inline .staff-inline-table select{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 2px!important;min-height:25px!important;height:auto;font-size:11px!important;margin:0!important}
- .staff-directory-inline .staff-inline-table input[type=checkbox]{width:auto!important;min-height:0!important}
- .staff-directory-inline .staff-inline-table label{display:block;font-size:10px;min-width:0;white-space:normal}
- .staff-directory-inline .staff-inline-table fieldset{padding:2px;min-width:0;margin:0}
- .staff-directory-inline .staff-inline-table fieldset label{display:flex;align-items:center;gap:3px}
- .staff-directory-inline .staff-inline-table button{min-width:0!important;min-height:25px!important;padding:3px 5px!important;font-size:13px!important;line-height:1.1}
- .staff-directory-inline .staff-inline-table [data-staff-editing]{outline:1px solid var(--ui-border,#a98c55)}
- .staff-directory-inline .staff-inline-table .staff-actions{display:flex;flex-wrap:wrap;gap:3px}
- .staff-directory-inline .staff-inline-table .staff-duplicate{display:block;color:#a06000;font-weight:600;font-size:10px}
- .staff-directory-inline .staff-inline-table [hidden]{display:none!important}
- @container (max-width:760px){
- .staff-directory-inline .staff-inline-table colgroup,.staff-directory-inline .staff-inline-table thead{display:none}
- .staff-directory-inline .staff-inline-table,.staff-directory-inline .staff-inline-table tbody{display:block}
- .staff-directory-inline .staff-inline-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px;border:1px solid var(--ui-border,#aaa);margin-bottom:6px}
- .staff-directory-inline .staff-inline-table td{display:block}
- .staff-directory-inline .staff-inline-table td::before{content:attr(data-label);display:block;font-size:10px;font-weight:600}
- }
- `);
+
  grid.className="staff-inline-grid";
  const reload=button("↻",()=>load());reload.title="Reload Staff Profiles";reload.setAttribute("aria-label","Reload Staff Profiles");
  bar.append(el("h2",title),filter,search,reload);
- root.replaceChildren(css,bar,note,editor,grid);
+ root.replaceChildren(bar,note,editor,grid);
  function setBusy(v){busy=v;for(const b of grid.querySelectorAll("button"))b.disabled=v||!!editingRow&&!editingRow.contains(b);search.disabled=filter.disabled=reload.disabled=v||!!editingRow;}
  async function load(){
   if(busy||!active())return;

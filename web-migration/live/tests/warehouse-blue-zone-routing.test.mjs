@@ -89,3 +89,14 @@ test("Dispatch grouping keeps every category and item once, including safe headi
 test("Blue event, weekly and print show all categories with heading rows and no category controls",()=>{const d={...blueData,rows:[...blueData.rows,{id:"j",name:"Orange juice",category:"Juices",unit:"case",pack:6,events:{a:{qty:2}}}]};for(const markup of [blueDispatchMarkup(d,"event","a","Water"),blueDispatchMarkup(d,"weekly","","Water"),blueDispatchPrint(d,"a")]){assert.equal((markup.match(/class="ops-dispatch-category"/g)||[]).length,2);assert.match(markup,/Orange juice/);assert.doesNotMatch(markup,/<th>Category<\/th>|data-ops-blue-category/);}const ui=source("../public/operations-workspaces.mjs");assert.doesNotMatch(ui,/Category-wise|Section-wise|data-ops-dept|data-ops-yellow-category/);assert.match(ui,/grouped=dispatchGroups\(rows,"department"\)/);assert.match(ui,/departmentItems=items\(\)/);assert.match(ui,/dispatchHeading\(department,heads.length\)/);assert.match(ui,/data-dispatch-department/);});
 
 test("Blue packing inputs retain source quantities, reset controls and stale print guard",()=>{const row={id:"water",name:"Water",category:"Water",unit:"case",pack:12,events:{a:{qty:7,sourceQty:5,manual:true,halls:[{hall:"Main",qty:7}]}}};const d={...blueData,canEdit:true,catalog:[row],rows:[row]};for(const html of [blueDispatchMarkup(d,"event","a"),blueDispatchMarkup(d,"weekly")]){assert.match(html,/data-blue-qty="water"/);assert.match(html,/value="7"/);assert.match(html,/Source: 5 · Manual/);assert.match(html,/blue-reset-quantity/);}assert.doesNotMatch(blueDispatchMarkup({...d,canEdit:false},"event","a"),/data-blue-qty/);assert.throws(()=>blueDispatchPrint({...d,events:[{...d.events[0],staleOverrides:1}]}),/outdated manual/);});
+
+
+test("weekly Blue totals distinguish an explicit zero from an unentered allocation",()=>{
+ const d={...blueData,rows:[
+  {id:"zero",name:"Explicit zero",category:"Water",unit:"case",events:{a:{qty:0}}},
+  {id:"blank",name:"Unentered",category:"Water",unit:"case",events:{}}
+ ]};
+ const html=blueDispatchMarkup(d,"weekly");
+ assert.match(html,/<tr><td>.*?Explicit zero.*?<strong>0<\/strong><\/td><\/tr>/);
+ assert.match(html,/<tr><td>.*?Unentered.*?<strong>—<\/strong><\/td><\/tr>/);
+});

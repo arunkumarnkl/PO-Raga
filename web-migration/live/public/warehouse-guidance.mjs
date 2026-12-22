@@ -26,6 +26,11 @@ export function compactDispatchEventHeader(event){
   event.date.slice(8,10)+"/"+event.date.slice(5,7):"—";
  return [no,code,date].join(" · ");
 }
+// A blank allocation is unknown, while a confirmed zero is a valid quantity.
+export function dispatchTotal(values){
+ const entered=values.filter(v=>typeof v==="number"&&Number.isFinite(v)||typeof v==="string"&&v.trim()!==""&&Number.isFinite(Number(v)));
+ return entered.length?entered.reduce((sum,v)=>sum+Number(v),0):null;
+}
 export const PRINT_FIELDS=Object.freeze(["Product name","Unit","Event No · venue code · date","Quantity"]);
 
 // Group display rows without changing item identity, quantity, or within-category order.
@@ -37,6 +42,10 @@ export function dispatchGroups(rows,key="category",preferred=[]){
   groups.get(label).push(row);
  }
  return [...new Set([...preferred,...groups.keys()])].filter(label=>groups.has(label)).map(label=>[label,groups.get(label)]);
+}
+export function dispatchCategoryAdd(label){
+ const safe=String(label).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ return '<button type="button" class="secondary" data-dispatch-category-add="'+safe+'" aria-label="Add item · '+safe+'">+</button>';
 }
 export function dispatchHeading(label,columns,extra=""){
  const safe=String(label).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

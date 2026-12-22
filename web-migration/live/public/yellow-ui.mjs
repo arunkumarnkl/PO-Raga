@@ -1,6 +1,6 @@
 // Yellow Zone quantity authority: editable Kitchen inputs or read-only saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
-import {zonePage,compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
+import {zonePage,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd} from "./warehouse-guidance.mjs";
 import {YELLOW_CATEGORIES} from "./yellow-zone.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
@@ -8,7 +8,7 @@ const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><ta
  (rows.join("")||'<tr><td colspan="'+heads.length+'">No items match this filter.</td></tr>')+'</tbody></table></div>';
 const categoryChoices=(list,selected,field)=>'<select '+field+'>'+[["","All Yellow categories"],...list.map(x=>[x,x])].map(([id,label])=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>').join("")+'</select>';
 const num=x=>x===null||x===undefined?"—":String(x);
-const sum=(row,events)=>{const values=events.map(e=>row.events?.[e.id]?.qty??null);return values.some(x=>x!==null)?values.reduce((n,x)=>n+(Number(x)||0),0):null;};
+const sum=(row,events)=>dispatchTotal(events.map(e=>row.events?.[e.id]?.qty));
 const quantityInput=(item,session,value,editable)=>'<input type="number" min="0" max="1000000" step="1" class="ops-qty-input" data-yellow-qty="'+esc(item.id)+'" data-yellow-session="'+esc(session)+'" value="'+esc(value??"")+'" placeholder="—" aria-label="'+esc(item.name+" "+session+" quantity")+'"'+(editable?"":" disabled")+'>';
 export function renderYellowDispatch({data,view="weekly",category="",filter="all",page=0,eventId="",eventDetail=null,mealSessions=[]}){
  if(!data?.ok)return '<section class="ops-work-panel"><p>Loading Yellow Zone dispatch…</p></section>';
@@ -26,10 +26,10 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
   '<button type="button" data-ops-action="yellow-filter:without" class="'+(filter==="without"?"primary":"secondary")+'">Without qty</button></div>';
  if(view==="weekly"){
   const {shown,empty,nav}=zonePage(events,page);
-  const headers=["ID / SKU","Item / Product","Source","Unit",...shown.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5)),...empty,"Week Qty","Review"];
+  const headers=["ID / SKU","Item / Product","Source","Unit",...shown.map(compactDispatchEventHeader),...empty,"Week Qty","Review"];
   const body=[];
   for(const [cat,subset] of dispatchGroups(rows,"category",cats)){
-   body.push(dispatchHeading(cat,headers.length));
+   body.push(dispatchHeading(cat,headers.length,data.canEdit&&shown.length?dispatchCategoryAdd(cat):""));
    for(const item of subset){
     const total=sum(item,events);
     body.push(tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
@@ -44,7 +44,7 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
   const detail=eventDetail?.ok&&eventDetail.eventId===event?.id?eventDetail:null;
   const sessions=detail?[...new Set((detail.sessions||mealSessions).map(s=>s.name).filter(Boolean))]:[];
   const headers=["ID / SKU","Item / Product","Source","Unit",...sessions,"Event Qty","Review"];
-  const body=dispatchGroups(rows,"category",cats).flatMap(([cat,matching])=>[dispatchHeading(cat,headers.length),...matching.map(item=>{
+  const body=dispatchGroups(rows,"category",cats).flatMap(([cat,matching])=>[dispatchHeading(cat,headers.length,data.canEdit&&event?dispatchCategoryAdd(cat):""),...matching.map(item=>{
    const kitchen=item.source==="Kitchen",known=kitchen&&detail?.items?.some(x=>x.id===item.id);
    const quantities=(detail?.quantities||[]).filter(q=>q.itemId===item.id);
    const cells=sessions.map(name=>known?quantityInput(item,name,quantities.find(q=>q.session===name)?.quantity,detail.editable===true):"—");

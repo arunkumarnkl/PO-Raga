@@ -10,3 +10,11 @@ test("Admin cocktail and mocktail choices filter by catalogue categories",()=>{
 test("All formula settings have a shared explanatory flow",()=>{
  for(const key of ["staffing","drinks","cclg","packages"])assert.ok(calculationFlows[key].every(x=>x.length===2&&x.every(Boolean)));
 });
+
+test("staffing guide reflects current configurable floor and bar band formulas",()=>{
+ const flow=calculationFlows.staffing.map(([,description])=>description).join(" ");
+ assert.match(flow,/minimum floor staffing \(default 5\)/);
+ assert.match(flow,/live-station staffing is calculated separately/);
+ assert.match(flow,/above the final band.*configured guest step, rounded up/);
+ assert.doesNotMatch(flow,/second threshold.*manual review/);
+});

@@ -1798,7 +1798,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path.startsWith("/api/ops/venue-prep/"))return {fullHire:false};
     if(path.startsWith("/api/ops/finance/extras?"))return {extras:[]};
     if(path.startsWith("/api/ops/blue-zone?"))return {ok:true,week:"2026-12-07",events:[e],rows:[],catalog:[],canEdit:true};
-    if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
+    if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,canEdit:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
     if(path==="/api/ops/yellow/event/"+e.id)return yellow;
     if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
     throw Error("Optional fixture endpoint unavailable: "+path);
@@ -2042,6 +2042,13 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   assert.equal(await page.locator("#ops-dispatch-workspace").isVisible(),false);
   assert.equal(await kitchen.locator(".ops-yellow-table [data-zone-filter=YELLOW]").count(),1);
   assert.match(await kitchen.locator(".ops-yellow-dispatch").innerText(),/Acceptance tray/);
+  await kitchen.getByRole("button",{name:"Add item · Accessories",exact:true}).click();
+  const requirements=kitchen.locator(".ops-yellow-table [data-zone-filter=YELLOW]");
+  await requirements.getByLabel("Item",{exact:true}).waitFor();
+  assert.equal(await requirements.getByLabel("Item",{exact:true}).locator("option").filter({hasText:"Acceptance tray"}).count(),1);
+  assert.equal(await requirements.evaluate(n=>n.closest("tr").previousElementSibling.classList.contains("ops-dispatch-category")),true);
+  assert.equal(await kitchen.locator(".ops-yellow-table [data-zone-filter=YELLOW]").count(),1);
+
   await kitchen.locator('[data-ops-action="yellow-open-kitchen"]').click();
   await kitchen.locator(".ops-yellow-kitchen").waitFor();
   assert.equal(await kitchen.locator('[data-yellow-qty="YEL-1"]').inputValue(),"4");
