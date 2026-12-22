@@ -1,0 +1,70 @@
+name: Read-only verification of Version 6 QA a68c9afe
+on:
+  push:
+    branches: ['qa/verify-ver6-a68c9afe-20261222']
+    paths: ['.github/workflows/verify-ver6-a68c9afe.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: ${{ github.event_name == 'push' && github.event.before == 'a68c9afe4473701514a0845522f5d1667e6553ee' && github.run_attempt == 1 && github.ref == 'refs/heads/qa/verify-ver6-a68c9afe-20261222' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Verify deployed QA and observe production identities without any writes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
+          assert.ok(account&&token,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path){
+           const r=await fetch(base+path,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(30000)});
+           const j=await r.json();
+           assert.ok(r.ok&&j.success===true,'Cloudflare read failed: '+path+' HTTP '+r.status);
+           return j.result;
+          }
+          async function active(worker){
+           const d=(await cf('/workers/scripts/'+worker+'/deployments')).deployments[0];
+           assert.ok(d.id&&d.versions.length===1&&d.versions[0].percentage===100);
+           return {deployment:d.id,version:d.versions[0].version_id};
+          }
+          const qa=await active('ragasaan-po-menu-staging'),live=await active('ragasaan-po-live');
+          assert.equal(qa.version,'36fb88e2-187e-474b-bf1c-43fe2c8d8f6a','QA active version differs from just-deployed candidate');
+          const settings=await cf('/workers/scripts/ragasaan-po-menu-staging/settings');
+          const d1=settings.bindings.filter(b=>b.type==='d1'),r2=settings.bindings.filter(b=>b.type==='r2_bucket');
+          assert.equal(d1.length,1);assert.equal(d1[0].name,'MENU_STAGING_DB');assert.equal(d1[0].id??d1[0].database_id,'1df63a46-8d9f-4062-a3ba-49b82d43743b');
+          assert.equal(r2.length,1);assert.equal(r2[0].bucket_name,'ragasaan-po-menu-qa-logos-mwxk6db6-89b37287');
+          console.log(JSON.stringify({qa,live,qaBindingsVerified:true}));
+          JS
+      - name: Verify current public QA UI, protected API boundaries and exact dispatch stylesheet markers
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const host='https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev';
+          async function check(path,status,markers=[]){
+           let last;
+           for(let i=0;i<10;i++){
+            try{
+             const result=await fetch(host+path+'?qa_release=a68c9afe-'+i,{redirect:'manual',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(15000)});
+             assert.equal(result.status,status,path+' HTTP');
+             const body=await result.text();
+             for(const marker of markers)assert.ok(body.includes(marker),path+' missing expected marker '+marker);
+             console.log(path+' HTTP '+status+' verified');return;
+            }catch(e){last=e;console.log('Attempt '+(i+1)+' '+e.message);await new Promise(r=>setTimeout(r,3000));}
+           }
+           throw last;
+          }
+          await check('/',200,['id="ops-global-dispatch-alert"']);
+          await check('/api/setup/status',200,['"needsSetup":false']);
+          for(const p of ['/api/auth/me','/api/ops/dispatch-alerts','/api/ops/events','/api/po/options','/api/po/orders'])await check(p,401);
+          await check('/operations-workspaces.css',200,['ops-dispatch-event-header','ops-dispatch-fixed']);
+          await check('/warehouse-guidance.mjs',200,['dispatchEventHeader','dispatchHeaderContent']);
+          await check('/event-sheet-reference.css',200,['reference-overview']);
+          await check('/food-card-print.css',200,['guest-paper']);
+          await check('/event-document-print.css',200,['document-toolbar']);
+          await check('/__menu-local/index.html',200);
+          JS
