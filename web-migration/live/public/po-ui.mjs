@@ -1487,8 +1487,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const requested=String(p.juiceIds?.[meal]||options?.defaults?.juiceIds?.[meal]||"");
    if([...select.options].some(opt=>opt.value===requested))select.value=requested;
   }
-  for(const session of hallFields)$("po-hall-"+session).value=p.halls?.[session]||"";updateHallControls();
-  standalonePackageSelection=p.standalonePackageSelection||null;
+  for(const session of hallFields)$("po-hall-"+session).value=p.halls?.[session]||"";
+  standalonePackageSelection=p.standalonePackageSelection||null;updateHallControls();
   customPORecipes=p.customPORecipes||[];
   if(options?.recipes){const recipes=planningContext?.event?.approvedDrinksPackages?.customRecipes||customPORecipes;options.recipes=[...options.recipes.filter(r=>!r.eventRecipeId),...recipes.map(r=>({name:r.name,category:r.type,eventRecipeId:r.id}))];}
   previousPackagePlan=p.packagePolicy||null;
