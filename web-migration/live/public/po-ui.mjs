@@ -1434,12 +1434,13 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   setTab("preview",true,origin);
   saveDraft();
  }
- async function openDraft(item,fromPlanning=false){
+ async function openDraft(item,fromPlanning=false,context=null){
   const lookup=++lookupSerial;
   const [doc,lookupOptions]=await Promise.all([call("/api/po/orders/"+encodeURIComponent(item.id)),call("/api/po/options")]),p=doc.plan;
   if(lookup!==lookupSerial||!fromPlanning&&($("po-history").hidden||archiveItem?.id!==item.id))return false;
   if(fromPlanning&&doc.order.status!=="Draft")throw Error("Restore the deleted linked PO in Stored POs first.");
-  if(!fromPlanning){
+  if(fromPlanning){planningContext={...context,apply:false};planningReview=null;planningSyncNotice=null;planningSyncRetry=false;}
+  else{
     planningContext=null;planningReview=null;planningSyncNotice=null;planningSyncRetry=false;
     if(p.planningEventId){
      try{planningContext={...await call("/api/planning/event/"+encodeURIComponent(p.planningEventId)),apply:false};}
@@ -1872,8 +1873,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(!permitted("orders"))return;
   if(context.order?.status==="Cancelled")throw Error("Restore the deleted linked PO in Stored POs first.");
   if(context.order){
-   if(!await openDraft(context.order,true))return;
-   planningContext={...context,apply:false};
+   if(!await openDraft(context.order,true,context))return;
    if(canSave()&&(applyLatest||context.event?.approvedDrinksPackages)&&context.order.stale)refreshPlanningDraft();
    else{renderPlanningContext();renderSelection();showAlcohol();updateReview();}
   }else await openNew(context);

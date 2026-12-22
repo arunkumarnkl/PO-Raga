@@ -45,6 +45,7 @@ const customSoftBases=[{id:soft.id,name:soft.name,groups:softGroups.map(g=>({...
 let savedOffer=null;
 const call=async(path,method="GET",body)=>{
  if(path==="/api/drinks-packages")return {canSelect:true,revision:1,packages:[gold,soft],requests:[],options:{products:[],recipes:[],recipeProducts:[]},customAlcoholBases,customSoftBases};
+ if(path==="/api/ops/events")return {events:[{id:"fixture",no:"1",date:"2026-12-26",venue:"QA venue",title:"Synthetic fixture"}]};
  if(method==="GET")return {revision:savedOffer?.eventCustomSoft?2:savedOffer?1:0,event:{sessions:["Lunch","Dinner"]},canConfigureCustomAlcohol:true,eligibleSales:[],packageRows:[],draft:savedOffer};
  if(body.action==="configure-custom-alcohol"){window.customOfferWrite=body;const definition={id:"event-alcohol-test",name:body.offer.name,type:"alcohol",enabled:true,price:body.offer.price,manualCost:body.offer.cost,groups:packageGroups};savedOffer={eventCustomAlcohol:{eventId:"fixture",basis:"gold",definition},selection:{alcohol:{packageId:definition.id,selected:{}},soft:[],special:[]},classificationPending:true};return {ok:true,revision:1};}
  if(body.action==="configure-custom-soft"){window.customSoftWrite=body;const definition={id:"event-soft-test",name:body.offer.name,type:"soft",enabled:true,price:body.offer.price,manualCost:body.offer.cost,format:"Regular",mixersDefault:true,groups:[...softGroups,{id:"mixers",name:"Included Canned mixers",kind:"product",fixed:true,mixerGroup:true,limit:null,choices:[{label:"Canned tonic"}]}]};savedOffer={...savedOffer,eventCustomSoft:{eventId:"fixture",basis:soft.id,mixerFormat:"Canned",definition},selection:{...savedOffer.selection,soft:[{session:body.session,packageId:definition.id,selected:{},mixersRequired:true}]}};return {ok:true,revision:2};}
@@ -111,6 +112,10 @@ await gallery.open();
   await gallery.getByRole("button",{name:"Configure for an event",exact:true}).waitFor();
   await gallery.getByRole("button",{name:"Custom Soft Drinks",exact:true}).click();
   await gallery.getByRole("button",{name:"Configure for an event",exact:true}).waitFor();
+  await gallery.getByRole("button",{name:"Plan event packages",exact:true}).click();
+  await gallery.getByRole("combobox",{name:"Event",exact:true}).selectOption("fixture");
+  await gallery.getByText("Configure one-off custom alcohol package",{exact:true}).waitFor();
+  await gallery.getByText("Configure Custom Soft Drinks package",{exact:true}).waitFor();
   const alcoholConfig=custom.locator("details.dp-workflow-card").filter({has:page.locator("summary").filter({hasText:/^Configure one-off custom alcohol package$/})});
   const prices=custom.locator("details.dp-workflow-card input[type=number][required]");
   assert.equal(await prices.count(),4);

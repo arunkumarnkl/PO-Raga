@@ -370,7 +370,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      async function loadEvent(id){const turn=++generation;area.replaceChildren();if(!id)return;try{
       const event=await call("/api/drinks-packages/event/"+encodeURIComponent(id));if(turn!==generation||token!==serial||profile!==getProfile()||host.hidden)return;
       const saved=event.draft||{};
-      if(saved.eventCustomAlcohol||saved.eventCustomSoft||requestedCustomType&&event.canConfigureCustomAlcohol){
+      if(saved.eventCustomAlcohol||saved.eventCustomSoft||event.canConfigureCustomAlcohol){
        const active=()=>turn===generation&&token===serial&&profile===getProfile()&&!host.hidden&&area.isConnected;
        await mountEventPackagePicker({host:area,eventId:id,call,active,receiptId:id===requestedEventId?receiptId:"",requestedCustomType,say});return;
       }
@@ -675,7 +675,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     const prior=draft.selection?.soft?.find(s=>s.packageId===currentOffer?.definition.id);if(prior)session.value=prior.session;
     field("Apply first to meal",session);field("Mixer format",mixerFormat);content.append(mixerChoices);
    }
-   content.append(make("p",isSoft?"Select mapped items, limits and the mixer format. The saved package can be selected in other eligible meals of this event.":"Choose eligible mapped items and how many may be selected. Regular mixers must be included. This is a private event draft, not a shared master package."),groups,saveOffer,result);
+   content.append(make("p",isSoft?"Select mapped items, limits and the mixer format. The saved package can be selected in other eligible meals of this event.":"Include at least one mapped alcoholic product and regular mixers. Set choice limits. This is a private event draft, not a shared master package."),groups,saveOffer,result);
    result.setAttribute("role","status");saveOffer.type="button";let readers=[];
    function drawGroups(){
     groups.replaceChildren();readers=[];
@@ -716,7 +716,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     try{
      await call(endpoint,"POST",{action:isSoft?"configure-custom-soft":"configure-custom-alcohol",...(isSoft?{session:session.value}:{}),expectedRevision:event.revision,masterRevision:master.revision,offer:{name:name.value,basis:basis.value,price:Number(price.value),cost:Number(cost.value),groups:readers.map(fn=>fn()).filter(Boolean),...(isSoft?{mixerFormat:mixerFormat.value,mixerLabels:mixerChecks.filter(([,n])=>n.checked&&!n.disabled).map(([label])=>label)}:{})}});
      if(active()){cleanupPackageMount();drinksActions?.remove();await mountEventPackagePicker({host,eventId,call,active,locked,onApproved,say,procurementReview});}
-    }catch(e){if(active())result.textContent=e.message;}finally{saveOffer.disabled=false;}
+    }catch(e){if(active())result.textContent=({CUSTOM_ALCOHOL_PRODUCT_REQUIRED:"Select at least one mapped alcohol product. Ask Admin to map the required item if unavailable.",CUSTOM_ALCOHOL_MIXERS_REQUIRED:"Include regular mixers. Ask Admin to map them if unavailable."})[e.message]||e.message;}finally{saveOffer.disabled=false;}
    };
   }
    }

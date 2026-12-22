@@ -46,3 +46,18 @@ test("saved Planning packages refresh linked drafts without consuming private se
  event.approvedDrinksPackages={scopes:[{packageId:"no-drinks",sessions:["Dinner"]}]};
  assert.deepEqual(eventPackageRows(event).map(x=>x.mode),["None","None"]);
 });
+
+test("Linked draft restoration establishes its approved event context before rendering meal-specific fields",()=>{
+ const ui=readFileSync(new URL("../public/po-ui.mjs",import.meta.url),"utf8");
+ const open=ui.slice(ui.indexOf("async function openDraft("),ui.indexOf("const archivePath="));
+ assert.match(open,/if\(fromPlanning\)\{planningContext=\{\.\.\.context,apply:false\}/);
+ assert.ok(open.indexOf("planningContext={...context,apply:false}")<open.indexOf("populateOptions()"));
+ assert.match(ui,/openDraft\(context\.order,true,context\)/);
+});
+test("Eligible Planner sees the full custom package configurator directly, without the catalogue detour",()=>{
+ const picker=readFileSync(new URL("../public/drinks-package-ui.mjs",import.meta.url),"utf8");
+ const event=readFileSync(new URL("../public/operations-workspaces.mjs",import.meta.url),"utf8");
+ assert.match(picker,/if\(saved\.eventCustomAlcohol\|\|saved\.eventCustomSoft\|\|event\.canConfigureCustomAlcohol\)\{/);
+ assert.match(picker,/event\.canConfigureCustomAlcohol&&!locked&&!draft\.commercialWrite&&!draft\.shareWithClient&&!draft\.alcoholService/);
+ assert.match(event,/For Custom Alcohol or Custom Soft Drinks, create the event then open Full package planner/);
+});
