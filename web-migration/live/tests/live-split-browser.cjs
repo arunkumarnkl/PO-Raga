@@ -1602,6 +1602,17 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).count(),0,"Duplicate master navigation must be removed");
   assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
+  assert.equal(await adminPage.locator('[data-admin-tab="drinkpackages"]').count(),0);
+  for(const [tab,label] of [["open-soft-packages","Fixture Soft Package"],["open-drinks-packages","Gold"]]){
+   await adminPage.locator('[data-workspace-target="'+tab+'"]').click();
+   await adminPage.getByRole("button",{name:"Manage packages",exact:true}).click();
+   const cards=adminPage.locator(".raga-master-card");
+   await cards.first().waitFor();
+   assert.equal(await cards.count(),1);
+   assert.ok((await cards.first().innerText()).includes(label));
+   await adminPage.getByRole("button",{name:"Back to package preview"}).click();
+   await adminPage.locator(".raga-package-menu-main").waitFor();
+  }
   await adminPage.locator('[data-workspace-target="open-recipes"]').click();
   await adminPage.locator("#open-recipe-book").click();
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"visible"});

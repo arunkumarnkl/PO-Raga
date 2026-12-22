@@ -19,7 +19,7 @@ export function mountCalculationGuide(host,kind){
  const doc=host.ownerDocument,wrap=doc.createElement("section");wrap.className="unified-calculation-guide";
  const heading=doc.createElement("h3");heading.textContent="Calculation settings";wrap.append(heading);
  const nav=doc.createElement("nav");nav.className="unified-calculation-nav";nav.setAttribute("aria-label","Calculation settings");
- for(const [key,pane,label] of [["staffing","staffmatrix","Staffing"],["drinks","formulas","Drinks PO"],["cclg","cclgformulas","CCLG PO"],["packages","drinkpackages","Drinks Packages"]]){
+ for(const [key,pane,label] of [["staffing","staffmatrix","Staffing"],["drinks","formulas","Drinks PO"],["cclg","cclgformulas","CCLG PO"]]){
   const target=doc.querySelector('[data-admin-tab="'+pane+'"]');if(!target||target.hidden)continue;
   const button=doc.createElement("button");button.type="button";button.textContent=label;button.className="secondary";button.setAttribute("aria-pressed",String(key===kind));button.addEventListener("click",()=>target.click());nav.append(button);
  }
