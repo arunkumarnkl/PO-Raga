@@ -1,4 +1,4 @@
-import {dispatchColumns,compactDispatchEventHeader,dispatchWarning} from "./warehouse-guidance.mjs";
+import {dispatchColumns,dispatchEventHeader,dispatchHeaderContent,dispatchWarning} from "./warehouse-guidance.mjs";
 // Weekly manual preparation quantities, backed by the existing session records.
 export async function mountMiseEnPlace({host,week,call,active}){
  const endpoint="/api/ops/kitchen/mise-en-place?week="+encodeURIComponent(week),d=host.ownerDocument;
@@ -72,10 +72,10 @@ export async function mountMiseEnPlace({host,week,call,active}){
   if(!active()||!data)return;
   const t=el("table"),h=t.createTHead().insertRow(),b=t.createTBody(),f=t.createTFoot().insertRow();
   t.className="mise-week-table ops-dispatch-fixed";
-  t.insertAdjacentHTML("afterbegin",dispatchColumns(["Item","Unit",...data.events.map(compactDispatchEventHeader)]));
+  t.insertAdjacentHTML("afterbegin",dispatchColumns(["Item","Unit",...data.events.map(dispatchEventHeader)]));
   const eventCell=(tr,i,header=false)=>{const td=header?el("th"):el("td");td.className="mise-event mise-col-"+(i%6);tr.append(td);return td;};
   h.append(el("th","Item"),el("th","Unit"));
-  data.events.forEach((e,i)=>{const td=eventCell(h,i,true);td.textContent=compactDispatchEventHeader(e);td.title=headerFor(e);});
+  data.events.forEach((e,i)=>{const td=eventCell(h,i,true);td.innerHTML=dispatchHeaderContent(dispatchEventHeader(e));td.title=headerFor(e);});
   const rows=shownItems();
   for(const [zone,title] of zones){
    const tr=b.insertRow(),td=tr.insertCell();td.colSpan=data.events.length+2;td.className="mise-zone mise-zone-"+zone.toLowerCase();td.append(button((folded.has(zone)?"▸ ":"▾ ")+title,()=>{folded.has(zone)?folded.delete(zone):folded.add(zone);draw();}));
@@ -103,12 +103,12 @@ export async function mountMiseEnPlace({host,week,call,active}){
   const win=d.defaultView.open("","_blank");if(!win){status.textContent="Allow popups to print.";return;}
   const doc=win.document,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
   doc.title="Ragasaan Mise en Place · "+week;
-  doc.head.append(make("style","@page{size:A3 landscape;margin:9mm}body{font:11px Arial,sans-serif;color:#172b3d}table{width:100%;border-collapse:collapse}th,td{border:1px solid #666;padding:4px;vertical-align:top}thead{display:table-header-group}tr{break-inside:avoid}h1{font-size:19px}td,th{print-color-adjust:exact;-webkit-print-color-adjust:exact}"));
+  doc.head.append(make("style","@page{size:A3 landscape;margin:9mm}body{font:11px Arial,sans-serif;color:#172b3d}table{width:100%;border-collapse:collapse}th,td{border:1px solid #666;padding:4px;vertical-align:top}thead{display:table-header-group}tr{break-inside:avoid}h1{font-size:19px}td,th{print-color-adjust:exact;-webkit-print-color-adjust:exact}.ops-dispatch-event-header>span{display:block;text-align:center;overflow-wrap:anywhere}.ops-dispatch-event-no{font-weight:700}"));
   const colors=["#e0eefc","#e3f3e6","#fff0d5","#eee5fa","#fce4eb","#e0f4f2"];
   doc.body.append(make("h1","RAGASAAN · Kitchen Mise en Place"),make("p","Week beginning "+week+" · Saved quantities only"));
   for(let offset=0;offset<data.events.length;offset+=6){
    const events=data.events.slice(offset,offset+6),t=make("table"),h=t.createTHead().insertRow(),b=t.createTBody();
-   ["Item","Unit",...events.map(headerFor)].forEach((v,i)=>{const c=make("th",v);if(i>=2)c.style.background=colors[(offset+i-2)%6];h.append(c);});
+   ["Item","Unit",...events.map(dispatchEventHeader)].forEach((v,i)=>{const c=make("th");c.innerHTML=dispatchHeaderContent(v);if(i>=2)c.style.background=colors[(offset+i-2)%6];h.append(c);});
    for(const [zone,title] of zones){
     const r=b.insertRow(),c=r.insertCell();c.colSpan=events.length+2;c.textContent=title;c.style.fontWeight="bold";
     for(const item of data.items.filter(i=>i.zone===zone&&events.some(e=>cell(e,i).quantity!==null))){

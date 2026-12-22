@@ -92,3 +92,18 @@ export function dispatchAlerts(label,messages,level="warning"){
  if(!messages.length)return "";
  return '<details class="ops-dispatch-alert ops-dispatch-alert-'+(level==="danger"?"danger":"warning")+'" role="alert"><summary>⚠ '+dispatchEsc(label)+' · '+messages.length+'</summary><ul>'+messages.map(m=>'<li>'+dispatchEsc(m)+'</li>').join("")+'</ul></details>';
 }
+
+// Visible event column header: preserve full names and show the existing
+// day/month format. Keep compactDispatchEventHeader for textual status messages.
+export function dispatchEventHeader(event){
+ const date=String(event?.date||"");
+ return {kind:"dispatch-event",no:String(event?.no||event?.id||"—"),
+  venue:String(event?.venue||event?.venueName||"—"),
+  date:/^\d{4}-\d{2}-\d{2}$/.test(date)?date.slice(8,10)+"/"+date.slice(5,7):"—",
+  fullDate:date};
+}
+export function dispatchHeaderContent(header){
+ if(header?.kind!=="dispatch-event")return dispatchEsc(header);
+ const no=dispatchEsc(header.no),venue=dispatchEsc(header.venue),date=dispatchEsc(header.date);
+ return '<span class="ops-dispatch-event-header"><span class="ops-dispatch-event-no" title="'+no+'">'+no+'</span><span class="ops-dispatch-event-venue" title="'+venue+'">'+venue+'</span><span class="ops-dispatch-event-date" title="'+dispatchEsc(header.fullDate||header.date)+'">'+date+'</span></span>';
+}

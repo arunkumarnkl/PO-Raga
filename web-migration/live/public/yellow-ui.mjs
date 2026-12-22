@@ -1,10 +1,10 @@
 // Yellow Zone quantity authority: editable Kitchen inputs or read-only saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
-import {zonePage,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd,dispatchColumns,dispatchName,dispatchWarning} from "./warehouse-guidance.mjs";
+import {zonePage,dispatchEventHeader,dispatchHeaderContent,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd,dispatchColumns,dispatchName,dispatchWarning} from "./warehouse-guidance.mjs";
 import {YELLOW_CATEGORIES} from "./yellow-zone.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
-const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+(cls==="ops-yellow-table"?' ops-dispatch-fixed':'')+'">'+(cls==="ops-yellow-table"?dispatchColumns(heads):"")+'<thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+
+const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+(cls==="ops-yellow-table"?' ops-dispatch-fixed':'')+'">'+(cls==="ops-yellow-table"?dispatchColumns(heads):"")+'<thead><tr>'+heads.map(x=>'<th>'+dispatchHeaderContent(x)+'</th>').join("")+'</tr></thead><tbody>'+
  (rows.join("")||'<tr><td colspan="'+heads.length+'">No items match this filter.</td></tr>')+'</tbody></table></div>';
 const categoryChoices=(list,selected,field)=>'<select '+field+'>'+[["","All Yellow categories"],...list.map(x=>[x,x])].map(([id,label])=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>').join("")+'</select>';
 const num=x=>x===null||x===undefined?"—":String(x);
@@ -26,7 +26,7 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
   '<button type="button" data-ops-action="yellow-filter:without" class="'+(filter==="without"?"primary":"secondary")+'">Without qty</button></div>';
  if(view==="weekly"){
   const {shown,empty,nav}=zonePage(events,page);
-  const headers=["ID / SKU","Item / Product","Source","Unit",...shown.map(compactDispatchEventHeader),...empty,"Week Qty","Review"];
+  const headers=["ID / SKU","Item / Product","Source","Unit",...shown.map(dispatchEventHeader),...empty,"Week Qty","Review"];
   const body=[];
   for(const [cat,subset] of dispatchGroups(rows,"category",cats)){
    body.push(dispatchHeading(cat,headers.length,data.canEdit&&shown.length?dispatchCategoryAdd(cat):""));
@@ -101,7 +101,7 @@ export function yellowPrintMarkup(data,category=""){
  const events=data?.events||[],rows=data?.rows||[];
  const groups=Array.from({length:Math.max(1,Math.ceil(events.length/6))},(_,i)=>events.slice(i*6,(i+1)*6));
  return groups.map((selected,i)=>{
-  const heads=["Product name / Source","Unit",...selected.map(compactDispatchEventHeader),"Page qty","Checked"];
+  const heads=["Product name / Source","Unit",...selected.map(dispatchEventHeader),"Page qty","Checked"];
   const body=[];
   for(const [cat,matching] of dispatchGroups(rows.filter(row=>selected.some(e=>Number(row.events?.[e.id]?.qty)>0)),"category",data?.categories||[])){
    body.push(dispatchHeading(cat,heads.length));

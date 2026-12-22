@@ -999,3 +999,15 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
  .ops-dispatch-compact-alert{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
  .ops-dispatch-compact-alert button{min-height:24px!important;padding:2px 6px!important}
 }
+
+/* Event columns share a compact three-line heading across every dispatch list. */
+.ops-dispatch-event-header{display:block;text-align:center;line-height:1.25;max-width:100%}
+.ops-dispatch-event-header>span{display:block;max-width:100%;min-width:0}
+.ops-dispatch-event-no{font-weight:750}
+.ops-dispatch-event-date{font-weight:500;font-variant-numeric:tabular-nums}
+@media screen{
+ .ops-dispatch-event-header>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media print{
+ .ops-dispatch-event-header>span{white-space:normal;overflow-wrap:anywhere}
+}

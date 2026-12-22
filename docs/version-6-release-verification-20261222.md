@@ -84,3 +84,11 @@ are included in this change.
   PO scope, then revoke the temporary account after QA. Do not commit login
   credentials or change the shared role policy. Account provisioning and
   authenticated staging acceptance are separate release gates.
+
+## Three-line dispatch event headers
+Blue, Yellow, Purple, Green, combined Mise en Place, Finance weekly additions
+and transferred manual records share a stacked event number / full venue
+name / day-month heading. Screen columns retain the previous fixed widths
+and long venue names have full-title hover text. Printed headings can wrap
+long venues while retaining the three-field order. Existing pagination and
+quantities are unchanged.

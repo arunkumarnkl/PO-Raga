@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {zonePage,compactDispatchEventHeader,dispatchTotal,dispatchColumns,dispatchName,dispatchWarning,dispatchAlerts} from "../public/warehouse-guidance.mjs";
+import {zonePage,compactDispatchEventHeader,dispatchTotal,dispatchColumns,dispatchName,dispatchWarning,dispatchAlerts,dispatchEventHeader,dispatchHeaderContent} from "../public/warehouse-guidance.mjs";
 import {renderYellowDispatch} from "../public/yellow-ui.mjs";
 for(const count of [0,3,8,9,16,17])test("weekly zone slots "+count,()=>{
  const events=Array.from({length:count},(_,i)=>({id:"evt"+i,no:String(i+1)}));
@@ -22,7 +22,7 @@ test("zone event labels use number, venue and day/month; empty slots stay empty"
  assert.equal(compactDispatchEventHeader(event),"12 · AP · 26/12");
  assert.equal(grid.empty.length,7);
  const html=renderYellowDispatch({data:{ok:true,events:[event],rows:[{id:"j",name:"Jug",category:"Other",events:{e1:{qty:0}}}]}});
- assert.match(html,/<th>12 · AP · 26\/12<\/th>/);
+ assert.match(html,/<span class="ops-dispatch-event-no" title="12">12<\/span><span class="ops-dispatch-event-venue" title="Addington Palace">Addington Palace<\/span><span class="ops-dispatch-event-date" title="2026-12-26">26\/12<\/span>/);
  assert.match(html,/<strong>0<\/strong>/);
 });
 test("dispatch totals preserve explicit zeros and exclude unknown quantities",()=>{
@@ -60,4 +60,15 @@ test("Yellow uses compact review warning with full detail without changing quant
   assert.match(html,/<strong>0<\/strong>/);
   assert.match(html,/role="img" tabindex="0" aria-label="(?:Possible PO\/Kitchen overlap — review|Review overlapping sources)"/);
  }
+});
+
+test("stacked header shows full venue, escapes event content, and retains fixed event column",()=>{
+ const header=dispatchEventHeader({no:'E<1>',venue:'Long venue & hall "A"',date:'2026-12-22'});
+ const markup=dispatchHeaderContent(header);
+ assert.match(markup,/ops-dispatch-event-no[^>]*>E&lt;1&gt;<\/span>/);
+ assert.match(markup,/ops-dispatch-event-venue[^>]*>Long venue &amp; hall &quot;A&quot;<\/span>/);
+ assert.match(markup,/ops-dispatch-event-date[^>]*>22\/12<\/span>/);
+ assert.match(dispatchColumns([header,""]),/ops-dispatch-col-event.*ops-dispatch-col-event/);
+ assert.equal(dispatchHeaderContent(""),"");
+ assert.equal(dispatchHeaderContent("Unit"),"Unit");
 });
