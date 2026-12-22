@@ -1,6 +1,6 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -1075,6 +1075,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   draft.push(p);selected=p.id;changed();draw();
  });
  add.hidden=type==="alcohol";
+ const house=type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")?btn(tools,"House wine settings",()=>{if(!busy){selected="@house";draw();}}):null;
  const save=btn(tools,"Save package master",async()=>{
   if(busy||!active())return;busy=true;save.disabled=add.disabled=true;editor.inert=true;
   try{
@@ -1104,6 +1105,27 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   for(const p of draft){
    if(type&&p.type!==type)continue;
    const card=make("button");card.type="button";card.className="drinks-package-card raga-master-card";card.setAttribute("aria-pressed",String(p.id===selected));card.append(make("strong",packageDisplayName(p)),make("small",(p.type==="alcohol"?"Alcohol":"Soft drinks")+" · "+(p.enabled?"Enabled":"Archived")));card.onclick=()=>{if(!busy){selected=p.id;draw();}};cards.append(card);
+  }
+  if(house){
+   house.setAttribute("aria-pressed",String(selected==="@house"));
+   if(selected==="@house"){
+    editor.append(make("h3","House wine settings"),make("p","Choose Gold first, then copy to all tiers or set each separately. Only matching labels are copied. Champagne stays separate from Prosecco. Save package master to apply."));
+    const tiers=()=>houseWineTiers(draft,data.options.products);
+    btn(editor,"Copy Gold wines to all tiers",()=>{
+     try{applyGoldHouseWines(tiers());changed();draw();status.textContent="Copied matching wines to all tiers. Review before saving.";}
+     catch(e){status.textContent=e.message;}
+    });
+    for(const tier of tiers()){
+     const fields=make("div");fields.className="dp-dropdown-grid";
+     editor.append(make("h4",tier.name),fields);
+     for(const row of tier.rows){
+      if(!row.choice){fields.append(make("p",row.label+" — review the group in "+tier.name));continue;}
+      const control=select(fields,tier.name+" · "+row.label,[["","Unmapped — review required"],...row.options],row.choice.ref,v=>{row.set(v);changed();if(row.choice.label!==row.label)draw();});
+      control.style.maxWidth="100%";
+     }
+    }
+    return;
+   }
   }
   const p=draft.find(x=>x.id===selected);if(!p)return;
   editor.append(make("h3",packageDisplayName(p)));
