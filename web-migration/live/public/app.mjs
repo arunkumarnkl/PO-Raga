@@ -209,6 +209,7 @@ function showWorkspaceTabs(group,activeId=""){
   refreshHeaderActions();
  }
  function showTool(active){
+  if(active!=="planning-workspace")planningNavigation++;
   if(!active)rememberPlanningEvent(null);
   if(active==="dashboard-home"||!active||active==="ops-event-workspace")eventWorkspaceReturnId="";
   $("selected-event-return").hidden=!active||active==="dashboard-home"||(!eventWorkspaceReturnId&&active==="planning-workspace")||!selectedPlanningEvent;
@@ -442,7 +443,7 @@ function showAccountAppearance(data){
  accountAppearance=data?.defaults&&data?.personal?data:null;
  setThemeScope();
 }
-let selectedHistoryKind="CCLG",planningUI=null,planningMountPromise=null,planningEpoch=0;
+let selectedHistoryKind="CCLG",planningUI=null,planningMountPromise=null,planningEpoch=0,planningNavigation=0;
 function resetPlanningWorkspace(){
  planningEpoch++;
  planningUI?.dispose();
@@ -453,7 +454,8 @@ function resetPlanningWorkspace(){
 async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  if(tab==="Report"&&!can(signedIn,"reports")){say("Your account does not have Reports access.");return;}
  if(tab==="Admin"){if(signedIn?.role==="Admin")document.querySelector('[data-admin-tab="users"]').click();return;}
- const epoch=planningEpoch;
+ const epoch=planningEpoch,visit=++planningNavigation;
+ const outdated=()=>epoch!==planningEpoch||visit!==planningNavigation;
  try{
   showTool("planning-workspace");
   $("dashboard-portfolio-root").hidden=true;
@@ -461,6 +463,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   if(poTab){lastPurchaseTab=poTab;showWorkspaceTabs("purchase",poTab);}
   else if(tab==="Staffing")showWorkspaceTabs("staffing","open-staffing");
   if(!planningUI){
+   const joining=!!planningMountPromise;
    if(!planningMountPromise){
     planningMountPromise=(async()=>{
      const host=$("planning-host"),shadow=host.shadowRoot||host.attachShadow({mode:"open"});
@@ -498,13 +501,13 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
     })();
    }
    await planningMountPromise;
-   if(epoch!==planningEpoch)return;
+   if(outdated())return;
    if(!planningUI){planningMountPromise=null;return;}
-   if(tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
+   if(joining||tab!=="Plan"||planId||marker)await planningUI.openTab(tab,planId);
   }else await planningUI.openTab(tab,planId);
-  if(epoch!==planningEpoch)return;
+  if(outdated())return;
   if(marker&&marker!=="fresh-order")await planningUI.refresh(planId,marker);
-  if(epoch!==planningEpoch)return;
+  if(outdated())return;
   if(poTab)showWorkspaceTabs("purchase",poTab);
   else if(tab==="Staffing")showWorkspaceTabs("staffing","open-staffing");
   else if(tab==="Report"){showWorkspaceTabs(null);dashboard.highlight("reports");}
@@ -517,7 +520,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   $("dashboard-portfolio-root").hidden=true;
   if(marker==="fresh-order")planningUI.startOrder?.(tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG");
  }catch(e){
-  if(epoch!==planningEpoch)return;
+  if(outdated())return;
   planningMountPromise=null;
   say("Planning workspace: "+e.message);
  }
