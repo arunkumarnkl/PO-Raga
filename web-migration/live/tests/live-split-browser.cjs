@@ -930,6 +930,11 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
+  if(process.env.PO_TEST_PLANNER_QA_ONLY==="1"){
+   const context=await browser.newContext({viewport:{width:1600,height:900}}),base="http://127.0.0.1:"+server.address().port;
+   try{await context.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(context,base);}finally{await context.close();}
+   return;
+  }
   const counterContext=await browser.newContext({viewport:{width:1600,height:900}});
   try{const base="http://127.0.0.1:"+server.address().port;await counterContext.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(counterContext,base,{counterOnly:true});}finally{await counterContext.close();}
   if(process.env.PO_TEST_EVENT_PREVIEW_ONLY==="1")return;
@@ -1797,6 +1802,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path==="/api/ops/kitchen-requirements/"+e.id)return {ok:true,eventId:e.id,revision:1,rows:[],linked:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",unit:"Each",qty:4,source:"Yellow Zone"}],editable:true,catalogue:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",unit:"Each",category:"Accessories"}],sessions,hall:e.hall};
     if(path.startsWith("/api/ops/venue-prep/"))return {fullHire:false};
     if(path.startsWith("/api/ops/finance/extras?"))return {extras:[]};
+    if(path.startsWith("/api/ops/kitchen/mise-en-place?"))return {canEdit:true,planningRevision:1,items:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",department:"Accessories",unit:"Each"}],events:Array.from({length:9},(_,i)=>({id:"mise-"+i,no:"MISE-"+(i+1),date:e.date,venue:e.venue,sessions:["Lunch"],cells:{},completed:false,stale:false,revision:0}))};
     if(path.startsWith("/api/ops/blue-zone?"))return {ok:true,week:"2026-12-07",events:[e],rows:[],catalog:[],canEdit:true};
     if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,canEdit:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
     if(path==="/api/ops/yellow/event/"+e.id)return yellow;
@@ -2035,6 +2041,18 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   assert.deepEqual(await kitchen.locator(".ops-mise-zone-nav button").allTextContents(),["All zones","Purple Zone","Green Zone","Yellow Zone"]);
   assert.equal(await kitchen.locator("[data-mise-en-place]").count(),1,"All zones shows the weekly Mise en Place overview");
    assert.equal(await kitchen.locator("[data-kitchen-requirements]").count(),0,"No duplicate requirements editor in the all-zones overview");
+  const mise=kitchen.locator("[data-mise-en-place]"),matrix=mise.locator(".mise-week-table");
+  await matrix.waitFor();
+  assert.equal(await matrix.locator("thead th").count(),10,"Eight fixed event slots plus Item / Unit");
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").last().innerText(),"MISE-8");
+  await mise.getByRole("button",{name:"Next",exact:true}).click();
+  assert.equal(await matrix.locator("thead th").count(),10);
+  assert.equal(await matrix.locator("thead th[aria-hidden=true]").count(),7);
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").innerText(),"MISE-9");
+  assert.equal(await matrix.locator("tfoot input[type=checkbox]").count(),1);
+  await mise.getByRole("button",{name:"Previous",exact:true}).click();
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").count(),8);
+
   await kitchen.locator('[data-ops-action="kitchen-dispatch:YELLOW"]').click();
   await kitchen.locator(".ops-yellow-dispatch").waitFor();
    assert.equal(await kitchen.locator("[data-kitchen-requirements][data-zone-filter=YELLOW]").count(),1,"Yellow Zone retains its zone-filtered operational requests");

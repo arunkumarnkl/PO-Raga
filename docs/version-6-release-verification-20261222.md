@@ -114,3 +114,38 @@ quantities are unchanged.
   Full build, cross-module browser and authenticated save acceptance still required;
   previous broad local run reported eight failures with missing dependencies/assets.
   No production, cloud data or supplier dispatch changes.
+
+## Original nine-page Word document reconciliation — 22 December
+
+Reviewed the 21 December root `ver 6.docx` (nine pages, not the November
+Staff Timing document). This is a release checklist, not a declaration of user
+acceptance. Code/test evidence is distinguished from real staging acceptance.
+
+| Word page | Requested area | Current evidence / release follow-up |
+|---|---|---|
+| 1 | Recurring 503 | Retry/clear error and linked removal guards; service-unavailable tests. Real 503 diagnosis requires the actual failing request/log/Ray ID. |
+| 1–3 | Unified weekly zone table, 8 slots including blanks, category add, manual quantity, positive-only print | Existing individual-zone pagination and category editors; combined Mise en Place now also pages eight and prints only positive rows. Browser fixture checks 9 events and blank slots. Verify ordinary Planner/OPS permissions, all zone editors, merged custom demands and multi-meal editing on staging. |
+| 2 | Redesign; safe event/sheet removal | Existing workspace redesign and event-removal tests; no operational event deleted in QA. Verify controlled disposable event and referenced record protection. |
+| 2–3 | Food allergen info, menu/print design, MC empty handling | Food-card-declaration, menu-print-heading-design, menu-print-wording and menu-allergen-revisions tests; verify screen and all official print formats. Preserve essential service verification in workflow rather than unverified allergen-free claims. |
+| 2 | Recipe Book/Indian/Other tabs | Dedicated drinks tabs; Indian drink mocktail category tests reflect later clarification. Verify navigation for Planner and Admin. |
+| 2, 4–5, 9 | Standard/Table/Silver/Gold/custom soft, Gold/Diamond/Platinum/custom alcohol, no inapplicable custom choice, mapped mixers, prices, client/menu/Finance/PO sync | Named-package, arrival-tier, custom-alcohol/soft, package-picker and staging-package-refresh tests. Existing commercial approvals retained; verify private custom choice and linked procurement end to end, including client-supplied alcohol exclusion. |
+| 3–4 | Evening arrival, same-time itinerary, blank ownership, editable activity, buffet course counter | Itinerary-spans, itinerary-menu-sync, event timing and live-station counter tests. Verify generated/locked activity and manual text under real staging role. |
+| 5–6 | Staff/Ragasaan Team and Resource merge, individual monthly/meal formulas, global navigation/table freeze, compact reports, Office item placement | Staff directory, formula matrix, product browser, planning report and zone tests; inspect remaining duplicate navigation and sticky columns across modules on browser. |
+| 7 | Thali/Katori material IDs and formulas | Thali service mapping and CCLG identity/formula tests; verify actual classified product links. |
+| 7–8 | Event Sheet preview while staffing/PO; horizontal navigation; staff count inconsistency; all CCLG items/formula table | Browser preview, staffing and CCLG formula matrix tests; verify the cited real staff-count example rather than assuming a screenshot is resolved. |
+| 8 | Supplier catalogue compactness, role-wise staffing rows, Travel Agreed linked driver | Supplier catalogue, department staffing and van schedule tests; inspect real role and driver allocation in staging. Catalogue review retained for distinct supplier offers. |
+| 8–9 | Resource tabs and Event List report | Resource product browser, staff profile, venue profile and planning report coverage; verify all requested report fields and export filters. |
+| 9 | Package and Event Sheet bidirectional sync; compact layouts | Current linked PO references, explicit count adoption and logistics/stock warning changes; verify approved package changes and saved PO revisions in authenticated staging. |
+
+Release holds: source build and CI on exact candidate; authenticated staged
+acceptance (Planner, Operations, Kitchen, Finance, Admin / client boundaries);
+unreproduced 503 and any unresolved document gaps; backup and production
+preflight. Do not mark the original Word checklist fully complete on the basis
+of unit tests alone.
+
+Packaging correction: preserve unchanged 175000/265000/440000 Planning limits;
+consolidated CSS variants and comments instead of increasing them. Local unified
+production build passed (public 601290/620000; Planning 174750/175000 core,
+264271/265000 workspace, 439020/440000 combined); full local suite 1490/1490.
+Local Chromium executable could not launch (binary missing behind wrapper), so
+new nine-event browser assertions require CI or a working installed browser.
