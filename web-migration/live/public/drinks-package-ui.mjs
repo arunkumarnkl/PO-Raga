@@ -1,6 +1,6 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {goldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -1110,12 +1110,20 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
    card.className="drinks-package-card raga-master-card";
    card.setAttribute("aria-pressed",String(selected==="@house"));
    if(selected==="@house"){
-    const fields=make("div");fields.className="dp-dropdown-grid";
-    editor.append(make("h3","Gold · House wine settings"),make("p","Choose the products used for new Gold orders. Guest labels stay the same. Use Save package master to apply changes."),fields);
-    for(const {label,choice,options} of goldHouseWines(draft,data.options.products)){
-     if(!choice){fields.append(make("p",label+" — review the group in Gold."));continue;}
-     const control=select(fields,label,[["","Unmapped — review required"],...options],choice.ref,v=>{choice.ref=v;changed();});
-     control.style.maxWidth="100%";
+    editor.append(make("h3","House wine settings"),make("p","Choose Gold first, then copy to all tiers or set each separately. Only matching labels are copied. Champagne stays separate from Prosecco. Save package master to apply."));
+    const tiers=()=>houseWineTiers(draft,data.options.products);
+    btn(editor,"Copy Gold wines to all tiers",()=>{
+     try{applyGoldHouseWines(tiers());changed();draw();status.textContent="Copied matching wines to all tiers. Review before saving.";}
+     catch(e){status.textContent=e.message;}
+    });
+    for(const tier of tiers()){
+     const fields=make("div");fields.className="dp-dropdown-grid";
+     editor.append(make("h4",tier.name),fields);
+     for(const row of tier.rows){
+      if(!row.choice){fields.append(make("p",row.label+" — review the group in "+tier.name));continue;}
+      const control=select(fields,tier.name+" · "+row.label,[["","Unmapped — review required"],...row.options],row.choice.ref,v=>{row.set(v);changed();if(row.choice.label!==row.label)draw();});
+      control.style.maxWidth="100%";
+     }
     }
     return;
    }

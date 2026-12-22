@@ -1917,16 +1917,33 @@ export function proposeProcurementChoices(initial,packages,sessions,review){
  return {selection,added,unresolved:[...new Set(unresolved)]};
 }
 
-// House settings edit the same product references as the full Gold editor.
-export function goldHouseWines(packages,products){
- const gold=packages.find(p=>p.type==="alcohol"&&p.id==="gold");
- if(!gold)return [];
- return [["wine-red","House Red",/^red wine$/i],["wine-white","House White",/^white wine$/i],["welcome","Prosecco",/^(prosecco|sparkling wine\s*\/\s*champagne)$/i]].map(([id,label,category])=>{
-  const group=gold.groups.find(g=>g.kind==="product"&&g.id===id);
-  const matches=group?.choices.filter(c=>c.label.trim().toLowerCase()===label.toLowerCase())||[];
-  const choice=matches.length===1?matches[0]:null;
-  const options=products.filter(x=>category.test(x.category.trim())).map(x=>[x.id,x.label]);
-  if(choice?.ref&&!options.some(([ref])=>ref===choice.ref))options.push([choice.ref,"Existing mapping — review in Gold"]);
-  return {label,choice,options};
+// Edit the same references as the full tier editors. Never guess a catalogue ID.
+export function houseWineTiers(packages,products){
+ const specs=[["wine-red","House Red",/^red wine$/i],["wine-white","House White",/^white wine$/i],["welcome","Welcome wine",/^(prosecco|champagne|sparkling wine\s*\/\s*champagne)$/i]];
+ return ["gold","diamond","platinum"].flatMap(id=>{
+  const p=packages.find(x=>x.type==="alcohol"&&x.id===id);
+  if(!p)return [];
+  const rows=specs.map(([key,label,category])=>{
+   const group=p.groups.find(g=>g.kind==="product"&&g.id===key);
+   const welcome=key==="welcome";
+   const matches=group?.choices.filter(c=>welcome?group.fixed&&group.choices.length===1:c.label.trim().toLowerCase()===label.toLowerCase())||[];
+   const choice=matches.length===1?matches[0]:null;
+   const pool=products.filter(x=>category.test(String(x.category).trim()));
+   const options=pool.map(x=>[x.id,x.label]);
+   if(choice?.ref&&!pool.some(x=>x.id===choice.ref))options.push([choice.ref,"Existing mapping — review in "+p.name]);
+   const set=ref=>{
+    const product=pool.find(x=>x.id===ref);
+    if(!choice||ref&&!product)throw Error("Review "+p.name+" · "+label);
+    choice.ref=ref;
+    if(welcome&&product)choice.label=/prosecco/i.test(product.label)?"Prosecco":/champagne/i.test(product.label)?"House Champagne":product.label;
+   };
+   return {label:welcome&&choice?choice.label:label,choice,options,set,valid:!!choice&&pool.some(x=>x.id===choice.ref)};
+  });
+  return [{id,name:p.name,rows}];
  });
+}
+export function applyGoldHouseWines(tiers){
+ const gold=tiers.find(t=>t.id==="gold");
+ if(!gold||!gold.rows.every(r=>r.valid)||tiers.some(t=>t.rows.some(r=>!r.choice)))throw Error("Select all three Gold wines and review missing tier choices first.");
+ for(const t of tiers)if(t!==gold)t.rows.forEach((r,i)=>{if(r.label===gold.rows[i].label)r.set(gold.rows[i].choice.ref);});
 }
