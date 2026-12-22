@@ -1075,6 +1075,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   draft.push(p);selected=p.id;changed();draw();
  });
  add.hidden=type==="alcohol";
+ const house=type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")?btn(tools,"House wine settings",()=>{if(!busy){selected="@house";draw();}}):null;
  const save=btn(tools,"Save package master",async()=>{
   if(busy||!active())return;busy=true;save.disabled=add.disabled=true;editor.inert=true;
   try{
@@ -1105,10 +1106,8 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
    if(type&&p.type!==type)continue;
    const card=make("button");card.type="button";card.className="drinks-package-card raga-master-card";card.setAttribute("aria-pressed",String(p.id===selected));card.append(make("strong",packageDisplayName(p)),make("small",(p.type==="alcohol"?"Alcohol":"Soft drinks")+" · "+(p.enabled?"Enabled":"Archived")));card.onclick=()=>{if(!busy){selected=p.id;draw();}};cards.append(card);
   }
-  if(type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")){
-   const card=btn(cards,"House wine settings",()=>{if(!busy){selected="@house";draw();}});
-   card.className="drinks-package-card raga-master-card";
-   card.setAttribute("aria-pressed",String(selected==="@house"));
+  if(house){
+   house.setAttribute("aria-pressed",String(selected==="@house"));
    if(selected==="@house"){
     editor.append(make("h3","House wine settings"),make("p","Choose Gold first, then copy to all tiers or set each separately. Only matching labels are copied. Champagne stays separate from Prosecco. Save package master to apply."));
     const tiers=()=>houseWineTiers(draft,data.options.products);
