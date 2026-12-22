@@ -30,7 +30,7 @@ const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test
 const monday=d=>{const x=new Date(d+"T12:00:00Z");if(!Number.isFinite(+x))return "";x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10);};
 const currentDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const relativeKitchenWeek=offset=>{const d=new Date(monday(currentDate())+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+7*offset);return d.toISOString().slice(0,10);};
-const th=(s)=>"<th>"+dispatchHeaderContent(s)+"</th>";
+const th=(s)=>"<th>"+(s?.kind==="dispatch-event"?dispatchHeaderContent(s):esc(s))+"</th>";
 const table=(head,rows,cls="")=>{const fixed=/\bops-(?:blue-table|weekly-matrix|kitchen-entry|dispatch-extra-table)\b/.test(cls);return '<div class="ops-work-grid"><table class="'+cls+(fixed?' ops-dispatch-fixed':'')+'">'+(fixed?dispatchColumns(head):"")+'<thead><tr>'+head.map(th).join("")+"</tr></thead><tbody>"+(rows.length?rows.join(""):'<tr><td colspan="'+head.length+'">No records found.</td></tr>')+"</tbody></table></div>";};
 const opt=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected===v?' selected':'')+'>'+esc(label)+'</option>';
 // Local feedback stays with the action, even when the global status is off screen.

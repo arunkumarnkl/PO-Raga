@@ -29,7 +29,7 @@ jobs:
           RELEASE_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          [[ "$RELEASE_REF" == 'refs/heads/feature/live-station-counter-staffing-20261220' ]]
+          [[ "$RELEASE_REF" == 'refs/heads/fix/ver6-food-cards-20261221' ]]
           [[ "$CONFIRM" == "UNIFIED_QA_ONLY:$REVIEWED_SHA" ]] || {
             echo 'Select the reviewed PR branch and enter UNIFIED_QA_ONLY:<its full commit SHA>. No deployment performed.'
             exit 1
@@ -86,7 +86,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           node scripts/validate-unified-qa.mjs
-          npx --no-install wrangler deploy --config wrangler.staging.example.json
+          npx --no-install wrangler deploy --config wrangler.staging.example.json --keep-vars
       - name: Verify QA UI and protected API boundaries (no account or event writes)
         run: |
           set -euo pipefail
