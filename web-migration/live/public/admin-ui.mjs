@@ -498,6 +498,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(!fresh||fresh.revision<=m.revision)throw Error("Changes were saved but the refreshed master could not be verified. Refresh Products and check D1 before editing again.");
     status("Saved "+operations.length+" products · D1 revision "+fresh.revision+". Showing the updated records below.");
    },
+   openOffers:allowed("supplierCatalogue")?p=>showProductView("supplier",p).catch(e=>status(e.message,true)):null,
    edit:i=>showEditForm(i,false),add:seed=>showEditForm(-1,true,seed),match:(ref,id)=>productsUI.showProductMatch(m,ref,id,async(reference,productId)=>{
     try{await call("/api/planning/warehouse-catalog","PATCH",{expectedRevision:m.productAvailability.planningRevision,reference,productId});
      await showDataset("ingredients",container);status("Warehouse reference matched. PO routing is unchanged.");}
@@ -1171,7 +1172,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(dataset==="venue"){const link=$("open-venues");if(link&&!link.hidden)link.click();return;}
   await showDataset(dataset,parentFor("vendors"));
  }
- async function showProductView(view){
+ let productViewRequest=0;
+ async function showProductView(view,productScope=null,returnId=null){
+  const request=++productViewRequest;
   if(view==="routing"&&getProfile()?.role!=="Admin")return;
   if(view==="supplier"&&!allowed("supplierCatalogue"))return;
   if(view==="catalogue"&&!allowed("ingredients"))view="supplier";
@@ -1185,9 +1188,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
   if(activeProductView==="routing")await onRoutingOpen();
   else if(activeProductView==="supplier"){
-   const profile=getProfile(),active=()=>activeTab==="ingredients"&&activeProductView==="supplier"&&!$("admin-studio").hidden&&profile===getProfile();
-   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients")});
-  }else await showDataset("ingredients",parentFor("ingredients"));
+   const profile=getProfile(),active=()=>request===productViewRequest&&activeTab==="ingredients"&&activeProductView==="supplier"&&!$("admin-studio").hidden&&profile===getProfile();
+   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients"),productScope,onBack:()=>showProductView("catalogue",null,productScope?.id).catch(e=>status(e.message,true))});
+  }else await showDataset("ingredients",parentFor("ingredients"),false,returnId?[returnId]:[]);
  }
  const adminGroups=[["Mise en Place",["zones"]],["Menu Studio Setup",["menuconfig"]],["Calc-Formula",["formulas","cclgformulas","staffmatrix"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow","arrangements"]],["Company & Email",["company","email","appearance"]]];
  const productGroup=["ingredients","additional","prices"];

@@ -40,3 +40,5 @@ jobs:
           "$RUNNER_TEMP/po-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Test the live PO workflow in Chromium with synthetic data
         run: NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node live/tests/live-split-browser.cjs
+      - name: Test inline product editing and exact supplier offer navigation
+        run: NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node live/tests/resource-product-browser.cjs
