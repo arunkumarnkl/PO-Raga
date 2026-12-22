@@ -788,7 +788,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const availabilityWarnings=(last?.availabilityWarnings||[]).filter(w=>String(w.id)===String(row.id));
    if(!garnish(row)&&catalogItem(row.id)&&Number(row.quantity)>0&&!mappedRoute(row.id,row.source)&&!availabilityWarnings.length&&!row.routeParts?.length)
     availabilityWarnings.push({message:"Availability not confirmed · quantity and route retained."});
-   for(const w of availabilityWarnings){const hint=el("small",w.message);hint.className="po-row-warning-text";text.append(hint);}
+   if(availabilityWarnings.length){
+    const message=availabilityWarnings.map(w=>w.message).join("\n");
+    const hint=el("span","⚠");hint.className="po-availability-icon";hint.title=message;hint.tabIndex=0;hint.setAttribute("role","img");hint.setAttribute("aria-label",message);text.append(hint);
+   }
    line.append(select,text);
    const offers=last?.supplierOfferChoices?.[row.id]||[],selectedOffer=supplierOffers[row.id];
    if(!row.routeParts?.length&&(offers.length||selectedOffer)){
@@ -824,7 +827,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
     else removeCategoryProduct(row);
    },isExcluded?"secondary":"secondary po-delete");
    remove.setAttribute("aria-label",(isExcluded?"Restore ":"Remove ")+row.ingredient);
-   remove.classList.add("po-visible-remove");remove.title=isExcluded?"Restore calculated order quantity":"Exclude from this order";
+   remove.classList.add("po-visible-remove");if(!isExcluded)remove.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V3h6v4"/></svg>';remove.title=isExcluded?"Restore calculated order quantity":"Exclude from this order";
    if(canSave()&&byEligible.has(row.id)){
     shown.push(row.id);
     const box=el("input");box.type="checkbox";box.className="po-select-product";box.checked=selectedProducts.has(row.id);
