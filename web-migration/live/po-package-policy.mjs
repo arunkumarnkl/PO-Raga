@@ -31,7 +31,10 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   const opts=await packageOptions(db),custom=normalizeEventRecipes(body.customPORecipes,opts.recipeProducts,opts.recipes);
   plan.customPORecipes=custom;plan.eventCustomRecipes=calculationRecipes(custom);
  }
- if(plan.drinks.some(d=>["Breakfast","Lunch"].includes(d.session))&&!approved?.alcoholService)throw Error("RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION");
+ // An early meal recipe must belong to the approved soft package (or an
+ // explicitly agreed service exception), not the unrelated evening tier.
+ const earlyRecipe=(name,session)=>["Breakfast","Lunch"].includes(session)&&approved?.items?.some(i=>i.kind==="recipe"&&i.productName===name&&i.sessions.includes(session)&&approved.scopes?.some(s=>s.type==="soft"&&s.packageId===i.packageId&&s.sessions.includes(session)));
+ if(!approved?.alcoholService&&plan.drinks.some(d=>["Breakfast","Lunch"].includes(d.session)&&!earlyRecipe(d.name,d.session)))throw Error("RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION");
  if(!approved)return;
  plan.packagePolicy={scopes:approved.scopes||[],items:approved.items||[]};
  if(approved.mixerActivation){
@@ -51,7 +54,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  // Do not guess recipe servings: a configured rate is authoritative; otherwise require the existing recipe input.
  const requiredRecipes=[];
  for(const item of plan.packagePolicy.items.filter(x=>x.kind==="recipe")){
-  const eligible=item.sessions.filter(s=>s==="Reception"||s==="Dinner");
+  const eligible=item.sessions.filter(s=>s==="Reception"||s==="Dinner"||earlyRecipe(item.productName,s));
   if(!eligible.length){requiredRecipes.push({name:item.productName,session:item.sessions.join(" / "),unsupported:true});continue;}
   for(const name of eligible){
    const pax=Number(sessions.find(s=>s.name===name)?.pax||0);

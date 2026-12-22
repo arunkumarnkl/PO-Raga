@@ -7,6 +7,17 @@ export function serviceDrinkSessions(event){
  const allowed=new Set([...(service.sharedSessions||[]),...(service.earlyExceptions||[])]);
  return SERVICE_DRINK_SESSIONS.filter(name=>allowed.has(name)&&event.sessions?.some(s=>s.name===name&&Number(s.pax)>0));
 }
+// Mixed soft and alcohol scopes need explicit session servings even in one hall.
+export function packageDrinkSessions(event,standalone){
+ const service=serviceDrinkSessions(event);if(service)return service;
+ const approved=event?.approvedDrinksPackages,selection=standalone?.selection;
+ const soft=approved?.scopes?.filter(s=>s.type==="soft"&&s.packageId!=="no-drinks")||[];
+ const alcohol=approved?.scopes?.filter(s=>s.type==="alcohol")||[];
+ const early=(approved?.items||[]).filter(i=>i.kind==="recipe").flatMap(i=>i.sessions.filter(s=>["Breakfast","Lunch"].includes(s)));
+ if(approved&&(early.length||soft.length&&alcohol.length))return SERVICE_DRINK_SESSIONS.filter(s=>early.includes(s)||[...soft,...alcohol].some(scope=>scope.sessions.includes(s)&&["Reception","Dinner"].includes(s)));
+ if(selection?.alcohol&&selection.soft.some(x=>["Breakfast","Lunch"].includes(x.session)&&x.packageId!=="no-drinks")||selection?.soft.some(x=>["Breakfast","Lunch"].includes(x.session)&&Object.keys(x.selected||{}).some(k=>/cocktail|mocktail/.test(k))))return SERVICE_DRINK_SESSIONS.filter(s=>standalone.sessions?.some(x=>x.name===s&&Number(x.pax)>0));
+ return null;
+}
 export function serviceRecipeOptions(event,recipes=[]){
  const approved=event?.approvedDrinksPackages,service=approved?.alcoholService;
  if(!service)return recipes;

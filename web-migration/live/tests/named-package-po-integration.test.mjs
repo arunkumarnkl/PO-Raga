@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {DEFAULT_PACKAGES,buildApprovedPackagePlan} from "../public/drinks-package-master.mjs";
+import {DEFAULT_PACKAGES,buildApprovedPackagePlan,packagePOPrefill} from "../public/drinks-package-master.mjs";
 import {resolvePOPackagePolicy} from "../po-package-policy.mjs";
 import {calculateOrder} from "../po-engine.mjs";
 import {inputStamp} from "../weekly-planning.mjs";
@@ -93,4 +93,23 @@ test("110 lunch and 100 dinner guests use separate approved 12-bottle table juic
  assert.deepEqual(result.issues,[]);
  assert.deepEqual(Object.fromEntries(result.order.map(x=>[x.id,x.quantity])),{"1":3,"2":1});
  assert.equal(result.breakdownRows.find(x=>x.id==="2").sessionQuantities.Reception,0);
+});
+
+test("Approved soft-package lunch cocktail prefills and calculates before the separate evening alcohol package",async()=>{
+ const approved={scopes:[{type:"soft",packageId:"gold-soft",sessions:["Lunch"]},{type:"alcohol",packageId:"gold",sessions:["Reception","Dinner"]}],items:[{kind:"recipe",packageId:"gold-soft",groupId:"cocktails",productName:"Test cocktail",label:"Test cocktail",sessions:["Lunch"],formula:{method:"servings-per-guest",servingsPerGuest:1}}]};
+ const event={id:"early-test",date:"2026-11-21",no:"TEST",title:"Synthetic event",venueId:venue.id,plannerId:"planner-test",sessions,approvedDrinksPackages:approved};
+ const db=mockDB(event),stamp=await inputStamp(event,venue);
+ const p=plan();
+ await resolvePOPackagePolicy(db,{planningEventId:event.id,planningInputStamp:stamp},p,{role:"Admin"});
+ assert.deepEqual(p.drinks,[{name:"Test cocktail",session:"Lunch",servings:100}]);
+ assert.deepEqual(packagePOPrefill(approved,sessions,{recipes:[{name:"Test cocktail"}]}).drinks,p.drinks);
+ const data=structuredClone(masters);
+ data.ingredients.push(["5","Test vodka","Vodka","Supplier",1,"ml",1000,10]);
+ data.recipe=[["category","name","5","1"],["","","Vodka","Orange juice"],["Vodka","Test cocktail",50,100]];
+ const result=calculateOrder(data,p);
+ assert.ok(!result.order.some(r=>r.id==="5"));
+ assert.equal(result.externalAlcoholRequirements.find(r=>r.productId==="5").quantity,5);
+ assert.ok(result.order.some(r=>r.id==="1"));
+ const invalid=plan();invalid.drinks=[{name:"Unapproved",session:"Lunch",servings:100}];
+ await assert.rejects(resolvePOPackagePolicy(db,{planningEventId:event.id,planningInputStamp:stamp},invalid,{role:"Admin"}),/RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION/);
 });

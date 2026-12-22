@@ -1827,7 +1827,7 @@ export function packagePOPrefill(plan,sessions,options){
   if(i.formula?.method==="manual-review"){warnings.push(i.label+": manual procurement review required.");continue;}
   if(i.kind==="recipe"){
    if(i.formula?.method!=="servings-per-guest")continue;
-   const recipe=(options.recipes||[]).find(r=>r.name===i.productName),eligible=[...new Set(i.sessions.filter(s=>s==="Reception"||s==="Dinner"))];
+   const recipe=(options.recipes||[]).find(r=>r.name===i.productName),eligible=[...new Set(i.sessions.filter(s=>s==="Reception"||s==="Dinner"||["Breakfast","Lunch"].includes(s)&&plan.scopes?.some(scope=>scope.type==="soft"&&scope.packageId===i.packageId&&scope.sessions.includes(s))))];
    if(!recipe||!eligible.length){warnings.push(i.label+": recipe/session needs review.");continue;}
    for(const servingSession of eligible){
     const guest=sessions.find(s=>s.name===servingSession)?.pax;

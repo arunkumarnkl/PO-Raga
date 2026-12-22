@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {serviceDrinkSessions,serviceRecipeOptions,groupServiceDrinks,isProcurementProduct} from "../public/po-service-view.mjs";
+import {packageDrinkSessions,serviceDrinkSessions,serviceRecipeOptions,groupServiceDrinks,isProcurementProduct} from "../public/po-service-view.mjs";
 const service={source:"client",sharedSessions:["Reception","Dinner"],earlyExceptions:["Breakfast"],cocktails:["recipe:A"],mocktails:["recipe:B"],overrides:[{productId:"2",source:"ragasaan"},{productId:"3",source:"none"}]};
 const event={sessions:[{name:"Breakfast",pax:60},{name:"Lunch",pax:100},{name:"Reception",pax:100},{name:"Dinner",pax:120}],approvedDrinksPackages:{alcoholService:service,customRecipes:[{name:"Custom"}]}};
 test("Only approved positive-PAX service sessions and named recipes appear in the service editor",()=>{
@@ -22,4 +22,12 @@ test("Client/external alcohol is excluded from procurement controls while author
  assert.equal(allow("2",true,["2"]),false);assert.equal(allow("4",false),true);
  assert.equal(isProcurementProduct("1",{alcoholic:true,alcoholEnabled:false}),false);
  assert.equal(isProcurementProduct("1",{alcoholic:true,alcoholEnabled:true}),true);
+});
+
+test("Independent soft and alcohol packages request separate session servings even in one hall",()=>{
+ const approved={scopes:[{type:"soft",packageId:"gold-soft",sessions:["Lunch"]},{type:"alcohol",packageId:"gold",sessions:["Reception","Dinner"]}],items:[{kind:"recipe",productName:"A",sessions:["Lunch"]}]};
+ assert.deepEqual(packageDrinkSessions({...event,approvedDrinksPackages:approved}),["Lunch","Reception","Dinner"]);
+ assert.deepEqual(packageDrinkSessions(event),["Breakfast","Reception","Dinner"]);
+ assert.equal(packageDrinkSessions({}),null);
+ assert.deepEqual(packageDrinkSessions(null,{selection:{soft:[{packageId:"gold-soft",session:"Lunch",selected:{cocktails:["A"]}}],alcohol:{packageId:"gold"}},sessions:event.sessions}),["Breakfast","Lunch","Reception","Dinner"]);
 });

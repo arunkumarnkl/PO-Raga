@@ -38,7 +38,6 @@ export function renderPackagePicker(root,model,initial={}){
  }
  root.replaceChildren();root.classList.add("drinks-picker");root.append(make("h3","Select drinks packages"));
  const note=make("p","Choose one alcohol package per event and soft-drinks packages by meal. Reception and Dinner are covered by a selected alcohol package under the current approval rules.");root.append(note);
- const priceLabel=p=>typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT / guest":"";
  const available=type=>packages.filter(p=>p.type===type&&p.enabled!==false);
  const layout=make("div"),main=make("section"),sidebar=make("aside"),brand=make("small","RAGASAAN · DRINKS MENU");layout.className="dp-premium-layout";main.className="dp-premium-main";sidebar.className="dp-premium-side";brand.className="dp-menu-brand";main.append(brand);layout.append(main,sidebar);root.append(layout);
  const alcoholArea=make("section");alcoholArea.className="dp-section";alcoholArea.append(make("h4","Alcohol package · event-wide"));
@@ -194,7 +193,6 @@ export function renderPackagePicker(root,model,initial={}){
  if(model.compactAlcohol){alcoholArea.hidden=true;mealArea.querySelector("h4").textContent="Meal / Session packages";sidebar.classList.add("dp-inline-meal-packages");}
  for(const p of tierOptions){
   const b=make("button");b.type="button";b.className="dp-tier";b.append(make("strong",p.name));
-  if(priceLabel(p))b.append(make("small",priceLabel(p)));
   if(p.id){const highlights=p.groups.filter(g=>!g.fixed&&g.limit!==null).slice(0,4).map(g=>g.limit+" "+g.name).join(" · ");if(highlights)b.append(make("small",highlights));}
   const selected=make("span");selected.className="dp-tier-status";b.append(selected);tierGrid.append(b);tierButtons.push({id:p.id,b,selected});
   b.onclick=()=>{change(alcohol,p.id);};
