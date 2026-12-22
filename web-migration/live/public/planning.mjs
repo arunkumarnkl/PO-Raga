@@ -2116,7 +2116,7 @@ function cclgFormulaSettings(){
 }
 // The builder lives inside the selected formula cell; all edits still use the
 // existing draft map, live quantity preview and revision-checked Save all.
-mountMatrixEditor(host,formulaScope);
+mountMatrixEditor(host,formulaScope,{plateCount:key=>matrixValue(key,effectiveMatrixRules()).quantity});
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
  let rules;
@@ -2200,7 +2200,7 @@ host.addEventListener("click",ev=>{
    case "move-five-event":if(e)move(e);break;
    case "new-five-plan":if(allowed("plan:manage"))newFivePlan(id);break;
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";if(tab==="Plan")planningViewMode="week";render();}break;
-   case "cclg-matrix-style":formulaScope.style=id;formulaScope.category="";render();break;
+   case "cclg-matrix-style":if(formulaScope.style!==id)formulaScope.scale=id==="Thali"?"plates":formulaScope.scale==="plates"?"guests":formulaScope.scale;formulaScope.style=id;formulaScope.category="";render();break;
    case "cclg-matrix-discard":formulaEdits.clear();formulaBaseRevision=null;render();break;
    case "cclg-matrix-save":void saveFormulaMatrix();break;
    case "tab":if(id==="Report"&&!canReport())return;if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
