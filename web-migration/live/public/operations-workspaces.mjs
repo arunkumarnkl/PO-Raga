@@ -23,7 +23,7 @@ import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPri
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
-import {zonePage,ZONE_GUIDES,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd} from "./warehouse-guidance.mjs";
+import {zonePage,ZONE_GUIDES,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd,dispatchColumns,dispatchName,dispatchWarning,dispatchAlerts} from "./warehouse-guidance.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
@@ -31,7 +31,7 @@ const monday=d=>{const x=new Date(d+"T12:00:00Z");if(!Number.isFinite(+x))return
 const currentDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const relativeKitchenWeek=offset=>{const d=new Date(monday(currentDate())+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+7*offset);return d.toISOString().slice(0,10);};
 const th=(s)=>"<th>"+esc(s)+"</th>";
-const table=(head,rows,cls="")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+head.map(th).join("")+"</tr></thead><tbody>"+(rows.length?rows.join(""):'<tr><td colspan="'+head.length+'">No records found.</td></tr>')+"</tbody></table></div>";
+const table=(head,rows,cls="")=>{const fixed=/\bops-(?:blue-table|weekly-matrix|kitchen-entry|dispatch-extra-table)\b/.test(cls);return '<div class="ops-work-grid"><table class="'+cls+(fixed?' ops-dispatch-fixed':'')+'">'+(fixed?dispatchColumns(head):"")+'<thead><tr>'+head.map(th).join("")+"</tr></thead><tbody>"+(rows.length?rows.join(""):'<tr><td colspan="'+head.length+'">No records found.</td></tr>')+"</tbody></table></div>";};
 const opt=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected===v?' selected':'')+'>'+esc(label)+'</option>';
 // Local feedback stays with the action, even when the global status is off screen.
 function clientPortalFeedback(button,message){
@@ -105,7 +105,7 @@ const blueNote=s=>'<p class="ops-work-note">'+esc(s)+'</p>';
 const blueEdit=(data,row,e,line)=>{
  if(row.financeExtra||row.officeRequirement||line?.officeQty||!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
  return '<input class="ops-qty-input ops-blue-qty" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="—" data-blue-qty="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" value="'+esc(line?.qty??"")+'" aria-label="'+esc(row.name+" "+(e.no||e.id)+" final packing quantity")+'">'+
- (line?.manual||line?.staleOverride?'<small class="ops-blue-detail">Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+'</small><button type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Reset to source quantity">Reset</button>':"");
+ (line?.manual||line?.staleOverride?'<button class="ops-dispatch-reset'+(line.staleOverride?' ops-dispatch-icon-danger':'')+'" type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+' · Reset to source quantity" aria-label="Reset '+esc(row.name)+' to source quantity">↺</button>':"");
 };
 export function blueDispatchMarkup(data,view="event",id="",category="",page=0,allocatedOnly=false){
  if(!data?.ok)return '<section class="ops-work-panel">'+blueNote("Blue Zone allocations unavailable. Refresh to retry.")+'</section>';
@@ -121,11 +121,11 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
  let out='<section class="ops-work-panel ops-blue-dispatch"><div class="ops-work-panel-head"><h3>Warehouse allocations</h3><span>'+positive+' allocated / '+rows.length+' items</span></div>'+
  blueNote("Edit packing quantities here. Reset restores PO demand.")+
  '<div class="ops-work-actions">'+buttons([["blue-filter:all","All warehouse products",!allocatedOnly],["blue-filter:allocated","Allocated items only",allocatedOnly]])+'</div>';
- for(const e of scope.filter(e=>e.financeWarnings?.length))out+=blueNote("Finance extra review required: "+e.financeWarnings.map(w=>w.name+" · "+w.status).join(" / "));
- for(const e of scope.filter(e=>e.officeWarnings?.length))out+=blueNote("Additional requirements review: "+e.officeWarnings.map(w=>w.name+" · "+w.status).join(" / "));
+ out+=dispatchAlerts("Finance extra review required",scope.flatMap(e=>(e.financeWarnings||[]).map(w=>(e.no||e.id)+" · "+w.name+" · "+w.status)),"danger");
+ out+=dispatchAlerts("Additional requirements review",scope.flatMap(e=>(e.officeWarnings||[]).map(w=>(e.no||e.id)+" · "+w.name+" · "+w.status)),"danger");
  const outdated=scope.filter(e=>["Needs review","Needs reprint"].includes(e.dispatch)||e.drinksPOStatus==="Needs review"||e.staleOverrides);
- if(outdated.length)out+='<div class="ops-blue-warning" role="alert"><strong>Warehouse dispatch review required</strong>'+outdated.map(e=>'<div>'+esc((e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: confirm the revised quantities with ✓ before printing."))+'</div>').join("")+'</div>';
- for(const e of scope.filter(e=>e.staleOverrides))out+='<div class="ops-blue-warning" role="alert">'+esc((e.no||e.id)+" · "+e.staleOverrides+" manual packing adjustment(s) became outdated after a source change. Reset or re-enter the quantities before preparing.")+(data.canEdit?'<button type="button" data-ops-action="blue-reset-overrides" data-blue-event="'+esc(e.id)+'">Reset all event adjustments</button>':"")+'</div>';
+ out+=dispatchAlerts("Warehouse dispatch review required",outdated.map(e=>(e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: confirm the revised quantities with ✓ before printing.")),"danger");
+ for(const e of scope.filter(e=>e.staleOverrides))out+='<div class="ops-dispatch-compact-alert" role="alert">'+dispatchWarning((e.no||e.id)+" · "+e.staleOverrides+" manual packing adjustment(s) became outdated after a source change. Reset or re-enter the quantities before preparing.","danger")+'<strong>'+esc((e.no||e.id)+" · "+e.staleOverrides+" outdated adjustments")+'</strong>'+(data.canEdit?'<button type="button" data-ops-action="blue-reset-overrides" data-blue-event="'+esc(e.id)+'">Reset all</button>':"")+'</div>';
  if(!group.length)out+=blueNote(view==="event"?"Select an event in this week.":"No events this week.");
  else if(!positive){
   out+=blueNote("No saved warehouse allocations for "+(view==="event"?"the selected event.":"this selection."));
@@ -140,12 +140,12 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
  for(const [cat,matching] of dispatchGroups(rows)){
   body.push(dispatchHeading(cat,heads.length,data.canEdit&&group.length?dispatchCategoryAdd(cat):""));
   for(const r of matching){
-   const lead='<td>'+esc(r.name)+'</td><td>'+esc(blueUnit(r))+'</td>';
+   const lead='<td>'+dispatchName(r.name)+'</td><td>'+esc(blueUnit(r))+'</td>';
    if(view==="event"){
     const l=r.events?.[group[0]?.id];
-    body.push('<tr>'+lead+'<td>'+(blueHalls(l)||"—")+'</td><td class="num">'+blueEdit(data,r,group[0],l)+'</td><td class="num">'+esc(l&&r.stockTracked&&l.topupKnown!==false?blueQty(l.picked):"—")+'</td><td>'+esc(!l||!r.stockTracked?"—":l.topupKnown===false?"Not counted":blueQty(l.topup))+'</td></tr>');
+    body.push('<tr>'+lead+'<td>'+(blueHalls(l)||"—")+'</td><td class="num">'+blueEdit(data,r,group[0],l)+'</td><td class="num">'+esc(l&&r.stockTracked&&l.topupKnown!==false?blueQty(l.picked):"—")+'</td><td>'+(!l||!r.stockTracked?"—":l.topupKnown===false?dispatchWarning("Stock not counted"):esc(blueQty(l.topup))+(l.topup>0?dispatchWarning(blueQty(l.topup)+" due"):""))+'</td></tr>');
    }else{
-    const cells=group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+blueEdit(data,r,e,l)+(l&&r.stockTracked&&(l.topupKnown===false||l.topup>0)?'<small class="ops-blue-detail">'+esc(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due")+'</small>':"")+'</td>';}).join("");
+    const cells=group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+blueEdit(data,r,e,l)+(l&&r.stockTracked&&(l.topupKnown===false||l.topup>0)?dispatchWarning(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due"):"")+'</td>';}).join("");
     body.push('<tr>'+lead+cells+grid.blankCells+'<td class="num"><strong>'+esc(dispatchTotal(group.map(e=>r.events?.[e.id]?.qty))??"—")+'</strong></td></tr>');
    }
   }
@@ -504,17 +504,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.zone==="YELLOW"){
    if(state.kitchenYellow)return out+'<div class="ops-work-actions">'+buttons([["yellow-kitchen-back","Back to Yellow Zone list",false]])+'</div>'+renderYellowKitchen({data:state.yellowEvent,event:event()});
    const stock=state.yellowWeek?.inventoryAlerts||[],unknown=state.yellowWeek?.financeInventoryUnmatched||[];
-   if(stock.length)out+=notes("Equipment inventory shortages · planning period: "+stock.map(r=>r.name+" · "+r.required+" pcs required / "+r.available+" available / "+r.shortage+" short").join(" | "));
-   if(unknown.length)out+=notes("Finance additions — stock review: "+unknown.map(r=>r.name+" · "+r.reason).join(" | "));
+   out+=dispatchAlerts("Equipment inventory shortages",stock.map(r=>r.name+" · "+r.required+" pcs required / "+r.available+" available / "+r.shortage+" short"));
+   out+=dispatchAlerts("Finance additions — stock review",unknown.map(r=>r.name+" · "+r.reason));
    const officeUnknown=state.yellowWeek?.officeInventoryUnmatched||[];
-   if(officeUnknown.length)out+=notes("Office additions — stock review: "+officeUnknown.map(r=>r.name+" · "+r.reason).join(" | "));
+   out+=dispatchAlerts("Office additions — stock review",officeUnknown.map(r=>r.name+" · "+r.reason));
    out+='<div class="ops-work-actions">'+buttons([
     ["view:event","Event-wise",state.view==="event"],
     ["view:weekly","Weekly matrix",state.view==="weekly"],
     ["yellow-open-kitchen","Edit Yellow quantities / handover",false],
     ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false]])+'</div>';
    const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
-   if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance or Office additions before preparing or printing."):"");
+   if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?dispatchAlerts("Dispatch blocked",["Review outstanding Finance or Office additions before preparing or printing."],"danger"):"");
    out+='<details class="ops-work-panel"><summary>Additional items · '+esc(event()?.no||state.eventId||"Select event")+'</summary><div data-kitchen-requirements data-zone-filter="YELLOW"></div></details>';
    out+=printedQuantityComparison("Yellow",selected);
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,
@@ -527,8 +527,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    return out+blueDispatchMarkup(state.blueData,state.view,state.eventId,"",state.page,!!state.blueAllocatedOnly)+'<section class="ops-work-panel" data-legacy-unit-prep></section>';
   }
   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise input",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["zone-save","Save selected event",false],["print-a3","Print selected event A3",false]])+'<strong class="ops-status-code">'+esc(state.zoneReview?.status||"N")+'</strong></div>';
-  if(state.zoneReview?.needsReprint)out+=notes("Needs reprint · preparation quantities changed since the last print.");
-  if(state.zoneReview?.missing?.length||state.zoneReview?.conflict?.length)out+=notes("Review required: "+[...(state.zoneReview.missing||[]),...(state.zoneReview.conflict||[])].join(", "));
+  if(state.zoneReview?.needsReprint)out+=dispatchAlerts("Needs reprint",["Preparation quantities changed since the last print."],"danger");
+  out+=dispatchAlerts("Preparation review required",[...(state.zoneReview?.missing||[]),...(state.zoneReview?.conflict||[])],"danger");
   out+='<div class="ops-work-tools"><span>'+count+" "+(state.zone==="GREEN"?"food-prep":"kitchen equipment")+' items · All manual quantities</span></div>';
   const rows=items(),grouped=dispatchGroups(rows,"department");
   const data=state.detail||{quantities:[],sections:[],packs:[]};
@@ -541,7 +541,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   };
   if(state.view==="weekly"){
    const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,headers=["Kitchen ID","Item name","Unit",...es.map(compactDispatchEventHeader),...grid.empty];
-   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),addShared(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
+   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),addShared(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+dispatchName(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
    out+=table(headers,body,"ops-weekly-matrix")+grid.nav;
    return out+'<section data-finance-zone-week></section>'+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
   }
@@ -552,19 +552,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const body=grouped.flatMap(([department,matching])=>{
    const review=data.sections.find(s=>s.zone===state.zone&&s.department===department);
    const pending=review?.required==null?"Department not assessed":review.required===1&&state.zoneReview?.status==="N"?"Save event after review":"";
-   const controls='<div class="ops-work-actions" data-dispatch-department="'+esc(department)+'">'+buttons([["section-required","Mark section required",review?.required===1],["section-not-required","Not required",review?.required===0]])+(pending?'<span class="ops-warning" role="status">'+esc(pending)+'</span>':'')+'</div>';
+   const controls='<div class="ops-work-actions" data-dispatch-department="'+esc(department)+'">'+buttons([["section-required","Mark section required",review?.required===1],["section-not-required","Not required",review?.required===0]])+(pending?dispatchWarning(pending):'')+'</div>';
    return [dispatchHeading(department,headings.length,controls),addShared(department,headings.length),...(data.temporaryItems||[]).filter(i=>i.zone===state.zone&&i.department===department).map(i=>temporaryRow(i,[],headings.length)),...matching.map(item=>{
    const pack=data.packs.find(p=>p.itemId===item.id);
    const qtys=ss.map(s=>data.quantities.find(r=>r.itemId===item.id&&r.session===s.name));
    const sum=itemTotal(data.quantities,item.id,pack);
    const missing=pack?.required===1&&!qtys.some(x=>x?.quantity!==null&&x?.quantity!==undefined);
    const custom=manage&&item.id.startsWith("KCU-");
-   return '<tr'+(missing?' class="ops-work-missing"':'')+' data-kitchen-department="'+esc(item.department)+'"><td><small>'+esc(item.id)+'</small></td><td>'+(custom?itemField("name",item.name):esc(item.name))+'</td><td>'+(custom?itemField("unit",item.unit):esc(item.unit))+'</td>'+
+   return '<tr'+(missing?' class="ops-work-missing"':'')+' data-kitchen-department="'+esc(item.department)+'"><td><small>'+esc(item.id)+'</small></td><td>'+(custom?itemField("name",item.name):dispatchName(item.name))+'</td><td>'+(custom?itemField("unit",item.unit):esc(item.unit))+'</td>'+
     ss.map((s,i)=>'<td><input class="ops-qty-input" inputmode="numeric" type="number" min="0" max="1000000" placeholder="—" data-ops-qty="'+esc(item.id)+'" data-ops-session="'+esc(s.name)+'" value="'+esc(qtys[i]?.quantity??"")+'" aria-label="'+esc(item.name+" "+s.name+" quantity")+'"></td>').join("")+
     '<td class="num"><strong>'+esc(qtys.every(q=>q?.quantity==null)&&pack?.prepareQty==null?"—":sum)+'</strong></td>'+
     (state.zone==="PURPLE"?'<td><input class="ops-qty-input" type="number" min="0" data-ops-override="'+esc(item.id)+'" placeholder="Auto" value="'+esc(pack?.prepareQty??"")+'" aria-label="'+esc(item.name+" final pack quantity")+'"><input data-pack-reason placeholder="Override reason" maxlength="250" aria-label="Override reason" value="'+esc(pack?.reason||"")+'"></td>':"")+
 
-    '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+(custom?'<button type="button" data-ops-action="kitchen-item-update:'+esc(item.id)+'" title="Save item details">✓</button><button type="button" data-ops-action="kitchen-item-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')+'</td></tr>';
+    '<td>'+(missing?dispatchWarning("Missing quantity"):pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+(custom?'<button type="button" data-ops-action="kitchen-item-update:'+esc(item.id)+'" title="Save item details">✓</button><button type="button" data-ops-action="kitchen-item-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')+'</td></tr>';
    })];
   });
   if(manage&&!grouped.length&&sections().length)body.push(dispatchHeading("Add shared custom item",headings.length),'<tr><td><select data-kitchen-item-department aria-label="Department">'+sections().map(v=>opt(v,v,"")).join("")+'</select></td><td>'+itemField("name","")+'</td><td>'+itemField("unit","Each")+'</td><td colspan="'+(headings.length-4)+'">Shared catalogue; changes may require reprinting prepared lists.</td><td><button type="button" data-ops-action="kitchen-item-create" title="Add shared item">+</button></td></tr>');
@@ -576,7 +576,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  function temporaryRow(item,events,width){
   const qty=!state.canAddEventItem?esc(item.quantity):'<input type="number" min="0" max="1000000" data-temp-qty value="'+esc(item.quantity)+'" aria-label="'+esc(item.name)+' event quantity"><button type="button" data-ops-action="temporary-update" title="Save quantity" aria-label="Save '+esc(item.name)+' quantity">✓</button>';
-  return '<tr data-temp-id="'+esc(item.id)+'" data-temp-owner="'+esc(item.eventId)+'" data-temp-previous="'+esc(item.quantity)+'"><td>Event only</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+(events.length?events.map(e=>'<td>'+(e.id===item.eventId?qty:'')+'</td>').join("")+'<td></td>'.repeat(8-events.length):'<td colspan="'+(width-3)+'">'+qty+'</td>')+'</tr>';
+  return '<tr data-temp-id="'+esc(item.id)+'" data-temp-owner="'+esc(item.eventId)+'" data-temp-previous="'+esc(item.quantity)+'"><td>Event only</td><td>'+dispatchName(item.name)+'</td><td>'+esc(item.unit)+'</td>'+(events.length?events.map(e=>'<td>'+(e.id===item.eventId?qty:'')+'</td>').join("")+'<td></td>'.repeat(8-events.length):'<td colspan="'+(width-3)+'">'+qty+'</td>')+'</tr>';
  }
  async function fillWeek(){
   const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,root=host(),profile=getProfile(),layout=root?.firstElementChild;
@@ -589,7 +589,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const rows=new Map();
    all.forEach((d,i)=>{for(const a of d.financeDispatch?.[zone]?.allocations||[]){const r=rows.get(a.id)||{name:a.name,unit:a.unit,values:{}};r.values[es[i].id]=a;rows.set(a.id,r);}});
    const warnings=all.flatMap((d,i)=>d.unavailable?[compactDispatchEventHeader(es[i])+" · quantities unavailable"]:(d.financeDispatch?.[zone]?.warnings||[]).map(w=>compactDispatchEventHeader(es[i])+" · "+w.name+" · "+w.status));
-   extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(compactDispatchEventHeader),...grid.empty,"Page qty"],[...rows.values()].map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+grid.blankCells+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>')):"")+(warnings.length?notes(warnings.join(" | ")):"");
+   extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(compactDispatchEventHeader),...grid.empty,"Page qty"],[...rows.values()].map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+grid.blankCells+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>')):"")+dispatchAlerts("Finance allocation review",warnings,"danger");
   }
   const anchors=new Map([...root.querySelectorAll(".ops-weekly-matrix tr[data-kitchen-department]")].map(tr=>[tr.dataset.kitchenDepartment,tr]));
   for(const d of all)for(const i of d.temporaryItems||[])if(i.zone===zone)anchors.get(i.department)?.insertAdjacentHTML("afterend",temporaryRow(i,es,11));
@@ -601,7 +601,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    for(const item of departmentItems){
     const cell=cells.get(es[k].id+"|"+item.id);if(!cell)continue;
     const pack=packs.get(item.id),x=quantities.get(item.id)||[];
-    cell.textContent=all[k].unavailable?"Unavailable":x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
+    if(all[k].unavailable){cell.innerHTML=dispatchWarning("Quantities unavailable","danger");continue;}
+     cell.textContent=x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
    }
   }
  }

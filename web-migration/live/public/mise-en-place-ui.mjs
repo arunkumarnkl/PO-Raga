@@ -1,3 +1,4 @@
+import {dispatchColumns,compactDispatchEventHeader,dispatchWarning} from "./warehouse-guidance.mjs";
 // Weekly manual preparation quantities, backed by the existing session records.
 export async function mountMiseEnPlace({host,week,call,active}){
  const endpoint="/api/ops/kitchen/mise-en-place?week="+encodeURIComponent(week),d=host.ownerDocument;
@@ -70,10 +71,11 @@ export async function mountMiseEnPlace({host,week,call,active}){
  function draw(){
   if(!active()||!data)return;
   const t=el("table"),h=t.createTHead().insertRow(),b=t.createTBody(),f=t.createTFoot().insertRow();
-  t.className="mise-week-table";
+  t.className="mise-week-table ops-dispatch-fixed";
+  t.insertAdjacentHTML("afterbegin",dispatchColumns(["Item","Unit",...data.events.map(compactDispatchEventHeader)]));
   const eventCell=(tr,i,header=false)=>{const td=header?el("th"):el("td");td.className="mise-event mise-col-"+(i%6);tr.append(td);return td;};
   h.append(el("th","Item"),el("th","Unit"));
-  data.events.forEach((e,i)=>{const td=eventCell(h,i,true);td.append(el("strong",e.no||e.id),el("div",e.date),el("div",e.venue));});
+  data.events.forEach((e,i)=>{const td=eventCell(h,i,true);td.textContent=compactDispatchEventHeader(e);td.title=headerFor(e);});
   const rows=shownItems();
   for(const [zone,title] of zones){
    const tr=b.insertRow(),td=tr.insertCell();td.colSpan=data.events.length+2;td.className="mise-zone mise-zone-"+zone.toLowerCase();td.append(button((folded.has(zone)?"▸ ":"▾ ")+title,()=>{folded.has(zone)?folded.delete(zone):folded.add(zone);draw();}));
@@ -81,7 +83,7 @@ export async function mountMiseEnPlace({host,week,call,active}){
    let category="";
    for(const item of rows.filter(i=>i.zone===zone)){
     if(category!==item.department){category=item.department;const r=b.insertRow(),c=r.insertCell();c.colSpan=data.events.length+2;c.className="mise-category";c.textContent=category;}
-    const r=b.insertRow();r.insertCell().textContent=item.name;r.insertCell().textContent=item.unit;
+    const r=b.insertRow();const name=r.insertCell(),label=el("span",item.name);label.className="ops-dispatch-name";label.title=item.name;name.append(label);r.insertCell().textContent=item.unit;
     data.events.forEach((e,i)=>{
      const td=eventCell(r,i),v=cell(e,item),direct=e.sessions.length===1&&!v.packOverride&&v.rows.every(x=>x.session===e.sessions[0]);
      if(direct&&data.canEdit){
@@ -93,7 +95,7 @@ export async function mountMiseEnPlace({host,week,call,active}){
    }
   }
   const title=f.insertCell();title.colSpan=2;title.textContent="Preparation completed";
-  data.events.forEach((e,i)=>{const td=eventCell(f,i),n=el("input");n.type="checkbox";n.checked=e.completed;n.disabled=!data.canEdit;n.setAttribute("aria-label","Preparation complete · "+headerFor(e));n.onchange=()=>complete(e,n);td.append(n);if(e.stale)td.append(el("small"," Review"));});
+  data.events.forEach((e,i)=>{const td=eventCell(f,i),n=el("input");n.type="checkbox";n.checked=e.completed;n.disabled=!data.canEdit;n.setAttribute("aria-label","Preparation complete · "+headerFor(e));n.onchange=()=>complete(e,n);td.append(n);if(e.stale)td.insertAdjacentHTML("beforeend",dispatchWarning("Preparation changed; review before completion"));});
   wrap.replaceChildren(t);
  }
  function printSaved(){

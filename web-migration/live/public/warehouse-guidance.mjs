@@ -59,3 +59,36 @@ export function zonePage(events,page=0,blue=false){
  const nav=pages===1?'':'<div class="ops-work-actions">'+(index?button("prev","Previous"):"")+'<span>Page '+(index+1)+' of '+pages+'</span>'+(index+1<pages?button("next","Next"):"")+'</div>';
  return {shown,empty,nav,blankCells:'<td aria-hidden="true"></td>'.repeat(empty.length)};
 }
+
+// Shared screen-only dispatch geometry. All event/meal slots are the same width,
+// including unused weekly slots. Printed A3 layouts retain their own sizing.
+const dispatchEsc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dispatchColumnKind=label=>{
+ if(["ID","Kitchen ID","ID / SKU"].includes(label))return "id";
+ if(["Product name","Item / Product","Item name","Kitchen item","Item"].includes(label))return "item";
+ if(label==="Unit")return "unit";
+ if(label==="Source")return "source";
+ if(["Review","Details","Action"].includes(label))return "review";
+ if(["Hall","Hall allocation","Pack Override"].includes(label))return "detail";
+ if(["Page Qty","Page qty","Week Qty","Event Qty","Combined Qty","Combined","Stock picked","Still due in"].includes(label))return "total";
+ return "event";
+};
+export function dispatchColumns(headers){
+ return '<colgroup>'+headers.map(label=>'<col class="ops-dispatch-col-'+dispatchColumnKind(label)+'">').join("")+'</colgroup>';
+}
+export function dispatchName(name){
+ const safe=dispatchEsc(name);
+ return '<span class="ops-dispatch-name" title="'+safe+'">'+safe+'</span>';
+}
+// Warning remains descriptive for assistive technology and hover; no lengthy
+// stock/status text is placed in quantity cells or allowed to affect widths.
+export function dispatchWarning(message,level="warning"){
+ const safe=dispatchEsc(message);
+ return '<span class="ops-dispatch-icon ops-dispatch-icon-'+(level==="danger"?"danger":"warning")+'" role="img" tabindex="0" aria-label="'+safe+'" title="'+safe+'">⚠</span>';
+}
+// Blocking workflows keep their original checks. Compact notices can be opened
+// to read all affected event/item details, including on touch screens.
+export function dispatchAlerts(label,messages,level="warning"){
+ if(!messages.length)return "";
+ return '<details class="ops-dispatch-alert ops-dispatch-alert-'+(level==="danger"?"danger":"warning")+'" role="alert"><summary>⚠ '+dispatchEsc(label)+' · '+messages.length+'</summary><ul>'+messages.map(m=>'<li>'+dispatchEsc(m)+'</li>').join("")+'</ul></details>';
+}

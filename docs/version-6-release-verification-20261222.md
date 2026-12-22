@@ -67,3 +67,20 @@ are included in this change.
   identities under the consolidated Staff Profiles navigation. Any actual
   identity merge requires a separate data review. PR #118's venue identity
   repair scripts are separate from this interface release and were not run.
+
+## Dispatch compact-layout continuation
+- Shared fixed-width screen columns for Blue, Yellow, Purple and Green event
+  and weekly views (item 180 px, unit 76 px, event/session 144 px). Empty weekly
+  slots retain the same width; long item names show their full name on hover.
+  Combined Mise en Place and legacy transferred-record screens use the same
+  geometry. Existing A3 print layouts remain separate.
+- Cell-level stock, overlap and missing-quantity warnings use high-contrast
+  icons with descriptive accessible labels. Multi-item review notices collapse
+  into short expandable summaries; manual adjustment reset actions and all
+  blocking preparation/print checks remain intact.
+- QA account `qa-v6-planner-20261222`: use isolated staging only, Planner
+  **Planning + Purchase Orders** (the existing Standard user policy), not the
+  restricted Planning-only profile. Confirm assigned synthetic event and own
+  PO scope, then revoke the temporary account after QA. Do not commit login
+  credentials or change the shared role policy. Account provisioning and
+  authenticated staging acceptance are separate release gates.

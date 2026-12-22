@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {zonePage,compactDispatchEventHeader,dispatchTotal} from "../public/warehouse-guidance.mjs";
+import {zonePage,compactDispatchEventHeader,dispatchTotal,dispatchColumns,dispatchName,dispatchWarning,dispatchAlerts} from "../public/warehouse-guidance.mjs";
 import {renderYellowDispatch} from "../public/yellow-ui.mjs";
 for(const count of [0,3,8,9,16,17])test("weekly zone slots "+count,()=>{
  const events=Array.from({length:count},(_,i)=>({id:"evt"+i,no:String(i+1)}));
@@ -37,4 +37,27 @@ test("Yellow category add is permission-gated and absent from read-only tables",
  const render=canEdit=>renderYellowDispatch({data:{ok:true,canEdit,events,rows}});
  assert.match(render(true),/data-dispatch-category-add="Tea &amp; coffee"/);
  assert.doesNotMatch(render(false),/data-dispatch-category-add/);
+});
+
+test("dispatch columns use shared fixed widths for item, unit and every event/meal slot",()=>{
+ const markup=dispatchColumns(["ID / SKU","Item / Product","Source","Unit","1 · AP · 26/12","","Week Qty","Review"]);
+ assert.equal((markup.match(/ops-dispatch-col-event/g)||[]).length,2);
+ assert.match(markup,/ops-dispatch-col-item/);
+ assert.match(markup,/ops-dispatch-col-unit/);
+ assert.match(dispatchColumns(["Product name","Unit","Hall allocation","Packing Qty","Stock picked","Still due in"]),/ops-dispatch-col-item/);
+ assert.match(dispatchName('Long <item> "name"'),/title="Long &lt;item&gt; &quot;name&quot;"/);
+ const warning=dispatchWarning('Stock not counted <item>');
+ assert.match(warning,/aria-label="Stock not counted &lt;item&gt;"/);
+ assert.match(warning,/>⚠<\/span>/);
+ assert.match(dispatchAlerts("Inventory review",["Missing <item>"]),/<details[^>]*role="alert"/);
+});
+test("Yellow uses compact review warning with full detail without changing quantity semantics",()=>{
+ const event={id:"a",no:"15",date:"2026-12-22",venue:"Test venue"},data={ok:true,events:[event],rows:[{id:"sku",name:"A long item name",category:"Other",source:"Kitchen",unit:"Each",events:{a:{qty:0}},possibleDuplicate:true}]};
+ for(const view of ["event","weekly"]){
+  const html=renderYellowDispatch({data,eventId:"a",view});
+  assert.match(html,/ops-yellow-table ops-dispatch-fixed/);
+  assert.match(html,/<colgroup>/);
+  assert.match(html,/<strong>0<\/strong>/);
+  assert.match(html,/role="img" tabindex="0" aria-label="(?:Possible PO\/Kitchen overlap — review|Review overlapping sources)"/);
+ }
 });

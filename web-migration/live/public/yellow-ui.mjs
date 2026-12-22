@@ -1,10 +1,10 @@
 // Yellow Zone quantity authority: editable Kitchen inputs or read-only saved PO.
 // These are separate columns/sources; never silently sum matching PO items.
-import {zonePage,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd} from "./warehouse-guidance.mjs";
+import {zonePage,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd,dispatchColumns,dispatchName,dispatchWarning} from "./warehouse-guidance.mjs";
 import {YELLOW_CATEGORIES} from "./yellow-zone.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tr=(cells,cls="")=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(x=>'<td>'+x+'</td>').join("")+'</tr>';
-const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+
+const table=(heads,rows,cls="ops-yellow-table")=>'<div class="ops-work-grid"><table class="'+cls+(cls==="ops-yellow-table"?' ops-dispatch-fixed':'')+'">'+(cls==="ops-yellow-table"?dispatchColumns(heads):"")+'<thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+
  (rows.join("")||'<tr><td colspan="'+heads.length+'">No items match this filter.</td></tr>')+'</tbody></table></div>';
 const categoryChoices=(list,selected,field)=>'<select '+field+'>'+[["","All Yellow categories"],...list.map(x=>[x,x])].map(([id,label])=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>').join("")+'</select>';
 const num=x=>x===null||x===undefined?"—":String(x);
@@ -32,9 +32,9 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
    body.push(dispatchHeading(cat,headers.length,data.canEdit&&shown.length?dispatchCategoryAdd(cat):""));
    for(const item of subset){
     const total=sum(item,events);
-    body.push(tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),
+    body.push(tr([esc(item.id),dispatchName(item.name),esc(item.source),esc(item.unit),
       ...shown.map(e=>esc(num(item.events?.[e.id]?.qty??null))),...empty,'<strong>'+esc(num(total))+'</strong>',
-      item.possibleDuplicate?'<span class="ops-warning">Possible PO/Kitchen overlap — review</span>':total===null?'Not entered':'Review before print']));
+      item.possibleDuplicate?dispatchWarning("Possible PO/Kitchen overlap — review"):""]));
    }
   }
   out+=table(headers,body);
@@ -48,9 +48,9 @@ export function renderYellowDispatch({data,view="weekly",category="",filter="all
    const kitchen=item.source==="Kitchen",known=kitchen&&detail?.items?.some(x=>x.id===item.id);
    const quantities=(detail?.quantities||[]).filter(q=>q.itemId===item.id);
    const cells=sessions.map(name=>known?quantityInput(item,name,quantities.find(q=>q.session===name)?.quantity,detail.editable===true):"—");
-   return tr([esc(item.id),esc(item.name),esc(item.source),esc(item.unit),...cells,
+   return tr([esc(item.id),dispatchName(item.name),esc(item.source),esc(item.unit),...cells,
     '<strong>'+esc(num(item.events?.[event?.id]?.qty??null))+'</strong>',
-    item.possibleDuplicate?'<span class="ops-warning">Review overlapping sources</span>':""]);
+    item.possibleDuplicate?dispatchWarning("Review overlapping sources"):""]);
   })]);
   out+='<p><strong>Event:</strong> '+esc(event?(event.no||event.id)+" · "+event.venue:"No event this week")+'</p>';
   if(detail&&sessions.length)out+='<p class="ops-work-note">'+(detail.editable===true?'Edit Kitchen quantities by meal, then select Save quantities. Saved PO allocations remain separate.':'Read-only access: Kitchen packing edit permission is required.')+'</p>';
@@ -75,7 +75,7 @@ export function renderYellowKitchen({data,event}){
     values.reduce((n,x)=>n+(x?.quantity||0),0):null;
    const custom=item.id.startsWith("YEL-")&&data.editable===true;
    grouped.push('<tr data-yellow-search-row="'+esc((item.name+" "+item.id+" "+cat).toLowerCase())+'">'+
-    [esc(item.productSku||item.id),custom?itemInput("name",item.name,"Custom item name",160):esc(item.name),custom?itemInput("unit",item.unit,"Custom unit",32):esc(item.unit),
+    [esc(item.productSku||item.id),custom?itemInput("name",item.name,"Custom item name",160):dispatchName(item.name),custom?itemInput("unit",item.unit,"Custom unit",32):esc(item.unit),
       ...sessions.map((ss,i)=>quantityInput(item,ss.name,values[i]?.quantity,data.editable===true)),
       esc(num(total)),(custom?'<button type="button" data-ops-action="yellow-edit:'+esc(item.id)+'" title="Save item details" aria-label="Save item details">✓</button>':'')+(custom&&data.canArchive===true?'<button type="button" data-ops-action="yellow-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')
     ].map(x=>'<td>'+x+'</td>').join("")+'</tr>');
