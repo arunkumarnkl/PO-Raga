@@ -370,6 +370,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const customRecipes=normalizeEventRecipes(input.customRecipes??previous?.customRecipes??event.approvedDrinksPackages?.customRecipes??[],options.recipeProducts,options.recipes);
   const alcoholService=resolveDraftAlcoholService({input:input.alcoholService,previous:previous?.alcoholService??event.approvedDrinksPackages?.alcoholService,context:{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!selection.alcohol},planner:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),partialSave:!!input.receiptId||input.sessionSave!==undefined});
   validateAlcoholServicePackage(selection,alcoholService,event.sessions);
+  if(selectedIds.has("standard-soft-mixers")&&!selection.alcohol&&selection.soft.every(x=>x.packageId==="standard-soft-mixers"||x.packageId==="no-drinks")&&(customRecipes.length||alcoholService?.cocktailMax||alcoholService?.mocktailMax))return fail("STANDARD_MIXERS_NO_RECIPE_ALLOWANCE");
   // Allow provisional commercial records on a first-release service draft.
   // Client publication and procurement approval remain independently gated.
   if(alcoholService){

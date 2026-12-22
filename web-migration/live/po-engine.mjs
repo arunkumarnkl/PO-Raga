@@ -108,7 +108,7 @@ function withBreakfastSoftRules(rules){
 export function softPackageInclusions(data){
  const masters=indexIngredients(records(data.ingredients)),settings=Object.fromEntries(records(data.po_settings).map(r=>[r.Setting,r.Value]));
  const rules=withBreakfastSoftRules(effectiveMealRules(records(data.po_rules))),result={};
- for(const [packageId,mode] of [["standard-soft","Full"],["table-only","TableOnly"],["soft-drinks-mixers","Full"]]){
+ for(const [packageId,mode] of [["standard-soft","Full"],["table-only","TableOnly"],["standard-soft-mixers","Full"],["soft-drinks-mixers","Full"]]){
   result[packageId]={};
   for(const meal of MEALS){
    result[packageId][meal]={};
