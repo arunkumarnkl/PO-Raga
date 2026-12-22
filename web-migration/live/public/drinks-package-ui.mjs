@@ -731,7 +731,20 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     try{
      await call(endpoint,"POST",{action:isSoft?"configure-custom-soft":"configure-custom-alcohol",...(isSoft?{session:session.value}:{}),expectedRevision:event.revision,masterRevision:master.revision,offer:{name:name.value,basis:basis.value,price:Number(price.value),cost:Number(cost.value),groups:readers.map(fn=>fn()).filter(Boolean),...(isSoft?{mixerFormat:mixerFormat.value,mixerLabels:mixerChecks.filter(([,n])=>n.checked&&!n.disabled).map(([label])=>label)}:{})}});
      if(active()){cleanupPackageMount();drinksActions?.remove();await mountEventPackagePicker({host,eventId,call,active,locked,onApproved,say,procurementReview});}
-    }catch(e){if(active())result.textContent=({CUSTOM_ALCOHOL_PRODUCT_REQUIRED:"Select at least one mapped alcohol product. Ask Admin to map the required item if unavailable.",CUSTOM_ALCOHOL_MIXERS_REQUIRED:"Include regular mixers. Ask Admin to map them if unavailable."})[e.message]||e.message;}finally{saveOffer.disabled=false;}
+    }catch(e){
+     if(active()&&e.message==="DRINKS_MASTER_CHANGED"){
+      result.replaceChildren(make("span","The saved draft uses an older drinks catalogue. "));
+      const refresh=make("button","Refresh private draft for review");refresh.type="button";result.append(refresh);
+      refresh.onclick=async()=>{
+       if(!active()||!doc.defaultView.confirm("Refresh this unshared private draft against the current catalogue? The form will reload. Review selections and prices before saving again."))return;
+       refresh.disabled=true;
+       try{
+        await call(endpoint,"POST",{action:"refresh-private-master",confirm:true,expectedRevision:event.revision,masterRevision:master.revision});
+        if(active()){cleanupPackageMount();drinksActions?.remove();await mountEventPackagePicker({host,eventId,call,active,locked,onApproved,say,procurementReview,requestedCustomType:type});}
+       }catch(error){if(active())result.append(make("span"," "+(error.message==="DRINKS_PRIVATE_REFRESH_REVIEW_REQUIRED"?"This draft has protected changes. Review it through the amendment workflow.":error.message)));refresh.disabled=false;}
+      };
+     }else if(active())result.textContent=({CUSTOM_ALCOHOL_PRODUCT_REQUIRED:"Select at least one mapped alcohol product. Ask Admin to map the required item if unavailable.",CUSTOM_ALCOHOL_MIXERS_REQUIRED:"Include regular mixers. Ask Admin to map them if unavailable."})[e.message]||e.message;
+    }finally{saveOffer.disabled=false;}
    };
   }
    }

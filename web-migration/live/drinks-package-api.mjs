@@ -1,3 +1,4 @@
+import {refreshUncommittedDrinksDraft} from "./drinks-private-refresh.mjs";
 import {customSoftBases,createEventSoftOffer,customSoftDraft,eventPackageOptions,eventSoftDefinition,customSoftSelected,assertCustomSoftSelection,customSoftPriceReviewKey} from "./event-custom-soft.mjs";
 import {createEventAlcoholOffer,customAlcoholDraft,customAlcoholSelected,assertCustomAlcoholRecipeLimits,customAlcoholPriceReviewKey,customAlcoholBases} from "./event-custom-alcohol.mjs";
 import {normalizeEventRecipes} from "./public/event-beverages.mjs";
@@ -178,6 +179,20 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(event.approvedDrinksPackages?.mixerActivation&&!["commercial-preview","mixer-upgrade-preview"].includes(input.action))return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
   if(event.approvedDrinksPackages?.alcoholService&&input.action!=="commercial-preview")return fail("ALCOHOL_SERVICE_AMENDMENT_REQUIRED",409);
   const options=await packageOptions(db),globalPackages=addRecipeChoices(structuredClone(master.packages),options);
+  if(input.action==="refresh-private-master"){
+   if(access.role!=="Planner"||!can(session,"eventSheets","edit")||!plannerOwnsEvent(session,event)||input.confirm!==true)return fail("ROLE_FORBIDDEN",403);
+   const activeCommercial=await db.prepare("SELECT 1 FROM ops_drinks_commercial WHERE event_id=? AND status<>'Cancelled' LIMIT 1").bind(eventId).first();
+   const linkedOrder=await db.prepare("SELECT 1 FROM weekly_planning_po_links WHERE event_id=? LIMIT 1").bind(eventId).first();
+   const mixer=await readMixerUpgradeDraft(db,eventId);
+   if(!current||event.approvedDrinksPackages||activeCommercial||linkedOrder||mixer&&mixer.status!=="Cancelled")return fail("DRINKS_PRIVATE_REFRESH_REVIEW_REQUIRED",409);
+   let next;
+   try{next=refreshUncommittedDrinksDraft(savedDraft,{masterRevision:master.revision,packages:globalPackages,sessions:event.sessions.map(s=>s.name),requests:requestItems(options)});}
+   catch(e){return fail(e.message,409);}
+   const guards="EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND COALESCE((SELECT revision FROM ops_drinks_package_master WHERE singleton=1),0)=? AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial WHERE event_id=? AND status<>'Cancelled') AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id=?) AND NOT EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft WHERE event_id=? AND status<>'Cancelled')";
+   const write=await db.prepare("UPDATE ops_drinks_package_requests SET payload=?,revision=revision+1,updated_by=? WHERE event_id=? AND revision=? AND "+guards).bind(JSON.stringify(next),session.id,eventId,current.revision,row.revision,eventId,master.revision,eventId,eventId,eventId).run();
+   if(!write.meta?.changes)return fail("REVISION_CONFLICT",409);
+   return json({ok:true,revision:current.revision+1,masterRevision:master.revision,status:"Private draft refreshed; review required"});
+  }
   if(["configure-custom-alcohol","configure-custom-soft"].includes(input.action)){
    const alcohol=input.action==="configure-custom-alcohol";
    if(access.role!=="Planner"||!can(session,"eventSheets","edit")||!plannerOwnsEvent(session,event))return fail("ROLE_FORBIDDEN",403);
