@@ -296,7 +296,7 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
   if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
-  if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:i===7?"Vodka":"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
+  if(p==="/api/catalog/recipes")return json({items:Array.from({length:10},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:i===9?"Seasonal":i===8?"Indian Drink":i===7?"Vodka":"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
   if(p!=="/" && (!/^[a-zA-Z0-9_-]+[.](mjs|css|html)$/.test(p.slice(1)) || !fs.existsSync(path.join(root,p)))){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
@@ -1393,8 +1393,13 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results .catalogue-split").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,"Desktop catalogue has left selection and right preview");
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"]').click();
-  assert.equal(await page.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"][aria-current="page"]').count(),1);
+  for(const [id,n] of [["indian",8],["other",9]]){
+   await page.locator('[data-workspace-target="'+id+'"]').click();
+   await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe "+n}).waitFor();
+   assert.equal(await $("#recipe-results .catalogue-choice").count(),1);
+  }
+  assert.equal(await page.locator('[data-workspace-target="open-recipe-book"]').count(),0);
+  await page.locator("#open-recipe-book").click();
   await $("#recipe-book-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
   assert.equal(await $("#recipe-book-results .recipe-card").getByText("Glassware",{exact:true}).count(),1);
   assert.equal(await $("#recipe-book-results .recipe-card").getByText("Garnish",{exact:true}).count(),1);
@@ -1596,7 +1601,8 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).count(),0,"Duplicate master navigation must be removed");
   assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
-  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"]').click();
+  await adminPage.locator('[data-workspace-target="open-recipes"]').click();
+  await adminPage.locator("#open-recipe-book").click();
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"visible"});
   await adminPage.locator("#recipe-book-edit").click();
   await adminPage.locator('[data-admin-pane="recipes"]').waitFor({state:"visible"});

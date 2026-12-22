@@ -99,9 +99,6 @@ function installTitleEditors(admin){
   settings.append(edit);
  }
 }
-// Keep the existing PO, Staffing, Menu Studio and Recipe Book screens, but present
-// them as grouped application workspaces. Existing draft and saved PO storage
-// remains unchanged; the tabs only select an existing feature view.
 let activeWorkspaceGroup="",activeWorkspaceTab="",recipeWorkspaceView="drinks";
 let lastPurchaseTab="open-po",lastMenuTab="open-food-recipes";
 const purchaseTabs=[
@@ -114,7 +111,7 @@ const purchaseTabs=[
 ];
 const menuTabs=[
  ["open-food-recipes","Food Menu"],
- ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"],["open-recipe-book","Recipe Book"]
+ ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["indian","Indian Drinks"],["other","Other Drinks"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"]
 ];
 const resourceTabs=[["ops-products-link","Products"],["ops-suppliers-link","Suppliers"],["open-staff-profiles","Staff profiles"],["open-resource-team","Ragasaan Team"],["open-venues","Venue profiles"]];
 function showWorkspaceTabs(group,activeId=""){
@@ -223,20 +220,24 @@ function showWorkspaceTabs(group,activeId=""){
   else if(active==="menu-workspace"){showWorkspaceTabs(null);}
   else if(active==="recipe-book-workspace"){lastMenuTab="open-recipe-book";showWorkspaceTabs("menu",lastMenuTab);}
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
-  else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
+  else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",indian:"indian",other:"other",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else if(operation==="staffProfiles"||operation==="venues")showWorkspaceTabs("resource",operation==="venues"?"open-venues":"open-staff-profiles");
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
   renderRelatedSettings(active);
   observeHeaderActions(active?$(active):null);
  }
+function drinkGroup(c){
+ c=(c||"").trim();
+ return /mocktail/i.test(c)?"mocktails":/^indian drinks?$/i.test(c)?"indian":/^(cocktails?|vodka|gin|whisk[e]?y|rum|tequila|martini|bubbly|shots?|pimms)$/i.test(c)?"drinks":"other";
+}
 function recipeResults(book=false){
  book=book===true;
  const query=$(book?"recipe-book-filter":"recipe-filter").value.trim().toLowerCase(),out=$(book?"recipe-book-results":"recipe-results");
  out.replaceChildren();
  const allItems=recipe=>[...(recipe.ingredients||[]),...(recipe.glassware||[]),...(recipe.garnish||[])];
  const category=book?$("recipe-book-category").value:"";
- const filtered=(cachedRecipes||[]).filter(recipe=>(book?(!category||recipe.category===category):/mocktail/i.test(recipe.category||"")===(recipeWorkspaceView==="mocktails"))&&[recipe.name,recipe.category,...allItems(recipe).map(x=>x.name)].join(" ").toLowerCase().includes(query));
+ const filtered=(cachedRecipes||[]).filter(recipe=>(book?(!category||recipe.category===category):drinkGroup(recipe.category)===recipeWorkspaceView)&&[recipe.name,recipe.category,...allItems(recipe).map(x=>x.name)].join(" ").toLowerCase().includes(query));
  $(book?"recipe-book-count":"recipe-count").textContent=filtered.length+" matching drinks";
  const node=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
  const layout=node("div");layout.className="catalogue-split";const list=node("aside"),pane=node("section");list.className="catalogue-list";pane.className="catalogue-preview";layout.append(list,pane);out.append(layout);
@@ -573,7 +574,7 @@ async function showProfile(profile){
  $("open-purchase-group").hidden=!purchaseEnabled;
  $("open-menu-group").hidden=!menuEnabled;
  $("open-food-recipes").hidden=!can(profile,"recipeBook");
- $("open-mocktails").hidden=$("open-food-recipes").hidden;
+ $("indian").hidden=$("other").hidden=$("open-mocktails").hidden=$("open-food-recipes").hidden;
  $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
  $("open-soft-packages").hidden=$("open-drinks-packages").hidden;
  const kitchenOps=can(profile,"kitchenDashboard");
@@ -860,6 +861,7 @@ $("open-planning-admin").addEventListener("click",()=>openPlanningPanel("Admin")
 
 async function openDrinkCards(view){if(!can(signedIn,"recipeBook"))return;try{if(!cachedRecipes){const data=await call("/api/catalog/recipes");cachedRecipes=data.items;}drinksPackages.close();recipeWorkspaceView=view;showTool("recipe-catalogue");foodBook.drinks();recipeResults();}catch(e){say(e.message);}}
 $("open-recipes").addEventListener("click",()=>openDrinkCards("drinks"));
+for(const id of ["indian","other"])$(id).onclick=()=>openDrinkCards(id);
 $("open-mocktails").addEventListener("click",()=>openDrinkCards("mocktails"));
 $("close-recipes").addEventListener("click",()=>{const target="open-dashboard";$(target).click();$(target).focus();});
 $("recipe-filter").addEventListener("input",recipeResults);
