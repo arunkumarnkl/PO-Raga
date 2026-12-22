@@ -993,3 +993,17 @@ color-scheme:light!important;
  }
 }
 .cclg-matrix-scroll[data-display=qty] :is(.matrix-rule-builder,.matrix-builder-fields){display:none}
+
+@media screen{
+ #cclg-work .cclg-availability-summary{padding:4px 8px;margin:4px 0}
+ #cclg-work .cclg-availability-summary summary{cursor:pointer;font-weight:650}
+ #cclg-work .cclg-availability-summary ul{margin:4px 0;padding-left:20px}
+ #cclg-work .cclg-logistics-grid label{display:grid}
+ #cclg-work .cclg-logistics-grid label :is(input[type=text],textarea){width:100%;max-width:100%;min-width:0}
+ #cclg-work .cclg-logistics-grid textarea{resize:vertical;box-sizing:border-box;font:inherit;padding:4px 6px}
+ #cclg-work input[type=number]{appearance:textfield}
+ #cclg-work input[type=number]::-webkit-inner-spin-button,#cclg-work input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+ #cclg-work .cclg-meal-matrix tr:not(.cclg-category)>:first-child{width:180px;min-width:180px;max-width:180px}
+ #cclg-work .cclg-meal-matrix tr:not(.cclg-category)>:nth-child(2){width:160px;min-width:160px;max-width:160px}
+ #cclg-work .cclg-meal-matrix tr:not(.cclg-category)>:nth-child(3){width:160px;min-width:160px;max-width:160px}
+}

@@ -92,3 +92,25 @@ name / day-month heading. Screen columns retain the previous fixed widths
 and long venue names have full-title hover text. Printed headings can wrap
 long venues while retaining the three-field order. Existing pagination and
 quantities are unchanged.
+
+## Planner QA follow-up (draft PR #127)
+
+- Current saved Drinks PO table counts are shown separately from a complete
+  seating layout and saved CCLG values. A complete seating layout still takes
+  precedence; explicit application is required when changing saved quantities.
+  Current, stale, cancelled, missing and zero linked warehouse glass demand are
+  distinguished without substituting quantities from a stale PO.
+- CCLG exposes the full editable delivery address and a planning-arrival delivery
+  suggestion for explicit application; supplier-confirmed logistics take priority.
+  No invented time or automatic change to an existing PO. Overnight pickup
+  retains the existing recorded carriages/finish calculation.
+- Duplicate-category warnings cover positive Linen and Furniture deliveries
+  between standalone category orders and CCLG; Ice stays separate.
+- Compact warning details, stacked event identity, screen-only table sizing
+  and numeric editing are shared across the applicable category PO wizards.
+- The fixed eight-column dispatch-slot behaviour is retained per this document;
+  removing unused placeholders would be a separate behaviour change.
+- Regression: 55 focused local tests passed before the final desktop CSS adjustment.
+  Full build, cross-module browser and authenticated save acceptance still required;
+  previous broad local run reported eight failures with missing dependencies/assets.
+  No production, cloud data or supplier dispatch changes.

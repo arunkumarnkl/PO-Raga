@@ -905,3 +905,17 @@ button.secondary.po-delete{color:#842e31}
  .cclg-availability-summary summary{cursor:pointer;font-weight:650}
  .cclg-availability-summary ul{margin:4px 0;padding-left:20px}
 }
+
+@media screen and (min-width:1001px){
+ #po-live-main #po-order-table .po-category-table{overflow-x:auto}
+ #po-live-main #po-order-table .po-unified-table{--meal-count:4;width:calc(411px + 46px * var(--meal-count))!important;min-width:0!important;max-width:none!important}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="0"]{--meal-count:0}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="1"]{--meal-count:1}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="2"]{--meal-count:2}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="3"]{--meal-count:3}
+ #po-live-main #po-order-table .po-unified-table .po-product-col{width:240px}
+ #po-live-main #po-order-table .po-unified-table .po-num{width:46px}
+ #po-live-main #po-order-table .po-unified-table .po-order-qty{width:58px}
+ #po-live-main #po-order-table .po-unified-table .po-unit-col{width:55px}
+ #po-live-main #po-order-table .po-unified-table .po-row-action{width:58px}
+}

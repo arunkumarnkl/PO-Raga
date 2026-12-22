@@ -35,6 +35,17 @@ export function cleanCCLGLogistics(raw={}){
   instructions:cleanText(x.instructions,350)
  };
 }
+// The planning arrival is not a supplier booking; offer an explicit draft suggestion.
+export function cclgDeliverySuggestion(event={}){
+ if(!validDate(event.date)||!validTime(event.arrivalTime))return null;
+ const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+ const access=event.operationalTimingVersion===1&&validTime(event.calc?.accessTime)?minutes(event.calc.accessTime):null;
+ const suggested=Math.max(minutes(event.arrivalTime)-30,access??-30);
+ const day=new Date(event.date+"T12:00:00Z");
+ if(suggested<0)day.setUTCDate(day.getUTCDate()-1);
+ const t=(suggested+1440)%1440;
+ return {date:day.toISOString().slice(0,10),time:String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")};
+}
 export function defaultCCLGLogistics(event={},venue={},stored={}){
  // The saved order always wins. Defaults are suggestions, never invented times.
  const existing=cleanCCLGLogistics(stored);
@@ -361,6 +372,18 @@ export function formula(expr,g,t){
  if(!m[2])return base;
  if(m[4])return Math.ceil(base*(m[2]==="/"?n:m[2]==="+"?100+n:100-n)/100);
  return Math.ceil(m[2]==="/"?base/n:m[2]==="+"?base+n:base*n);
+}
+// Reference counts are advisory: never replace a saved manual table count.
+export function cclgTableReference(event,session){
+ const input=event.cclgInputs||{},floor=input.floorBasis?.find(x=>x.session===session.name);
+ const drinks=input.drinksTables?.[session.name];
+ const hasDrinks=Number.isSafeInteger(drinks)&&drinks>=0;
+ const complete=!!(floor?.complete&&floor.hasLayout);
+ return {drinks:hasDrinks?drinks:null,floor:complete?floor.tables:null,preferred:complete?floor.tables:hasDrinks?drinks:null,source:complete?"Floor plan":hasDrinks?"Drinks PO":""};
+}
+export function duplicateCCLGCategories(event,kind){
+ const contains=(order,category)=>(order?.deliveries||[]).some(d=>Number(d.qty)>0&&items[d.id]?.[0]===category);
+ return kind==="CCLG"?["Linen","Furniture"].filter(c=>contains(event[c.toLowerCase()],c)):["Linen","Furniture"].includes(kind)&&contains(event.cclg,kind)?[kind]:[];
 }
 // Shared session defaults for PO and independent venue preparation.
 export function cclgSessionSettings(event,session,saved){

@@ -11,7 +11,7 @@ import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import {buildEventFloorPlan,editableFloorBatches,validateEditableFloorBatches} from "./multi-session-floor-batches.mjs";
 import "./planning-import.mjs";
-import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,thaliTypes,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
+import {duplicateCCLGCategories,items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,thaliTypes,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {eventListFields,REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
 
 export async function mountPlanning(cfg={}) {
@@ -1892,10 +1892,8 @@ async function loadStandalone(){
 function openEventOrder(e,kind="CCLG"){
  if(!canCCLG(e))return;
  const key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":kind==="Ice"?"ice":"cclg";
- const other=kind==="Linen"?e.cclg:kind==="Furniture"?e.cclg:e.linen;
- const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
- const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
- if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
+ const duplicate=duplicateCCLGCategories(e,kind);
+ if(duplicate.length&&!window.confirm("This event already has "+duplicate.join(" and ").toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
  Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]).then(([{openCCLG},supplierCatalogue])=>openCCLG({kind,supplierCatalogue,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,unitInventory:state.unitInventory||{},productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const current=event(e.id);if(!current)throw Error("Event no longer available. Reopen the PO.");
   const before=JSON.stringify(current[key]?.routingUpdates||[]);current[key]=order;

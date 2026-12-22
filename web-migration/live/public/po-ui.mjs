@@ -591,6 +591,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(source&&source!==group)continue;
    const groups=CATEGORY_SEQUENCE.filter(name=>!category||name===category);
    const table=$("po-supplier-table-template").content.firstElementChild.cloneNode(true);
+   table.dataset.mealColumns=String(displayed.length);
    for(const th of table.querySelectorAll("thead th.po-num"))if(!displayed.includes(th.title))th.remove();
    const productOptions=name=>[...catalog.values()].filter(item=>
     (sourceOverrides[item.id]||item.source)===group&&categoryOf({id:item.id,category:item.category,source:group})===name&&
