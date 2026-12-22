@@ -323,17 +323,30 @@ async function call(path,method="GET",data=null,extra={},signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
  const request=()=>fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
+ const profile=signedIn;
  let response=await request();
  // Retry transient read failures once. Never replay a write with uncertain outcome.
- if(method==="GET"&&[502,503,504].includes(response.status)&&!signal?.aborted){await new Promise(resolve=>setTimeout(resolve,350));response=await request();}
+ const transient=()=>[502,503,504].includes(response.status);
+ const read=method==="GET";
+ if(read&&transient()&&!signal?.aborted){
+  const hint=response.headers.get("retry-after")?.trim();
+  const ms=!hint?400+Math.random()*400:/^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
+  if(ms<=3000){
+   await new Promise(resolve=>setTimeout(resolve,Math.max(350,ms)));
+   if(signal?.aborted||profile!==signedIn)throw new DOMException("Cancelled","AbortError");
+   response=await request();
+  }
+ }
+ const ray=response.headers.get("cf-ray")||"";
+ const details="HTTP "+response.status+(response.redirected?" · redirected":"")+(/^[a-zA-Z0-9-]{1,80}$/.test(ray)?" · Ref "+ray:"");
+ const advice=read?"Try loading again shortly.":"Action unconfirmed. Check the saved record before trying again.";
  let result;try{result=await response.json();}catch{
   // An upstream proxy error or sign-in redirect can return HTML rather than
   // the Worker's JSON error envelope. Keep diagnostics without leaking bodies.
-  const ray=response.headers.get("cf-ray")||"";
-  const details="HTTP "+response.status+(response.redirected?" · redirected":"")+(/^[a-zA-Z0-9-]{1,80}$/.test(ray)?" · Ref "+ray:"");
+  if(transient())throw Error("Service unavailable · "+details+" · "+advice);
   throw Error("Invalid server response · "+details+(response.redirected?" · Check sign-in":""));
  }
- if(!response.ok){const reason=errorText[result.error]||(result.error==="INVALID_INPUT"&&result.message?result.message:result.error)||"Request failed";const e=Error(reason);if(Array.isArray(result.details))e.details=result.details.filter(x=>typeof x==="string").slice(0,200);throw e;}
+ if(!response.ok){const reason=errorText[result?.error]||(result?.error==="INVALID_INPUT"&&result.message?result.message:result?.error)||"Request failed";const e=Error(transient()?reason+" · "+details+" · "+advice:reason);if(Array.isArray(result?.details))e.details=result.details.filter(x=>typeof x==="string").slice(0,200);throw e;}
  return result;
 }
 // Cross-workspace preparation alerts. Poll only visible authenticated views;
