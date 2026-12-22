@@ -23,17 +23,17 @@ function draw(reviewIds=[]){
 }
 draw();
 </script></body></html>`;
-const v6Html=`<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body>
+const v6Html=`<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body class="ops-unified"><div id="workspace">
 <main id="guide"></main><main id="drinks-package-panel"></main><main id="package"></main><main id="staff"></main><main id="zone" data-dispatch-zone="YELLOW"></main>
-<script type="module" src="/version6-fixture.mjs"></script></body></html>`;
+</div><script type="module" src="/version6-fixture.mjs"></script></body></html>`;
 const v6Script=`
 import {mountCalculationGuide} from "/calculation-guide.mjs";
 import {mountStaffProfiles} from "/staff-profile-ui.mjs";
 import {renderYellowDispatch} from "/yellow-ui.mjs";
 import {mountEventPackagePicker,mountDrinksPackages} from "/drinks-package-ui.mjs";
 mountCalculationGuide(document.querySelector("#guide"),"staffing");
-const events=Array.from({length:8},(_,i)=>({id:"e"+i,no:String(i+1),date:"2026-12-26",venue:"Addington Palace"}));
-const rows=Array.from({length:40},(_,i)=>({id:"SKU-"+i,name:"Service item "+i,category:"Crockery",source:"Kitchen",unit:"Each",events:{e0:{qty:0}}}));
+const events=Array.from({length:8},(_,i)=>({id:"e"+i,no:String(i+1),date:"2026-12-26",venue:i===1?"A very long venue name that must not resize the fixed event column":"Addington Palace"}));
+const rows=Array.from({length:40},(_,i)=>({id:"SKU-"+i,name:i===0?"A very long service item name that must not resize the fixed item column":"Service item "+i,category:"Crockery",source:"Kitchen",unit:"Each",events:{e0:{qty:0}}}));
 document.querySelector("#zone").innerHTML=renderYellowDispatch({data:{ok:true,events,rows}});
 await mountStaffProfiles({root:document.querySelector("#staff"),active:()=>true,call:async()=>({revision:1,teams:[],staffRecords:Array.from({length:40},(_,i)=>({id:"staff-"+i,name:"Staff member "+i,role:"Chef",active:true}))})});
 const packageGroups=[{id:"spirits",name:"Spirits",kind:"product",fixed:false,limit:1,choices:[{label:"Example gin"},{label:"Example vodka"}]},{id:"mixers",name:"Mixers",kind:"product",fixed:true,limit:null,choices:[{label:"Example tonic"}]}];
@@ -152,7 +152,16 @@ await gallery.open();
   assert.equal(await staffGrid.locator("th").first().evaluate(n=>getComputedStyle(n).position),"sticky");
   await page.setViewportSize({width:600,height:750});
   const grid=page.locator("#zone .ops-work-grid");
-  assert.ok((await grid.locator("thead th").allTextContents()).includes("1 · AP · 26/12"),JSON.stringify(await grid.locator("thead th").allTextContents()));
+  const stacked=grid.locator("thead .ops-dispatch-event-header");
+   assert.equal(await stacked.count(),8);
+   assert.deepEqual(await stacked.first().locator(":scope > span").allTextContents(),["1","Addington Palace","26/12"]);
+   assert.deepEqual(await stacked.nth(1).locator(":scope > span").allTextContents(),["2","A very long venue name that must not resize the fixed event column","26/12"]);
+   const headingLayout=await grid.evaluate(n=>{
+    const th=[...n.querySelectorAll("thead th")],lines=[...th[4].querySelectorAll(".ops-dispatch-event-header > span")].map(v=>v.getBoundingClientRect().top);
+    return {widths:th.slice(4,12).map(v=>Math.round(v.getBoundingClientRect().width)),item:Math.round(th[1].getBoundingClientRect().width),unit:Math.round(th[3].getBoundingClientRect().width),stacked:lines[0]<lines[1]&&lines[1]<lines[2]};
+   });
+   assert.deepEqual(headingLayout,{widths:Array(8).fill(144),item:180,unit:76,stacked:true});
+   assert.equal(await grid.locator("tbody .ops-dispatch-name").first().getAttribute("title"),"A very long service item name that must not resize the fixed item column");
   const dimensions=await grid.evaluate(n=>{
    n.scrollLeft=220;n.scrollTop=140;
    const [id,name]=n.querySelectorAll("thead th"),b=n.getBoundingClientRect(),a=id.getBoundingClientRect(),c=name.getBoundingClientRect();
@@ -162,7 +171,7 @@ await gallery.open();
   assert.equal(await grid.locator("tbody strong").filter({hasText:/^0$/}).count(),40);
   assert.equal(policyErrors.length,0,policyErrors.join("\n"));
   assert.equal(errors.length,0,errors.join("\n"));
-  console.log("PASS: compact formula guidance, CSP-compatible Staff Profiles, frozen Yellow axes, explicit zero quantities");
+  console.log("PASS: compact formula guidance, CSP-compatible Staff Profiles, frozen Yellow axes, fixed-width stacked event headings, explicit zero quantities");
 
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
