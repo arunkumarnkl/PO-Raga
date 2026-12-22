@@ -1570,6 +1570,8 @@ export const SERVICE_PACKAGE_DEFAULTS=[
 // Apply the arrival allowance to the working catalogue, leaving stored event snapshots alone.
 function arrivalTier(p){
  if(p.type!=="soft"||!["silver-soft","gold-soft"].includes(p.id))return p;
+ // Preserve bespoke product-only definitions that reuse a brochure ID.
+ if(!["fizzy","juice","table-juice","water"].every(id=>p.groups.some(g=>g.id===id)))return p;
  const ids=p.id==="gold-soft"?["cocktails","mocktails"]:["mocktails"];
  const groups=p.groups.slice();
  for(const id of ids){
