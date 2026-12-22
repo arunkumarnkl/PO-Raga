@@ -10,7 +10,7 @@ export function packageRecipeOptions(group,recipes=[]){
  const mock=/mocktail/.test(key)||/mocktail/.test(name);
  const cocktail=!mock&&(/cocktail/.test(key)||/cocktail/.test(name));
  if(!mock&&!cocktail)return recipes;
- const categories=new Set(cocktail?["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]:["mocktail","mocktails"]);
+ const categories=new Set(cocktail?["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]:["mocktail","mocktails","indian drink","indian drinks"]);
  return recipes.filter(r=>categories.has(String(r.category||"").trim().toLowerCase()));
 }
 export function mountCalculationGuide(host,kind){

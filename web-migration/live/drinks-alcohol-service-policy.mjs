@@ -21,7 +21,7 @@ export function normalizeEventAlcoholService(input,{sessions=[],products=[],reci
  const cocktailMax=max(input.cocktailMax??0),mocktailMax=max(input.mocktailMax??0);
  const cocktailCategories=new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]);
  const types=new Map();
- for(const r of recipes){const category=String(r.category||"").trim().toLowerCase(),type=["mocktail","mocktails"].includes(category)?"Mocktail":cocktailCategories.has(category)?"Cocktail":null;if(type&&typeof r.id==="string")types.set(r.id,type);}
+ for(const r of recipes){const category=String(r.category||"").trim().toLowerCase(),type=["mocktail","mocktails","indian drink","indian drinks"].includes(category)?"Mocktail":cocktailCategories.has(category)?"Cocktail":null;if(type&&typeof r.id==="string")types.set(r.id,type);}
  const choices=(raw,type,limit)=>{
   if(!Array.isArray(raw)||new Set(raw).size!==raw.length||raw.some(id=>typeof id!=="string"||types.get(id)!==type))bad("INVALID_DRINK_RECIPE_CHOICE");
   if(raw.length+customRecipes.filter(r=>r.type===type).length>limit)bad("DRINK_CHOICE_LIMIT_EXCEEDED");
@@ -77,7 +77,7 @@ export function validateAlcoholServicePackage(selection,policy,sessions){
 // Client-safe catalogue. Supply overrides, ingredients, rates and internal notes
 // are deliberately absent. Custom drinks are fixed Planner selections.
 export function projectClientAlcoholService(policy,recipes,customRecipes=[]){
- const types={cocktails:new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]),mocktails:new Set(["mocktail","mocktails"])};
+ const types={cocktails:new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]),mocktails:new Set(["mocktail","mocktails","indian drink","indian drinks"])};
  const group=(key,type,limit)=>{
   const custom=customRecipes.filter(r=>r.type===type).map(r=>String(r.name));
   const options=recipes.filter(r=>types[key].has(String(r.category||"").trim().toLowerCase())).map(r=>({id:r.id,label:String(r.label||r.name||"")}));

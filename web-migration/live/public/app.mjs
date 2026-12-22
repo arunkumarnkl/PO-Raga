@@ -237,7 +237,7 @@ function recipeResults(book=false){
  out.replaceChildren();
  const allItems=recipe=>[...(recipe.ingredients||[]),...(recipe.glassware||[]),...(recipe.garnish||[])];
  const category=book?$("recipe-book-category").value:"";
- const filtered=(cachedRecipes||[]).filter(recipe=>(book?(!category||recipe.category===category):drinkGroup(recipe.category)===recipeWorkspaceView)&&[recipe.name,recipe.category,...allItems(recipe).map(x=>x.name)].join(" ").toLowerCase().includes(query));
+ const filtered=(cachedRecipes||[]).filter(recipe=>(book?(!category||recipe.category===category):drinkGroup(recipe.category)===recipeWorkspaceView||recipeWorkspaceView==="mocktails"&&drinkGroup(recipe.category)==="indian")&&[recipe.name,recipe.category,...allItems(recipe).map(x=>x.name)].join(" ").toLowerCase().includes(query));
  $(book?"recipe-book-count":"recipe-count").textContent=filtered.length+" matching drinks";
  const node=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
  const layout=node("div");layout.className="catalogue-split";const list=node("aside"),pane=node("section");list.className="catalogue-list";pane.className="catalogue-preview";layout.append(list,pane);out.append(layout);

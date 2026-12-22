@@ -46,7 +46,7 @@ export function addRecipeChoices(packages,options){
   "rum","tequila","martini","bubbly","pimms"
  ]);
  return g.id==="mocktails"
-  ? ["mocktail","mocktails"].includes(category)
+  ? ["mocktail","mocktails","indian drink","indian drinks"].includes(category)
   : cocktails.has(category);
 }).map(r=>({label:r.label,ref:r.id}));
  return packages;

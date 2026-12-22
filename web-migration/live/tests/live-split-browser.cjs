@@ -1382,7 +1382,8 @@ async function verify(){
   assert.equal(await $("#recipe-results .catalogue-choice").count(),1,"Cocktail tab excludes mocktails");
   await page.locator('[data-workspace-target="open-mocktails"]').click();
   await $("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
-  assert.equal(await $("#recipe-results .catalogue-choice").count(),7,"Mocktail tab excludes cocktails");
+  assert.equal(await $("#recipe-results .catalogue-choice").count(),8,"Mocktails include Indian drinks");
+  await $("#recipe-results .catalogue-choice").filter({hasText:"Sample Recipe 8"}).waitFor();
   await $("#recipe-results .catalogue-choice").filter({hasText:"Sample Recipe 1"}).click();
   await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe 1"}).waitFor();
   assert.equal(await $("#recipe-results .recipe-card").count(),1,"Only the selected card is previewed");
