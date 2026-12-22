@@ -225,3 +225,11 @@ export function itinerarySpans(rows){
  });
  return spans;
 }
+
+export function eveningArrival(sessions,entries){
+ const active=sessions.filter(s=>Number(s.pax)>0);
+ const dinner=active.find(s=>norm(s.name)==="dinner");
+ if(!dinner||!active.some(s=>["breakfast","lunch"].includes(norm(s.name)))||
+ entries.some(r=>/^(evening (guest[s]? )?arrival[s]?|dinner (guest[s]? )?arrival[s]?)$/.test(norm(r.activity))))return null;
+ return {activity:"Evening arrival",session:"",start:"",end:"",team:"",notes:"",hall:dinner.hall||""};
+}
