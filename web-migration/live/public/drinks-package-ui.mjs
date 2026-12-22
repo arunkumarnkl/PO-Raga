@@ -658,10 +658,11 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    const isSoft=type==="soft",currentOffer=isSoft?softOffer:offer,bases=isSoft?master.customSoftBases:master.customAlcoholBases;
    if(!bases?.length||!isSoft&&!event.event.sessions.some(s=>["Reception","Dinner"].includes(s)))continue;
    const cfg=make("details"),heading=make("summary",currentOffer?(isSoft?"Edit event Custom Soft Drinks package":"Edit event custom alcohol package"):(isSoft?"Configure Custom Soft Drinks package":"Configure one-off custom alcohol package"));
-   cfg.className="dp-workflow-card";cfg.open=requestedCustomType===type;cfg.append(heading);const content=make("div");cfg.append(content);
+   cfg.className="dp-workflow-card";cfg.open=requestedCustomType===type;cfg.append(heading);const content=make("div");content.className="dp-private-config";cfg.append(content);
    (drinksActions||host).prepend(cfg);
    const basis=make("select"),name=make("input"),price=make("input"),cost=make("input"),session=make("select"),mixerFormat=make("select"),mixerChoices=make("div"),groups=make("div"),result=make("p"),saveOffer=make("button","Save private custom package");
-   const field=(label,control,parent=content)=>{const l=make("label",label);l.append(control);parent.append(l);return control;};
+   const fields=make("div");fields.className="dp-private-fields";content.append(fields);
+   const field=(label,control,parent=fields)=>{const l=make("label",label);l.append(control);parent.append(l);return control;};
    for(const p of bases){const o=make("option",p.name);o.value=p.id;basis.append(o);}
    basis.value=currentOffer?.basis||basis.options[0]?.value||"";name.value=currentOffer?.definition.name||(isSoft?"Custom Soft Drinks":"Custom Alcohol");name.maxLength=65;
    for(const n of [price,cost]){n.type="number";n.min="0";n.max="10000";n.step="0.01";n.required=true;
@@ -675,17 +676,31 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     const prior=draft.selection?.soft?.find(s=>s.packageId===currentOffer?.definition.id);if(prior)session.value=prior.session;
     field("Apply first to meal",session);field("Mixer format",mixerFormat);content.append(mixerChoices);
    }
-   content.append(make("p",isSoft?"Select mapped items, limits and the mixer format. The saved package can be selected in other eligible meals of this event.":"Include at least one mapped alcoholic product and regular mixers. Set choice limits. This is a private event draft, not a shared master package."),groups,saveOffer,result);
+   const intro=make("p",isSoft?"Select mapped items, limits and the mixer format. The saved package can be selected in other eligible meals of this event.":"Set the number of cocktails and mocktails to choose later. Select mapped products for other categories. Regular mixers remain included.");
+   const categoryNav=make("nav");categoryNav.className="dp-private-nav";categoryNav.setAttribute("aria-label","Custom package categories");
+   groups.className="dp-private-groups";content.append(intro,categoryNav,groups,saveOffer,result);
    result.setAttribute("role","status");saveOffer.type="button";let readers=[];
    function drawGroups(){
-    groups.replaceChildren();readers=[];
+    groups.replaceChildren();categoryNav.replaceChildren();readers=[];
     for(const g of bases.find(p=>p.id===basis.value)?.groups||[]){
      const section=make("fieldset"),limit=make("input"),optional=make("input"),choices=make("div"),count=make("small");
      const preset=currentOffer?.basis===basis.value?currentOffer.definition.groups.find(x=>x.id===g.id):null;
      const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
+     section.className="dp-private-group";section.tabIndex=-1;
+     const jump=make("button",g.name);jump.type="button";jump.onclick=()=>{section.scrollIntoView({block:"start",behavior:"auto"});section.focus({preventScroll:true});};categoryNav.append(jump);
      section.append(make("legend",g.name));limit.type="number";limit.min="0";limit.max="100";limit.step="1";limit.value=preset?.limit??0;optional.type="checkbox";optional.checked=preset?.optional===true;
      field("Allowed selection count (0 = exclude)",limit,section);if(!mixer)field("Maximum (rather than exact count)",optional,section);
-     section.append(count,choices);groups.append(section);choices.className="dp-choice-grid";
+     groups.append(section);
+     if(g.kind==="recipe"){
+      const mapped=g.choices.filter(c=>c.mapped===true);
+      count.textContent=mapped.length+" mapped recipes available for later selection";
+      section.append(count);limit.max=String(Math.min(100,mapped.length));
+      if(mapped.length>1000){count.textContent="Recipe catalogue exceeds the 1,000 option limit. Review the catalogue before saving.";limit.disabled=true;limit.value=0;continue;}
+      if(Number(limit.value)>Number(limit.max))limit.value=limit.max;
+      readers.push(()=>Number(limit.value)>0?{id:g.id,limit:Number(limit.value),optional:optional.checked,labels:mapped.map(c=>c.label)}:null);
+      continue;
+     }
+     section.append(count,choices);choices.className="dp-choice-grid";
      const checks=[];
      for(const c of g.choices){
       const check=make("input");check.type="checkbox";check.checked=!!preset?.choices.some(x=>x.label===c.label);check.disabled=c.mapped!==true;

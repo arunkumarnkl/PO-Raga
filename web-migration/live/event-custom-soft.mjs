@@ -44,7 +44,7 @@ export function createEventSoftOffer({eventId,input,packages,options,previous,id
  const groups=[];
  for(const config of input.groups){
   const source=basis.groups.find(g=>g.id===config?.id&&!mixerGroup(g));
-  if(!source||!Array.isArray(config.labels)||config.labels.length>150||new Set(config.labels).size!==config.labels.length||!Number.isSafeInteger(config.limit)||config.limit<1||config.limit>100||config.limit>config.labels.length)throw Error("INVALID_CUSTOM_SOFT_CHOICES");
+  if(!source||!Array.isArray(config.labels)||config.labels.length>(source.kind==="recipe"?1000:150)||new Set(config.labels).size!==config.labels.length||!Number.isSafeInteger(config.limit)||config.limit<1||config.limit>100||config.limit>config.labels.length)throw Error("INVALID_CUSTOM_SOFT_CHOICES");
   const choices=config.labels.map(label=>{const c=source.choices.find(x=>x.label===label),mapped=c&&resolve(c,source.kind==="recipe"?options.recipes:options.products);if(!mapped)throw Error("CUSTOM_SOFT_CHOICE_MAPPING_REQUIRED");return mapped;});
   if(new Set(choices.map(c=>c.ref)).size!==choices.length)throw Error("DUPLICATE_CUSTOM_SOFT_PRODUCT");
   const fixed=source.kind==="product"&&config.limit===choices.length;

@@ -1021,3 +1021,22 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
  body.ops-unified #workspace .ops-dispatch-fixed input[type=number]{appearance:textfield}
  body.ops-unified #workspace .ops-dispatch-fixed input[type=number]::-webkit-inner-spin-button,body.ops-unified #workspace .ops-dispatch-fixed input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
 }
+
+/* Private package configuration */
+.dp-private-config{padding:12px;background:#fffdf7;border:1px solid #d7c393;border-radius:10px;color:#302719}
+.dp-private-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px 14px}
+.dp-private-config .dp-private-fields>label{display:flex!important;flex-direction:column;align-items:stretch;gap:4px;margin:0!important;font-weight:600}
+.dp-private-fields :is(input,select){width:100%!important;min-width:0;box-sizing:border-box}
+.dp-private-config .dp-private-nav{display:flex;flex-wrap:wrap;gap:5px;padding:8px 0}
+.dp-private-nav button{border:1px solid #c7ac72;border-radius:16px;background:#f4ead3;color:#493717;padding:5px 10px;cursor:pointer}
+.dp-private-nav button:focus-visible,.dp-private-group:focus-visible{outline:2px solid #88621d;outline-offset:2px}
+.dp-private-groups{display:grid;gap:10px}
+.dp-private-config .dp-private-group{min-width:0;border:1px solid #d5bf8d;border-radius:8px;padding:10px;background:#fff;scroll-margin-top:80px}
+.dp-private-group legend{font-weight:700;color:#604619;padding:0 6px}
+.dp-private-group>label{display:inline-flex!important;align-items:center;gap:6px;margin:4px 12px 4px 0!important}
+.dp-private-group input[type=number]{width:70px!important}
+.dp-private-group :is(input[type=checkbox]){width:auto!important;min-height:0!important}
+.dp-private-group small{display:block;color:#6e5a38}
+.dp-private-group .dp-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px 10px;margin-top:6px}
+.dp-private-group .dp-choice-grid label{display:flex!important;align-items:center;gap:6px;white-space:normal!important;font-weight:400}
+.dp-private-config>button{margin-top:12px}

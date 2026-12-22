@@ -27,7 +27,7 @@ export function createEventAlcoholOffer({eventId,input,packages,options,previous
  const groups=[];
  for(const config of input.groups){
   const source=basis.groups.find(g=>g.id===config?.id);
-  if(!source||!Array.isArray(config.labels)||config.labels.length>150||new Set(config.labels).size!==config.labels.length||!Number.isSafeInteger(config.limit)||config.limit<1||config.limit>100||config.limit>config.labels.length)throw Error("INVALID_CUSTOM_ALCOHOL_CHOICES");
+  if(!source||!Array.isArray(config.labels)||config.labels.length>(source.kind==="recipe"?1000:150)||new Set(config.labels).size!==config.labels.length||!Number.isSafeInteger(config.limit)||config.limit<1||config.limit>100||config.limit>config.labels.length)throw Error("INVALID_CUSTOM_ALCOHOL_CHOICES");
   const mixer=source.mixerGroup??source.id==="mixers";
   if(mixer&&config.limit!==config.labels.length)throw Error("CUSTOM_ALCOHOL_MIXERS_MUST_BE_INCLUDED");
   const pool=source.kind==="recipe"?options.recipes:options.products;

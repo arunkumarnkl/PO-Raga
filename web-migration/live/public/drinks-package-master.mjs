@@ -1658,7 +1658,7 @@ export function normalizePackageMaster(input){
   if(p.id==="standard-soft-mixers"&&p.mixersDefault===false)throw Error("MIXERS_REQUIRED_FOR_PACKAGE");
   if(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)&&(p.type!=="soft"||p.groups.length))throw Error("INVALID_SERVICE_PACKAGE");
   const groups=unique(p.groups.map(g=>{
-   if(!obj(g)||!["product","recipe"].includes(g.kind)||typeof g.fixed!=="boolean"||!Array.isArray(g.choices)||g.choices.length>150)throw Error("INVALID_PACKAGE_GROUP");
+   if(!obj(g)||!["product","recipe"].includes(g.kind)||typeof g.fixed!=="boolean"||!Array.isArray(g.choices)||g.choices.length>(g.kind==="recipe"?1000:150))throw Error("INVALID_PACKAGE_GROUP");
    const name=str(g.name,80);if(!name)throw Error("INVALID_GROUP_NAME");
    const limit=g.limit===null?null:integer(g.limit,100);
    const choices=unique(g.choices.map(c=>{if(!obj(c))throw Error("INVALID_CHOICE");const label=str(c.label,120);if(!label)throw Error("INVALID_CHOICE");if(c.defaultSelected!==undefined&&typeof c.defaultSelected!=="boolean")throw Error("INVALID_DEFAULT_SELECTION");let defaultSessions;if(c.defaultSessions!==undefined){if(p.type!=="soft"||!Array.isArray(c.defaultSessions)||c.defaultSessions.length>20)throw Error("INVALID_DEFAULT_SESSIONS");defaultSessions=unique(c.defaultSessions.map(s=>{const value=str(s,48);if(!value)throw Error("INVALID_DEFAULT_SESSIONS");return value;}),x=>x);}return {label,ref:str(c.ref||"",120),...(c.defaultSelected===true?{defaultSelected:true}:{}),...(defaultSessions!==undefined?{defaultSessions}:{})};}),c=>c.label.toLowerCase());
