@@ -1271,8 +1271,12 @@ async function verify(){
    "Calculation-first supplier tables remain full width at wide desktop sizes");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,
    "Full-width calculation tables must not introduce document horizontal overflow");
-  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=690)),
-   "Supplier calculation tables retain readable minimum width");
+  const compactGeometry=await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.map(t=>({
+   width:t.getBoundingClientRect().width,required:411+46*Number(t.dataset.mealColumns??4),
+   products:[...t.querySelectorAll(".po-product-col")].map(c=>c.getBoundingClientRect().width)
+  })));
+  assert.ok(compactGeometry.every(t=>t.width>=t.required-1&&t.products.every(w=>w>=239)),
+   "Supplier tables preserve the fixed product column and active meal widths: "+JSON.stringify(compactGeometry));
   await page.setViewportSize({width:1100,height:900});
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
   const still=page.getByRole("checkbox",{name:"Select Still Water to move supplier",exact:true});
