@@ -248,7 +248,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
 }
 import {reviewedDelivery,cclgDeliveryKey} from "./public/cclg-supplier-quote.mjs";
 import {catalogueMasters} from "./review22-supplier-catalogue.mjs";
-import {mappedProductOptions,validateMappedDelivery} from "./cclg-product-links.mjs";
+import {mappedProductOptions,validateMappedDelivery,validateThaliMealProduct} from "./cclg-product-links.mjs";
 const cclgAliases={SG11:"Trays",SG19:"Tea / coffee flasks",SG20:"Hot water urn"};
 function cclgRouteOptions(masters,locations){
  return Object.fromEntries(Object.entries(cclgItems).map(([id,[category,name]])=>{
@@ -317,6 +317,8 @@ function updateCCLGRouting(event,old,masters,locations,key="cclg"){
    }
    const problem=validateMappedDelivery(d,line,mapped,{reviewedPack:!!d.supplierOffer,allowUnlistedRoute:permittedRoute(d.source)});
    if(problem)bad(problem);
+   const thaliProblem=validateThaliMealProduct(event,order,d,line,mapped,masters.cclgRules||{});
+   if(thaliProblem)bad(thaliProblem);
   }
  }
  if(prev?.finalised&&(prev.deliveries||[]).some(d=>d.supplierOffer&&!order.deliveries.some(x=>JSON.stringify(x)===JSON.stringify(d))))bad("Saved supplier offer requires a controlled amendment.");
@@ -734,7 +736,7 @@ async function projected(db,rec,access,masters,dispatchIds=null){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,rateHistory,whatsapp,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,...(whatsapp!==undefined?{whatsapp}:{})}:{})};}),managers,
+ return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),variant:String(p.variant||p.variety||""),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,rateHistory,whatsapp,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,...(whatsapp!==undefined?{whatsapp}:{})}:{})};}),managers,
   staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,drivingAllowancePence,licenceExpiry,rateHistory,whatsapp,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email,...(whatsapp!==undefined?{whatsapp}:{}),...(drivingAllowancePence!==undefined?{drivingAllowancePence}:{}),...(licenceExpiry!==undefined?{licenceExpiry}:{})}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,officeInventory,
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
@@ -1166,7 +1168,7 @@ async function standaloneCCLG(request,env,session,access,path){
   if(id&&input.expectedRevision!==row.revision)return fail("REVISION_CONFLICT",409);
   const [ccMasters,ccRecord]=await Promise.all([masterData(db),stored(db)]);
   if(cclg.deliveries.some(d=>d.supplierOffer))await loadReviewedCCLGOffers(db,ccMasters);
-  updateCCLGRouting({cclg,date:eventDate},prior,ccMasters,poLocations(ccMasters.productRows,ccMasters.vendorRows,ccRecord.data.warehouseMatches));
+  updateCCLGRouting({cclg,date:eventDate,sessions},prior,{...ccMasters,cclgRules:ccRecord.data.cclgRules},poLocations(ccMasters.productRows,ccMasters.vendorRows,ccRecord.data.warehouseMatches));
   const contact=ccMasters.people.find(p=>p.id===input.contactId);
   const payload=JSON.stringify({sessions,cclg,kind,deliveryAddress:txt(input.deliveryAddress,350),contactId:contact?.id||"",dayName:contact?.name||"",dayPhone:contact?.phone||""});
   if(!id){
@@ -1824,7 +1826,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     for(const key of ["cclg","linen","furniture","ice"]){
      if(access.exclusive||!can(session,"orders","edit")){if(old[key])saved[key]=old[key];else delete saved[key];}
-     else if(input.event[key])updateCCLGRouting(saved,old,masters,poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
+     else if(input.event[key])updateCCLGRouting(saved,old,{...masters,cclgRules:rec.data.cclgRules},poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
     }
     if(!venues.some(v=>v.id===saved.venueId&&(!v.temporary||v.registered===true))&&saved.venueId!==old.venueId)bad("Choose an existing venue.");
     if(!venueAssignmentAllowed(rec.data,saved.venueId,old,saved.date))bad("VENUE_ARCHIVED");
