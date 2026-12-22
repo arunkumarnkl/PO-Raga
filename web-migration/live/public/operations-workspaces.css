@@ -1011,3 +1011,13 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
 @media print{
  .ops-dispatch-event-header>span{white-space:normal;overflow-wrap:anywhere}
 }
+
+/* QA: keep unused matrix canvas light, labels readable and quantity editing compact. */
+@media screen{
+ body.ops-unified #workspace #ops-kitchen-workspace :is(.ops-work-grid,.mise-week-scroll){background:var(--ui-surface,#fffdf7)!important}
+ body.ops-unified #workspace #ops-kitchen-workspace .ops-work-layout{gap:6px;color:var(--ui-text,#222)!important}
+ body.ops-unified #workspace #ops-kitchen-workspace :is(.ops-work-header,.ops-work-event,.ops-work-panel){padding:6px 8px}
+ body.ops-unified #workspace #ops-kitchen-workspace :is(.ops-work-tools,.ops-work-note,.ops-work-header p){color:var(--ui-text,#222)!important;-webkit-text-fill-color:currentColor!important}
+ body.ops-unified #workspace .ops-dispatch-fixed input[type=number]{appearance:textfield}
+ body.ops-unified #workspace .ops-dispatch-fixed input[type=number]::-webkit-inner-spin-button,body.ops-unified #workspace .ops-dispatch-fixed input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+}

@@ -701,7 +701,9 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Dinner guests",{exact:true}).fill("80");
  await agency.getByRole("button",{name:"Continue to calculation",exact:true}).click();
  await agency.getByText("Standalone order",{exact:true}).waitFor();
- await agency.getByText("Standalone browser order",{exact:false}).waitFor();
+ const standaloneVenue=agency.locator('.cclg-event h3[title="Standalone browser order"]');
+ await standaloneVenue.waitFor();
+ assert.equal(await standaloneVenue.innerText(),"Example Hall");
  await agency.getByRole("button",{name:"Confirm event",exact:true}).click();
  await agency.getByRole("heading",{name:"Service choices",exact:true}).waitFor();
  assert.equal(await agency.getByRole("checkbox",{name:"Allow reuse between sessions",exact:true}).isChecked(),true,"Reuse remains enabled by default for eligible equipment");
@@ -930,6 +932,11 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
+  if(process.env.PO_TEST_PLANNER_QA_ONLY==="1"){
+   const context=await browser.newContext({viewport:{width:1600,height:900}}),base="http://127.0.0.1:"+server.address().port;
+   try{await context.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(context,base);}finally{await context.close();}
+   return;
+  }
   const counterContext=await browser.newContext({viewport:{width:1600,height:900}});
   try{const base="http://127.0.0.1:"+server.address().port;await counterContext.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(counterContext,base,{counterOnly:true});}finally{await counterContext.close();}
   if(process.env.PO_TEST_EVENT_PREVIEW_ONLY==="1")return;
@@ -1204,7 +1211,9 @@ async function verify(){
   await source.waitFor({state:"visible"});
   const qtyBeforeUnmapped=await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue();
   await source.selectOption("vendor:19");
-  await page.locator('[data-po-group="vendor:19"]').getByText("Availability not confirmed · quantity and route retained.",{exact:true}).waitFor();
+  const availabilityWarning=page.locator('[data-po-group="vendor:19"]').getByRole("img",{name:"Availability not confirmed · quantity and route retained.",exact:true});
+  await availabilityWarning.waitFor();
+  assert.equal(await availabilityWarning.getAttribute("title"),"Availability not confirmed · quantity and route retained.");
   await upToDate();
   assert.equal(await source.inputValue(),"vendor:19");
   assert.equal(await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue(),qtyBeforeUnmapped);
@@ -1264,8 +1273,12 @@ async function verify(){
    "Calculation-first supplier tables remain full width at wide desktop sizes");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,
    "Full-width calculation tables must not introduce document horizontal overflow");
-  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=690)),
-   "Supplier calculation tables retain readable minimum width");
+  const compactGeometry=await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.map(t=>({
+   width:t.getBoundingClientRect().width,required:411+46*Number(t.dataset.mealColumns??4),
+   products:[...t.querySelectorAll(".po-product-col")].map(c=>c.getBoundingClientRect().width)
+  })));
+  assert.ok(compactGeometry.every(t=>t.width>=t.required-1&&t.products.every(w=>w>=239)),
+   "Supplier tables preserve the fixed product column and active meal widths: "+JSON.stringify(compactGeometry));
   await page.setViewportSize({width:1100,height:900});
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
   const still=page.getByRole("checkbox",{name:"Select Still Water to move supplier",exact:true});
@@ -1797,6 +1810,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path==="/api/ops/kitchen-requirements/"+e.id)return {ok:true,eventId:e.id,revision:1,rows:[],linked:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",unit:"Each",qty:4,source:"Yellow Zone"}],editable:true,catalogue:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",unit:"Each",category:"Accessories"}],sessions,hall:e.hall};
     if(path.startsWith("/api/ops/venue-prep/"))return {fullHire:false};
     if(path.startsWith("/api/ops/finance/extras?"))return {extras:[]};
+    if(path.startsWith("/api/ops/kitchen/mise-en-place?"))return {canEdit:true,planningRevision:1,items:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",department:"Accessories",unit:"Each"}],events:Array.from({length:9},(_,i)=>({id:"mise-"+i,no:"MISE-"+(i+1),date:e.date,venue:e.venue,sessions:["Lunch"],cells:{},completed:false,stale:false,revision:0}))};
     if(path.startsWith("/api/ops/blue-zone?"))return {ok:true,week:"2026-12-07",events:[e],rows:[],catalog:[],canEdit:true};
     if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,canEdit:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
     if(path==="/api/ops/yellow/event/"+e.id)return yellow;
@@ -2035,6 +2049,18 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   assert.deepEqual(await kitchen.locator(".ops-mise-zone-nav button").allTextContents(),["All zones","Purple Zone","Green Zone","Yellow Zone"]);
   assert.equal(await kitchen.locator("[data-mise-en-place]").count(),1,"All zones shows the weekly Mise en Place overview");
    assert.equal(await kitchen.locator("[data-kitchen-requirements]").count(),0,"No duplicate requirements editor in the all-zones overview");
+  const mise=kitchen.locator("[data-mise-en-place]"),matrix=mise.locator(".mise-week-table");
+  await matrix.waitFor();
+  assert.equal(await matrix.locator("thead th").count(),10,"Eight fixed event slots plus Item / Unit");
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").last().innerText(),"MISE-8");
+  await mise.getByRole("button",{name:"Next",exact:true}).click();
+  assert.equal(await matrix.locator("thead th").count(),10);
+  assert.equal(await matrix.locator("thead th[aria-hidden=true]").count(),7);
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").innerText(),"MISE-9");
+  assert.equal(await matrix.locator("tfoot input[type=checkbox]").count(),1);
+  await mise.getByRole("button",{name:"Previous",exact:true}).click();
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").count(),8);
+
   await kitchen.locator('[data-ops-action="kitchen-dispatch:YELLOW"]').click();
   await kitchen.locator(".ops-yellow-dispatch").waitFor();
    assert.equal(await kitchen.locator("[data-kitchen-requirements][data-zone-filter=YELLOW]").count(),1,"Yellow Zone retains its zone-filtered operational requests");
