@@ -91,21 +91,28 @@ catch(e){
   $("screen").innerHTML='<p class="notice warning">'+html(e.message)+'</p><p><a href="/?workspace=planning'+(href.searchParams.get("plan")?"&amp;plan="+encodeURIComponent(href.searchParams.get("plan")):"")+'">Open PO workspace</a></p>' ;return;
 }
 $("role-label").textContent=labels[role];
-let refreshNeeded=false, refreshing=false;
+let refreshNeeded=false, refreshing=false, refreshId=0;
 const lifecycle=new AbortController();
 const changes=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
-async function refreshPlanning(selectedPlan=state.selected){
+async function refreshPlanning(selectedPlan=state.selected,navigate=false){
   const workspaceHidden=workspaceMode&&host.host?.closest("[hidden]");
   if(lifecycle.signal.aborted)return;
-  if(document.hidden||workspaceHidden||busy||refreshing||$("drawer").open||$("inline-staff-directory")?.querySelector("[data-staff-editing],[data-staff-rate-row]")){refreshNeeded=true;return;}
+  if((!navigate&&(document.hidden||refreshing))||workspaceHidden||busy||$("drawer").open||$("inline-staff-directory")?.querySelector("[data-staff-editing],[data-staff-rate-row]")){refreshNeeded=true;return;}
   refreshNeeded=false;refreshing=true;
-  const requested=revision;
+  const requested=revision,id=++refreshId;
+  if(navigate)$("screen").textContent="Loading planning view…";
   try{
     const data=await api();
-    if(lifecycle.signal.aborted)return;
-    if(busy||$("drawer").open||revision!==requested){refreshNeeded=true;return;}
-    load(data,selectedPlan||state.selected);await renderSelected();
-  }catch{}finally{refreshing=false;}
+    if(lifecycle.signal.aborted||id!==refreshId)return;
+    if(busy||$("drawer").open||revision!==requested){refreshNeeded=true;if(navigate)throw Error("Planning changed. Please reopen this view.");return;}
+    load(data,selectedPlan||state.selected);await renderSelected(id);
+    return id===refreshId;
+  }catch(e){
+    if(navigate&&id===refreshId&&!lifecycle.signal.aborted){
+      $("screen").textContent="Unable to open this view. "+e.message;
+      throw e;
+    }
+  }finally{if(id===refreshId)refreshing=false;}
 }
 changes?.addEventListener("message",()=>refreshPlanning());
 window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();},{signal:lifecycle.signal});
@@ -2136,7 +2143,7 @@ async function saveFormulaMatrix(){
   state.cclgRules=saved.rules;stable.cclgRules=E.clone(saved.rules);revision=saved.revision;formulaEdits.clear();formulaBaseRevision=null;render();say("CCLG formulas saved. Existing POs unchanged.");changes?.postMessage("planning-updated");
  }catch(e){failure(e.message);}finally{busy=false;}
 }
-async function renderSelected(){if(tab==="Staffing"&&rights.staffView===true||tab==="Plan"&&cfg.eventTasks?.().event)await refreshStaffingProgress();render();}
+async function renderSelected(id=refreshId){if(tab==="Staffing"&&rights.staffView===true||tab==="Plan"&&cfg.eventTasks?.().event)await refreshStaffingProgress();if(id===refreshId&&!lifecycle.signal.aborted)render();}
 function resizePlanningColumns(){
  const grid=$("screen").querySelector("table.weekly");if(!grid)return;
  const sizes=localView.columns||{};
@@ -2436,7 +2443,7 @@ return {
   if(next==="Staffing"&&rights.staffView!==true)throw Error("Your account does not have Staffing access.");
   if(next==="Build"&&!cfg.plannerPO)throw Error("Your account does not have Purchase Orders access.");
   if(!["Plan","Report","Staffing"].includes(next)&&!(next==="Build"&&cfg.plannerPO)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
+  close();if($("drawer").open)return;if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;if(!await refreshPlanning(selectedPlan||state.selected,true))return;if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);
