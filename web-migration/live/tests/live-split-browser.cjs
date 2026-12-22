@@ -656,7 +656,9 @@ async function verifyPlanningHandoff(page,base){
   await page.locator('[data-op="report-view"][data-id="'+id+'"]').click();
  };
  assert.deepEqual(await reportPicker.evaluateAll(nodes=>nodes.map(n=>n.dataset.id)),
-  ["packages","suppliers","planners","venues","event-types","staffing","managers","agency-labour"],"Only dedicated report views, no duplicate Planning Sheet report");
+  ["packages","suppliers","planners","venues","event-types","staffing","managers","agency-labour","event-list"],"Only dedicated report views, no duplicate Planning Sheet report");
+ await openReport("event-list");
+ assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21/);
  await openReport("staffing");
  await page.locator("#screen").getByRole("heading",{name:/Example Agency/}).waitFor();
  assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21/);
