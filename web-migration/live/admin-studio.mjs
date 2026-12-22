@@ -202,8 +202,8 @@ export function applyMasterPatch(dataset,matrix,operation,input){
   rows[index]=after;
  }
  if(dataset==="ingredients"&&after&&header.includes("sku")){
-  const category=header.indexOf("category");
-  if(newRow||trimmed(before[category]).toLowerCase()!==trimmed(after[category]).toLowerCase())after[header.indexOf("sku")]="";
+  // SKU is the permanent supplier-offer identity; category is descriptive.
+  if(newRow)after[header.indexOf("sku")]="";
   numberProductRows(header,rows.slice(1));
  }
  if(dataset==="recipe"&&operation!=="delete"&&rows.length>2&&!trimmed(after?.[1]))throw Error("INVALID_RECIPE");

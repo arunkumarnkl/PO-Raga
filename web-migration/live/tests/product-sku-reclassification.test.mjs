@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {applyMasterPatch} from "../admin-studio.mjs";
+import {numberProductRows} from "../warehouse-items.mjs";
+import {allCatalogueMasters,cleanSupplierOffer} from "../review22-supplier-catalogue.mjs";
+import {filterOffers} from "../public/supplier-catalogue-ui.mjs";
+const h=["id","sku","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis"];
+const r=(id,sku,item,category)=>[id,sku,item,category,1,"Each","Unit",1,1,0,"Single"];
+const values=(item,category)=>Object.fromEntries(h.slice(2).map((k,i)=>[k,r(0,"",item,category)[i+2]]));
+test("Category changes preserve the exact product ID and SKU used by supplier offers and POs",()=>{
+ const rows=[h,r(10,"100001","Tray","Crockery"),r(11,"100002","Plate","Crockery"),r(12,"110001","Cloth","Linen")];
+ const suppliers=[{id:"1",masterTypes:["cclg"]}];
+ const offer={masterSku:"100001",supplierId:"1",supplierName:"Tray",supplierCode:"TRAY",variety:"White",packSize:5,minimumQuantity:0,packPricePence:500,priceBasis:"hire",available:true,effectiveDate:"2026-12-22"};
+ const before=cleanSupplierOffer(offer,allCatalogueMasters(rows),suppliers,"offer-1");
+ const updated=applyMasterPatch("ingredients",rows,"patch",{index:1,changes:{category:"Linen"}});
+ assert.deepEqual(updated.rows.slice(1).map(row=>[row[0],row[1],row[3]]),[[10,"100001","Linen"],[11,"100002","Crockery"],[12,"110001","Linen"]]);
+ const masters=allCatalogueMasters(updated.rows);
+ assert.equal(masters.find(m=>m.sku==="100001").productId,"10");
+ assert.equal(masters.find(m=>m.sku==="100001").category,"Linen");
+ assert.deepEqual(cleanSupplierOffer(offer,masters,suppliers,"offer-1"),before);
+ const saved={master_sku:"100001",supplier_id:"1",pack_price_pence:500,revision:3};
+ assert.deepEqual(filterOffers([saved],masters,suppliers,{category:"Linen"}),[saved]);
+ const added=applyMasterPatch("ingredients",updated.rows,"add",{values:values("Napkin","Linen")});
+ assert.deepEqual(added.rows.slice(1,4).map(row=>row[1]),["100001","100002","110001"]);
+ assert.equal(added.rows.at(-1)[1],"110002");
+ assert.equal(rows[1][3],"Crockery","input data unchanged");
+});
+test("Moving products into a new category does not renumber valid conventional or legacy SKUs",()=>{
+ const headers=["id","category","sku"];
+ const data=[[1,"Crockery","100001"],[2,"Crockery","100002"],[3,"Linen","100003"],[4,"Linen","110001"],[5,"Linen","42"],[6,"Linen","100000"],[7,"New",""],[8,"Linen",""]];
+ numberProductRows(headers,data);
+ assert.deepEqual(data.slice(0,6).map(row=>row[2]),["100001","100002","100003","110001","42","100000"]);
+ assert.equal(data[6][2],"120001");
+ assert.equal(data[7][2],"110002");
+ assert.equal(new Set(data.map(row=>row[2])).size,data.length);
+ const saved=new Map(data.map(row=>[row[0],row[2]]));
+ data.reverse();
+ numberProductRows(headers,data);
+ for(const row of data)assert.equal(row[2],saved.get(row[0]));
+});
+test("Duplicate existing numeric identities remain rejected; blank or invalid values are allocated uniquely",()=>{
+ const headers=["id","category","sku"];
+ assert.throws(()=>numberProductRows(headers,[[1,"Linen","100001"],[2,"Crockery","100001"]]),/Conflicting numeric product SKUs/);
+ const rows=[[1,"Linen","100001"],[2,"Linen",""],[3,"Linen","invalid"],[4,"Linen","1e6"]];
+ numberProductRows(headers,rows);
+ assert.deepEqual(rows.map(row=>row[2]),["100001","100002","100003","100004"]);
+});
