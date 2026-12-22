@@ -24,3 +24,20 @@ test("missing active meal timing prevents false first meal inference",()=>{
  const basis=vanEventBasis({...event,calc:{...event.calc,lunchStart:""}},{},plan,{},profiles,[]);
  assert.equal(basis.firstMealAt,null);
 });
+
+import {cleanKitchenStaffing} from "../review22-staffing.mjs";
+test("Travel Agreed follows one eligible chef through van save and withdrawal",()=>{
+ const profiles=[{id:"c",role:"Chef",name:"C",canDrive:true},{id:"d",role:"Driver",name:"D"}];
+ const row={role:"Chef",id:"1",quantity:1,chefId:"c",shift:"Single",travelAgreed:true};
+ const input={rows:[row],status:"confirmed"};
+ const plan=cleanKitchenStaffing(input,[],profiles);
+ const basis=vanEventBasis(event,{},plan,{},profiles,[]);
+ assert.equal(vanScheduleProjection(basis,{driverId:"d"}).effectiveDriverId,"c");
+ assert.throws(()=>cleanVanInput({driverId:"d"},basis),/AGREEMENT/);
+ const record=cleanVanInput({driverId:"c"},basis);
+ const cleared=vanEventBasis(event,{},null,{},profiles,[]);
+ assert.equal(vanScheduleProjection(cleared,record).effectiveDriverId,"");
+ assert.equal(vanScheduleProjection(cleared,{driverId:"d"}).effectiveDriverId,"d");
+ assert.throws(()=>cleanKitchenStaffing(input,[],[{...profiles[0],canDrive:false}]),/NOT_ELIGIBLE/);
+ assert.throws(()=>cleanKitchenStaffing({...input,rows:[row,row]},[],profiles),/MULTIPLE/);
+});

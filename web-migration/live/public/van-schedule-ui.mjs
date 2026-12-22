@@ -20,8 +20,8 @@ export async function mountVanSchedule({host,week,call,active}){
   add(el("strong",e.no||e.id),el("div",e.date));add(el("strong",e.venue),el("div",e.address||"Address not recorded"));
   const driver=el("select");driver.setAttribute("aria-label","Driver · "+e.venue);
   const choices=[{id:"",name:"Choose driver"},...e.drivers];
-  if(record.driverId&&!choices.some(d=>d.id===record.driverId))choices.push({id:record.driverId,name:"Previous driver · review"});
-  for(const d of choices){const o=el("option",d.name+(d.assignedChef?" · Chef on duty":""));o.value=d.id;driver.append(o);}driver.value=record.driverId||"";driver.disabled=!editable;add(driver);
+  if(e.effectiveDriverId&&!choices.some(d=>d.id===e.effectiveDriverId))choices.push({id:e.effectiveDriverId,name:"Previous driver · review"});
+  for(const d of choices){const o=el("option",d.name+(d.assignedChef?" · Chef on duty":""));o.value=d.id;driver.append(o);}driver.value=e.effectiveDriverId||"";driver.disabled=!editable||!!e.agreedDriverId;add(driver);if(e.agreedDriverId)driver.parentElement.append(el("div","Travel agreed · Kitchen Staffing"));
   const travel=input("number",record.travelMinutes,"Travel minutes · "+e.venue);travel.min="0";travel.max="1440";travel.step="1";travel.disabled=!editable;add(travel);
   const date=input("date",record.departureDate,"Manual leaving date · "+e.venue),time=input("time",record.departureTime,"Manual leaving time · "+e.venue);
   date.disabled=time.disabled=!editable;
@@ -50,7 +50,7 @@ export async function mountVanSchedule({host,week,call,active}){
   doc.head.append(style);doc.body.append(make("h1","RAGASAAN · Weekly Van Schedule"),make("p","Week "+isoWeek()+" · "+week+" to "+end.toISOString().slice(0,10)+" · Saved records only"));
   const t=make("table"),h=t.createTHead().insertRow(),b=t.createTBody();
   ["Event","Venue & address","Driver","Leaving time","Target arrival","Chef on duty","Porter on duty","Status"].forEach(x=>h.append(make("th",x)));
-  for(const e of data.events){const r=e.record||{},c=e.calculation,row=b.insertRow();for(const x of [[e.no,e.date].filter(Boolean).join(" · "),[e.venue,e.address].filter(Boolean).join(" · "),e.drivers.find(d=>d.id===r.driverId)?.name||"Pending",when(c.departureAt),when(c.arrivalAt),r.chefOverride||e.chefs.join(", "),r.porterOverride||e.porters.map(p=>p.name+" × "+p.quantity).join(", "),!e.record||!r.driverId||c.departureAt==null||e.stale||e.driverReview||c.lateForTarget||c.preparationShortfallMinutes>0||c.status!=="ready"?"Review / Pending":"Ready"])row.insertCell().textContent=x;}
+  for(const e of data.events){const r=e.record||{},c=e.calculation,row=b.insertRow();for(const x of [[e.no,e.date].filter(Boolean).join(" · "),[e.venue,e.address].filter(Boolean).join(" · "),e.drivers.find(d=>d.id===e.effectiveDriverId)?.name||"Pending",when(c.departureAt),when(c.arrivalAt),r.chefOverride||e.chefs.join(", "),r.porterOverride||e.porters.map(p=>p.name+" × "+p.quantity).join(", "),!e.record||!e.effectiveDriverId||c.departureAt==null||e.stale||e.driverReview||c.lateForTarget||c.preparationShortfallMinutes>0||c.status!=="ready"?"Review / Pending":"Ready"])row.insertCell().textContent=x;}
   doc.body.append(t);win.focus();win.print();
  });
  header.append(print);
