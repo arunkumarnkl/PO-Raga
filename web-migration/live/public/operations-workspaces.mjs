@@ -177,7 +177,7 @@ export function blueDispatchPrint(data,id=""){
  return html;
 }
 
-export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=>{},getProfile,openEventTask,canEventTask=()=>false}){
+export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=>{},getProfile,onEventContext,openEventTask,canEventTask=()=>false}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,financeTab:"overview",financePeriodMode:"plan",financePlanId:"",financeMonth:"",financePeriods:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   eventQueue:false,queueEvents:[],queueCanCreate:false,queuePeriod:"week",queueDate:currentDate(),queueFilter:"all",queueSearch:"",queuePage:0,copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,kitchenStaffingWeek:false,kitchenStaffingAll:false,kitchenStaffingExpanded:"",kitchenStaffingData:null,kitchenVan:false,kitchenMise:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
@@ -1882,6 +1882,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function render(){
   const root=host();if(!root)return;
   let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
+  if(!root.hidden&&state.mode==="event"&&!state.eventQueue&&!state.creatingEvent&&event())onEventContext?.(event());
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'"'+(state.mode==="dispatch"?' data-dispatch-zone="'+esc(state.zone)+'"':'')+'>'+html+'</div>';
   if(state.mode==="dispatch"){
@@ -2198,7 +2199,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(t.matches("[data-ops-event]")&&yellowDraftInputs().length){t.value=state.eventId;showError(Error("Save Yellow Zone quantities before changing event."));return;}
    if(t.matches("[data-ops-week]")&&state.kitchenStaffingWeek){if(staffingDirty()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.week;return;}const week=monday(t.value);if(!week){t.value=state.week;return;}state.week=week;state.kitchenStaffingAll=false;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
-  if(t.matches("[data-ops-event]")){if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-event]")){if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;onEventContext?.(event());if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
   if(t.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(t.hasAttribute("data-ops-qty")){
@@ -3638,5 +3639,5 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   window.addEventListener("focus",()=>{refreshVisibleBlue();void checkDispatchAlert();});
   setInterval(()=>void checkDispatchAlert(),30000);
  }
- return {open};
+ return {open,hasPendingQuantities:()=>state.mode==="dispatch"&&!host()?.hidden&&yellowDraftInputs().length>0};
 }

@@ -9,7 +9,7 @@ const headings={resource:["Resource","Directories"],
  staffProfiles:["Staff Profiles","Agencies · Independent staff · Roles · Rates"],
  venues:["Venue","Venue profiles · Halls · Facilities"],
  menu:["Menu Studio","Styling & Graphics · Print formats"],
- menuGroup:["Menu Card","Food · Drinks packages · Allergens · Recipe Book"],
+ menuGroup:["Menus & Recipes","Food · Drinks packages · Allergens · Recipe Book"],
  recipes:["Menu Card","Cocktails & mocktails"],recipeBook:["Recipe Book","Ingredients · Quantities · Glassware · Garnishes"],
  allergens:["Allergen Database","Dietary declarations · Allergens · May contain"],
  reports:["Reports","Event · Supplier · Staffing reports"],
@@ -20,7 +20,7 @@ const headings={resource:["Resource","Directories"],
  products:["Products","Product master · Supplier mappings · Prices"],
  admin:["Master Settings","Users · Permissions · Master data · Appearance"],
  routing:["Supplier Routing","Supplier allocation · Order routing"],
- stock:["Ops UNIT Prep","Blue Zone · Packing · Dispatch"],
+ stock:["UNIT Dispatch","Blue Zone · Packing · Dispatch"],
  cclg:["Purchase Orders","CCLG PO"],linen:["Purchase Orders","Linen PO"],furniture:["Purchase Orders","Furniture PO"],ice:["Purchase Orders","Ice PO"]
 };
 export function workspaceHeading(module,subtitle=""){
@@ -31,6 +31,15 @@ export function workspaceHeading(module,subtitle=""){
 export function mobilePrimaryModules(visible){
  const preferred=["dashboard","planning","purchaseGroup","event","staffing","kitchen","menuGroup"];
  return [...new Set([...preferred.filter(k=>visible.includes(k)),...visible])].slice(0,4);
+}
+export function productSearchRows({headers=[],rows=[]}={}){
+ const index=key=>headers.findIndex(h=>String(h).toLowerCase()===key);
+ const name=index("item"),category=index("category"),id=index("id");
+ if(name<0)return [];
+ return rows.filter(row=>String(row[name]??"").trim()).map(row=>({
+  name:String(row[name]).trim(),category:String(row[category]||""),
+  search:[row[name],row[category],row[id]].join(" ")
+ }));
 }
 export function searchWorkspaceRows(rows,value){
  const query=String(value||"").trim().toLowerCase();
@@ -53,6 +62,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="resource")return ["products","suppliers","staffProfiles","venues"].some(accessible);
   if(!profile)return false;
   if(module==="dashboard")return true;
+  if(module==="tasks")return !!profile.portfolioRole;
   if(module==="portfolio")return false;
   if(module==="planning")return can(profile,"planning");
   if(module==="reports")return can(profile,"planning")&&can(profile,"reports");
@@ -333,7 +343,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(query.length<2){text("ops-search-message","Enter at least two characters.");return;}
   const matches=searchWorkspaceRows(searchRows,query);
   text("ops-search-message",(searchLoading?"Searching… ":matches.length+" matching result(s). ")+searchNotes.join(" "));
-  for(const group of ["Modules","Events","Saved Drinks POs","Drink recipes"]){
+  for(const group of ["Modules","Events","Saved Drinks POs","Products","Drink recipes"]){
    const rows=matches.filter(r=>r.group===group);if(!rows.length)continue;
    const section=el("section");section.append(el("h3",group));
    for(const row of rows.slice(0,12)){
@@ -349,9 +359,26 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   resetSearch();const ticket=searchEpoch,current=profile;searchDialog.showModal();searchInput.focus();
   const active=()=>ticket===searchEpoch&&profile===current&&(!getProfile||getProfile()===current)&&searchDialog.open;
   const add=(group,title,detail,search,action)=>searchRows.push({group,title:String(title||""),detail:String(detail||""),search:String(search||""),action});
-  for(const b of navButtons().filter(b=>!b.hidden))add("Modules",b.textContent.trim(),"",b.textContent,()=>{if(!b.hidden)b.click();});
+  for(const b of navButtons().filter(b=>!b.hidden)){
+   const key=b.dataset.opsModule;
+   const extra={stock:"warehouse dispatch ops unit prep",menuGroup:"menu card recipes allergens packages",planning:"weekly planning",menu:"print studio design",resource:"directories",tasks:"portfolio allocation"}[key]||"";
+   add("Modules",b.textContent.trim(),"",b.textContent+" "+extra,()=>{if(!b.hidden)b.click();});
+  }
+  for(const id of ["open-po","open-cclg","open-linen","open-furniture","open-ice","po-history-open","ops-products-link","ops-suppliers-link","open-venues","open-staff-profiles","open-food-recipes","open-allergen-db","open-soft-packages","open-drinks-packages"]){
+   const target=$(id);
+   if(target&&!target.hidden&&!target.disabled)add("Modules",target.textContent.trim(),"",target.textContent,()=>{if(!target.hidden&&!target.disabled)target.click();});
+  }
   searchLoading=true;renderSearch();
   const jobs=[];
+  if(accessible("products")&&!$("ops-products-link").hidden)jobs.push((async()=>{
+   const data=await call("/api/admin/studio/master/ingredients");if(!active())return;
+   for(const item of productSearchRows(data)){
+    add("Products",item.name,item.category,item.search,()=>{
+     if(!accessible("products")||$("ops-products-link").hidden)return;
+     document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"ingredients",view:"catalogue",productQuery:item.name}}));
+    });
+   }
+  })().catch(()=>{if(active())searchNotes.push("Product search unavailable.");}));
   if(accessible("planning")||can(current,"kitchenDashboard"))jobs.push((async()=>{
    const data=await call(accessible("planning")?"/api/planning":"/api/ops/events");if(!active())return;
    const state=data.state||{events:data.events||[]},venues=new Map((state.venues||[]).map(v=>[String(v.id),v.name]));

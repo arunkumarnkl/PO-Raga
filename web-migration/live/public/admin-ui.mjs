@@ -1310,7 +1310,12 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
   showTool("admin-studio");
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
+  const account=getProfile();
   await showTab(pane);
+  const query=event.detail?.productQuery;
+  if(pane==="ingredients"&&typeof query==="string"&&query&&account===getProfile()&&activeTab===pane&&currentEditor?.dataset===pane&&activeProductView==="catalogue"){
+   renderMaster(currentEditor.container,query);
+  }
  });
  $("admin-edit-agency-recipients").addEventListener("click",()=>$("open-staff-profiles").click());
  $("admin-edit-supplier-recipients").addEventListener("click",()=>{$("admin-vendor-dataset").value="vendor_data";showTab("vendors");});

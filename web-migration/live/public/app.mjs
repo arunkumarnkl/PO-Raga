@@ -209,11 +209,12 @@ function showWorkspaceTabs(group,activeId=""){
   refreshHeaderActions();
  }
  function showTool(active){
+  if(!active)rememberPlanningEvent(null);
   if(active==="dashboard-home"||!active||active==="ops-event-workspace")eventWorkspaceReturnId="";
   $("selected-event-return").hidden=!active||active==="dashboard-home"||(!eventWorkspaceReturnId&&active==="planning-workspace")||!selectedPlanningEvent;
   const returnButton=$("selected-event-return").querySelector("button");
   if(returnButton)returnButton.textContent=eventWorkspaceReturnId?"← Return to Event Sheet":"← Return to Event Planning / selected event";
-  if(selectedPlanningEvent)$("selected-event-caption").textContent=[selectedPlanningEvent.no,selectedPlanningEvent.date,selectedPlanningEvent.venue].filter(Boolean).join(" · ");
+  refreshEventShortcut(active);
   if(active!=="staff-profiles-workspace")$("staff-profiles-workspace").replaceChildren();
   if(active!=="venue-profiles-workspace")$("venue-profiles-workspace").replaceChildren();
   if(active!=="po-workspace")poUI.leave();
@@ -522,7 +523,52 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  }
 }
 let openedWorkspace=false,selectedPlanningEvent=null,eventWorkspaceReturnId="";
-function rememberPlanningEvent(e){selectedPlanningEvent=e?{id:e.id,planId:e.planId||null,no:e.no||e.id,date:e.date||"",venue:e.venue||e.venueName||""}:null;}
+function rememberPlanningEvent(e){
+ const previous=e?.id&&selectedPlanningEvent?.id===e.id?selectedPlanningEvent:null;
+ const counts=(Array.isArray(e?.sessions)?e.sessions:[]).map(s=>Number(s.pax)).filter(n=>n>0&&Number.isFinite(n));
+ selectedPlanningEvent=e?.id?{id:e.id,planId:e.planId||previous?.planId||null,no:e.no||previous?.no||e.id,
+  date:e.date||previous?.date||"",venue:e.venueName||e.dashboardVenue||e.venue||previous?.venue||"",
+  guests:e.guests||e.pax||(counts.length?Math.max(...counts)+" peak":previous?.guests)}:null;
+ if(!selectedPlanningEvent||!previous){
+  $("event-shortcuts").close();$("event-shortcuts-list").replaceChildren();$("event-shortcuts-summary").textContent="";
+ }
+ refreshEventShortcut(toolPanels.find(id=>!$(id).hidden));
+}
+function refreshEventShortcut(active){
+ const e=selectedPlanningEvent,trigger=$("event-context-trigger");
+ trigger.hidden=!e||!active||active==="dashboard-home";
+ if(!e)$("selected-event-return").hidden=true;
+ const label=e?[e.no,e.venue,e.date,e.guests?e.guests+" guests":""].filter(Boolean).join(" · "):"";
+ trigger.title=label;trigger.setAttribute("aria-label","Event shortcuts for "+label);
+ $("selected-event-caption").textContent=label?"Event "+label:"";
+}
+$("close-event-shortcuts").onclick=()=>$("event-shortcuts").close();
+$("event-context-trigger").onclick=()=>{
+ const e=selectedPlanningEvent,account=signedIn;
+ if(!e||!account)return;
+ const dialog=$("event-shortcuts"),list=$("event-shortcuts-list");
+ $("event-shortcuts-summary").textContent=$("event-context-trigger").title;
+ list.replaceChildren();
+ const add=(label,action)=>{
+  const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;
+  b.onclick=async()=>{
+   if(account!==signedIn||selectedPlanningEvent?.id!==e.id)return;
+   if(!$("po-workspace").hidden&&poUI.hasUnsavedEdits()&&!window.confirm("Leave this Drinks PO with unsaved changes? Save a draft first to keep your edits."))return;
+   if(operations.hasPendingQuantities()){say("Save the Yellow Zone quantities before leaving.");return;}
+   dialog.close();
+   try{await action();}catch(err){say(err.message);}
+  };
+  list.append(b);
+ };
+ for(const [task,label,id] of [["event","Event Sheet","open-ops-event-sheet"],["print","Menu Studio","open-menu-studio"]]){
+  if(!$(id).hidden)add(label,()=>openSelectedEventTask(task,e));
+ }
+ for(const [task,label] of [["drinks-po","Drinks PO"],["cclg","CCLG PO"],["linen","Linen PO"],["furniture","Furniture PO"],["ice","Ice PO"],["staffing","Staffing"],["kitchen","Kitchen"],["dispatch","UNIT Prep & Dispatch"],["finance","Finance"],["packages","Drinks packages"]]){
+  if(eventWorkspaceTaskAllowed(task,e))add(label,()=>eventWorkspaceTask(task,e));
+ }
+ if(!$("open-planning").hidden||can(account,"kitchenDashboard"))add("Change event…",()=>{ $("ops-search-open").click(); });
+ dialog.showModal();
+};
 function openDashboardHome(){
  if(!signedIn)return;
  showTool("dashboard-home");dashboard.open(signedIn);
@@ -565,8 +611,8 @@ async function showProfile(profile){
  applyWorkspaceAppearance(appearance);
  showAccountAppearance(accountPrefs);
  profile.portfolioRole=portfolioRole;
- $("open-portfolio").hidden=true;
- for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=true;
+ $("open-portfolio").hidden=!portfolioRole;
+ for(const node of document.querySelectorAll('[data-ops-target="open-portfolio"]'))node.hidden=!portfolioRole;
  $("cancel-password").hidden=false;show("workspace");scheduleWarehouseAlerts();
  $("admin").hidden=true;
  $("admin-studio").hidden=true;
@@ -917,6 +963,9 @@ newUserForm.addEventListener("submit",async(event)=>{
  }catch(e){say(e.message);}finally{form.elements.password.value="";buttonBusy(form,false);}
 });
 const poUI=mountPoUI({call,say,$,getProfile:()=>signedIn,showTool,onOpenPackages:event=>openSelectedEventTask("packages",event),onOpenQueue:()=>can(signedIn,"planning")&&can(signedIn,"orders")&&!signedIn.planningOnly?openPlanningPanel("Build"):poUI.openNew(),onReturnToPlanning:async(plan,marker)=>{const selected=selectedPlanningEvent;await openPlanningPanel("Plan",plan,marker);if(selected&&plan===selected.planId)await planningUI?.selectEvent(selected.id);}});
+window.addEventListener("beforeunload",event=>{
+ if(signedIn&&poUI.hasUnsavedEdits()){event.preventDefault();event.returnValue=true;}
+});
 const portfolioUI=mountPortfolioUI({call,$,say,getProfile:()=>signedIn});
 const additionalRecordsUI=mountAdditionalRecordsUI({call,$,say});
 mountAdminUI({call,say,$,getProfile:()=>signedIn,showTool,loadUsers,onCompanyLogo:setCompanyLogo,onWorkspaceAppearance:applyWorkspaceAppearance,onAccountAppearance:showAccountAppearance,onPortfolioOpen:()=>portfolioUI.adminOpen(),onAdditionalOpen:type=>additionalRecordsUI.open(type),onRoutingOpen:()=>operations.open("routing"),onRecipesChanged:()=>{cachedRecipes=null;foodBook.invalidate();}});
@@ -957,7 +1006,7 @@ document.addEventListener("click",async ev=>{
 },true);
 document.addEventListener("click",ev=>{
  if(!(ev.target instanceof Element))return;
- const nav=ev.target.closest('[data-ops-target],#selected-event-return,button[id^="open-"]');
+ const nav=ev.target.closest('[data-ops-target],#event-shortcuts-list button,#selected-event-return,button[id^="open-"]');
  if(!nav)return;
  const menu=$("menu-workspace"),event=$("ops-event-workspace");
  if(!menu.hidden&&!menu.contains(nav)&&!menuDesignStudio.close()){ev.preventDefault();ev.stopImmediatePropagation();return;}
@@ -995,7 +1044,7 @@ async function eventWorkspaceTask(task,e){
  if(!planningUI)throw Error("Planning editor unavailable.");
  await planningUI.openEventAction(e.id,task);
 }
-const operations=mountOperationsWorkspaces({call,say,$,showWorkspace:showTool,getProfile:()=>signedIn,openEventTask:eventWorkspaceTask,canEventTask:eventWorkspaceTaskAllowed,navigate:mode=>{
+const operations=mountOperationsWorkspaces({call,say,$,showWorkspace:showTool,getProfile:()=>signedIn,onEventContext:rememberPlanningEvent,openEventTask:eventWorkspaceTask,canEventTask:eventWorkspaceTaskAllowed,navigate:mode=>{
  if(mode.startsWith("drinksPackages:")){const [,id,...receipt]=mode.split(":");if(!$("open-drinks-packages").hidden){recipeWorkspaceView="packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open(id,receipt.join(":"));}}
  else if(mode==="blue")openPlanningPanel("Dispatch");
  else if(mode==="stock")openPlanningPanel("Stock");
