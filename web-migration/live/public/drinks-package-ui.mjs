@@ -524,7 +524,9 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   // package save/approval actions belong to the visible Drinks section.
   const drinks=host.closest('[data-doc-section="drinks"]');
   if(drinks){drinksActions=make("div");drinksActions.className="dp-drinks-actions";drinks.append(drinksActions);drinksActions.append(status);}
-  const normalPick=(choice)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
+  // The picker emits [] for untouched groups that can be absent from a stored draft.
+  // Keep the approved comparison exact and ignore only empty groups for draft display.
+  const normalPick=(choice,draftOnly=false)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).filter(([,values])=>!draftOnly||values.length>0).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
   const scope=(selection,name)=>selection?.alcohol&&["Reception","Dinner"].includes(name)?selection.alcohol:selection?.soft?.find(x=>x.session===name);
   const tableScope=(p,choice,name)=>({tableWine:choice?.tableWine===true,sessions:p?.type==="alcohol"?event.event.sessions.filter(n=>["Reception","Dinner"].includes(n)):[name]});
   const groupChoices=(g,choice)=>g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice?.selected?.[g.id]||[];
@@ -546,7 +548,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     const choice=scope(current,name),saved=scope(savedSelection,name),ap=scope(approvedSelection,name);
     const bar=row.querySelector("[data-schedule-bar-required]");
     if(bar&&!locked){const next=choice&& !["no-drinks","table-only"].includes(choice.packageId)?"yes":"no";if(bar.value!==next){bar.value=next;bar.dispatchEvent(new Event("change",{bubbles:true}));}}
-    const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice)===normalPick(saved);
+    const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice,true)===normalPick(saved,true);
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
     view.hidden=secondary;view.disabled=false;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
