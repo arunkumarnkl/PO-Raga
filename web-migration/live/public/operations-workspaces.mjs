@@ -695,7 +695,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select></td>'+
    '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
-   '<td><input type="number" name="mealCounters" min="1" max="1000" step="1" aria-label="Number of counters for '+esc(x.name)+'" '+(counterServiceKind(x.style)?'required value="'+esc(x.counters??1)+'"':'disabled value=""')+'></td>'+
+   '<td><input type="number" name="mealCounters" min="1" max="1000" step="1" aria-label="Number of counters for '+esc(x.name)+'" '+(counterServiceKind(x.style,x.courseSelection)?'required value="'+esc(x.counters??1)+'"':'disabled value=""')+'></td>'+
    '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
 
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
@@ -727,7 +727,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function readEventMasterForm(form,{keepBlankSessions=false}={}){
   const value=n=>form.elements.namedItem(n)?.value||"";
   const sessions=[...form.querySelectorAll("[data-event-session-row]")].map(tr=>{
-   const style=tr.querySelector('[name="eventSessionStyle"]')?.value||"",eligible=counterServiceKind(style);
+   const style=tr.querySelector('[name="eventSessionStyle"]')?.value||"",eligible=counterServiceKind(style,readCourseSelection(tr));
    const field=tr.querySelector('[name="mealCounters"]'),count=Number(field.value);
    if(eligible&&!validCounterQuantity(count)&&!keepBlankSessions)throw Error("Enter a whole counter quantity between 1 and 1000.");
    return {

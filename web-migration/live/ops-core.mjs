@@ -1808,12 +1808,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||
     !Array.isArray(info.sessions)||info.sessions.length>20||
     info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection","counters"].includes(k))||
-     (counterServiceKind(s.style)&&s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
+     (counterServiceKind(s.style,s.courseSelection)&&s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
      text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
      text(s.hall||"",65)===null||!normalizeSessionService(s)||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
     return fail("INVALID_EVENT_INFO");
    // Discard counters from ineligible styles, including stale legacy values.
-   info.sessions=info.sessions.map(s=>{const {counters,...session}=s;return {...session,...(counterServiceKind(s.style)?{counters:1}:{}),...counterFields(s)};});
+   info.sessions=info.sessions.map(s=>{const {counters,...session}=s;return {...session,...(counterServiceKind(s.style,s.courseSelection)?{counters:1}:{}),...counterFields(s)};});
   }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");

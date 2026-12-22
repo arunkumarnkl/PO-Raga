@@ -58,3 +58,19 @@ test("print shows saved active counters only in the relevant meal row",()=>{
  assert.match(markup,/<td>Lunch<\/td><td>100<\/td><td>Main<\/td><td><\/td><td><\/td><td>3<\/td>/);
  assert.match(markup,/<td>Dinner<\/td><td>100<\/td><td>Main<\/td><td><\/td><td><\/td><td>—<\/td>/);
 });
+
+test("Other with a single buffet menu retains its counters through planning and staffing",()=>{
+ const courseSelection=[{course:"Single Menu",style:"Buffet"}];
+ const field={value:""};
+ refreshCounterInput(field,"Other",true,courseSelection);
+ assert.equal(field.value,"1");assert.equal(field.disabled,false);
+ const meal={name:"Dinner",pax:200,hall:"East",style:"Other",courseSelection,counters:2};
+ assert.equal(normalizeSessionService(meal).counters,2);
+ const sessions=[meal],basis=floorSessionBasis({sessions},{eventInfo:{sessions}})[0];
+ assert.equal(basis.counterKind,"buffet");assert.equal(basis.style,"Buffet");assert.equal(basis.counters,2);
+ const plated=[{course:"Single Menu",style:"Plated Service"}];
+ refreshCounterInput(field,"Other",true,plated);
+ assert.equal(field.disabled,true);assert.equal(field.value,"");
+ assert.equal(normalizeSessionService({...meal,courseSelection:plated},meal).counters,undefined);
+ assert.equal(counterServiceKind("Other",[{course:"Starter",style:"Buffet"}]),"");
+});

@@ -5,7 +5,8 @@ const modes=["Buffet","Buffet Multi","Plated Service","Thali","Bowl Food","Canap
 const courses=["Starter","Main Course","Dessert","Canapé","Live Station","Single Menu"];
 const courseModes=["Buffet","Plated Service","Thali","Bowl Food","Canapé","Live Station","Other"];
 // Eligibility follows the stable catalogue IDs, not translated display labels.
-export function counterServiceKind(style){
+export function counterServiceKind(style,selection=[]){
+ if(style==="Other"&&Array.isArray(selection)&&selection.length===1&&selection[0]?.course==="Single Menu"&&selection[0].style==="Buffet")return "buffet";
  if(["Buffet","Buffet Multi","Thali"].includes(style))return "buffet";
  if(style==="Live Station")return "live";
  return "";
@@ -13,14 +14,14 @@ export function counterServiceKind(style){
 export const validCounterQuantity=n=>Number.isSafeInteger(n)&&n>=1&&n<=1000;
 export function counterFields(row,prior={}){
  const style=row?.style??prior?.style??"";
- const kind=counterServiceKind(style);
+ const kind=counterServiceKind(style,row?.courseSelection??prior?.courseSelection);
  if(!kind)return {};
- const count=row?.counters??(counterServiceKind(prior?.style)===kind?prior.counters:undefined);
+ const count=row?.counters??(counterServiceKind(prior?.style,prior?.courseSelection)===kind?prior.counters:undefined);
  return count===undefined?{}:validCounterQuantity(count)?{counters:count}:null;
 }
-export function refreshCounterInput(input,style,editable=true){
+export function refreshCounterInput(input,style,editable=true,selection=[]){
  if(!input)return;
- const enabled=!!counterServiceKind(style);
+ const enabled=!!counterServiceKind(style,selection);
  input.disabled=!editable||!enabled;
  input.required=editable&&enabled;
  if(!enabled)input.value="";
@@ -79,16 +80,16 @@ export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
 
  for(const row of form.querySelectorAll("[data-event-session-row]")){
   const style=row.querySelector('[name="eventSessionStyle"]'),store=row.querySelector('[name="eventSessionCourses"]'),button=row.querySelector("[data-course-select]");if(!style||!store||!button)continue;
-  const refresh=()=>{refreshCounterInput(row.querySelector('[name="mealCounters"]'),style.value,editable);const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
-  style.disabled=!editable;let previousKind=counterServiceKind(style.value);
-  style.addEventListener("change",()=>{const currentKind=counterServiceKind(style.value);if(previousKind!==currentKind){const counters=row.querySelector('[name="mealCounters"]');if(counters)counters.value="";}previousKind=currentKind;const prior=readCourseSelection(row);if(prior.length&&requiresCourseSelection(style.value)){store.value=JSON.stringify(prior);}else store.value=JSON.stringify(defaultCourseSelection(style.value));refresh();});
+  const refresh=()=>{refreshCounterInput(row.querySelector('[name="mealCounters"]'),style.value,editable,readCourseSelection(row));const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
+  style.disabled=!editable;let previousKind=counterServiceKind(style.value,readCourseSelection(row));
+  style.addEventListener("change",()=>{const currentKind=counterServiceKind(style.value,readCourseSelection(row));if(previousKind!==currentKind){const counters=row.querySelector('[name="mealCounters"]');if(counters)counters.value="";}previousKind=currentKind;const prior=readCourseSelection(row);if(prior.length&&requiresCourseSelection(style.value)){store.value=JSON.stringify(prior);}else store.value=JSON.stringify(defaultCourseSelection(style.value));refresh();});
   button.onclick=()=>{
    if(button.disabled)return;const dialog=el("dialog"),head=el("div"),title=el("strong","Course Select · "+row.querySelector('[name="eventSessionName"]').value),list=el("div"),actions=el("div");
    dialog.className="ops-course-dialog";head.className="ops-arrangement-head";head.append(title);list.className="ops-course-options";actions.className="ops-work-actions";const saved=readCourseSelection(row);
    const controls=courseNames.map(name=>{const line=el("label"),check=el("input"),label=el("span",name),select=el("select");check.type="checkbox";const found=saved.find(c=>c.course===name);check.checked=!!found;check.setAttribute("aria-label","Include "+name);
     for(const m of courseServiceModes){const option=el("option",m);option.value=m;select.append(option);}select.value=found?.style||(name==="Canapé"||name==="Live Station"?name:style.value==="Buffet Multi"?"Buffet":style.value==="Plated Service"?"Plated Service":"Other");select.disabled=!check.checked;select.setAttribute("aria-label",name+" service type");check.onchange=()=>{select.disabled=!check.checked;};line.append(check,label,select);list.append(line);return {name,check,select};});
    const apply=el("button","Apply"),cancel=el("button","Cancel");apply.type=cancel.type="button";actions.append(apply,cancel);dialog.append(head,list,actions);form.append(dialog);
-   cancel.onclick=()=>dialog.close();apply.onclick=()=>{store.value=JSON.stringify(controls.filter(c=>c.check.checked).map(c=>({course:c.name,style:c.select.value})));dialog.close();refresh();store.dispatchEvent(new doc.defaultView.Event("change",{bubbles:true}));};dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+   cancel.onclick=()=>dialog.close();apply.onclick=()=>{store.value=JSON.stringify(controls.filter(c=>c.check.checked).map(c=>({course:c.name,style:c.select.value})));dialog.close();previousKind=counterServiceKind(style.value,readCourseSelection(row));refresh();store.dispatchEvent(new doc.defaultView.Event("change",{bubbles:true}));};dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
   };refresh();
  }
  form.addEventListener("input",e=>{if(e.target.closest("[data-event-session-row]"))updateWarnings();});updateWarnings();

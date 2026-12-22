@@ -222,7 +222,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   for(const meal of event.sessions){
    const entry=overrides[meal.name];if(!entry)continue;
    const previous=old?.sessions?.find(s=>s.name===meal.name);
-   if(meal.style&&!counterServiceKind(meal.style)||previous?.style&&counterServiceKind(previous.style)!==counterServiceKind(meal.style))continue;
+   if(meal.style&&!counterServiceKind(meal.style,meal.courseSelection)||previous?.style&&counterServiceKind(previous.style,previous.courseSelection)!==counterServiceKind(meal.style,meal.courseSelection))continue;
    const clean={};
    for(const k of ["count","team"]){
     if(entry[k]==null||entry[k]===""||k==="count"&&previous?.counters!==meal.counters&&meal.counters!==undefined)continue;
@@ -240,7 +240,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   const role=M.staffingRoles[kind],previous=old?.staffing?.countReview?.[kind];
   if(previous?.source==="formula"&&previous.basis===review.basis&&E.staffCount(old.staffing,role)===E.staffCount(event.staffing,role))continue;
   const sheet=masters.staffingSheets?.get(event.id);
-  const basisEvent=sheet||event.sessions.some(s=>counterServiceKind(s.style))?{...event,floorBasis:floorSessionBasis(event,sheet||{})}:event;
+  const basisEvent=sheet||event.sessions.some(s=>counterServiceKind(s.style,s.courseSelection))?{...event,floorBasis:floorSessionBasis(event,sheet||{})}:event;
   const suggestion=M.staffingSuggestions(masters,basisEvent)[kind];
   if(suggestion.basis!==review.basis||suggestion.count!==E.staffCount(event.staffing,role))bad("The staffing suggestion has changed. Review the current number and confirm it again.");
  }
@@ -712,7 +712,7 @@ async function projected(db,rec,access,masters,dispatchIds=null){
   const {ownerAccountId,blueDispatchOverrides,bluePrintedQuantities,bluePrintedAt,...event}=e;
   const commercial=drinksCommercialByEvent.get(e.id)||[];
   if(commercial.length)event.drinksCommercialStatus={approval:commercial.some(x=>x.syncStatus!=="Current")?"Needs review":commercial.some(x=>x.status==="Provisional")?"Provisional":commercial.some(x=>x.status==="Confirmed")?"Confirmed":"Cancelled",payment:commercial.some(x=>x.syncStatus!=="Current"||x.overpaidPence>0)?"Needs review":commercial.some(x=>x.outstandingPence>0)?commercial.some(x=>x.paidPence>0)?"Part paid":"Unpaid":commercial.some(x=>x.provisionalPence>0)?"Awaiting approval":commercial.some(x=>x.paidPence>0)?"Paid":"No extra charge"};
-  const sheet=savedSheets.get(e.id),floorBasis=sheet||e.sessions.some(s=>counterServiceKind(s.style))?floorSessionBasis(e,JSON.parse(sheet?.payload||"{}")):null;
+  const sheet=savedSheets.get(e.id),floorBasis=sheet||e.sessions.some(s=>counterServiceKind(s.style,s.courseSelection))?floorSessionBasis(e,JSON.parse(sheet?.payload||"{}")):null;
   if(floorBasis&&can(access.session,"staffTiming"))event.floorBasis=floorBasis;
   if(sheet&&(admin||planner||access.role==="GM"))event.sheetStatus=sheet.status;
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
@@ -1201,7 +1201,7 @@ const sheetInputSessions=input=>{
   const key=sheetName(name);
   if(seen.has(key))bad("Duplicate meal/session names.");
   seen.add(key);
-  return {name,pax,hall,pack,...(counterServiceKind(row.style)?{counters:1}:{}),...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
+  return {name,pax,hall,pack,...(counterServiceKind(row.style,row.courseSelection)?{counters:1}:{}),...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
  });
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,hall=""},old=null,date="",canRegister=false){

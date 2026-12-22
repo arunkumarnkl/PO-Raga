@@ -80,14 +80,15 @@ export function floorSessionBasis(event,data={}){
   const mapped=[...new Set(types.map(t=>["Plated Service","Plated","Table service"].includes(t)?"Table service":t))];
   const selected=source?.style??s.style??"";
   // Explicit counter service selections take precedence over inferred menu groups.
-  const mode=counterServiceKind(selected)?selected:mapped.length===1?mapped[0]:mapped.length>1?"Mixed":selected;
+  const kind=counterServiceKind(selected,source?.courseSelection??s.courseSelection);
+  const mode=kind?(selected==="Other"?"Buffet":selected):mapped.length===1?mapped[0]:mapped.length>1?"Mixed":selected;
   const style=mode==="Buffet Multi"?"Buffet":mode==="Plated Service"?"Table service":mode;
   const layout=(data.seating||[]).filter(t=>t.session===s.name&&t.hall===hall),chairs=layout.reduce((n,t)=>n+t.capacity,0),dining=layout.filter(t=>t.layout?.shape!=="theatre");
   const row=setup.find(r=>r.session===s.name&&(r.hall||hall)===hall);
   const timings=(data.itinerary||[]).filter(r=>mealServiceMatches(r,s.name));
   const window=timings.length===1&&/^([01]\d|2[0-3]):[0-5]\d$/.test(timings[0].start)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(timings[0].end)?{serviceStart:timings[0].start,serviceEnd:timings[0].end}:{};
 
-  return {session:s.name,hall,pax,style,...(selected||source?.style===""?{counterKind:counterServiceKind(selected)}:{}),...(counterFields(source??s,s)||{}),...(counterServiceKind(selected)==="live"?window:{}),synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
+  return {session:s.name,hall,pax,style,...(selected||source?.style===""?{counterKind:kind}:{}),...(counterFields(source??s,s)||{}),...(counterServiceKind(selected)==="live"?window:{}),synced,chairs,tables:dining.length,roundTables:dining.filter(t=>!t.layout?.shape||["round","cabaret"].includes(t.layout.shape)).length,rectangularTables:dining.filter(t=>t.layout?.shape==="rectangle").length,configuredTables:Number(row?.tables)||0,guestsPerTable:dining.length?Math.ceil(dining.reduce((n,t)=>n+t.capacity,0)/dining.length):0,complete:synced&&pax>0&&chairs===pax,hasLayout:layout.length>0};
  });
 }
 
