@@ -1,4 +1,4 @@
-export const REPORT_VIEWS=[["packages","Drinks package-wise events"],["suppliers","Supplier-wise event allotment"],["planners","Planner-wise event allotment"],["venues","Venue-wise events"],["event-types","Event type-wise events"],["staffing","Staffing agency-wise events"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"]];
+export const REPORT_VIEWS=[["packages","Drinks package-wise events"],["suppliers","Supplier-wise event allotment"],["planners","Planner-wise event allotment"],["venues","Venue-wise events"],["event-types","Event type-wise events"],["staffing","Staffing agency-wise events"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"],["event-list","Event List"]];
 export const SUPPLIER_SERVICES=["Drinks","CCLG","Linen","Ice","Furniture"];
 const order=new Intl.Collator("en-GB",{numeric:true,sensitivity:"base"});
 const label=value=>String(value??"").trim().replace(/\s+/g," ");
@@ -71,4 +71,22 @@ export function renderGroupedReport(groups,{kind,html,table,td,dateText,eventLab
   return '<section class="report-group"><h2>'+html(label)+' <small>'+rows.length+(rows.length===1?" event":" events")+'</small></h2>'+
    table(["Date","Event","Venue","Planner","Event type",detail,"Status"],content,"planning-report")+"</section>";
  }).join("")||"<p>No events match this report.</p>";
+}
+
+export function eventListFields(e,state,agencyFor,staffCount){
+ const st=e.staffing||{},unique=values=>[...new Set(values.filter(Boolean))].join(", ")||"—";
+ const names=(rows,ids)=>unique(ids.map(id=>id&&rows?.find(r=>r.id===id)?.name));
+ const agencies=(shifts,roles)=>{
+  const assigned=shifts?.length?shifts.map(x=>x.agencyId||agencyFor(st,x.role||roles[0])||st.teamId):
+   roles.map(role=>agencyFor(st,role)||(staffCount(st,role)?st.teamId:""));
+  return names(state.teams,assigned);
+ };
+ const pax=["breakfast","lunch","dinner"].map(meal=>{
+  const rows=(e.sessions||[]).filter(s=>key(s.name)===meal);
+  return rows.length?rows.reduce((sum,s)=>sum+(Number(s.pax)||0),0):"—";
+ });
+ const directory=new Map((state.suppliers||[]).map(s=>[s.id,s.name]));
+ return [names(state.managers,[st.managerId,...(st.managerAssignments||[]).map(x=>x.managerId)]),
+  agencies(e.waiterShifts,["Floor waiter"]),agencies(e.barShifts,["Bar staff","Mixologist"]),
+  pax.join(" / "),unique(packages(e).map(x=>x.label)),unique(suppliers(e,"CCLG",directory).map(x=>x.label))];
 }
