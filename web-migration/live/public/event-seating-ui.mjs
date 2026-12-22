@@ -5,7 +5,7 @@ import {arrangementPrintRows} from "./event-arrangements.mjs";
 import {installDocumentToolbar} from "./document-export.mjs";
 import {seatingReport,affectedSeats,dietaryTotals,defaultLayout,activeRequirements,generateSessionTables,FLOOR_FIXTURE_TYPES,floorMeasurements,floorAttachmentURL,isFloorImageName} from "./event-seating.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup} from "./menu-event-summary.mjs";
-import {combinedRunSheet,runSheetFinish,orderMealSessions} from "./run-sheet-model.mjs";
+import {itinerarySpans,combinedRunSheet,runSheetFinish,orderMealSessions} from "./run-sheet-model.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const field=(k,v,max,placeholder="")=>'<input data-seat-field="'+k+'" maxlength="'+max+'" value="'+esc(v)+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder||k)+'">';
 const btn=(a,label,attrs="")=>'<button type="button" class="secondary" data-ops-action="seating-'+a+'" '+attrs+'>'+esc(label)+'</button>';
@@ -328,7 +328,7 @@ export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewO
  if(kind==='staffing'&&!final)throw Error("Final Client and Planner approval is required for staffing handover.");
  const preliminary=kind==='operations'&&!final;
  const planner=kind==='planner',internal=planner||kind==='operations'||kind==='staffing',client=kind==='client',venue=kind==='venue';
- const table=(title,head,data,style="event-overview")=>'<section class="'+style+'"><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
+ const table=(title,head,data,style="event-overview",spans=null)=>'<section class="'+style+'"><h2>'+esc(title)+'</h2><table><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+data.map((row,i)=>'<tr>'+row.map((x,j)=>spans&&j===0&&!spans[i]?"":'<td'+(j===0&&spans?.[i]>1?' rowspan="'+spans[i]+'"':'')+'>'+esc(x??"")+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>';
  const para=(title,value,rich=null)=>value?(rich?'<div class="event-instruction"><strong>'+esc(title)+':</strong> <div class="ops-rich-print">'+renderRichNote(value,rich)+'</div></div>':'<p><strong>'+esc(title)+':</strong> '+esc(value)+'</p>'):'';
  const boxNotes=(title,style,parts)=>{const body=parts.filter(Boolean).join("");return body?'<section class="'+style+' event-note-box"><h2>'+esc(title)+'</h2>'+body+'</section>':'';};
  const sections=[];
@@ -347,7 +347,7 @@ export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewO
  const showPackages=!preliminary&&(internal||client),showCounters=sessions.some(s=>counterFields(s)?.counters);
  sections.push(table("Event overview / meal sessions",["Meal","Guests","Hall","Opening","Closing",...(showCounters?["Counters"]:[]),...(showPackages?["Drinks package"]:[])],sessions.map(x=>{const timing=mealTiming(x),packages=rows(d.approvedDrinksPackages).filter(p=>p.sessions?.includes(x.name)),draft=previewDrinks?.find(p=>p.session===x.name);return [x.name,x.pax,x.hall,timing?.start||"",timing?runSheetFinish(timing):"",...(showCounters?[counterFields(x)?.counters??"—"]:[]),...(showPackages?[draft?[draft.name,draft.shared?.length?"shared "+draft.shared.join(" & "):"",draft.status].filter(Boolean).join(" · "):packages.map(p=>p.name+(p.sessions.length>1?" · shared "+p.sessions.join(" & "):"")).join(" + ")||legacyDrinksPackageName(x.pack)]:[])];})));
  const timeline=combinedRunSheet(event,sheet,{includeCourses:!venue,menuState:eventMenuSummary(sheet.menuReview,sheet.revision).state});
- sections.push(table("Itinerary / run sheet",["Time","Activity",...(internal?["Ownership / Instructions"]:[])],timeline.rows.map(x=>[[x.start,runSheetFinish(x)].filter(Boolean).join(" – "),[x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / ")].filter(Boolean).join("\n"),...(internal?[[x.team,x.notes].filter(Boolean).join("\n")]:[])]),"event-itinerary"));
+ sections.push(table("Itinerary / run sheet",["Time","Activity",...(internal?["Ownership / Instructions"]:[])],timeline.rows.map(x=>[[x.start,runSheetFinish(x)].filter(Boolean).join(" – "),[x.activity+(x.source!=="Itinerary"?" · "+x.source:"")+(x.review?" · Review":""),[x.session,x.hall].filter(Boolean).join(" / ")].filter(Boolean).join("\n"),...(internal?[[x.team,x.notes].filter(Boolean).join("\n")]:[])]),"event-itinerary",itinerarySpans(timeline.rows)));
  if(timeline.warnings.length)sections.push(boxNotes("Timing review","event-itinerary",timeline.warnings.map(w=>para("Review",w))));
  if(internal)sections.push(boxNotes("Run sheet notes","event-itinerary",[para("Run sheet",d.runSheet,d.runSheetRich)]));
  if(!preliminary){

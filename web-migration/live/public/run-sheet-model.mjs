@@ -212,3 +212,16 @@ export function requiredTimelineWarnings(rows){
  }
  return [...new Set(warnings)];
 }
+
+/** Share time cells only across adjacent matching intervals. Keep each activity independent. */
+export function itinerarySpans(rows){
+ const spans=rows.map(()=>1);
+ let first=0;
+ rows.forEach((r,i)=>{
+  const prev=rows[first];
+  if(i&&minute(r.start)!==null&&r.start===prev.start&&runSheetFinish(r)===runSheetFinish(prev)&&(r.startDay??0)===(prev.startDay??0)){
+   spans[first]++;spans[i]=0;
+  }else first=i;
+ });
+ return spans;
+}
