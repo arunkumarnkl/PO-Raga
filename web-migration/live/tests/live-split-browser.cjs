@@ -546,7 +546,7 @@ async function verifyPlanningHandoff(page,base){
 
  legacyPackageFixture=false;
  await page.goto(base+"/?workspace=admin&section=staffing");
- await page.locator('#ops-workspace-tabs [data-workspace-target="open-staff-profiles"]').click();
+ await page.locator('#ops-workspace-tabs select[aria-label="Staff profiles"]').selectOption("open-staff-profiles");
  const directory=page.locator("#staff-profiles-workspace.staff-directory-inline");
  await directory.waitFor({state:"visible"});
  await page.locator("#ops-topbar").getByRole("heading",{name:"Resource",exact:true}).waitFor();
@@ -1507,7 +1507,7 @@ async function verify(){
   assert.deepEqual(await allergenOutcome.jsonValue(),{loaded:true},"Allergen Database must finish loading without a blocking application error");
   await adminPage.locator("#ops-resource-link").click();
   const resourceTab=id=>adminPage.locator('#ops-workspace-tabs [data-workspace-target="'+id+'"]');
-  for(const id of ["ops-products-link","ops-suppliers-link","open-staff-profiles","open-resource-team","open-venues"])await resourceTab(id).waitFor();
+  for(const id of ["ops-products-link","ops-suppliers-link","open-staff-profiles","open-venues"])await resourceTab(id).waitFor();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
   await productEditor.getByRole("columnheader",{name:"Raga-Unit",exact:true}).waitFor();
@@ -1591,7 +1591,9 @@ async function verify(){
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("mail_group")],"orders@example.test");
-  await resourceTab("open-resource-team").click();
+  assert.equal(await resourceTab("open-resource-team").count(),0);
+  await resourceTab("open-staff-profiles").click();
+  await adminPage.locator('#ops-workspace-tabs select[aria-label="Staff profiles"]').selectOption("open-resource-team");
   await adminPage.locator("[data-admin-pane=staffing]").waitFor();
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-team-editor [data-edit-index='0']");
