@@ -373,6 +373,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   $("po-alcohol-guests").closest("label").hidden=!alcoholOn();
   const summary=$("po-linked-meals");
   summary.replaceChildren();
+  if(event?.id){
+   const preview=el("button","Event Sheet preview");
+   preview.type="button";preview.dataset.sheetPreview=event.id;summary.append(preview);
+  }
   for(const row of linked){
    const tile=el("div");tile.className="po-package-card";
    tile.append(el("strong",row.session+" · "+row.pax+" guests"),el("span",row.label));

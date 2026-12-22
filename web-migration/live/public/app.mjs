@@ -926,6 +926,23 @@ document.addEventListener("ops:event-section-title",e=>{if(!$("ops-event-workspa
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const basicMenu=mountBasicMenu({call,$,can,getProfile:()=>signedIn});
 const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn,designOnly:true});
+// Planning uses an open shadow root. Open synchronously to preserve the click gesture.
+document.addEventListener("click",async ev=>{
+ const trigger=ev.composedPath().find(n=>n?.dataset?.sheetPreview);
+ if(!trigger||!signedIn)return;
+ const id=trigger.dataset.sheetPreview,account=signedIn;
+ const popup=window.open("","_blank");
+ if(!popup)return say("Allow pop-ups to preview the Event Sheet.");
+ popup.opener=null;
+ popup.document.body.textContent="Loading saved Event Sheet…";
+ try{
+  const [saved,ui]=await Promise.all([call("/api/ops/event-sheet/"+encodeURIComponent(id)),import("./event-seating-ui.mjs")]);
+  if(popup.closed)return;
+  if(account!==signedIn||saved.event?.id!==id)throw Error("Event or account changed. Reopen the preview.");
+  if(!saved.sheet?.revision)throw Error("Save the Event Sheet before previewing it.");
+  ui.openEventSheetPrint("operations",saved.event,saved.sheet,popup);
+ }catch(err){popup.close();say(err.message);}
+},true);
 document.addEventListener("click",ev=>{
  if(!(ev.target instanceof Element))return;
  const nav=ev.target.closest('[data-ops-target],#selected-event-return,button[id^="open-"]');
