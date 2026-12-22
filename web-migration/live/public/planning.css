@@ -988,3 +988,8 @@ text-shadow:none!important;
 }
 }
 .cclg-matrix-scroll[data-display=qty] :is(.matrix-rule-builder,.matrix-builder-fields){display:none}
+
+@media screen{
+ :host table{font-variant-numeric:tabular-nums}
+ :host tbody tr:focus-within{outline:2px solid #80590e;outline-offset:-2px}
+}

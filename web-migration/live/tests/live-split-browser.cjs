@@ -357,6 +357,29 @@ async function verifyPlanningHandoff(page,base){
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
   fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
+ // Exercise shortcuts on a separate page so the PO fixture keeps its initial state.
+ const check=await page.context().newPage();
+ try{
+  await check.goto(base);
+  await check.locator("#ops-search-open").click();
+  await check.fill("#ops-search","Still Water");
+  await check.locator(".ops-search-result").filter({hasText:"Still Water"}).first().click();
+  const filter=check.locator('input[placeholder="Search product, category or location"]');
+  await filter.waitFor();assert.equal(await filter.inputValue(),"Still Water");
+  await check.locator("#ops-search-open").click();
+  await check.fill("#ops-search","WP-21");
+  await check.locator(".ops-search-result").filter({hasText:"WP-21"}).first().click();
+  await check.locator("#drawer[open]").getByRole("button",{name:"Close",exact:true}).click();
+  for(const width of [1280,390]){
+   await check.setViewportSize({width,height:850});
+   await check.locator("#event-context-trigger").click();
+   assert.match(await check.locator("#event-shortcuts-summary").innerText(),/WP-21.*Sample Hall.*130 peak guests/);
+   assert.equal(await check.locator("#event-shortcuts-list").getByRole("button",{name:"Drinks PO",exact:true}).count(),1);
+   assert.ok(await check.locator("#event-shortcuts").evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+   await check.keyboard.press("Escape");
+  }
+  console.log("Event context and product search passed on desktop and mobile");
+ }finally{await check.close();}
  const priorCreates=creates,priorUpdates=updates;
  await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
  await page.locator("#planning-workspace").waitFor({state:"visible"});
