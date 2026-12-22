@@ -19,7 +19,9 @@ are included in this change.
 - Staff Profiles: load compact table styles from the trusted static stylesheet,
   preserve the mobile card layout, and bound scrolling for frozen headings.
   Dispatch item names and IDs stay visible when horizontally scrolling.
-- One-off Custom Alcohol: assigned Planner creates an event-only offer from
+- Permanent Custom Alcohol and Custom Soft Drinks entries in the package menu
+  open the event configuration. The assigned Planner creates an event-only
+  Custom Alcohol offer from
   an existing mapped tier, chooses the permitted item pool and selection count
   for each category, and enters estimated cost and selling price. Regular mixers
   remain included; only fully mapped existing premium mixer upgrades are
@@ -32,6 +34,14 @@ are included in this change.
   existing linked PO policy. Changes to already approved or commercially
   committed offers need the amendment workflow; no replacement of issued POs
   is authorised by creating a custom offer.
+- Custom Soft Drinks follows the same workflow, with an independent definition
+  in the same event, choice and recipe-count limits, the selected meal, cost and
+  selling price, and None/Regular/Canned/Glass Btl mixer format when the catalogue
+  contains an explicit product mapping. Configured soft packages can be used in
+  eligible meals in that event. Planner review and client acceptance are required
+  before approval; existing administrator-managed reusable packages are retained.
+  Both definitions stay private to the event and reserved event identifiers cannot
+  be written into the shared package master.
 
 ## Regression coverage in this branch
 
@@ -41,7 +51,7 @@ are included in this change.
 | Food cards, allergen/MC and course styling, Event Sheet preview | live-split-browser, menu-allergen-revisions |
 | Arrival timings, itinerary and counter options | itinerary-spans, itinerary-menu-sync, live-station-counters, live-split-browser |
 | Existing packages and PO sync | arrival-tiers, standard-mixers, named-package-po-integration, drinks-package-picker, staging-package-po-refresh |
-| Custom alcohol private scope, mapping, exact limits, ownership, optimistic revision, pricing fingerprint, linked PO | event-custom-alcohol, named-package-po-integration, resource-product-browser |
+| Custom alcohol and soft private scope, mapped mixers, exact limits, ownership, optimistic revision, pricing fingerprint, linked PO | event-custom-alcohol, event-custom-soft, named-package-po-integration, resource-product-browser |
 | Weekly packing/inline edits and Office requirements | zone-week-page, warehouse-blue-zone-routing, yellow-zone, all-chat-office-warehouse, live-split-browser |
 | Staff and Resource, catalogue, venue, weekly planning/reporting | staff-formula-matrix, staff-profile-rates, staff-directory-duplicates, resource-product-browser, venue-inline-profile, five-week-planning, planning-report |
 | CCLG formula and variants, van/driver alignment, Finance | cclg-formula-matrix, thali-service-mapping, van-schedule-model, finance-navigation, finance-operational |
@@ -52,12 +62,7 @@ are included in this change.
 - Verify the changed Planner -> client -> final price confirmation -> approved
   Event Sheet -> Finance -> linked PO workflow on staging with synthetic events.
   Production HTTP 503 recurrence cannot be certified from local fixtures.
-- Version 6 also specifies a Planner-defined custom soft offer. The present
-  master supports administrator-defined custom soft packages and Planner price
-  overrides; the new event-only offer is specifically Custom Alcohol. Confirm
-  and implement event-only custom soft configuration if this is required as
-  part of the same release. Do not claim the full Version 6 document complete
-  or deploy on the basis of the automated suite alone.
+- Do not deploy on the basis of the automated suite alone.
 - The Ragasaan Team contacts and agency/staff profiles retain separate record
   identities under the consolidated Staff Profiles navigation. Any actual
   identity merge requires a separate data review. PR #118's venue identity

@@ -63,7 +63,7 @@ export function customAlcoholDraft({previous,offer,packages,sessions,requests,ma
  selection.alcohol={packageId:offer.definition.id,selected:{},tableWine:false};
  const next=normalizePackageRequest(selection,eventScopedPackages(packages,offer,offer.eventId),sessions,requests);
  return {selection:next,customRecipes:previous?.customRecipes||[],priceOverrides:(previous?.priceOverrides||[]).filter(x=>next.soft.some(s=>s.packageId===x.packageId)),
-  eventCustomAlcohol:offer,masterRevision,shareWithClient:false,showPrices:false,status:"Draft",classificationPending:true};
+  ...(previous?.eventCustomSoft?{eventCustomSoft:previous.eventCustomSoft}:{}),eventCustomAlcohol:offer,masterRevision,shareWithClient:false,showPrices:false,status:"Draft",classificationPending:true};
 }
 
 export function assertCustomAlcoholRecipeLimits(selection,offer,recipes,{complete=false}={}){

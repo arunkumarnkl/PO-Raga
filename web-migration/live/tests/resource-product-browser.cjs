@@ -24,13 +24,13 @@ function draw(reviewIds=[]){
 draw();
 </script></body></html>`;
 const v6Html=`<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css"></head><body>
-<main id="guide"></main><main id="package"></main><main id="staff"></main><main id="zone" data-dispatch-zone="YELLOW"></main>
+<main id="guide"></main><main id="drinks-package-panel"></main><main id="package"></main><main id="staff"></main><main id="zone" data-dispatch-zone="YELLOW"></main>
 <script type="module" src="/version6-fixture.mjs"></script></body></html>`;
 const v6Script=`
 import {mountCalculationGuide} from "/calculation-guide.mjs";
 import {mountStaffProfiles} from "/staff-profile-ui.mjs";
 import {renderYellowDispatch} from "/yellow-ui.mjs";
-import {mountEventPackagePicker} from "/drinks-package-ui.mjs";
+import {mountEventPackagePicker,mountDrinksPackages} from "/drinks-package-ui.mjs";
 mountCalculationGuide(document.querySelector("#guide"),"staffing");
 const events=Array.from({length:8},(_,i)=>({id:"e"+i,no:String(i+1),date:"2026-12-26",venue:"Addington Palace"}));
 const rows=Array.from({length:40},(_,i)=>({id:"SKU-"+i,name:"Service item "+i,category:"Crockery",source:"Kitchen",unit:"Each",events:{e0:{qty:0}}}));
@@ -39,13 +39,20 @@ await mountStaffProfiles({root:document.querySelector("#staff"),active:()=>true,
 const packageGroups=[{id:"spirits",name:"Spirits",kind:"product",fixed:false,limit:1,choices:[{label:"Example gin"},{label:"Example vodka"}]},{id:"mixers",name:"Mixers",kind:"product",fixed:true,limit:null,choices:[{label:"Example tonic"}]}];
 const gold={id:"gold",type:"alcohol",name:"Gold",enabled:true,price:20,groups:packageGroups};
 const customAlcoholBases=[{id:"gold",name:"Gold",groups:packageGroups.map(g=>({...g,choices:g.choices.map(c=>({...c,mapped:true}))}))}];
+const softGroups=[{id:"fizzy",name:"Fizzy drinks",kind:"product",fixed:false,limit:1,choices:[{label:"Cola"},{label:"Lemonade"}]}];
+const soft={id:"gold-soft",type:"soft",name:"Gold Soft",enabled:true,price:8,groups:softGroups};
+const customSoftBases=[{id:soft.id,name:soft.name,groups:softGroups.map(g=>({...g,choices:g.choices.map(c=>({...c,mapped:true}))})),mixerFormats:[{format:"Canned",choices:[{label:"Canned tonic",mapped:true}]}]}];
 let savedOffer=null;
-await mountEventPackagePicker({host:document.querySelector("#package"),eventId:"fixture",active:()=>true,call:async(path,method="GET",body)=>{
- if(path==="/api/drinks-packages")return {canSelect:true,revision:1,packages:[gold],requests:[],options:{products:[],recipes:[],recipeProducts:[]},customAlcoholBases};
- if(method==="GET")return {revision:savedOffer?1:0,event:{sessions:["Dinner"]},canConfigureCustomAlcohol:true,eligibleSales:[],packageRows:[],draft:savedOffer};
+const call=async(path,method="GET",body)=>{
+ if(path==="/api/drinks-packages")return {canSelect:true,revision:1,packages:[gold,soft],requests:[],options:{products:[],recipes:[],recipeProducts:[]},customAlcoholBases,customSoftBases};
+ if(method==="GET")return {revision:savedOffer?.eventCustomSoft?2:savedOffer?1:0,event:{sessions:["Lunch","Dinner"]},canConfigureCustomAlcohol:true,eligibleSales:[],packageRows:[],draft:savedOffer};
  if(body.action==="configure-custom-alcohol"){window.customOfferWrite=body;const definition={id:"event-alcohol-test",name:body.offer.name,type:"alcohol",enabled:true,price:body.offer.price,manualCost:body.offer.cost,groups:packageGroups};savedOffer={eventCustomAlcohol:{eventId:"fixture",basis:"gold",definition},selection:{alcohol:{packageId:definition.id,selected:{}},soft:[],special:[]},classificationPending:true};return {ok:true,revision:1};}
+ if(body.action==="configure-custom-soft"){window.customSoftWrite=body;const definition={id:"event-soft-test",name:body.offer.name,type:"soft",enabled:true,price:body.offer.price,manualCost:body.offer.cost,format:"Regular",mixersDefault:true,groups:[...softGroups,{id:"mixers",name:"Included Canned mixers",kind:"product",fixed:true,mixerGroup:true,limit:null,choices:[{label:"Canned tonic"}]}]};savedOffer={...savedOffer,eventCustomSoft:{eventId:"fixture",basis:soft.id,mixerFormat:"Canned",definition},selection:{...savedOffer.selection,soft:[{session:body.session,packageId:definition.id,selected:{},mixersRequired:true}]}};return {ok:true,revision:2};}
  throw Error("Unexpected fixture write "+body.action);
-}});
+};
+await mountEventPackagePicker({host:document.querySelector("#package"),eventId:"fixture",active:()=>true,call});
+const gallery=mountDrinksPackages({call,$:id=>document.getElementById(id),getProfile:()=>"Planner",say:()=>{}});
+await gallery.open();
 
 `;
 (async()=>{
@@ -99,20 +106,45 @@ await mountEventPackagePicker({host:document.querySelector("#package"),eventId:"
   await guide.getByText(/Service staffing/).click();
   assert.match(await guide.innerText(),/minimum floor staffing \(default 5\)/);
   const custom=page.locator("#package");
-  await custom.getByText("Configure one-off custom alcohol package",{exact:true}).click();
-  await custom.getByLabel("Event package name",{exact:true}).fill("Wedding bespoke");
-  await custom.getByLabel("Selling price per guest ex VAT (£)",{exact:true}).fill("18.50");
-  await custom.getByLabel("Estimated cost per guest (£)",{exact:true}).fill("7.25");
-  const spirits=custom.locator("fieldset").filter({has:page.locator("legend").filter({hasText:/^Spirits$/})});
+  const gallery=page.locator("#drinks-package-panel");
+  await gallery.getByRole("button",{name:"Custom Alcohol",exact:true}).click();
+  await gallery.getByRole("button",{name:"Configure for an event",exact:true}).waitFor();
+  await gallery.getByRole("button",{name:"Custom Soft Drinks",exact:true}).click();
+  await gallery.getByRole("button",{name:"Configure for an event",exact:true}).waitFor();
+  const alcoholConfig=custom.locator("details.dp-workflow-card").filter({has:page.locator("summary").filter({hasText:/^Configure one-off custom alcohol package$/})});
+  await alcoholConfig.locator("summary").click();
+  await alcoholConfig.getByLabel("Event package name",{exact:true}).fill("Wedding bespoke");
+  await alcoholConfig.getByLabel("Selling price per guest ex VAT (£)",{exact:true}).fill("18.50");
+  await alcoholConfig.getByLabel("Estimated cost per guest (£)",{exact:true}).fill("7.25");
+  const spirits=alcoholConfig.locator("fieldset").filter({has:page.locator("legend").filter({hasText:/^Spirits$/})});
   await spirits.getByLabel("Example gin",{exact:true}).check();
   await spirits.getByLabel("Example vodka",{exact:true}).check();
   await spirits.getByLabel("Allowed selection count (0 = exclude)").fill("1");
-  await custom.locator("fieldset").filter({has:page.locator("legend").filter({hasText:/^Mixers$/})}).getByLabel("Example tonic",{exact:true}).check();
+  await alcoholConfig.locator("fieldset").filter({has:page.locator("legend").filter({hasText:/^Mixers$/})}).getByLabel("Example tonic",{exact:true}).check();
   page.once("dialog",d=>d.accept());
-  await custom.getByRole("button",{name:"Save private custom package",exact:true}).click();
+  await alcoholConfig.getByRole("button",{name:"Save private custom package",exact:true}).click();
   await page.waitForFunction(()=>window.customOfferWrite);
   assert.deepEqual((await page.evaluate(()=>window.customOfferWrite)).offer,{name:"Wedding bespoke",basis:"gold",price:18.5,cost:7.25,groups:[{id:"spirits",limit:1,optional:false,labels:["Example gin","Example vodka"]},{id:"mixers",limit:1,optional:false,labels:["Example tonic"]}]});
   await custom.getByText("Edit event custom alcohol package",{exact:true}).waitFor();
+  const softConfig=custom.locator("details.dp-workflow-card").filter({has:page.locator("summary").filter({hasText:/^Configure Custom Soft Drinks package$/})});
+  await softConfig.locator("summary").click();
+  await softConfig.getByLabel("Event package name",{exact:true}).fill("Bespoke lunch drinks");
+  await softConfig.getByLabel("Selling price per guest ex VAT (£)",{exact:true}).fill("9.50");
+  await softConfig.getByLabel("Estimated cost per guest (£)",{exact:true}).fill("4.25");
+  await softConfig.getByLabel(/^Apply first to meal/).selectOption("Lunch");
+  await softConfig.getByLabel(/^Mixer format/).selectOption("Canned");
+  await softConfig.getByLabel("Canned tonic",{exact:true}).check();
+  await softConfig.getByLabel("Cola",{exact:true}).check();
+  await softConfig.getByLabel("Lemonade",{exact:true}).check();
+  await softConfig.getByLabel("Allowed selection count (0 = exclude)").fill("1");
+  page.once("dialog",d=>d.accept());
+  await softConfig.getByRole("button",{name:"Save private custom package",exact:true}).click();
+  await page.waitForFunction(()=>window.customSoftWrite);
+  assert.deepEqual((await page.evaluate(()=>window.customSoftWrite)).offer,{name:"Bespoke lunch drinks",basis:"gold-soft",price:9.5,cost:4.25,groups:[{id:"fizzy",limit:1,optional:false,labels:["Cola","Lemonade"]}],mixerFormat:"Canned",mixerLabels:["Canned tonic"]});
+  assert.equal((await page.evaluate(()=>window.customSoftWrite)).session,"Lunch");
+  await custom.getByText("Edit event Custom Soft Drinks package",{exact:true}).waitFor();
+  await custom.getByText("Edit event custom alcohol package",{exact:true}).waitFor();
+  console.log("PASS: permanent Custom package menu entries and independent event-private Alcohol and Soft Drinks configurations");
   const staffGrid=page.locator("#staff .staff-inline-grid");
   await staffGrid.getByText("Staff member 20",{exact:true}).waitFor();
   assert.equal(await staffGrid.evaluate(n=>getComputedStyle(n).containerType),"inline-size");

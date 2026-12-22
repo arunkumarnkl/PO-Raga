@@ -1703,7 +1703,9 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
   // Alcohol packages always include the configured regular mixers. Legacy saved
   // approvals are immutable; this rule applies on new draft validation/approval.
   if(["standard-soft-mixers","soft-drinks-mixers"].includes(p.id)&&x.mixersRequired===false)throw Error("MIXERS_REQUIRED_FOR_PACKAGE");
-  const mixersRequired=type==="alcohol"||["standard-soft-mixers","soft-drinks-mixers"].includes(p.id)?true:x.mixersRequired??p.mixersDefault;
+  const customSoft=type==="soft"&&p.id.startsWith("event-soft-");
+  if(customSoft&&x.mixersRequired!==undefined&&x.mixersRequired!==p.mixersDefault)throw Error("CUSTOM_SOFT_MIXER_FORMAT_FIXED");
+  const mixersRequired=type==="alcohol"||["standard-soft-mixers","soft-drinks-mixers"].includes(p.id)?true:customSoft?p.mixersDefault:x.mixersRequired??p.mixersDefault;
   const selected={};
   for(const [id,values] of Object.entries(x.selected)){
    const rawGroup=p.groups.find(g=>g.id===id),g=rawGroup&&effectivePackageGroup(rawGroup);if(!g||g.fixed&&!(isMixerGroup(g)&&mixersRequired===true)||!Array.isArray(values)||values.length>100)throw Error("INVALID_GROUP_SELECTION");
@@ -1712,7 +1714,7 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
    if(list.some(v=>!g.choices.some(c=>c.label===v))||!(type==="alcohol"&&isMixerGroup(g)&&g.kind==="product")&&g.limit!==null&&list.length>g.limit)throw Error("INVALID_SELECTION_LIMIT_OR_OPTION");
    selected[id]=list;
   }
-  if(type==="alcohol")for(const g of p.groups.filter(g=>isMixerGroup(g)&&g.kind==="product"))selected[g.id]=g.choices.map(c=>c.label);
+  if(type==="alcohol"||customSoft&&mixersRequired)for(const g of p.groups.filter(g=>isMixerGroup(g)&&g.kind==="product"))selected[g.id]=g.choices.map(c=>c.label);
   return {packageId:p.id,selected,...(mixersRequired!==undefined?{mixersRequired}:{})};
  };
  const alcohol=raw.alcohol==null?null:{...pick(raw.alcohol,"alcohol"),tableWine:raw.alcohol.tableWine===true};
@@ -1772,7 +1774,7 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
    const includedMixer=type==="alcohol"&&mixer&&g.kind==="product";
    const labels=includedMixer||g.fixed&&!(mixer&&choice.mixersRequired===true&&Object.hasOwn(choice.selected,g.id))?g.choices.map(c=>c.label):choice.selected[g.id]||[];
    if(includedMixer&&!labels.length)missing.push(p.name+" / "+g.name+": configure regular mixer products in Admin");
-   const customCount=options.eventCustomAlcoholId===p.id&&g.kind==="recipe"? (options.eventCustomRecipes||[]).filter(r=>g.id===(r.type==="Cocktail"?"cocktails":"mocktails")).length:0;
+   const customCount=(options.eventCustomAlcoholId===p.id||options.eventCustomSoftId===p.id&&!selected.alcohol&&sessionList.some(serviceMeal))&&g.kind==="recipe"? (options.eventCustomRecipes||[]).filter(r=>g.id===(r.type==="Cocktail"?"cocktails":"mocktails")).length:0;
    if(!includedMixer&&!g.fixed&&!g.optional&&g.limit!==null&&labels.length+customCount!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
    for(const label of labels){
     const c=g.choices.find(x=>x.label===label);
