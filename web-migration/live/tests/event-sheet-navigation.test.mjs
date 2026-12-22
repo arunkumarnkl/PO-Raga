@@ -210,3 +210,16 @@ test("Event notes are integrated without a standalone special instructions tab",
  assert.ok(api.includes("INVALID_MEAL_INSTRUCTIONS"));
  assert.ok(api.includes("delete projected.plannerArrangeNote"));
 });
+
+test("Planner sync uses the displayed sheet revision even if creation options are stale or missing",async()=>{
+ const {fetchEventWorkspaceReads}=await import("../public/operations-workspaces.mjs");
+ for(const fallback of [null,3,5]){
+  const read=await fetchEventWorkspaceReads(async path=>{
+   if(path.endsWith("/create/options")){if(fallback===null)throw Error("options unavailable");return {revision:fallback,canCreate:true};}
+   if(path.endsWith("/event-sheet/test"))return {source:{sharedTiming:{planningRevision:4}}};
+   return {};
+  },"test");
+  assert.equal(read.options.revision,4);
+  assert.equal(read.options.canCreate,fallback!==null);
+ }
+});
