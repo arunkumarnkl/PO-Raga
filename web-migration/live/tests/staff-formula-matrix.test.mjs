@@ -32,3 +32,25 @@ test("timing suggestions respect half-hours, overnight anchors and caps without 
  assert.throws(()=>M.cleanStaffTimingRules({"Wine waiter":{...rule,startOffset:-15}}));
  assert.equal(JSON.stringify(event),snapshot);
 });
+
+test("minimum floor staff defaults to five without changing ratios or adding a team per session",()=>{
+ for(const [guests,b,l] of [[20,5,5],[50,5,5],[100,5,5],[150,5,8],[200,7,10],[300,10,15],[500,17,25]]){
+  const e={sessions:[{name:"Breakfast",pax:guests},{name:"Lunch",pax:guests}],waiterShifts:[],staffing:{counts:{"Floor waiter":2}}};
+  const snapshot=JSON.stringify(e),state={venues:[]},result=M.staffCalc(state,e);
+  assert.deepEqual(result.rows.map(r=>r.staff),[l,b]);
+  assert.equal(result.total,l*255+b*120);
+  assert.equal(M.staffingSuggestions(state,e).floor.count,Math.max(b,l));
+  assert.equal(JSON.stringify(e),snapshot);
+ }
+ assert.equal(M.staffingSuggestions({venues:[]},{sessions:[]}).floor.count,null);
+});
+test("minimum is configurable, validated, and applies to guest and table overrides",()=>{
+ const state={venues:[{id:"v",band:"Regular"}],staffMatrix:{minimumFloorStaff:6}};
+ const e={venueId:"v",sessions:[{name:"Dinner",pax:24},{name:"Breakfast",pax:20}],calc:{tableService:true,tables:2,staffRatioBreakfastGuests:"1:40",staffRatioDinnerTables:"1:2"}};
+ assert.deepEqual(M.staffCalc(state,e).rows.map(r=>r.staff),[6,6]);
+ assert.equal(M.cleanStaffMatrix({}).minimumFloorStaff,5);
+ assert.equal(M.cleanStaffMatrix({minimumFloorStaff:"6"}).minimumFloorStaff,6);
+ for(const invalid of [0,-1,1.5,1001,"bad"])assert.throws(()=>M.cleanStaffMatrix({minimumFloorStaff:invalid}));
+ const plan=M.counterPlan(20,1,2,1,M.cleanStaffMatrix({minimumFloorStaff:6}));
+ assert.deepEqual([plan.staff,plan.opening,plan.closing],[6,3,3]);
+});

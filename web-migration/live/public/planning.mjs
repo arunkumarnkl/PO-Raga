@@ -2021,6 +2021,7 @@ function matrixSettings(){
  const qty=(key,label)=>'<small>'+html(label)+'</small><strong data-staff-qty="'+html(key)+'"></strong>';
  const grid=table(["Staff role / service",...staffMatrixSessions],
  '<tr class="section"><td colspan="5">Floor staffing</td></tr>'+
+ '<tr>'+td("Minimum floor staff")+'<td colspan="4">'+num("minimumFloorStaff")+' <small>Per active meal; shared across non-overlapping sessions</small></td></tr>'+
  '<tr>'+td("Buffet waiters")+td(num("breakfastGuests")+qty("Breakfast","PAX ÷ ratio"))+td(num("lunchGuests")+qty("Lunch buffet","PAX ÷ ratio"))+blank()+blank()+'</tr>'+
  shared("regularNearRatio","Regular · near-table staff / table")+shared("regularFarRatio","Regular · far-table staff / table")+shared("premiumRatio","Premium · staff / table")+
  '<tr>'+td("Table service · selected venue tier")+'<td colspan="4">'+qty("Table service","Shared table rule · test result")+'</td></tr>'+

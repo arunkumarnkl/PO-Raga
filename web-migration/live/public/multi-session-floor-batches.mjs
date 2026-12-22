@@ -269,12 +269,18 @@ export function liveStationRow(b,opts,m,norm,hm){
   formula:counters+" counters × "+perCounter+" staff per counter",liveStation:true,
   counter:{counters,perCounter,duty:staff,staff,base:0,support:0,suggested:counters,opening:0,closing:0},timingMissing:duration===null};
 }
+export function tableServiceRequirement(n,band,m,override=null){
+ const near=Math.floor(n/2),far=n-near,premium=band==="Premium";
+ const calculated=override?.staff??Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
+  const staff=Math.max(m.minimumFloorStaff,calculated);
+ return {staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes))};
+}
 export function counterPlan(pax,base,count,team,m){
  const suggested=Math.ceil(pax/m.counterGuests);
  const counters=Number(count)||suggested,perCounter=Number(team)||m.counterTeam;
  if(!Number.isSafeInteger(counters)||counters<1||!Number.isSafeInteger(perCounter)||perCounter<1||perCounter>100)throw Error("Check counter count and staff per counter.");
  const duty=counters*perCounter,support=(counters-1)*m.extraCounterSupport;
- const staff=Math.max(2,base+support,duty),opening=Math.ceil(staff/2),closing=staff-opening;
+ const staff=Math.max(2,m.minimumFloorStaff??5,base+support,duty),opening=Math.ceil(staff/2),closing=staff-opening;
  return {suggested,counters,perCounter,duty,support,staff,opening,closing,base};
 }
 export function shiftTransport(rows,actualShift,hm){
