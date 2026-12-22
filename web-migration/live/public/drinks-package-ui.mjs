@@ -1,6 +1,6 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {goldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -1104,6 +1104,21 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   for(const p of draft){
    if(type&&p.type!==type)continue;
    const card=make("button");card.type="button";card.className="drinks-package-card raga-master-card";card.setAttribute("aria-pressed",String(p.id===selected));card.append(make("strong",packageDisplayName(p)),make("small",(p.type==="alcohol"?"Alcohol":"Soft drinks")+" · "+(p.enabled?"Enabled":"Archived")));card.onclick=()=>{if(!busy){selected=p.id;draw();}};cards.append(card);
+  }
+  if(type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")){
+   const card=btn(cards,"House wine settings",()=>{if(!busy){selected="@house";draw();}});
+   card.className="drinks-package-card raga-master-card";
+   card.setAttribute("aria-pressed",String(selected==="@house"));
+   if(selected==="@house"){
+    const fields=make("div");fields.className="dp-dropdown-grid";
+    editor.append(make("h3","Gold · House wine settings"),make("p","Choose the products used for new Gold orders. Guest labels stay the same. Use Save package master to apply changes."),fields);
+    for(const {label,choice,options} of goldHouseWines(draft,data.options.products)){
+     if(!choice){fields.append(make("p",label+" — review the group in Gold."));continue;}
+     const control=select(fields,label,[["","Unmapped — review required"],...options],choice.ref,v=>{choice.ref=v;changed();});
+     control.style.maxWidth="100%";
+    }
+    return;
+   }
   }
   const p=draft.find(x=>x.id===selected);if(!p)return;
   editor.append(make("h3",packageDisplayName(p)));

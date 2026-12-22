@@ -1916,3 +1916,17 @@ export function proposeProcurementChoices(initial,packages,sessions,review){
  }
  return {selection,added,unresolved:[...new Set(unresolved)]};
 }
+
+// House settings edit the same product references as the full Gold editor.
+export function goldHouseWines(packages,products){
+ const gold=packages.find(p=>p.type==="alcohol"&&p.id==="gold");
+ if(!gold)return [];
+ return [["wine-red","House Red",/^red wine$/i],["wine-white","House White",/^white wine$/i],["welcome","Prosecco",/^(prosecco|sparkling wine\s*\/\s*champagne)$/i]].map(([id,label,category])=>{
+  const group=gold.groups.find(g=>g.kind==="product"&&g.id===id);
+  const matches=group?.choices.filter(c=>c.label.trim().toLowerCase()===label.toLowerCase())||[];
+  const choice=matches.length===1?matches[0]:null;
+  const options=products.filter(x=>category.test(x.category.trim())).map(x=>[x.id,x.label]);
+  if(choice?.ref&&!options.some(([ref])=>ref===choice.ref))options.push([choice.ref,"Existing mapping — review in Gold"]);
+  return {label,choice,options};
+ });
+}
