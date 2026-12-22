@@ -11,7 +11,7 @@ const planning=["planning.html","planning-redirect.mjs","planning.css","planning
 // Optimise generated assets only; retain authored sources and legal comments.
 function compact(name,source){
  if(!/\.(mjs|css)$/.test(name))return source;
- const result=transformSync(source,{loader:name.endsWith(".css")?"css":"js",minifyWhitespace:true,legalComments:"inline",target:"esnext"}).code;
+ const result=transformSync(source,{loader:name.endsWith(".css")?"css":"js",minifyWhitespace:true,minifyIdentifiers:name==="admin-ui.mjs",legalComments:"inline",target:"esnext"}).code;
  return JSON.stringify(result).length<JSON.stringify(source).length?result:source;
 }
 const {coreEncoded,workspaceEncoded,sizes}=partitionPlanningAssets(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));

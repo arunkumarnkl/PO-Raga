@@ -30,8 +30,10 @@ function removeTrackingParameters(w){
  }catch{return false;}
 }
 removeTrackingParameters(window);
+// Authentication and role-based workspace UI.
 const viewIds=["setup","login","password","workspace"];
 const $=id=>document.getElementById(id);
+ // Collapse explanatory guidance only; live status, data, warnings and approval gates stay visible.
  function installWorkspaceHelp(root){
   if(!root)return;
   const selectors='p[data-compact-help],p.po-hint,p.ops-work-note,p.admin-note,p.plan-hint';
@@ -76,6 +78,7 @@ const defaultTitles=new Map(titleNodes.map(node=>[node.dataset.sectionTitle,node
 function showTitles(titles={}){
  for(const node of titleNodes){
   const key=node.dataset.sectionTitle,title=titles[key]||defaultTitles.get(key);
+  // Retain intentional custom titles, but retire saved headings for the removed Venue directory.
   node.textContent=key==="vendors"&&/^(?:Venues & Suppliers|Vendors, Venues, Contacts & Prices)$/i.test(title.trim())?defaultTitles.get(key):title;
  }
 }
@@ -171,6 +174,7 @@ function showWorkspaceTabs(group,activeId=""){
    host.append(button);
   }
  }
+ // Header controls delegate to the existing visible controls; no duplicate save path.
  const pageActionSpecs={
   "ops-event-workspace":[["Sync & Save",'button[data-ops-sync="yes"]'],["Re-use",'[data-event-reuse-top]']],
   "po-workspace":[["Save & return","#po-save-return"],["Save","#po-save-draft"],["Preview & save","#po-toggle-export"]],
@@ -350,6 +354,8 @@ async function call(path,method="GET",data=null,extra={},signal){
  const details="HTTP "+response.status+(response.redirected?" · redirected":"")+(/^[a-zA-Z0-9-]{1,80}$/.test(ray)?" · Ref "+ray:"");
  const advice=read?"Try loading again shortly.":"Action unconfirmed. Check the saved record before trying again.";
  let result;try{result=await response.json();}catch{
+  // An upstream proxy error or sign-in redirect can return HTML rather than
+  // the Worker's JSON error envelope. Keep diagnostics without leaking bodies.
   if(transient())throw Error("Service unavailable · "+details+" · "+advice);
   throw Error("Invalid server response · "+details+(response.redirected?" · Check sign-in":""));
  }
@@ -357,6 +363,7 @@ async function call(path,method="GET",data=null,extra={},signal){
  return result;
 }
 // Cross-workspace preparation alerts. Poll only visible authenticated views;
+ // same-origin saves refresh immediately. Existing stale alerts survive a read error.
 let warehouseAlertProfile=null,warehouseAlertBusy=false,warehouseAlertKeys=null,warehouseAlertTimer=0,warehouseAlertAudio=null;
 const warehouseAlertChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
 function resetWarehouseAlert(){warehouseAlertProfile=null;warehouseAlertKeys=null;const root=$("ops-global-dispatch-alert");if(root){root.hidden=true;root.open=false;$("ops-global-dispatch-message").textContent="";}}
@@ -547,6 +554,7 @@ async function showProfile(profile){
  $("self-account").hidden=profile.role==="Admin";
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}
+ // Independent authenticated startup reads.
  const [appearance,portfolioRole,opsAccess,accountPrefs]=await Promise.all([
   call("/api/po/workspace-settings").catch(()=>null),
   call("/api/portfolio/events").then(r=>r.role||"",()=> ""),
@@ -612,12 +620,14 @@ async function showProfile(profile){
   profile.role==="Admin"?loadUsers():Promise.resolve()
  ]);
  if(signedIn!==profile)return;
+ // All authenticated roles start with the shared home; access remains server-scoped.
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
+  // Legacy Venue settings links resolve once at sign-in, not on every Master Settings click.
   if(workspace==="admin"&&["staffing","contacts"].includes(query.get("section"))&&!$("open-resource-team").hidden){$("open-resource-team").click();return;}
   if((workspace==="venues"||(["planning","admin"].includes(workspace)&&query.get("section")==="venues"))&&!$("open-venues").hidden){await openVenues();return;}
   if(workspace==="staff-profiles"&&!$("open-staff-profiles").hidden){await openStaffProfiles();return;}
@@ -639,9 +649,11 @@ async function showProfile(profile){
   else if(workspace==="allergens"&&!$("open-allergen-db").hidden)$("open-allergen-db").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
+  // One common landing page for every authenticated role. Explicit deep links remain supported.
   else openDashboardHome();
  }
 }
+// This selector combines the existing login and Planning access levels without changing stored policy defaults.
 const accountAccess={
  "Planner":{role:"Standard user",planningRole:"",description:"Planner with Purchase Orders: view and edit assigned events and manage own POs."},
  "Director":{role:"Standard user",planningRole:"GM",description:"View and edit Planning only."},
@@ -926,6 +938,7 @@ document.addEventListener("ops:event-section-title",e=>{if(!$("ops-event-workspa
 const menuArchive=mountMenuArchive({call,$,can,getProfile:()=>signedIn});
 const basicMenu=mountBasicMenu({call,$,can,getProfile:()=>signedIn});
 const menuDesignStudio=mountEventPrintStudio({call,$,can,getProfile:()=>signedIn,designOnly:true});
+// Planning uses an open shadow root. Open synchronously to preserve the click gesture.
 document.addEventListener("click",async ev=>{
  const trigger=ev.composedPath().find(n=>n?.dataset?.sheetPreview);
  if(!trigger||!signedIn)return;

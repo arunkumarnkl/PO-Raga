@@ -1567,7 +1567,20 @@ export const SERVICE_PACKAGE_DEFAULTS=[
  // Disabled until service-policy, client selection and PO acceptance are complete.
  {id:"soft-drinks-mixers",name:"Soft Drinks + Mixers",type:"soft",price:null,duration:0,minGuests:0,enabled:false,mixersDefault:true,groups:[],included:[],notes:"Soft drinks and mixers; cocktail service included. Alcohol supply and recipe choice limits are event-specific.",mealAddOn:0,tableWineAddOn:0}
 ];
+// Apply the arrival allowance to the working catalogue, leaving stored event snapshots alone.
+function arrivalTier(p){
+ if(p.type!=="soft"||!["silver-soft","gold-soft"].includes(p.id))return p;
+ const ids=p.id==="gold-soft"?["cocktails","mocktails"]:["mocktails"];
+ const groups=p.groups.slice();
+ for(const id of ids){
+  const i=groups.findIndex(g=>g.kind==="recipe"&&g.id===id);
+  const group={choices:[],formula:{method:"existing-po",servingsPerGuest:null},...groups[i],id,kind:"recipe",name:(id==="cocktails"?"Cocktails":"Mocktails")+" (arrival only)",limit:2,optional:false,unrestricted:false,fixed:false};
+  if(i<0)groups.push(group);else groups[i]=group;
+ }
+ return {...p,groups};
+}
 export function withServicePackages(packages){
+ packages=packages.map(arrivalTier);
  const existing=new Set(packages.map(p=>p.id));return [...SERVICE_PACKAGE_DEFAULTS.filter(p=>!existing.has(p.id)).map(p=>JSON.parse(JSON.stringify(p))),...packages];
 }
 export function legacyServicePackageId(base){

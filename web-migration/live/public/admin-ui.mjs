@@ -6,6 +6,7 @@ import {mountCalculationGuide,openInlineMealBatch} from "./calculation-guide.mjs
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
 import {ACTIONS,FEATURES,ROLE_DESCRIPTIONS,DATASET_FEATURE,PLANNING_ONLY_FEATURES,defaults,can,canManage} from "./permissions.mjs";
+// Simple meal-rule input; keep the existing quantity basis and advanced expression.
 export function simpleDrinkFormula(base,rate){
  if(!["GST","TBL","fixed"].includes(base)||String(rate).trim()===""||!Number.isFinite(Number(rate))||Number(rate)<0||Number(rate)>10000)throw Error("Enter a quantity between 0 and 10000.");
  const amount=Number(rate).toFixed(8).replace(/\.?0+$/,"")||"0";
@@ -28,6 +29,8 @@ function drinkRuleBuilder(td,input){
   box.append(base,rate,apply,status);details.append(box);
  });
 }
+// Compare against the displayed price, not the original storage representation.
+// Formatting or rounding an existing price for display must not dirty unrelated edits.
 export function masterPriceInputValue(value){
  return value!==""&&value!=null&&Number.isFinite(Number(value))?Number(value).toFixed(2):String(value??"");
 }
@@ -39,6 +42,8 @@ export function masterFieldChanged(name,original,entered){
  }
  return String(original??"")!==entered;
 }
+// Guided Option C editor. Converts simple business inputs to explicit individual-unit
+// rules; the server validates and applies these without changing legacy rules.
 function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
  const bands=[100,200,300,400,500,600,700];
  let row=null,meal="Dinner",revision=0,original=null,tableRatio=10;
@@ -144,6 +149,7 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
  return {open,close:()=>{$("admin-hybrid-designer").hidden=true;}};
 }
 
+// Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
 export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{},onAdditionalOpen=async()=>{},onRoutingOpen=async()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","unit_inventory_qty"],
@@ -166,6 +172,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
  const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
+ // Two underlying permission policies remain separate to prevent accidentally
+ // upgrading existing planning-only staff when the UI shows one Planner card.
  const roleProfileLabel=el("label","Planner access profile");
  const roleProfileSelect=el("select");
  roleProfileSelect.setAttribute("aria-label","Planner access profile");
@@ -615,6 +623,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    let editable=isNew?m.headers.filter(name=>!(["ingredients","vendor_data","contacts","venue"].includes(m.dataset)&&name==="id")):editableFields(m.dataset,m.headers);
    if(m.dataset==="ingredients"){
      const candidate={item:row[m.headers.indexOf("item")]||"",category:row[m.headers.indexOf("category")]||""};
+     // New products use the same editor for all categories. Inventory stays optional.
      const eligible=isNew||/unit list|accessor|equipment|glass|crockery|cutlery|utensil|tableware|linen|furniture/i.test(String(candidate.category))||
        /thali|katori|ramekin|remiken|bowls?|glasses|plates?|tubs?|trays?|jugs?|flasks?|urns?|trolleys|chairs?/i.test(String(candidate.item));
      editable=editable.filter(name=>name!=="Source"&&EDITABLE.ingredients.includes(name)&&(name!=="unit_inventory_qty"||eligible));
@@ -645,6 +654,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const raw=isNew?preset[name]??"":row[m.headers.indexOf(name)]??"";
     const value=m.dataset==="contacts"&&name==="phone"?String(raw).replace(/^(7[0-9]{9})(?:\.0+)?$/,"0$1"):["unit_price","net_price"].includes(name)?masterPriceInputValue(raw):raw;
     if(name==="700"&&m.headers.indexOf(name)<0){
+     // Show extrapolation as an editable proposed anchor, but do not save unless changed.
      const p600=Number(row[m.headers.indexOf("600")]||0);const preview=(p600*700/600).toFixed(3);
      const f=makeInput("700 (projected)",preview,{type:"number"});f.input.dataset.column="700";f.input.dataset.auto700=preview;inputs.set(name,f.input);fields.append(f.label);
     }else{
@@ -721,6 +731,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(locations&&isNew){
     const keys=JSON.parse(changes.available_locations);
     if(!keys.length)return status("Select at least one supplier or Raga-Unit in Availability.",true);
+    // Legacy classification only. Actual PO options come from available_locations.
     const vendor=m.productAvailability?.columns?.find(c=>keys.includes(c.key)&&c.key.startsWith("vendor:"));
     changes.Source=vendor?(/^majestics?$/i.test(vendor.name.trim())?"Majestics":"Supplier"):"Unit";
    }
@@ -820,6 +831,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
   let count=0;
   if(alcohol){
+   // Preserve distinct guide codes when more than one record shares a service.
    const groups=new Map();for(const rec of records){const f=rec.fields,key=JSON.stringify([f.category,String(f.ingredient_id||"")]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(rec);}
    for(const rs of groups.values()){
     const f=rs[0].fields,label=f.category+(f.ingredient_id?" · Product "+f.ingredient_id:"");if(!match(f.category,label))continue;
@@ -835,6 +847,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     const tr=el("tr");tr.append(el("th",row.name+" · "+row.id));
     for(const d of docs){const r=d.rows.find(x=>x.id===row.id),ids=r?.ruleIds||[],record=ids.length===1&&!r.hybridMethod?records.find(x=>String(x.fields.rule_id)===String(ids[0])):null;
      const qty=r?.quantity?.[pax],detail=(qty==null?"No estimate — not zero":qty+" "+r.unit+" · saved estimate")+(record?" · "+record.fields.quantity_basis:"");
+     // A missing projection can mean an inactive, alternate-package or inherited rule. Do not duplicate it.
      const raw=String(row.rawCategory||"").toLowerCase(),group=raw==="water"?"Water":raw==="juices"||raw==="juice"?"Juices":"";
      const hasExisting=records.some(x=>String(x.fields.ingredient_id)===String(row.id)&&(x.fields.meal===d.meal||x.fields.rule_id==="small-water")||group==="Juices"&&x.fields.meal===d.meal&&x.fields.ingredient_id==="TABLE_JUICE");
      const create=group&&r?.mode==="No guide"&&!hasExisting&&!r.hybridMethod&&allowed("formulas","add")?{rule_id:"matrix-"+d.meal.toLowerCase()+"-"+row.id,meal:d.meal,group,package:"Any",ingredient_id:row.id,enabled:"TRUE",quantity_basis:"Individual"}:null;
@@ -1308,6 +1321,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.hidden=!paneAllowed(button.dataset.adminTab);
   for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.hidden=!datasetAllowed(button.dataset.adminFormulaEdit);
   const query=new URL(location.href).searchParams;const requested=query.get("section");
+  // Venue bookmarks are handled by app startup; they must not hijack manual Settings navigation.
   if(requested==="vendors"||requested==="contacts"){
    activeTab=requested==="contacts"?"staffing":"vendors";if(requested!=="contacts")$("admin-vendor-dataset").value="vendor_data";
   }else if(["warehouse","products"].includes(requested)&&paneAllowed("ingredients"))activeTab="ingredients";
