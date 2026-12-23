@@ -1367,7 +1367,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
     btn(detail,"Remove category",()=>{if(confirm("Remove this category from the next master version? Approved event snapshots are retained.")){p.groups.splice(p.groups.indexOf(g),1);changed();drawGroups();}});
    }
   }
-  btn(editor,"+ Add category",()=>{p.groups.push({id:newId("group"),name:"New category",limit:null,unrestricted:true,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});
+  btn(editor,"+ Add category",()=>{const id=newId("group");expanded.add(id);p.groups.push({id,name:"New category",limit:null,unrestricted:true,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});
   drawGroups();
   if(p.type==="alcohol"){
    const panel=make("fieldset");panel.append(make("legend","Premium mixer format mapping"),make("p","Regular mixers are included. Configure the replacement products and incremental selling charge for each premium format. Event selection and Finance approval integration are not enabled yet."));

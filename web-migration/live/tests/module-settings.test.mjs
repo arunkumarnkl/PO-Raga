@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {settingsSections} from "../public/related-settings.mjs";
+import {settingsSections} from "../public/admin-ui.mjs";
 import {withServicePackages,DEFAULT_PACKAGES, normalizePackageMaster,packagePOPrefill} from "../public/drinks-package-master.mjs";
 test("Master directory lists each pane once and shortcuts respect access",()=>{
  const panes=settingsSections("all",()=>true).flatMap(([,keys])=>keys);

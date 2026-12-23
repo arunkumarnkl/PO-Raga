@@ -18,26 +18,3 @@ export function relatedSettingsFor(workspace,profile,can){
   item.admin?profile.role==="Admin":typeof can==="function"&&can(profile,item.feature,"view")
  ).map(item=>({...item,access:item.admin||can(profile,item.feature,"edit")?"Manage":"View"}));
 }
-
-// Each editor has one home in the full directory. Module shortcuts can share editors.
-export const settingsGroups={
- purchaseGroup:["Purchase Orders",["alcoholpackages","softpackages","formulas","cclgformulas","prices"]],
- planning:["Event Planning",["portfolio","workflow","arrangements"]],
- menuGroup:["Menus & Recipes",["menuconfig","recipes","menustudio","foodmenus"]],
- staffing:["Staffing",["staffmatrix","staffing"]],
- resource:["Resource",["ingredients","vendors","additional"]],
- kitchen:["Kitchen",["zones"]],
- global:["Organisation",["company","email","appearance","users"]]
-};
-const shortcuts={
- event:["Event Sheet",["arrangements","workflow","zones"]],
- menu:["Menu Studio",["menuconfig","menustudio"]],
- finance:["Finance",["company","email","prices"]],
- stock:["UNIT Dispatch",["additional","ingredients","zones"]],
- routing:["Routing",["ingredients","additional"]],
- reports:["Reports",["workflow","portfolio"]]
-};
-export function settingsSections(scope,allowed){
- const groups=scope==="all"?Object.values(settingsGroups):[settingsGroups[scope]||shortcuts[scope]].filter(Boolean);
- return groups.map(([name,keys])=>[name,keys.filter(allowed)]).filter(([,keys])=>keys.length);
-}

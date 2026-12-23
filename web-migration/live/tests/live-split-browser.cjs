@@ -856,9 +856,9 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),"Provided");
 
  // Both legacy links resolve to the same Venue module; the sidebar must still permit Settings.
- await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).waitFor();
+ await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company profile",exact:true}).waitFor();
  await page.goto(base+"/?workspace=admin&section=venues"); await venueRow.waitFor();
- await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).click(); await page.locator('[data-admin-tab="appearance"]').click();
+ await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();  await page.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Appearance",exact:true}).click();
  await page.locator("#admin-grid-ops #grid-settings").waitFor();
  await page.getByLabel("Default column width",{exact:true}).selectOption("Wide");
  await page.getByLabel("Default row spacing",{exact:true}).selectOption("Compact");
@@ -1518,10 +1518,15 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  const settingsSearch=adminPage.getByRole("searchbox",{name:"Search settings"});
+  await settingsSearch.fill("glassware");
+  await adminPage.getByRole("button",{name:"CCLG calculations",exact:true}).waitFor();
+  assert.equal(await adminPage.getByRole("button",{name:"Company profile",exact:true}).count(),0);
+  await settingsSearch.fill("");
   await adminPage.locator("#admin-zone-root").getByText("Instructions only. Change supplier availability in Products.",{exact:true}).waitFor();
   assert.equal(await adminPage.locator('dialog[open][aria-labelledby="raga-error-title"]').count(),0);
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="company"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Company profile",exact:true}).click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
   await adminPage.locator("#admin-company-name").fill("Ragasaan QA Company");
   await adminPage.getByRole("button",{name:"Save company details",exact:true}).click();
@@ -1533,7 +1538,7 @@ async function verify(){
   await adminPage.locator("#admin-company-logo-save + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   assert.match(companyLogo,/^data:image\/jpeg;base64,/);
   assert.equal(await adminPage.locator("#po-company-header-logo").getAttribute("src"),companyLogo);
-  await adminPage.getByRole("button",{name:/User Accounts & Access/}).click();
+  await adminPage.getByRole("button",{name:"Users & permissions",exact:true}).click();
   const deletePermission=adminPage.getByRole("checkbox",{name:"Purchase orders delete",exact:true});
   await deletePermission.waitFor();
   assert.equal(await deletePermission.isChecked(),true);
@@ -1544,7 +1549,7 @@ async function verify(){
   await adminPage.getByText("Permissions saved for Planner · Planning + PO.",{exact:true}).waitFor();
   assert.equal(roleSave.role,"Standard user");
   assert.ok(!roleSave.permissions.orders.includes("delete"));
-  await adminPage.locator('[data-admin-tab="users"]').click();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Users & permissions",exact:true}).click();
   assert.ok(await adminPage.getByRole("button",{name:"Delete user tester",exact:true}).isDisabled());
   await adminPage.getByRole("button",{name:"Edit account event.team",exact:true}).click();
   await adminPage.getByLabel("Access level for event.team",{exact:true}).selectOption("Director");
@@ -1621,8 +1626,8 @@ async function verify(){
   assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),1);
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="email"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Email configuration",exact:true}).click();
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
   assert.equal(await adminPage.getByLabel("Gmail sender",{exact:true}).inputValue(),"test.person@gmail.com");
   assert.equal(await adminPage.getByRole("button",{name:"Send Gmail test",exact:true}).isDisabled(),true);
@@ -1738,8 +1743,8 @@ async function verify(){
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="appearance"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Appearance",exact:true}).click();
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
   assert.equal(await adminPage.locator("#admin-po-theme").count(),0,"Theme picker is removed");
   await adminPage.getByRole("button",{name:"Save navigation",exact:true}).click();
@@ -1757,8 +1762,8 @@ async function verify(){
   await adminPage.locator("#po-back-event").click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="appearance"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Appearance",exact:true}).click();
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
   assert.equal(await adminPage.locator("#admin-po-theme").count(),0,"Theme picker is removed");
   await adminPage.getByRole("button",{name:"Save navigation",exact:true}).click();

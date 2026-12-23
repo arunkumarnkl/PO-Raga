@@ -1,4 +1,3 @@
-import {settingsSections} from "./related-settings.mjs";
 import {mountPackageMaster} from "./drinks-package-ui.mjs";
 import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
 import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
@@ -152,6 +151,30 @@ function mountHybridDesigner({call,$,status,refreshGrid,canWrite=()=>true}){
 }
 
 // Cloudflare staging Admin workspace; all master writes use Admin-only CSRF-protected endpoints.
+
+// Each editor has one home in the full directory. Module shortcuts can share editors.
+export const settingsGroups={
+ purchaseGroup:["Purchase Orders",["alcoholpackages","softpackages","formulas","cclgformulas","prices"]],
+ planning:["Event Planning",["portfolio","workflow","arrangements"]],
+ menuGroup:["Menus & Recipes",["menuconfig","recipes","menustudio","foodmenus"]],
+ staffing:["Staffing",["staffmatrix","staffing"]],
+ resource:["Resource",["ingredients","vendors","additional"]],
+ kitchen:["Kitchen",["zones"]],
+ global:["Organisation",["company","email","appearance","users"]]
+};
+const shortcuts={
+ event:["Event Sheet",["arrangements","workflow","zones"]],
+ menu:["Menu Studio",["menuconfig","menustudio"]],
+ finance:["Finance",["company","email","prices"]],
+ stock:["UNIT Dispatch",["additional","ingredients","zones"]],
+ routing:["Routing",["ingredients","additional"]],
+ reports:["Reports",["workflow","portfolio"]]
+};
+export function settingsSections(scope,allowed){
+ const groups=scope==="all"?Object.values(settingsGroups):[settingsGroups[scope]||shortcuts[scope]].filter(Boolean);
+ return groups.map(([name,keys])=>[name,keys.filter(allowed)]).filter(([,keys])=>keys.length);
+}
+
 export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipesChanged=()=>{},onCompanyLogo=()=>{},onWorkspaceAppearance=()=>{},onPortfolioOpen=()=>{},onAdditionalOpen=async()=>{},onRoutingOpen=async()=>{}}){
  const EDITABLE={
   ingredients:["item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","unit_inventory_qty"],
@@ -166,7 +189,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
- const panes=["alcoholpackages","softpackages","zones","arrangements","vendors","ingredients","additional","recipes","formulas","menustudio","foodmenus","menuconfig","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
+ const panes=["zones","alcoholpackages","softpackages","arrangements","vendors","ingredients","additional","recipes","formulas","menustudio","foodmenus","menuconfig","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
  const allowed=(feature,action)=>can(getProfile(),feature,action);
  const datasetAllowed=(dataset,action)=>allowed(DATASET_FEATURE[dataset]||"accounts",action);
  const paneAllowed=tab=>["alcoholpackages","softpackages"].includes(tab)?getProfile()?.role==="Admin":tab==="staffing"?getProfile()?.role==="Admin"||datasetAllowed("contacts"):["zones","workflow","arrangements"].includes(tab)?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?allowed("menuMaster"):tab==="foodmenus"?allowed("menuMaster"):tab==="menuconfig"?["menuMaster","menuTemplates","menuClients"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
