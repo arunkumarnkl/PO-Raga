@@ -235,18 +235,21 @@ async function reviewEventRemoval(e){
   },{save:"Remove selected"});
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
-let removedRevision;
+let removedRevision,removedNumberReviews=new Map();
 async function removedEvents(){
  if(busy)return;busy=true;
  try{
   const list=await api(removalURL);removedRevision=list.revision;
+  removedNumberReviews=new Map(list.events.filter(e=>e.differentDateNumber).map(e=>[e.id,e]));
   show("Removed events",'<p>Restore an event and its selected drafts together. Retained linked records become available again when the event is restored.</p>'+(list.events.length?'<div class="table-scroll"><table><thead><tr><th>Event no.</th><th>Date</th><th>Removed</th><th>Action</th></tr></thead><tbody>'+list.events.map(e=>'<tr>'+td(html(e.no||"—"))+td(html(dateText(e.date)))+td(html(new Date(e.removedAt*1000).toLocaleDateString("en-GB")))+td(e.canRestore?button("Restore","restore-event",e.id):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>No removed events.</p>')+button("Close","close"));
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
 async function restoreRemovedEvent(id){
- if(busy||!window.confirm("Restore this event and the selected linked drafts?"))return;
+ const review=removedNumberReviews.get(id);
+ const message=review?"Event "+review.no+" is also used on a different date. Restore "+review.date+" and its selected drafts with the original number? Other events will remain unchanged.":"Restore this event and the selected linked drafts?";
+ if(busy||!window.confirm(message))return;
  busy=true;
- try{const saved=await api(removalURL+"/"+encodeURIComponent(id)+"/restore",{revision:removedRevision,confirm:true});load(saved,state.selected);close();await renderSelected();say("Event restored. Review linked drafts before use.");changes?.postMessage("planning-updated");}
+ try{const saved=await api(removalURL+"/"+encodeURIComponent(id)+"/restore",{revision:removedRevision,confirm:true,...(review?{keepDifferentDateNumber:true}:{})});load(saved,state.selected);close();await renderSelected();say("Event restored. Review linked drafts before use.");changes?.postMessage("planning-updated");}
  catch(error){failure(removalError(error));}finally{busy=false;}
 }
 function profileHTML(venue) {

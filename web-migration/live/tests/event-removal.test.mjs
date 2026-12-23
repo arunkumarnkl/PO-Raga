@@ -142,3 +142,24 @@ test("Cleared Kitchen draft remains intact through archive and restore, but staf
  await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
  assert.equal(f.row("r22_staffing_plans").payload,empty);
 });
+test("explicit different-day restore retains both IDs, draft revision and linked order",async()=>{
+ const f=fixture(),before=f.row("ops_event_sheet"),po=f.row("po_orders");
+ const other={...f.event,id:"other",date:"2026-12-20"};
+ f.rec.data.events.push(other);
+ await f.apply([]);
+ const arc=f.archive();
+ await assert.rejects(restoreEventRemoval(f.db,f.state(),arc,"actor"),/EVENT_RESTORE_NUMBER_IN_USE/);
+ await restoreEventRemoval(f.db,f.state(),arc,"actor",{keepDifferentDateNumber:true});
+ assert.deepEqual(f.state().data.events,[other,f.event]);
+ assert.deepEqual(f.row("ops_event_sheet"),before);
+ assert.deepEqual(f.row("po_orders"),po);
+ assert.equal(f.archive(),undefined);
+});
+test("different-day confirmation cannot override ID, date or invalid date conflicts",async()=>{
+ for(const other of [{id:"other",date:"2026-12-21",no:" 1 "},{id:"other",date:""},{id:"other",date:"2026-02-31"},{id:"e1",date:"2026-12-22",no:"99"}]){
+  const f=fixture();await f.apply([]);
+  const rec=f.state();rec.data.events.push({...f.event,...other});
+  await assert.rejects(restoreEventRemoval(f.db,rec,f.archive(),"actor",{keepDifferentDateNumber:true}),/EVENT_RESTORE_NUMBER_IN_USE/);
+  assert.ok(f.archive());
+ }
+});

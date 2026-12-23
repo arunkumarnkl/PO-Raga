@@ -128,11 +128,20 @@ export async function archiveEventRemoval(db,rec,event,info,input,actor){
  if(result.some(r=>r.meta?.changes!==1))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
  return {id,data,revision:rec.revision+1};
 }
-// Retained drafts stay linked and recoverable. Restoring validates that all
-// saved records still match the archived state and refuses number collisions.
-export async function restoreEventRemoval(db,rec,archive,actor){
+// Legacy planning numbers may repeat on different dates. Never permit an
+// identity collision or same-day reuse. Ordinary restores remain strict.
+export function restoreNumberStatus(events,event){
+ const key=n=>String(n??"").trim().toLowerCase();
+ const dateOK=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(events.some(e=>e.id===event.id))return "blocked";
+ const collisions=events.filter(e=>key(event.no)&&key(e.no)===key(event.no));
+ if(!collisions.length)return "clear";
+ return dateOK(event.date)&&collisions.every(e=>dateOK(e.date)&&e.date!==event.date)?"different-date":"blocked";
+}
+export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDateNumber=false}={}){
  const event=parse(archive.event_json),id=archive.id;
- if(rec.data.events.some(e=>e.id===event.id||event.no&&String(e.no||"").toLowerCase()===String(event.no).toLowerCase()))throw Error("EVENT_RESTORE_NUMBER_IN_USE");
+ const numbering=restoreNumberStatus(rec.data.events,event);
+ if(numbering==="blocked"||numbering==="different-date"&&keepDifferentDateNumber!==true)throw Error("EVENT_RESTORE_NUMBER_IN_USE");
  if(rec.data.events.length>=1300)throw Error("EVENT_RESTORE_CAPACITY");
  const data=structuredClone(rec.data),plan=parse(archive.plan_json);
  if(!data.plans.some(p=>p.id===event.planId)&&data.plans.length>=270)throw Error("EVENT_RESTORE_CAPACITY");
@@ -168,7 +177,7 @@ export async function restoreEventRemoval(db,rec,archive,actor){
  if(original&&archive.sheet_action==="files")statements.push(db.prepare("UPDATE ops_event_sheet SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND "+restored).bind(original.payload,actor,event.id,original.revision+1,...restoreArgs));
  if(archive.menu_archived)statements.push(db.prepare("UPDATE ms_events SET status=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND status='archived' AND revision=? AND "+restored).bind(archive.menu_status,archive.menu_id,archive.menu_revision+1,...restoreArgs));
  if(archive.po_archived)statements.push(db.prepare("UPDATE po_orders SET status=?,updated_at=unixepoch() WHERE id=? AND status='Cancelled' AND revision=? AND "+restored).bind(archive.po_status,archive.po_id,archive.po_revision,...restoreArgs));
- statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+restored).bind(crypto.randomUUID(),event.id,"event-removal",id,"restored","{}",actor,...restoreArgs));
+ statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+restored).bind(crypto.randomUUID(),event.id,"event-removal",id,"restored",JSON.stringify(numbering==="different-date"?{keptNumberAcrossDates:true}:{}),actor,...restoreArgs));
  const result=await db.batch(statements);
  if(result.some(r=>r.meta?.changes!==1))throw Error("EVENT_RESTORE_CONFLICT");
  return {data,revision:rec.revision+1};
