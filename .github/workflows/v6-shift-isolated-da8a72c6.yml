@@ -1,0 +1,100 @@
+name: v6-shift-isolated da8a72c6
+on:
+  push:
+    branches: ['release/v6-shift-isolated-da8a72c6-20261223']
+    paths: ['.github/workflows/v6-shift-isolated-da8a72c6.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-live-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == 'da8a72c61f0ed0fe50b40d7a2b87373f020aed87' && github.run_attempt == 1 && github.ref == 'refs/heads/release/v6-shift-isolated-da8a72c6-20261223' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'da8a72c61f0ed0fe50b40d7a2b87373f020aed87'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify existing live Worker, QA version, migration names, private R2 and backup checkpoint
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}) {
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(35000)});
+           const j=await r.json().catch(()=>null);
+           assert.ok(r.ok&&j?.success===true,'Cloudflare check failed: '+path.split('?')[0]+' HTTP '+r.status);
+           return j.result;
+          }
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const qa='ragasaan-po-menu-staging',qaVersion='e436cba4-b9e8-436c-8c2a-8ff23fa43324';
+          const flags={MENU_STUDIO_WRITE_ENABLED:'true',MENU_PRODUCTION_ENABLED:'yes',MENU_PRODUCTION_ORIGIN:'https://ragasaan-po-live.arunkumarnkl.workers.dev',MENU_CLIENT_REVIEW_ENABLED:'yes',MENU_DESIGN_AI_ENABLED:'yes',MENU_PRODUCTION_PRINT_ENABLED:'yes',MENU_EVENT_ASSETS_ENABLED:'yes'};
+          async function deployment(name){const r=await cf('/workers/scripts/'+name+'/deployments');const d=r.deployments?.[0];assert.ok(d?.id&&Array.isArray(d.versions));return d;}
+          const live=await deployment(worker),stage=await deployment(qa);
+          const settings=await cf('/workers/scripts/'+worker+'/settings'),bindings=settings.bindings;
+          assert.ok(Array.isArray(bindings));
+          const dbs=bindings.filter(b=>b.type==='d1'),buckets=bindings.filter(b=>b.type==='r2_bucket');
+          assert.equal(dbs.length,1);assert.equal(dbs[0].name,'DB');assert.equal(dbs[0].id??dbs[0].database_id,db);
+          assert.equal(buckets.length,1);assert.equal(buckets[0].name,'EVENT_LOGOS');assert.equal(buckets[0].bucket_name,bucket);
+          for(const [name,value] of Object.entries(flags))assert.ok(bindings.some(b=>b.name===name&&b.type==='plain_text'&&b.text===value),'Flag mismatch: '+name);
+          const unexpected=bindings.filter(b=>!['plain_text','secret_text','d1','r2_bucket','ai','assets'].includes(b.type)||b.type==='ai'&&b.name!=='MENU_DESIGN_AI'||b.type==='assets'&&b.name!=='ASSETS');
+          assert.equal(unexpected.length,0,'Unexpected production bindings: '+unexpected.map(b=>b.type+':'+b.name).join(','));
+          assert.ok(bindings.some(b=>b.type==='ai'&&b.name==='MENU_DESIGN_AI'),'AI binding absent');
+          const secrets=await cf('/workers/scripts/'+worker+'/secrets'),secretNames=secrets.map(s=>s.name).sort();
+          assert.ok(secretNames.includes('AUTH_RATE_SECRET'),'Rate limit secret absent');
+          const dbInfo=await cf('/d1/database/'+db);
+          assert.equal(dbInfo.uuid,db);assert.equal(dbInfo.name,'ragasaan-po-live-staging');assert.equal(dbInfo.version,'production','D1 Time Travel storage required');
+          const bucketInfo=await cf('/r2/buckets/'+bucket);assert.equal(bucketInfo.name,bucket);
+          const managed=await cf('/r2/buckets/'+bucket+'/domains/managed'),custom=await cf('/r2/buckets/'+bucket+'/domains/custom');
+          assert.equal(managed.enabled,false,'R2 public managed access enabled');
+          assert.ok(Array.isArray(custom.domains)&&custom.domains.every(d=>d.enabled===false),'R2 public custom access enabled or unknown');
+          const query=async sql=>(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql,params:[]})}))[0].results;
+          import {sheetClocks} from './web-migration/live/sheet-clocks.mjs';
+          const qaRows=(await cf('/d1/database/1df63a46-8d9f-4062-a3ba-49b82d43743b/query',{method:'POST',body:JSON.stringify({sql:"SELECT json_extract(payload,'$.itinerary') AS itinerary FROM ops_event_sheet"})}))[0].results;
+          console.log('QA clocks',qaRows.map(x=>Object.keys(sheetClocks(JSON.parse(x.itinerary))).length).join(','));
+          NODE
+      - name: Check combined and separate shifts in synthetic Chromium fixture
+        run: |
+          npm ci
+          npm run build
+          npm install --prefix "$RUNNER_TEMP/po-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/po-browser/node_modules/.bin/playwright" install chromium
+          cd web-migration
+          node <<'NODE'
+          const fs=require('fs'),path='live/tests/live-split-browser.cjs';
+          const check=`
+          const advice=agency.locator("[data-day-plan]");
+          console.log("Timing panel",await advice.innerText());
+          assert.match(await advice.innerText(),/10:30/);
+          assert.match(await advice.innerText(),/22:00/);
+          const relay=advice.getByRole("checkbox");
+          await relay.check();
+          console.log("Relay panel",await advice.innerText());
+          assert.match(await advice.innerText(),/CL .*21:30–22:00/);
+          await relay.uncheck();
+          await barShiftCount.fill("3");
+          await relay.check();
+          assert.equal(await barShiftCount.inputValue(),"3");
+          console.log("Verified edited shift preserved");
+          return;
+          `;
+          const s=fs.readFileSync(path,'utf8').replace(' await page.goto(base+"/planning.html");\n const agency=', ' Object.assign(planningState.events[0],{arrivalTime:"",hall:"Main Hall",calc:{},sheetClocks:{arrivalTime:"10:00",lunchBar:"12:00",lunchStart:"12:00",lunchEnd:"14:00",barOpen:"18:00",dinnerStart:"19:00",dessertEnd:"21:30"}});\n await page.goto(base+"/planning.html");\n const agency=').replace(' await barCount.fill("1");',check+' await barCount.fill("1");');
+          fs.writeFileSync(path,s);
+          NODE
+          NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node live/tests/live-split-browser.cjs | tee "$RUNNER_TEMP/result"
+          grep -q "Verified edited shift preserved" "$RUNNER_TEMP/result"
