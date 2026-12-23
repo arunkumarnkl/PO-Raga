@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import "../public/planning-engine.mjs";
+import "../public/planning-method.mjs";
+import {staffingShiftSuggestion,staffingSessionSuggestions} from "../public/staffing-summary.mjs";
+const M=globalThis.WeeklyMethod;
+const event=(...scopes)=>({sessions:[{name:"Breakfast",pax:600},{name:"Lunch",pax:310},{name:"Dinner",pax:190}],staffing:{},approvedDrinksPackages:{scopes},calc:{lunchStart:"13:15",lunchEnd:"15:00",receptionStart:"17:15",barClose:"00:30",dessertEnd:"22:00"}});
+const lunch={type:"soft",sessions:["Lunch"],packageId:"standard-soft"},dinner={type:"alcohol",sessions:["Dinner"]};
+const suggest=e=>M.staffingSuggestions({},e,{rows:[]}).bar;
+const bar=e=>staffingShiftSuggestion(M,e,"Bar staff",suggest(e).count);
+test("Shared lunch and evening bar takes peak and deducts one unpaid break",()=>{
+ const e=event(lunch,dinner),r=suggest(e),x=bar(e);
+ assert.deepEqual([r.pax,r.count,x.start,x.end,x.breakMinutes],[310,3,"11:45","00:30",30]);
+ assert.deepEqual(staffingSessionSuggestions(M,e,{bar:r}).bar,["—",3,2]);
+ assert.equal(M.actualShift(x).minutes,3*735);
+});
+test("Lunch only, evening only, no drinks, table only and breakfast",()=>{
+ for(const type of ["soft","alcohol"]){
+  const e=event({...lunch,type});assert.equal(bar(e).end,"15:00");assert.equal(bar(e).breakMinutes,0);
+  assert.equal(suggest(event({...dinner,type})).count,2);
+ }
+ for(const packageId of ["no-drinks","table-only"])assert.equal(suggest(event({...lunch,packageId})).count,null);
+ assert.equal(suggest(event({...lunch,sessions:["Breakfast"]})).count,null);
+ const e=event();delete e.approvedDrinksPackages;e.drinkPackages={"Breakfast + Lunch":{base:"Soft Drink Package"},Dinner:{alcohol:true}};
+ assert.equal(bar(e).breakMinutes,30);
+});
+test("Hostess and Mixologist start before reception and stop at dessert or six hours",()=>{
+ for(const role of ["Hostess","Mixologist"]){
+  const e=event(lunch,dinner),shift=()=>staffingShiftSuggestion(M,e,role,1);
+  assert.equal(shift().start,"16:45");assert.equal(shift().end,"22:00");
+  e.calc.dessertEnd="23:30";assert.equal(shift().end,"22:45");
+  e.calc.receptionStart="21:00";e.calc.dessertEnd="01:00";assert.equal(shift().end,"01:00");
+  delete e.calc.receptionStart;assert.equal(shift().start,"");
+ }
+});

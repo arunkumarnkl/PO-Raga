@@ -11,6 +11,25 @@ export function breakMinuteChoices(saved=0){
 }
 export function staffingRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
 export function staffingShiftSuggestion(M,e,role,count,matrix={}){
+ const base={label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",breakMinutes:0};
+ if(["Hostess","Mixologist"].includes(role)){
+  const x=M.specialistShift(e,role);
+  return {...base,start:x?.start||"",end:x?.end||""};
+ }
+ if(role==="Bar staff"&&M.barMeals){
+  const {lunch,evening}=M.barMeals(e),t=M.staffingTimingConfig(e.calc||{});
+  if(lunch){
+   const [h,m]=String(t.lunchStart||"").split(":").map(Number),n=(h*60+m+1350)%1440;
+   const start=Number.isInteger(n)?[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,"0")).join(":"):"";
+   return {...base,start,end:(evening?t.barClose||t.eventFinish||t.dinnerFinish:t.lunchEnd)||"",breakMinutes:evening?30:0};
+  }
+  if(evening&&(e.approvedDrinksPackages||e.drinkPackages)&&!matrix?.timingRules?.[role]){
+   const anchor=t.barOpen||t.receptionStart||t.dinnerStart;
+   if(anchor){const [h,m]=anchor.split(":").map(Number),n=(h*60+m+1425)%1440;
+    return {...base,start:roundShiftClock([Math.floor(n/60),n%60].map(v=>String(v).padStart(2,"0")).join(":")),end:t.barClose||t.eventFinish||t.dinnerFinish||""};}
+  }
+  if(!evening&&!base.count)return {...base,start:"",end:""};
+ }
  const configured=M.configuredStaffShift?.(e,role,matrix);if(configured)return {label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",start:configured.start,end:configured.end,breakMinutes:0};
  if(role==="Crew meal staff")return {label:role+" shift",count:Number(count)>0?count:"",start:"",end:"",breakMinutes:0};
  const times=M.staffingTimingConfig(e.calc||{});
@@ -30,7 +49,7 @@ export function staffingSessionSuggestions(M,e,preview){
  const table=byName("Table service"),has=n=>e.sessions.some(s=>s.name===n&&s.pax>0);
  const b=byName("Breakfast"),l=byName("Lunch buffet"),d=has("Dinner")?table:"—";
  const floorValues=M.usesSessionStaffBasis(e)?["Breakfast","Lunch","Dinner"].map(n=>floor.find(r=>r.session===n)?.staff??"—"):[table!=="—"&&!has("Lunch")&&!has("Dinner")?Math.max(Number(b)||0,Number(table)||0):b,table!=="—"&&!has("Dinner")&&has("Lunch")?Math.max(Number(l)||0,Number(table)||0):l,d];
- return {floor:floorValues,bar:["—","—",preview.bar?.count??"—"]};
+ return {floor:floorValues,bar:["—",preview.bar?.lunchCount??"—",("eveningCount" in (preview.bar||{})?preview.bar.eveningCount:preview.bar?.count)??"—"]};
 }
 export function staffingSheetSummary(E,M,state,e){
  const staff=e.staffing||{},suggestions=staffingSessionSuggestions(M,e,M.staffingSuggestions(state,e));
@@ -42,7 +61,7 @@ export function staffingSheetSummary(E,M,state,e){
   // Show only recorded requirements or positive saved allocations, not unused default roles.
   if(!required&&!saved.some(x=>Number(x.count)>0))continue;
   const selected=saved.length?saved:[staffingShiftSuggestion(M,e,role,required,state.staffMatrix)];
-  for(const [index,shift] of selected.entries())rows.push({role:staffingRoleLabel(role),suggested:index===0&&kind?suggestions[kind]:null,required:index===0?required:null,count:saved.length?Number(shift.count)||0:null,start:shift.start||"",end:shift.end||"",breakMinutes:saved.length?M.actualShift(shift).breakMinutes:null,suggestedTiming:!saved.length});
+  for(const [index,shift] of selected.entries())rows.push({role:staffingRoleLabel(role),suggested:index===0&&kind?suggestions[kind]:null,required:index===0?required:null,count:saved.length?Number(shift.count)||0:null,start:shift.start||"",end:shift.end||"",breakMinutes:saved.length?M.actualShift(shift).breakMinutes:shift.breakMinutes||null,suggestedTiming:!saved.length});
  }
  const people=state.people||[],managers=state.managers||[],plannerId=staff.plannerPay&&!staff.plannerPay.useAssigned?staff.plannerPay.plannerId:e.plannerId;
  const planner=people.find(p=>p.id===plannerId)?.name||"";
@@ -109,7 +128,8 @@ export function dayAdvice(frm,e,M,state,actual){
   const floor=key==="floor",opening=floor?(state.staffMatrix?.batchSettings?.openingStaff||state.staffMatrix?.minimumFloorStaff||5):peak;
   const sessions=staffingSessionSuggestions(M,e,preview).floor;
   const second=[t.breakfastStart,t.lunchStart,t.dinnerStart].find((v,i)=>v&&Number(sessions[i])>opening);
-  const dessert=roundShiftClock(t.dessertEnd||"",true),relay=floor&&box.querySelector("input").checked;
+  const dessert=roundShiftClock(t.dessertStart||t.dessertEnd||"",true),relay=floor&&box.querySelector("input").checked;
+  if(!floor&&shift.breakMinutes)lines.push("Same bar team through evening · 30 min unpaid break after lunch");
   const groups=dayTeams(peak,opening,shift.start,shift.end,roundShiftClock(second||""),dessert,relay);
   lines.push(label+" · Peak "+peak+" · "+groups.map(([team,n,a,b])=>team+" "+n+" ("+(a||"set start")+"–"+(b||"set end")+")").join(" · "));
   if(relay&&(!shift.end||!dessert||dessert===shift.end))alerts.push("Check dessert and closing times for the handover");

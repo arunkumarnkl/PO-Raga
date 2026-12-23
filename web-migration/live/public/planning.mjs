@@ -1340,7 +1340,7 @@ function updatePendingStaffRows(frm,e){
   const i=row.dataset.staffPrimary,required=frm.elements["staff"+i]?.value??"",role=staffRowField(row,"Role").value,kind=Object.keys(M.staffingRoles).find(k=>M.staffingRoles[k]===role);
   const count=required===""&&kind?M.staffingSuggestions(state,{...e,sessions:e.sessions||[]})[kind]?.count:required;
   const suggestion=staffTimeSuggestion(e,role,count);
-  for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes}))staffRowField(row,key).value=v;
+  for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes})){const f=staffRowField(row,key);if(f.options&&v&&!Array.from(f.options).some(o=>o.value==v))f.add(new Option(v,v));f.value=v;}
   if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
  }
 }

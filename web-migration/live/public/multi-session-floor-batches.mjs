@@ -324,3 +324,27 @@ export function cleanBatchSettings(raw={}){
  if(result.maxPaid>result.maxSpan||result.minimumBreak>=result.maxContinuous)throw Error("Check shift and break limits");
  return result;
 }
+
+export function barMeals(e){
+ const scopes=e.approvedDrinksPackages?.scopes,legacy=e.drinkPackages;
+ function serves(name){
+  if(Array.isArray(scopes))return scopes.some(s=>s.sessions?.includes(name)&&(s.type==="alcohol"||s.type==="soft"&&!["no-drinks","table-only"].includes(s.packageId)&&!["None","TableOnly"].includes(s.calculationMode)));
+  const p=legacy?.[name]??(name==="Lunch"?legacy?.["Breakfast + Lunch"]:null);
+  if(p)return p.alcohol===true||["Full","Soft Drink Package","Standard Soft","Standard Soft + Alcohol Mixers"].includes(p.base);
+  // Preserve existing evening estimates for older events without package data.
+  return !legacy&&name!=="Lunch";
+ }
+ let lunch=0,evening=0;
+ for(const session of e.sessions||[]){
+  const name=String(session.name).trim().toLowerCase(),pax=Number(session.pax)||0;
+  if(name==="lunch"&&serves("Lunch"))lunch=Math.max(lunch,pax);
+  if(["reception","dinner","evening","late night snack"].includes(name)&&serves(name==="reception"?"Reception":"Dinner"))evening=Math.max(evening,pax);
+ }
+ return {lunch,evening};
+}
+export function barDemand(e,matrix,bands){
+ const {lunch,evening}=barMeals(e),pax=Math.max(lunch,evening);
+ const qty=n=>n>0?(bands.find(b=>n<=b.max)?.count??bands.at(-1).count+Math.ceil((n-bands.at(-1).max)/matrix.barStepGuests)):null;
+ const count=qty(pax);
+ return {count,pax,lunchCount:qty(lunch),eveningCount:qty(evening),basis:count==null?"":JSON.stringify([pax,matrix.barStepGuests,...bands.flatMap(b=>[b.max,b.count]),...(lunch?[lunch,evening]:[])])};
+}
