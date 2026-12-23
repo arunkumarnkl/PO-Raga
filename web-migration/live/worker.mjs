@@ -1,6 +1,3 @@
-import {salesRoute} from "./sales.mjs";
-import {eventSheetCreationOptions,createPlanningEventFromSheet} from "./weekly-planning.mjs";
-import {stagingEnabled} from "./public/menu-staging-origin.mjs";
 import {getManualTemplates,validateManualTemplates} from "./manual-whatsapp-status.mjs";
 import {readUserRestriction,validateUserRestrictions,restrictUserPermissions} from "./review22-user-restrictions.mjs";
 import {resolveAccountPolicy,reminderAccount} from "./account-policy.mjs";
@@ -320,12 +317,6 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   return emailAccountRoute(request,env,session,{json,body,audit});
  }
- if(path==="/api/sales"&&stagingEnabled(u.origin,env)){
-  if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
-  const access=await planningAccess(env.DB,session);
-  session.planningRole=access.role;
-  return salesRoute(request,env,{session,options:()=>eventSheetCreationOptions(env.DB,session,access),create:data=>createPlanningEventFromSheet(env.DB,session,access,data)});
- }
  if(path.startsWith("/api/portfolio/"))return portfolioRoute(request,env,session,csrfOkay);
  if(path==="/api/admin/extra-records"||path.startsWith("/api/admin/extra-records/"))return adminExtraRecordsRoute(request,env,session,csrfOkay);
  const access=await planningAccess(env.DB,session);
@@ -463,7 +454,6 @@ export default {
  },
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
- if(path==="/proposal"&&stagingEnabled(url.origin,env)&&clientCollaborationEnabled(url.origin,env))return salesRoute(request,env);
  if(path==="/client-review"||path==="/api/client-review"){
   if(!clientCollaborationEnabled(url.origin,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   if(path==="/client-review"){
