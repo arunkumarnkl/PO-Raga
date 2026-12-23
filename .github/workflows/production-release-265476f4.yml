@@ -1,0 +1,257 @@
+name: Approved production release 265476f4
+# One-time launch: pinned tested candidate, previously verified live version, no migration or seed.
+on:
+  push:
+    branches: ['release/production-265476f4-20261223']
+    paths: ['.github/workflows/production-release-265476f4.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-live-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '265476f428487eea285ef0018fbdcfe02c0be00c' && github.run_attempt == 1 && github.ref == 'refs/heads/release/production-265476f4-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '265476f428487eea285ef0018fbdcfe02c0be00c'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Assert exact reviewed production and QA configurations
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '265476f428487eea285ef0018fbdcfe02c0be00c'
+          echo '4aa0a313545642f7ac94e917328aee29ada129fcab0e7a90c7132b4017c7b3f8  wrangler.production.example.toml' | sha256sum --check
+          echo 'e1a782ec5eddb29f683ea4185f3af41c368c57e80888235928c578ffcc81b8c0  wrangler.staging.example.json' | sha256sum --check
+          node scripts/validate-unified-qa.mjs
+          cp wrangler.production.example.toml wrangler.production.toml
+      - name: Install locked dependencies, regression tests and clean production build
+        run: |
+          npm ci
+          npm test
+          npm run build:unified -- production
+      - name: Production dry run
+        run: npx --no-install wrangler deploy --config wrangler.production.toml --keep-vars --dry-run --outdir "$RUNNER_TEMP/production-dry-run"
+      - name: Verify existing live Worker, QA version, migration names, private R2 and backup checkpoint
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}) {
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(35000)});
+           const j=await r.json().catch(()=>null);
+           assert.ok(r.ok&&j?.success===true,'Cloudflare check failed: '+path.split('?')[0]+' HTTP '+r.status);
+           return j.result;
+          }
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const qa='ragasaan-po-menu-staging',qaVersion='8df48fa9-2408-4c7a-bba1-1bc9dc1ceddd';
+          const oldVersion='ff013a8b-b77e-4b4a-992c-7977ca430e64',oldDeployment='5514effc-1eac-4f6f-a31d-196889bc4c92';
+          const flags={MENU_STUDIO_WRITE_ENABLED:'true',MENU_PRODUCTION_ENABLED:'yes',MENU_PRODUCTION_ORIGIN:'https://ragasaan-po-live.arunkumarnkl.workers.dev',MENU_CLIENT_REVIEW_ENABLED:'yes',MENU_DESIGN_AI_ENABLED:'yes',MENU_PRODUCTION_PRINT_ENABLED:'yes',MENU_EVENT_ASSETS_ENABLED:'yes'};
+          async function deployment(name){const r=await cf('/workers/scripts/'+name+'/deployments');const d=r.deployments?.[0];assert.ok(d?.id&&Array.isArray(d.versions));return d;}
+          const live=await deployment(worker),stage=await deployment(qa);
+          assert.equal(live.id,oldDeployment,'Production deployment changed');
+          assert.deepEqual(live.versions.map(v=>[v.version_id,v.percentage]),[[oldVersion,100]],'Production version changed');
+          assert.deepEqual(stage.versions.map(v=>[v.version_id,v.percentage]),[[qaVersion,100]],'QA version changed');
+          const settings=await cf('/workers/scripts/'+worker+'/settings'),bindings=settings.bindings;
+          assert.ok(Array.isArray(bindings));
+          const dbs=bindings.filter(b=>b.type==='d1'),buckets=bindings.filter(b=>b.type==='r2_bucket');
+          assert.equal(dbs.length,1);assert.equal(dbs[0].name,'DB');assert.equal(dbs[0].id??dbs[0].database_id,db);
+          assert.equal(buckets.length,1);assert.equal(buckets[0].name,'EVENT_LOGOS');assert.equal(buckets[0].bucket_name,bucket);
+          for(const [name,value] of Object.entries(flags))assert.ok(bindings.some(b=>b.name===name&&b.type==='plain_text'&&b.text===value),'Flag mismatch: '+name);
+          const unexpected=bindings.filter(b=>!['plain_text','secret_text','d1','r2_bucket','ai','assets'].includes(b.type)||b.type==='ai'&&b.name!=='MENU_DESIGN_AI'||b.type==='assets'&&b.name!=='ASSETS');
+          assert.equal(unexpected.length,0,'Unexpected production bindings: '+unexpected.map(b=>b.type+':'+b.name).join(','));
+          assert.ok(bindings.some(b=>b.type==='ai'&&b.name==='MENU_DESIGN_AI'),'AI binding absent');
+          const secrets=await cf('/workers/scripts/'+worker+'/secrets'),secretNames=secrets.map(s=>s.name).sort();
+          assert.ok(secretNames.includes('AUTH_RATE_SECRET'),'Rate limit secret absent');
+          const dbInfo=await cf('/d1/database/'+db);
+          assert.equal(dbInfo.uuid,db);assert.equal(dbInfo.name,'ragasaan-po-live-staging');assert.equal(dbInfo.version,'production','D1 Time Travel storage required');
+          const bucketInfo=await cf('/r2/buckets/'+bucket);assert.equal(bucketInfo.name,bucket);
+          const managed=await cf('/r2/buckets/'+bucket+'/domains/managed'),custom=await cf('/r2/buckets/'+bucket+'/domains/custom');
+          assert.equal(managed.enabled,false,'R2 public managed access enabled');
+          assert.ok(Array.isArray(custom.domains)&&custom.domains.every(d=>d.enabled===false),'R2 public custom access enabled or unknown');
+          const rows=(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql:'SELECT name FROM d1_migrations ORDER BY name',params:[]})}))[0]?.results;
+          const files=fs.readdirSync('web-migration/live/migrations').filter(n=>n.endsWith('.sql')).sort();
+          assert.ok(Array.isArray(rows));assert.deepEqual(rows.map(x=>x.name).sort(),files,'Migrations differ; stop');assert.equal(files.length,113);
+          const checkpoint=new Date(Date.now()-60000).toISOString();
+          const timePath='/d1/database/'+db+'/time_travel/bookmark?timestamp='+encodeURIComponent(checkpoint);
+          const a=await cf(timePath),b=await cf(timePath);
+          assert.ok(typeof a.bookmark==='string'&&a.bookmark.length>6&&a.bookmark===b.bookmark,'Private D1 restore point cannot be verified');
+          console.log(JSON.stringify({verified:true,previousDeployment:live.id,previousVersion:oldVersion,qaVersion,migrations:files.length,privateR2:true,backupTimestamp:checkpoint,authRateSecretPresent:true,bootstrapSecretPresent:secretNames.includes('ADMIN_SETUP_KEY'),secretNameCount:secretNames.length}));
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/production-preflight.json',JSON.stringify({previousDeployment:live.id,previousVersion:oldVersion,qaVersion,checkpoint,secretNames}),{mode:0o600});
+          NODE
+      - name: Verify public QA and production boundaries without authentication
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          for(const [kind,host] of [['QA','https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev'],['LIVE','https://ragasaan-po-live.arunkumarnkl.workers.dev']]){
+           for(const [path,expected] of [['/',200],['/api/setup/status',200],['/api/auth/me',401],['/api/ops/dispatch-alerts',401],['/api/ops/events',401],['/api/po/orders',401],['/__menu-local/index.html',200]]){
+            const r=await fetch(host+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,expected,kind+' '+path);
+            if(kind==='QA'&&path==='/')assert.match(await r.text(),/id="ops-global-dispatch-count"/);
+            console.log(kind+' '+path+' HTTP '+r.status);
+           }
+          }
+          for(const [path,marker] of [['/event-sheet-reference.css','reference-overview'],['/food-card-print.css','guest-paper'],['/event-document-print.css','document-toolbar'],['/operations-theme.css','--ops-header-height'],['/event-sheet-reference.css','ops-allergen-line']]) {
+           const r=await fetch('https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev'+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+           assert.equal(r.status,200,'QA stylesheet '+path);assert.match(r.headers.get('content-type')||'',/^text\/css/i);assert.ok((await r.text()).includes(marker),'QA stylesheet marker '+path);console.log('QA stylesheet verified '+path);
+          }
+          for(const [path,marker] of [['/drinks-package-master.mjs','Jose Cuervo Silver 750ml'],['/drinks-package-master.mjs','Jose Cuervo Gold 750ml'],['/drinks-package-ui.mjs','readPackagePreview'],['/event-seating-ui.mjs','event-package-preview'],['/menu-event-summary.mjs','menuCourseGroups']]){const r=await fetch('https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev'+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});assert.equal(r.status,200);assert.ok((await r.text()).includes(marker),'QA module marker '+path);console.log('QA module verified '+path);}
+          NODE
+      - name: Final production deployment lock
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const host='https://ragasaan-po-live.arunkumarnkl.workers.dev';
+          const previous=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/production-preflight.json','utf8'));
+          async function cf(path,opts={}){
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(30000)});
+           const d=await r.json().catch(()=>null);assert.ok(r.ok&&d?.success===true,'Read-only verification failed: '+path+' HTTP '+r.status);return d.result;
+          }
+          async function current(){const r=await cf('/workers/scripts/'+worker+'/deployments');const d=r.deployments?.[0];assert.ok(d?.id&&d.versions?.length===1);assert.equal(d.versions[0].percentage,100);return {deployment:d.id,version:d.versions[0].version_id};}
+          const d=await current();assert.deepEqual(d,{deployment:previous.previousDeployment,version:previous.previousVersion},'Live Worker changed since preflight; stop.');
+          console.log('Final release lock verified. Fresh Time Travel checkpoint '+previous.checkpoint);
+          NODE
+      - name: Deploy exact QA-tested production candidate
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler deploy --config wrangler.production.toml --keep-vars --message 'Approved PO-Raga production 265476f428487eea285ef0018fbdcfe02c0be00c' | tee "$RUNNER_TEMP/production-deploy.log"
+      - name: Verify release version, configuration, public UI and error-free auth validation
+        id: verify
+        if: ${{ always() && steps.deploy.outcome != 'skipped' && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure') }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const host='https://ragasaan-po-live.arunkumarnkl.workers.dev';
+          const previous=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/production-preflight.json','utf8'));
+          async function cf(path,opts={}){
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(30000)});
+           const d=await r.json().catch(()=>null);assert.ok(r.ok&&d?.success===true,'Read-only verification failed: '+path+' HTTP '+r.status);return d.result;
+          }
+          async function current(){const r=await cf('/workers/scripts/'+worker+'/deployments');const d=r.deployments?.[0];assert.ok(d?.id&&d.versions?.length===1);assert.equal(d.versions[0].percentage,100);return {deployment:d.id,version:d.versions[0].version_id};}
+          const output=fs.readFileSync(process.env.RUNNER_TEMP+'/production-deploy.log','utf8').replace(/\x1b\[[0-9;]*m/g,'');
+          const ids=[...output.matchAll(/Current Version ID:\s*([0-9a-f-]{36})/ig)].map(m=>m[1].toLowerCase());
+          assert.equal(new Set(ids).size,1,'Could not independently identify deployed candidate version from Wrangler output.');
+          const version=ids[0],now=await current();
+          assert.notEqual(now.version,previous.previousVersion,'Production version did not change.');
+          assert.equal(now.version,version,'Production version differs from the reported deployment; do not roll back an unrelated release.');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/production-safe-rollback.json',JSON.stringify(now),{mode:0o600});
+          const settings=await cf('/workers/scripts/'+worker+'/settings'),bindings=settings.bindings;
+          const d1=bindings.filter(b=>b.type==='d1'),r2=bindings.filter(b=>b.type==='r2_bucket');
+          assert.equal(d1.length,1);assert.equal(d1[0].name,'DB');assert.equal(d1[0].id??d1[0].database_id,db);
+          assert.equal(r2.length,1);assert.equal(r2[0].name,'EVENT_LOGOS');assert.equal(r2[0].bucket_name,bucket);
+          const flags={MENU_STUDIO_WRITE_ENABLED:'true',MENU_PRODUCTION_ENABLED:'yes',MENU_PRODUCTION_ORIGIN:host,MENU_CLIENT_REVIEW_ENABLED:'yes',MENU_DESIGN_AI_ENABLED:'yes',MENU_PRODUCTION_PRINT_ENABLED:'yes',MENU_EVENT_ASSETS_ENABLED:'yes'};
+          for(const [name,value] of Object.entries(flags))assert.ok(bindings.some(b=>b.name===name&&b.type==='plain_text'&&b.text===value),'Flag mismatch: '+name);
+          assert.ok(bindings.some(b=>b.type==='ai'&&b.name==='MENU_DESIGN_AI'));
+          const secrets=await cf('/workers/scripts/'+worker+'/secrets');
+          assert.deepEqual(secrets.map(s=>s.name).sort(),previous.secretNames,'Existing secret names changed.');
+          const migrations=(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql:'SELECT name FROM d1_migrations ORDER BY name',params:[]})}))[0]?.results;
+          assert.deepEqual(migrations.map(x=>x.name).sort(),fs.readdirSync('web-migration/live/migrations').filter(n=>n.endsWith('.sql')).sort());
+          const managed=await cf('/r2/buckets/'+bucket+'/domains/managed'),custom=await cf('/r2/buckets/'+bucket+'/domains/custom');
+          assert.equal(managed.enabled,false);assert.ok(Array.isArray(custom.domains)&&custom.domains.every(d=>d.enabled===false));
+          async function checked(path,expected,validate=async()=>{},method='GET',payload){
+           let last;
+           for(let attempt=0;attempt<15;attempt++){
+            try{
+             const r=await fetch(host+path,{method,redirect:'manual',headers:{'Cache-Control':'no-cache',Origin:host,...(method==='POST'?{'Content-Type':'application/json'}:{})},...(payload?{body:payload}:{}),signal:AbortSignal.timeout(15000)});
+             assert.equal(r.status,expected,path+' status');await validate(r);console.log('LIVE '+path+' HTTP '+r.status);return;
+            }catch(e){last=e;await new Promise(resolve=>setTimeout(resolve,4000));}
+           }
+           throw last;
+          }
+          await checked('/',200,async r=>assert.match(await r.text(),/id="ops-global-dispatch-count"/));
+          await checked('/api/setup/status',200,async r=>{const j=await r.json();assert.equal(j.needsSetup,false);});
+          for(const path of ['/api/auth/me','/api/ops/dispatch-alerts','/api/ops/events','/api/po/options','/api/po/orders'])await checked(path,401,async r=>assert.equal((await r.json()).error,'LOGIN_REQUIRED'));
+          await checked('/__menu-local/index.html',200);
+          for(const [path,marker] of [['/event-sheet-reference.css','reference-overview'],['/food-card-print.css','guest-paper'],['/event-document-print.css','document-toolbar'],['/operations-theme.css','--ops-header-height'],['/event-sheet-reference.css','ops-allergen-line']])await checked(path,200,async r=>{assert.match(r.headers.get('content-type')||'',/^text\/css/i);assert.ok((await r.text()).includes(marker),'Print stylesheet marker '+path);});
+          await checked('/food-recipe-ui.mjs',200,async r=>assert.match(await r.text(),/makeDrinkRecipeCard/));
+          await checked('/drinks-package-master.mjs',200,async r=>{const s=await r.text();assert.ok(s.includes('Jose Cuervo Silver 750ml')&&s.includes('Jose Cuervo Gold 750ml'),'Tequila defaults');});
+          await checked('/drinks-package-ui.mjs',200,async r=>assert.match(await r.text(),/readPackagePreview/));
+          await checked('/event-seating-ui.mjs',200,async r=>assert.match(await r.text(),/event-package-preview/));
+          await checked('/menu-event-summary.mjs',200,async r=>{const s=await r.text();assert.match(s,/menuCourseGroups/);assert.match(s,/MC: /);assert.match(s,/Blank MC = no entries recorded/);});
+          // Reviewed signIn rejects empty username before rateKey, failLogin, queries or session writes.
+          // This intentionally invalid input checks that the existing rate-limit secret is usable,
+          // not authentication of a real person.
+          await checked('/api/auth/login',401,async r=>assert.equal((await r.json()).error,'INVALID_CREDENTIALS'),'POST',JSON.stringify({username:'',password:''}));
+          console.log(JSON.stringify({releaseVerified:true,candidate:'265476f428487eea285ef0018fbdcfe02c0be00c',newDeployment:now.deployment,newVersion:now.version,previousVersion:previous.previousVersion,backupTimestamp:previous.checkpoint,migrations:113,privateR2:true,secretNamesPreserved:true,authenticatedOperationalTestPending:true}));
+          NODE
+      - name: Restore previous Worker only if verified candidate failed smoke checks
+        if: ${{ failure() && steps.verify.outcome == 'failure' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const host='https://ragasaan-po-live.arunkumarnkl.workers.dev';
+          const previous=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/production-preflight.json','utf8'));
+          async function cf(path,opts={}){
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(30000)});
+           const d=await r.json().catch(()=>null);assert.ok(r.ok&&d?.success===true,'Read-only verification failed: '+path+' HTTP '+r.status);return d.result;
+          }
+          async function current(){const r=await cf('/workers/scripts/'+worker+'/deployments');const d=r.deployments?.[0];assert.ok(d?.id&&d.versions?.length===1);assert.equal(d.versions[0].percentage,100);return {deployment:d.id,version:d.versions[0].version_id};}
+          const file=process.env.RUNNER_TEMP+'/production-safe-rollback.json';
+          assert.ok(fs.existsSync(file),'No independently identified release version; stop automatic rollback and investigate.');
+          const released=JSON.parse(fs.readFileSync(file,'utf8'));
+          assert.deepEqual(await current(),released,'Current deployment changed; refusing to roll back another release.');
+          console.log('Rollback limited to previously verified Worker version '+previous.previousVersion);
+          NODE
+          npx --no-install wrangler rollback ff013a8b-b77e-4b4a-992c-7977ca430e64 --config wrangler.production.toml --name ragasaan-po-live --yes --message 'Restore previous verified Worker after release smoke failure'
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const host='https://ragasaan-po-live.arunkumarnkl.workers.dev';
+          const previous=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/production-preflight.json','utf8'));
+          async function cf(path,opts={}){
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(30000)});
+           const d=await r.json().catch(()=>null);assert.ok(r.ok&&d?.success===true,'Read-only verification failed: '+path+' HTTP '+r.status);return d.result;
+          }
+          async function current(){const r=await cf('/workers/scripts/'+worker+'/deployments');const d=r.deployments?.[0];assert.ok(d?.id&&d.versions?.length===1);assert.equal(d.versions[0].percentage,100);return {deployment:d.id,version:d.versions[0].version_id};}
+          const d=await current();assert.equal(d.version,previous.previousVersion,'Rollback verification failed');
+          const r=await fetch(host+'/',{signal:AbortSignal.timeout(15000),redirect:'manual'});assert.equal(r.status,200);
+          const auth=await fetch(host+'/api/auth/me',{signal:AbortSignal.timeout(15000),redirect:'manual'});assert.equal(auth.status,401);
+          console.log(JSON.stringify({rollbackVerified:true,version:d.version,deployment:d.deployment,reason:'Post-deployment verification failed; previous version restored, no database restore attempted.'}));
+          NODE
