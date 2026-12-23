@@ -35,8 +35,13 @@ export function supplements(d){
 }
 export const payable=d=>total(d)+supplements(d).reduce((sum,r)=>sum+r.amount,0);
 const mediaIds=d=>[...d.media,...d.lines.map(l=>l.media)].filter(Boolean);
+const testKey=env=>/^(?:sk|rk|rkcs)_test_[a-zA-Z0-9]+$/.test(env.STRIPE_TEST_SECRET||'');
+function verifyCheckout(c,id,amount){
+ check(typeof c.id==='string'&&c.id.startsWith('cs_test_')&&c.currency==='gbp'&&c.client_reference_id===id&&c.amount_total===amount,'Payment does not match');
+}
+const hosted=c=>typeof c.url==='string'&&c.url.startsWith('https://checkout.stripe.com/');
 export async function stripe(env,path,body,key){
- check(env.STRIPE_TEST_SECRET?.startsWith('sk_test_'),'Stripe test account not connected');
+ check(testKey(env),'Stripe test account not connected');
  const headers={Authorization:'Bearer '+env.STRIPE_TEST_SECRET};
  if(key)headers['Idempotency-Key']=key;
  const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,{headers,method:body?'POST':'GET',body:body?new URLSearchParams(body):undefined});
@@ -95,7 +100,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
   if(action==='open'){
    if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
    const gallery=d.media?.length?await all("SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
-   return res({ok:true,id,gallery,supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):d,stripe:!!env.STRIPE_TEST_SECRET?.startsWith('sk_test_'),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
+   return res({ok:true,id,gallery,supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):d,stripe:testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
   }
   check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
   const persist=async(stage,data,invite=row.invitation,expires=row.expires)=>{
@@ -212,17 +217,18 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    let due=0;for(const r of [...d.schedule,...supplements(d)]){due+=r.amount;if(due>paid)break}
    const n=due-paid;check(n>0,'No balance due');
    const c=await stripe(env,'',{mode:'payment',client_reference_id:id,'line_items[0][quantity]':'1','line_items[0][price_data][currency]':'gbp','line_items[0][price_data][unit_amount]':String(n),'line_items[0][price_data][product_data][name]':'Event instalment '+id.slice(0,8),success_url:url.origin+'/proposal?return=success',cancel_url:url.origin+'/proposal?return=cancel'},'sale-'+id+'-'+row.rev+'-'+paid+'-'+Math.floor(Date.now()/3600000));
+   verifyCheckout(c,id,n);check(hosted(c),'Stripe test checkout unavailable');
    const r=await sql('INSERT OR IGNORE INTO sales_checkout SELECT ?,?,? WHERE (SELECT COALESCE(SUM(amount),0) FROM sales_receipts WHERE case_id=?)=?',id,c.id,n,id,paid).run();
-   check(r.meta.changes&&new URL(c.url).origin==='https://checkout.stripe.com','Reopen to review Stripe status');
+   check(r.meta.changes,'Reopen to review Stripe status');
    return res({ok:true,url:c.url});
   }
   if((action==='check'||client&&action==='pay')&&pending){
    const c=await stripe(env,'/'+encodeURIComponent(pending.reference));
-   check(c.id===pending.reference&&c.currency==='gbp'&&c.client_reference_id===id&&c.amount_total===pending.amount,'Payment does not match');
+   verifyCheckout(c,id,pending.amount);check(c.id===pending.reference,'Payment does not match');
    if(c.payment_status==='paid'){
     await db.batch([sql('INSERT OR IGNORE INTO sales_receipts VALUES(?,?,?,?,?,?)',c.id,id,pending.amount,'Stripe test',actor,now()),sql('DELETE FROM sales_checkout WHERE reference=?',c.id)]);
    }else if(c.status==='expired')await sql('DELETE FROM sales_checkout WHERE reference=?',c.id).run();
-   else if(action==='pay'&&c.url&&new URL(c.url).origin==='https://checkout.stripe.com')return res({ok:true,url:c.url});
+   else if(action==='pay'&&hosted(c))return res({ok:true,url:c.url});
    else return res({ok:true,message:'Payment not yet received.'});
    return res({ok:true,id});
   }

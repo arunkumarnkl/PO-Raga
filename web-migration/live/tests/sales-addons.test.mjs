@@ -124,3 +124,50 @@ test('Only selected gallery items reach clients and failed uploads leave no obje
  assert.ok((await upload('Failed','Venue',image,'image/png')).error);
  assert.equal(objects.size,3);
 });
+
+test('Temporary sandbox credentials, invalid sessions, pending checkout and expiry',async t=>{
+ const {db,env,api,data}=fixture();
+ t.after(()=>db.close());
+ const {id}=await api({action:'save',data});
+ const {link,code}=await api({id,action:'share',rev:1});
+ const guest=(action,extra={})=>api({action,id,token:link.split('/').at(-1),code,rev:3,...extra},{});
+ assert.ok((await guest('sign',{name:'Test client',email:data.email,accept:true,rev:2})).ok);
+ let calls=0,override={};
+ const valid={id:'cs_test_example',livemode:false,url:'https://checkout.stripe.com/test',currency:'gbp',amount_total:400000,client_reference_id:id,payment_status:'unpaid'};
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls++;
+  assert.equal(options.headers.Authorization,'Bearer rkcs_test_fixture');
+  if(options.body){
+   assert.equal(options.body.get('client_reference_id'),id);
+   assert.equal(options.body.get('line_items[0][price_data][currency]'),'gbp');
+   assert.ok(options.headers['Idempotency-Key']);
+  }
+  return Response.json({...valid,...override});
+ });
+ for(const key of ['sk_live_fixture','pk_test_fixture','rkcs_live_fixture']){
+  env.STRIPE_TEST_SECRET=key;
+  assert.equal((await guest('open')).stripe,false);
+  assert.ok((await guest('pay')).error);
+ }
+ assert.equal(calls,0);
+ env.STRIPE_TEST_SECRET='rkcs_test_fixture';
+ assert.equal((await guest('open')).stripe,true);
+ const invalid=[{livemode:true},{currency:'usd'},{amount_total:1},{client_reference_id:'other'},{id:'cs_live_example'}];
+ for(override of [...invalid,{url:'https://example.test'}]){
+  assert.ok((await guest('pay')).error);
+  assert.equal(db.prepare('select count(*) n from sales_checkout').get().n,0);
+ }
+ override={};
+ assert.equal((await guest('pay')).url,valid.url);
+ assert.equal((await guest('pay')).url,valid.url);
+ for(const mismatch of [...invalid,{id:'cs_test_different'}]){
+  override={...mismatch,payment_status:'paid'};
+  assert.ok((await guest('check')).error);
+  assert.equal((await guest('open')).paid,0);
+ }
+ assert.ok((await api({action:'bank',id,rev:3,amount:100,reference:'ref'},{session:{id:'finance',finance:true}})).error);
+ override={status:'expired'};
+ assert.ok((await guest('check')).ok);
+ assert.equal(db.prepare('select count(*) n from sales_checkout').get().n,0);
+ assert.equal((await guest('open')).paid,0);
+});
