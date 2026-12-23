@@ -1,0 +1,63 @@
+name: Read-only service window checks 6617baa7 (no deploy)
+on:
+  push:
+    branches: ['release/qa-worker-outcomes-6617baa7-20261223']
+    paths: ['.github/workflows/qa-worker-outcomes-6617baa7.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-live-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '6617baa72f2b4a1f833457033d49f06f00e5549e' && github.run_attempt == 1 && github.ref == 'refs/heads/release/qa-worker-outcomes-6617baa7-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '6617baa72f2b4a1f833457033d49f06f00e5549e'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Check aggregate Worker outcomes only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const acct=process.env.CLOUDFLARE_ACCOUNT_ID;
+          const post=async(path,body)=>{const r=await fetch('https://api.cloudflare.com/client/v4/'+path,{method:'POST',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});return r.json()};
+          for(const scriptName of ['ragasaan-po-menu-staging','ragasaan-po-live']) for(const [period,start,end] of [['sincePreviousQA','2026-12-23T13:10:40Z',new Date().toISOString()],['earlier','2026-12-23T11:48:14Z','2026-12-23T13:10:39Z']]){
+           try{
+            const r=await post('graphql',{query:'query($accountTag:string, $scriptName:string, $start:string, $end:string){viewer{accounts(filter:{accountTag:$accountTag}){workersInvocationsAdaptive(limit:30,filter:{scriptName:$scriptName,datetime_geq:$start,datetime_leq:$end}){dimensions{status} sum{requests errors} quantiles{cpuTimeP50 cpuTimeP99}}}}}',variables:{accountTag:acct,scriptName,start,end}});
+            const rows=r.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive;
+            console.log(scriptName,period,JSON.stringify(rows?.map(x=>[x.dimensions.status,x.sum.requests,x.sum.errors,x.quantiles.cpuTimeP50,x.quantiles.cpuTimeP99])??'metrics unavailable'));
+           }catch{console.log('metrics unavailable')}
+          }
+          const ray="a6d7a6a73eb871fb";
+          for(const script of ['ragasaan-po-menu-staging','ragasaan-po-live']){
+            const r=await post('accounts/'+acct+'/workers/observability/telemetry/query',{queryId:'po-qa-service-error',view:'events',timeframe:{from:Date.parse('2026-12-20T00:00:00Z'),to:Date.now()},parameters:{filterCombination:'and',filters:[{key:'$metadata.rayId',type:'string',operation:'eq',value:ray},{key:'$metadata.service',type:'string',operation:'eq',value:script}],limit:5}});
+            const found=(r.result?.events?.events||[]).filter(x=>x.$metadata?.rayId===ray&&x.$metadata?.service===script);
+            console.log('Ray check',script,r.success===true?'matches '+found.length:'unavailable '+Number(r.errors?.[0]?.code||0));
+            for(const row of found){
+             const outcome=row.$workers?.outcome;
+             console.log('Invocation',Number(row.$workers?.event?.response?.status||0),['ok','exception','exceededCpu','exceededMemory','canceled'].includes(outcome)?outcome:'unclassified');
+            }
+          }
+          NODE
+      - name: Read the main staging page assets once
+        run: |
+          node --input-type=module <<'NODE'
+          for(const path of ['/','/app.mjs','/operations-workspaces.mjs','/drinks-package-ui.mjs','/admin-ui.mjs','/products-ui.mjs','/finance-operational-ui.mjs','/planning.mjs','/api/setup/status']){
+           const r=await fetch('https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev'+path,{redirect:'manual',signal:AbortSignal.timeout(15000)});
+           console.log('Staging',path,r.status,r.headers.get('cf-ray'));await r.body?.cancel();
+           if(r.status!==200)process.exitCode=1;
+          }
+          NODE
