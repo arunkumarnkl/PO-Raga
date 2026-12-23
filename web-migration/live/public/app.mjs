@@ -13,7 +13,7 @@ import {mountDrinksPackages} from "./drinks-package-ui.mjs";
 import {mountFoodRecipeBook,makeDrinkRecipeCard} from "./food-recipe-ui.mjs";
 import {mountPortfolioUI} from "./portfolio-ui.mjs";
 import {mountAdditionalRecordsUI} from "./admin-additional-records-ui.mjs";
-import {relatedSettingsFor} from "./related-settings.mjs";
+import {settingsContextFor} from "./related-settings.mjs";
 // Strip marketing-only query parameters before opening any application workspace.
 // Preserve the original encoding, order, duplicate functional parameters and hash.
 function removeTrackingParameters(w){
@@ -114,8 +114,12 @@ const menuTabs=[
  ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["indian","Indian Drinks"],["other","Other Drinks"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"]
 ];
 const resourceTabs=[["ops-products-link","Products"],["ops-suppliers-link","Suppliers"],["open-staff-profiles","Staff profiles"],["open-resource-team","Ragasaan Team"],["open-venues","Venue profiles"]];
+function showSettingsContext(scope){
+ document.dispatchEvent(new CustomEvent("ops:settings-context",{detail:scope}));
+}
 function showWorkspaceTabs(group,activeId=""){
  const nav=$("ops-workspace-tabs");if(!nav)return;
+ showSettingsContext(settingsContextFor(group));
  activeWorkspaceGroup=group||"";
  activeWorkspaceTab=activeId||"";
  nav.replaceChildren();
@@ -216,6 +220,7 @@ function showWorkspaceTabs(group,activeId=""){
   else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",indian:"indian",other:"other",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else if(operation==="staffProfiles"||operation==="venues")showWorkspaceTabs("resource",operation==="venues"?"open-venues":"open-staff-profiles");
   else showWorkspaceTabs(null);
+  if(!activeWorkspaceGroup)showSettingsContext(settingsContextFor("",active));
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
 
   observeHeaderActions(active?$(active):null);
@@ -481,7 +486,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,onEventPlanningView:view=>{$("planning-workspace").dataset.eventPlanningView=view;if(!$("planning-workspace").hidden&&!activeWorkspaceGroup)dashboard.highlight("planning",String(view).toLowerCase().includes("folder")?"Folder view · Event records":"Planning view · Weekly / monthly / yearly");},
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{if(next==="Report"){showWorkspaceTabs(null);dashboard.highlight("reports");}else if(next==="Plan"){showWorkspaceTabs(null);dashboard.highlight("planning");}$("dashboard-portfolio-root").hidden=true;for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTab:(next)=>{if(next==="Report"){showWorkspaceTabs(null);showSettingsContext("reports");dashboard.highlight("reports");}else if(next==="Plan"){showWorkspaceTabs(null);showSettingsContext("planning");dashboard.highlight("planning");}$("dashboard-portfolio-root").hidden=true;for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
       onOpenPO:async(event,options={})=>{
        rememberPlanningEvent(event);
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -504,8 +509,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   if(outdated())return;
   if(poTab)showWorkspaceTabs("purchase",poTab);
   else if(tab==="Staffing")showWorkspaceTabs("staffing","open-staffing");
-  else if(tab==="Report"){showWorkspaceTabs(null);dashboard.highlight("reports");}
-  else if(tab==="Stock"||tab==="Dispatch"){showWorkspaceTabs(null);dashboard.highlight("stock",tab==="Stock"?"Warehouse stock":"Warehouse dispatch");}
+  else if(tab==="Report"){showWorkspaceTabs(null);showSettingsContext("reports");dashboard.highlight("reports");}
+  else if(tab==="Stock"||tab==="Dispatch"){showWorkspaceTabs(null);showSettingsContext("stock");dashboard.highlight("stock",tab==="Stock"?"Warehouse stock":"Warehouse dispatch");}
   else if(tab==="Admin"){showWorkspaceTabs(null);dashboard.highlight("admin","Planning settings");}
   const activeButton=tab==="Build"?"open-po":tab==="Staffing"?"open-staffing":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
   for(const id of ["open-planning","open-staffing","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
