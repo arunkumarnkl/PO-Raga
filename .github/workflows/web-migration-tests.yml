@@ -4,10 +4,16 @@ on:
     branches: [feature/cloudflare-po-migration]
     paths:
       - 'web-migration/**'
+      - 'scripts/verify-service-print.mjs'
+      - 'scripts/menu-*.mjs'
+      - 'integrations/menu-studio-original/**'
       - '.github/workflows/web-migration-tests.yml'
   pull_request:
     paths:
       - 'web-migration/**'
+      - 'scripts/verify-service-print.mjs'
+      - 'scripts/menu-*.mjs'
+      - 'integrations/menu-studio-original/**'
       - '.github/workflows/web-migration-tests.yml'
 jobs:
   calculate:
@@ -42,3 +48,5 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node live/tests/live-split-browser.cjs
       - name: Test inline product editing and exact supplier offer navigation
         run: NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node live/tests/resource-product-browser.cjs
+      - name: Verify clean service prints in Chromium with synthetic data
+        run: NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node ../scripts/verify-service-print.mjs
