@@ -1,0 +1,103 @@
+name: QA dependency check 8b639e7c (no deploy)
+on:
+  push:
+    branches: ['release/qa-material-rehearsal-8b639e7c-20261223']
+    paths: ['.github/workflows/qa-material-rehearsal-8b639e7c.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-schema-check
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '8b639e7cf6b93fc7e79cf443236c4c517c7a7dd8' && github.run_attempt == 1 && github.ref == 'refs/heads/release/qa-material-rehearsal-8b639e7c-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '8b639e7cf6b93fc7e79cf443236c4c517c7a7dd8'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Check QA dependency schema only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}) {
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(35000)});
+           const j=await r.json().catch(()=>null);
+           assert.ok(r.ok&&j?.success===true,'Cloudflare check failed: '+path.split('?')[0]+' HTTP '+r.status);
+           return j.result;
+          }
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const qa='ragasaan-po-menu-staging',qaVersion='a7e3e0c5-0570-45bd-85bb-eaa9e0697b3e';
+
+          const b=(await cf('/workers/scripts/'+qa+'/settings')).bindings.find(x=>x.type==='d1'&&x.name==='MENU_STAGING_DB');
+          const id=b.id??b.database_id;assert.ok(id==='1df63a46-8d9f-4062-a3ba-49b82d43743b'&&id!==db);
+          const query=async(sql,params=[])=>{
+           assert.match(sql,/^(SELECT|WITH|PRAGMA table_info)/);
+           const r=await fetch(base+'/d1/database/'+id+'/query',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({sql,params})});
+           const j=await r.json();if(!j.success){console.log('schema probe',sql.slice(0,18),j.errors?.[0]?.message?.slice(-110));throw Error('schema');}return j.result[0];
+          };
+          const prodRead=async sql=>{assert.match(sql,/^SELECT payload FROM (po_master_snapshots|ops_drinks_package_master) WHERE /);return JSON.parse((await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql,params:[]})}))[0].results[0].payload)};
+          let rows=await prodRead("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'"),packages=await prodRead("SELECT payload FROM ops_drinks_package_master WHERE singleton=1");
+          const original=JSON.stringify(rows),len=rows.length;
+          import {applyMasterPatch} from './web-migration/live/admin-studio.mjs';
+          import {packageVariantReview,normalizePackageMaster} from './web-migration/live/public/drinks-package-master.mjs';
+          const created=[];
+          for(const [item,category,size] of [['Sprite 1.75 litr','SoftDrinks Plastic Big',1750],['Zinfandel Rosé 750ml','Rose Wines',750],['Haku Vodka 750ml','Vodka',750],['AU flavoured 750ml','Vodka',750],['JW Green Label 750ml','Whisky-Blended',750],['Kraken Rum 750ml','Rum',750],['Courvoisier VSOP 750ml','Cognac',750]]){
+          assert.ok(!rows.slice(1).some(r=>String(r[rows[0].indexOf('item')]).trim().toLowerCase()===item.toLowerCase()),'Duplicate item');
+          const patch=applyMasterPatch('ingredients',rows,'add',{values:{item,category,'Bottle Size':String(size),unit:'ml',Yield:String(size),'case size':'1',Source:'Supplier',available_locations:'[]',unit_price:'0',price_basis:'Single'}});
+          rows=patch.rows;created.push([item,Number(patch.after[rows[0].indexOf('id')])]);
+          }
+          console.log('Proposed IDs',JSON.stringify(created));
+          const products=rows.slice(1).map(row=>({id:'product:'+row[rows[0].indexOf('id')],label:String(row[rows[0].indexOf('item')]),category:String(row[rows[0].indexOf('category')])}));
+          const choices=packageVariantReview(packages,products);
+          const ready=choices.filter(r=>r.option);for(const r of ready)r.choice.ref=r.option.id;
+          normalizePackageMaster(packages);
+          console.log('Rehearsal',JSON.stringify({ready:ready.length,skipped:choices.length-ready.length,refsMissing:packages.flatMap(p=>p.groups).flatMap(g=>g.choices).filter(c=>c.ref?.startsWith('product:')&&!products.some(x=>x.id===c.ref)).length}));
+          assert.equal(ready.length,choices.length);
+          for(const item of ['Steel Thali','Copper Thali','EPNS Thali','Compartment Thali','Steel Katori','Copper Katori','EPNS Katori','Ceramic Katori']){
+          assert.ok(!rows.slice(1).some(r=>String(r[rows[0].indexOf('item')]).trim().toLowerCase()===item.toLowerCase()));
+          const patch=applyMasterPatch('ingredients',rows,'add',{values:{item,category:'Unit List','Bottle Size':'1',unit:'Each',Yield:'1','case size':'1',Source:'Unit',available_locations:'[]',unit_price:'0',price_basis:'Single'}});
+          rows=patch.rows;
+          }
+          assert.ok(JSON.stringify(rows.slice(0,len))===original,'Existing rows altered');
+          for(const key of ['id','sku']){const idx=rows[0].indexOf(key);const keys=rows.slice(1).map(row=>String(row[idx]||''));for(const v of keys.slice(len-1))assert.ok(v&&keys.filter(k=>k===v).length===1,'Missing or conflicting '+key);}
+          console.log('All 15 new IDs and SKUs unique and original records unchanged');
+          const {mappedProductOptions,validateMappedDelivery}=await import('./web-migration/live/cclg-product-links.mjs');
+          const {explicitTypedCCLGProduct}=await import('./web-migration/live/public/cclg-variant-selection.mjs');
+          const {cclgQuantity,cclgSessionSettings}=await import('./web-migration/live/public/cclg-engine.mjs');
+          
+          const [cols,...all]=rows;
+          const catalogue=Object.fromEntries(all.map(row=>[String(row[cols.indexOf('id')]),Object.fromEntries(cols.map((k,i)=>[k,row[i]]))]));
+          const links=mappedProductOptions(catalogue);
+          const seen=new Set();
+          for(const [kind,base,generic,materials] of [['THALI','Thali','10001',['Steel','Copper','EPNS','Compartment']],['KATORI','Katori','10002',['Steel','Copper','EPNS','Ceramic']]]){
+          assert.equal(catalogue[generic].item,base);
+          assert.equal(explicitTypedCCLGProduct(kind,links[kind],{savedSku:generic}),'');
+          for(const material of materials){
+          const name=material+' '+base;
+          const sku=explicitTypedCCLGProduct(kind,links[kind],{savedVariety:material});
+          console.log('Verified candidate',name,sku);
+          assert.ok(sku&&!seen.has(sku)&&sku!==generic);seen.add(sku);
+          assert.equal(catalogue[sku].item,name);
+          assert.equal(validateMappedDelivery({id:kind,name,variety:material,qty:100,pack:1,order:100,source:'Warehouse / Unit'},{sku,variety:material},links,{allowUnlistedRoute:true}),'');
+          }}
+          const session={name:'Lunch',pax:200,style:'Thali'},settings={...cclgSessionSettings({},session),thaliType:'Compartment',katori:2};
+          assert.equal(cclgQuantity('THALI',session,settings).quantity,210);
+          assert.equal(cclgQuantity('KATORI',session,settings).quantity,420);
+          console.log('Verified 8 typed products, both generic exclusions and 210/420 quantities');
+          NODE
