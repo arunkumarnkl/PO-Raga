@@ -199,6 +199,23 @@ export function missingServiceChoices(settings,name){
  const choices=settings.choiceReview||{};
  return serviceChoiceKeys(settings.style,name).filter(key=>typeof choices[key]!=="boolean"||(choices[key]===true&&["white","colour","bowlFork"].includes(key)&&!(Number.isSafeInteger(settings[key])&&settings[key]>0)));
 }
+// Preserve unchanged legacy orders, but require explicit reviews for every
+// session when a CCLG order is finalised or amended.
+export function assertFinalCCLGServiceChoices(order,previous,sessions=[],previousSessions=[]){
+ if(!order?.finalised)return;
+ const names=sessions.map(s=>s.name),priorNames=previousSessions.map(s=>s.name);
+ if(previous?.finalised&&JSON.stringify(names)===JSON.stringify(priorNames)){
+  try{
+   if(JSON.stringify(cleanOrder(order,"CCLG"))===JSON.stringify(cleanOrder(previous,"CCLG")))return;
+  }catch{/* An invalid historical order must be reviewed before amendment. */}
+ }
+ if(!names.length||new Set(names).size!==names.length)throw Error("Confirm CCLG service choices for every meal session.");
+ for(const name of names){
+  const settings=order.sessions?.[name];
+  if(!settings||missingServiceChoices(settings,name).length)throw Error("Confirm all required service choices and quantities for "+name+".");
+ }
+ if(Object.keys(order.sessions||{}).some(name=>!names.includes(name)))throw Error("Review CCLG sessions against the current event.");
+}
 export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
  const sessions=Object.fromEntries(entries(raw.sessions,20).map(([k,s])=>{
