@@ -361,7 +361,7 @@ export function eventSheetPrintDocument(kind,event,sheet,{preview=false,previewO
     sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2>'+eventMenuSummaryMarkup(reviewed,sheet.revision,"",null,{reference:true,mealInstructions:internal?rows(d.mealInstructions):[],selectedSessions:sessions})+'</section>');
    }else{
     sections.push(table("Menu course information — source draft; verify against Menu Studio",["Meal","Course","Time","Serving","Dishes"],rows(d.menus).map(x=>[x.session,x.course,x.time,x.servingType,rows(x.dishes).join(", ")]),"event-food"));
-    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service. Empty declarations are not proof of allergen-free status.</p></section>');
+    sections.push('<section class="event-menu-summary"><h2>Menu &amp; Allergen Summary</h2><p>'+(preview&&sheet.liveDraft?'Live edits have no verified declarations. Open Menu &amp; Allergen Summary for the saved revision.':'Current revision-linked allergen summary unavailable. Verify the approved Menu Studio record before service.')+' Empty declarations are not proof of allergen-free status.</p></section>');
    }
    if(internal){const summaryShown=(current.state==='draft'&&(!final||reviewed.locked===true&&reviewed.approvalStatus==='Final'))||(!final&&current.state==='preview');const included=new Set(summaryShown?[...current.meals.map(m=>m.name),...sessions.filter(s=>Number(s.pax)>0).map(s=>s.name)].map(n=>String(n).trim().toLowerCase()):[]);const remaining=rows(d.mealInstructions).filter(n=>!included.has(String(n.session).trim().toLowerCase()));sections.push(boxNotes("Additional / unallocated special instructions","event-notes",[...remaining.map(n=>para(n.session,n.note,n.rich)),para("Unallocated special instructions",d.specialRequests,d.specialRequestsRich)]));}
    if(client)sections.push(boxNotes("Personalisation","event-overview",[para("Bride / groom",[d.brideName,d.groomName].filter(Boolean).join(" & "))]));
@@ -451,7 +451,7 @@ export function eventSectionPrintDocument(kind,event,sheet){
 export function eventSheetPreviewDocument(event,saved,liveData,origin="",previewDrinks=null){
  let previewOrigin="";try{const u=new URL(origin);if(["http:","https:"].includes(u.protocol)&&u.origin===origin)previewOrigin=u.origin;}catch{}
  const sheet={...saved,revision:saved?.revision||0,data:{...(saved?.data||{}),...(liveData||{})}};
- if(liveData){sheet.status="Draft";sheet.plannerApproved=false;sheet.clientApproved=false;sheet.menuReview=null;delete sheet.archive;}
+ if(liveData){sheet.status="Draft";sheet.plannerApproved=false;sheet.clientApproved=false;sheet.menuReview=null;sheet.liveDraft=true;delete sheet.archive;}
  return eventSheetPrintDocument("planner",event,sheet,{preview:true,previewOrigin,previewDrinks:liveData?previewDrinks:null});
 }
 export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChange,canRemove=false,previewFraction,onPreviewFraction}){
