@@ -244,14 +244,16 @@ export function mealDemand(input,masters){const rules=input.rules||[],guests=inp
 export function mealPivot(details,masters){const grouped={};for(const d of details){const row=grouped[d.id]??={id:d.id,ingredient:masters[d.id]?.item||d.ingredient,unit:purchaseUnit(masters[d.id]||{}),Breakfast:0,Lunch:0,Dinner:0};row[d.meal]+=d.baseUnits/packFactor(masters[d.id]);}return Object.values(grouped).map(x=>({...x,Breakfast:round(x.Breakfast,4),Lunch:round(x.Lunch,4),Dinner:round(x.Dinner,4),Total:round(x.Breakfast+x.Lunch+x.Dinner,4)})).sort((a,b)=>a.ingredient.localeCompare(b.ingredient));}
 const measured=new Set(["ml","millilitre","milliliter","g","gram","grams","kg","l","litre","liter"]);
 // Split only client-supplied recipe contributions; retain independent alcohol-package demand.
-export function cocktailDemand(selected,recipes,masters,alcoholMatrix,enabled,softEnabled=true,clientSupplied=()=>false){
+export function cocktailDemand(selected,recipes,masters,alcoholMatrix,enabled,softEnabled=true,clientSupplied=()=>false,spriteId=""){
  const raw={},clientRaw={},names={},clientNames={},issues=[],excluded=[];
  const byName=Object.fromEntries(recipes.map(r=>[r.name,r]));
  for(const entry of selected||[]){
   const name=String(entry.name||""),count=n(entry.servings);if(count<=0)continue;
   const rec=byName[name];if(!rec){issues.push("Missing drink "+name);continue;}
   for(const component of rec.ingredients){
-   const iid=id(component.id),m=masters[iid];
+   // Substitute before dividing by bottle size. The purchasing route converts bottles to cases later.
+   const original=id(component.id);
+   const iid=spriteId&&/^lemonade\b/i.test(masters[original]?.item||"")?spriteId:original,m=masters[iid];
    if(!m){issues.push(name+": missing ingredient "+iid);continue;}
    if(!softEnabled&&isSoftPackageProduct(m))continue;
    const alcoholic=isAlcoholProduct(m,alcoholMatrix),client=alcoholic&&clientSupplied(entry,iid);
@@ -374,7 +376,7 @@ export function reconcilePackageMeals(policy,details,masters,input,matrix=[]){
    const master=masters[iid],pack=packFactor(master);
    if(Number.isFinite(pax)&&pax>0&&pack>0){
     // Mirror the enabled Lemonade guide in individual bottles, then use Sprite's own pack.
-    const guide=drink==="Sprite"&&details.find(x=>x.meal===session&&/^lemonade 1[.]75/i.test(masters[x.id]?.item));
+    const guide=drink==="Sprite"&&details.find(x=>x.meal===session&&/^lemonade 1[.]75\b/i.test(masters[x.id]?.item));
     const rate=drink==="Fanta"?40:session==="Lunch"?30:12;
     const baseUnits=guide?guide.baseUnits:pax/rate;
     for(let j=filtered.length-1;j>=0;j--)if(filtered[j].id===iid&&filtered[j].meal===session)filtered.splice(j,1);
@@ -446,7 +448,12 @@ for(const drink of input.drinks||[]){
  groupedDrinks.Reception.push({...drink,servings:reception});
  groupedDrinks.Dinner.push({...drink,servings:n(drink.servings)-reception});
 }
-const cocktails=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,!!supplyPolicy||input.alcoholPackage===true,softEnabled,()=>!servicePolicy&&!softOnly&&softSession(session)&&!alcoholSessionApproved(session))]));
+const spriteFor=session=>{
+ const choice=input.packagePolicy?.items?.find(item=>fizzy(item)==="Sprite"&&item.sessions.includes(session));
+ const iid=choice?.ref?.replace(/^product:/,"");
+ return iid&&/^sprite\b/i.test(masters[iid]?.item||"")?iid:"";
+};
+const cocktails=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,!!supplyPolicy||input.alcoholPackage===true,softEnabled,()=>!servicePolicy&&!softOnly&&softSession(session)&&!alcoholSessionApproved(session),spriteFor(session))]));
 if(premium)for(const session of SERVICE_SESSIONS)cocktails[session]={...cocktails[session],...premium.convertRecipeDemand(cocktails[session],session)};
 for(const [iid,amount] of Object.entries(packageReview.receptionSoft||{})){
  const part=cocktails.Reception;

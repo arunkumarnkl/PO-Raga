@@ -38,3 +38,11 @@ test("Approved alcohol package drops fixed Lemonade with Sprite",()=>{
  const result=buildApprovedPackagePlan({soft:[],special:[],alcohol:{packageId:"gold",selected:{"fizzy-extra":["Sprite"]}}},[{id:"gold",name:"Gold",type:"alcohol",groups}],[{name:"Dinner",pax:100}],{products:[{id:"product:1",label:"Lemonade"},{id:"product:2",label:"Sprite"}]});
  assert.deepEqual(result.items.map(x=>x.label),["Sprite"]);
 });
+test("Recipe Lemonade follows Sprite in the selected session only, retaining the full volume",()=>{
+ const result=calc("gold-soft",["Lunch"],["Sprite"],{drinks:[{name:"Cooler",session:"Lunch",servings:10},{name:"Cooler",session:"Reception",servings:10}]});
+ const quantities=id=>result.breakdownRows.find(x=>x.id===id).sessionQuantities;
+ assert.equal(quantities("1").Lunch,0);
+ assert.equal(quantities("1").Reception,1/12);
+ assert.equal(quantities("2").Lunch,5/6);
+ assert.equal(quantities("2").Reception,0);
+});
