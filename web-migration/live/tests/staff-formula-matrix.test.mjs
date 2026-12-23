@@ -25,10 +25,14 @@ test("timing suggestions respect half-hours, overnight anchors and caps without 
  const matrix=M.cleanStaffMatrix({timingRules:{"Wine waiter":rule}});
  const event={calc:{receptionStart:"18:15",dessertEnd:"01:15"},staffing:{counts:{"Wine waiter":4}},specialShifts:[{role:"Wine waiter",start:"17:00",end:"23:00",count:4}]};
  const snapshot=JSON.stringify(event);
- const shift=staffingShiftSuggestion(M,event,"Wine waiter",4,matrix);
+ const shift=M.configuredStaffShift(event,"Wine waiter",matrix);
  assert.equal(shift.start,"17:30");assert.equal(shift.end,"23:30");
- assert.equal(staffingShiftSuggestion(M,{calc:{receptionStart:"18:00"}},"Wine waiter",4,matrix).end,"");
- assert.equal(staffingShiftSuggestion(M,event,"Wine waiter",4).end,"00:00");
+ assert.equal(M.configuredStaffShift({calc:{receptionStart:"18:00"}},"Wine waiter",matrix).end,"");
+ for(const settings of [matrix,{}]){
+  const exact=staffingShiftSuggestion(M,event,"Wine waiter",4,settings);
+  assert.equal(exact.start,"17:45");assert.equal(exact.end,"23:45");
+ }
+ assert.equal(staffingShiftSuggestion(M,{calc:{receptionStart:"18:00"}},"Wine waiter",4,matrix).end,"23:30");
  assert.throws(()=>M.cleanStaffTimingRules({"Wine waiter":{...rule,startOffset:-15}}));
  assert.equal(JSON.stringify(event),snapshot);
 });
