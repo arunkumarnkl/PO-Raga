@@ -42,13 +42,13 @@ export async function stripe(env,path,body,key){
  const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,{headers,method:body?'POST':'GET',body:body?new URLSearchParams(body):undefined});
  check(r.ok,'Stripe test session unavailable');const c=await r.json();check(c.livemode===false);return c;
 }
-export async function salesRoute(request,env,{session,options,create}={}){
+export async function salesRoute(request,env,{session,options,create,profileFor}={}){
  const {DB:db,EVENT_LOGOS:bucket}=env,url=new URL(request.url),client=!session,actor=client?'Client':session.id;
  const sql=(q,...args)=>db.prepare(q).bind(...args),all=async(q,...args)=>(await sql(q,...args).all()).results;
  try{
   if(client&&request.method==='GET')return salesPage(true);
   const admin=session?.role==='Admin',finance=admin||!!session?.finance||session?.planningRole==='Finance';
-  const profile=client?null:await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
+  const profile=client?null:profileFor?await profileFor(db,actor):await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
   const sales=admin||!!profile;
   check(client||sales||finance,'Sales access required',403);
   if(request.method==='GET')return salesPage(false);
@@ -67,17 +67,10 @@ export async function salesRoute(request,env,{session,options,create}={}){
   }
   check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<500000);
   const x=await request.json(),action=x.action;
-  if(!client&&action==='profile'){
-   check(admin,'Admin only',403);
-   const user=await sql('SELECT id FROM auth_users WHERE username=?',str(x.user)).first();
-   check(user&&str(x.name)&&str(x.email),'Choose an existing user and complete contact details');
-   await sql('INSERT INTO sales_profiles VALUES(?,?,?,?,?) ON CONFLICT(account) DO UPDATE SET display_name=excluded.display_name,email=excluded.email,phone=excluded.phone,active=excluded.active',user.id,str(x.name),str(x.email),str(x.phone),x.active?1:0).run();
-   return res({ok:true});
-  }
   if(!client&&action==='list'){
    const rows=await all("SELECT id,stage,rev,updated,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0);
    const opts=sales?await options():{};
-   return res({ok:true,rows,profile,admin,finance,sales,username:session.username,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
+   return res({ok:true,rows,profile,admin,finance,sales,username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){

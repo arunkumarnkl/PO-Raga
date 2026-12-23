@@ -56,10 +56,7 @@ async function media(root,key,title){
 async function home(){
  id='';rev=0;meta=await api('list');clear();el(main,'h1','Enquiries & proposals');
  if(meta.sales)btn(main,'+ New enquiry',()=>edit({client:'',title:'',type:meta.types[0],sessions:[{name:'Dinner',pax:0}],media:[],lines:[],schedule:[]}));
- if(meta.admin){const box=fold(main,'Sales team profiles'),g=grid(box),v={user:meta.username,active:true};
- for(const [k,t] of Object.entries({user:'Existing username',name:'Sales executive',email:'Work email',phone:'Business phone'}))field(g,t,v,k);
- field(g,'Sales access',v,'active','checkbox');
- btn(box,'Save Sales profile',async()=>{if(confirm('Update proposal access for '+v.user+'?')){await api('profile',v);await home();alertUser('Sales profile updated.')}})}
+ if(meta.admin)p(main,'Manage logins and Sales access in Ragasaan Team.');
  if(meta.sales){const box=fold(main,'Gallery · company film, venues & courses'),g=grid(box),v={};
  field(g,'Client-facing caption',v,'description');
  field(g,'Venue',v,'venue','select',[['','All venues'],...meta.venues.map(m=>m.name)]);
@@ -80,7 +77,14 @@ function edit(d){
  for(const [key,t] of Object.entries({title:'Event title',client:'Client name',email:'Client email',phone:'Contact number',date:'Event date',follow:'Follow up (internal)'}))field(g,t,d,key,['date','follow'].includes(key)?'date':'text');
  field(g,'Event type',d,'type','select',meta.types);
  const venue=field(g,'Venue',d,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
- field(g,'Suite or hall',d,'hall');field(g,'Venue address',d,'address');field(g,'Client-facing venue contact',d,'venueContact');
+ field(g,'Suite or hall',d,'hall');const address=field(g,'Venue address',d,'address'),contact=field(g,'Client-facing venue contact',d,'venueContact');
+ btn(box,'Use venue directory details',()=>{
+  const v=meta.venues.find(m=>m.id===d.venueId);
+  if(!v?.address&&!v?.contact)throw Error('No directory details available. Enter the client-facing details manually.');
+  if((d.address||d.venueContact)&&!confirm('Replace the address and public contact with the directory details?'))return;
+  address.value=d.address=v.address;contact.value=d.venueContact=v.contact;
+  alertUser('Check the address and contact before sharing with the client.');
+ },'sub');
  field(box,'Sales notes · private',d,'notes','area');field(box,'About Ragasaan & welcome',d,'intro','area');
  const selected=fold(box,'Choose company and venue photos or clips');
  const norm=v=>(v||'').trim().toLowerCase();
@@ -88,7 +92,12 @@ function edit(d){
  const sorted=l=>meta.gallery.slice().sort((a,b)=>rank(b,l)-rank(a,l));
  function gallery(){selected.querySelectorAll('label').forEach(n=>n.remove());for(const m of sorted({title:'Company intro'})){
  const n=field(selected,(rank(m,{title:'Company intro'})?'★ ':'')+m.description+' · '+m.venue,{use:d.media.includes(m.id)},'use','checkbox');n.onchange=()=>d.media=n.checked?[...d.media,m.id]:d.media.filter(i=>i!==m.id)}}
- venue.onchange=gallery;gallery();
+ venue.onchange=()=>{
+  address.value=d.address='';contact.value=d.venueContact='';
+  const venueName=meta.venues.find(m=>m.id===d.venueId)?.name;
+  d.media=d.media.filter(id=>{const m=meta.gallery.find(x=>x.id===id);return !m?.venue||m.venue===venueName});
+  gallery();
+ };gallery();
  function repeat(title,key,blank,paint){
  const section=panel(main,title),rows=el(section,'div');
  function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');paint(card,grid(card),row);btn(card,'Remove',()=>{d[key].splice(i,1);draw();summary()},'sub')})}
@@ -257,7 +266,7 @@ async function openCase(key){
    if(!d.signature)btn(area,'Edit proposal',()=>edit(d));
    btn(area,'Create private link',async()=>{if(!confirm('Replace any previous invitation?'))return;const v=await act('share');const block=panel(main,'Private invitation','screen');p(block,'Send the code separately. Expires '+date(v.expires)+'.');for(const k of ['link','code'])field(block,k,v,k).readOnly=true;block.scrollIntoView()});
    btn(area,'Revoke link',()=>{if(confirm('Close client access?'))return act('revoke')},'sub');
-   if(r.stage==='Signed')btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
+   if(r.stage==='Signed'&&meta.canCreate)btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
   }
   if(meta.finance&&d.signature){const v={};field(area,'Bank reference',v,'reference');field(area,'Verified transfer £',v,'amount','money');btn(area,'Record verified bank transfer',()=>{if(confirm('Verified against the bank statement?'))return act('bank',v)});btn(area,'Check Stripe',()=>act('check'),'sub')}
   for(const a of r.history)line(area,'R'+a.rev+' · '+a.action,new Date(a.stamp).toLocaleString('en-GB'))

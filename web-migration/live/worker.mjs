@@ -1,3 +1,5 @@
+import {setTeamLogin,teamProfile} from './team-logins.mjs';
+import {EVENT_TYPES as proposalTypes} from './public/event-sheet-templates.mjs';
 import {salesRoute} from "./sales.mjs";
 import {eventSheetCreationOptions,createPlanningEventFromSheet} from "./weekly-planning.mjs";
 import {stagingEnabled} from "./public/menu-staging-origin.mjs";
@@ -302,7 +304,9 @@ async function route(request,env){
  if(path==="/api/auth/me"&&method==="GET"){
   if(!session)return anonymous();
   const access=await planningAccess(env.DB,session);
-  return json({...publicProfile(session),planningOnly:access.exclusive,planningRole:access.role});
+  const proposalsEnabled=stagingEnabled(u.origin,env);
+  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||!!await teamProfile(env.DB,session.id).catch(()=>null));
+  return json({...publicProfile(session),proposalsEnabled,proposalAccess,planningOnly:access.exclusive,planningRole:access.role});
  }
  if(path==="/api/auth/logout"&&method==="POST"){
   if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
@@ -324,7 +328,16 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
-  return salesRoute(request,env,{session,options:()=>eventSheetCreationOptions(env.DB,session,access),create:data=>createPlanningEventFromSheet(env.DB,session,access,data)});
+  return salesRoute(request,env,{session,profileFor:teamProfile,options:async()=>{
+   const options=await eventSheetCreationOptions(env.DB,session,access);
+   const {venues}=await loadLookupMasters(env.DB);
+   const choices=options.ok?options.venues:venues;
+   return {canCreate:!!options.ok,eventTypes:options.eventTypes||proposalTypes,venues:choices.map(({id,name})=>{
+    const matches=venues.filter(v=>v.id===id&&v.name===name);
+    const v=matches.length===1?matches[0]:{};
+    return {id,name,address:v.address||"",contact:[v.contactName,v.contactPhone].filter(Boolean).join(" · ")};
+   })};
+  },create:data=>createPlanningEventFromSheet(env.DB,session,access,data)});
  }
  if(path.startsWith("/api/portfolio/"))return portfolioRoute(request,env,session,csrfOkay);
  if(path==="/api/admin/extra-records"||path.startsWith("/api/admin/extra-records/"))return adminExtraRecordsRoute(request,env,session,csrfOkay);
@@ -433,6 +446,14 @@ async function route(request,env){
  // Future recipe, PO and database endpoints MUST require explicit role checks here, never static-file authorization.
  if(path.startsWith("/api/admin/studio/"))return adminStudioRoute(request,env,session,csrfOkay);
  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
+ if(path==='/api/admin/team-logins'&&stagingEnabled(u.origin,env)){
+  if(method==='GET'){
+   const links=await env.DB.prepare('SELECT contact_id,account,sales,changed_at FROM team_login_links').all();
+   return json({ok:true,links:links.results});
+  }
+  if(method!=='POST'||!csrfOkay(request,session))return fault(403,'CSRF_CHECK_FAILED');
+  return setTeamLogin(env.DB,session,await body(request));
+ }
  if(path==="/api/admin/roles")return rolePermissions(request,env.DB,session);
  const restrictionMatch=/^\/api\/admin\/users\/([a-zA-Z0-9-]{16,64})\/restrictions$/.exec(path);
  if(restrictionMatch)return individualRestrictions(request,env.DB,session,restrictionMatch[1]);
