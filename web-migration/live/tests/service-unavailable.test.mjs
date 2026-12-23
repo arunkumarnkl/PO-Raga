@@ -33,3 +33,18 @@ test("Cancelled read is never retried",async()=>{
  const c=new AbortController(),f=fixture(proxy(),fn=>{c.abort();fn()});
  await assert.rejects(f.call("/api/test","GET",null,{},c.signal),{name:"AbortError"});assert.equal(f.count(),1);
 });
+
+test("Two consecutive gateway failures recover on the final GET attempt",async()=>{
+ let count=0;const waits=[];
+ const call=new Function("fetch","setTimeout","signedIn","errorText",code+";return call")(
+ ()=>++count<3?proxy("0"):Response.json({ok:true}),(fn,ms)=>{waits.push(ms);fn()}, {}, {});
+ assert.deepEqual(await call("/api/ops/events"),{ok:true});
+ assert.deepEqual(waits,[350,1000]);assert.equal(count,3);
+});
+test("Persistent failure stops after three reads and preserves the safe Ray ID",async()=>{
+ let count=0;
+ const call=new Function("fetch","setTimeout","signedIn","errorText",code+";return call")(
+ ()=>{count++;return proxy()},fn=>fn(),{},{});
+ await assert.rejects(call("/api/ops/events"),/HTTP 503 · Ref abc-LHR/);
+ assert.equal(count,3);
+});

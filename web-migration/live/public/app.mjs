@@ -340,17 +340,16 @@ async function call(path,method="GET",data=null,extra={},signal){
  const request=()=>fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
  const profile=signedIn;
  let response=await request();
- // Retry transient read failures once. Never replay a write with uncertain outcome.
+ // Bound retries to two for transient reads. Never replay a write with uncertain outcome.
  const transient=()=>[502,503,504].includes(response.status);
  const read=method==="GET";
- if(read&&transient()&&!signal?.aborted){
+ for(let attempt=0;attempt<2&&read&&transient()&&!signal?.aborted;attempt++){
   const hint=response.headers.get("retry-after")?.trim();
-  const ms=!hint?400+Math.random()*400:/^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
-  if(ms<=3000){
-   await new Promise(resolve=>setTimeout(resolve,Math.max(350,ms)));
+  const ms=!hint?(400+Math.random()*400)*2**attempt:/^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
+  if(!Number.isFinite(ms)||ms>3000)break;
+   await new Promise(resolve=>setTimeout(resolve,Math.max(attempt?1000:350,ms)));
    if(signal?.aborted||profile!==signedIn)throw new DOMException("Cancelled","AbortError");
    response=await request();
-  }
  }
  const ray=response.headers.get("cf-ray")||"";
  const details="HTTP "+response.status+(response.redirected?" · redirected":"")+(/^[a-zA-Z0-9-]{1,80}$/.test(ray)?" · Ref "+ray:"");

@@ -705,6 +705,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(m.dataset==="ingredients"){
    locations=productsUI.productLocationEditor(m,row[m.headers.indexOf("id")],isNew,seed.warehouse);
    fields.append(locations.fieldset);
+   if(isNew)locations.fieldset.append(el("small","⚠ Leave all unchecked if availability is unconfirmed. Assign a supplier before ordering."));
   }
   const buttons=el("div");buttons.className="admin-form-actions";
   const save=el("button","Save changes");save.type="button";
@@ -731,10 +732,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    if(locations&&(isNew||locations.value()!==locations.initial))changes.available_locations=locations.value();
    if(locations&&isNew){
     const keys=JSON.parse(changes.available_locations);
-    if(!keys.length)return status("Select at least one supplier or Raga-Unit in Availability.",true);
     // Legacy classification only. Actual PO options come from available_locations.
     const vendor=m.productAvailability?.columns?.find(c=>keys.includes(c.key)&&c.key.startsWith("vendor:"));
-    changes.Source=vendor?(/^majestics?$/i.test(vendor.name.trim())?"Majestics":"Supplier"):"Unit";
+    changes.Source=!keys.length?"Supplier":vendor?(/^majestics?$/i.test(vendor.name.trim())?"Majestics":"Supplier"):"Unit";
    }
    if(!isNew&&!Object.keys(changes).length)return status("No unsaved changes.");
    save.disabled=true;

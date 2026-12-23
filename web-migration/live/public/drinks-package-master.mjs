@@ -1959,6 +1959,14 @@ export function packageServings(pax,rate){
 }
 
 const catalogueVariants=new Map(Object.entries({
+ "Mineral water (glass bottle)": "Still Water Hildon 1litr",
+ "Sprite": "Sprite 1.75 litr",
+ "Zinfandel Rosé": "Zinfandel Rosé 750ml",
+ "Haku": "Haku Vodka 750ml",
+ "AU flavoured [flavour unspecified]": "AU flavoured 750ml",
+ "JW Green Label": "JW Green Label 750ml",
+ "Kraken": "Kraken Rum 750ml",
+ "Courvoisier V.S.O.P": "Courvoisier VSOP 750ml",
  "Absolute [source spelling; verify as product]": "Absolute Vodka 750ml",
  "Apple": "Apple Juice 1lit",
  "Bacardi": "Bacardi White 750ml",
