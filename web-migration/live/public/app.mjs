@@ -605,6 +605,11 @@ async function showProfile(profile){
   const proposals=document.createElement("a");proposals.href="/api/sales";proposals.textContent="Event proposals";
   $("who").append(" · ",proposals);
  }
+ $("admin-proposal-settings")?.remove();
+ if(profile.proposalAccess&&profile.role==="Admin"&&!profile.mustReset){
+  const a=document.createElement("a");a.id="admin-proposal-settings";a.href="/api/sales#settings";a.textContent="Event proposal settings";
+  document.querySelector('[data-admin-pane="company"]')?.append(a);
+ }
  $("self-account").hidden=profile.role==="Admin";
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
  if(profile.mustReset){show("password");$("cancel-password").hidden=true;return;}

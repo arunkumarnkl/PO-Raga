@@ -1,3 +1,4 @@
+import {runSalesReminders} from './sales-studio.mjs';
 import {setTeamLogin,teamProfile} from './team-logins.mjs';
 import {EVENT_TYPES as proposalTypes} from './public/event-sheet-templates.mjs';
 import {salesRoute} from "./sales.mjs";
@@ -478,7 +479,8 @@ async function route(request,env){
  return fault(404,"NOT_FOUND");
 }
 export default {
- async scheduled(controller,env){
+ async scheduled(controller,env,ctx){
+  if(stagingEnabled(env.MENU_STAGING_ORIGIN,env)&&env.SALES_REMINDERS==='yes')ctx.waitUntil(runSalesReminders(env));
   // Missing opt-in/domain or a staging binding keeps this inert.
   return runTaskEmailReminders(env,{resolveAccount:(userId,view)=>reminderAccount(env.DB,userId,view),getPage:(account,view,page,range)=>reminderTaskPage(env,account,view,page,range)});
  },

@@ -7,6 +7,7 @@ import {salesRoute,catalogue} from '../sales.mjs';
 function fixture(){
  const db=new DatabaseSync(':memory:');
  db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../migrations/20261223c_sales_studio.sql',import.meta.url),'utf8'));
  db.exec(`
  INSERT INTO sales_profiles VALUES('rep','Sales','sales@example.test','',1);
  CREATE TABLE ms_dishes(id,name,category,subcategory,data_json,revision,archived,master_uid);

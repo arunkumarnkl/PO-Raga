@@ -16,6 +16,7 @@ test('Sales replies are revision checked and preserve signed terms',async t=>{
  const db=new DatabaseSync(':memory:');
  t.after(()=>db.close());
  db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../migrations/20261223c_sales_studio.sql',import.meta.url),'utf8'));
  const DB={
   prepare:q=>({bind:(...args)=>{
    const stmt=db.prepare(q);

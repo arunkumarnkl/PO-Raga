@@ -5,6 +5,7 @@ import {DatabaseSync} from "node:sqlite";
 import {salesRoute,ready,packageItems} from "../sales.mjs";
 const db=new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../migrations/20261223c_sales_studio.sql',import.meta.url),'utf8'));
 db.exec("INSERT INTO sales_profiles VALUES('s','Sales','sales@example.test','',1)");
 const DB={prepare(q){return {bind(...args){const s=db.prepare(q);return {first:()=>s.get(...args),all:()=>({results:s.all(...args)}),run:()=>({meta:s.run(...args)})}}}},batch:batch=>batch.map(x=>x.run())};
 const options=async()=>({venues:[{id:'v',name:'Venue'}],eventTypes:['Wedding']});
@@ -27,6 +28,12 @@ test('Signed revision, add-on requests, independent payment, scoped access and b
  assert.ok((await api({id,action:'save',rev:3,data})).error);
  assert.ok((await guest('request',{rev:3,choices:[1],text:'Add drinks'})).ok);
  assert.deepEqual((await guest('open')).data.signature,signed.data.signature);
+ const {snapshot}=await guest('contract');
+ assert.deepEqual(snapshot,signed.data);
+ assert.equal(snapshot.inviteToken,undefined);
+ assert.equal(snapshot.notes,undefined);
+ assert.equal(snapshot.requests,undefined);
+ assert.ok((await guest('contract',{code:'wrong'})).error);
  assert.ok((await api({id,rev:4,action:'confirm'})).ok);
  assert.ok((await api({id,rev:4,action:'confirm'})).error);assert.equal(bookings,1);
  assert.equal((await guest('open')).paid,0);
@@ -62,3 +69,4 @@ test('Drinks choices stay within the selected group and its limit',()=>{
   assert.throws(()=>packageItems(pkg,invalid));
  }
 });
+

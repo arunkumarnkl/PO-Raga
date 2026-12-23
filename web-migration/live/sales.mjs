@@ -1,3 +1,12 @@
+import {settings,validate,clientConfig,localDay,completion} from './sales-studio.mjs';
+function reminders(x,d){
+ d.pause=x.pause===true;
+ d.muted=list(x.muted||[],6).filter(i=>Number.isInteger(i)&&i>=0&&i<6);
+ d.deadlines={};
+ for(const i of [3,4,5])if(x.deadlines?.[i]){
+  check(date(x.deadlines[i])<=d.date,'Selection deadlines must be on or before the event');d.deadlines[i]=x.deadlines[i];
+ }
+}
 import {clientCatalogue} from "./menu-client-selection.mjs";
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
 import {packageProjection} from "./public/drinks-package-master.mjs";
@@ -22,19 +31,22 @@ export function clean(x,opts,profile){
  d.sessions=list(x.sessions,20).map(m=>({name:str(m.name,48),pax:money(m.pax),hall:str(m.hall,65),time:str(m.time,5)}));
  d.lines=list(x.lines).map(l=>({title:str(l.title),category:str(l.category),description:str(l.description,4000),style:str(l.style),cuisine:str(l.cuisine),media:str(l.media,40),qty:money(l.qty),price:money(l.price),extra:l.extra===true}));
  d.schedule=list(x.schedule,20).map(r=>({name:str(r.name),due:date(r.due),amount:money(r.amount)}));
- money(total(d));return d;
+ money(total(d));reminders(x,d);
+ d.payment=str(x.payment,5000);d.welcome=str(x.welcome,40);
+ d.version=Number.isSafeInteger(x.version)?x.version:0;
+ return d;
 }
 export function ready(d){
  check(d.venue&&d.terms&&d.profile?.display_name&&d.email&&d.sessions.length&&d.sessions.every(m=>m.name&&m.pax&&m.pax<=100000)&&new Set(d.sessions.map(m=>m.name.toLowerCase())).size===d.sessions.length,'Complete the venue, terms, email, Sales profile and sessions');
  check(total(d)>0&&d.lines.every(l=>l.title&&l.qty),'Complete package and quantities');
- check(d.schedule.every(r=>r.name&&r.amount)&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
+ check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
-export function visible({notes,follow,...d}){return d}
+export function visible({notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
 export function supplements(d){
  return (d.requests||[]).flatMap(({quote:q})=>q?.status==='accepted'?[{name:q.description,due:q.due,amount:q.amount}]:[]);
 }
 export const payable=d=>total(d)+supplements(d).reduce((sum,r)=>sum+r.amount,0);
-const mediaIds=d=>[...d.media,...d.lines.map(l=>l.media)].filter(Boolean);
+const mediaIds=d=>[d.welcome,...d.media,...d.lines.map(l=>l.media)].filter(Boolean);
 const testKey=env=>/^(?:sk|rk|rkcs)_test_[a-zA-Z0-9]+$/.test(env.STRIPE_TEST_SECRET||'');
 function verifyCheckout(c,id,amount){
  check(typeof c.id==='string'&&c.id.startsWith('cs_test_')&&c.currency==='gbp'&&c.client_reference_id===id&&c.amount_total===amount,'Payment does not match');
@@ -72,10 +84,24 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
   }
   check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<500000);
   const x=await request.json(),action=x.action;
+  if(action==='settings'){
+   check(admin,'Admin only',403);
+   check(Number.isSafeInteger(x.version)&&x.version>=0);
+   const config=validate(x.config);
+   const result=await sql('INSERT OR IGNORE INTO sales_settings SELECT ?,?,?,? WHERE (SELECT coalesce(max(version),0) FROM sales_settings)=?',x.version+1,actor,now(),JSON.stringify(config),x.version).run();
+   check(result.meta.changes,'Settings changed. Reload before saving.',409);
+   return res({ok:true});
+  }
+  if(action==='caption'){
+   check(admin,'Admin only',403);
+   const name=str(x.description);check(name);
+   check((await sql('UPDATE sales_gallery SET description=? WHERE id=? AND description=?',name,str(x.media,40),str(x.previous)).run()).meta.changes,'Caption changed. Reload.',409);
+   return res({ok:true});
+  }
   if(!client&&action==='list'){
    const rows=await all("SELECT id,stage,rev,updated,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0);
    const opts=sales?await options():{};
-   return res({ok:true,rows,profile,admin,finance,sales,username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
+   return res({ok:true,rows,profile,admin,finance,sales,studio:sales?await settings(db):null,mailReady:admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
@@ -97,10 +123,29 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
   }
   const receipts=await all('SELECT amount,method,stamp,reference FROM sales_receipts WHERE case_id=? ORDER BY stamp',id);
   const paid=receipts.reduce((a,r)=>a+r.amount,0);
-  if(action==='open'){
+  if(action==='contract'){
+   check(d.signature,'No signed proposal',404);
+   const record=await sql("SELECT document FROM sales_records WHERE case_id=? AND action='sign' AND rev=?",id,d.signature.revision+1).first();
+   check(record,'Signed copy unavailable',404);
+   const snapshot=visible(JSON.parse(record.document));
+   check(snapshot.signature?.documentHash===d.signature.documentHash,'Signed copy mismatch',409);
+   return res({ok:true,snapshot});
+  }
+  if(action==='open'||action==='activity'){
+   const {config}=await settings(db);
+   if(client&&config.features.activity){
+    const kind=action==='open'?'Opened':str(x.kind,40);
+    check(['Opened','Terms','Comparison','Appointment','Documents','Gallery','Catalogue'].includes(kind));
+    await sql('INSERT OR IGNORE INTO sales_activity VALUES(?,?,?,?)',id,kind,localDay(new Date()),now()).run();
+   }
+   if(action==='activity')return res({ok:true});
+
    if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
    const gallery=d.media?.length?await all("SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
-   return res({ok:true,id,gallery,supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):d,stripe:testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
+   return res({ok:true,id,gallery,design:clientConfig(config),done:completion(d),expires:row.expires,
+    activity:client?[]:await all('SELECT kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60',id),
+    delivery:client?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
+    supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):{...d,inviteToken:undefined},stripe:testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
   }
   check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
   const persist=async(stage,data,invite=row.invitation,expires=row.expires)=>{
@@ -111,6 +156,14 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    ]);
    check(changes[0].meta.changes,'Proposal changed. Please reopen.',409);
   };
+  if(write&&action==='reminders'){
+   reminders(x,d);await persist(row.stage,d);return res({ok:true,id});
+  }
+  if(client&&action==='guests'){
+   check(Number.isInteger(x.guests)&&x.guests>0&&x.guests<=100000,'Check guest count');
+   d.guests=x.guests;
+   await persist(row.stage,d);return res({ok:true,id,message:'Guest count sent for review. Agreed prices are unchanged.'});
+  }
   if(client&&action==='sign'){
    check(['Shared','Viewed'].includes(row.stage)&&!d.signature&&x.accept===true&&str(x.name).length>=2&&x.email?.trim().toLowerCase()===d.email.toLowerCase(),'Check the signer, email and acceptance');
    const signature={name:str(x.name),email:d.email,at:now(),revision:row.rev,agreement:'I accept this proposal, payment schedule and terms.',documentHash:await hash(JSON.stringify(visible(d)))};
@@ -160,17 +213,20 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    check(!d.signature,'Signed proposals are locked');
    const data=clean(x.data,await options(),row.owner===actor?profile:d.profile);
    data.requests=d.requests||[];
+   if(d.guests)data.guests=d.guests;
    await persist('Draft',data,null,null);return res({ok:true,id});
   }
   if(action==='share'&&write){
    check(row.stage!=='Changes requested','Review and save the requested changes first');
    ready(d);
    for(const media of mediaIds(d))check(await sql('SELECT id FROM sales_gallery WHERE id=?',media).first(),'Choose a saved gallery item');
-   const token=uuid(),code=uuid().replaceAll('-',''),expires=new Date(Date.now()+14*86400000).toISOString();
+   const {config}=await settings(db);
+   const token=uuid(),code=uuid().replaceAll('-',''),expires=new Date(Date.now()+config.validDays*86400000).toISOString();
+   d.inviteToken=token;d.sharedDay=localDay(new Date());
    await persist(d.signature?row.stage:'Shared',d,await hash(id+':'+token+':'+code),expires);
    return res({ok:true,id,link:url.origin+'/proposal#'+id+'/'+token,code,expires});
   }
-  if(action==='revoke'&&write){await persist(d.signature?row.stage:'Draft',d,null,null);return res({ok:true,id})}
+  if(action==='revoke'&&write){delete d.inviteToken;await persist(d.signature?row.stage:'Draft',d,null,null);return res({ok:true,id})}
   check(d.signature,'A signed contract is required');
   if((write&&action==='quote')||(client&&action==='decide')){
    const item=Number.isInteger(x.index)&&d.requests?.[x.index];
