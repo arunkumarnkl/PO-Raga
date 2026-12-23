@@ -76,23 +76,21 @@ export function suggestEventSheet(type,sessions=[],arrivalTime="",defaultHall=""
  const mainHall=defaultHall||meals[0]?.hall||"";
  const itinerary=[];
  const seen=new Set();
- const add=(activity,session="",hall=mainHall,team="Operations",start="",notes="")=>{
+ const add=(activity,session="",hall=mainHall,team="",start="",notes="")=>{
   const key=activity.trim().toLowerCase();
   if(!key||seen.has(key)||itinerary.length>=75)return;
   seen.add(key);
   itinerary.push({start,end:"",activity,session,hall,team,notes});
  };
  if(/^([01]\d|2[0-3]):[0-5]\d$/.test(arrivalTime))
-  add("Event arrival / start (from Planning)","",mainHall,"Operations",arrivalTime,
+  add("Event arrival / start (from Planning)","",mainHall,"",arrivalTime,
    "Time copied from Planning · confirm whether guest or crew arrival");
  for(const label of profile.schedule){
-  const team=/food service|dinner|lunch|dessert|meal service|stations/i.test(label)?"Kitchen":
-   /drinks|bar|canapés/i.test(label)?"Bar":"Operations";
-  add(label,"",mainHall,team);
+  add(label,"",mainHall);
  }
  for(const s of meals){
   const exact=itinerary.some(r=>r.activity.trim().toLowerCase()===s.name.trim().toLowerCase());
-  if(!exact)add(s.name+" service",s.name,s.hall||mainHall,"Kitchen");
+  if(!exact)add(s.name+" service",s.name,s.hall||mainHall,"");
  }
  const isStanding=s=>/reception|canap[ée]s|cocktail/i.test(s.name);
  const hallSetup=meals.map(s=>({
@@ -123,7 +121,7 @@ export function reuseEventSheetSections(source,active,selected=[]){
  if(selected.includes("itinerary")){
   result.itinerary=cleanRows("itinerary",80).map(row=>({
    start:"",end:"",activity:String(row.activity||"").slice(0,180),session:String(row.session||"").slice(0,80),
-   hall:"",team:String(row.team||"Operations").slice(0,80),notes:"Review for this event"
+   hall:"",team:String(row.team||"").slice(0,80),notes:"Review for this event"
   }));
  }
  if(selected.includes("hallSetup")){
@@ -173,7 +171,7 @@ export function sharedEventTemplate(source,event){
  const teamNames=["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"];
  const itinerary=rows(source?.itinerary).map(r=>({
   activity:canonical(knownActivities,r.activity)||"Event activity — review requirements",
-  session:canonical(standardMeals,r.session),team:canonical(teamNames,r.team)||"Operations",
+  session:canonical(standardMeals,r.session),team:canonical(teamNames,r.team)||"",
   start:"",end:"",hall:"",notes:""
  })).slice(0,80);
  const hallSetup=rows(source?.hallSetup).flatMap(r=>{

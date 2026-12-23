@@ -1,5 +1,5 @@
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
-import {mountSessionCourseEditors,readCourseSelection,counterServiceKind,validCounterQuantity} from "./session-service.mjs";
+import {readSheetThali,mountSessionCourseEditors,readCourseSelection,counterServiceKind,validCounterQuantity} from "./session-service.mjs";
 import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
 import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
 import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
@@ -696,7 +696,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const rows=sessions.map((x,i)=>'<tr data-event-session-row="'+i+'">'+
    '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
    '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
-   '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select></td>'+
+   '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select><div hidden data-thali="'+esc(JSON.stringify(x.thali||{}))+'"></div></td>'+
    '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
    '<td><input type="number" name="mealCounters" min="1" max="1000" step="1" aria-label="Number of counters for '+esc(x.name)+'" '+(counterServiceKind(x.style,x.courseSelection)?'required value="'+esc(x.counters??1)+'"':'disabled value=""')+'></td>'+
@@ -739,7 +739,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    pax:Number(tr.querySelector('[name="eventSessionPax"]').value||0),
    hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
    ...(eligible&&validCounterQuantity(count)?{counters:count}:{}),
-   pack:tr.querySelector('[name="eventSessionPack"]').value,style,courseSelection:readCourseSelection(tr)
+   ...readSheetThali(tr,keepBlankSessions),pack:tr.querySelector('[name="eventSessionPack"]').value,style,courseSelection:readCourseSelection(tr)
   };});
   if(!keepBlankSessions&&sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);

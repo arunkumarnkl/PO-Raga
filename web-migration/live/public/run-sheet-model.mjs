@@ -94,7 +94,7 @@ const unpackKey=k=>{try{const v=JSON.parse(k);return Array.isArray(v)&&v.length=
 // The integrated draft keeps general activities and linked rows together.
 export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared=null,packages=[],preferMenu=false}={}){
  const out=(rows||[]).map(r=>({...r})),slots=[];
- const add=(kind,session,course,start,end,activity,known)=>{if(!session)return;const meal=sessions.find(s=>norm(s.name)===norm(session));if(!meal)return;const key=timingKey(kind,meal.name,course);if(!slots.some(x=>x.key===key))slots.push({key,session:meal.name,hall:meal.hall||"",activity,start:start||"",end:end||"",team:kind==="bar"?"Bar":"Kitchen",known});};
+ const add=(kind,session,course,start,end,activity,known)=>{if(!session)return;const meal=sessions.find(s=>norm(s.name)===norm(session));if(!meal)return;const key=timingKey(kind,meal.name,course);if(!slots.some(x=>x.key===key))slots.push({key,session:meal.name,hall:meal.hall||"",activity,start:start||"",end:end||"",team:"",known});};
  for(const meal of sessions){const m=snapshot?.sessions?.find(x=>norm(x.name)===norm(meal.name)),p=shared?.sessions?.find(x=>norm(x.session)===norm(meal.name)),legacy=menus.find(x=>norm(x.session)===norm(meal.name)&&/^(single menu|general|buffet)$/i.test(x.course||""));
   add("meal",meal.name,"",m?.time??legacy?.time??p?.candidate?.start,p?.candidate?.end,meal.name+" service",!!m||!!legacy);
   const bar=shared?.barSessions?.find(x=>norm(x.session)===norm(meal.name));
@@ -176,13 +176,13 @@ export function requiredTimeline(rows,sessions,{shared=null,menus=[],packages=[]
   if(matches.length){const r=matches[0];r.activity=fields.activity;if(!r.session&&fields.session)r.session=fields.session;if(!r.hall&&fields.hall)r.hall=fields.hall;if(fields.timingLink&&!r.timingLink)r.timingLink=fields.timingLink;return;}
   if(out.length<80)out.push({...fields,notes:"",end:fields.end||"",start:fields.start||""});
  };
- upsert("access",{activity:"Supplier access",session:"",hall:"",team:"Venue",start:shared?.accessTime||""});
- upsert("carriages",{activity:"Carriages",session:"",hall:"",team:"Operations",start:shared?.eventFinish||""});
- if(clearanceRequired||shared?.clearanceFinish||out.some(r=>mandatoryTimelineKind(r)==="clearance"))upsert("clearance",{activity:"Clearance / collection",session:"",hall:"",team:"Operations",start:"",end:shared?.clearanceFinish||""});
+ upsert("access",{activity:"Supplier access",session:"",hall:"",team:"",start:shared?.accessTime||""});
+ upsert("carriages",{activity:"Carriages",session:"",hall:"",team:"",start:shared?.eventFinish||""});
+ if(clearanceRequired||shared?.clearanceFinish||out.some(r=>mandatoryTimelineKind(r)==="clearance"))upsert("clearance",{activity:"Clearance / collection",session:"",hall:"",team:"",start:"",end:shared?.clearanceFinish||""});
  for(const m of active){
   const bar=shared?.barSessions?.find(b=>b.session===m.name);
   const applicable=choices[m.name]==="yes";
-  if(applicable)upsert("bar",{activity:"Bar service",session:m.name,hall:m.hall||"",team:"Bar",start:bar?.candidate?.start||"",end:bar?.candidate?.end||"",timingLink:timingKey("bar",m.name)},r=>mandatoryTimelineKind(r)==="bar"&&norm(r.session)===norm(m.name));
+  if(applicable)upsert("bar",{activity:"Bar service",session:m.name,hall:m.hall||"",team:"",start:bar?.candidate?.start||"",end:bar?.candidate?.end||"",timingLink:timingKey("bar",m.name)},r=>mandatoryTimelineKind(r)==="bar"&&norm(r.session)===norm(m.name));
  }
  const bars=out.filter(r=>mandatoryTimelineKind(r)==="bar"&&choices[r.session]==="yes");
  // If the visible representative was removed, reveal one retained linked interval.
@@ -197,7 +197,7 @@ export function requiredTimeline(rows,sessions,{shared=null,menus=[],packages=[]
   const lastRows=out.filter(r=>mandatoryTimelineKind(r)==="last");
   if(lastRows.length===1){
    const last=lastRows[0];last.activity="Bar last orders";last.session=final.session;last.hall=final.hall||"";last.timingLink=timingKey("bar",final.session,"last-orders");
-  }else upsert("last",{activity:"Bar last orders",session:final.session,hall:final.hall||"",team:"Bar",start:shared?.eventBar?.lastOrders||"",timingLink:timingKey("bar",final.session,"last-orders")});
+  }else upsert("last",{activity:"Bar last orders",session:final.session,hall:final.hall||"",team:"",start:shared?.eventBar?.lastOrders||"",timingLink:timingKey("bar",final.session,"last-orders")});
  }
  return sortIntegratedItinerary(out);
 }

@@ -38,7 +38,9 @@ export function normalizeSessionService(row,prior={}){
   names.add(c.course);clean.push({course:c.course,style:c.style});
  }
  const counters=counterFields(row,prior);if(!counters)return null;
- return {...counters,...(style||Object.hasOwn(row||{},"style")||Object.hasOwn(prior||{},"style")?{style}:{}),...(clean.length||Object.hasOwn(row||{},"courseSelection")||Object.hasOwn(prior||{},"courseSelection")?{courseSelection:clean}:{})};
+ const thali=usesThali(style,clean)?row?.thali??prior.thali:undefined;
+ if(thali!==undefined&&!validThali(thali))return null;
+ return {...(thali?{thali}:{}),...counters,...(style||Object.hasOwn(row||{},"style")||Object.hasOwn(prior||{},"style")?{style}:{}),...(clean.length||Object.hasOwn(row||{},"courseSelection")||Object.hasOwn(prior||{},"courseSelection")?{courseSelection:clean}:{})};
 }
 export const requiresCourseSelection=style=>["Plated Service","Buffet Multi","Mixed","Other"].includes(style);
 export const defaultCourseSelection=style=>requiresCourseSelection(style)?["Starter","Main Course","Dessert"].map(course=>({course,style:style==="Buffet Multi"?"Buffet":style==="Mixed"||style==="Other"?"Other":"Plated Service"})):[];
@@ -80,7 +82,8 @@ export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
 
  for(const row of form.querySelectorAll("[data-event-session-row]")){
   const style=row.querySelector('[name="eventSessionStyle"]'),store=row.querySelector('[name="eventSessionCourses"]'),button=row.querySelector("[data-course-select]");if(!style||!store||!button)continue;
-  const refresh=()=>{refreshCounterInput(row.querySelector('[name="mealCounters"]'),style.value,editable,readCourseSelection(row));const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
+  const syncThali=mountSheetThali(row,style,editable,el);
+  const refresh=()=>{syncThali();refreshCounterInput(row.querySelector('[name="mealCounters"]'),style.value,editable,readCourseSelection(row));const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
   style.disabled=!editable;let previousKind=counterServiceKind(style.value,readCourseSelection(row));
   style.addEventListener("change",()=>{const currentKind=counterServiceKind(style.value,readCourseSelection(row));if(previousKind!==currentKind){const counters=row.querySelector('[name="mealCounters"]');if(counters)counters.value="";}previousKind=currentKind;const prior=readCourseSelection(row);if(prior.length&&requiresCourseSelection(style.value)){store.value=JSON.stringify(prior);}else store.value=JSON.stringify(defaultCourseSelection(style.value));refresh();});
   button.onclick=()=>{
@@ -93,4 +96,61 @@ export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
   };refresh();
  }
  form.addEventListener("input",e=>{if(e.target.closest("[data-event-session-row]"))updateWarnings();});updateWarnings();
+}
+
+// Event Sheet equipment is separate from manual CCLG order settings.
+const bowlFor=Object.freeze({Steel:"Steel",Copper:"Copper",Compartment:"Steel",EPNS:"EPNS",Disposable:""});
+const usesThali=(style,courses)=>style==="Thali"||requiresCourseSelection(style)&&courses?.some(c=>c.style==="Thali");
+export function validThali(t){
+ return !!t&&typeof t==="object"&&!Array.isArray(t)&&Object.keys(t).every(k=>["plate","count","bowl"].includes(k))&&
+  typeof t.plate==="string"&&Object.hasOwn(bowlFor,t.plate)&&Number.isSafeInteger(t.count)&&t.count>=0&&Number.isSafeInteger(t.count*105000)&&
+  (t.plate!=="Disposable"||t.count===0)&&t.bowl===(t.count?bowlFor[t.plate]:"");
+}
+export function sheetThaliLines(s){
+ if(!usesThali(s.style,s.courseSelection)||!validThali(s.thali)||!(s.pax>0))return [];
+ const {plate,count,bowl}=s.thali,qty=Math.ceil(s.pax*105/100);
+ return [{name:plate+" Thali",qty},...(count?[{name:bowl+" Katori",qty:qty*count}]:[])];
+}
+export function readSheetThali(row,draft){
+ const box=row.querySelector("[data-thali]");
+ if(!box||box.hidden)return {};
+ const plate=box.querySelector("select").value,n=box.querySelector("input").value;
+ const count=plate==="Disposable"?0:n===""?null:Number(n);
+ const thali={plate,count,bowl:count>0?box.querySelector("[data-bowl]").value:""};
+ if(!draft&&!validThali(thali))throw Error("Select the Thali type and enter a whole Katori count per Thali.");
+ return {thali};
+}
+function mountSheetThali(row,style,editable,el){
+ const box=row.querySelector("[data-thali]");
+ if(!box)return ()=>{};
+ const saved=JSON.parse(box.dataset.thali||"{}");
+ const plate=el("select"),number=el("input"),bowl=el("select"),preview=el("small");
+ const label=(title,input)=>{const l=el("label",title);input.setAttribute("aria-label",title);l.append(input);box.append(l);return l;};
+ const option=(value,title)=>{const o=el("option",title);o.value=value;return o;};
+ plate.append(option("","Choose type"),...Object.keys(bowlFor).map(x=>option(x,x==="Steel"?"Silver (Steel)":x)));
+ plate.name="eventThaliType";number.name="eventKatoriCount";bowl.name="eventKatoriType";
+ plate.value=saved.plate||"";
+ number.type="number";number.step="1";number.min="0";number.value=saved.count??"";
+ bowl.dataset.bowl="";preview.setAttribute("aria-live","polite");
+ label("Thali type",plate);
+ const nLabel=label("Katori per Thali",number),bLabel=label("Katori type",bowl);
+ box.append(preview);
+ const pax=row.querySelector('[name="eventSessionPax"]');
+ const refresh=()=>{
+  box.hidden=!usesThali(style.value,readCourseSelection(row));
+  if(box.hidden)plate.value="";
+  nLabel.hidden=!plate.value||plate.value==="Disposable";
+  if(nLabel.hidden)number.value="";
+  bLabel.hidden=nLabel.hidden||!(Number(number.value)>0);
+  const match=bLabel.hidden?"":bowlFor[plate.value];
+  bowl.replaceChildren(option(match,match==="Steel"&&plate.value==="Steel"?"Silver (Steel)":match));
+  for(const input of [plate,number,bowl]){
+   input.disabled=!editable||box.hidden||input.parentNode.hidden;
+   input.required=!input.disabled;
+  }
+  const lines=sheetThaliLines({style:style.value,courseSelection:readCourseSelection(row),pax:Number(pax.value),...readSheetThali(row,true)});
+  preview.textContent=lines.length?"Yellow Unit list · "+lines.map(x=>x.qty+" × "+x.name).join(" · "):"";
+ };
+ plate.addEventListener("change",refresh);number.addEventListener("input",refresh);pax.addEventListener("input",refresh);
+ return refresh;
 }

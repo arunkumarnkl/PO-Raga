@@ -61,7 +61,7 @@ export function prepareMealTiming(event,sheet,input){
  if(Object.keys(calc).length>40)return invalid("LEGACY_TIMING_CAPACITY");
  const interval=row=>{const next={...row,start:input.start,end:input.end};if(input.endDay===1)next.endDay=1;else delete next.endDay;return next};
  const itinerary=rows.map((r,i)=>matches[0]?.i===i?interval(r):r);
- if(!matches.length){if(rows.length>=80)return invalid("ITINERARY_CAPACITY");itinerary.push(interval({activity:session.name+" service",session:session.name,hall,team:"Kitchen",notes:""}));}
+ if(!matches.length){if(rows.length>=80)return invalid("ITINERARY_CAPACITY");itinerary.push(interval({activity:session.name+" service",session:session.name,hall,team:"",notes:""}));}
  const changed=JSON.stringify(calc)!==JSON.stringify(event.calc||{})||JSON.stringify(itinerary)!==JSON.stringify(rows);
  return {ok:true,changed,event:{...event,calc},sheet:{...sheet,itinerary}};
 }
@@ -103,7 +103,7 @@ export function prepareBarTiming(event,sheet,input){
  if(barSessionTimings.length>20)return invalid("BAR_TIMING_CAPACITY");
  const interval=row=>{const next={...row,start:input.start,end:input.end};if(input.endDay===1)next.endDay=1;else delete next.endDay;return next};
  const itinerary=rows.map((r,i)=>matches[0]?.i===i?interval(r):r);
- if(!matches.length){if(rows.length>=80)return invalid("ITINERARY_CAPACITY");itinerary.push(interval({activity:"Bar service",session:session.name,hall,team:"Bar",notes:""}));}
+ if(!matches.length){if(rows.length>=80)return invalid("ITINERARY_CAPACITY");itinerary.push(interval({activity:"Bar service",session:session.name,hall,team:"",notes:""}));}
  const changed=JSON.stringify(barSessionTimings)!==JSON.stringify(saved)||JSON.stringify(itinerary)!==JSON.stringify(rows);
  return {ok:true,changed,event:{...event,barSessionTimings},sheet:{...sheet,itinerary}};
 }
@@ -134,7 +134,7 @@ export function prepareOperationalSchedule(event,sheet,input){
  const upsert=(match,fields)=>{
   const found=itinerary.filter(match);
   if(found.length>1){error="DUPLICATE_OPERATIONAL_TIMING_ROWS";return;}
-  const next={...found[0],...fields};
+  const next={...found[0],...fields,team:found[0]?.team??""};
   if(!fields.endDay)delete next.endDay;
   if(found.length)itinerary=itinerary.map(r=>r===found[0]?next:r);else itinerary.push(next);
  };
@@ -148,7 +148,7 @@ export function prepareOperationalSchedule(event,sheet,input){
    if(norm(session.name)==="reception")calc.canapeStart=t.start;
   }else customMealTimings.push({session:session.name,hall,start:t.start,end:t.end,endDay:t.endDay});
   const link=key("meal",session.name);
-  upsert(r=>r.timingLink===link||!r.timingLink&&norm(r.session)===norm(session.name)&&[norm(session.name),norm(session.name)+" service","formal "+norm(session.name)+" service"].includes(norm(r.activity)),{session:session.name,hall,activity:session.name+" service",team:"Kitchen",start:t.start,end:t.end,endDay:t.endDay,timingLink:link,hidden:false});
+  upsert(r=>r.timingLink===link||!r.timingLink&&norm(r.session)===norm(session.name)&&[norm(session.name),norm(session.name)+" service","formal "+norm(session.name)+" service"].includes(norm(r.activity)),{session:session.name,hall,activity:session.name+" service",team:"",start:t.start,end:t.end,endDay:t.endDay,timingLink:link,hidden:false});
  }
  const bars=[];
  for(const session of sessions){
@@ -173,10 +173,10 @@ export function prepareOperationalSchedule(event,sheet,input){
   for(const [i,bar] of ordered.entries()){
    const row={session:bar.session,hall:bar.hall,start,end,endDay};
    barSessionTimings.push(row);
-   upsert(bar.match,{...row,activity:"Bar service",team:"Bar",timingLink:key("bar",bar.session),hidden:i!==0});
+   upsert(bar.match,{...row,activity:"Bar service",team:"",timingLink:key("bar",bar.session),hidden:i!==0});
   }
  }
- upsert(r=>!r.session&&["supplier access","venue supplier access"].includes(norm(r.activity)),{session:"",hall:"",activity:"Supplier access",team:"Venue",start:input.access,end:""});
+ upsert(r=>!r.session&&["supplier access","venue supplier access"].includes(norm(r.activity)),{session:"",hall:"",activity:"Supplier access",team:"",start:input.access,end:""});
  const last=clockMinutes(input.lastOrders);
  const lastRow=r=>norm(r.activity)==="bar last orders"||norm(r.activity)==="last orders at the bar"||norm(r.activity)==="bar last order";
  const oldLast=itinerary.find(lastRow);
@@ -188,7 +188,7 @@ export function prepareOperationalSchedule(event,sheet,input){
   if(lastAt<final.startAt||lastAt>final.endAt)return invalid("FINAL_BAR_LAST_ORDERS_OUTSIDE_SERVICE");
   calc.barOpen=time(first.startAt);calc.barClose=time(final.endAt);calc.barLastOrders=input.lastOrders;
   const finalSession=[...final.members].sort((a,b)=>b.index-a.index)[0].session;
-  itinerary.push({notes:oldLast?.notes||"",activity:"Bar last orders",session:finalSession,hall:final.hall,team:"Bar",start:input.lastOrders,end:"",timingLink:key("bar",finalSession,"last-orders"),hidden:false});
+  itinerary.push({notes:oldLast?.notes||"",activity:"Bar last orders",session:finalSession,hall:final.hall,team:oldLast?.team||"",start:input.lastOrders,end:"",timingLink:key("bar",finalSession,"last-orders"),hidden:false});
  }else{
   if(input.lastOrders!=="")return invalid("LAST_ORDERS_NOT_APPLICABLE");
   delete calc.barOpen;delete calc.barClose;delete calc.barLastOrders;
@@ -203,12 +203,12 @@ export function prepareOperationalSchedule(event,sheet,input){
   const latestMeal=Math.max(access,...input.meals.map(m=>interval(m)?.endAt||access));
   if(departureAt<Math.max(latestBar,latestMeal))return invalid("CARRIAGES_BEFORE_SERVICE_FINISH");
   calc.eventFinish=input.carriages;
-  upsert(r=>!r.session&&["carriages","guest departure","guest departures"].includes(norm(r.activity)),{session:"",activity:"Carriages",team:"Operations",start:input.carriages,end:""});
+  upsert(r=>!r.session&&["carriages","guest departure","guest departures"].includes(norm(r.activity)),{session:"",activity:"Carriages",team:"",start:input.carriages,end:""});
   if(input.clearance){
    const c=clockMinutes(input.clearance);if(c===null)return invalid("INVALID_CLEARANCE_TIME");
    const at=c+(c<access?1440:0);if(at<departureAt)return invalid("CLEARANCE_BEFORE_CARRIAGES");
    calc.dinnerFinish=input.clearance;
-   upsert(r=>!r.session&&["clearance","clearance / collection","clearance and collection"].includes(norm(r.activity)),{session:"",activity:"Clearance / collection",team:"Operations",end:input.clearance});
+   upsert(r=>!r.session&&["clearance","clearance / collection","clearance and collection"].includes(norm(r.activity)),{session:"",activity:"Clearance / collection",team:"",end:input.clearance});
   }
   if(error)return invalid(error);
   if(Object.keys(calc).length>40||itinerary.length>80)return invalid("OPERATIONAL_TIMING_CAPACITY");
