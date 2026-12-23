@@ -79,3 +79,19 @@ export function focusCorrectionField(field,message,status=null){
  field.addEventListener("input",clear,{once:true});field.addEventListener("change",clear,{once:true});
  return true;
 }
+
+// A failed dynamic import may stay rejected for the lifetime of the document.
+// Retry only fetching a known local module. Never replay its mount or a user action.
+const pendingModules=new Map();
+export function loadWorkspaceModule(path,first,retry=url=>import(url),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ if(!/^\.\/[a-z0-9-]+\.mjs$/.test(path))throw Error("Invalid workspace module");
+ if(pendingModules.has(path))return pendingModules.get(path);
+ const task=Promise.resolve().then(first).catch(async error=>{
+  if(!(error instanceof TypeError)||!/failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed/i.test(error.message))throw error;
+  await pause(650+Math.random()*450);
+  return retry(path+"?recover="+Date.now());
+ });
+ pendingModules.set(path,task);
+ task.catch(()=>pendingModules.delete(path));
+ return task;
+}

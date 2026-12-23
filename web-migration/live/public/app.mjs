@@ -1,4 +1,4 @@
-import {routineSaveMessage,saveNotice,errorPopup,errorMessage} from "./save-notice.mjs";
+import {routineSaveMessage,saveNotice,errorPopup,errorMessage,loadWorkspaceModule} from "./save-notice.mjs";
 import {clearGuideCheckpoints} from "./guided-event-input.mjs";
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
 import {resolvedAppearance,logoGold} from "./appearance-preferences.mjs";
@@ -478,7 +478,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading event planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
       shadow.append(shell);
      }
-     const module=await import("./planning.mjs");
+     const module=await loadWorkspaceModule("./planning.mjs",()=>import("./planning.mjs"));
      if(epoch!==planningEpoch)return;
      const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,getProfile:()=>signedIn,viewAccount:signedIn?.username||"",
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),createDrinks:can(signedIn,"orders","add"),onStandaloneDrinks:()=>poUI.openNew(),
@@ -805,7 +805,7 @@ async function loadUsers(){
      permissions.setAttribute("aria-label","Individual permissions for "+user.username);
      permissions.addEventListener("click",async()=>{
       permissions.disabled=true;
-      try{const module=await import("./user-restrictions-ui.mjs");await module.mountUserRestrictions({host:restrictionHost,user,call,notice});}
+      try{const module=await loadWorkspaceModule("./user-restrictions-ui.mjs",()=>import("./user-restrictions-ui.mjs"));await module.mountUserRestrictions({host:restrictionHost,user,call,notice});}
       catch(e){notice.textContent=e.message;}
       finally{permissions.disabled=false;}
      });
@@ -887,7 +887,7 @@ async function openStaffProfiles(){
  const root=$("staff-profiles-workspace"),profile=signedIn,epoch=++staffProfileLoad;
  const active=()=>!root.hidden&&signedIn===profile&&epoch===staffProfileLoad;
  root.textContent="Loading Staff Profiles…";
- try{const m=await import("./staff-profile-ui.mjs");if(active())await m.mountStaffProfiles({root,call,active});}
+ try{const m=await loadWorkspaceModule("./staff-profile-ui.mjs",()=>import("./staff-profile-ui.mjs"));if(active())await m.mountStaffProfiles({root,call,active});}
  catch(e){if(active())root.textContent=e.message;}
 }
 $("open-staff-profiles").addEventListener("click",openStaffProfiles);
@@ -898,7 +898,7 @@ async function openVenues(){
  const root=$("venue-profiles-workspace"),profile=signedIn,epoch=++venueLoad;
  const active=()=>!root.hidden&&signedIn===profile&&epoch===venueLoad;
  root.textContent="Loading venues…";
- try{const m=await import("./venue-profile-ui.mjs");if(active())await m.mountVenueProfiles({root,call,active});}
+ try{const m=await loadWorkspaceModule("./venue-profile-ui.mjs",()=>import("./venue-profile-ui.mjs"));if(active())await m.mountVenueProfiles({root,call,active});}
  catch(e){if(active())root.textContent=e.message;}
 }
 $("open-venues").addEventListener("click",openVenues);
@@ -999,7 +999,7 @@ document.addEventListener("click",async ev=>{
  popup.opener=null;
  popup.document.body.textContent="Loading saved Event Sheet…";
  try{
-  const [saved,ui]=await Promise.all([call("/api/ops/event-sheet/"+encodeURIComponent(id)),import("./event-seating-ui.mjs")]);
+  const [saved,ui]=await Promise.all([call("/api/ops/event-sheet/"+encodeURIComponent(id)),loadWorkspaceModule("./event-seating-ui.mjs",()=>import("./event-seating-ui.mjs"))]);
   if(popup.closed)return;
   if(account!==signedIn||saved.event?.id!==id)throw Error("Event or account changed. Reopen the preview.");
   if(!saved.sheet?.revision)throw Error("Save the Event Sheet before previewing it.");

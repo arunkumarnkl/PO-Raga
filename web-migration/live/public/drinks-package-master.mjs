@@ -2063,3 +2063,36 @@ export function packageVariantReview(packages,products,type){
  }
  return rows;
 }
+
+const catalogueKey=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
+export function catalogueMatches(options,query,category=""){
+ const terms=catalogueKey(query).split(" ");
+ return options.filter(x=>{
+  if(category&&x.category!==category)return false;
+  const text=catalogueKey([x.label,x.category,x.id,x.size].join(" "));
+  return terms.every(t=>text.includes(t));
+ });
+}
+export function selectCatalogueChoice(group,item,current=null,alias=""){
+ if(!item?.id||!item.label||!item.id.startsWith(group.kind+":")||item.id.length>120)throw Error("Select a valid "+group.kind+".");
+ if(!current&&group.choices.length>=150)throw Error("This group already has 150 items.");
+ const label=alias.trim()||item.label.trim();
+ if(!label||label.length>120)throw Error("Use guest wording of 1–120 characters.");
+ if(group.choices.some(c=>c!==current&&(c.ref===item.id||catalogueKey(c.label)===catalogueKey(label))))throw Error("This item or guest wording is already in this group.");
+ if(current)Object.assign(current,{ref:item.id,label});
+ else group.choices.push({label,ref:item.id});
+}
+export async function createCatalogueProduct(call,{name,category,size,unit,pack},active){
+ const path="/api/admin/studio/master/ingredients";
+ const item=name.trim();
+ if(!item||item.length>120||!category||!["ml","g","Each"].includes(unit)||!Number.isFinite(size)||size<=0||!Number.isSafeInteger(pack)||pack<1)throw Error("Enter a product, category, positive size and whole pack quantity.");
+ const master=await call(path+"?locations=1");
+ if(!active())throw Error("Reopen the editor to continue.");
+ const col=master.headers.indexOf("item");
+ if(col<0||!Number.isSafeInteger(master.revision))throw Error("Refresh the product catalogue.");
+ if(master.rows.some(row=>catalogueKey(row[col])===catalogueKey(item)))throw Error("This name already exists. Choose it from Products.");
+ const result=await call(path,"POST",{operation:"add",expectedRevision:master.revision,values:{item,category,"Bottle Size":String(size),unit,Yield:String(size),"case size":String(pack),Source:"Supplier",available_locations:"[]",unit_price:"0",price_basis:"Single"}});
+ const id=String(result.createdProduct?.id??"");
+ if(!/^\d+$/.test(id))throw Error("Check the product list before trying again. No ID was returned.");
+ return {id:"product:"+id,label:item,category,size:size+" "+unit};
+}

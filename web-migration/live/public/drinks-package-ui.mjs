@@ -1,6 +1,6 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -702,7 +702,9 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
       readers.push(()=>Number(limit.value)>0?{id:g.id,limit:Number(limit.value),optional:optional.checked,labels:mapped.map(c=>c.label)}:null);
       continue;
      }
-     section.append(count,choices);choices.className="dp-choice-grid";
+     const find=make("input");find.type="search";find.placeholder="Search "+g.name;find.setAttribute("aria-label",find.placeholder);
+     find.oninput=()=>{for(const label of choices.children)label.hidden=!label.textContent.toLowerCase().includes(find.value.trim().toLowerCase());};
+     section.append(count,find,choices);choices.className="dp-choice-grid";
      const checks=[];
      for(const c of g.choices){
       const check=make("input");check.type="checkbox";check.checked=!!preset?.choices.some(x=>x.label===c.label);check.disabled=c.mapped!==true;
@@ -1175,7 +1177,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
    const copy=structuredClone(p);copy.id=newId("soft");copy.name=(p.name.slice(0,73)+" copy");copy.enabled=false;draft.push(copy);selected=copy.id;changed();draw();
   });
   if(serviceIds.has(p.id)){editor.append(make("p","Existing service calculation mode is retained."));return;}
-  editor.append(make("p","Map each package to actual Product Master items. For different drink formats, duplicate the soft package and map its corresponding products; no automatic substitution is performed. Session-specific defaults override the general default."));
+  editor.append(make("p","Choose products or recipes directly. Guest wording can be edited without changing the selected item. Session defaults override the general default."));
   const groups=make("div");editor.append(groups);
   function drawGroups(){
    groups.replaceChildren();
@@ -1196,15 +1198,82 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
     input(settings,"Servings per guest",g.formula.servingsPerGuest,update(g.formula,"servingsPerGuest"),"number",true);
     const options=g.kind==="recipe"?packageRecipeOptions(g,data.options.recipes):data.options.products;
     const list=make("div");list.className="ops-work-grid";section.append(list);
+    const source=g.kind==="recipe"?"Recipe Book":"Products";
+    const describe=x=>[x.label,x.category,x.size&&!catalogueKey(x.label).replace(/ /g,"").includes(catalogueKey(x.size).replace(/ /g,""))?x.size:"",g.kind==="product"?"ID "+x.id.slice(8):""].filter(Boolean).join(" · ");
+    function choose(current=null){
+     if(busy||!active())return;
+     const box=make("dialog"),bar=make("div"),results=make("div"),notice=make("p");
+     box.setAttribute("aria-label","Choose from "+source);
+     box.style.cssText="width:min(620px,94vw);max-height:86vh;overflow:auto;padding:16px;border:1px solid #a88739;border-radius:12px;color:#302911;background:#fffdf7";
+     doc.body.append(box);
+     box.onclose=()=>box.remove();
+     box.oncancel=e=>{if(busy)e.preventDefault();};
+     const close=btn(box,"Close",()=>box.close());close.style.float="right";
+     box.append(make("h3",g.name+" · "+source),bar);
+     bar.className="ops-work-fields";
+     const search=input(bar,"Search "+source,"",()=>render(),"search");
+     search.placeholder="Name, category or ID";
+     const filter=select(bar,"Category",[["","All categories"],...sourceCategories.map(x=>[x,x])],"",()=>render());
+     const alias=input(bar,"Guest wording (optional)","",()=>{});
+     alias.maxLength=120;alias.placeholder="Use catalogue name";
+     notice.setAttribute("role","status");box.append(notice,results);
+     results.style.cssText="display:grid;gap:4px;max-height:36vh;overflow:auto";
+     function assign(x){
+      if(!active()||!section.isConnected)return box.close();
+      try{
+       selectCatalogueChoice(g,x,current,alias.value);
+       changed();kind.disabled=true;drawChoices();box.close();
+       status.textContent=x.label+" selected. Save package master to confirm.";
+      }catch(e){notice.textContent=e.message;}
+     }
+     function render(){
+      const rows=catalogueMatches(options,search.value,filter.value);
+      results.replaceChildren();notice.textContent=rows.length>60?"Showing 60 of "+rows.length+". Refine the search.":rows.length+" results";
+      for(const x of rows.slice(0,60)){
+       const used=g.choices.some(c=>c!==current&&c.ref===x.id);
+       const action=btn(results,describe(x)+(used?" · Already added":""),()=>assign(x));
+       action.disabled=used;action.style.cssText="text-align:left;padding:8px;white-space:normal;height:auto";
+      }
+     }
+     if(g.kind==="product"){
+      const create=make("details"),fields=make("div");fields.className="ops-work-fields";
+      create.append(make("summary","+ Create new product"),fields);box.append(create);
+      const name=input(fields,"Product name","",()=>{});name.maxLength=120;
+      const cat=select(fields,"Product category",[["","Choose category"],...sourceCategories.map(x=>[x,x])],"",()=>{});
+      const size=input(fields,"Size per item","",()=>{},"number");
+      const unit=select(fields,"Unit",["ml","g","Each"].map(x=>[x,x]),"ml",()=>{});
+      const pack=input(fields,"Items per pack",1,()=>{},"number");
+      create.ontoggle=()=>{if(create.open){if(!name.value)name.value=search.value.trim();if(!cat.value)cat.value=filter.value;}};
+      create.append(make("p","Saves to Products immediately. Price and availability are unconfirmed. Save the package separately."));
+      const feedback=make("p");feedback.setAttribute("role","status");
+      btn(create,"Create product and select",async()=>{
+       if(busy||!active())return;
+       busy=true;box.inert=true;
+       try{
+        const values={name:name.value,category:cat.value,size:Number(size.value),unit:unit.value,pack:Number(pack.value)};
+        const trial={...g,choices:g.choices.map(x=>({...x}))};
+        selectCatalogueChoice(trial,{id:"product:new",label:values.name},current?trial.choices[g.choices.indexOf(current)]:null,alias.value);
+        const x=await createCatalogueProduct(call,values,active);
+        if(!active())return box.close();
+        options.push(x);render();assign(x);
+       }catch(e){feedback.textContent=e.message;}
+       finally{busy=false;box.inert=false;}
+      });create.append(feedback);
+     }
+     render();box.showModal();search.focus();
+    }
     function drawChoices(){
+     kind.disabled=g.choices.length>0;
      list.replaceChildren();
-     const table=make("table"),thead=make("thead"),header=make("tr"),tbody=make("tbody");for(const label of ["Guest wording","Mapped "+g.kind,"Default",...(p.type==="soft"?["Default sessions"]:[]),""]){header.append(make("th",label));}thead.append(header);table.append(thead,tbody);list.append(table);
+     const table=make("table"),thead=make("thead"),header=make("tr"),tbody=make("tbody");for(const label of ["Guest wording",source,"Default",...(p.type==="soft"?["Default sessions"]:[]),""]){header.append(make("th",label));}thead.append(header);table.append(thead,tbody);list.append(table);
      for(const c of g.choices){
       const tr=make("tr"),a=make("td"),b=make("td"),d=make("td"),e=make("td");tr.append(a,b,d,e);tbody.append(tr);
       const wording=input(a,"Item",c.label,update(c,"label"));wording.setAttribute("aria-label","Guest wording");
-      const mappingOptions=[["","Unmapped — review required"],...options.map(x=>[x.id,x.label+" · "+x.category])];
-       if(c.ref&&!options.some(x=>x.id===c.ref))mappingOptions.push([c.ref,"Existing mapping — category review required"]);
-       select(b,"Mapping",mappingOptions,c.ref,v=>{c.ref=v;if(!c.label){c.label=options.find(x=>x.id===v)?.label||"";wording.value=c.label;}changed();});
+      wording.maxLength=120;
+      const linked=options.find(x=>x.id===c.ref);
+      if(linked)b.append(make("span",describe(linked)));
+      else b.append(make("small",c.ref?"⚠ Review category":"⚠ Choose an item"));
+      btn(b,linked?"Change":"Choose",()=>choose(c)).setAttribute("aria-label",(linked?"Change ":"Choose ")+(c.label||g.name));
       const def=input(d,"Default",c.defaultSelected,update(c,"defaultSelected"),"checkbox");def.disabled=g.fixed;
       if(p.type==="soft"){
        const sessionCell=make("td");tr.insertBefore(sessionCell,e);
@@ -1217,7 +1286,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
     const sourceCategories=[...new Set(options.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     const sourceCategory=select(section,"Import from catalogue category",[["","Select category"],...sourceCategories.map(x=>[x,x])],"",()=>{});
     btn(section,"+ Add category items",()=>{if(!sourceCategory.value)return;const existing=new Set(g.choices.map(c=>c.ref));const labels=new Set(g.choices.map(c=>c.label.trim().toLowerCase()));for(const item of options.filter(x=>x.category===sourceCategory.value)){if(existing.has(item.id)||labels.has(item.label.trim().toLowerCase())||g.choices.length>=150)continue;g.choices.push({label:item.label,ref:item.id});existing.add(item.id);labels.add(item.label.trim().toLowerCase());}changed();drawChoices();});
-    btn(section,"+ Add item",()=>{g.choices.push({label:"",ref:""});changed();drawChoices();});drawChoices();
+    btn(section,"+ Add from "+source,()=>choose());drawChoices();
     btn(section,"Remove category",()=>{if(confirm("Remove this category from the next master version? Approved event snapshots are retained.")){p.groups.splice(p.groups.indexOf(g),1);changed();drawGroups();}});
    }
   }

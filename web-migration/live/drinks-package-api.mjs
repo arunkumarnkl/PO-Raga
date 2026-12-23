@@ -30,7 +30,7 @@ export async function packageMaster(db){
 }
 export async function packageOptions(db){
  const data=await loadMasters(db),products=indexIngredients(records(data.ingredients));
- const productOptions=Object.entries(products).map(([id,x])=>({id:"product:"+id,label:String(x.item||""),category:String(x.category||"")}));
+ const productOptions=Object.entries(products).map(([id,x])=>({id:"product:"+id,label:String(x.item||""),category:String(x.category||""),size:[x["Bottle Size"],x.unit].filter(Boolean).join(" ")}));
  const recipeOptions=recipeMatrix(data.recipe,products).recipes.map(x=>({id:"recipe:"+x.name,label:x.name,category:x.category}));
  const alcoholMatrix=records(data.po_alcohol_matrix);
  const recipeProducts=Object.entries(products).map(([id,x])=>{

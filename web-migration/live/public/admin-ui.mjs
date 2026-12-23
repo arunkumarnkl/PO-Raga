@@ -1,7 +1,7 @@
 import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
 import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
 import {SUPPLIER_GROUPS,supplierRecordMatches} from "./supplier-record-groups.mjs";
-import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
+import {routineSaveMessage,saveNotice,errorPopup,loadWorkspaceModule} from "./save-notice.mjs";
 import {mountCalculationGuide,openInlineMealBatch} from "./calculation-guide.mjs";
 import {mountPriceImport} from "./price-import.mjs";
 import {permissionModuleRows} from "./permission-modules.mjs";
@@ -325,7 +325,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   status("Reading protected "+(codeLabel[dataset]||dataset)+" records...");
   try{
    const [doc,planning]=await Promise.all([fetchMaster(dataset),dataset==="vendor_data"&&getProfile()?.role==="Admin"?call("/api/planning").catch(()=>null):null]);
-   if(dataset==="ingredients")productsUI??=await import("./products-ui.mjs");
+   if(dataset==="ingredients")productsUI??=await loadWorkspaceModule("./products-ui.mjs",()=>import("./products-ui.mjs"));
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
    currentEditor={...doc,dataset,container,routing,reviewIds:dataset==="ingredients"?reviewIds:[]};
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
@@ -615,7 +615,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    for(let j=2;j<m.headers.length;j++)if(/^\d+(?:\.0+)?$/.test(m.headers[j])&&(!row[j]||Number(row[j])===0)){
     const opt=el("option",productName(j));opt.value=String(j);sel.append(opt);
    }
-   listLabel.append(sel);fields.append(listLabel);
+   const findProduct=el("input");findProduct.type="search";findProduct.placeholder="Search products";findProduct.setAttribute("aria-label","Search recipe ingredients");
+   findProduct.oninput=()=>{const q=findProduct.value.trim().toLowerCase();for(const o of sel.options)o.hidden=!!o.value&&!o.textContent.toLowerCase().includes(q);if(sel.selectedOptions[0]?.hidden)sel.value="";};
+   listLabel.append(sel);fields.append(findProduct,listLabel);
    const q=makeInput("New ingredient quantity","",{type:"number"});q.input.id="admin-new-recipe-qty";fields.append(q.label);
    recipeAdded={sel,qty:q.input};
   }else if(m.dataset==="recipe"&&isNew){
@@ -1155,7 +1157,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
   target.hidden=false;target.append(opsNode);
   opsNode.dataset.poTheme="gold";
-  if(!opsMount)opsMount=import("./planning.mjs").then(module=>module.mountPlanning({host:opsRoot,section}));
+  if(!opsMount)opsMount=loadWorkspaceModule("./planning.mjs",()=>import("./planning.mjs")).then(module=>module.mountPlanning({host:opsRoot,section}));
   try{
    const panel=await opsMount;
    if(!panel)throw Error("Could not load the planning settings. Try opening this tab again.");
@@ -1189,7 +1191,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   if(activeProductView==="routing")await onRoutingOpen();
   else if(activeProductView==="supplier"){
    const profile=getProfile(),active=()=>request===productViewRequest&&activeTab==="ingredients"&&activeProductView==="supplier"&&!$("admin-studio").hidden&&profile===getProfile();
-   const module=await import("./supplier-catalogue-ui.mjs");if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients"),productScope,onBack:()=>showProductView("catalogue",null,productScope?.id).catch(e=>status(e.message,true))});
+   const module=await loadWorkspaceModule("./supplier-catalogue-ui.mjs",()=>import("./supplier-catalogue-ui.mjs"));if(active())await module.mountSupplierCatalogue({host:offers,call,active,canCreateProduct:datasetAllowed("ingredients","add")&&datasetAllowed("ingredients"),productScope,onBack:()=>showProductView("catalogue",null,productScope?.id).catch(e=>status(e.message,true))});
   }else await showDataset("ingredients",parentFor("ingredients"),false,returnId?[returnId]:[]);
  }
  const adminGroups=[["Mise en Place",["zones"]],["Menu Studio Setup",["menuconfig"]],["Calculation settings",["formulas","cclgformulas","staffmatrix"]],["User Accounts & Access",["users"]],["Portfolio",["portfolio","workflow","arrangements"]],["Company & Email",["company","email","appearance"]]];
@@ -1270,7 +1272,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="recipes"){await showDataset("recipe",parentFor(tab));}
    else if(tab==="formulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="formulas"]'),"drinks");applyFormulaView();await refreshGrid();hybridDesigner.close();}
    else if(["menustudio","menuconfig","foodmenus"].includes(tab)){
-    if(!menuMasterUI){const module=await import("./admin-menu-ui.mjs");menuMasterUI=module.mountMenuMaster({call,$,allowed,openPermissions:()=>showTab("users")});}
+    if(!menuMasterUI){const module=await loadWorkspaceModule("./admin-menu-ui.mjs",()=>import("./admin-menu-ui.mjs"));menuMasterUI=module.mountMenuMaster({call,$,allowed,openPermissions:()=>showTab("users")});}
     await menuMasterUI.open(tab);
    }
    else if(tab==="users"){
@@ -1278,7 +1280,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     await Promise.allSettled([loadUsers(),loadOverview(),loadRoleMatrix()]);
    }
    else if(tab==="portfolio")await onPortfolioOpen();
-   else if(tab==="arrangements"){const profile=getProfile(),active=()=>activeTab==="arrangements"&&!$("admin-studio").hidden&&profile===getProfile();const module=await import("./event-arrangements.mjs");if(active())await module.mountArrangementMaster({host:$("admin-arrangement-root"),call,active});}
+   else if(tab==="arrangements"){const profile=getProfile(),active=()=>activeTab==="arrangements"&&!$("admin-studio").hidden&&profile===getProfile();const module=await loadWorkspaceModule("./event-arrangements.mjs",()=>import("./event-arrangements.mjs"));if(active())await module.mountArrangementMaster({host:$("admin-arrangement-root"),call,active});}
    else if(tab==="workflow")await showOperations("workflow",$("admin-workflow-root"));
    else if(tab==="prices"){ priceVendorScope=null;$("admin-prices-root").append($("admin-price-import"),$("admin-vendor-editor"));await showDataset("po_supplier_prices",parentFor("vendors")); }
    else if(tab==="additional")await onAdditionalOpen();
@@ -1289,7 +1291,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="cclgformulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="cclgformulas"]'),"cclg");await showOperations(tab,$("admin-cclg-formulas"));}
    else if(tab==="staffmatrix"){mountCalculationGuide(document.querySelector('[data-admin-pane="staffmatrix"]'),"staffing");await showOperations(tab,$("admin-matrix-ops"));}
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
-   else if(tab==="email")await Promise.all([showEmailRouting(),showEmailTemplates(),import("./email-config-ui.mjs").then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
+   else if(tab==="email")await Promise.all([showEmailRouting(),showEmailTemplates(),loadWorkspaceModule("./email-config-ui.mjs",()=>import("./email-config-ui.mjs")).then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
    
   }catch(e){status(e.message,true);}
