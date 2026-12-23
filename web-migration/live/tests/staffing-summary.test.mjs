@@ -34,6 +34,6 @@ test("Fixed pay defaults use Double only for active Lunch plus Dinner",()=>{
 test("Break choices use 30-minute increments and retain an existing off-slot duration",()=>{
  const slots=breakMinuteChoices();
  assert.deepEqual(slots.slice(0,5).map(x=>x[0]),["0","30","60","90","120"]);
- assert.equal(slots.length,48);
+ assert.deepEqual(slots.map(x=>Number(x[0])),[0,30,60,90,120,150,180]);
  assert.deepEqual(breakMinuteChoices(45).slice(0,4).map(x=>x[0]),["0","30","45","60"]);
 });

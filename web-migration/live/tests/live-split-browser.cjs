@@ -784,6 +784,7 @@ async function verifyPlanningHandoff(page,base){
  await floorRow.getByLabel("Floor Staff closing",{exact:true}).selectOption("02:00");
  assert.equal(await agency.getByLabel("Break start",{exact:true}).count(),0);
  assert.equal(await agency.getByLabel("Break end",{exact:true}).count(),0);
+ assert.deepEqual(await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).locator("option:not([hidden])").allTextContents(),["No break","0.5","1","1.5","2","2.5","3"]);
  await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).selectOption("30");
  assert.equal(await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).inputValue(),"30");
  assert.match(await agency.locator("#staff-live-totals").innerText(),/^22 \/ /);

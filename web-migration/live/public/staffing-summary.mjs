@@ -5,7 +5,7 @@ export function defaultPayShift(e){
  return has("Lunch")&&has("Dinner")?"Double":"Single";
 }
 export function breakMinuteChoices(saved=0){
- const values=Array.from({length:48},(_,i)=>i*30);
+ const values=Array.from({length:7},(_,i)=>i*30);
  if(Number.isInteger(saved)&&saved>=0&&saved<1440&&!values.includes(saved))values.push(saved);
  return values.sort((a,b)=>a-b).map(n=>[String(n),String(n)]);
 }
@@ -242,7 +242,7 @@ function shiftLayout(frm,e,M,state,actual,box,preview,plans){
   const get=k=>field(row,k),role=get("Role"),count=+get("Count"),start=clock(get("Start")),end=clock(get("End")),stop=end==null?null:end+(end<start?1440:0),pause=+get("Break"),status=get("Draft"),active=["active","saved"].includes(status)&&get("Cancelled")!=="1";
   if(!row.dataset.graph){
    row.dataset.graph="1";row.insertCell(5);row.insertCell(7);
-   for(const opt of row.querySelectorAll('[name="allocationBreak"] option'))opt.textContent=String(Number((+opt.value/60).toFixed(2)));
+   for(const opt of row.querySelectorAll('[name="allocationBreak"] option')){opt.hidden=+opt.value>180||+opt.value%30!==0;opt.textContent=+opt.value?String(Number((+opt.value/60).toFixed(2)))+(opt.hidden?" (saved)":""):"No break";}
    const window=row.querySelector("[data-break-window]");
    if(window){const details=el("details");window.before(details);details.append(el("summary","Break time"),window);}
   }
