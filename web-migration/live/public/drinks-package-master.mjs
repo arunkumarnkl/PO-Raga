@@ -1835,7 +1835,7 @@ export function packagePOPrefill(plan,sessions,options){
    for(const servingSession of eligible){
     const guest=sessions.find(s=>s.name===servingSession)?.pax;
     if(!Number.isFinite(guest)){warnings.push(i.label+" / "+servingSession+": recipe/session needs review.");continue;}
-    const servings=Math.ceil(guest*i.formula.servingsPerGuest);
+    const servings=packageServings(guest,i.formula.servingsPerGuest);
     if(servings>0&&!drinks.some(d=>d.name===recipe.name&&d.session===servingSession))drinks.push({name:recipe.name,session:servingSession,servings});
    }
    continue;
@@ -1946,4 +1946,112 @@ export function applyGoldHouseWines(tiers){
  const gold=tiers.find(t=>t.id==="gold");
  if(!gold||!gold.rows.every(r=>r.valid)||tiers.some(t=>t.rows.some(r=>!r.choice)))throw Error("Select all three Gold wines and review missing tier choices first.");
  for(const t of tiers)if(t!==gold)t.rows.forEach((r,i)=>{if(r.label===gold.rows[i].label)r.set(gold.rows[i].choice.ref);});
+}
+
+// Decimal rates are entered by people. Round only the exact product upwards,
+// including when the shortest decimal representation uses scientific notation.
+export function packageServings(pax,rate){
+ if(!Number.isSafeInteger(pax)||pax<0||!Number.isFinite(rate)||rate<=0||rate>20)throw Error("INVALID_RECIPE_QUANTITY");
+ const [decimal,exponent="0"]=String(rate).split("e");
+ const [whole,fraction=""]=decimal.split(".");
+ const denominator=10n**BigInt(fraction.length-Number(exponent));
+ return Number((BigInt(pax)*BigInt(whole+fraction)+denominator-1n)/denominator);
+}
+
+const catalogueVariants=new Map(Object.entries({
+ "Absolute [source spelling; verify as product]": "Absolute Vodka 750ml",
+ "Apple": "Apple Juice 1lit",
+ "Bacardi": "Bacardi White 750ml",
+ "Baileys": "Bailey's 750ml",
+ "Beefeater": "Beefeater 750ml",
+ "Belvedere": "Belvedere Vodka 750ml",
+ "Bombay Sapphire": "Bombay Sapphire 750ml",
+ "BrewDog IPA": "Brewdog Punk IPA",
+ "Budweiser": "Budweiser Glass Btl",
+ "Captain Morgan": "Captain Morgan Spiced 750ml",
+ "Chardonnay": "Chardonnay",
+ "Chivas Regal": "Chivas Regal 12 Years 750ml",
+ "Coke": "Coke 1.75 litr",
+ "Coke Zero": "Coke Zero 1.75 litr",
+ "Corona": "Corona Glass Btl",
+ "Courvoisier V.S": "Courvoisier VS 750ml",
+ "Cranberry": "Cranberry juice 1lit",
+ "Cîroc": "Ciroc Vodka 750ml",
+ "Cîroc flavoured [flavour unspecified]": "Cîroc Red Berry 750ml",
+ "Cîroc flavoured [variant unspecified]": "Cîroc Red Berry 750ml",
+ "Diet / Zero Coke": "Coke Zero 1.75 litr",
+ "Diet Coke": "Diet Coke canned 330ml",
+ "Fanta": "Fanta Orange 1.75 litr",
+ "Glenfiddich": "Glenfidditch 12 Years 750ml",
+ "Glenfiddich 12y": "Glenfidditch 12 Years 750ml",
+ "Glenlivet 12y": "Glenlivet 12y 750ml",
+ "Glenmorangie": "Glenmorangie 10y",
+ "Gordons": "Gordons Gin 750ml",
+ "Grey Goose": "Grey Goose 750ml",
+ "Guava": "Guava juice 1lit",
+ "Guinness": "Ginness Beer Glass Btl",
+ "Heineken": "Heineken Glass Btl",
+ "Hendricks": "Hendrick's Gin 750ml",
+ "JW Black Label": "JW Black Lable 750ml",
+ "JW Double Black Label": "Jw Double Black Whisky 700ml",
+ "JW Gold Label": "JW Gold Lable  700ml",
+ "Jameson": "Jamesons Irish Whisky 750ml",
+ "Jim Beam": "Jim Beam Whisky",
+ "Kahlua": "Kahlua 750ml",
+ "Laphroaig 10y": "Laphroigh 10Y 750ml",
+ "Lemonade": "Lemonade 1.75 litr",
+ "Lychee": "Lychee Juice 1lit",
+ "Malbec": "Malbec",
+ "Malibu": "Malibu 750ml",
+ "Martel V.S": "Martell VS 750ml",
+ "Merlot": "French Merlot",
+ "Orange": "Orange Juice 1lit",
+ "Passion Fruit": "Passion fruit juice 1lit",
+ "Peroni": "Peroni Glass Btl",
+ "Pineapple": "Pineapple juce 1lit",
+ "Pinot Grigio": "Sentina Pinot Grigio",
+ "Remy Martin V.S.O.P": "Remy Martin VSOP 750ml",
+ "Riesling": "Henri Ehrhart 'Élément Terre' Riesling",
+ "Rioja": "Rioja Red Wine",
+ "Sambuca": "Sambuca",
+ "San Miguel": "San Miguel Glass Btl",
+ "Sauvignon Blanc": "Sauvignon Blanc",
+ "Sparkling water": "Sparkling Water Hildon 1litr",
+ "Still water": "Still Water Hildon 1litr",
+ "Tanqueray": "Tanqueray 750ml",
+ "Tequila Gold": "Sierra Tequila Gold 750ml",
+ "Tequila Rose": "Tequila Rose 750ml",
+ "Tequila Silver": "Sierra Tequila Silver 750ml",
+ "Tropical": "Tropical Juice 1lit",
+ "Woodford Reserve": "Woodford Reserve"
+}));
+const productKey=s=>String(s??"").trim().replace(/\s+/g," ").toLowerCase();
+export function packageVariantReview(packages,products,type){
+ const rows=[];
+ for(const p of packages){
+  if(!p.enabled||type&&p.type!==type)continue;
+  for(const g of p.groups){
+   if(g.kind!=="product")continue;
+   const used=new Set(g.choices.map(c=>c.ref).filter(Boolean));
+   for(const choice of g.choices){
+    if(choice.ref)continue;
+    const row={tier:packageDisplayName(p),group:g.name,choice};
+    rows.push(row);
+    const target=catalogueVariants.get(choice.label)||choice.label;
+    const matches=products.filter(x=>productKey(x.label)===productKey(target));
+    if(matches.length!==1){row.reason=matches.length?"Multiple matches":"No matching product";continue;}
+    const option=matches[0];
+    if(p.format&&p.format!=="Regular"&&catalogueVariants.has(choice.label)){
+     row.reason="Check "+p.format+" format";continue;
+    }
+    if(used.has(option.id)){row.reason="Already in this group";continue;}
+    if(g.id==="fizzy-extra"&&p.groups.some(other=>other.id==="fizzy"&&other.choices.some(c=>c.ref===option.id||!c.ref&&catalogueVariants.get(c.label)===target))){
+     row.reason="Already included in soft drinks";continue;
+    }
+    row.option=option;
+    used.add(option.id);
+   }
+  }
+ }
+ return rows;
 }

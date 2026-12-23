@@ -268,7 +268,7 @@ export function cocktailDemand(selected,recipes,masters,alcoholMatrix,enabled,so
  const labelMap=map=>Object.fromEntries(Object.entries(map).map(([k,v])=>[k,[...v].sort().join(", ")]));
  return {raw,clientRaw,names:labelMap(names),clientNames:labelMap(clientNames),issues,excluded:[...new Set(excluded)]};
 }
-export function interpolateGuide(rule,guests){const points=Object.entries(rule).filter(([key])=>/^\d+$/.test(key)&&Number(key)>0).map(([k,v])=>[Number(k),n(v)]).sort((a,b)=>a[0]-b[0]);const g=Math.max(0,n(guests));if(!points.length||!g)return 0;if(g<points[0][0])return points[0][1]*g/points[0][0];const last=points.at(-1);if(g>=last[0])return last[1]*g/last[0];for(let j=0;j<points.length-1;j++){const [a,x]=points[j],[b,y]=points[j+1];if(g>=a&&g<=b)return x+(g-a)*(y-x)/(b-a);}return 0;}
+export function interpolateGuide(rule,guests){const points=Object.entries(rule).filter(([key,value])=>/^\d+$/.test(key)&&Number(key)>0&&String(value??"").trim()!==""&&Number.isFinite(Number(value))).map(([k,v])=>[Number(k),n(v)]).sort((a,b)=>a[0]-b[0]);const g=Math.max(0,n(guests));if(!points.length||!g)return 0;if(g<points[0][0])return points[0][1]*g/points[0][0];const last=points.at(-1);if(g>=last[0])return last[1]*g/last[0];for(let j=0;j<points.length-1;j++){const [a,x]=points[j],[b,y]=points[j+1];if(g>=a&&g<=b)return x+(g-a)*(y-x)/(b-a);}return 0;}
 export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3],tableWine={}){
  const raw={},display=[],issues=[],missingGuides={},sessions={},groups=new Map(),seen=new Set();
  const manual=(entry,iid,service)=>{

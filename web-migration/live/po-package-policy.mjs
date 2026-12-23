@@ -4,7 +4,7 @@ import {validateActivatedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
 import {assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
-import {buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
+import {packageServings,buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
 import {getPlanningEvent,plannerOwnsEvent} from "./weekly-planning.mjs";
 export async function resolvePOPackagePolicy(db,body,plan,session){
  let approved=null,sessions=[];
@@ -58,7 +58,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   if(!eligible.length){requiredRecipes.push({name:item.productName,session:item.sessions.join(" / "),unsupported:true});continue;}
   for(const name of eligible){
    const pax=Number(sessions.find(s=>s.name===name)?.pax||0);
-   if(item.formula?.method==="servings-per-guest"&&pax>0){const servings=Math.ceil(pax*item.formula.servingsPerGuest);if(servings>0&&!plan.drinks.some(d=>d.name===item.productName&&d.session===name))plan.drinks.push({name:item.productName,session:name,servings});}
+   if(item.formula?.method==="servings-per-guest"&&pax>0){const servings=packageServings(pax,item.formula.servingsPerGuest);if(servings>0&&!plan.drinks.some(d=>d.name===item.productName&&d.session===name))plan.drinks.push({name:item.productName,session:name,servings});}
   }
   if(item.formula?.method!=="servings-per-guest")requiredRecipes.push({name:item.productName,session:eligible.join(" / ")});
  }

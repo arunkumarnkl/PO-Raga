@@ -1,6 +1,6 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -1075,6 +1075,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   draft.push(p);selected=p.id;changed();draw();
  });
  add.hidden=type==="alcohol";
+ const variants=btn(tools,"Review single variants",()=>{if(!busy){selected="@variants";draw();}});
  const house=type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")?btn(tools,"House wine settings",()=>{if(!busy){selected="@house";draw();}}):null;
  const save=btn(tools,"Save package master",async()=>{
   if(busy||!active())return;busy=true;save.disabled=add.disabled=true;editor.inert=true;
@@ -1105,6 +1106,28 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   for(const p of draft){
    if(type&&p.type!==type)continue;
    const card=make("button");card.type="button";card.className="drinks-package-card raga-master-card";card.setAttribute("aria-pressed",String(p.id===selected));card.append(make("strong",packageDisplayName(p)),make("small",(p.type==="alcohol"?"Alcohol":"Soft drinks")+" · "+(p.enabled?"Enabled":"Archived")));card.onclick=()=>{if(!busy){selected=p.id;draw();}};cards.append(card);
+  }
+  variants.setAttribute("aria-pressed",String(selected==="@variants"));
+  if(selected==="@variants"){
+   const rows=packageVariantReview(draft,data.options.products,type);
+   const ready=rows.filter(r=>r.option);
+   editor.append(make("h3","Single-variant review"),make("p",ready.length+" matches · "+(rows.length-ready.length)+" need review. Existing mappings stay unchanged. Save package master after applying."));
+   const apply=btn(editor,"Apply matches to draft",()=>{
+    if(busy||!active())return;
+    for(const r of ready)r.choice.ref=r.option.id;
+    changed();draw();status.textContent=ready.length+" mappings added to the draft. Save package master to confirm.";
+   });
+   apply.disabled=!ready.length;
+   const grid=make("div"),table=make("table"),header=make("tr");
+   grid.className="ops-work-grid";
+   for(const title of ["Package","Group","Drink","Product or reason"])header.append(make("th",title));
+   table.append(header);
+   for(const r of rows){
+    const tr=make("tr");
+    for(const value of [r.tier,r.group,r.choice.label,r.option?.label||r.reason])tr.append(make("td",value));
+    table.append(tr);
+   }
+   grid.append(table);editor.append(grid);return;
   }
   if(house){
    house.setAttribute("aria-pressed",String(selected==="@house"));
