@@ -15,9 +15,12 @@ export function suggestionEvent(M,e){
  if(!source)return e;
  const calc={...e.calc};
  for(const [k,v] of Object.entries(source))if(!calc[k])calc[k]=v;
+ calc.lunchStart||=source.lunchBar;
  calc.dinnerStart||=source.starterStart;
  calc.eventFinish||=source.clearEnd||M.staffingTimingConfig(calc).dinnerFinish||calc.dinnerEnd;
- return {...e,calc,arrivalTime:e.arrivalTime||source.arrivalTime||calc.accessTime};
+ // Timed service is a provisional staffing signal only, never a PO selection.
+ const itineraryBar=!e.approvedDrinksPackages&&!e.drinkPackages&&source.lunchBar;
+ return {...e,itineraryBar:!!itineraryBar,calc,arrivalTime:e.arrivalTime||source.arrivalTime||calc.accessTime};
 }
 export function staffingShiftSuggestion(M,e,role,count,matrix={}){
  e=suggestionEvent(M,e);
@@ -176,7 +179,7 @@ export function dayAdvice(frm,e,M,state,actual){
    if(pending)standard.push({...shift,count:target||rec.lunchCount});
    const cover=barCoverage(rec,t,shift,standard);
    const extra=(e.financeExtraDemand||[]).filter(x=>x.key==="staff:Bar staff"&&x.target==="Staffing"&&x.status==="Confirmed").reduce((a,x)=>a+Number(x.quantity||0),0);
-   lines.push("Bar · OP"+(rec.eveningCount?"/CL":"")+" · Lunch "+rec.lunchCount+" ("+(shift.start||"set lunch time")+"–"+(shift.end||"set finish")+")"+(rec.eveningCount?" · 30 min unpaid after lunch · Evening "+rec.eveningCount:""));
+   lines.push((e.itineraryBar?"Bar (itinerary)":"Bar")+" · OP"+(rec.eveningCount?"/CL":"")+" · Lunch "+rec.lunchCount+" ("+(shift.start||"set lunch time")+"–"+(shift.end||"set finish")+")"+(rec.eveningCount?" · 30 min unpaid after lunch · Evening "+rec.eveningCount:""));
    if(extra)lines.push("Confirmed bar add-ons +"+extra+" · Assign separately in Finance extra rows");
    for(const key of ["lunch","evening"]){
     if(!rec[key+"Count"])continue;

@@ -21,8 +21,9 @@ export function sheetClocks(rows){
   if(/^desserts?(?: course| service| course service)?$/.test(a)&&(!session||session==="dinner")){
    put("dessertStart",row.start);put("dessertEnd",row.end);
   }
-  if(/^bar( service| opening| opens?)?$/.test(a)){
-   if(session!=="lunch")put("barOpen",row.start);
+  if(/^bar( service| opening| opens?| open)?$/.test(a)){
+   if(session==="lunch")put("lunchBar",row.start);
+   else put("barOpen",row.start);
    if(session!=="lunch")put("barClose",row.end);
   }
   if(/^bar clos(e|es|ing)$/.test(a))put("barClose",row.start||row.end);

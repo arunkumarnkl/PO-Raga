@@ -331,6 +331,7 @@ export function barMeals(e){
   if(Array.isArray(scopes))return scopes.some(s=>s.sessions?.includes(name)&&(s.type==="alcohol"||s.type==="soft"&&!["no-drinks","table-only"].includes(s.packageId)&&!["None","TableOnly"].includes(s.calculationMode)));
   const p=legacy?.[name]??(name==="Lunch"?legacy?.["Breakfast + Lunch"]:null);
   if(p)return p.alcohol===true||["Full","Soft Drink Package","Standard Soft","Standard Soft + Alcohol Mixers"].includes(p.base);
+  if(!legacy&&e.itineraryBar&&e.sheetClocks?.lunchBar)return name==="Lunch"||!!e.sheetClocks.barOpen;
   // Preserve existing evening estimates for older events without package data.
   return !legacy&&name!=="Lunch";
  }

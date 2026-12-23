@@ -20,3 +20,13 @@ test('Itinerary clocks feed OP/SEC/CL without editing any manual row',()=>{
 test('Ignore hidden, conflicting and invalid times and free text',()=>{
  assert.deepEqual(sheetClocks([{activity:'Lunch',start:'10:00'},{activity:'Lunch',start:'12:00'},{activity:'Dinner',start:'99:00'},{activity:'Breakfast',start:'07:00',hidden:true},{activity:'Dinner',start:'19:00',notes:'private'}]),{dinnerStart:'19:00'});
 });
+
+test('Provisional service informs only shift advice, approved exclusions win',()=>{
+ const e={sessions:[{name:'Lunch',pax:120},{name:'Dinner',pax:100}],sheetClocks:sheetClocks([
+ {activity:'Bar service',session:'Lunch',start:'12:00'},{activity:'Bar service',session:'Dinner',start:'18:00'},
+ {activity:'Dessert service',session:'Dinner',end:'21:30'}])};
+ const b=staffingShiftSuggestion(M,e,'Bar staff',2);
+ assert.deepEqual([b.start,b.end,b.breakMinutes],['10:30','22:00',30]);
+ assert.equal(e.drinkPackages,undefined);
+ assert.equal(M.barMeals(suggestionEvent(M,{...e,approvedDrinksPackages:{scopes:[]}})).lunch,0);
+});
