@@ -26,7 +26,7 @@ import {staffingSheetSummary} from "./public/staffing-summary.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary,eventNumberInUse} from "./event-sheet-lifecycle.mjs";
-import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility,unavailableVenueRoutes} from "./public/cclg-engine.mjs";
+import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,assertFinalCCLGServiceChoices,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility,unavailableVenueRoutes} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute,notifyPlanningAmendments,changedPlanningMailKinds} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
@@ -262,9 +262,10 @@ function cclgRouteOptions(masters,locations){
   return [id,routes.map(x=>warehouseSource(x.source)?unitRoute:x.name)];
  }));
 }
-function updateCCLGRouting(event,old,masters,locations,key="cclg"){
+function updateCCLGRouting(event,old,masters,locations,key="cclg",kind=({cclg:"CCLG",linen:"Linen",furniture:"Furniture",ice:"Ice"})[key]){
  const order=event[key],prev=old?.[key];
  if(!order)return;
+ if(kind==="CCLG")assertFinalCCLGServiceChoices(order,prev,event.sessions||[],old?.sessions||[]);
  if(order.finalised&&JSON.stringify(order)!==JSON.stringify(prev)){
   const venue=masters.venues?.find(v=>v.id===event.venueId);
   const conflicts=unavailableVenueRoutes(event,order,venue,E.hallVenue,masters.cclgRules||{});
@@ -1172,7 +1173,7 @@ async function standaloneCCLG(request,env,session,access,path){
   if(id&&input.expectedRevision!==row.revision)return fail("REVISION_CONFLICT",409);
   const [ccMasters,ccRecord]=await Promise.all([masterData(db),stored(db)]);
   if(cclg.deliveries.some(d=>d.supplierOffer))await loadReviewedCCLGOffers(db,ccMasters);
-  updateCCLGRouting({cclg,date:eventDate,sessions},prior,{...ccMasters,cclgRules:ccRecord.data.cclgRules},poLocations(ccMasters.productRows,ccMasters.vendorRows,ccRecord.data.warehouseMatches));
+  updateCCLGRouting({cclg,date:eventDate,sessions},prior,{...ccMasters,cclgRules:ccRecord.data.cclgRules},poLocations(ccMasters.productRows,ccMasters.vendorRows,ccRecord.data.warehouseMatches),"cclg",kind);
   const contact=ccMasters.people.find(p=>p.id===input.contactId);
   const payload=JSON.stringify({sessions,cclg,kind,deliveryAddress:txt(input.deliveryAddress,350),contactId:contact?.id||"",dayName:contact?.name||"",dayPhone:contact?.phone||""});
   if(!id){
