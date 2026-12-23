@@ -93,3 +93,14 @@ test("Contradictory material descriptions are not silently classified and availa
  const warnings=cclgAvailabilityWarnings([{id:"KATORI",sku:"1",name:"Katori",variety:"Copper",qty:80,source:"Warehouse / Unit",locations:[]},{id:"KATORI",sku:"2",name:"Katori",variety:"Steel",qty:80,source:"Warehouse / Unit",locations:[]}]);
  assert.equal(warnings.length,2);assert.ok(warnings.some(s=>s.includes("Copper")));assert.ok(warnings.some(s=>s.includes("Steel")));
 });
+
+import {applyMasterPatch} from "../admin-studio.mjs";
+test("legacy Unit List spanning multiple full blocks allocates fresh equipment identities without claiming availability",()=>{
+ const cols=["id","item","category","Bottle Size","unit","Source","Yield","case size","unit_price","price_basis","sku","stock_location","available_locations","unit_inventory_qty"];
+ const rows=[cols,...Array.from({length:132},(_,i)=>[10001+i,"Item "+i,i===0||i===78?"Unit List":"Crockery",1,"Each","Unit",1,1,0,"Single",String(360001+i),"","[]",""])];
+ const before=JSON.stringify(rows);
+ const result=applyMasterPatch("ingredients",rows,"add",{values:{item:"Steel Thali",category:"Unit List","Bottle Size":"1",unit:"Each",Yield:"1","case size":"1",Source:"Unit",available_locations:"[]",unit_price:"0",price_basis:"Single"}});
+ assert.equal(result.after[0],10133);
+ assert.equal(result.after[12],"[]");
+ assert.equal(JSON.stringify(result.rows.slice(0,-1)),before);
+});

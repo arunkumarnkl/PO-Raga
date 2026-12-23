@@ -137,6 +137,11 @@ export function applyMasterPatch(dataset,matrix,operation,input){
    const warehouse=locations?.some(x=>x==="warehouse"||x==="warehouse-alc");
    let next;
    if(warehouse&&category){next=10001;while(occupied.has(next))next++;}
+   else if(category==="unit list"&&same.length&&same.every(n=>n>=10001)){
+    // Legacy equipment spans several 50-ID bands. Never imply availability to obtain an ID.
+    next=Math.max(...[...occupied].filter(Number.isSafeInteger))+1;
+    if(!Number.isSafeInteger(next))throw Error("INGREDIENT_CATEGORY_IDS_FULL");
+   }
    else if(!same.length){
     // New category: choose an unused 50-ID block without altering existing product identities.
     const blocks=new Set([...occupied].filter(v=>Number.isSafeInteger(v)&&v>0&&v<10000).map(v=>Math.floor(v/50)));

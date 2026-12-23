@@ -380,9 +380,21 @@ async function verifyPlanningHandoff(page,base){
   }
   console.log("Event context and product search passed on desktop and mobile");
  }finally{await check.close();}
+ let planningFailures=0;
+ const transientPlanning=async route=>{
+  if(route.request().method()==="GET"&&planningFailures<2){
+   planningFailures++;return route.fulfill({status:503,contentType:"text/html",body:"Temporary upstream failure"});
+  }
+  await route.continue();
+ };
+ await page.route("**/api/planning",transientPlanning);
  const priorCreates=creates,priorUpdates=updates;
  await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
  await page.locator("#planning-workspace").waitFor({state:"visible"});
+ await page.locator("#planning-workspace").locator("#screen").locator("button").first().waitFor({state:"attached",timeout:15000});
+ assert.equal(planningFailures,2);
+ await page.unroute("**/api/planning",transientPlanning);
+ console.log("Planning recovered after two simulated 503 responses");
  assert.equal(await page.locator("#dashboard-home").isVisible(),false,"Planning never embeds the home dashboard");
  await page.locator('.ops-side-nav [data-ops-target="open-dashboard"]').click();
  await page.locator("#dashboard-home").waitFor({state:"visible"});
