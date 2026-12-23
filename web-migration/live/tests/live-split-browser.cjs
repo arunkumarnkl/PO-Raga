@@ -49,7 +49,7 @@ const server=http.createServer(async(req,res)=>{
    const {defaults}=await import("../public/permissions.mjs");
    return json({role,username:"tester",csrf:"local",...(legacyPackageFixture&&role==="Admin"?{permissions:{...defaults(role),eventSheets:["view"]}}:{})});
   }
-  if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true});
+  if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true,options:{products:[{id:"product:54",label:"Example Water",size:"1000 ml",category:"Water"}],recipes:[{id:"recipe:Mocktail",label:"Mocktail",category:"Mocktails"}]}});
   if(p==="/api/ops/events")return json({ok:true,events:planningState.events.map(e=>({...e,venue:"Sample Hall"}))});
   // Master Settings opens Zone Instructions by default; mirror the read-only route.
   if(p==="/api/ops/zone-settings"){
@@ -1654,6 +1654,25 @@ async function verify(){
    await cards.first().waitFor();
    assert.equal(await cards.count(),1);
    assert.ok((await cards.first().innerText()).includes(label));
+   if(tab==="open-soft-packages"){
+    await cards.first().click();
+    await adminPage.getByRole("button",{name:"+ Add category",exact:true}).click();
+    const group=adminPage.getByRole("group",{name:"New category",exact:true});
+    await group.getByRole("button",{name:"+ Add from Products"}).click();
+    const picker=adminPage.getByRole("dialog",{name:"Choose from Products"});
+    await picker.getByRole("searchbox").fill("54 Water");
+    await picker.getByRole("button",{name:/Example Water.*1000 ml.*ID 54/}).click();
+    assert.equal(await group.getByLabel("Guest wording",{exact:true}).inputValue(),"Example Water");
+    await group.getByRole("button",{name:"+ Add from Products"}).click();
+    assert.ok(await picker.getByRole("button",{name:/Already added/}).isDisabled());
+    await picker.getByRole("button",{name:"Close",exact:true}).click();
+    await group.getByRole("button",{name:"Remove",exact:true}).click();
+    await group.getByLabel("Item source").selectOption("recipe");
+    await group.getByRole("button",{name:"+ Add from Recipe Book"}).click();
+    await adminPage.getByRole("dialog",{name:"Choose from Recipe Book"}).getByRole("button",{name:/Mocktail · Mocktails/}).click();
+    assert.equal(await group.getByLabel("Guest wording",{exact:true}).inputValue(),"Mocktail");
+    adminPage.once("dialog",d=>d.accept());
+   }
    await adminPage.getByRole("button",{name:"Back to package preview"}).click();
    await adminPage.locator(".raga-package-menu-main").waitFor();
   }

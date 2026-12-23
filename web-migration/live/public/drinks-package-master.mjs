@@ -2064,7 +2064,7 @@ export function packageVariantReview(packages,products,type){
  return rows;
 }
 
-const catalogueKey=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
+export const catalogueKey=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
 export function catalogueMatches(options,query,category=""){
  const terms=catalogueKey(query).split(" ");
  return options.filter(x=>{
