@@ -1,3 +1,4 @@
+import {planningReads} from "./planning-read.mjs";
 import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
@@ -45,10 +46,12 @@ function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
+const readPlanning=planningReads(cfg.getProfile);
 async function api(path="/api/planning",input,method="POST"){
   // Refresh the CSRF token after same-account reauthentication, without replaying writes.
+  if(input)readPlanning();
   if(input&&cfg.viewAccount){
-   const auth=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});
+   const auth=await readPlanning("/api/auth/me",()=>fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"}));
    if(auth.status===401)throw Error("Your sign-in session has expired. Keep this draft open, sign in to the same PO workspace and account in another browser tab, then retry Save.");
    if(!auth.ok)throw Error("Unable to verify your sign-in. No changes submitted.");
    const profile=await auth.json();
@@ -57,8 +60,7 @@ async function api(path="/api/planning",input,method="POST"){
    csrf=profile.csrf;
   }
   const request=()=>fetch(path,{credentials:"same-origin",cache:"no-store",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
-  let r;try{r=await request();}catch(cause){const error=Error(input?"Connection interrupted. Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Unable to connect to Planning.");error.uncertainWrite=!!input;throw error;}
-  if(!input&&[502,503,504].includes(r.status)){await new Promise(resolve=>setTimeout(resolve,350));r=await request();}
+  let r;try{r=input?await request():await readPlanning(path,request);}catch(cause){if(!input&&cause.message?.startsWith("Planning temporarily"))throw cause;const error=Error(input?"Connection interrupted. Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Unable to connect to Planning.");error.uncertainWrite=!!input;throw error;}
   const type=r.headers.get("content-type")||"";
   if(!type.includes("application/json")){const error=Error("Planning server returned a non-JSON response (HTTP "+r.status+"). "+(input?"Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Temporary read failure; please refresh when service returns."));error.uncertainWrite=!!input;throw error;}
   const j=await r.json();

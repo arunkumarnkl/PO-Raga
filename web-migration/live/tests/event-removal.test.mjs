@@ -122,3 +122,23 @@ test("Large dependency list still checks the last linked table",async()=>{
  f.sqlite.prepare("INSERT INTO extra_89 VALUES(?)").run(f.event.id);
  assert.ok((await f.preview()).blockers.length);
 });
+test("Cleared Kitchen draft remains intact through archive and restore, but staffing evidence still blocks",async()=>{
+ const f=fixture(),empty='{"rows":[],"legacyAcknowledged":false}';
+ f.sqlite.exec("CREATE TABLE r22_staffing_plans(event_id TEXT,department TEXT,status TEXT,payload TEXT)");
+ f.sqlite.prepare("INSERT INTO r22_staffing_plans VALUES('e1','kitchen','draft',?)").run(empty);
+ const p=await f.preview();
+ assert.deepEqual(p.blockers,[]);
+ for(const value of [null,'{}','{"rows":[{}],"legacyAcknowledged":false}','{"rows":[],"legacyAcknowledged":true}','{"rows":[],"legacyAcknowledged":false,"other":1}']){
+  f.sqlite.prepare("UPDATE r22_staffing_plans SET payload=?").run(value);
+  assert.ok((await f.preview()).blockers.length);
+ }
+ f.sqlite.prepare("UPDATE r22_staffing_plans SET payload=?,status='confirmed'").run(empty);
+ assert.ok((await f.preview()).blockers.length);
+ await assert.rejects(f.apply([],p));
+ assert.equal(f.state().data.events.length,1);
+ f.sqlite.exec("UPDATE r22_staffing_plans SET status='draft'");
+ await f.apply([]);
+ assert.equal(f.row("r22_staffing_plans").payload,empty);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
+ assert.equal(f.row("r22_staffing_plans").payload,empty);
+});

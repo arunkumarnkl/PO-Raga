@@ -38,7 +38,10 @@ export async function removalDependencies(db){
   const conditions=clauses.get(t)||[];conditions.push("target."+which+" IS NOT NULL AND "+col+"=target."+which);clauses.set(t,conditions);
  }
  const select=[...clauses].map(([t,conditions])=>{
-  const extra=t==="ops_event_section_release"?" AND state='released'":"";
+  // Clearing the last chef leaves a versioned empty draft. Keep this row for
+  // restore. Only the exact empty Kitchen payload is inert, including at write time.
+  const extra=t==="ops_event_section_release"?" AND state='released'":t==="r22_staffing_plans"?
+   ` AND NOT (department IS 'kitchen' AND status IS 'draft' AND payload IS '{"rows":[],"legacyAcknowledged":false}')`:"";
   return "SELECT '"+t+"' AS linked_table FROM target WHERE EXISTS(SELECT 1 FROM "+quote(t)+" WHERE ("+conditions.join(" OR ")+")"+extra+")";
  });
  // Any PO claiming this event in its saved JSON but not in the exact
