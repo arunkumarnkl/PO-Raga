@@ -1064,7 +1064,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
 
 
  // Admin-only master editor uses the existing revision-checked API.
-export async function mountPackageMaster({host,call,active=()=>true,type="",back,review=false}){
+export async function mountPackageMaster({host,call,active=()=>true,type="",back,review=false,selectFirst=false,onDirtyChange=()=>{}}){
  const doc=host.ownerDocument;
  const make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const btn=(parent,label,fn)=>{const n=make("button",label);n.type="button";n.onclick=fn;parent.append(n);return n;};
@@ -1079,11 +1079,11 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
  host.replaceChildren(make("p","Loading package master…"));
  let data;try{data=await call("/api/drinks-packages");}catch(e){if(active())host.replaceChildren(make("p",e.message));return;}
  if(!active())return;if(!data.canEdit){host.replaceChildren(make("p","Administrator access required."));return;}
- let draft=structuredClone(data.packages),selected=review?"@variants":"",busy=false,dirty=false;
- const changed=()=>{dirty=true;};
+ let draft=structuredClone(data.packages),selected=review?"@variants":selectFirst?(data.packages.find(p=>!type||p.type===type)?.id||""):"",busy=false,dirty=false;
+ const changed=()=>{dirty=true;onDirtyChange(true);};
  const newId=prefix=>prefix+"-"+crypto.randomUUID().slice(0,12);
  const serviceIds=new Set(["no-drinks","table-only","standard-soft","standard-soft-mixers","soft-drinks-mixers"]);
- const title=make("h2",type==="soft"?"Soft drink packages":"Alcohol packages"),tools=make("div"),cards=make("div"),editor=make("section"),status=make("p");
+ const title=make("h2",type==="soft"?"Soft drink packages":type==="alcohol"?"Alcohol packages":"Drinks packages"),tools=make("div"),cards=make("div"),editor=make("section"),status=make("p");
  tools.className="ops-work-actions";cards.className="drinks-package-gallery";editor.className="raga-package-master-editor";status.setAttribute("role","status");
  host.replaceChildren(title,tools,cards,editor,status);
  if(back)btn(tools,"Back to package preview",()=>{
@@ -1117,7 +1117,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
     catch{throw Error(p.name+" · Refresh product mappings and check every regular mixer has a distinct replacement.");}
    }
    const result=await call("/api/drinks-packages","POST",{expectedRevision:data.revision,packages:draft});
-   if(!active())return;data.revision=result.revision;dirty=false;status.textContent="Saved. Existing approved package snapshots and issued POs are unchanged.";
+   if(!active())return;data.revision=result.revision;dirty=false;onDirtyChange(false);status.textContent="Saved. Existing approved package snapshots and issued POs are unchanged.";
    draw();
   }catch(e){if(active())status.textContent=e.message+" — changes have not been saved.";}
   finally{busy=false;save.disabled=add.disabled=false;editor.inert=false;}

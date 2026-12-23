@@ -2723,3 +2723,48 @@ body.ops-unified #workspace .ops-allergen-legend{font-size:11px;margin:3px 0 5px
  body.ops-unified #workspace #ops-mobile-nav [aria-current=page]{box-shadow:inset 0 3px #80590e!important}
 }
 @media print{#event-context-trigger,#event-shortcuts{display:none!important}}
+
+/* Settings directory and editor */
+#admin-studio .settings-layout.is-directory {
+ display:grid;grid-template-columns:minmax(175px,230px) minmax(0,1fr);
+ gap:20px;align-items:start;margin-top:14px
+}
+#admin-studio .settings-directory {
+ border:1px solid #d8c795;border-radius:12px;background:#fffaf0;
+ padding:14px;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto
+}
+#admin-studio .settings-directory[hidden],#admin-studio .settings-layout.is-directory .admin-nav,
+#admin-studio .settings-layout.is-directory .admin-group-nav {display:none!important}
+#admin-studio .settings-directory>strong {display:block;font-size:17px;color:#59400c;margin-bottom:10px}
+#admin-studio .settings-directory input {
+ width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #d1bd83;
+ border-radius:7px;background:#fff;color:#30250e
+}
+#admin-studio .settings-directory h3 {
+ font-size:11px;letter-spacing:.055em;text-transform:uppercase;color:#6d5317;
+ margin:17px 0 5px
+}
+#admin-studio .settings-directory button {
+ display:block;width:100%;text-align:left;white-space:normal;
+ border:1px solid transparent;border-radius:7px;padding:8px 9px;margin:2px 0;
+ color:#3d300f;background:transparent;font-size:13px;line-height:1.35
+}
+#admin-studio .settings-directory button:hover,
+#admin-studio .settings-directory button:focus-visible {background:#f2e6c7}
+#admin-studio .settings-directory button[aria-current=page] {
+ background:#e7d4a2;border-color:#bc9b46;color:#382707;font-weight:700
+}
+#admin-studio .settings-editor {min-width:0}
+#admin-studio .settings-layout.is-directory .settings-editor {
+ border:1px solid #e0d2af;border-radius:12px;background:#fffdf7;padding:16px
+}
+#admin-studio .settings-layout.is-directory .raga-package-master-editor .ops-work-fields {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px
+}
+@media(max-width:800px){
+ #admin-studio .settings-layout.is-directory {grid-template-columns:1fr;gap:10px}
+ #admin-studio .settings-directory {position:static;max-height:260px}
+}
+#admin-studio:has(.settings-layout.is-directory) {display:block!important;width:100%;box-sizing:border-box}
+#admin-studio:has(.settings-layout.is-directory) .workspace-head {display:flex;justify-content:space-between;align-items:center}
+body.ops-unified #workspace #admin-studio:has(.settings-layout.is-directory)>.workspace-head>div:first-child {display:block}

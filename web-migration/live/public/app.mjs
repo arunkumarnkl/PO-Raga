@@ -13,7 +13,7 @@ import {mountDrinksPackages} from "./drinks-package-ui.mjs";
 import {mountFoodRecipeBook,makeDrinkRecipeCard} from "./food-recipe-ui.mjs";
 import {mountPortfolioUI} from "./portfolio-ui.mjs";
 import {mountAdditionalRecordsUI} from "./admin-additional-records-ui.mjs";
-import {relatedSettingsFor} from "./related-settings.mjs";
+import {WORKSPACE_SETTINGS} from "./related-settings.mjs";
 // Strip marketing-only query parameters before opening any application workspace.
 // Preserve the original encoding, order, duplicate functional parameters and hash.
 function removeTrackingParameters(w){
@@ -125,7 +125,7 @@ function showWorkspaceTabs(group,activeId=""){
  title.textContent=group==="resource"?"Resource":group==="purchase"?"Purchase Orders":group==="staffing"?"Staffing":"Menu Card";
  nav.setAttribute("aria-label",title.textContent+" sections");
  if(group==="staffing"){
-  nav.replaceChildren();nav.hidden=true;dashboard.highlight("staffing");return;
+  nav.replaceChildren();nav.hidden=true;dashboard.highlight("staffing");renderRelatedSettings("planning-workspace","staffing");return;
  }
  const staff="open-staff-profiles",team="open-resource-team";
  const together=group==="resource"&&!$(staff).hidden&&!$(team).hidden;
@@ -148,31 +148,26 @@ function showWorkspaceTabs(group,activeId=""){
   b.addEventListener("click",()=>{if(activeWorkspaceGroup===group&&activeWorkspaceTab===id)return;$(id)?.click();});
   nav.append(b);
  }
+ if(canManage(signedIn)){
+  const b=document.createElement("button");b.type="button";b.className="ops-workspace-tab";b.textContent="Settings";
+  b.onclick=()=>document.dispatchEvent(new CustomEvent("ops:open-settings-directory",{detail:{scope:group,origin:group==="purchase"?(activeId==="po-history-open"?"po-history":"po-workspace"):group==="resource"?(activeId==="open-venues"?"venue-profiles-workspace":"staff-profiles-workspace"):activeId==="open-recipe-book"?"recipe-book-workspace":"recipe-catalogue"}}));
+  nav.append(b);
+ }
  nav.hidden=false;
  dashboard.highlight(group==="resource"?"resource":group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===(together&&activeId===team?staff:activeId))?.[1]||"");
 }
  const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace","staff-profiles-workspace","venue-profiles-workspace"];
  const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book","open-staff-profiles","open-venues"];
- function renderRelatedSettings(active){
+ function renderRelatedSettings(active,scopeOverride=""){
   const host=$("ops-related-settings");if(!host)return;
-  const rows=[]; // Master Settings is the single entry point for configuration.
-  host.replaceChildren();host.hidden=!rows.length;
-  if(!rows.length)return;
-  const title=document.createElement("strong");
-  title.textContent="This page · Settings";
-  host.append(title);
-  for(const item of rows){
-   const button=document.createElement("button");
-   button.type="button";button.className="secondary";
-   button.textContent=item.access+" · "+item.label;
-   button.setAttribute("aria-label",item.access+" "+item.label);
-   button.addEventListener("click",()=>{
-    document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{
-     pane:item.pane,dataset:item.dataset||"",view:item.view||""
-    }}));
-   });
-   host.append(button);
-  }
+  host.replaceChildren();
+  const scope=scopeOverride||WORKSPACE_SETTINGS[active];
+  const inTabs=["po-workspace","po-history","recipe-catalogue","recipe-book-workspace","staff-profiles-workspace","venue-profiles-workspace"].includes(active);
+  host.hidden=!scope||!canManage(signedIn)||inTabs;
+  if(host.hidden)return;
+  const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent="Settings";
+  button.onclick=()=>document.dispatchEvent(new CustomEvent("ops:open-settings-directory",{detail:{scope,origin:active}}));
+  host.append(button);
  }
  // Header controls delegate to the existing visible controls; no duplicate save path.
  const pageActionSpecs={
