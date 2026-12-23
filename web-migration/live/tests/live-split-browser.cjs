@@ -352,7 +352,7 @@ async function verifyPlanningHandoff(page,base){
  await import("../public/planning-engine.mjs");
  const E=globalThis.WeeklyPlanning;
  const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
-  plannerId:"11",drinkSupplier:"Example Drinks Ltd",arrivalTime:"00:20",hall:"Main Hall",
+  plannerId:"11",drinkSupplier:"Example Drinks Ltd",arrivalTime:"00:20",hall:"Main Hall",calc:{lunchStart:"12:30",lunchEnd:"14:00"},
   sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
@@ -646,7 +646,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
  assert.equal(await barRow.getAttribute("data-staff-state"),"active","Accepted suggestion changes row state");
- assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:00","Suggested bar opening rounds down to the half-hour");
+ assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"11:00","Lunch package starts bar preparation 90 minutes before lunch");
  await agency.getByLabel("Bar Staff opening",{exact:true}).selectOption("20:00");
  await agency.getByLabel("Bar Staff closing",{exact:true}).selectOption("00:00");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
