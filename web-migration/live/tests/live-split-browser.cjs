@@ -615,6 +615,11 @@ async function verifyPlanningHandoff(page,base){
  const barRow=agency.locator("[data-staff-primary]").filter({has:page.getByLabel("Bar Staff required",{exact:true})});
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
  const barShiftCount=barRow.getByLabel("Bar Staff shift staff",{exact:true});
+ const targetToggle=barRow.locator("summary");
+ await targetToggle.waitFor({state:"visible"});
+ assert.equal(await barCount.isVisible(),false);
+ assert.equal(await barRow.locator('input[name="allocationCount"]:visible').count(),1);
+ await targetToggle.click();
  await barCount.waitFor({state:"visible"});
  assert.equal(await barCount.inputValue(),"","Advisory demand must not become a confirmed requirement");
  assert.equal(await barShiftCount.inputValue(),"2","Calculated count is visible in the editable primary shift");
@@ -632,6 +637,9 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await barHint.innerText(),"2","Target does not overwrite the calculated quantity");
  assert.match(await barHint.getAttribute("title"),/Target below calculation/);
  await barCount.fill("5");
+ await targetToggle.click();
+ assert.equal((await targetToggle.innerText()).trim(),"Target 5");
+ await targetToggle.click();
  assert.equal(await barShiftCount.inputValue(),"5","Pending shift follows manually entered demand");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
