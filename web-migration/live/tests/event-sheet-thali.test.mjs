@@ -26,9 +26,9 @@ test("Yellow dispatch requires no existing extras, does not append on reload and
  const products=[["id","item","category","unit","Source"],["11","Compartment Thali","Unit List","Each","Unit"],["12","Steel Katori","Unit List","Each","Unit"]];
  const db={prepare:()=>({first:()=>({payload:JSON.stringify(products)}),all:()=>({results:[]}),bind(){return this}})};
  const rows=async()=>officeDispatchRows(await readOfficeWarehouseDemand(db,[e],[]),"YELLOW");
- assert.deepEqual((await rows()).map(r=>r.events.event.qty),[107,214,107,214]);
+ assert.deepEqual((await rows()).map(r=>r.events.event.qty),[214,428]);
  e.cclg={deliveries:[{hall:"Main",name:"Thali",variety:"Compartment",order:120,pack:1}]};
- assert.deepEqual((await rows()).map(r=>r.events.event.qty),[214,94,214]);
+ assert.deepEqual((await rows()).map(r=>r.events.event.qty),[428,94]);
  assert.equal(thaliWarehouseDemand(e,[]).warnings.length,4);
  e.sessions=[];assert.deepEqual(await rows(),[]);
 });

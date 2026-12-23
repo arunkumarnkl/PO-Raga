@@ -64,14 +64,14 @@ export function officeDispatchRows(entries,zone){
  const result=[],customRows=new Map();
  for(const [eventId,entry] of entries)for(const a of entry.allocations.filter(x=>x.zone===zone)){
   const halls=a.hall?[{hall:a.hall,qty:a.quantity}]:[];
-  if(a.custom){
+  if(a.custom||a.sheetThali){
    let row=customRows.get(a.itemId);
-   if(!row){row={id:a.itemId,name:a.name+" · Custom",category:"Office requirements",unit:a.unit,pack:1,stockTracked:false,officeRequirement:true,events:{}};customRows.set(a.itemId,row);result.push(row);}
+   if(!row){row={id:a.sheetThali?"sheet-"+a.itemId:a.itemId,name:a.name+(a.sheetThali?" · Event Sheet":" · Custom"),category:"Office requirements",unit:a.unit,pack:1,stockTracked:false,officeRequirement:true,events:{}};customRows.set(a.itemId,row);result.push(row);}
    const line=row.events[eventId]||={qty:0,sourceQty:0,halls:[],sourceHalls:[],picked:0,topup:0,topupKnown:false};
    line.qty+=a.quantity;line.sourceQty+=a.quantity;line.halls.push(...halls);line.sourceHalls.push(...halls);
    continue;
   }
-  result.push({id:"office-requirement:"+encodeURIComponent(a.key),name:a.name+(a.sheetThali?" · Event Sheet · "+a.session:" · Additional requirement"),category:"Office requirements",unit:a.unit,pack:a.pack,stockTracked:false,officeRequirement:true,events:{[eventId]:{qty:a.quantity,sourceQty:a.quantity,halls,sourceHalls:halls,picked:0,topup:0,topupKnown:false}}});
+  result.push({id:"office-requirement:"+encodeURIComponent(a.key),name:a.name+" · Additional requirement",category:"Office requirements",unit:a.unit,pack:a.pack,stockTracked:false,officeRequirement:true,events:{[eventId]:{qty:a.quantity,sourceQty:a.quantity,halls,sourceHalls:halls,picked:0,topup:0,topupKnown:false}}});
  }
  return result;
 }

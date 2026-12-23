@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {readNewVenueRegistration} from "../public/venue-profile-ui.mjs";
-import {readCourseSelection,counterServiceKind,validCounterQuantity} from "../public/session-service.mjs";
+import {readSheetThali,readCourseSelection,counterServiceKind,validCounterQuantity} from "../public/session-service.mjs";
 import {newEventPackageInput} from "../public/operations-workspaces.mjs";
 const packages={revision:7,packages:[{id:"no-drinks",type:"soft",enabled:true},{id:"standard-soft",type:"soft",enabled:true},{id:"table-only",type:"soft",enabled:true},{id:"premium-soft",type:"soft",enabled:true},{id:"gold",type:"alcohol",enabled:true,groups:[{id:"wine",fixed:false,choices:[{label:"Red",defaultSelected:true},{label:"White"}]}]},{id:"retired",type:"soft",enabled:false}]};
 const meal=(name,pack)=>({name,pax:100,hall:"Hall A",pack});
@@ -22,7 +22,7 @@ test("unavailable or retired packages and alcohol without service meals are reje
  assert.equal(noMaster.selection,null);assert.equal(noMaster.details.sessions[0].pack,"No drinks");
 });
 const source=readFileSync(new URL("../public/operations-workspaces.mjs",import.meta.url),"utf8");
-const fakeForm=(prefix,attr,rows)=>({elements:{namedItem:()=>null},querySelector:()=>null,querySelectorAll:selector=>selector===attr?rows.map(r=>({querySelector:sel=>({value:r[sel.match(/name="([^"]+)"/)[1].slice(prefix.length)]??""})})):[]});
+const fakeForm=(prefix,attr,rows)=>({elements:{namedItem:()=>null},querySelector:()=>null,querySelectorAll:selector=>selector===attr?rows.map(r=>({querySelector:sel=>sel==="[data-thali]"?null:({value:r[sel.match(/name="([^"]+)"/)[1].slice(prefix.length)]??""})})):[]});
 test("both form readers retain unfinished rows during add/remove and validate normal save",()=>{
  const start=source.indexOf("const readNewEventForm="),end=source.indexOf("function newEventSheet()",start);
  const readNew=new Function("readNewVenueRegistration",source.slice(start,end)+";return readNewEventForm;")(readNewVenueRegistration);
@@ -30,7 +30,7 @@ test("both form readers retain unfinished rows during add/remove and validate no
  assert.equal(readNew(a,{keepBlankSessions:true}).sessions.length,2);
  assert.throws(()=>readNew(a),/Enter the meal/);
  const bstart=source.indexOf("function readEventMasterForm("),bend=source.indexOf("function eventSheetLogistics(",bstart);
- const readExisting=new Function("readCourseSelection","counterServiceKind","validCounterQuantity",source.slice(bstart,bend)+";return readEventMasterForm;")(readCourseSelection,counterServiceKind,validCounterQuantity);
+ const readExisting=new Function("readSheetThali","readCourseSelection","counterServiceKind","validCounterQuantity",source.slice(bstart,bend)+";return readEventMasterForm;")(readSheetThali,readCourseSelection,counterServiceKind,validCounterQuantity);
  const b=fakeForm("eventSession","[data-event-session-row]",[{Name:"",Pax:"5",Hall:"A",Pack:"No drinks"},{Name:"Dinner",Pax:"100",Hall:"A",Pack:"Full"}]);
  assert.equal(readExisting(b,{keepBlankSessions:true}).sessions.length,2);
  const complete=fakeForm("eventSession","[data-event-session-row]",[{Name:"Dinner",Pax:"100",Hall:"A",Pack:"Full",Style:"Plated Service",Courses:JSON.stringify([{course:"Main Course",style:"Plated Service"}])}]);
