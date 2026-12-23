@@ -1,0 +1,28 @@
+name: v6-source-timing 3d0cb779
+on:
+  push:
+    branches: ['release/v6-source-timing-3d0cb779-20261223']
+    paths: ['.github/workflows/v6-source-timing-3d0cb779.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-live-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '3d0cb7794cfecd9ef02547a5b9cbcbd4ef7704c7' && github.run_attempt == 1 && github.ref == 'refs/heads/release/v6-source-timing-3d0cb779-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '3d0cb7794cfecd9ef02547a5b9cbcbd4ef7704c7'
+          persist-credentials: false
+      - name: Inspect release code
+        run: |
+          cd web-migration/live
+          git grep -lE 'staffingTimingConfig|approvedDrinksPackages|financeExtraDemand|function .*Itinerary' -- '*.mjs' '*.js' | grep -vE 'tests|test\.|data-master' | head -75
+          git grep -n 'CREATE TABLE.*event_sheet' migrations |head -12
+          ls ../../.github/workflows |grep -E 'staging|qa'
