@@ -135,7 +135,7 @@ export function dayAdvice(frm,e,M,state,actual){
   totals.closest("table").before(box);
   box.querySelector("input").onchange=()=>frm.refreshStaffAdvice();
  }
- frm.barNext=null;
+ const plans={};frm.barNext=null;frm.floorNext=null;
  const preview=M.staffingSuggestions(state,e),t=M.staffingTimingConfig(e.calc||{}),alerts=[],lines=[];
  for(const [key,role] of Object.entries(M.staffingRoles)){
   const rec=preview[key],peak=rec?.count,label=staffingRoleLabel(role);
@@ -173,6 +173,9 @@ export function dayAdvice(frm,e,M,state,actual){
     if(!c){alerts.push("Check "+key+" bar times");continue;}
     if(c.missing)alerts.push("Bar "+key+" · "+c.missing+" short at "+c.time);
    }
+   plans[role]=[["",rec.lunchCount,shift.start,shift.end]];
+   const additional=Math.max(0,(rec.eveningCount||0)-(standard[0]?.count||rec.lunchCount));
+   if(additional)plans[role].push(["",additional,t.lunchEnd,shift.end]);
    if(cover.evening?.missing){
     const n=cover.evening.missing;
     lines.push("Additional bar +"+n+" · "+(t.lunchEnd||"set lunch close")+"–"+shift.end);
@@ -181,10 +184,137 @@ export function dayAdvice(frm,e,M,state,actual){
    continue;
   }
   const groups=dayTeams(peak,opening,shift.start,shift.end,roundShiftClock(second||""),dessert,relay);
+  plans[role]=groups;
+  if(floor&&groups.length>1){
+   const entered=rows.filter(r=>!r.finance);
+   const remaining=Math.max(0,peak-(entered[0]?.count||groups[0][1]));
+   if(groups[1][0]==="Second")groups[1][1]=remaining;
+   const next=groups[entered.length];
+   if(next?.[1]&&next[2]&&next[3])frm.floorNext={label:"Floor Staff shift",count:next[1],start:next[2],end:next[3],breakMinutes:0};
+  }
   lines.push(label+" · Peak "+peak+" · "+groups.map(([team,n,a,b])=>team+" "+n+" ("+(a||"set start")+"–"+(b||"set end")+")").join(" · "));
   if(relay&&(!shift.end||!dessert||dessert===shift.end))alerts.push("Check dessert and closing times for the handover");
  }
  const out=box.querySelector("div");out.replaceChildren();
  for(const line of lines){const p=document.createElement("p");p.textContent=line;out.append(p);}
+ shiftLayout(frm,e,M,state,actual,box,preview,plans);
  const warning=box.querySelector("strong");warning.textContent=alerts.length?"⚠ "+alerts.join(" · "):"";warning.className=alerts.length?"notice":"";
+}
+
+function shiftLayout(frm,e,M,state,actual,box,preview,plans){
+ const table=frm.querySelector("#staff-live-totals").closest("table"),wrap=table.parentElement;
+ const el=(tag,text="",css="")=>{const x=document.createElement(tag);x.textContent=text;x.style.cssText=css;return x;};
+ const field=(row,k)=>row.querySelector('[name="allocation'+k+'"]')?.value||"";
+ const panel="padding:10px;border:1px solid #c1a159;background:#fffdf7;color:#3b301e;border-radius:9px;min-width:0";
+ const flex="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,465px),1fr));gap:10px;margin:8px 0";
+ const head=table.tHead.rows[0],label=(s)=>el("th",s);
+ if(!table.dataset.combined){
+  table.dataset.combined="yes";
+  const people=frm.querySelector(".staff-people"),top=el("div","",flex),managers=el("section","",panel),cards=el("div","","display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0");
+  cards.dataset.staffMetrics="";
+  people.before(cards,top);
+  managers.append(el("h3","Managers","margin:0 0 6px"),people);
+  const buttons=frm.querySelector(".staff-person-actions");
+  if(buttons)managers.append(buttons);
+  top.append(managers,box);box.style.cssText=panel;
+  people.style.overflowX="auto";
+  wrap.before(el("h3","Combined shifts","margin:10px 0 3px"));
+  const coverage=el("section","",panel);coverage.dataset.coverage="";wrap.after(coverage);
+  head.cells[0].textContent="Role";head.cells[2].textContent="Start";head.cells[3].textContent="Finish";head.cells[4].textContent="Break Hrs";head.cells[5].textContent="Paid Total Hrs";
+  head.cells[5].before(label("Paid / person"));
+  head.cells[6].after(label("Timeline"));
+  table.tFoot.rows[0].lastElementChild.colSpan=6;
+  table.querySelectorAll(".staff-group-heading th").forEach(c=>c.colSpan=11);
+ }
+ for(const x of frm.querySelectorAll(".staff-person-head,.staff-person-row")){
+  x.style.setProperty("grid-template-columns","100px minmax(135px,1fr) 90px minmax(70px,auto)","important");
+  x.style.minWidth="422px";
+  for(const y of x.querySelectorAll("select"))y.style.minWidth="0";
+ }
+ const data=[],clock=v=>v?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
+ const hrs=m=>Number((m/60).toFixed(2))+" h";
+ for(const row of actual){
+  const get=k=>field(row,k),role=get("Role"),count=+get("Count"),start=clock(get("Start")),end=clock(get("End")),stop=end==null?null:end+(end<start?1440:0),pause=+get("Break"),status=get("Draft"),active=["active","saved"].includes(status)&&get("Cancelled")!=="1";
+  if(!row.dataset.graph){
+   row.dataset.graph="1";row.insertCell(5);row.insertCell(7);
+   for(const opt of row.querySelectorAll('[name="allocationBreak"] option'))opt.textContent=String(Number((+opt.value/60).toFixed(2)));
+   const window=row.querySelector("[data-break-window]");
+   if(window){const details=el("details");window.before(details);details.append(el("summary","Break time"),window);}
+  }
+  const window=row.querySelector("[data-break-window]");
+  if(window)window.parentElement.hidden=window.hidden;
+  const valid=start!=null&&stop!=null&&stop-start>pause&&count>0&&status!=="cleared"&&get("Cancelled")!=="1";
+  row.cells[5].textContent=valid?hrs(stop-start-pause):"—";
+  const rec={role,count,start,stop,pause,active,valid,row,finance:!!get("FinanceId"),breakStart:clock(get("BreakStart"))};
+  data.push(rec);
+ }
+ const valid=data.filter(d=>d.valid),saved=valid.filter(d=>d.active);
+ const left=Math.min(360,...valid.map(d=>d.start)),right=Math.max(1440,...valid.map(d=>d.stop)),pct=n=>100*n/(right-left)+"%";
+ for(const d of data){
+  const cell=d.row.cells[7];cell.replaceChildren();
+  if(!d.valid)continue;
+  const lane=el("div","","height:14px;min-width:106px;position:relative;background:#f2ede1;border-radius:4px");
+  const first=!valid.some(x=>x.role===d.role&&x.start<d.start);
+  lane.append(el("div","","position:absolute;top:1px;height:12px;border-radius:3px;left:"+pct(d.start-left)+";width:"+pct(d.stop-d.start)+";background:"+(first?"#c59839":"#49927e")));
+  lane.title=field(d.row,"Start")+" – "+field(d.row,"End")+" · "+d.pause+" min unpaid";
+  if(d.breakStart!=null&&d.pause)lane.append(el("div","","position:absolute;height:14px;background:#fff9;left:"+pct(d.breakStart-left)+";width:"+pct(d.pause)));
+  cell.append(lane);
+ }
+ const totals=frm.querySelector("[data-staff-metrics]");totals.replaceChildren();
+ for(const [label,value] of [["Allocated shifts",saved.length],["Staff on shifts",saved.reduce((n,d)=>n+d.count,0)],["Unpaid breaks",hrs(saved.reduce((n,d)=>n+d.count*d.pause,0))],["Paid team hours",hrs(saved.reduce((n,d)=>n+d.count*(d.stop-d.start-d.pause),0))]]){
+  const card=el("div","",panel);card.append(el("small",label,"color:#775518"),el("b",String(value),"display:block;font-size:20px;margin-top:4px"));totals.append(card);
+ }
+ const t=M.staffingTimingConfig(e.calc||{}),counts=staffingSessionSuggestions(M,e,preview);
+ const coverage=frm.querySelector("[data-coverage]");coverage.replaceChildren(el("b","Session coverage · allocated / required"));
+ const grid=el("table","","width:100%;font-size:12px;margin:4px 0");coverage.append(grid);
+ const cell=(r,v)=>{const td=r.insertCell();td.textContent=v;td.style.cssText="padding:2px 7px;border:1px solid #dac79b";return td};
+ const sessions=[["Breakfast",t.breakfastStart,t.breakfastEnd],["Lunch",t.lunchStart,t.lunchEnd],["Dinner",t.dinnerStart,t.dessertEnd||t.dinnerFinish]];
+ const top=grid.insertRow();["Role",...sessions.map(x=>x[0]),"Peak"].forEach(x=>cell(top,x).style.fontWeight="bold");
+ for(const key of ["floor","bar"]){
+  const role=M.staffingRoles[key],r=grid.insertRow();cell(r,staffingRoleLabel(role));
+  sessions.forEach(([,a,b],i)=>{
+   const required=Number(counts[key][i]);if(!required){cell(r,"—");return;}
+   const from=clock(a),to=clock(b);if(from==null||to==null||from===to){cell(r,"? / "+required);return;}
+   const until=to+(to<from?1440:0),points=new Map([[from,0]]);
+   for(const d of saved.filter(d=>d.role===role&&!d.finance)){
+    const spans=d.breakStart!=null&&d.pause?[[d.start,d.breakStart],[d.breakStart+d.pause,d.stop]]:[[d.start,d.stop]];
+    for(const [x,y] of spans)for(const offset of [-1440,0,1440]){
+     const lo=Math.max(from,x+offset),hi=Math.min(until,y+offset);if(lo>=hi)continue;
+     points.set(lo,(points.get(lo)||0)+d.count);points.set(hi,(points.get(hi)||0)-d.count);
+    }
+   }
+   let min=Infinity,n=0;for(const [p,delta] of [...points].sort((a,b)=>a[0]-b[0]))if(p<until){n+=delta;min=Math.min(min,n);}
+   cell(r,(min<required?"⚠ ":"✓ ")+min+" / "+required).style.color=min<required?"#994000":"#215741";
+  });
+  cell(r,String(preview[key].count??"—"));
+ }
+ coverage.append(el("small","Confirmed shifts only · Untimed breaks reduce paid hours only. Sales extras are separate."));
+ let prior="";
+ for(const d of data){
+  const row=d.row;
+  const first=d.role!==prior;prior=d.role;
+  for(const c of row.cells)c.style.setProperty("border-top",first?"3px solid #ae863c":"1px solid #d3ba82","important");
+  if(d.finance)continue;
+  const set=data.filter(x=>x.role===d.role&&!x.finance),i=set.indexOf(d),plan=plans[d.role]?.[i];
+  let hint=row.nextElementSibling;
+  if(hint?.hasAttribute("data-staff-calculated")&&hint.cells[0].textContent.startsWith("Calc batch"))continue;
+  if(!hint?.hasAttribute("data-staff-calculated")){
+   hint=el("tr");hint.className="staff-calc-row";hint.dataset.staffCalculated="";row.after(hint);
+   for(let n=0;n<6;n++)hint.insertCell();hint.insertCell().colSpan=3;
+  }
+  if(hint.cells.length===7){hint.insertCell(5);hint.lastElementChild.colSpan=4;}
+  const suggested=staffingShiftSuggestion(M,e,d.role,d.count,state.staffMatrix);
+  const qty=plan?.[1]??(i?null:plans[d.role]?.[0]?.[1]);
+  const a=plan?.[2]||suggested.start,b=plan?.[3]||suggested.end;
+  const pause=plan&&i?0:suggested.breakMinutes||0;
+  hint.cells[0].textContent="Suggested";
+  const badge=hint.querySelector("[data-staff-suggestion]");
+  if(badge&&qty!=null)badge.textContent=String(qty);
+  else if(!badge)hint.cells[1].textContent=qty??"—";
+  hint.cells[2].textContent=a||"—";hint.cells[3].textContent=b||"—";hint.cells[4].textContent=String(pause/60);
+  const span=a&&b?(clock(b)-clock(a)+1440)%1440-pause:0;
+  hint.cells[5].textContent=span>0?hrs(span):"—";
+  hint.cells[6].textContent=span>0&&qty?hrs(span*qty):"—";
+  for(const c of hint.cells){c.style.fontSize="11px";c.style.paddingBlock="2px";}
+ }
 }

@@ -1498,7 +1498,7 @@ function staffCalcPanel(e,{legacy=false}={}){
      const view=frm.querySelector("[data-counter-preview]");
      if(view)view.innerHTML=table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(candidate));
      const control=frm.querySelector("[data-floor-inline-control]");if(control){try{const batch=buildEventFloorPlan(state,candidate,M);const available=batch.enabled&&batch.complete&&batch.shifts.length&&!e.waiterShifts?.length&&!batchDraftApplied;control.hidden=!available;if(available)control.querySelector("[data-floor-inline-note]").textContent=batch.shifts.length+" suggested shifts";}catch{control.hidden=true;}}
-     let prior=[],priorRoles="";frm.refreshStaffAdvice=()=>{const actual=[...frm.querySelectorAll("[data-live-shift]:not([hidden])")],keys=actual.map(row=>staffRowField(row,"Role").value).join("|");dayAdvice(frm,candidate,M,state,actual);if(keys===priorRoles&&actual.length===prior.length&&actual.every((row,i)=>row===prior[i]))return;prior=actual;priorRoles=keys;renderAdvice(frm,candidate,actual);};
+     frm.refreshStaffAdvice=()=>{const actual=[...frm.querySelectorAll("[data-live-shift]:not([hidden])")];renderAdvice(frm,candidate,actual);dayAdvice(frm,candidate,M,state,actual);};
      updatePendingStaffRows(frm,candidate);refreshStaffLabour(frm);
    };
    const onEdit=ev=>{
@@ -2273,7 +2273,7 @@ host.addEventListener("click",ev=>{
      const target="staff-allocation-"+sub;
      if(!frm||$(target)?.querySelectorAll("[data-live-shift]").length>=149){failure("This event can hold up to 150 actual staffing rows.");break;}
      const config=shiftConfig(e,frm);
-     const row=(sub==="bar"&&frm.barNext)||staffTimeSuggestion({...e,calc:config},targetRole,"");
+     const row=(sub==="floor"&&frm.floorNext)||(sub==="bar"&&frm.barNext)||staffTimeSuggestion({...e,calc:config},targetRole,"");
      $(target)?.insertAdjacentHTML("beforeend",staffShiftRow({...row,role:targetRole,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
      $(target)?.lastElementChild?.querySelector('[name="allocationCount"]')?.focus();refreshStaffLabour(frm);break;
     }
