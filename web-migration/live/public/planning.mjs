@@ -254,8 +254,7 @@ async function restoreRemovedEvent(id){
 }
 function profileHTML(venue) {
   const p=E.facilityProfile(venue,state.fields),parent=p.facilities.find(x=>x.name==="CCLG");
-  // The parent CCLG status already describes all standard tableware,
-  // service accessories and furniture; don't repeat identical statuses.
+  // CCLG already includes service equipment.
   const recorded=p.facilities.filter(x=>x.status!=="Unknown"&&(
    !isCCLGCoveredFacility(x.name)||x.name==="CCLG"||
    !(isDryHire(venue)||parent?.status===x.status)));
@@ -373,9 +372,7 @@ function readExtraRows(f){
   return {itemId:kind&&selection!=="__other__"?selection:itemId,qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim(),variant:kind&&selection==="__other__"?String(other[i]).trim():""};
  }).filter(x=>x.itemId&&x.qty);
 }
-// Use the unified session and exact Planning event ID for the Menu / Event Sheet
-// handoff. The legacy designer is explicitly identified within the Event Sheet;
-// never send events to a second login via an unreliable cross-origin popup.
+// Event Sheet uses the unified login and exact event ID.
 function sendEventToMenuStudio(e){
  if(!e?.id)return say("Select a Planning event first.");
  if(workspaceMode&&cfg.onEventTask){close();void cfg.onEventTask("menu",e).catch(error=>say(error.message));return;}
@@ -717,8 +714,7 @@ function printAlcoholStock(){
   $("print-area").innerHTML=pages.map((eventIds,i)=>`<section class="print-page"><h2>Alcohol inventory</h2><p>${html(range(p))}${pages.length>1?` · Event group ${i+1}/${pages.length} · totals are for the whole week`:""}</p>${stockTable(p,rows,{editable:false,eventIds,compact:true})}</section>`).join("");
   window.print();
 }
-// Use the initials of a multiword venue (Addington Palace -> AP), plus
-// local event day and weekday (10/THU); never truncate initials to "ADD".
+// Venue initials and local day, e.g. AP 10/THU.
 const dispatchVenueCode=name=>{
  const words=String(name||"Venue").match(/[A-Za-z0-9]+/g)||[];
  return words.length>1?words.map(word=>word[0]).join("").slice(0,4).toUpperCase():
@@ -744,8 +740,7 @@ function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
   }
   return table(["Product name",...(printColumns?["Unit"]:[]),...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)+(printColumns?1:0)),"matrix blue-zone-matrix");
 }
-// Blue Zone is Drinks/Bar after dedicated Yellow service-equipment migration.
-// This presentation filter does not modify PO or weekly allocation calculations.
+// Blue drinks and bar display only.
 const isYellowDispatchRow=r=>{
  const category=String(r.item?.category||"").toLowerCase(),name=String(r.item?.name||"").toLowerCase();
  if(/\b(accessor|equipment|cclg)\b/.test(category)&&/\b(wooden (?:katoris?|plates?|spoons?|cones?|cups?|shot cups?|cocktail sticks?)|bamboo boats?|hot towels?|silver spoons?|shot glasses?|cocktail sticks?|newspaper cones?|special trays?|rectangular trays?|round trays?|square trays?|serving slates?)\b/.test(name))return true;
