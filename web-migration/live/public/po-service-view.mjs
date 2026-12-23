@@ -50,3 +50,16 @@ export function isProcurementProduct(id,{service,excludedIds=[],alcoholic=false,
  if(!service)return alcoholEnabled;
  return (service.overrides||[]).find(r=>String(r.productId)===String(id))?.source=== "ragasaan"||(!(service.overrides||[]).some(r=>String(r.productId)===String(id))&&service.source==="ragasaan");
 }
+
+export function hasSessionDemand(row,meal){
+ // Explicit zero is authoritative. RecDrinks can include other meals.
+ const qty=row.sessionQuantities?.[meal];
+ if(qty!=null)return Number(qty)>0;
+ const parts=row.components||{};
+ return Number(parts[meal])>0||Number(meal==="Reception"?parts.RecDrinks:meal==="Dinner"?parts.Alcohol:0)>0;
+}
+export function usesTableJuice(plan,meal){
+ const scopes=plan?.scopes?.filter(s=>s.sessions?.includes(meal))||[];
+ if(!scopes.some(s=>!s.calculationMode&&!["no-drinks","table-only","standard-soft"].includes(s.packageId)))return true;
+ return (plan.items||[]).some(i=>i.kind==="product"&&i.groupId==="table-juice"&&i.sessions?.includes(meal));
+}

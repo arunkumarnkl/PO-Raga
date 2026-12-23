@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {packageDrinkSessions,groupServiceDrinks} from "../public/po-service-view.mjs";
+import {hasSessionDemand,usesTableJuice,packageDrinkSessions,groupServiceDrinks} from "../public/po-service-view.mjs";
 
 const sessions=[{name:"Reception",pax:150},{name:"Dinner",pax:150}];
 const soft=(session)=>({type:"soft",packageId:"event-custom-soft",sessions:[session]});
@@ -42,4 +42,21 @@ test("approved Dinner-only custom alcohol recipes expose Dinner servings even in
  assert.equal(packageDrinkSessions(event([alcohol],[])),null);
  const both={...alcohol,sessions:["Reception","Dinner"]};
  assert.deepEqual(packageDrinkSessions(event([both],[{...item,sessions:both.sessions}])),["Reception","Dinner"]);
+});
+
+test("Dinner recipes with explicit zero Reception demand do not create a Reception column",()=>{
+ const row={sessionQuantities:{Reception:0,Dinner:1.67},components:{RecDrinks:1.67}};
+ assert.equal(hasSessionDemand(row,"Reception"),false);
+ assert.equal(hasSessionDemand(row,"Dinner"),true);
+ assert.equal(hasSessionDemand({components:row.components},"Reception"),true);
+ assert.equal(hasSessionDemand({sessionQuantities:{Reception:0.2}},"Reception"),true);
+});
+test("named Dinner packages only ask for table juice if selected",()=>{
+ const plan={scopes:[{type:"alcohol",packageId:"custom",sessions:["Dinner"]}],items:[]};
+ assert.equal(usesTableJuice(plan,"Dinner"),false);
+ assert.equal(usesTableJuice(plan,"Lunch"),true);
+ plan.items.push({kind:"product",groupId:"table-juice",sessions:["Dinner"]});
+ assert.equal(usesTableJuice(plan,"Dinner"),true);
+ assert.equal(usesTableJuice(null,"Dinner"),true);
+ assert.equal(usesTableJuice({scopes:[{packageId:"standard-soft",sessions:["Dinner"]}]},"Dinner"),true);
 });

@@ -6,7 +6,7 @@ import {mountEventBeverages} from "./event-beverages.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
 import {can} from "./permissions.mjs";
 import {packagePOPrefill,eventPackageRows,hasPlanningPackage,reconcilePackagePOSelection,procurementChoiceReview} from "./drinks-package-master.mjs";
-import {SERVICE_DRINK_SESSIONS,packageDrinkSessions,serviceRecipeOptions,groupServiceDrinks,isProcurementProduct} from "./po-service-view.mjs";
+import {hasSessionDemand,usesTableJuice,SERVICE_DRINK_SESSIONS,packageDrinkSessions,serviceRecipeOptions,groupServiceDrinks,isProcurementProduct} from "./po-service-view.mjs";
 import "./planning-engine.mjs";
 // Live Split purchase workspace. All purchasing decisions are calculated by the Worker.
 export function poSessionMatches(row,session){
@@ -344,8 +344,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  function availableColumns(rows=last?.breakdownRows||[]){
   return columns.filter(col=>planningContext?.event?.sessions?.some(s=>s.name===col)||
    (col==="Reception"?!planningContext&&alcoholOn():number(reviewMealIds[col][0])>0)||
-   rows.some(r=>Number(r.sessionQuantities?.[col]??r.components?.[col])||
-    (col==="Reception"&&r.components?.RecDrinks)||(col==="Dinner"&&r.components?.Alcohol)));
+   rows.some(r=>hasSessionDemand(r,col)));
  }
  // Service selections from procurement can be reviewed in the canonical package
  // editor. Do not equate zero stock/manual quantity changes with a service cancellation.
@@ -365,6 +364,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    details.open=true;void details.ontoggle?.();};
   tile.append(button);host.append(tile);
  }
+ const juiceApplies=meal=>packageMode(meal)!=="None"&&usesTableJuice(serviceEvent()?.approvedDrinksPackages,meal);
  function showSoftPackage(){
   const available=availableColumns([]),event=planningContext?.event;
   const linked=event?eventPackageRows(event):[];
@@ -409,8 +409,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   for(const meal of MEALS)$("po-soft-"+meal).closest(".po-package-card").hidden=!!event||!!standalonePackageSelection||!available.includes(meal);
   for(const meal of MEALS){
    $("po-table-package-field-"+meal).hidden=value("po-soft-"+meal)==="yes";
-   $("po-juice-field-"+meal).hidden=!available.includes(meal)||packageMode(meal)==="None";
+   $("po-juice-field-"+meal).hidden=!available.includes(meal)||!juiceApplies(meal);
   }
+  $("po-confirm-juices").closest("fieldset").hidden=MEALS.every(meal=>$("po-juice-field-"+meal).hidden);
   const off=MEALS.every(meal=>packageMode(meal)==="None");
   $("po-small-water-field").hidden=["Breakfast","Lunch"].every(meal=>packageMode(meal)==="None");
   $("po-soft-options").hidden=off;
@@ -942,7 +943,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(value("po-venue").trim().length<2)add("event","Select or enter a venue","po-venue");
   for(const [meal,[guests,tables]] of Object.entries(reviewMealIds)){
    if(number(guests)>0&&value(tables)===""&&reviewedTables[meal]!==tableStamp(meal))add("event","Review "+meal.toLowerCase()+" table count",tables);
-   if(packageMode(meal)!=="None"&&number(guests)>0&&(!value("po-juice-"+meal)||reviewedJuices[meal]!==value("po-juice-"+meal)))add("calc","Review "+meal.toLowerCase()+" table juice","po-juice-"+meal);
+   if(juiceApplies(meal)&&number(guests)>0&&(!value("po-juice-"+meal)||reviewedJuices[meal]!==value("po-juice-"+meal)))add("calc","Review "+meal.toLowerCase()+" table juice","po-juice-"+meal);
   }
   if(["Breakfast","Lunch"].some(meal=>packageMode(meal)!=="None"&&number(reviewMealIds[meal][0])>0)&&!waterChoice())add("calc","Confirm whether small water bottles are needed","po-small-water");
   const typed=value("po-drink-filter").trim();
@@ -1918,7 +1919,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   markUnsaved();
  });
  $("po-confirm-juices").addEventListener("click",()=>{
-  for(const meal of MEALS)if(packageMode(meal)!=="None"&&number(reviewMealIds[meal][0])>0&&value("po-juice-"+meal))reviewedJuices[meal]=value("po-juice-"+meal);
+  for(const meal of MEALS)if(juiceApplies(meal)&&number(reviewMealIds[meal][0])>0&&value("po-juice-"+meal))reviewedJuices[meal]=value("po-juice-"+meal);
   markUnsaved();
  });
  $("po-drinks-none").addEventListener("click",()=>{
