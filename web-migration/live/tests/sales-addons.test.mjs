@@ -88,3 +88,39 @@ test('Catalogue, signed add-ons, declines and Stripe test reconciliation',async 
  assert.equal((await guest('open')).paid,405000);
  assert.ok((await guest('pay',9)).error);
 });
+
+test('Only selected gallery items reach clients and failed uploads leave no object',async t=>{
+ const {db,env,staff,api,data}=fixture();
+ t.after(()=>db.close());
+ const objects=new Map();
+ env.EVENT_LOGOS={put:(id,body,meta)=>objects.set(id,{body,...meta}),get:id=>objects.get(id),delete:id=>objects.delete(id)};
+ const origin='https://example.test';
+ async function upload(description,course,body,type){
+  const r=await salesRoute(new Request(origin+'/api/sales?upload&'+new URLSearchParams({description,course}),{
+   method:'POST',headers:{origin,'content-length':String(body.length),'content-type':type},body
+  }),env,staff);
+  return r.json();
+ }
+ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+ const video=Buffer.from('000000186674797069736f6d0000020069736f6d69736f32','hex');
+ const a=await upload('Manor terrace','Venue',image,'image/png');
+ const b=await upload('Meet Ragasaan','Company intro',video,'video/mp4');
+ const c=await upload('Other venue','Venue',image,'image/png');
+ assert.equal(objects.size,3);
+ assert.ok((await upload('Invalid','Venue',image,'video/mp4')).error);
+ data.media=[a.id,b.id];
+ const {id}=await api({action:'save',data});
+ const {link,code}=await api({action:'share',id,rev:1});
+ const auth={id,token:link.split('/').at(-1),code};
+ const view=await api({...auth,action:'open'},{});
+ assert.deepEqual(view.gallery.map(m=>m.description).sort(),['Manor terrace','Meet Ragasaan']);
+ const media=key=>salesRoute(new Request(origin+'/proposal',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({...auth,action:'media',media:key})}),env);
+ assert.equal((await media(c.id)).status,403);
+ assert.deepEqual(Buffer.from(await (await media(a.id)).arrayBuffer()),image);
+ assert.equal((await media(b.id)).headers.get('content-type'),'video/mp4');
+ await api({action:'revoke',id,rev:2});
+ assert.equal((await media(a.id)).status,403);
+ db.exec("CREATE TRIGGER reject_upload BEFORE INSERT ON sales_gallery BEGIN SELECT RAISE(ABORT,'failure'); END");
+ assert.ok((await upload('Failed','Venue',image,'image/png')).error);
+ assert.equal(objects.size,3);
+});
