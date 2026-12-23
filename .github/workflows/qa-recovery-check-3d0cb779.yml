@@ -1,0 +1,64 @@
+name: Module recovery QA 3d0cb779 (no deploy)
+on:
+  push:
+    branches: ['release/qa-recovery-check-3d0cb779-20261223']
+    paths: ['.github/workflows/qa-recovery-check-3d0cb779.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-schema-check
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '3d0cb7794cfecd9ef02547a5b9cbcbd4ef7704c7' && github.run_attempt == 1 && github.ref == 'refs/heads/release/qa-recovery-check-3d0cb779-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '3d0cb7794cfecd9ef02547a5b9cbcbd4ef7704c7'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Synthetic print verification without live credentials
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/po-browser" --no-save --no-package-lock playwright@1.56.1
+          NODE_PATH="$RUNNER_TEMP/po-browser/node_modules" node --input-type=module <<'NODE'
+          import {createRequire} from 'node:module';
+          import assert from 'node:assert/strict';
+          const {chromium}=createRequire(import.meta.url)('playwright');
+          const browser=await chromium.launch({channel:'chrome',headless:true});
+          const origin='https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev';
+          try{
+          for(const name of ['planning','admin-ui','products-ui','operations-workspaces','finance-operational-ui','drinks-package-ui','menu-linked-library','staff-profile-ui']){
+           const ctx=await browser.newContext({serviceWorkers:'block'});
+           const page=await ctx.newPage();let injected=0,recovered=0;
+           await page.route('**/*',async route=>{
+            const r=route.request(),u=new URL(r.url());
+            if(r.method()!=='GET'||u.origin!==origin)return route.abort();
+            if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><body>QA module test</body>'});
+            if(!u.pathname.endsWith('.mjs'))return route.abort();
+            if(u.pathname==='/'+name+'.mjs'){
+             if(!u.search){injected++;return route.fulfill({status:503,contentType:'text/html',body:'Synthetic upstream failure'});}
+             if(u.searchParams.has('recover'))recovered++;
+            }
+            await route.continue();
+           });
+           await page.goto(origin);
+           const result=await page.evaluate(async name=>{
+            const {loadWorkspaceModule}=await import('/save-notice.mjs');
+            const path='./'+name+'.mjs';
+            const [first,second]=await Promise.all([1,2].map(()=>loadWorkspaceModule(path,()=>import(path))));
+            return first===second&&Object.keys(first).length>0;
+           },name);
+           assert.ok(result);assert.equal(injected,1);assert.equal(recovered,1);
+           console.log('Recovered from intercepted 503 using real QA module',name);
+           await ctx.close();
+          }
+          }finally{await browser.close()}
+          NODE
