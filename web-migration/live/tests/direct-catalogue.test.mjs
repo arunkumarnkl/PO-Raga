@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {catalogueMatches,selectCatalogueChoice,createCatalogueProduct} from "../public/drinks-package-master.mjs";
+import {catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview} from "../public/drinks-package-master.mjs";
 import {loadWorkspaceModule} from "../public/save-notice.mjs";
 const water={id:"product:54",label:"Hildon Still",category:"Water",size:"1000 ml"};
 test("Search by size, code, category and accent-insensitive name",()=>{
@@ -36,4 +36,21 @@ test("Concurrent failed module fetches share one recovery and never rerun applic
  assert.deepEqual(await Promise.all([run(),run()]),[1,1]);
  await assert.rejects(loadWorkspaceModule("./broken.mjs",()=>{throw new TypeError("renderer bug")},()=>++retries),/renderer bug/);
  assert.equal(retries,1);
+});
+
+test("Tequila variant review suggests the saved Jose Cuervo products without replacing existing mappings",()=>{
+ const products=[
+  {id:"product:901",label:"Jose Cuervo Gold 750ml"},
+  {id:"product:902",label:"Jose Cuervo Silver 750ml"},
+  {id:"product:904",label:"Sierra Tequila Gold 750ml"},
+  {id:"product:905",label:"Sierra Tequila Silver 750ml"}
+ ];
+ const choices=[{label:"Tequila Gold",ref:""},{label:"Tequila Silver",ref:""}];
+ const packages=[{name:"Gold",enabled:true,format:"Regular",groups:[{id:"shots",name:"Shots",kind:"product",choices}]}];
+ const rows=packageVariantReview(packages,products);
+ assert.deepEqual(rows.map(row=>row.option?.id),["product:901","product:902"]);
+ assert.deepEqual(choices.map(choice=>choice.ref),["",""]);
+ choices[0].ref="product:904";
+ assert.deepEqual(packageVariantReview(packages,products).map(row=>row.option?.id),["product:902"]);
+ assert.equal(choices[0].ref,"product:904");
 });
