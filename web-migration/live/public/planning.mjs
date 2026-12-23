@@ -204,6 +204,7 @@ function show(title, content) {
 }
 function failure(message) {
   const area = $("form-error");
+  if(/does not provide an export|dynamically imported module/i.test(message))message="Save other open work, then reload this page to load matching modules. "+message;
   errorPopup(message,area||$("notice"));
 }
 function form(title, body, onSubmit, { save = "Save", extra = "" } = {}) {
@@ -1118,8 +1119,9 @@ function staffingWorkspace(){
  const matching=list.map(e=>{
   const sheet=staffingProgress?.get(e.id),venue=E.venueFor(state,e)?.name||"Venue not set",title=sheet?.title||e.title||e.eventType||venue;
   const validSessions=(e.sessions||[]).filter(s=>Number(s.pax)>0),saved=Number(sheet?.revision)>0;
-  const ready=saved&&validSessions.length>0,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||""))||/review/i.test(sheet?.sections?.find(s=>s.id==="staffing")?.status||""),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
-  const status=notRequired?"Not required":needsReview?"Needs review":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":"Guest counts required";
+  const missing=(e.floorBasis||[]).filter(x=>x.pax>0&&!String(x.style||"").trim()&&!/^(reception|canapes)$/i.test(x.session)).map(x=>x.session);
+  const ready=saved&&validSessions.length>0&&!missing.length,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||""))||/review/i.test(sheet?.sections?.find(s=>s.id==="staffing")?.status||""),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
+  const status=notRequired?"Not required":needsReview?"Needs review":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":missing.length?"Select service in Event Sheet · "+missing.join(", "):"Guest counts required";
   return {e,venue,title,sheet,validSessions,ready,done,notRequired,status,activity:needsReview?"Staffing review required":e.staffing?.status==="Awaiting confirmation"?"Awaiting agency confirmation":e.staffing?.status==="Confirmed"?"Staffing confirmed":done?"Staffing planned":ready&&!notRequired?"Staffing to plan":""};
  });
  const counts=[["ready","Ready for planning",matching.filter(x=>x.ready&&!x.done&&!x.notRequired).length],["planned","Planned",matching.filter(x=>x.done).length],["waiting","Awaiting inputs",matching.filter(x=>!x.ready&&!x.done&&!x.notRequired).length],["all","All events",matching.length]];
@@ -1410,7 +1412,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     const wine=role==="Wine waiter"?M.wineStaffingSuggestion(state,candidate):null;
     if(!key&&!wine?.required)continue;
     const rec=key?preview[key]:wine,known=Math.max(0,...(rec.rows||[]).map(x=>x.staff)),n=rec.count??(known||null),target=E.staffCount(candidate.staffing,role);
-    let warning=rec.missing?.length?"Check floor plan / service: "+rec.missing.join(" · "):n==null?"Calculation pending":"";
+    let warning=rec.missing?.length?"Check floor plan / service: "+rec.missing.join(" · "):n==null?key==="bar"?"Review bar service, package and guest counts":"Calculation pending":"";
     if(n!=null&&(target>0||candidate.staffing.countReview?.[key])&&target<n)warning+=(warning?" · ":"")+"Target below calculation";
     let batches=[],blocked=rec.count==null;if(key==="floor"&&!blocked)try{const plan=buildEventFloorPlan(state,candidate,M);if(plan.enabled){if(plan.complete)batches=editableFloorBatches(plan);else{blocked=true;warning+=(warning?" · ":"")+(plan.warnings.join(" · ")||"Review batch coverage");}}}catch{blocked=true;warning+=(warning?" · ":"")+"Review proposed shift timings";}
     if(batches.length&&(target>0||candidate.staffing.countReview?.floor)&&target<batches.reduce((sum,b)=>sum+b.count,0)&&!warning.includes("Target below"))warning+=(warning?" · ":"")+"Target below batch total";

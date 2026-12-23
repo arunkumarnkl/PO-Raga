@@ -532,7 +532,7 @@ async function bluePackingRecords(db){
   throw error;
  }
 }
-async function masterData(db){
+async function masterData(db,readContext){
  const [l,rows]=await Promise.all([loadLookupMasters(db),db.prepare("SELECT dataset,payload FROM po_master_snapshots WHERE dataset IN ('venue','ingredients')").all()]);
  const matrices=Object.fromEntries((rows.results||[]).map(r=>[r.dataset,JSON.parse(r.payload)]));
  const raw=Object.fromEntries(Object.entries(matrices).map(([k,v])=>[k,records(v)]));
@@ -559,7 +559,9 @@ async function masterData(db){
  });
  const ingredients=indexIngredients(raw.ingredients||[]);
  const items=Object.entries(ingredients).flatMap(([id,x])=>(isUnitEquipmentProduct(x)||group(displayCategory(x,x.Source))===E.ACCESSORIES)?[{id:"stock-"+id+"-each-1",name:x.item,category:E.ACCESSORIES,unit:"each",pack:1}]:[]);
- return {productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,venueContacts,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
+ const masters={productRows:matrices.ingredients||[],vendorRows:l.vendors,venues,venueContacts,people:l.contacts.map(({id,name,phone})=>({id,name,phone})),suppliers,items,ingredients};
+ if(readContext)readContext.lookup=l;
+ return masters;
 }
 function group(raw){
  if(/wine|beer|spirit|tequila|liqueur|champagne|alcohol/i.test(raw))return "Alcohol";
@@ -676,7 +678,7 @@ export async function operationalTaskSources(db,rec,events,{dispatchOnly=false}=
   return [e.id,{bookingStatus,drinkStatus,hasUnit:hasUnit||!!extra?.allocations.length||!!office?.allocations.some(a=>a.zone==="BLUE"),dispatch,externalOrders,supplierTasks:supplierStates.get(e.id)}];
  })));
 }
-async function projected(db,rec,access,masters,dispatchIds=null){
+async function projected(db,rec,access,masters,dispatchIds=null,readContext=null){
  const dispatchOnly=dispatchIds!==null;
  const d=rec.data,admin=dispatchOnly||access.role==="OPM",finance=access.role==="Finance",planner=access.role==="Planner";
  const locations=poLocations(masters.productRows||[],masters.vendorRows||[],d.warehouseMatches);
@@ -692,10 +694,10 @@ async function projected(db,rec,access,masters,dispatchIds=null){
  const temporary=planner?temporaryFor(d.temporaryVenues,visible):d.temporaryVenues||[];
  const venues=[...masters.venues,...temporary].map(v=>pickVenue(v,d));
  const financeDispatch=admin?await readWarehouseDispatchExtras(db,visible,"BLUE"):new Map();
- const officeDemand=await readOfficeWarehouseDemand(db,visible,(await blueCatalogueRows(db,rec,masters)).filter(i=>i.category!=="Garnishes"));
+ const officeDemand=await readOfficeWarehouseDemand(db,visible,(await blueCatalogueRows(db,rec,masters,locations)).filter(i=>i.category!=="Garnishes"));
  let mailStatus=new Map(),mailStatusUnavailable=false;
  if(!dispatchOnly&&(admin||planner))try{
-  const lookup=await loadLookupMasters(db),mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
+  const lookup=readContext?.lookup??await loadLookupMasters(db),mailVenues=[...lookup.venues,...(d.temporaryVenues||[])].map(v=>({...v,...d.venueProfiles?.[v.id]}));
   mailStatus=await planningMailStatus(db,visible,d,mailVenues,lookup,{staff:can(access.session,"staffTiming"),orders:can(access.session,"orders")});
  }catch{mailStatusUnavailable=true;}
  const inventory=admin&&!dispatchOnly?unitInventoryCatalog(masters.productRows||[]):{};
@@ -785,9 +787,9 @@ function bluePlanRows(view,plan,catalog){
  return {rows,stale};
 }
 
-async function blueCatalogueRows(db,rec,masters){
+async function blueCatalogueRows(db,rec,masters,existingLocations){
  masters.bluePacking??=(await bluePackingRecords(db)).results||[];
- const locations=poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches);
+ const locations=existingLocations??poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches);
  const catalogue=[];
  for(const [id,master] of Object.entries(masters.ingredients)){
   const raw=displayCategory(master,master.Source);
@@ -1916,8 +1918,9 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(u.pathname!=="/api/planning")return fail("NOT_FOUND",404);
  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
  if(method==="POST"&&(!["OPM","GM"].includes(access.role)||!can(session,"planning","edit")))return fail("ROLE_FORBIDDEN",403);
- const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
- if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters)});
+ const readContext=method==="GET"?{}:null;
+ const [rec,masters]=await Promise.all([stored(db),masterData(db,readContext)]);
+ if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters,null,readContext)});
  let raw,data,payload,venueChanges=[],venueReview=[],refreshedIds=[];
  try{
   if(!String(request.headers.get("Content-Type")).includes("application/json"))return fail("JSON_REQUIRED",415);
