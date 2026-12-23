@@ -1649,7 +1649,7 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-doc
 
 /* Calculation workbench: input controls on the left, quantities on the right.
    Supplier groups remain stacked and scroll locally on narrow screens. */
-body.ops-unified #workspace #po-live-main .po-calculation-layout{display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,3fr);gap:10px;align-items:start}
+body.ops-unified #workspace #po-live-main .po-calculation-layout{display:grid;grid-template-columns:minmax(282px,1fr) minmax(0,3fr);gap:10px;align-items:start}
 body.ops-unified #workspace #po-live-main .po-calculation-layout:has(#po-calc-input-panel[hidden]){grid-template-columns:112px minmax(0,1fr)}
 body.ops-unified #workspace #po-live-main .po-calculation-sidebar{min-width:0;padding-right:8px;border-right:1px solid var(--ui-input-border,#b69a58)}
 body.ops-unified #workspace #po-live-main .po-calculation-results{min-width:0}
@@ -1708,10 +1708,25 @@ body.ops-unified #workspace #po-planning-context .po-planning-review ul{margin:3
  body.ops-unified #workspace :is(.ops-work-grid,.ops-table-scroll,.tablewrap,.admin-directory,#cclg-work,.staff-live-table-wrap) td input[type=number]{text-align:right;font-variant-numeric:tabular-nums}
  body.ops-unified #workspace :is(.po-category-tools,.ops-work-grid,.ops-table-scroll,.tablewrap,#cclg-work,.staff-live-table-wrap) :is(input,select,textarea):focus-visible{outline:2px solid var(--ui-action,#5b348e)!important;outline-offset:-2px}
  body.ops-unified #workspace select option{font-weight:400}
- body.ops-unified #workspace #po-live-main .po-calculation-sidebar #po-recipe-inputs .po-inline{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
- body.ops-unified #workspace #po-live-main .po-calculation-sidebar #po-recipe-inputs .po-inline input[type=search]{flex:1 1 145px;min-width:100px}
- body.ops-unified #workspace #po-live-main .po-calculation-sidebar #po-recipe-inputs .po-inline input[type=number]{flex:0 1 74px;min-width:65px}
- body.ops-unified #workspace #po-live-main .po-calculation-sidebar #po-recipe-inputs .po-inline button{flex:0 0 auto}
+ body.ops-unified #workspace #po-live-main .po-calculation-sidebar #po-recipe-inputs {
+  & .po-inline {display:grid;grid-template-columns:minmax(0,1fr) clamp(58px,5vw,76px) auto;align-items:center;gap:4px}
+  & .po-inline .po-picker {grid-template-columns:minmax(0,1fr) 26px}
+  & .po-inline .po-picker-list {width:min(275px,80vw);max-width:none}
+  & .po-inline :is(input,button) {margin:0;min-width:0}
+  & #po-add-drink {width:auto;min-width:28px;white-space:nowrap}
+  & #po-drink-servings {padding-inline:4px}
+  & #po-drink-split:not([hidden]) {grid-template-columns:repeat(auto-fit,minmax(75px,1fr))}
+  &:has(#po-drink-servings[hidden]):has(#po-drink-split:not([hidden])) {
+   display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:end;
+   & > :not(.po-inline,#po-drink-split) {grid-column:1/-1;min-width:0}
+   & .po-inline {display:contents}
+   & .po-picker {grid-area:2/1}
+   & #po-drink-split {grid-area:2/2;display:flex;gap:3px;min-width:0;margin:0}
+   & #po-drink-split label {width:58px;min-width:0;font-size:10px}
+   & #po-drink-split input {width:100%;min-width:0;margin:0;padding-inline:3px}
+   & #po-add-drink {grid-area:2/3}
+  }
+ }
 }
 
 #admin-studio .admin-group-nav{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}#admin-studio .admin-group-nav[hidden]{display:none!important}#admin-studio .admin-group-nav button{border:1px solid #a894c7;border-radius:4px;padding:6px 9px;font-size:12px}#admin-studio .admin-group-nav button[aria-pressed=true]{background:#654294!important;color:#fff!important;-webkit-text-fill-color:#fff!important}#admin-studio .admin-nav{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}#admin-studio .admin-nav button[hidden]{display:none!important}#admin-studio[data-admin-mode="settings"]{display:grid;grid-template-columns:185px minmax(0,1fr);align-items:start;gap:6px 12px}#admin-studio[data-admin-mode="settings"][hidden]{display:none!important}#admin-studio[data-admin-mode="settings"]>.workspace-head,#admin-studio[data-admin-mode="settings"]>#admin-status{grid-column:1/-1}#admin-studio[data-admin-mode="settings"]>.admin-group-nav{grid-column:1;grid-row:3/span 2;display:flex;flex-direction:column;align-items:stretch}#admin-studio[data-admin-mode="settings"]>.admin-nav,#admin-studio[data-admin-mode="settings"]>.admin-pane{grid-column:2}#admin-studio[data-admin-mode="products"]{display:block}#admin-studio[data-admin-mode="products"][hidden]{display:none!important}@media(max-width:850px){#admin-studio[data-admin-mode="settings"]{display:block}#admin-studio[data-admin-mode="settings"]>.admin-group-nav{flex-direction:row}}
@@ -2747,4 +2762,35 @@ body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden])
 @media(max-width:800px){
  body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden]){display:block!important}
  #workspace #admin-studio[data-settings-directory]>.admin-group-nav{position:static;max-height:32dvh}
+}
+
+/* Drinks PO screen: keep each product and its controls on a single baseline.
+   Let the supplier panel scroll when the full product name needs more room. */
+@media screen {
+ body.ops-unified #workspace #po-live-main #po-order-table {
+  & > div {min-width:0}
+  & .po-unified-table {table-layout:auto;width:100%!important;min-width:0!important}
+  & .po-unified-table thead {position:static;width:auto;height:auto;clip-path:none;overflow:visible}
+  & .po-unified-table thead th, & .po-unit-col, & .po-product-name, & .po-row-action {white-space:nowrap;overflow-wrap:normal;word-break:normal}
+  & .po-unified-table .po-product-col {width:auto!important;min-width:0!important}
+  & .po-product-line {grid-template-columns:96px max-content!important}
+  & .po-product-text {flex-wrap:nowrap;gap:5px}
+  & .po-product-name {flex:none}
+  & .po-inline-calc-note {align-items:center;justify-content:center;align-self:center}
+  & .po-unified-table .po-num {width:52px!important;min-width:48px}
+  & .po-unified-table .po-order-qty {width:78px!important}
+  & .po-unified-table .po-row-action {width:68px!important;text-align:center;white-space:nowrap}
+  & td.po-row-action > :is(.po-select-product,.po-visible-remove) {display:inline-flex;vertical-align:middle;margin:0}
+  & td.po-row-action .po-select-product {margin-right:6px}
+ }
+}
+@media screen and (min-width:951px) {
+ body.ops-unified #workspace #po-live-main .po-calculation-layout:has(#po-calc-input-panel:not([hidden]) #po-drink-servings[hidden]) {
+  grid-template-columns:minmax(340px,1fr) minmax(0,3fr);
+  &:has(#po-drink-split label:nth-child(3 of :not([hidden]))) {grid-template-columns:minmax(456px,1fr) minmax(0,3fr)}
+ }
+}
+@media screen and (max-width:950px) {
+ body.ops-unified #workspace #po-live-main .po-calculation-sidebar #po-recipe-inputs:has(#po-drink-servings[hidden]) #po-drink-split {max-width:42vw;overflow-x:auto}
+ body.ops-unified #workspace #po-live-main #po-recipe-inputs #po-drink-split label {flex-shrink:0}
 }
