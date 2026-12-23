@@ -1,3 +1,4 @@
+import {travelRates,travelRows} from "./public/vehicle-travel.mjs";
 import {inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officeEquipmentStockDemand} from "./office-warehouse-demand.mjs";
@@ -183,7 +184,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   // Session bar timings are server-managed through the revision-checked shared timing endpoint.
   ...(Array.isArray(old?.barSessionTimings)?{barSessionTimings:old.barSessionTimings}:{}),
   ...(old?.operationalTimingVersion===1?{operationalTimingVersion:1,operationalTimingSessions:old.operationalTimingSessions||[],customMealTimings:old.customMealTimings||[]}:{}),
-  staffNote:txt(x.staffNote,240),staffing:{...(plannerPay?{plannerPay}:{}),teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
+  staffNote:txt(x.staffNote,240),staffing:{...(masters.mileage&&s.journeys!==undefined?{journeys:travelRows(s.journeys,masters.mileage,old?.staffing?.journeys,admin)}:old?.staffing?.journeys?{journeys:old.staffing.journeys}:{}),...(plannerPay?{plannerPay}:{}),teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
     managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single"),...(a.financeExtraId?{financeExtraId:txt(a.financeExtraId,64),financeExtraRevision:a.financeExtraRevision}:{})})).filter(a=>a.managerId),a=>a.managerId),
     roleAgencies:Object.fromEntries(Object.entries(dict(s.roleAgencies??old?.staffing?.roleAgencies)).filter(([k])=>E.STAFF.includes(E.canonicalStaffRole(k))).map(([k,v])=>[E.canonicalStaffRole(k),optionalKey(v)])),
     chefAssignments:array(s.chefAssignments??old?.staffing?.chefAssignments,50).map(a=>({agencyId:optionalKey(a.agencyId),name:txt(a.name,90),count:q(a.count,1000),shift:select(a.shift,["Single","Double"],"Single")})).filter(a=>a.count),
@@ -483,7 +484,8 @@ function cleanState(raw,prior,masters,admin){
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(allVenues.map(v=>v.id));
  const workflow=cleanWorkflow(admin?(x.workflow??prior.workflow):prior.workflow,prior.workflow);
  const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
- const statusMasters={...masters,locations:poLocations(masters.productRows||[],masters.vendorRows||[],prior.warehouseMatches),fields:prior.fields,workflow,staffMatrix,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
+ const mileage=admin&&x.travelRates!==undefined?travelRates(x.travelRates,prior.teams||[],prior.staffRecords||[],prior.travelRates):prior.travelRates||{};
+ const statusMasters={...masters,mileage,locations:poLocations(masters.productRows||[],masters.vendorRows||[],prior.warehouseMatches),fields:prior.fields,workflow,staffMatrix,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
   if(!planIds.has(ev.planId)||!venueIds.has(ev.venueId)&&old?.venueId!==ev.venueId)bad("Choose an existing plan and venue.");
@@ -511,7 +513,7 @@ function cleanState(raw,prior,masters,admin){
  const gridRaw=dict(x.gridDefaults??prior.gridDefaults);
  const gridDefaults=admin?{width:select(gridRaw.width,["Fit","Standard","Wide"],"Standard"),spacing:select(gridRaw.spacing,["Compact","Standard","Roomy"],"Standard")}:prior.gridDefaults;
 
- return {venueArchive:prior.venueArchive||{},venueFieldArchive:prior.venueFieldArchive||{},cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
+ return {travelRates:mileage,venueArchive:prior.venueArchive||{},venueFieldArchive:prior.venueFieldArchive||{},cclgRules:admin?cleanCCLGRules(x.cclgRules??prior.cclgRules):prior.cclgRules||{},workflow,temporaryVenues:retainRegisteredVenues(temporaryVenues,previous,events),plans,events,fields,stock,venueProfiles:profiles,staffRecords,teams,suppliers,warehouseMatches,gridDefaults,staffMatrix};
 }
 async function loadReviewedCCLGOffers(db,masters){
  masters.reviewedCCLGOffers=(await db.prepare("SELECT * FROM r22_supplier_offers WHERE available=1 AND price_basis='hire'").all()).results||[];
@@ -736,7 +738,7 @@ async function projected(db,rec,access,masters,dispatchIds=null){
   return {id:x.id,name:x.name,master:true,type:types[0]||"",types};
  });
  const suppliers=[...d.suppliers.filter(y=>!String(y.id).startsWith("vendor-")&&!masters.suppliers.some(x=>M.norm(x.name)===M.norm(y.name))),...masterSuppliers,{id:"warehouse-unit",name:"Warehouse / Unit",type:"Warehouse"}];
- return {smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),variant:String(p.variant||p.variety||""),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,rateHistory,whatsapp,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,...(whatsapp!==undefined?{whatsapp}:{})}:{})};}),managers,
+ return {...((admin||planner||finance)&&can(access.session,"staffTiming")?{travelRates:d.travelRates||{}}:{}),smartRoutingRules,cclgRules:admin||planner?d.cclgRules||{}:{},cclgRoutes:admin||planner?cclgRouteOptions(masters,locations):{},cclgProducts:admin||planner?mappedProductOptions(masters.ingredients,locations):{},glassProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>displayCategory(p)==="Glassware").map(([id,p])=>({id,name:String(p.item),pack:glassCrateSize(p),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],equipmentProducts:admin||planner?Object.entries(masters.ingredients).filter(([,p])=>isUnitEquipmentProduct(p)).map(([id,p])=>({id,name:String(p.item),variant:String(p.variant||p.variety||""),locations:(locations[id]||[]).map(x=>warehouseSource(x.source)?unitRoute:x.name)})):[],workflow:d.workflow||{},version:1,methodV2:true,live:true,plans:d.plans,fields:[...new Set([...baseFields,...d.fields,...venues.flatMap(v=>Object.keys(v.facilities||{}))])],events,reportEventIds:reportEventIds(visible,access),...(admin?{staffingDirectoryAudit:staffingDirectoryDiagnostics(d)}:{}),venues,people:masters.people,teams:(d.teams||[]).map(t=>{const {mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,rateHistory,whatsapp,...agency}=t;return {...agency,roles:[...new Set((agency.roles||[]).map(E.canonicalStaffRole))],...(admin||finance?{mailGroup,managerProfiles,hourlyRate,chefSingleShiftRate,chefDoubleShiftRate,porterSingleShiftRate,porterDoubleShiftRate,...(whatsapp!==undefined?{whatsapp}:{})}:{})};}),managers,
   staffRecords:!can(access.session,"staffTiming")?[]:(d.staffRecords||[]).map(r=>{const {rate,singleShiftRate,doubleShiftRate,email,drivingAllowancePence,licenceExpiry,rateHistory,whatsapp,...x}=r;return {...x,role:E.canonicalStaffRole(x.role),...(admin||finance?{rate,singleShiftRate,doubleShiftRate,email,...(whatsapp!==undefined?{whatsapp}:{}),...(drivingAllowancePence!==undefined?{drivingAllowancePence}:{}),...(licenceExpiry!==undefined?{licenceExpiry}:{})}:{})};}),suppliers,users,staffMatrix:M.cleanStaffMatrix(d.staffMatrix),gridDefaults:d.gridDefaults||{width:"Standard",spacing:"Standard"},warehouseMatches:admin?d.warehouseMatches||{}:{},stock:admin?d.stock:{},unitInventory:inventory,financeInventory,officeInventory,
   venueProfiles:admin?d.venueProfiles:{},supplierProfiles:admin?d.suppliers:[],customItems:admin?[...masters.items,...unitItems]:[]};
 }
@@ -1823,7 +1825,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     masters.staffingSheets=await staffingSheetsFor(db,[input.event],new Map([[old.id,old]]));
     if(input.event.cclg?.deliveries?.some(d=>d.supplierOffer))await loadReviewedCCLGOffers(db,masters);
     const venues=[...masters.venues,...temporaryFor(rec.data.temporaryVenues,plannerEvents(rec.data.events,session))].map(v=>pickVenue(v,rec.data));
-    const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
+    const saved=cleanEvent(staffingGuard(input.event,old,session),old,false,workflow,{...masters,mileage:rec.data.travelRates||{},venues,fields:rec.data.fields,workflow,staffMatrix:rec.data.staffMatrix});
     for(const key of ["cclg","linen","furniture","ice"]){
      if(access.exclusive||!can(session,"orders","edit")){if(old[key])saved[key]=old[key];else delete saved[key];}
      else if(input.event[key])updateCCLGRouting(saved,old,{...masters,cclgRules:rec.data.cclgRules},poLocations(masters.productRows||[],masters.vendorRows||[],rec.data.warehouseMatches),key);
@@ -1912,7 +1914,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   if(newIds.length&&await db.prepare("SELECT 1 FROM ops_event_removal_archive WHERE restored_at IS NULL AND event_id IN (SELECT value FROM json_each(?)) LIMIT 1").bind(JSON.stringify(newIds)).first())return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
   if(raw.staffingDirectoryEdit===true&&(!admin||!can(session,"staffTiming","edit")))return fail("ROLE_FORBIDDEN",403);
   Object.assign(raw.state,preserveStaffingDirectory(rec.data,raw.state,raw.staffingDirectoryEdit===true));
-  if(!can(session,"staffTiming","edit"))raw.state.staffMatrix=rec.data.staffMatrix;
+  if(!can(session,"staffTiming","edit")){raw.state.staffMatrix=rec.data.staffMatrix;delete raw.state.travelRates;}
   raw.state.events=(raw.state.events||[]).map(e=>{
    const old=before.get(e.id),safe=staffingGuard(e,old,session);
    if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];

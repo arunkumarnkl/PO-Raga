@@ -1,3 +1,4 @@
+import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
@@ -165,7 +166,7 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false,
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
+  const clean={travelRates:state.travelRates,plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     if(creation)load(await api("/api/planning/event",{revision,...creation}),selected);
     else if(role==="Planner"){
@@ -1429,7 +1430,7 @@ function staffCalcPanel(e,{legacy=false}={}){
    }
   };
   form(title,header+counterTools+staffingControls(e)+
-   '<details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Enter passenger seats and a one-way vehicle price. Estimates are temporary.</p><div data-waves></div></details>' ,async f=>{
+   '<div data-mileage></div><details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Enter passenger seats and a one-way vehicle price. Estimates are temporary.</p><div data-waves></div></details>' ,async f=>{
       if($("staff-chef-editor")?.hasUnsavedStaffing?.())throw Error("Save Kitchen Staffing before saving Operations staffing.");
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
@@ -1450,17 +1451,19 @@ function staffCalcPanel(e,{legacy=false}={}){
        const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
        if(new Set(managerIds).size!==managerIds.length)throw Error("The same Event Manager cannot be assigned twice.");
        const current=event(e.id);if(!current)throw Error("Event is no longer available. Reopen Staffing Planner.");
+       const trips=mileage();if(role==="OPM")state.travelRates=trips.rates;
        current.calc=calc;current.financeStaffShifts=linkedStaff;current.waiterShifts=floor;current.barShifts=bar;current.specialShifts=[...specialties,...(current.specialShifts||[]).filter(x=>x.role==="Kitchen Porter")];
       const chefAssignments=s.chefAssignments||[];
       for(const k of ["Chef","Kitchen Porter"])counts[k]=E.staffCount(s,k);
       counts["Event Manager"]=(val(f,"manager")?1:0)+managerAssignments.filter(m=>!m.financeExtraId).length||(!s.managerId&&!(s.managerAssignments||[]).length?E.staffCount(s,"Event Manager"):0);
       const roleAgencies=Object.fromEntries(roles.flatMap((k,i)=>f.has("roleAgency"+i)?[[k,val(f,"roleAgency"+i)]]:[]));
-      current.staffing={...s,...(role==="OPM"&&f.has("plannerPayShift")?{plannerPay:{useAssigned:!val(f,"staffingPlanner"),plannerId:val(f,"staffingPlanner")||current.plannerId,shift:val(f,"plannerPayShift")}}:{}),teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
+      current.staffing={...s,journeys:trips.rows,...(role==="OPM"&&f.has("plannerPayShift")?{plannerPay:{useAssigned:!val(f,"staffingPlanner"),plannerId:val(f,"staffingPlanner")||current.plannerId,shift:val(f,"plannerPayShift")}}:{}),teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
       if(!legacy)return store("Staffing updated.");
       $("staff-calc-result").textContent="Calculating and saving…";
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
     },{save:legacy?"Calculate and save":"Save staffing",extra:`<button type="button" data-sheet-preview="${html(e.id)}">Event Sheet preview</button>`+button("Upload event sheet","event-sheet",e.id)+(canNotifyStaff()?button("Email saved staffing","email-staffing",e.id)+button("WhatsApp saved staffing","whatsapp-staffing",e.id):"")});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
+  const mileage=mountTravel(frm.querySelector("[data-mileage]"),state,e,role==="OPM");
   const travel=frm.querySelector("[data-travel]"),out=travel.querySelector("[data-waves]"),rates=new Map();
   function travelEstimate(){
    if(!travel.open)return;
