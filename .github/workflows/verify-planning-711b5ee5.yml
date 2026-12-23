@@ -1,0 +1,40 @@
+name: Approved isolated planning QA 711b5ee5
+on:
+  push:
+    branches: ['release/verify-planning-711b5ee5-20261223']
+    paths: ['.github/workflows/verify-planning-711b5ee5.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-menu-qa-unified-deploy
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: ${{ github.event.before == '711b5ee5bb757e4a8e335a808bd78b9094cfc36f' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Verify QA version and public boundaries
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path){const r=await fetch(base+path,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(35000)});const j=await r.json();assert.ok(r.ok&&j.success,'Cloudflare verification failed HTTP '+r.status);return j.result;}
+          const ids=['851daa51-a7f1-4804-a6ba-e1f406fbd328'];
+          const worker='ragasaan-po-menu-staging';const d=(await cf('/workers/scripts/'+worker+'/deployments')).deployments[0];
+          assert.equal(d.versions[0].version_id,ids[0]);assert.equal(d.versions[0].percentage,100);
+          const host='https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev';
+          for(const [p,status,marker] of [['/',200,'ops-global-dispatch'],['/api/auth/me',401,'LOGIN_REQUIRED'],['/api/ops/events',401,'LOGIN_REQUIRED'],['/api/po/orders',401,'LOGIN_REQUIRED'],['/cclg-engine.mjs',200,'confirmPODelivery'],['/planning.mjs',200,'Select service in Event Sheet'],['/event-seating-ui.mjs',200,'Live edits have no verified declarations'],['/related-settings.mjs',200,'settingsContextFor']]){
+           let ok=false;for(let i=0;i<12;i++){try{const r=await fetch(host+p,{redirect:'manual',signal:AbortSignal.timeout(15000)});assert.equal(r.status,status);assert.ok((await r.text()).includes(marker));ok=true;break;}catch(e){if(i===11)throw e;await new Promise(r=>setTimeout(r,3000));}}assert.ok(ok);console.log('QA verified '+p);
+          }
+          console.log(JSON.stringify({qaVersion:ids[0],deployment:d.id,candidate:'711b5ee5bb757e4a8e335a808bd78b9094cfc36f'}));
+          
+          NODE
