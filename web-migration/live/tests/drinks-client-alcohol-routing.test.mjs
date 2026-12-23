@@ -182,3 +182,29 @@ test("Dinner-only approved alcohol package recipe is calculated in Dinner and re
  assert.ok(result.issues.some(x=>x.includes("allocate recipe servings")));
  assert.ok(!result.order.some(row=>row.id==="1"));
 });
+
+test("approved alcohol package excludes unchosen legacy and hybrid alcohol formula rows, but keeps approved recipe and selected bottle demand",()=>{
+ const fixture=structuredClone(data);
+ fixture.ingredients.push(["11","Unselected rum","Rum","Supplier",1,"ml",750,1,12],["12","Unselected whisky","Whisky","Supplier",1,"ml",750,1,20]);
+ fixture.po_rules.push(["legacy-rum","Dinner","11","Spirits","6","individual","Any"]);
+ fixture.hybridGuides=[{ingredient_id:"12",meal:"Dinner",method:"fixed",fixed_units:4,rate:0,active:true}];
+ const input=plan();
+ delete input.packagePolicy.alcoholService;
+ input.packagePolicy.scopes=[{type:"alcohol",packageId:"event-custom-alcohol",sessions:["Dinner"]}];
+ input.packagePolicy.items=[
+  {kind:"recipe",packageId:"event-custom-alcohol",productName:"Test cocktail",sessions:["Dinner"]},
+  {kind:"product",packageId:"event-custom-alcohol",ref:"product:10",groupId:"beer",sessions:["Dinner"]}
+ ];
+ input.alcoholPackage=true;input.halls={Default:"Main"};
+ input.drinks=[{name:"Test cocktail",session:"Dinner",servings:100}];
+ input.alcohol=[{id:"10",service:"Bar",override:24}];
+ let result=calculateOrder(fixture,input);
+ assert.ok(!result.order.some(r=>r.id==="11"||r.id==="12"));
+ assert.ok(!result.breakdownRows.some(r=>r.id==="11"||r.id==="12"));
+ assert.equal(result.order.find(r=>r.id==="1").quantity,4);
+ assert.equal(result.order.find(r=>r.id==="10").quantity,1);
+ delete input.packagePolicy;
+ result=calculateOrder(fixture,input);
+ assert.equal(result.order.find(r=>r.id==="11").quantity,6);
+ assert.equal(result.order.find(r=>r.id==="12").quantity,4);
+});
