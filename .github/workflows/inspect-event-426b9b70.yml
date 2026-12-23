@@ -1,0 +1,39 @@
+name: Inspect Worker versions 426b9b70
+on:
+  push:
+    branches: ['release/inspect-event-426b9b70-20261223']
+    paths: ['.github/workflows/inspect-event-426b9b70.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-menu-qa-unified-deploy
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: ${{ github.event.before == '426b9b70ca612dd141b0d427ab368e099cb8b5e8' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Read active deployments
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const token=process.env.CLOUDFLARE_API_TOKEN, account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,body){const r=await fetch(base+path,{headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{method:'POST',body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(35000)});const j=await r.json();assert.ok(r.ok&&j.success,'Cloudflare check failed '+path+' HTTP '+r.status);return j.result;}
+          for(const worker of ['ragasaan-po-menu-staging','ragasaan-po-live']){
+            const d=(await cf('/workers/scripts/'+worker+'/deployments')).deployments[0];
+            assert.equal(d.versions[0].percentage,100);
+            const version=d.versions[0].version_id;
+            const v=await cf('/workers/scripts/'+worker+'/versions/'+version);
+            console.log(JSON.stringify({worker,deployment:d.id,version,created:d.created_on,message:v.annotations?.['workers/message']||d.annotations?.['workers/message']}));
+          }
+          NODE
