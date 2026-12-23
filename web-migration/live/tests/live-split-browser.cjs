@@ -649,6 +649,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"11:00","Lunch package starts bar preparation 90 minutes before lunch");
  await agency.getByLabel("Bar Staff opening",{exact:true}).selectOption("20:00");
  await agency.getByLabel("Bar Staff closing",{exact:true}).selectOption("00:00");
+ assert.match(await agency.locator("[data-day-plan]").innerText(),/Bar lunch · 2 short at 11:00/,"Manual time edits refresh bar coverage immediately");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator(".staff-live-table-wrap").first().locator(".staff-live-table").count(),1,"All staffing allocation rows use one table");
  assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),0);

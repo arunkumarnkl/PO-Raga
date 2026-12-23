@@ -345,6 +345,7 @@ export function barMeals(e){
 export function barDemand(e,matrix,bands){
  const {lunch,evening}=barMeals(e),pax=Math.max(lunch,evening);
  const qty=n=>n>0?(bands.find(b=>n<=b.max)?.count??bands.at(-1).count+Math.ceil((n-bands.at(-1).max)/matrix.barStepGuests)):null;
- const count=qty(pax);
- return {count,pax,lunchCount:qty(lunch),eveningCount:qty(evening),basis:count==null?"":JSON.stringify([pax,matrix.barStepGuests,...bands.flatMap(b=>[b.max,b.count]),...(lunch?[lunch,evening]:[])])};
+ const lunchCount=lunch>0?lunch<=250?2:3+Math.ceil(Math.max(0,lunch-400)/100):null;
+ const eveningCount=qty(evening),count=Math.max(lunchCount||0,eveningCount||0)||null;
+ return {count,pax,lunchCount,eveningCount,basis:count==null?"":JSON.stringify([pax,matrix.barStepGuests,...bands.flatMap(b=>[b.max,b.count]),...(lunch?[lunch,evening,lunchCount]:[])])};
 }

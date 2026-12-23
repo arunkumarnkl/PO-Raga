@@ -36,3 +36,22 @@ test("Four reception roles start before reception and stop at dessert or six hou
   delete e.calc.receptionStart;assert.equal(shift().start,"");
  }
 });
+
+import {barCoverage} from "../public/staffing-summary.mjs";
+test("Lunch-only fixed thresholds leave evening bands separate",()=>{
+ for(const [pax,qty] of [[1,2],[250,2],[251,3],[350,3],[351,3],[400,3],[401,4],[500,4],[501,5],[700,6],[701,7]]){
+  const e=event(lunch,dinner);e.sessions[1].pax=pax;
+  const r=suggest(e);assert.equal(r.lunchCount,qty);assert.equal(r.eveningCount,2);
+ }
+});
+test("Live bar cover follows edits, handovers, add-ons and overnight closes",()=>{
+ const e=event(lunch,dinner);e.sessions[1].pax=200;e.sessions[2].pax=320;
+ const r=suggest(e),shift=bar(e),rows=[{...shift,count:2}];
+ const calc=()=>barCoverage(r,e.calc,shift,rows);
+ assert.equal(calc().lunch.missing,0);assert.equal(calc().evening.missing,1);
+ rows.push({count:1,start:"15:00",end:"00:30",finance:true});
+ assert.equal(calc().evening.missing,1);
+ rows[1].finance=false;assert.equal(calc().evening.missing,0);
+ rows[0].end="22:30";assert.deepEqual(calc().evening,{min:1,missing:2,time:"22:30"});
+ rows[0].start="12:30";assert.equal(calc().lunch.missing,2);
+});

@@ -1334,6 +1334,7 @@ function staffRowState(row,status){
  const apply=row.querySelector("[data-staff-apply]"),clear=row.querySelector("[data-staff-clear]");
  if(apply)apply.hidden=!["pending","cleared"].includes(status);if(clear)clear.hidden=["pending","cleared"].includes(status);
 }
+function shiftConfig(e,f){return {...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>f.elements[k]).map(k=>[k,f.elements[k].value]))};}
 function updatePendingStaffRows(frm,e){
  for(const row of frm.querySelectorAll("[data-staff-primary]")){
   if(staffRowField(row,"Draft").value!=="pending")continue;
@@ -1520,7 +1521,7 @@ function staffCalcPanel(e,{legacy=false}={}){
      if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd|Description|Agency|Role)$/.test(target.name||"")){
       const draft=staffRowField(row,"Draft").value;
       if(["pending","cleared"].includes(draft)&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name)){
-       const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(row,"Count").value;staffRowState(row,"active");
+       const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");
       }else if(draft==="saved"){row.dataset.staffState="active";const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent="Edited · not saved";}
      }
      if(/^counter/.test(target.name||"")&&!target.checkValidity())return;
@@ -2245,11 +2246,11 @@ host.addEventListener("click",ev=>{
       staffRowState(row,"pending");
       const active=state.events.find(x=>x.id===frm.dataset.staffEventId);
       if(active){
-       const calc={...active.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>frm.elements[k]).map(k=>[k,frm.elements[k].value]))};
+       const calc=shiftConfig(active,frm);
        updatePendingStaffRows(frm,{...active,calc});
       }
      }
-     const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(row,"Count").value;staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
+     const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
     }
     case "staff-clear-shift":{
      const row=b.closest("[data-staff-primary]"),frm=$("active-form");if(!row||!frm)break;
@@ -2264,15 +2265,15 @@ host.addEventListener("click",ev=>{
      if(primary&&["pending","cleared"].includes(staffRowField(primary,"Draft").value)){
       if(staffRowField(primary,"Draft").value==="cleared"){
        staffRowState(primary,"pending");
-       const calc={...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>frm.elements[k]).map(k=>[k,frm.elements[k].value]))};
+       const calc=shiftConfig(e,frm);
        updatePendingStaffRows(frm,{...e,calc});
       }
-      const demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(primary,"Count").value;staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
+      const demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=primary.dataset.peak||staffRowField(primary,"Count").value;staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
      }
      const target="staff-allocation-"+sub;
      if(!frm||$(target)?.querySelectorAll("[data-live-shift]").length>=149){failure("This event can hold up to 150 actual staffing rows.");break;}
-     const config={...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(key=>frm.elements[key]).map(key=>[key,frm.elements[key].value]))};
-     const row=staffTimeSuggestion({...e,calc:config},targetRole,"");
+     const config=shiftConfig(e,frm);
+     const row=(sub==="bar"&&frm.barNext)||staffTimeSuggestion({...e,calc:config},targetRole,"");
      $(target)?.insertAdjacentHTML("beforeend",staffShiftRow({...row,role:targetRole,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
      $(target)?.lastElementChild?.querySelector('[name="allocationCount"]')?.focus();refreshStaffLabour(frm);break;
     }

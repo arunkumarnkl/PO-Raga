@@ -102,6 +102,30 @@ export function dayTeams(peak,opening,start,finish,second,dessert,relay=false){
  ...(extra?[["Second",extra,second,dessert]]:[]),
  ...(closing?[["Closing",core,dessert,finish]]:[])];
 }
+// Compute the weakest point of each service from shift boundaries, including overnight closes.
+export function barCoverage(rec,t,shift,rows){
+ const minutes=v=>{if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(v||""))return null;const [h,m]=v.split(":").map(Number);return h*60+m;};
+ const coverage=(start,end,need)=>{
+  let a=minutes(start),b=minutes(end);
+  if(!need||a==null||b==null||b===a)return null;
+  if(b<a)b+=1440;
+  const arr=[];
+  for(const r of rows){
+   let x=minutes(r.start),y=minutes(r.end);
+   if(r.finance||!r.count||x==null||y==null||x===y)continue;
+   if(y<x)y+=1440;
+   for(const d of [-1440,0,1440])if(x+d<b&&y+d>a)arr.push({x:x+d,y:y+d,n:r.count});
+  }
+  const times=[a,...arr.map(r=>r.y).filter(x=>x>a&&x<b)].sort((x,y)=>x-y);
+  let min=Infinity,when=a;
+  for(const time of times){
+   const n=arr.reduce((n,r)=>n+(r.x<=time&&time<r.y?r.n:0),0);
+   if(n<min){min=n;when=time;}
+  }
+  return {min,missing:Math.max(0,need-min),time:[Math.floor(when/60)%24,when%60].map(n=>String(n).padStart(2,"0")).join(":")};
+ };
+ return {lunch:coverage(shift.start,t.lunchEnd,rec.lunchCount),evening:coverage(t.receptionStart||t.dinnerStart||t.barOpen||t.lunchEnd,shift.end,rec.eveningCount)};
+}
 export function dayAdvice(frm,e,M,state,actual){
  const totals=frm.querySelector("#staff-live-totals");if(!totals)return;
  let box=frm.querySelector("[data-day-plan]");
@@ -111,6 +135,7 @@ export function dayAdvice(frm,e,M,state,actual){
   totals.closest("table").before(box);
   box.querySelector("input").onchange=()=>frm.refreshStaffAdvice();
  }
+ frm.barNext=null;
  const preview=M.staffingSuggestions(state,e),t=M.staffingTimingConfig(e.calc||{}),alerts=[],lines=[];
  for(const [key,role] of Object.entries(M.staffingRoles)){
   const rec=preview[key],peak=rec?.count,label=staffingRoleLabel(role);
@@ -119,7 +144,7 @@ export function dayAdvice(frm,e,M,state,actual){
   const rows=list.map(row=>{
    const read=k=>row.querySelector('[name="allocation'+k+'"]')?.value;
    if(!["saved","active"].includes(read("Draft"))||read("Cancelled")==="1")return null;
-   return {start:read("Start"),end:read("End"),count:+read("Count")};
+   return {finance:!!read("FinanceId"),start:read("Start"),end:read("End"),count:+read("Count")};
   }).filter(Boolean);
   const onDuty=teamPeak(rows),target=Number(list.find(r=>r.hasAttribute("data-staff-primary"))?.querySelector("[data-required-index]")?.value||0);
   for(const [name,n] of [["scheduled",onDuty],["target",target]])if(n>peak&&(name==="scheduled"||n!==onDuty))alerts.push(label+" "+name+" "+n+" exceeds calculated "+peak+" (+"+(n-peak)+")");
@@ -129,7 +154,32 @@ export function dayAdvice(frm,e,M,state,actual){
   const sessions=staffingSessionSuggestions(M,e,preview).floor;
   const second=[t.breakfastStart,t.lunchStart,t.dinnerStart].find((v,i)=>v&&Number(sessions[i])>opening);
   const dessert=roundShiftClock(t.dessertStart||t.dessertEnd||"",true),relay=floor&&box.querySelector("input").checked;
-  if(!floor&&shift.breakMinutes)lines.push("Same bar team through evening · 30 min unpaid break after lunch");
+  if(!floor&&rec.lunchCount){
+   const primary=list.find(r=>r.hasAttribute("data-staff-primary"));
+   const pending=primary?.querySelector('[name="allocationDraft"]')?.value==="pending";
+   if(primary){
+    primary.dataset.peak=String(peak);
+    if(pending&&!target)primary.querySelector('[name="allocationCount"]').value=rec.lunchCount;
+   }
+   const standard=rows.filter(x=>!x.finance);
+   if(pending)standard.push({...shift,count:target||rec.lunchCount});
+   const cover=barCoverage(rec,t,shift,standard);
+   const extra=(e.financeExtraDemand||[]).filter(x=>x.key==="staff:Bar staff"&&x.target==="Staffing"&&x.status==="Confirmed").reduce((a,x)=>a+Number(x.quantity||0),0);
+   lines.push("Bar · Lunch "+rec.lunchCount+" ("+(shift.start||"set lunch time")+"–"+(shift.end||"set finish")+")"+(rec.eveningCount?" · 30 min unpaid after lunch · Evening "+rec.eveningCount:""));
+   if(extra)lines.push("Confirmed bar add-ons +"+extra+" · Assign separately in Finance extra rows");
+   for(const key of ["lunch","evening"]){
+    if(!rec[key+"Count"])continue;
+    const c=cover[key];
+    if(!c){alerts.push("Check "+key+" bar times");continue;}
+    if(c.missing)alerts.push("Bar "+key+" · "+c.missing+" short at "+c.time);
+   }
+   if(cover.evening?.missing){
+    const n=cover.evening.missing;
+    lines.push("Additional bar +"+n+" · "+(t.lunchEnd||"set lunch close")+"–"+shift.end);
+    if(t.lunchEnd)frm.barNext={label:"Additional bar",start:t.lunchEnd,end:shift.end,count:n,breakMinutes:0};
+   }
+   continue;
+  }
   const groups=dayTeams(peak,opening,shift.start,shift.end,roundShiftClock(second||""),dessert,relay);
   lines.push(label+" · Peak "+peak+" · "+groups.map(([team,n,a,b])=>team+" "+n+" ("+(a||"set start")+"–"+(b||"set end")+")").join(" · "));
   if(relay&&(!shift.end||!dessert||dessert===shift.end))alerts.push("Check dessert and closing times for the handover");
