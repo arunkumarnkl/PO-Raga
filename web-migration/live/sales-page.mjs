@@ -66,7 +66,7 @@ async function home(){
  const gal=grid(box);for(const item of meta.gallery)media(gal,item.id,item.description)}
  const search={},filter=field(main,'Find by event, owner, stage or client',search,'q','search'),rows=el(main,'div');
  function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
- const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',r.stage+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',r.title+' · '+r.client);p(text,date(r.date));btn(a,'Open',()=>openCase(r.id),'sub')}
+ const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',r.stage+(r.unanswered?' · '+r.unanswered+' awaiting reply':'')+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',r.title+' · '+r.client);p(text,date(r.date));btn(a,'Open',()=>openCase(r.id),'sub')}
  if(!rows.children.length)p(rows,'No matching enquiries.')}
  filter.addEventListener('input',draw);draw()
 }
@@ -171,8 +171,23 @@ async function openCase(key){
  line(payments,'Outstanding',gbp(total-r.paid));
  const terms=panel(main,'Terms & cancellation');p(terms,d.terms||'Terms not entered');
  if(d.signature){el(terms,'h3','Accepted by '+d.signature.name);p(terms,d.signature.agreement);p(terms,'Revision '+d.signature.revision+' · '+new Date(d.signature.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK');el(terms,'small','Recorded by typed signature')}
- if(d.requests?.length){const a=panel(main,'Requests for Sales review');for(const v of d.requests){
-  el(a,'strong',date(v.at)+(v.afterSignature?' · Post-contract add-on':' · Requested changes'));p(a,[v.text,...v.choices,...(v.selections||[]).map(s=>[s.session,s.course,s.name,...(s.items||[])].filter(Boolean).join(' · '))].filter(Boolean).join('\n'))}}
+ if(d.requests?.length){const a=panel(main,'Requests for Sales review');for(const [index,v] of d.requests.entries()){
+  const card=el(a,"article");
+  el(card,'strong',date(v.at)+(v.afterSignature?' · Post-contract add-on':' · Requested changes'));p(card,[v.text,...v.choices,...(v.selections||[]).map(s=>[s.session,s.course,s.name,...(s.items||[])].filter(Boolean).join(' · '))].filter(Boolean).join('\n'));
+  if(v.reply){
+   el(card,'strong','Sales reply · '+date(v.reply.at));p(card,v.reply.message);
+  }else{
+   el(card,'small','Awaiting Sales reply');
+   if(!client&&r.write){
+    const form=el(card,'div',null,'screen'),answer={index};
+    field(form,'Reply visible to the client',answer,'message','area').maxLength=2000;
+    btn(form,'Save reply',()=>{
+     if(!answer.message?.trim())throw Error('Enter a reply for the client');
+     if(confirm('Show this reply in the proposal? This leaves the price and contract unchanged.'))return act('reply',answer)
+    })
+   }
+  }
+ }}
  async function act(action,data){const result=await api(action,data);if(result.url){location.assign(result.url);return}await openCase(id);if(result.message)alertUser(result.message);return result}
  if(client){
   const req=panel(main,d.signature?'Add to your booking':'Menu & package choices','screen');

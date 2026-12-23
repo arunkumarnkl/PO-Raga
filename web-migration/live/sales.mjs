@@ -69,7 +69,7 @@ export async function salesRoute(request,env,{session,options,create}={}){
    return res({ok:true});
   }
   if(!client&&action==='list'){
-   const rows=await all("SELECT id,stage,rev,updated,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0);
+   const rows=await all("SELECT id,stage,rev,updated,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0);
    const opts=sales?await options():{};
    return res({ok:true,rows,profile,admin,finance,sales,username:session.username,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
   }
@@ -117,21 +117,34 @@ export async function salesRoute(request,env,{session,options,create}={}){
    const selections=[];
    if(x.food?.length||x.drinks?.length){
     const menu=await catalogue(db);
+    const meal=pick=>{
+     check(d.sessions.some(m=>m.name===pick.session),'Choose a meal from this proposal');
+     return pick.session;
+    };
     for(const pick of list(x.food,100)){
      const dish=menu.dishes.find(m=>m.id===pick.id&&m.revision===pick.revision);
      check(dish,'Dish changed. Reload the menu.');
-     selections.push({id:dish.id,name:dish.name,revision:dish.revision,session:str(pick.session,48),course:str(pick.course,60)});
+     selections.push({id:dish.id,name:dish.name,revision:dish.revision,session:meal(pick),course:str(pick.course,60)});
     }
     for(const pick of list(x.drinks,20)){
      const pkg=menu.packages.find(m=>m.id===pick.id);
      check(pkg&&pick.revision===menu.revision,'Package changed. Reload the menu.');
      const items=list(pick.items,100).map(label=>{check(pkg.groups.some(g=>g.choices.some(c=>c.label===label)));return str(label,220)});
-     selections.push({id:pkg.id,name:pkg.name,revision:menu.revision,session:str(pick.session,48),items});
+     selections.push({id:pkg.id,name:pkg.name,revision:menu.revision,session:meal(pick),items});
     }
    }
    const text=str(x.text,3000);
    check(text||selections.length||choices.length,'Select an option or enter a change');
    await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
+   return res({ok:true,id});
+  }
+  if(action==='reply'&&write){
+   const request=Number.isInteger(x.index)&&d.requests?.[x.index];
+   check(request&&!request.reply,'Request unavailable or already answered',409);
+   const message=str(x.message,2000);
+   check(message,'Enter a reply for the client');
+   request.reply={message,at:now()};
+   await persist(row.stage,d);
    return res({ok:true,id});
   }
   if(action==='save'&&write){
