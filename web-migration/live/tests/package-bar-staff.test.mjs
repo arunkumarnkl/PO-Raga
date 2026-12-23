@@ -27,8 +27,8 @@ test("Lunch only, evening only, no drinks, table only and breakfast",()=>{
  const e=event();delete e.approvedDrinksPackages;e.drinkPackages={"Breakfast + Lunch":{base:"Soft Drink Package"},Dinner:{alcohol:true}};
  assert.equal(bar(e).breakMinutes,30);
 });
-test("Hostess and Mixologist start before reception and stop at dessert or six hours",()=>{
- for(const role of ["Hostess","Mixologist"]){
+test("Four reception roles start before reception and stop at dessert or six hours",()=>{
+ for(const role of ["Hostess","Mixologist","Butler","Wine waiter"]){
   const e=event(lunch,dinner),shift=()=>staffingShiftSuggestion(M,e,role,1);
   assert.equal(shift().start,"16:45");assert.equal(shift().end,"22:00");
   e.calc.dessertEnd="23:30";assert.equal(shift().end,"22:45");

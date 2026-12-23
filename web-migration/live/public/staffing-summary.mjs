@@ -12,7 +12,7 @@ export function breakMinuteChoices(saved=0){
 export function staffingRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
 export function staffingShiftSuggestion(M,e,role,count,matrix={}){
  const base={label:staffingRoleLabel(role)+" shift",count:Number(count)>0?count:"",breakMinutes:0};
- if(["Hostess","Mixologist"].includes(role)){
+ if(["Hostess","Mixologist","Butler","Wine waiter"].includes(role)){
   const x=M.specialistShift(e,role);
   return {...base,start:x?.start||"",end:x?.end||""};
  }
