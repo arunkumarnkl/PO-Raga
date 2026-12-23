@@ -356,11 +356,13 @@ export function mountDrinksPackages({call,$,getProfile,say}){
    else if(data.canEdit&&browseType){
     actions.className="ops-work-actions";
     const active=()=>token===serial&&profile===getProfile()&&!host.hidden;
-    button(actions,"Manage packages",async()=>{
+    const openMaster=async(review=false)=>{
      if(!active())return;
      actions.hidden=true;
-     await mountPackageMaster({host:body,call,active,type:browseType,back:()=>open("","",browseType)});
-    });
+     await mountPackageMaster({host:body,call,active,type:browseType,review,back:()=>open("","",browseType)});
+    };
+    button(actions,"Manage packages",()=>openMaster());
+    button(actions,"Review single variants",()=>openMaster(true));
    }else actions.hidden=true;
    if(data.canSelect&&(requestedEventId||data.customAlcoholBases?.length||data.customSoftBases?.length)){actions.hidden=false;planButton=button(actions,"Plan event packages",async()=>{
     body.replaceChildren(make("p","Loading assigned events…"));try{
@@ -1043,7 +1045,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
 
 
  // Admin-only master editor uses the existing revision-checked API.
-export async function mountPackageMaster({host,call,active=()=>true,type="",back}){
+export async function mountPackageMaster({host,call,active=()=>true,type="",back,review=false}){
  const doc=host.ownerDocument;
  const make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const btn=(parent,label,fn)=>{const n=make("button",label);n.type="button";n.onclick=fn;parent.append(n);return n;};
@@ -1058,7 +1060,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
  host.replaceChildren(make("p","Loading package master…"));
  let data;try{data=await call("/api/drinks-packages");}catch(e){if(active())host.replaceChildren(make("p",e.message));return;}
  if(!active())return;if(!data.canEdit){host.replaceChildren(make("p","Administrator access required."));return;}
- let draft=structuredClone(data.packages),selected="",busy=false,dirty=false;
+ let draft=structuredClone(data.packages),selected=review?"@variants":"",busy=false,dirty=false;
  const changed=()=>{dirty=true;};
  const newId=prefix=>prefix+"-"+crypto.randomUUID().slice(0,12);
  const serviceIds=new Set(["no-drinks","table-only","standard-soft","standard-soft-mixers","soft-drinks-mixers"]);
