@@ -114,23 +114,27 @@ export async function salesRoute(request,env,{session,options,create}={}){
   if(client&&action==='request'){
    check((d.requests||[]).length<50,'Please contact Sales for further changes');
    const choices=list(x.choices).map(i=>{check(Number.isInteger(i)&&d.lines[i]?.extra);return i});
+   check(new Set(choices).size===choices.length,'Remove repeated extras');
    const selections=[];
+   const sessionFor=pick=>{
+    check(d.sessions.some(m=>m.name===pick.session),'Select an event meal');
+    return pick.session;
+   };
    if(x.food?.length||x.drinks?.length){
     const menu=await catalogue(db);
-    const meal=pick=>{
-     check(d.sessions.some(m=>m.name===pick.session),'Choose a meal from this proposal');
-     return pick.session;
-    };
     for(const pick of list(x.food,100)){
      const dish=menu.dishes.find(m=>m.id===pick.id&&m.revision===pick.revision);
      check(dish,'Dish changed. Reload the menu.');
-     selections.push({id:dish.id,name:dish.name,revision:dish.revision,session:meal(pick),course:str(pick.course,60)});
+     check(['Canapés','Starter','Main Course','Dessert','Live Station','Other'].includes(pick.course),'Select a course');
+     check(!selections.some(s=>s.id===dish.id&&s.session===pick.session&&s.course===pick.course),'Dish already selected');
+     selections.push({id:dish.id,name:dish.name,revision:dish.revision,session:sessionFor(pick),course:str(pick.course,60)});
     }
     for(const pick of list(x.drinks,20)){
      const pkg=menu.packages.find(m=>m.id===pick.id);
      check(pkg&&pick.revision===menu.revision,'Package changed. Reload the menu.');
-     const items=list(pick.items,100).map(label=>{check(pkg.groups.some(g=>g.choices.some(c=>c.label===label)));return str(label,220)});
-     selections.push({id:pkg.id,name:pkg.name,revision:menu.revision,session:meal(pick),items});
+     check(!selections.some(s=>s.items&&s.id===pkg.id&&s.session===pick.session),'Package already selected');
+     const items=packageItems(pkg,pick.groups);
+     selections.push({id:pkg.id,name:pkg.name,revision:menu.revision,session:sessionFor(pick),items});
     }
    }
    const text=str(x.text,3000);
@@ -202,4 +206,20 @@ export async function salesRoute(request,env,{session,options,create}={}){
   }
   return res({error:'No available action or pending checkout'},409);
  }catch(err){return res({error:err.status?err.message:'Unable to complete this request. Check the current revision.'},err.status||500)}
+}
+
+export function packageItems(pkg,groups){
+ const result=[],seen=new Set();
+ for(const entry of list(groups,100)){
+  const group=pkg.groups.find(g=>g.id===entry.id);
+  check(group&&!group.fixed&&!seen.has(group.id),'Reload drinks options');
+  seen.add(group.id);
+  const labels=list(entry.labels,100);
+  check(new Set(labels).size===labels.length&&(!group.limit||labels.length<=group.limit),'Review '+group.name);
+  for(const label of labels){
+   check(group.choices.some(c=>c.label===label),'Invalid drinks choice');
+   result.push(group.name+' · '+str(label,220));
+  }
+ }
+ return list(result,100);
 }

@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
-import {salesRoute,ready} from "../sales.mjs";
+import {salesRoute,ready,packageItems} from "../sales.mjs";
 const db=new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
 db.exec("INSERT INTO sales_profiles VALUES('s','Sales','sales@example.test','',1)");
@@ -35,7 +35,30 @@ test('Signed revision, add-on requests, independent payment, scoped access and b
  const finance={session:{id:'f',finance:true}};
  assert.ok((await api(bank,finance)).ok);assert.ok((await api(bank,finance)).error);
  assert.equal((await guest('open')).paid,25000);
- assert.ok((await api({action:'revoke',id,rev:5})).ok);assert.ok((await guest('open')).error);
- assert.equal(db.prepare('SELECT count(*) n FROM sales_records').get().n,5);
+ const reply={action:'reply',id,rev:5,index:0,message:'Consider a juice bar.'};
+ assert.equal((await api({action:'list'})).rows[0].unanswered,1);
+ assert.ok((await guest('reply',reply)).error);
+ assert.ok((await api(reply,finance)).error);
+ assert.ok((await api({...reply,message:'   '})).error);
+ assert.ok((await api(reply)).ok);
+ assert.ok((await api(reply)).error);
+ assert.ok((await api({...reply,rev:6})).error);
+ const reviewed=await guest('open');
+ assert.equal(reviewed.data.requests[0].reply.message,reply.message);
+ assert.equal(reviewed.stage,'Confirmed');
+ for(const k of ['signature','lines','schedule'])assert.deepEqual(reviewed.data[k],signed.data[k]);
+ assert.equal(reviewed.paid,25000);
+ assert.equal((await api({action:'list'})).rows[0].unanswered,0);
+ assert.ok((await api({action:'revoke',id,rev:6})).ok);assert.ok((await guest('open')).error);
+ assert.equal(db.prepare('SELECT count(*) n FROM sales_records').get().n,6);
  assert.throws(()=>ready({...signed.data,schedule:[]}));
+});
+
+test('Drinks choices stay within the selected group and its limit',()=>{
+ const pkg={groups:[{id:'juice',name:'Juice',limit:1,choices:[{label:'Apple'},{label:'Orange'}]},{id:'water',fixed:true,choices:[{label:'Still'}]}]};
+ const apple={id:'juice',labels:['Apple']};
+ assert.deepEqual(packageItems(pkg,[apple]),['Juice · Apple']);
+ for(const invalid of [[apple,apple],[{id:'juice',labels:['Apple','Orange']}],[{id:'water',labels:['Still']}],[{id:'juice',labels:['Still']}],[{id:'missing',labels:[]}]]){
+  assert.throws(()=>packageItems(pkg,invalid));
+ }
 });
