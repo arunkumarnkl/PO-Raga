@@ -27,3 +27,10 @@ export function planningReads(profile,delay=ms=>new Promise(resolve=>setTimeout(
   return item.task.finally(()=>{if(current===item)current=undefined;});
  };
 }
+
+export function missingMealServices(event){
+ return (event.floorBasis||[]).filter(row=>row.pax>0&&!String(row.style||"").trim()&&!/^(reception|canap[eé]s)$/i.test(row.session)).map(row=>row.session);
+}
+export function planningFailure(message){
+ return /does not provide an export|dynamically imported module/i.test(message)?"Save other open work, then reload this page to load matching modules. "+message:message;
+}

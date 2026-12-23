@@ -1,4 +1,4 @@
-import {planningReads} from "./planning-read.mjs";
+import {planningReads,missingMealServices,planningFailure} from "./planning-read.mjs";
 import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
@@ -204,8 +204,7 @@ function show(title, content) {
 }
 function failure(message) {
   const area = $("form-error");
-  if(/does not provide an export|dynamically imported module/i.test(message))message="Save other open work, then reload this page to load matching modules. "+message;
-  errorPopup(message,area||$("notice"));
+  errorPopup(planningFailure(message),area||$("notice"));
 }
 function form(title, body, onSubmit, { save = "Save", extra = "" } = {}) {
   show(title, `<form id="active-form">${body}<p id="form-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">${html(save)}</button>${extra}${button("Cancel","close")}</div></form>`);
@@ -1119,7 +1118,7 @@ function staffingWorkspace(){
  const matching=list.map(e=>{
   const sheet=staffingProgress?.get(e.id),venue=E.venueFor(state,e)?.name||"Venue not set",title=sheet?.title||e.title||e.eventType||venue;
   const validSessions=(e.sessions||[]).filter(s=>Number(s.pax)>0),saved=Number(sheet?.revision)>0;
-  const missing=(e.floorBasis||[]).filter(x=>x.pax>0&&!String(x.style||"").trim()&&!/^(reception|canapes)$/i.test(x.session)).map(x=>x.session);
+  const missing=missingMealServices(e);
   const ready=saved&&validSessions.length>0&&!missing.length,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||""))||/review/i.test(sheet?.sections?.find(s=>s.id==="staffing")?.status||""),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
   const status=notRequired?"Not required":needsReview?"Needs review":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":missing.length?"Select service in Event Sheet · "+missing.join(", "):"Guest counts required";
   return {e,venue,title,sheet,validSessions,ready,done,notRequired,status,activity:needsReview?"Staffing review required":e.staffing?.status==="Awaiting confirmation"?"Awaiting agency confirmation":e.staffing?.status==="Confirmed"?"Staffing confirmed":done?"Staffing planned":ready&&!notRequired?"Staffing to plan":""};
