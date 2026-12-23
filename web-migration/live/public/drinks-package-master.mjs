@@ -2027,9 +2027,9 @@ const catalogueVariants=new Map(Object.entries({
  "Sparkling water": "Sparkling Water Hildon 1litr",
  "Still water": "Still Water Hildon 1litr",
  "Tanqueray": "Tanqueray 750ml",
- "Tequila Gold": "Sierra Tequila Gold 750ml",
+ "Tequila Gold": "Jose Cuervo Gold 750ml",
  "Tequila Rose": "Tequila Rose 750ml",
- "Tequila Silver": "Sierra Tequila Silver 750ml",
+ "Tequila Silver": "Jose Cuervo Silver 750ml",
  "Tropical": "Tropical Juice 1lit",
  "Woodford Reserve": "Woodford Reserve"
 }));
