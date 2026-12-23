@@ -31,3 +31,15 @@ test("standalone soft Dinner recipe also has an explicit Dinner field",()=>{
  standalone.selection.soft[0].selected.mocktails=[];
  assert.equal(packageDrinkSessions(null,standalone),null);
 });
+
+test("approved Dinner-only custom alcohol recipes expose Dinner servings even in a shared hall",()=>{
+ const alcohol={type:"alcohol",packageId:"event-custom-alcohol",sessions:["Dinner"]};
+ const item={kind:"recipe",packageId:alcohol.packageId,productName:"Gin & Tonic",sessions:["Dinner"]};
+ const active=packageDrinkSessions(event([alcohol],[item],[{name:"Dinner",pax:100}]));
+ assert.deepEqual(active,["Dinner"]);
+ assert.equal(groupServiceDrinks([{name:item.productName,servings:25}],active).get(item.productName).Dinner,25);
+ assert.equal(groupServiceDrinks([{name:item.productName,servings:25}],active).get(item.productName).Reception,0);
+ assert.equal(packageDrinkSessions(event([alcohol],[])),null);
+ const both={...alcohol,sessions:["Reception","Dinner"]};
+ assert.deepEqual(packageDrinkSessions(event([both],[{...item,sessions:both.sessions}])),["Reception","Dinner"]);
+});

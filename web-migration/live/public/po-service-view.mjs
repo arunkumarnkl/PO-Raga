@@ -16,6 +16,9 @@ export function packageDrinkSessions(event,standalone){
  const early=(approved?.items||[]).filter(i=>i.kind==="recipe").flatMap(i=>i.sessions.filter(s=>["Breakfast","Lunch"].includes(s)));
  const softRecipe=(approved?.items||[]).some(i=>i.kind==="recipe"&&soft.some(scope=>scope.packageId===i.packageId&&i.sessions.some(s=>scope.sessions.includes(s))));
  if(approved&&(early.length||soft.length&&alcohol.length||softRecipe))return SERVICE_DRINK_SESSIONS.filter(s=>early.includes(s)||[...soft,...alcohol].some(scope=>scope.sessions.includes(s)&&["Reception","Dinner"].includes(s)));
+ // A named alcohol-only recipe retains its approved meal(s), not the legacy Reception default.
+ const alcoholRecipeSessions=(approved?.items||[]).filter(i=>i.kind==="recipe"&&alcohol.some(scope=>scope.packageId===i.packageId&&i.sessions.some(s=>scope.sessions.includes(s)))).flatMap(i=>i.sessions);
+ if(alcoholRecipeSessions.length)return SERVICE_DRINK_SESSIONS.filter(s=>alcoholRecipeSessions.includes(s));
  const selectedSoftRecipe=selection?.soft.some(x=>x.packageId!=="no-drinks"&&Object.entries(x.selected||{}).some(([key,choices])=>/cocktail|mocktail/.test(key)&&Array.isArray(choices)&&choices.length>0));
  if(selection?.alcohol&&selection.soft.some(x=>["Breakfast","Lunch"].includes(x.session)&&x.packageId!=="no-drinks")||selectedSoftRecipe)return SERVICE_DRINK_SESSIONS.filter(s=>standalone.sessions?.some(x=>x.name===s&&Number(x.pax)>0)&&(selection.alcohol||selection.soft.some(x=>x.session===s&&x.packageId!=="no-drinks")));
  return null;

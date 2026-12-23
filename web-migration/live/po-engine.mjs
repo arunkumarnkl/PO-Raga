@@ -373,13 +373,21 @@ for(const drink of input.drinks||[]){
   if(evening.length===1){groupedDrinks[evening[0]].push(drink);continue;}
   if(!evening.length){m.issues.push(drink.name+": enter an explicit approved meal session.");continue;}
  }
+ // Named approved recipes retain their meal scope even for alcohol-only packages.
+ if(!servicePolicy){
+  const recipeSessions=[...new Set((input.packagePolicy?.items||[]).filter(x=>x.kind==="recipe"&&x.productName===drink.name).flatMap(x=>x.sessions||[]))].filter(s=>SERVICE_SESSIONS.includes(s));
+  if(recipeSessions.length){
+   if(drink.session&&recipeSessions.includes(drink.session)){groupedDrinks[drink.session].push(drink);continue;}
+   if(!drink.session&&recipeSessions.length===1){groupedDrinks[recipeSessions[0]].push(drink);continue;}
+   if(Number(drink.servings)>0)m.issues.push(drink.name+": allocate recipe servings to the approved meal/session.");
+   continue;
+  }
+ }
  // Scoped drinks retain their session even when all meals use the same room.
  if(drink.session&&(softSession(drink.session)||alcoholSessionApproved(drink.session)||mixedHalls&&["Reception","Dinner"].includes(drink.session))){groupedDrinks[drink.session].push(drink);continue;}
  if(!servicePolicy&&softScopes.length&&alcoholScopes.length){
   // Unallocated servings must not silently inherit an unrelated alcohol package.
   if(drink.session){m.issues.push(drink.name+": recipe session not approved.");continue;}
-  const recipeSessions=[...new Set((input.packagePolicy.items||[]).filter(x=>x.kind==="recipe"&&x.productName===drink.name).flatMap(x=>x.sessions||[]))];
-  if(recipeSessions.length===1&&SERVICE_SESSIONS.includes(recipeSessions[0])){groupedDrinks[recipeSessions[0]].push(drink);continue;}
   if(drink.servings>0){m.issues.push(drink.name+": allocate recipe servings to the approved meal/session.");continue;}
  }
  if(!mixedHalls){groupedDrinks.Reception.push(drink);continue;}

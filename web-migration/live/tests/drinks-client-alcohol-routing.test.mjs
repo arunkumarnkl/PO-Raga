@@ -158,3 +158,27 @@ test("Alcohol classification also recognizes generic alcohol, whiskey and bourbo
  for(const category of ["Alcohol","Whiskey","Bourbon","Cider","Bitters","Whisky-Bourbon/US"])assert.equal(isAlcoholProduct({category}),true,category);
  for(const category of ["Zero Beers","Non-alcoholic wines","Alcohol-free beer","0.0% Beer"])assert.equal(isAlcoholProduct({category}),false,category);
 });
+
+test("Dinner-only approved alcohol package recipe is calculated in Dinner and rejects a wrong or ambiguous meal",()=>{
+ const input=plan();
+ delete input.packagePolicy.alcoholService;
+ input.packagePolicy.scopes=[{type:"alcohol",packageId:"event-custom-alcohol",sessions:["Dinner"]}];
+ input.packagePolicy.items=[{kind:"recipe",packageId:"event-custom-alcohol",productName:"Test cocktail",sessions:["Dinner"]}];
+ input.alcoholPackage=true;input.alcohol=[];input.halls={Default:"Main"};
+ for(const drinks of [[{name:"Test cocktail",servings:100}],[{name:"Test cocktail",session:"Dinner",servings:100}]]){
+  input.drinks=drinks;
+  const result=calculateOrder(data,input),vodka=result.breakdownRows.find(r=>r.id==="1");
+  assert.equal(vodka.sessionQuantities.Reception,0);
+  assert.equal(vodka.sessionQuantities.Dinner,4);
+ }
+ input.drinks=[{name:"Test cocktail",session:"Reception",servings:100}];
+ let result=calculateOrder(data,input);
+ assert.ok(result.issues.some(x=>x.includes("allocate recipe servings")));
+ assert.ok(!result.order.some(row=>row.id==="1"));
+ input.packagePolicy.scopes[0].sessions=["Reception","Dinner"];
+ input.packagePolicy.items[0].sessions=["Reception","Dinner"];
+ input.drinks=[{name:"Test cocktail",servings:100}];
+ result=calculateOrder(data,input);
+ assert.ok(result.issues.some(x=>x.includes("allocate recipe servings")));
+ assert.ok(!result.order.some(row=>row.id==="1"));
+});
