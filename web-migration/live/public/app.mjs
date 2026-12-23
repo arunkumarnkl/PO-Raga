@@ -335,6 +335,21 @@ function setCompanyLogo(value){
 }
 function show(id){if(id==="login")void refreshPinLogin();if(id==="workspace")void refreshPinSettings();for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){resetWarehouseAlert();companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
 async function call(path,method="GET",data=null,extra={},signal){
+ // Share only overlapping identical workspace reads. Writes invalidate the
+ // group before dispatch; completed results never persist as a cache.
+ if(method!=="GET")call.inflight?.clear();
+ if(signedIn&&method==="GET"&&data===null&&!signal&&extra&&Object.keys(extra).length===0&&
+    ["/api/auth/me","/api/ops/events","/api/portfolio/events","/api/po/workspace-settings","/api/appearance","/api/po/titles","/api/admin/studio/titles"].includes(path)){
+  const group=call.inflight??=new Map(),prior=group.get(path);
+  if(prior&&prior.profile===signedIn)return structuredClone(await prior.task);
+  const entry={profile:signedIn,task:requestJSON(path,method,data,extra,signal)};
+  group.set(path,entry);
+  try{return structuredClone(await entry.task);}
+  finally{if(group.get(path)===entry)group.delete(path);}
+ }
+ return requestJSON(path,method,data,extra,signal);
+}
+async function requestJSON(path,method,data,extra,signal){
  const headers={...extra};if(data!==null)headers["Content-Type"]="application/json";
  if(signedIn?.csrf&&method!=="GET")headers["X-CSRF-Token"]=signedIn.csrf;
  const request=()=>fetch(path,{method,signal,credentials:"same-origin",headers,body:data===null?undefined:JSON.stringify(data),cache:"no-store"});
@@ -347,6 +362,7 @@ async function call(path,method="GET",data=null,extra={},signal){
   const hint=response.headers.get("retry-after")?.trim();
   const ms=!hint?(400+Math.random()*400)*2**attempt:/^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
   if(!Number.isFinite(ms)||ms>3000)break;
+   response.body?.cancel().catch(()=>{});
    await new Promise(resolve=>setTimeout(resolve,Math.max(attempt?1000:350,ms)));
    if(signal?.aborted||profile!==signedIn)throw new DOMException("Cancelled","AbortError");
    response=await request();

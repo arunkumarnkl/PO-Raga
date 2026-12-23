@@ -48,3 +48,15 @@ test("Persistent failure stops after three reads and preserves the safe Ray ID",
  await assert.rejects(call("/api/ops/events"),/HTTP 503 · Ref abc-LHR/);
  assert.equal(count,3);
 });
+
+test("Concurrent module reads share one 503 retry sequence and return independent objects",async()=>{
+ const f=fixture(proxy("0")),url="/api/ops/events";
+ const [a,b]=await Promise.all([f.call(url),f.call(url)]);
+ assert.equal(f.count(),2);a.ok=false;assert.equal(b.ok,true);
+ await f.call(url);assert.equal(f.count(),3);
+});
+test("An intervening write separates workspace reads and is never replayed",async()=>{
+ const f=fixture(Response.json({ok:true})),url="/api/ops/events";
+ await Promise.all([f.call(url),f.call("/api/test","POST",{}),f.call(url)]);
+ assert.equal(f.count(),3);
+});
