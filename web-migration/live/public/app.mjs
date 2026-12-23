@@ -153,27 +153,6 @@ function showWorkspaceTabs(group,activeId=""){
 }
  const toolPanels=["dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace","staff-profiles-workspace","venue-profiles-workspace"];
  const toolButtons=["open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book","open-staff-profiles","open-venues"];
- function renderRelatedSettings(active){
-  const host=$("ops-related-settings");if(!host)return;
-  const rows=[]; // Master Settings is the single entry point for configuration.
-  host.replaceChildren();host.hidden=!rows.length;
-  if(!rows.length)return;
-  const title=document.createElement("strong");
-  title.textContent="This page · Settings";
-  host.append(title);
-  for(const item of rows){
-   const button=document.createElement("button");
-   button.type="button";button.className="secondary";
-   button.textContent=item.access+" · "+item.label;
-   button.setAttribute("aria-label",item.access+" "+item.label);
-   button.addEventListener("click",()=>{
-    document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{
-     pane:item.pane,dataset:item.dataset||"",view:item.view||""
-    }}));
-   });
-   host.append(button);
-  }
- }
  // Header controls delegate to the existing visible controls; no duplicate save path.
  const pageActionSpecs={
   "ops-event-workspace":[["Sync & Save",'button[data-ops-sync="yes"]'],["Re-use",'[data-event-reuse-top]']],
@@ -238,7 +217,7 @@ function showWorkspaceTabs(group,activeId=""){
   else if(operation==="staffProfiles"||operation==="venues")showWorkspaceTabs("resource",operation==="venues"?"open-venues":"open-staff-profiles");
   else showWorkspaceTabs(null);
   setThemeScope(active==="po-workspace"?"drinks":active==="planning-workspace"?"planning":"workspace");
-  renderRelatedSettings(active);
+
   observeHeaderActions(active?$(active):null);
  }
 function drinkGroup(c){

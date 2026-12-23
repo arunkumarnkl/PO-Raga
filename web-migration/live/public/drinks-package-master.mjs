@@ -1576,6 +1576,7 @@ function arrivalTier(p){
  const groups=p.groups.slice();
  for(const id of ids){
   const i=groups.findIndex(g=>g.kind==="recipe"&&g.id===id);
+  if(groups[i]?.ownChoices)continue;
   const group={choices:[],formula:{method:"existing-po",servingsPerGuest:null},...groups[i],id,kind:"recipe",name:(id==="cocktails"?"Cocktails":"Mocktails")+" (arrival only)",limit:2,optional:false,unrestricted:false,fixed:false};
   if(i<0)groups.push(group);else groups[i]=group;
  }
@@ -1664,13 +1665,16 @@ export function normalizePackageMaster(input){
    const choices=unique(g.choices.map(c=>{if(!obj(c))throw Error("INVALID_CHOICE");const label=str(c.label,120);if(!label)throw Error("INVALID_CHOICE");if(c.defaultSelected!==undefined&&typeof c.defaultSelected!=="boolean")throw Error("INVALID_DEFAULT_SELECTION");let defaultSessions;if(c.defaultSessions!==undefined){if(p.type!=="soft"||!Array.isArray(c.defaultSessions)||c.defaultSessions.length>20)throw Error("INVALID_DEFAULT_SESSIONS");defaultSessions=unique(c.defaultSessions.map(s=>{const value=str(s,48);if(!value)throw Error("INVALID_DEFAULT_SESSIONS");return value;}),x=>x);}return {label,ref:str(c.ref||"",120),...(c.defaultSelected===true?{defaultSelected:true}:{}),...(defaultSessions!==undefined?{defaultSessions}:{})};}),c=>c.label.toLowerCase());
    if(limit!==null&&g.kind==="product"&&limit>choices.length)throw Error("LIMIT_EXCEEDS_OPTIONS");
    if(!g.fixed){const effective=effectivePackageGroup({...g,choices,limit});const sessions=new Set(choices.flatMap(c=>c.defaultSessions||[]));if(limit!==null&&choices.filter(c=>c.defaultSelected).length>limit)throw Error("DEFAULT_SELECTION_EXCEEDS_LIMIT");if(effective.limit!==null&&[...sessions].some(session=>choices.filter(c=>choiceDefaultForSession(c,session)).length>effective.limit))throw Error("SESSION_DEFAULT_SELECTION_EXCEEDS_LIMIT");}
-   const f=g.formula||{};if(!["existing-po","servings-per-guest","manual-review"].includes(f.method))throw Error("INVALID_FORMULA");
+   const f=g.formula||{};if(!["existing-po","servings-per-guest","shared-per-guest","manual-review"].includes(f.method))throw Error("INVALID_FORMULA");
    const rate=f.servingsPerGuest==null?null:num(f.servingsPerGuest,20);
-   if(f.method==="servings-per-guest"&&(g.kind!=="recipe"||rate===null||rate<=0))throw Error("RECIPE_RATE_REQUIRED");
+   if(g.ownChoices!==undefined&&typeof g.ownChoices!=="boolean")throw Error("INVALID_CATEGORY_SCOPE");
+   if(g.ownChoices&&limit!==null&&limit>choices.length)throw Error("LIMIT_EXCEEDS_OPTIONS");
+   if(f.method==="shared-per-guest"&&!["cocktails","mocktails"].includes(g.id))throw Error("INVALID_SHARED_CATEGORY");
+   if(["servings-per-guest","shared-per-guest"].includes(f.method)&&(g.kind!=="recipe"||rate===null||rate<=0))throw Error("RECIPE_RATE_REQUIRED");
    if(g.mixerGroup!==undefined&&typeof g.mixerGroup!=="boolean")throw Error("INVALID_MIXER_GROUP");
    if(g.unrestricted!==undefined&&typeof g.unrestricted!=="boolean")throw Error("INVALID_SELECTION_RULE");
    if(g.unrestricted===true&&limit!==null)throw Error("UNRESTRICTED_GROUP_HAS_LIMIT");
-   return {id:key(g.id),name,limit,fixed:g.fixed,...(g.mixerGroup!==undefined?{mixerGroup:g.mixerGroup}:{}),...(g.unrestricted===true?{unrestricted:true}:{}),...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
+   return {id:key(g.id),name,limit,fixed:g.fixed,...(g.ownChoices?{ownChoices:true}:{}),...(g.mixerGroup!==undefined?{mixerGroup:g.mixerGroup}:{}),...(g.unrestricted===true?{unrestricted:true}:{}),...(g.optional===true&&!g.fixed&&limit!==null?{optional:true}:{}),kind:g.kind,choices,formula:{method:f.method,servingsPerGuest:rate}};
   }),g=>g.id);
   if(p.mixerUpgrades!==undefined&&p.type!=="alcohol")throw Error("INVALID_MIXER_UPGRADES");
   const mixerUpgrades=normalizeMixerUpgrades(p.mixerUpgrades,groups);
@@ -1836,16 +1840,19 @@ function recipeAllowance(plan,sessions,groupId,type,service){
  for(const {name:session,pax} of sessions){
   if(!Number.isSafeInteger(pax)||pax<=0||!["Breakfast","Lunch","Reception","Dinner"].includes(session))continue;
   const items=(plan?.items||[]).filter(i=>i.kind==="recipe"&&i.groupId===groupId&&i.sessions.includes(session));
-  const names=new Set(items.filter(i=>i.formula?.method==="existing-po").map(i=>i.productName));
+  const shared=i=>["existing-po","shared-per-guest"].includes(i.formula?.method);
+  const names=new Set(items.filter(shared).map(i=>i.productName));
+  const rate=items.find(i=>i.formula?.method==="shared-per-guest")?.formula.servingsPerGuest??1;
   if(plan?.alcoholService){
    if(!service?.sessions.includes(session))continue;
    names.clear();
-   for(const name of service.names)if(!items.some(i=>i.productName===name&&i.formula?.method!=="existing-po"))names.add(name);
+   for(const name of service.names)if(!items.some(i=>i.productName===name&&!shared(i)))names.add(name);
   }else if(["Reception","Dinner"].includes(session)&&plan?.scopes?.some(s=>s.sessions.includes(session)&&!s.calculationMode&&s.packageId!=="no-drinks")){
    for(const r of plan.customRecipes||[])if(r.type===type)names.add(r.name);
   }
+  const total=packageServings(pax,rate);
   let index=0;
-  for(const name of names)result.push({name,session,servings:Math.floor(pax/names.size)+(index++<pax%names.size?1:0)});
+  for(const name of names)result.push({name,session,servings:Math.floor(total/names.size)+(index++<total%names.size?1:0)});
  }
  return result;
 }

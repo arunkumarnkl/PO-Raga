@@ -420,6 +420,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   clear(){clearAlerts();closeDialog(searchDialog);closeDialog(moreDialog);resetSearch();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
   highlight(module,subtitle=""){
    activeModule=module;syncCurrent();
+   document.dispatchEvent?.(new CustomEvent("ops:settings-context",{detail:module}));
    for(const b of navButtons()){if(b.dataset.opsModule===module)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");}
    const heading=workspaceHeading(module,subtitle),bar=$("ops-topbar");
    const title=bar?.querySelector?.("h1"),description=bar?.querySelector?.("p");

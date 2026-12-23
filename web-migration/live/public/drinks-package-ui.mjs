@@ -1080,6 +1080,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
  let data;try{data=await call("/api/drinks-packages");}catch(e){if(active())host.replaceChildren(make("p",e.message));return;}
  if(!active())return;if(!data.canEdit){host.replaceChildren(make("p","Administrator access required."));return;}
  let draft=structuredClone(data.packages),selected=review?"@variants":"",busy=false,dirty=false;
+ host.canLeavePackage=()=>!busy&&(!dirty||doc.defaultView.confirm("Discard unsaved package changes?"));
  const changed=()=>{dirty=true;};
  const newId=prefix=>prefix+"-"+crypto.randomUUID().slice(0,12);
  const serviceIds=new Set(["no-drinks","table-only","standard-soft","standard-soft-mixers","soft-drinks-mixers"]);
@@ -1089,19 +1090,30 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
  if(back)btn(tools,"Back to package preview",()=>{
   if(active()&&!busy&&(!dirty||doc.defaultView.confirm("Discard unsaved package changes?")))back();
  });
- const add=btn(tools,"+ Create soft package",()=>{
+ const alcoholMode=type==="alcohol";
+ const bases=draft.filter(p=>p.type===(alcoholMode?"alcohol":"soft")&&!serviceIds.has(p.id));
+ const template=select(tools,"Start from",[...(!alcoholMode?[["","Blank soft package"]]:[]),...bases.map(p=>[p.id,packageDisplayName(p)])],alcoholMode?"gold":"",()=>{});
+ const add=btn(tools,alcoholMode?"+ Create alcohol package":"+ Create soft package",()=>{
   if(busy)return;
   if(draft.length>=30){status.textContent="Maximum 30 package definitions.";return;}
-  const p={id:newId("soft"),name:"New soft package",type:"soft",price:0,duration:0,minGuests:0,enabled:false,groups:[],included:[],notes:"",mealAddOn:0,tableWineAddOn:0};
+  const source=draft.find(x=>x.id===template.value);
+  if(alcoholMode&&!source){status.textContent="Choose an alcohol package to copy.";return;}
+  const p=source?structuredClone(source):{type:"soft",price:0,duration:0,minGuests:0,groups:[],included:[],notes:"",mealAddOn:0,tableWineAddOn:0};
+  p.id=newId(p.type);p.name=source?source.name.slice(0,66)+" copy":"New soft package";p.enabled=false;
   draft.push(p);selected=p.id;changed();draw();
+  status.textContent="New package is disabled until you enable and save it. Review the name, price, choices and serving rates.";
+  editor.querySelector("input")?.focus();
  });
- add.hidden=type==="alcohol";
  const variants=btn(tools,"Review single variants",()=>{if(!busy){selected="@variants";draw();}});
  const house=type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")?btn(tools,"House wine settings",()=>{if(!busy){selected="@house";draw();}}):null;
  const save=btn(tools,"Save package master",async()=>{
   if(busy||!active())return;busy=true;save.disabled=add.disabled=true;editor.inert=true;
   try{
    for(const p of draft){
+    for(const g of p.groups)if(g.ownChoices){
+     if(g.limit!==null&&(!Number.isInteger(g.limit)||g.limit<0||g.limit>g.choices.length))throw Error(p.name+" · "+g.name+" · Check selection limit against available varieties.");
+     if(g.formula.method.endsWith("per-guest")&&!(g.formula.servingsPerGuest>0&&g.formula.servingsPerGuest<=20))throw Error(p.name+" · "+g.name+" · Enter a serving rate above 0 and up to 20.");
+    }
     if(!p.mixerUpgrades?.length)continue;
     for(const u of p.mixerUpgrades){
      const issue=message=>{throw Error(p.name+" · "+u.format+" · "+message);};
@@ -1195,26 +1207,53 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   });
   if(serviceIds.has(p.id)){editor.append(make("p","Existing service calculation mode is retained."));return;}
   editor.append(make("p","Choose products or recipes directly. Guest wording can be edited without changing the selected item. Session defaults override the general default."));
-  const groups=make("div");editor.append(groups);
+  const quick=make("div"),groups=make("div");quick.className="ops-work-actions";editor.append(quick,groups);
+  const expanded=new Set();
+  for(const [id,label] of [["cocktails","Cocktails"],["mocktails","Mocktails"]]){
+   if(p.groups.some(g=>g.id===id))continue;
+   const create=btn(quick,"+ "+label,()=>{
+    const g={id,name:label,kind:"recipe",ownChoices:true,fixed:false,limit:1,choices:[],formula:{method:"shared-per-guest",servingsPerGuest:1}};
+    g.choices=packageRecipeOptions(g,data.options.recipes).map(x=>({label:x.label,ref:x.id}));
+    p.groups.push(g);expanded.add(id);create.hidden=true;changed();drawGroups();
+   });
+  }
+  editor.append(make("small","Choice count controls the number of varieties. Shared servings per guest are divided across the selected recipes."));
+
   function drawGroups(){
    groups.replaceChildren();
    for(const g of p.groups){
-    const section=make("fieldset");section.append(make("legend",g.name),make("p",g.fixed?"Fixed inclusion: every mapped item is included.":g.limit===null?"No fixed choice count: eligible mappings define the available options.":"Selection limit: defines the permitted choices; the selected calculation method determines quantity."));groups.append(section);
-    const settings=make("div");settings.className="ops-work-fields";section.append(settings);
-    input(settings,"Category name",g.name,update(g,"name"));input(settings,"Fixed inclusion",g.fixed,update(g,"fixed"),"checkbox");input(settings,"Mixer category",g.mixerGroup??g.id==="mixers",update(g,"mixerGroup"),"checkbox");
-    const kind=select(settings,"Item source",[["product","Product Master"],["recipe","Recipe Book"]],g.kind,v=>{g.kind=v;g.choices=[];g.formula={method:"existing-po",servingsPerGuest:null};changed();drawGroups();});kind.disabled=g.choices.length>0;
+    const section=make("fieldset"),detail=make("details"),summary=make("summary");
+    section.style.cssText="border:1px solid #bc9c56;border-radius:8px;padding:8px;margin:6px 0;min-width:0";
+    section.append(make("legend",g.name));groups.append(section);
+    const settings=make("div"),extra=make("div");settings.className=extra.className="ops-work-fields";
+    section.append(settings,detail);detail.append(summary,extra);detail.open=expanded.has(g.id);
+    detail.ontoggle=()=>{if(detail.open)expanded.add(g.id);else expanded.delete(g.id);};
+    const own=()=>{g.ownChoices=true;changed();};
+    input(extra,"Category name",g.name,v=>{g.name=v;own();});
+    input(extra,"Mixer category",g.mixerGroup??g.id==="mixers",update(g,"mixerGroup"),"checkbox");
+    const kind=select(extra,"Item source",[["product","Product Master"],["recipe","Recipe Book"]],g.kind,v=>{g.kind=v;g.choices=[];g.formula={method:"existing-po",servingsPerGuest:null};own();drawGroups();});kind.disabled=g.choices.length>0;
     const effective=effectivePackageGroup(g);
-    const mode=effective.limit===null?"unlimited":effective.optional?"maximum":"exact";
-    select(settings,"Choice rule",[["unlimited","Unlimited"],["maximum","Maximum"],["exact","Exact selection"]],mode,v=>{
-     if(v==="unlimited"){g.limit=null;g.unrestricted=true;delete g.optional;}
-     else{g.limit=effective.limit??Math.min(1,g.choices.length);delete g.unrestricted;g.optional=v==="maximum";}
-     changed();drawGroups();
-    }).disabled=g.fixed;
-    const lim=input(settings,"Selection limit",effective.limit,v=>{g.limit=v;g.unrestricted=v===null;g.optional=v!==null&&mode==="maximum";changed();},"number",true);lim.step="1";lim.max="100";lim.disabled=g.fixed||mode==="unlimited";
-    select(settings,"Calculation method",[["existing-po","Existing PO rules"],...(g.kind==="recipe"?[["servings-per-guest","Recipe servings per guest"]]:[]),["manual-review","Manual review"]],g.formula.method,update(g.formula,"method"));
-    input(settings,"Servings per guest",g.formula.servingsPerGuest,update(g.formula,"servingsPerGuest"),"number",true);
+    const mode=g.fixed?"fixed":effective.limit===null?"unlimited":effective.optional?"maximum":"exact";
+    const automaticMixer=p.type==="alcohol"&&(g.mixerGroup??g.id==="mixers");
+    select(settings,"Choice rule",[["fixed","Include all"],["unlimited","Unlimited"],["maximum","Maximum"],["exact","Exact selection"]],mode,v=>{
+     g.fixed=v==="fixed";g.optional=v==="maximum";g.unrestricted=v==="unlimited";
+     g.limit=g.fixed||g.unrestricted?null:effective.limit??Math.min(1,g.choices.length);
+     own();drawGroups();
+    }).disabled=automaticMixer;
+    const lim=input(settings,"Selection limit",effective.limit,v=>{g.limit=v;own();},"number",true);
+    lim.step="1";lim.max="100";lim.disabled=g.fixed||mode==="unlimited"||automaticMixer;
+    const mix=g.kind==="recipe"&&["cocktails","mocktails"].includes(g.id);
+    select(settings,"Calculation method",[["existing-po",mix?"Default · 1 per guest":"Existing PO rules"],...(mix?[["shared-per-guest","Shared across recipes"]]:[]),...(g.kind==="recipe"?[["servings-per-guest","Per recipe"]]:[]),["manual-review","Manual review"]],g.formula.method,v=>{
+     g.formula.method=v;
+     g.formula.servingsPerGuest=v.endsWith("per-guest")?g.formula.servingsPerGuest||1:null;
+     own();drawGroups();
+    });
+    if(g.kind==="recipe"){
+     const rate=input(settings,"Servings per guest",g.formula.servingsPerGuest??(mix&&g.formula.method==="existing-po"?1:null),v=>{g.formula.servingsPerGuest=v;own();},"number",true);
+     rate.disabled=!g.formula.method.endsWith("per-guest");rate.max="20";
+    }
     const options=g.kind==="recipe"?packageRecipeOptions(g,data.options.recipes):data.options.products;
-    const list=make("div");list.className="ops-work-grid";section.append(list);
+    const list=make("div");list.className="ops-work-grid";detail.append(list);
     const source=g.kind==="recipe"?"Recipe Book":"Products";
     const describe=x=>[x.label,x.category,x.size&&!catalogueKey(x.label).replace(/ /g,"").includes(catalogueKey(x.size).replace(/ /g,""))?x.size:"",g.kind==="product"?"ID "+x.id.slice(8):""].filter(Boolean).join(" · ");
     function choose(current=null){
@@ -1239,7 +1278,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
       if(!active()||!section.isConnected)return box.close();
       try{
        selectCatalogueChoice(g,x,current,alias.value);
-       changed();kind.disabled=true;drawChoices();box.close();
+       own();kind.disabled=true;drawChoices();box.close();
        status.textContent=x.label+" selected. Save package master to confirm.";
       }catch(e){notice.textContent=e.message;}
      }
@@ -1280,6 +1319,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
      render();box.showModal();search.focus();
     }
     function drawChoices(){
+     summary.textContent="Choose varieties · "+g.choices.length+" available"+(g.ownChoices?" · Custom":"");
      kind.disabled=g.choices.length>0;
      list.replaceChildren();
      const table=make("table"),thead=make("thead"),header=make("tr"),tbody=make("tbody");for(const label of ["Guest wording",source,"Default",...(p.type==="soft"?["Default sessions"]:[]),""]){header.append(make("th",label));}thead.append(header);table.append(thead,tbody);list.append(table);
@@ -1297,14 +1337,34 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
        const override=input(sessionCell,"Use session defaults",Array.isArray(c.defaultSessions),v=>{if(v)c.defaultSessions=[];else delete c.defaultSessions;changed();drawChoices();},"checkbox");override.disabled=g.fixed;
        if(Array.isArray(c.defaultSessions)){const sessionInput=input(sessionCell,"Sessions (separate with ;)",c.defaultSessions.join("; "),v=>{c.defaultSessions=[...new Set(v.split(";").map(x=>x.trim()).filter(Boolean))];changed();});sessionInput.disabled=g.fixed;def.disabled=true;}
       }
-      btn(e,"Remove",()=>{g.choices.splice(g.choices.indexOf(c),1);changed();drawChoices();});
+      btn(e,"Remove",()=>{g.choices.splice(g.choices.indexOf(c),1);own();drawChoices();});
      }
     }
     const sourceCategories=[...new Set(options.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-    const sourceCategory=select(section,"Import from catalogue category",[["","Select category"],...sourceCategories.map(x=>[x,x])],"",()=>{});
-    btn(section,"+ Add category items",()=>{if(!sourceCategory.value)return;const existing=new Set(g.choices.map(c=>c.ref));const labels=new Set(g.choices.map(c=>c.label.trim().toLowerCase()));for(const item of options.filter(x=>x.category===sourceCategory.value)){if(existing.has(item.id)||labels.has(item.label.trim().toLowerCase())||g.choices.length>=150)continue;g.choices.push({label:item.label,ref:item.id});existing.add(item.id);labels.add(item.label.trim().toLowerCase());}changed();drawChoices();});
-    btn(section,"+ Add from "+source,()=>choose());drawChoices();
-    btn(section,"Remove category",()=>{if(confirm("Remove this category from the next master version? Approved event snapshots are retained.")){p.groups.splice(p.groups.indexOf(g),1);changed();drawGroups();}});
+    if(mix){
+     const types=make("div"),selectedTypes=new Set(),partial=new Set();
+     types.className="ops-work-fields";
+     detail.insertBefore(types,list);
+     for(const category of sourceCategories){
+      const matches=options.filter(x=>x.category===category);
+      const count=matches.filter(x=>g.choices.some(c=>c.ref===x.id)).length;
+      if(count===matches.length)selectedTypes.add(category);
+      const toggle=input(types,category+" ("+matches.length+")",count===matches.length,v=>{partial.delete(category);if(v)selectedTypes.add(category);else selectedTypes.delete(category);},"checkbox");
+      toggle.indeterminate=count>0&&count<matches.length;if(toggle.indeterminate)partial.add(category);
+     }
+     const feedback=make("small");
+     btn(types,"Use selected recipe categories",()=>{
+      const prior=new Map(g.choices.map(c=>[c.ref,c]));
+      const choices=options.filter(x=>selectedTypes.has(x.category)||partial.has(x.category)&&prior.has(x.id)).map(x=>prior.get(x.id)||{label:x.label,ref:x.id});
+      if(!choices.length||choices.length<(g.limit||0)){feedback.textContent="Choose enough recipes for the selection limit.";return;}
+      g.choices=choices;expanded.add(g.id);own();drawGroups();
+     });
+     types.append(feedback);
+    }
+    const sourceCategory=select(detail,"Import from catalogue category",[["","Select category"],...sourceCategories.map(x=>[x,x])],"",()=>{});
+    btn(detail,"+ Add category items",()=>{if(!sourceCategory.value)return;const existing=new Set(g.choices.map(c=>c.ref));const labels=new Set(g.choices.map(c=>c.label.trim().toLowerCase()));for(const item of options.filter(x=>x.category===sourceCategory.value)){if(existing.has(item.id)||labels.has(item.label.trim().toLowerCase())||g.choices.length>=150)continue;g.choices.push({label:item.label,ref:item.id});existing.add(item.id);labels.add(item.label.trim().toLowerCase());}own();drawChoices();});
+    btn(detail,"+ Add from "+source,()=>choose());drawChoices();
+    btn(detail,"Remove category",()=>{if(confirm("Remove this category from the next master version? Approved event snapshots are retained.")){p.groups.splice(p.groups.indexOf(g),1);changed();drawGroups();}});
    }
   }
   btn(editor,"+ Add category",()=>{p.groups.push({id:newId("group"),name:"New category",limit:null,unrestricted:true,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});

@@ -2723,3 +2723,28 @@ body.ops-unified #workspace .ops-allergen-legend{font-size:11px;margin:3px 0 5px
  body.ops-unified #workspace #ops-mobile-nav [aria-current=page]{box-shadow:inset 0 3px #80590e!important}
 }
 @media print{#event-context-trigger,#event-shortcuts{display:none!important}}
+
+/* The directory shares the existing permission-checked editors. */
+body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden]){
+ display:grid!important;grid-template-columns:clamp(185px,19vw,240px) minmax(0,1fr);gap:8px 16px;align-items:start;
+}
+#workspace #admin-studio[data-settings-directory]>.workspace-head,
+#workspace #admin-studio[data-settings-directory]>#admin-status{grid-column:1/-1}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav{
+ grid-column:1;grid-row:3 / span 2;display:block!important;position:sticky;top:64px;max-height:calc(100dvh - 92px);overflow:auto;
+ padding:9px;border:1px solid #d6bf82;border-radius:8px;background:#fffdf6;
+}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav :is(button,input){
+ width:100%;max-width:100%;min-width:0;display:block;text-align:left;margin:2px 0;white-space:normal;
+}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav strong{display:block;margin:14px 5px 5px;font-size:12px;color:#78570e}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav button{border-color:transparent;background:transparent;color:#322b1b}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav button:is(:hover,[aria-current]){
+ background:#f9edc8!important;border-color:#b38b2f!important;color:#432c00!important;font-weight:700;
+}
+#workspace #admin-studio[data-settings-directory]>[data-admin-pane]{grid-column:2;min-width:0;max-width:100%;overflow:auto}
+#workspace #admin-studio[data-settings-directory]>[hidden]{display:none!important}
+@media(max-width:800px){
+ body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden]){display:block!important}
+ #workspace #admin-studio[data-settings-directory]>.admin-group-nav{position:static;max-height:32dvh}
+}

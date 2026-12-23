@@ -42,7 +42,7 @@ export async function packageOptions(db){
  return {products:productOptions,recipes:recipeOptions,recipeProducts,softPackageInclusions:softPackageInclusions(data)};
 }
 export function addRecipeChoices(packages,options){
- for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.choices.length)g.choices=options.recipes.filter(r=>{
+ for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.ownChoices&&!g.choices.length)g.choices=options.recipes.filter(r=>{
  const category=String(r.category||"").trim().toLowerCase();
  const cocktails=new Set([
   "cocktail","cocktails","vodka","gin","whisky","whiskey",
@@ -109,9 +109,14 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(packages.some(p=>/^event-(soft|alcohol)-/i.test(p.id)))return fail("EVENT_CUSTOM_ID_RESERVED");
    // Preserve historical identities; retirement is an enabled=false update, never a deletion.
    if(master.packages.some(old=>!packages.some(p=>p.id===old.id&&p.type===old.type)))return fail("PACKAGE_IDENTITY_MUST_BE_RETAINED");
-   if(packages.some(p=>p.type==="alcohol"&&!["gold","diamond","platinum"].includes(p.id)&&(!master.packages.some(old=>old.id===p.id&&old.type==="alcohol")||p.enabled)))return fail("ALCOHOL_TIER_NOT_SUPPORTED");
+   if(packages.some(p=>p.type==="alcohol"&&!["gold","diamond","platinum"].includes(p.id)&&!/^alcohol-[a-f0-9]{8}-[a-f0-9]{3}$/.test(p.id)&&(!master.packages.some(old=>old.id===p.id&&old.type==="alcohol")||p.enabled)))return fail("ALCOHOL_TIER_NOT_SUPPORTED");
    if(packages.some(p=>p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id)&&p.name.toLowerCase()!==p.id))return fail("FIXED_ALCOHOL_TIER_NAME");
 
+   for(const p of packages.filter(p=>p.enabled&&p.type==="alcohol"&&p.id.startsWith("alcohol-"))){
+    if(!p.groups.some(g=>g.kind==="product"&&(g.mixerGroup??g.id==="mixers")&&g.choices.length))return fail("REGULAR_MIXERS_REQUIRED");
+    if(!p.groups.some(g=>g.kind==="product"&&["spirits","beer","welcome","wine-red","wine-white","wine-rose","shots","shots-0","shots-1"].includes(g.id)&&g.choices.length))return fail("ALCOHOL_SELECTION_REQUIRED");
+    if(p.groups.some(g=>g.choices.some(c=>!c.ref)))return fail("COMPLETE_PACKAGE_MAPPINGS_FIRST");
+   }
    for(const p of packages)for(const g of p.groups)for(const c of g.choices)if(c.ref&&!(g.kind==="product"?options.products:options.recipes).some(x=>x.id===c.ref))return fail("UNKNOWN_PRODUCT_OR_RECIPE_REFERENCE");
    for(const p of packages)for(const u of p.mixerUpgrades||[])for(const m of u.mappings){
     const product=options.products.find(x=>x.id===m.ref);
