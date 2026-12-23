@@ -1,0 +1,101 @@
+name: Approved isolated planning QA 711b5ee5
+on:
+  push:
+    branches: ['release/qa-planning-711b5ee5-20261223']
+    paths: ['.github/workflows/qa-planning-711b5ee5.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-menu-qa-unified-deploy
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: ${{ github.event.before == '711b5ee5bb757e4a8e335a808bd78b9094cfc36f' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        working-directory: PO-Raga-Menu-Staging-Candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '711b5ee5bb757e4a8e335a808bd78b9094cfc36f'
+          path: PO-Raga-Menu-Staging-Candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: PO-Raga-Menu-Staging-Candidate/package-lock.json
+      - name: Build and test exact candidate
+        run: |
+          test "$(git rev-parse HEAD)" = '711b5ee5bb757e4a8e335a808bd78b9094cfc36f'
+          npm ci
+          npm test
+          npm run build:unified -- production
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          node scripts/validate-unified-qa.mjs
+          npx --no-install wrangler deploy --dry-run --config wrangler.staging.example.json --outdir "$RUNNER_TEMP/qa-dry-run"
+      - name: Verify QA resources and previous version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const token=process.env.CLOUDFLARE_API_TOKEN, account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,body){const r=await fetch(base+path,{headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{method:'POST',body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(35000)});const j=await r.json();assert.ok(r.ok&&j.success,'Cloudflare check failed '+path+' HTTP '+r.status);return j.result;}
+          const worker='ragasaan-po-menu-staging', db='1df63a46-8d9f-4062-a3ba-49b82d43743b', bucket='ragasaan-po-menu-qa-logos-mwxk6db6-89b37287';
+          const d=(await cf('/workers/scripts/'+worker+'/deployments')).deployments?.[0];
+          assert.ok(d?.id&&d.versions?.length===1&&d.versions[0].percentage===100);
+          assert.equal(d.versions[0].version_id,'1cbe17b6-a1bf-4772-86f7-5902745b1404','QA version changed; stop');
+          const b=(await cf('/workers/scripts/'+worker+'/settings')).bindings;
+          assert.ok(b.some(x=>x.type==='d1'&&x.name==='MENU_STAGING_DB'&&(x.id??x.database_id)===db));
+          assert.ok(b.some(x=>x.type==='r2_bucket'&&x.name==='EVENT_LOGOS'&&x.bucket_name===bucket));
+          assert.equal((await cf('/d1/database/'+db)).uuid,db);
+          const rows=(await cf('/d1/database/'+db+'/query',{sql:'SELECT name FROM d1_migrations ORDER BY name',params:[]}))[0]?.results;
+          assert.deepEqual(rows.map(x=>x.name).sort(),fs.readdirSync('web-migration/live/migrations').filter(x=>x.endsWith('.sql')).sort(),'QA migrations differ; stop');
+          const secrets=(await cf('/workers/scripts/'+worker+'/secrets')).map(x=>x.name).sort();
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/qa-preflight.json',JSON.stringify({deployment:d.id,version:d.versions[0].version_id,secrets}),{mode:0o600});
+          console.log('QA bindings, migrations and prior version verified');
+          
+          NODE
+      - name: Deploy verified isolated QA only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          node scripts/validate-unified-qa.mjs
+          npx --no-install wrangler deploy --config wrangler.staging.example.json --keep-vars --message "PO-Raga QA 711b5ee5" | tee "$RUNNER_TEMP/qa-deploy.log"
+      - name: Verify QA version and public boundaries
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path){const r=await fetch(base+path,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(35000)});const j=await r.json();assert.ok(r.ok&&j.success,'Cloudflare verification failed HTTP '+r.status);return j.result;}
+          const prev=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qa-preflight.json','utf8'));
+          const log=fs.readFileSync(process.env.RUNNER_TEMP+'/qa-deploy.log','utf8').replace(/\x1b\[[0-9;]*m/g,'');
+          const ids=[...new Set([...log.matchAll(/Current Version ID:\s*([0-9a-f-]{36})/ig)].map(m=>m[1].toLowerCase()))];assert.equal(ids.length,1);
+          const worker='ragasaan-po-menu-staging';const d=(await cf('/workers/scripts/'+worker+'/deployments')).deployments[0];
+          assert.equal(d.versions[0].version_id,ids[0]);assert.notEqual(ids[0],prev.version);
+          assert.deepEqual((await cf('/workers/scripts/'+worker+'/secrets')).map(x=>x.name).sort(),prev.secrets);
+          const host='https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev';
+          for(const [p,status,marker] of [['/',200,'ops-global-dispatch'],['/api/auth/me',401,'LOGIN_REQUIRED'],['/api/ops/events',401,'LOGIN_REQUIRED'],['/api/po/orders',401,'LOGIN_REQUIRED'],['/cclg-engine.mjs', 'confirmPODelivery'],['/planning.mjs','Select service in Event Sheet'],['/event-seating-ui.mjs','Live edits have no verified declarations'],['/related-settings.mjs',200,'settingsContextFor']]){
+           let ok=false;for(let i=0;i<12;i++){try{const r=await fetch(host+p,{redirect:'manual',signal:AbortSignal.timeout(15000)});assert.equal(r.status,status);assert.ok((await r.text()).includes(marker));ok=true;break;}catch(e){if(i===11)throw e;await new Promise(r=>setTimeout(r,3000));}}assert.ok(ok);console.log('QA verified '+p);
+          }
+          console.log(JSON.stringify({qaVersion:ids[0],deployment:d.id,candidate:'711b5ee5bb757e4a8e335a808bd78b9094cfc36f'}));
+          
+          NODE
