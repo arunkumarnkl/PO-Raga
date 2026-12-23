@@ -836,13 +836,27 @@ function proofControls(){
  else if(!entry){proofButton.textContent='Print '+selectedFormatName();proofNote.textContent='Select a non-empty service format with complete saved assignments.';}
  else if(!proofPending&&!proofVerified){proofButton.textContent=(servicePrint()?'Verify & print ':'Verify proof: ')+selectedFormatName();proofNote.textContent='Verify this saved format before printing or saving PDF.';}
 }
+// The original single-format preview renders one card per item. Expand only
+// for print, then restore the editor even if the layout check fails.
+function renderPrintCopies(root){
+ const fmt=selector.value;
+ if(!['a8-grid','foldtags-grid','a6-grid','canape-grid'].includes(fmt))return renderPreview(root);
+ const original=state.formatMenus[fmt],items=state.event.items;
+ const expanded=original.flatMap(item=>{
+  const copies=item.tagCopies?.[fmt]??1;
+  if(!Number.isInteger(copies)||copies<1||copies>4)throw Error('Check the saved tag copy count.');
+  return Array.from({length:copies},()=>item);
+ });
+ try{state.formatMenus[fmt]=expanded;state.event.items=expanded;renderPreview(root);}
+ finally{state.formatMenus[fmt]=original;state.event.items=items;}
+}
 function printDraftProof(){
  if(!draftProofEnabled()||!currentFormatHasDishes())throw Error('Choose a non-empty draft format.');
  draw();
  const root=document.createElement('div');root.id='raga-single-print-root';document.getElementById(root.id)?.remove();document.body.append(root);document.body.classList.add('lab-staging-proof-print');
  const cleanup=()=>{root.remove();document.body.classList.remove('lab-staging-proof-print');window.removeEventListener('afterprint',cleanup);proofControls();};
  try{
-  renderPreview(root);
+  renderPrintCopies(root);
   const sheets=[...root.querySelectorAll(':scope > .print-sheet')];
   if(!sheets.length||hasMenuPrintOverflow(root))throw Error('Original layout is empty or overflows. Correct the design before printing a proof.');
   const cards=[...root.querySelectorAll('.paper-a8-single,.paper-foldtags-single,.paper-a6-single,.paper-canape-single')];
@@ -863,7 +877,7 @@ function printStagingProof(){
  const root=document.createElement('div');root.id='raga-single-print-root';document.getElementById(root.id)?.remove();document.body.append(root);document.body.classList.add('lab-staging-proof-print');
  const cleanup=()=>{root.remove();document.body.classList.remove('lab-staging-proof-print');window.removeEventListener('afterprint',cleanup);resetProof();};
  try{
-  renderPreview(root);
+  renderPrintCopies(root);
   const sheets=[...root.querySelectorAll(':scope > .print-sheet')];if(!sheets.length||hasMenuPrintOverflow(root))throw Error('Original layout is empty or text overflows. Correct the design before service printing.');
   const tags={'a8-grid':'.paper-a8-single','foldtags-grid':'.paper-foldtags-single','a6-grid':'.paper-a6-single','canape-grid':'.paper-canape-single'};
   const cards=tags[fmt]?[...root.querySelectorAll(tags[fmt])]:[];
