@@ -183,13 +183,18 @@ export function dayAdvice(frm,e,M,state,actual){
    }
    continue;
   }
-  const groups=dayTeams(peak,opening,shift.start,shift.end,roundShiftClock(second||""),dessert,relay);
+  const groups=dayTeams(peak,second&&dessert?opening:peak,shift.start,shift.end,roundShiftClock(second||""),dessert,relay);
   plans[role]=groups;
-  if(floor&&groups.length>1){
+  if(floor&&groups.length>1&&!frm.querySelector("[data-floor-inline-control]:not([hidden])")){
    const entered=rows.filter(r=>!r.finance);
+   const main=list.find(r=>r.hasAttribute("data-staff-primary"));
+   if(main){
+    main.dataset.peak=String(peak);
+    if(!target&&main.dataset.staffState==="pending")main.querySelector('[name="allocationCount"]').value=groups[0][1];
+   }
    const remaining=Math.max(0,peak-(entered[0]?.count||groups[0][1]));
    if(groups[1][0]==="Second")groups[1][1]=remaining;
-   const next=groups[entered.length];
+   const next=groups[Math.max(1,entered.length)];
    if(next?.[1]&&next[2]&&next[3])frm.floorNext={label:"Floor Staff shift",count:next[1],start:next[2],end:next[3],breakMinutes:0};
   }
   lines.push(label+" · Peak "+peak+" · "+groups.map(([team,n,a,b])=>team+" "+n+" ("+(a||"set start")+"–"+(b||"set end")+")").join(" · "));
@@ -316,5 +321,16 @@ function shiftLayout(frm,e,M,state,actual,box,preview,plans){
   hint.cells[5].textContent=span>0?hrs(span):"—";
   hint.cells[6].textContent=span>0&&qty?hrs(span*qty):"—";
   for(const c of hint.cells){c.style.fontSize="11px";c.style.paddingBlock="2px";}
+  const next=d.role==="Floor waiter"?frm.floorNext:d.role==="Bar staff"?frm.barNext:null;
+  if(i===set.length-1&&next){
+   const tr=el("tr");tr.dataset.staffCalculated="";tr.className="staff-calc-row";hint.after(tr);
+   for(const v of ["Suggested extra",next.count,next.start||"—",next.end||"—",0])cell(tr,v);
+   const tail=tr.insertCell();tail.colSpan=6;
+   const button=el("button",d.active?"+ Use shift":"Use first shift to continue");
+   button.type="button";button.className="quiet";button.disabled=!d.active;
+   const group=d.role==="Floor waiter"?"floor":"bar";
+   button.onclick=()=>frm.querySelector("#staff-allocation-"+group)?.previousElementSibling.querySelector('[data-op="add-staff-shift"]')?.click();
+   tail.append(button);
+  }
  }
 }

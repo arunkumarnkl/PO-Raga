@@ -619,7 +619,7 @@ async function verifyPlanningHandoff(page,base){
  const barRow=agency.locator("[data-staff-primary]").filter({has:page.getByLabel("Bar Staff required",{exact:true})});
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
  const barShiftCount=barRow.getByLabel("Bar Staff shift staff",{exact:true});
- const targetToggle=barRow.locator("summary");
+ const targetToggle=barRow.locator("summary").filter({hasText:"Target"});
  await targetToggle.waitFor({state:"visible"});
  assert.equal(await barCount.isVisible(),false);
  assert.equal(await barRow.locator('input[name="allocationCount"]:visible').count(),1);
