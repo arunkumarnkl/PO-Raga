@@ -30,6 +30,10 @@ export function ready(d){
  check(d.schedule.every(r=>r.name&&r.amount)&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
 export function visible({notes,follow,...d}){return d}
+export function supplements(d){
+ return (d.requests||[]).flatMap(({quote:q})=>q?.status==='accepted'?[{name:q.description,due:q.due,amount:q.amount}]:[]);
+}
+export const payable=d=>total(d)+supplements(d).reduce((sum,r)=>sum+r.amount,0);
 const mediaIds=d=>[...d.media,...d.lines.map(l=>l.media)].filter(Boolean);
 export async function stripe(env,path,body,key){
  check(env.STRIPE_TEST_SECRET?.startsWith('sk_test_'),'Stripe test account not connected');
@@ -55,8 +59,10 @@ export async function salesRoute(request,env,{session,options,create}={}){
    check(name&&Number(request.headers.get('Content-Length'))>0&&Number(request.headers.get('Content-Length'))<=40000000,'Use a labelled file up to 40 MB');
    const bytes=await request.arrayBuffer(),a=new Uint8Array(bytes),prefix=(...seq)=>seq.every((n,i)=>a[i]===n);
    check(bytes.byteLength<=40000000&&({'image/jpeg':prefix(255,216,255),'image/png':prefix(137,80,78,71),'image/webp':String.fromCharCode(...a.slice(8,12))==='WEBP','video/mp4':String.fromCharCode(...a.slice(4,8))==='ftyp','video/webm':prefix(26,69,223,163)})[kind],'File format mismatch');
+   const tags=['venue','cuisine','style','course'].map(tag);
    await bucket.put('sales/staging/'+id,bytes,{httpMetadata:{contentType:kind}});
-   await sql('INSERT INTO sales_gallery VALUES(?,?,?,?,?,?,?)',id,name,tag('venue'),tag('cuisine'),tag('style'),tag('course'),actor).run();
+   try{await sql('INSERT INTO sales_gallery VALUES(?,?,?,?,?,?,?)',id,name,...tags,actor).run()}
+   catch(err){await bucket.delete('sales/staging/'+id);throw err}
    return res({ok:true,id});
   }
   check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<500000);
@@ -95,7 +101,8 @@ export async function salesRoute(request,env,{session,options,create}={}){
   const paid=receipts.reduce((a,r)=>a+r.amount,0);
   if(action==='open'){
    if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
-   return res({ok:true,id,stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):d,stripe:!!env.STRIPE_TEST_SECRET?.startsWith('sk_test_'),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
+   const gallery=d.media?.length?await all("SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
+   return res({ok:true,id,gallery,supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):d,stripe:!!env.STRIPE_TEST_SECRET?.startsWith('sk_test_'),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
   }
   check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
   const persist=async(stage,data,invite=row.invitation,expires=row.expires)=>{
@@ -123,11 +130,11 @@ export async function salesRoute(request,env,{session,options,create}={}){
    if(x.food?.length||x.drinks?.length){
     const menu=await catalogue(db);
     for(const pick of list(x.food,100)){
-     const dish=menu.dishes.find(m=>m.id===pick.id&&m.revision===pick.revision);
+     const dish=menu.dishes.find(m=>m.id===pick.id&&m.revision===pick.revision&&m.recipeRevision===pick.recipeRevision);
      check(dish,'Dish changed. Reload the menu.');
      check(['Canapés','Starter','Main Course','Dessert','Live Station','Other'].includes(pick.course),'Select a course');
      check(!selections.some(s=>s.id===dish.id&&s.session===pick.session&&s.course===pick.course),'Dish already selected');
-     selections.push({id:dish.id,name:dish.name,revision:dish.revision,session:sessionFor(pick),course:str(pick.course,60)});
+     selections.push({id:dish.id,name:dish.name,revision:dish.revision,recipeRevision:dish.recipeRevision,session:sessionFor(pick),course:str(pick.course,60)});
     }
     for(const pick of list(x.drinks,20)){
      const pkg=menu.packages.find(m=>m.id===pick.id);
@@ -167,6 +174,28 @@ export async function salesRoute(request,env,{session,options,create}={}){
   }
   if(action==='revoke'&&write){await persist(d.signature?row.stage:'Draft',d,null,null);return res({ok:true,id})}
   check(d.signature,'A signed contract is required');
+  if((write&&action==='quote')||(client&&action==='decide')){
+   const item=Number.isInteger(x.index)&&d.requests?.[x.index];
+   check(item?.afterSignature,'Select a post-contract request');
+   if(action==='quote'){
+    check(!item.quote,'Already quoted',409);
+    const description=str(x.description,1000),amount=money(x.amount),due=date(x.due);
+    check(description&&amount>0,'Enter the scope and price including VAT');
+    money(payable(d)+amount);
+    item.quote={description,amount,due,status:'offered',at:now(),revision:row.rev+1};
+    item.reply??={message:'Please review the add-on quote below.',at:now()};
+   }else{
+    const q=item.quote;
+    check(q?.status==='offered'&&q.revision===x.quoteRevision,'Reopen the latest quote',409);
+    check(typeof x.accept==='boolean','Choose accept or decline');
+    const name=str(x.name);
+    check(name.length>=2&&str(x.email).toLowerCase()===d.email.toLowerCase(),'Enter your full name and proposal email');
+    if(x.accept)money(payable(d)+q.amount);
+    Object.assign(q,{status:x.accept?'accepted':'declined',by:name,decidedAt:now()});
+   }
+   await persist(row.stage,d);
+   return res({ok:true,id});
+  }
   if(action==='confirm'&&write){
    check(row.stage==='Signed'&&!row.event_id,'Already released',409);
    await persist('Releasing',d);
@@ -182,12 +211,12 @@ export async function salesRoute(request,env,{session,options,create}={}){
   if(action==='bank'&&finance){
    check(!pending,'Reconcile the outstanding Stripe checkout first');
    const ref=str(x.reference),n=money(x.amount);
-   check(ref&&n>0&&n<=total(d)-paid,'Check reference and balance');
+   check(ref&&n>0&&n<=payable(d)-paid,'Check reference and balance');
    const result=await sql('INSERT OR IGNORE INTO sales_receipts SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM sales_checkout WHERE case_id=?) AND (SELECT COALESCE(SUM(amount),0) FROM sales_receipts WHERE case_id=?)=?','bank:'+ref,id,n,'Bank transfer',actor,now(),id,id,paid).run();
    check(result.meta.changes,'Duplicate reference or balance changed');return res({ok:true,id});
   }
   if(client&&action==='pay'&&!pending){
-   let due=0;for(const r of d.schedule){due+=r.amount;if(due>paid)break}
+   let due=0;for(const r of [...d.schedule,...supplements(d)]){due+=r.amount;if(due>paid)break}
    const n=due-paid;check(n>0,'No balance due');
    const c=await stripe(env,'',{mode:'payment',client_reference_id:id,'line_items[0][quantity]':'1','line_items[0][price_data][currency]':'gbp','line_items[0][price_data][unit_amount]':String(n),'line_items[0][price_data][product_data][name]':'Event instalment '+id.slice(0,8),success_url:url.origin+'/proposal?return=success',cancel_url:url.origin+'/proposal?return=cancel'},'sale-'+id+'-'+row.rev+'-'+paid+'-'+Math.floor(Date.now()/3600000));
    const r=await sql('INSERT OR IGNORE INTO sales_checkout SELECT ?,?,? WHERE (SELECT COALESCE(SUM(amount),0) FROM sales_receipts WHERE case_id=?)=?',id,c.id,n,id,paid).run();

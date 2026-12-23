@@ -12,6 +12,8 @@ label{display:block;font-size:14px;margin:6px 0;min-width:0}input,textarea,selec
 button{background:#165058;color:#fff;cursor:pointer;padding:8px 14px;margin:5px 5px 5px 0;border-color:#165058}button:hover{background:#286770}button:disabled{opacity:.55}.sub{background:white;color:#164147;border-color:#b69960}.sub:hover{background:#f7edd4}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}.hero{text-align:center;padding:42px 18px;background:linear-gradient(135deg,#fff,#faf2df)}.hero small{margin:0 0 18px;letter-spacing:3px}.line{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #e1d8bd;padding:9px 0;flex-wrap:wrap}
 img,video{width:100%;max-height:370px;object-fit:contain;border-radius:7px}figure{margin:10px 0}figcaption{color:#76613c;font-size:13px}.scroll{max-height:390px;overflow:auto}.actions{position:sticky;bottom:0;padding:6px;background:#f5f2ea}
+body{overflow-wrap:anywhere}.line>*{min-width:0}figure{min-width:0}
+@media(max-width:540px){header small{float:none;padding:0}main{padding:10px}.hero{padding:24px 12px}.grid{grid-template-columns:minmax(0,1fr)}button,summary{min-height:44px}button{margin-right:0}.actions{position:static}}
 @media print{@page{size:A4;margin:14mm}header small,button,.screen,#notice,video,.actions{display:none!important}body{background:white;font-size:11pt}section,article{border:0;padding:5px}article,figure,.line{break-inside:avoid}h2{background:#efe4cb;padding:6px;break-after:avoid}.hero{padding:90px 0}main{padding:0}img{max-height:250px}}
 `;
 const script=String.raw`
@@ -49,8 +51,7 @@ async function media(root,key,title){
  if(v){node.controls=true;node.playsInline=true;node.preload='metadata'}else node.alt=title;
  node.src=URL.createObjectURL(blob);urls.push(node.src);wrap.replaceChildren(node);el(wrap,'figcaption',title)}
  btn(wrap,'View '+title,show,'sub');
- const observer=new IntersectionObserver(items=>{if(items[0].isIntersecting){observer.disconnect();show().catch(()=>{})}},{rootMargin:'60px'});
- observer.observe(wrap)
+
 }
 async function home(){
  id='';rev=0;meta=await api('list');clear();el(main,'h1','Enquiries & proposals');
@@ -60,9 +61,12 @@ async function home(){
  field(g,'Sales access',v,'active','checkbox');
  btn(box,'Save Sales profile',async()=>{if(confirm('Update proposal access for '+v.user+'?')){await api('profile',v);await home();alertUser('Sales profile updated.')}})}
  if(meta.sales){const box=fold(main,'Gallery · company film, venues & courses'),g=grid(box),v={};
- for(const [k,t] of Object.entries({description:'Caption',venue:'Venue name',cuisine:'Cuisine',style:'Serving style',course:'Course or Company intro'}))field(g,t,v,k);
+ field(g,'Client-facing caption',v,'description');
+ field(g,'Venue',v,'venue','select',[['','All venues'],...meta.venues.map(m=>m.name)]);
+ const kind={use:'Venue'},use=field(g,'Show in',kind,'use','select',['Venue','Company intro','Menu']);
+ for(const [k,t] of Object.entries({cuisine:'Cuisine',style:'Serving style',course:'Course'}))field(g,t,v,k);
  const f=el(box,'input');f.type='file';f.accept='image/jpeg,image/png,image/webp,video/mp4,video/webm';
- btn(box,'Upload to private gallery',async()=>{if(!f.files[0]||f.files[0].size>40000000)throw Error('Select a JPEG, PNG, WebP, MP4 or WebM up to 40 MB');await api('upload',v,f.files[0]);await home();alertUser('Media saved')});
+ btn(box,'Upload to private gallery',async()=>{if(!f.files[0]||f.files[0].size>40000000)throw Error('Select a JPEG, PNG, WebP, MP4 or WebM up to 40 MB');await api('upload',{...v,venue:kind.use==='Company intro'?'':v.venue||'',course:kind.use==='Menu'?v.course||'':kind.use},f.files[0]);await home();alertUser('Media saved')});
  const gal=grid(box);for(const item of meta.gallery)media(gal,item.id,item.description)}
  const search={},filter=field(main,'Find by event, owner, stage or client',search,'q','search'),rows=el(main,'div');
  function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
@@ -126,7 +130,7 @@ function choices(root,d,request){
   let cursor=0;
   function more(){for(const m of found.slice(cursor,cursor+35)){
    const r=el(results,'div',null,'line'),a=el(r,'div');el(a,'strong',m.name);el(a,'small',[m.cuisine,m.category,m.dietary,m.declared?.join(', '),m.may?.length?'MC '+m.may.join(', '):''].filter(Boolean).join(' · '));
-   btn(r,'Choose',()=>{if(!request.food.some(x=>x.id===m.id&&x.session===filter.session&&x.course===filter.course))request.food.push({id:m.id,revision:m.revision,name:m.name,session:filter.session,course:filter.course});draw()},'sub')
+   btn(r,'Choose',()=>{if(!request.food.some(x=>x.id===m.id&&x.session===filter.session&&x.course===filter.course))request.food.push({id:m.id,revision:m.revision,recipeRevision:m.recipeRevision,name:m.name,session:filter.session,course:filter.course});draw()},'sub')
   }cursor+=35;if(cursor<found.length)btn(results,'Show more',n=>{n.remove();more()})}more()
  }
  query.addEventListener('input',draw);draw();
@@ -151,7 +155,13 @@ async function openCase(key){
  const hero=panel(main,'','hero');el(hero,'small','RAGASAAN   /   EVENT PROPOSAL   ·   '+id.slice(0,8).toUpperCase()+'   /   R'+rev);
  el(hero,'h1',d.title);p(hero,d.client+'   ·   '+date(d.date));el(hero,'strong',d.venue);el(hero,'small',r.stage+(r.event?' · Planning event created':''));
  if(d.intro)p(hero,d.intro);
- const film=grid(hero);for(const key of d.media)media(film,key,meta.gallery?.find(m=>m.id===key)?.description||'Ragasaan · Event gallery');
+ const gallery=d.media.map(id=>r.gallery.find(m=>m.id===id)).filter(Boolean);
+ for(const company of [true,false]){
+  const items=gallery.filter(m=>(m.course?.toLowerCase()==='company intro')===company);
+  if(!items.length)continue;
+  const film=grid(panel(main,company?'About Ragasaan':d.venue||'Event gallery'));
+  for(const m of items)media(film,m.id,m.description);
+ }
  const info=grid(main),venue=panel(info,'Venue & contact'),sales=panel(info,'Your sales executive');
  p(venue,[d.venue,d.hall,d.address,d.venueContact].filter(Boolean).join('\n'));p(sales,[d.profile?.display_name,d.profile?.email,d.profile?.phone].filter(Boolean).join('\n')||'Sales profile required before sharing');
  const line=(r,a,b)=>{const n=el(r,'div',null,'line');el(n,'span',a);el(n,'strong',b)};
@@ -179,8 +189,10 @@ async function openCase(key){
   line(box,'Estimated total with extras',gbp(total+added));
   p(box,'Subject to Sales review. Menu requests are priced separately. Your payment schedule stays unchanged.');
  }
+ for(const v of r.supplements){total+=v.amount;line(price,'Accepted add-on · '+v.name,gbp(v.amount))}
+ if(r.supplements.length)line(price,'Revised total including VAT',gbp(total));
  const payments=panel(main,'Payment schedule');
- for(const v of d.schedule)line(payments,v.name+' · '+date(v.due),gbp(v.amount));
+ for(const v of [...d.schedule,...r.supplements])line(payments,v.name+' · '+date(v.due),gbp(v.amount));
  for(const v of r.receipts)line(payments,v.method+' · '+date(v.stamp)+' '+(v.reference||''),gbp(v.amount));
  line(payments,'Outstanding',gbp(total-r.paid));
  const terms=panel(main,'Terms & cancellation');p(terms,d.terms||'Terms not entered');
@@ -200,6 +212,31 @@ async function openCase(key){
      if(confirm('Show this reply in the proposal? This leaves the price and contract unchanged.'))return act('reply',answer)
     })
    }
+  }
+  if(v.quote){
+   const q=v.quote;
+   el(card,'h3','Add-on · '+q.status);
+   p(card,q.description);
+   line(card,'Including VAT · due '+date(q.due),gbp(q.amount));
+   if(q.decidedAt)p(card,q.by+' · '+date(q.decidedAt));
+   if(client&&q.status==='offered'){
+    const form=el(card,'div',null,'screen'),answer={index,quoteRevision:q.revision};
+    line(form,'Total if accepted',gbp(total+q.amount));
+    field(form,'Full name',answer,'name');field(form,'Proposal email',answer,'email','email');
+    for(const accept of [true,false]){
+     const label=accept?'Accept add-on for '+gbp(q.amount):'Decline add-on';
+     btn(form,label,()=>{
+      if(request.food.length||request.drinks.length||request.choices.length||request.text)throw Error('Send or clear your other choices first.');
+      if(confirm(label+'?'))return act('decide',{...answer,accept})
+     },accept?'':'sub')
+    }
+   }
+  }else if(v.afterSignature&&!client&&r.write){
+   const form=fold(card,'Quote this add-on'),offer={index};
+   field(form,'What is included',offer,'description','area');
+   field(form,'Total including VAT (£)',offer,'amount','money');
+   field(form,'Payment due',offer,'due','date');
+   btn(form,'Offer add-on',()=>{if(confirm('Offer this add-on for '+gbp(offer.amount)+'?'))return act('quote',offer)})
   }
  }}
  async function act(action,data){const result=await api(action,data);if(result.url){location.assign(result.url);return}await openCase(id);if(result.message)alertUser(result.message);return result}
@@ -237,4 +274,3 @@ async function start(){
 }
 start().catch(alertUser);
 `;
-

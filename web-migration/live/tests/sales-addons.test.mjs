@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {salesRoute,catalogue} from '../sales.mjs';
+
+function fixture(){
+ const db=new DatabaseSync(':memory:');
+ db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
+ db.exec(`
+ INSERT INTO sales_profiles VALUES('rep','Sales','sales@example.test','',1);
+ CREATE TABLE ms_dishes(id,name,category,subcategory,data_json,revision,archived,master_uid);
+ INSERT INTO ms_dishes VALUES('dish','Pea samosa','Starter','','{"allergens":["Wheat"],"mayContain":[],"dietaryType":"vegan"}',1,0,'d');
+ CREATE TABLE ms_workbook_cards(title,code,position);
+ CREATE TABLE ms_workbook_card_items(code,entry_id,section,subsection,display_name,revision,match_status,master_uid,position);
+ INSERT INTO ms_workbook_cards VALUES('Indian','A',1);
+ INSERT INTO ms_workbook_card_items VALUES('A',1,'Starter','','Pea samosa',3,'Exact Match','d',1);
+ CREATE TABLE ops_drinks_package_master(payload,revision,singleton);
+ CREATE TABLE po_master_snapshots(dataset,payload);
+ CREATE TABLE po_hybrid_guides(ingredient_id,meal,method,rate,fixed_units,bands_json,active,revision);
+ `);
+ for(const name of ['ingredients','recipe','po_rules','po_settings','po_alcohol_matrix','po_supplier_prices'])
+  db.prepare('INSERT INTO po_master_snapshots VALUES(?,?)').run(name,'[["Item"]]');
+ const DB={prepare(q){
+  const bind=(...args)=>{
+   const s=db.prepare(q);
+   return {first:()=>s.get(...args),all:()=>({results:s.all(...args)}),run:()=>({meta:s.run(...args)})};
+  };
+  return {bind,...bind()};
+ },batch:stmts=>stmts.map(s=>s.run())};
+ const env={DB},staff={session:{id:'rep'},options:async()=>({venues:[{id:'v',name:'Manor'}],eventTypes:['Wedding']})};
+ const origin='https://example.test';
+ const api=async(body,ctx=staff)=>(await salesRoute(new Request(origin,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),env,ctx)).json();
+ const data={title:'Summer wedding',date:'2030-08-12',client:'A Client',venueId:'v',email:'client@example.test',media:[],sessions:[{name:'Dinner',pax:80}],terms:'Example terms',lines:[{title:'Dinner',qty:80,price:5000}],schedule:[{name:'Booking',amount:400000,due:'2030-01-01'}]};
+ return {db,env,staff,api,data};
+}
+
+test('Catalogue, signed add-ons, declines and Stripe test reconciliation',async t=>{
+ const {db,env,api,data}=fixture();
+ t.after(()=>db.close());
+ const menu=await catalogue(env.DB);
+ assert.equal(menu.dishes[0].name,'Pea samosa');
+ assert.ok(menu.packages.length);
+ assert.ok(menu.packages.every(p=>!('price' in p)));
+ const {id}=await api({action:'save',data});
+ const {link,code}=await api({id,action:'share',rev:1});
+ const guest=(action,rev,x={})=>api({action,id,rev,token:link.split('/').at(-1),code,...x},{});
+ const person={name:'A Client',email:data.email};
+ assert.ok((await guest('sign',2,{...person,accept:true})).ok);
+ const original=(await guest('open')).data;
+ const food=[{...menu.dishes[0],session:'Dinner',course:'Starter'}];
+ const drinks=[{id:menu.packages[0].id,session:'Dinner',groups:[],revision:menu.revision}];
+ const request={choices:[],food,drinks};
+ assert.ok((await guest('request',3,{...request,food:[{...food[0],recipeRevision:0}]})).error);
+ assert.ok((await guest('request',3,request)).ok);
+ const offer={id,action:'quote',index:0,rev:4,description:'Samosas and drinks',amount:5000,due:'2030-02-01'};
+ assert.ok((await guest('quote',4,offer)).error);
+ assert.ok((await api(offer)).ok);
+ const decision={index:0,quoteRevision:5,...person,accept:true};
+ assert.ok((await guest('decide',5,{...decision,email:'other@example.test'})).error);
+ assert.ok((await guest('decide',5,decision)).ok);
+ assert.ok((await guest('decide',6,decision)).error);
+ assert.ok((await guest('request',6,{text:'More cake',choices:[]})).ok);
+ assert.ok((await api({...offer,rev:7,index:1,description:'Cake'})).ok);
+ assert.ok((await guest('decide',8,{...decision,index:1,quoteRevision:8,accept:false})).ok);
+ const result=await guest('open');
+ assert.equal(result.supplements.length,1);
+ for(const key of ['signature','schedule','lines'])assert.deepEqual(result.data[key],original[key]);
+ assert.ok((await guest('pay',9)).error);
+ env.STRIPE_TEST_SECRET='sk_test_fixture';
+ let amount,ref,paid=false;
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  assert.ok(url.startsWith('https://api.stripe.com/v1/checkout/sessions'));
+  if(opts.body){
+   amount=Number(opts.body.get('line_items[0][price_data][unit_amount]'));
+   ref='cs_test_'+amount;paid=false;
+  }
+  return Response.json({livemode:false,id:ref,amount_total:amount,currency:'gbp',client_reference_id:id,url:'https://checkout.stripe.com/test',payment_status:paid?'paid':'unpaid'});
+ });
+ for(const n of [400000,5000]){
+  assert.ok((await guest('pay',9)).url);
+  assert.equal(amount,n);
+  assert.ok((await guest('check',9)).message);
+  paid=true;
+  assert.ok((await guest('check',9)).ok);
+  assert.ok((await guest('check',9)).error);
+ }
+ assert.equal((await guest('open')).paid,405000);
+ assert.ok((await guest('pay',9)).error);
+});
