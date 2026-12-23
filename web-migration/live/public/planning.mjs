@@ -44,7 +44,7 @@ const localKey="raga-planning-view";
 let eventView="planning",folderEventId="",folderSearch="",folderYear="",folderMonth="";
 function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
-let standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
+let standaloneOrders=null,standaloneError="",archiveKind=cfg.historyKind?.()||"CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
 const readPlanning=planningReads(cfg.getProfile);
 async function api(path="/api/planning",input,method="POST"){
@@ -1898,7 +1898,7 @@ async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
  try{standaloneOrders=(await api("/api/planning/cclg")).orders;standaloneError="";}
  catch(e){standaloneOrders=[];standaloneError=e.message;}
- if(["CCLG","Linen","Furniture","Ice"].includes(tab))render();
+ if(!lifecycle.signal.aborted&&["CCLG","Linen","Furniture","Ice","Order history"].includes(tab))render();
 }
 function openEventOrder(e,kind="CCLG"){
  if(!canCCLG(e))return;
