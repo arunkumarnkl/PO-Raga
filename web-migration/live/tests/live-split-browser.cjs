@@ -1568,17 +1568,21 @@ async function verify(){
   const availability=productEditor.locator("fieldset.product-availability");
   assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).count(),0);
   assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),0,
-   "New products must explicitly choose one or more availability locations");
+   "New products start with no assumed availability");
   await productEditor.getByLabel("Product / variety name",{exact:true}).fill("Availability QA test");
   const categoryChoice=productEditor.locator('#admin-current-edit select:has(option[value="__new__"])');
   assert.equal(await categoryChoice.count(),1,"The new-product editor offers its category selector");
   await categoryChoice.selectOption("Water");
+  await availability.getByText(/Leave all unchecked if availability is unconfirmed/).waitFor();
   const revisionBeforeMissingAvailability=productRevision;
+  const added=adminPage.waitForResponse(r=>r.url().includes("/api/admin/studio/master/ingredients")&&r.request().method()==="POST");
   await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
-  const availabilityError=adminPage.getByRole("dialog",{name:"Unable to complete action"});
-  await availabilityError.getByText("Select at least one supplier or Raga-Unit in Availability.",{exact:true}).waitFor();
-  assert.equal(productRevision,revisionBeforeMissingAvailability,"Missing availability must prevent a product write");
-  await availabilityError.getByRole("button",{name:"OK",exact:true}).click();
+  assert.ok((await added).ok());
+  await productEditor.locator("#admin-current-edit").waitFor({state:"hidden"});
+  assert.equal(productRevision,revisionBeforeMissingAvailability+1);
+  assert.equal(lastProductEdit.values.available_locations,"[]");
+  assert.equal(lastProductEdit.values.Source,"Supplier");
+  await productEditor.getByRole("button",{name:"+ Add product",exact:true}).click();
   await availability.getByLabel("Example Drinks Ltd",{exact:true}).check();
   assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),1);
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
