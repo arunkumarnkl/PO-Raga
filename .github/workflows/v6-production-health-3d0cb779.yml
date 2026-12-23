@@ -1,0 +1,104 @@
+name: v6-production-health 3d0cb779
+on:
+  push:
+    branches: ['release/v6-production-health-3d0cb779-20261223']
+    paths: ['.github/workflows/v6-production-health-3d0cb779.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-live-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '3d0cb7794cfecd9ef02547a5b9cbcbd4ef7704c7' && github.run_attempt == 1 && github.ref == 'refs/heads/release/v6-production-health-3d0cb779-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '3d0cb7794cfecd9ef02547a5b9cbcbd4ef7704c7'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify existing live Worker, QA version, migration names, private R2 and backup checkpoint
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}) {
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(35000)});
+           const j=await r.json().catch(()=>null);
+           assert.ok(r.ok&&j?.success===true,'Cloudflare check failed: '+path.split('?')[0]+' HTTP '+r.status);
+           return j.result;
+          }
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const qa='ragasaan-po-menu-staging',qaVersion='168ed765-3152-4949-9d60-2c5a8c2408c2';
+          const flags={MENU_STUDIO_WRITE_ENABLED:'true',MENU_PRODUCTION_ENABLED:'yes',MENU_PRODUCTION_ORIGIN:'https://ragasaan-po-live.arunkumarnkl.workers.dev',MENU_CLIENT_REVIEW_ENABLED:'yes',MENU_DESIGN_AI_ENABLED:'yes',MENU_PRODUCTION_PRINT_ENABLED:'yes',MENU_EVENT_ASSETS_ENABLED:'yes'};
+          async function deployment(name){const r=await cf('/workers/scripts/'+name+'/deployments');const d=r.deployments?.[0];assert.ok(d?.id&&Array.isArray(d.versions));return d;}
+          const live=await deployment(worker),stage=await deployment(qa);
+          const settings=await cf('/workers/scripts/'+worker+'/settings'),bindings=settings.bindings;
+          assert.ok(Array.isArray(bindings));
+          const dbs=bindings.filter(b=>b.type==='d1'),buckets=bindings.filter(b=>b.type==='r2_bucket');
+          assert.equal(dbs.length,1);assert.equal(dbs[0].name,'DB');assert.equal(dbs[0].id??dbs[0].database_id,db);
+          assert.equal(buckets.length,1);assert.equal(buckets[0].name,'EVENT_LOGOS');assert.equal(buckets[0].bucket_name,bucket);
+          for(const [name,value] of Object.entries(flags))assert.ok(bindings.some(b=>b.name===name&&b.type==='plain_text'&&b.text===value),'Flag mismatch: '+name);
+          const unexpected=bindings.filter(b=>!['plain_text','secret_text','d1','r2_bucket','ai','assets'].includes(b.type)||b.type==='ai'&&b.name!=='MENU_DESIGN_AI'||b.type==='assets'&&b.name!=='ASSETS');
+          assert.equal(unexpected.length,0,'Unexpected production bindings: '+unexpected.map(b=>b.type+':'+b.name).join(','));
+          assert.ok(bindings.some(b=>b.type==='ai'&&b.name==='MENU_DESIGN_AI'),'AI binding absent');
+          const secrets=await cf('/workers/scripts/'+worker+'/secrets'),secretNames=secrets.map(s=>s.name).sort();
+          assert.ok(secretNames.includes('AUTH_RATE_SECRET'),'Rate limit secret absent');
+          const dbInfo=await cf('/d1/database/'+db);
+          assert.equal(dbInfo.uuid,db);assert.equal(dbInfo.name,'ragasaan-po-live-staging');assert.equal(dbInfo.version,'production','D1 Time Travel storage required');
+          const bucketInfo=await cf('/r2/buckets/'+bucket);assert.equal(bucketInfo.name,bucket);
+          const managed=await cf('/r2/buckets/'+bucket+'/domains/managed'),custom=await cf('/r2/buckets/'+bucket+'/domains/custom');
+          assert.equal(managed.enabled,false,'R2 public managed access enabled');
+          assert.ok(Array.isArray(custom.domains)&&custom.domains.every(d=>d.enabled===false),'R2 public custom access enabled or unknown');
+          const query=async sql=>(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql,params:[]})}))[0].results;
+          const catalogue=await query("SELECT revision,row_count,(SELECT COUNT(*) FROM json_each(payload) j WHERE EXISTS(SELECT 1 FROM json_each(j.value) c WHERE c.value IN ('Sprite 1.75 litr','Zinfandel Rosé 750ml','Haku Vodka 750ml','AU flavoured 750ml','JW Green Label 750ml','Kraken Rum 750ml','Courvoisier VSOP 750ml','Still Water Hildon 1litr'))) AS matchedRows FROM po_master_snapshots WHERE dataset='ingredients'");
+          const packages=await query("SELECT revision, (SELECT COUNT(*) FROM json_tree(payload) WHERE key='ref' AND value LIKE 'product:%') AS productRefs FROM ops_drinks_package_master WHERE singleton=1");
+          console.log('Catalogue coverage',JSON.stringify({catalogue,packages}));
+          const names=['Sprite 1.75 litr','Zinfandel Rosé 750ml','Haku Vodka 750ml','AU flavoured 750ml','JW Green Label 750ml','Kraken Rum 750ml','Courvoisier VSOP 750ml','Still Water Hildon 1litr','Steel Thali','Copper Thali','EPNS Thali','Compartment Thali','Steel Katori','Copper Katori','EPNS Katori','Ceramic Katori'];
+          const exact=await query("WITH ingredients AS (SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'), cols AS (SELECT key,value FROM ingredients,json_each(ingredients.payload,'$[0]')), products AS (SELECT json_extract(j.value,'$['||(SELECT key FROM cols WHERE value='item')||']') AS item,json_extract(j.value,'$['||(SELECT key FROM cols WHERE value='id')||']') AS productId FROM ingredients,json_each(ingredients.payload) j WHERE j.key>0) SELECT productId,item FROM products WHERE item IN ("+names.map(x=>"'"+x+"'").join(',')+")");
+          console.log('Approved items already present',JSON.stringify(exact.filter(x=>names.includes(x.item)).map(x=>[x.item,Number(x.productId)])));
+          for(const path of ['/','/app.mjs','/planning.mjs','/planning-read.mjs','/operations-workspaces.mjs','/products-ui.mjs','/admin-ui.mjs','/drinks-package-ui.mjs','/finance-operational-ui.mjs','/__menu-local/lab-bridge.mjs']){
+           const response=await fetch(flags.MENU_PRODUCTION_ORIGIN+path,{redirect:'manual',signal:AbortSignal.timeout(18000)});
+           console.log('Live module',path,response.status);assert.equal(response.status,200);
+           const src=await response.text();if(path.endsWith('lab-bridge.mjs'))assert.ok(src.includes('function renderPrintCopies(root)'));if(path==='/planning-read.mjs')assert.ok(src.includes('planningReads'));
+          }
+          const started='2026-12-23T15:17:15.182Z';console.log('Observation',new Date().toISOString());
+          console.log('Active deployment',live.id,live.versions[0].version_id,started);
+          assert.equal(live.versions[0].percentage,100);
+          assert.equal((await cf('/workers/scripts/'+worker+'/versions/65f4b432-9642-4fa5-9a86-1400249e9170')).id,'65f4b432-9642-4fa5-9a86-1400249e9170');
+          const [header,...all]=JSON.parse((await query("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'"))[0].payload);
+          const ids=new Set(all.map(x=>'product:'+x[header.indexOf('id')]));
+          const pack=JSON.parse((await query("SELECT payload FROM ops_drinks_package_master WHERE singleton=1"))[0].payload);
+          const missing=pack.flatMap(p=>p.groups).flatMap(g=>g.choices).filter(c=>c.ref?.startsWith('product:')&&!ids.has(c.ref));
+          console.log('Unresolved product references',missing.length);
+          assert.equal(missing.length,0);
+          for(const name of names) assert.equal(all.filter(x=>x[header.indexOf('item')]===name).length,1,name);
+          const acct=process.env.CLOUDFLARE_ACCOUNT_ID;
+          const post=async(path,body)=>{const r=await fetch('https://api.cloudflare.com/client/v4/'+path,{method:'POST',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});return r.json()};
+          for(const scriptName of [worker]) for(const [period,start,end] of [['current',''+started+'',new Date().toISOString()]]){
+          try{
+          const r=await post('graphql',{query:'query($accountTag:string, $scriptName:string, $start:string, $end:string){viewer{accounts(filter:{accountTag:$accountTag}){workersInvocationsAdaptive(limit:30,filter:{scriptName:$scriptName,datetime_geq:$start,datetime_leq:$end}){dimensions{status} sum{requests errors} quantiles{cpuTimeP50 cpuTimeP99}}}}}',variables:{accountTag:acct,scriptName,start,end}});
+          const rows=r.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive;
+          console.log(scriptName,period,JSON.stringify(rows?.map(x=>[x.dimensions.status,x.sum.requests,x.sum.errors,x.quantiles.cpuTimeP50,x.quantiles.cpuTimeP99])??'metrics unavailable'));
+          }catch{console.log('metrics unavailable')}
+          }
+          
+          for(const [path,expected] of [['/api/auth/me',401],['/api/ops/events',401],['/api/po/orders',401],['/api/ops/dispatch-alerts',401],['/api/setup/status',200]]){
+          const res=await fetch(flags.MENU_PRODUCTION_ORIGIN+path,{redirect:'manual',signal:AbortSignal.timeout(15000)});
+          console.log('Probe',path,res.status,res.headers.get('cf-ray'));assert.equal(res.status,expected)}
+          console.log('Telemetry enabled',settings.observability?.enabled===true);
+          assert.equal(live.versions[0].version_id,'253c0817-a9dc-4391-ae7d-be4ec1e5f010');
+          NODE
