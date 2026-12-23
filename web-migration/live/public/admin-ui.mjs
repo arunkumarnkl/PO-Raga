@@ -1401,7 +1401,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
  });
  $("admin-edit-agency-recipients").addEventListener("click",()=>$("open-staff-profiles").click());
- $("admin-edit-supplier-recipients").addEventListener("click",()=>{$("admin-vendor-dataset").value="vendor_data";showTab("vendors");});
+ $("admin-edit-supplier-recipients").addEventListener("click",()=>document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"vendors",dataset:"vendor_data"}})));
  $("admin-product-price-import").addEventListener("click",()=>{$("admin-vendor-dataset").value="po_supplier_prices";showTab("prices").then(()=>{$("admin-price-import").open=true;});});
  $("admin-open-additional-records").addEventListener("click",()=>showTab("additional"));
  for(const button of document.querySelectorAll("[data-product-view]"))button.addEventListener("click",()=>showProductView(button.dataset.productView).catch(e=>status(e.message,true)));
