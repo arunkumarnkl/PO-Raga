@@ -1,0 +1,69 @@
+name: Isolated PO save and approval verification 65a9bea7
+on:
+  push:
+    branches: ['release/verify-roles-65a9bea7-20261223']
+    paths: ['.github/workflows/verify-roles-65a9bea7.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: ${{ github.event.before == '65a9bea70f72fb16464ec1104b700e29577cc93f' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '65a9bea70f72fb16464ec1104b700e29577cc93f'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build production source with isolated fixtures
+        run: |
+          test "$(git rev-parse HEAD)" = '65a9bea70f72fb16464ec1104b700e29577cc93f'
+          npm ci
+          npm run build
+      - name: Verify revisions and user roles using in-memory SQLite only
+        working-directory: web-migration
+        run: |
+          cat >> live/tests/weekly-planning.test.mjs <<'TEST'
+
+          test('Release QA CCLG stale editor and cross-account save preserve latest quantities',async()=>{
+           const {sql,request}=await fixture(),path='/api/planning/cclg';
+           try{
+            const body={title:'Isolated order',venue:'Test venue',date:'2026-11-28',sessions:[{name:'Dinner',pax:30,hall:'Main'}],cclg:{sessions:{Dinner:{style:'Buffet'}}}};
+            const created=await request(path,PLANNER,body);
+            assert.equal(created.status,201);
+            const {id,revision}=await created.json(),url=path+'/'+id;
+            const edit=(who,pax,expectedRevision)=>request(url,who,{...body,sessions:[{...body.sessions[0],pax}],expectedRevision},'PATCH');
+            assert.equal((await edit(PLANNER,47,revision)).status,200);
+            assert.equal((await edit(PLANNER,35,revision)).status,409);
+            assert.ok([403,404].includes((await edit(DIRECTOR,90,revision+1)).status));
+            assert.equal((await edit(BART,90,revision+1)).status,403);
+            for(const user of [PLANNER,ROOT]){
+             const {order}=await (await request(url,user)).json();
+             assert.equal(order.sessions[0].pax,47);
+             assert.equal(order.revision,revision+1);
+            }
+            assert.equal((await load(request)).state.events.length,0);
+           } finally{sql.close()}
+          });
+          TEST
+          cat >> live/tests/menu-client-review.test.mjs <<'TEST'
+
+          test('Release QA superseded menu cannot collect acceptance or promote a sheet',async()=>{
+           const {db,sql}=fixture();
+           try{
+            const token=await invite(db);
+            sql.exec('UPDATE ms_events SET revision=5');
+            assert.ok([404,409].includes((await api(db,token,answer)).status));
+            const sheet=sql.prepare('SELECT * FROM ops_event_sheet').get();
+            assert.equal(sheet.revision,3);
+            assert.equal(sheet.status,'Draft');
+            assert.equal(sheet.client_approved_at,null);
+            assert.equal((await (await manage(db,{action:'receipts'})).json()).receipts.length,0);
+           }finally{sql.close()}
+          });
+          TEST
+          node --test --test-name-pattern='Release QA|Real SQLite:|Real SQLite guard|Finance reads staffing|Planner reads and writes|Planning is private|Standalone CCLG persists|Accept creates one receipt|A linked plan creates|Saved role permissions|agency roles, legacy|approval receipts preserve|Yellow editing is denied|Export endpoint refuses|Custom drink row routing persists|PO ownership cannot expose|planning routing saves' 'live/tests/*.test.mjs'
