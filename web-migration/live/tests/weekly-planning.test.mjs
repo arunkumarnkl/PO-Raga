@@ -601,7 +601,7 @@ test("bar recommendations use the largest evening session and require explicit r
 test("confirmed bar and floor formulas, manual override and bar shifts round-trip on one event",async()=>{
  const {sql,request}=await fixture(),M=globalThis.WeeklyMethod;
  try{
-  let doc=await load(request),e={...event(doc.state),sessions:[{name:"Lunch",pax:200},{name:"Dinner",pax:250}],staffing:{status:"To plan"}};
+  let doc=await load(request),e={...event(doc.state),drinkPackages:{"Breakfast + Lunch":{base:"Soft Drink Package",alcohol:true},Dinner:{base:"Soft Drink Package",alcohol:false}},sessions:[{name:"Lunch",pax:200},{name:"Dinner",pax:250}],staffing:{status:"To plan"}};
   doc.state.events.push(e);
   assert.equal((await save(request,doc)).status,200);
   doc=await load(request);

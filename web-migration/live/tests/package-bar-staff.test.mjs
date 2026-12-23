@@ -21,6 +21,9 @@ test("Lunch only, evening only, no drinks, table only and breakfast",()=>{
  }
  for(const packageId of ["no-drinks","table-only"])assert.equal(suggest(event({...lunch,packageId})).count,null);
  assert.equal(suggest(event({...lunch,sessions:["Breakfast"]})).count,null);
+ const lunchOnly=event(lunch),before=suggest(lunchOnly).basis;
+ lunchOnly.sessions[2].pax=900;
+ assert.equal(suggest(lunchOnly).basis,before);
  const e=event();delete e.approvedDrinksPackages;e.drinkPackages={"Breakfast + Lunch":{base:"Soft Drink Package"},Dinner:{alcohol:true}};
  assert.equal(bar(e).breakMinutes,30);
 });
