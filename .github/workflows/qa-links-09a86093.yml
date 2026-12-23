@@ -1,0 +1,60 @@
+name: QA dependency check 09a86093 (no deploy)
+on:
+  push:
+    branches: ['release/qa-links-09a86093-20261223']
+    paths: ['.github/workflows/qa-links-09a86093.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qa-schema-check
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '09a86093817646622f10496ce8255535c7426ccd' && github.run_attempt == 1 && github.ref == 'refs/heads/release/qa-links-09a86093-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '09a86093817646622f10496ce8255535c7426ccd'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Check QA dependency schema only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}) {
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(35000)});
+           const j=await r.json().catch(()=>null);
+           assert.ok(r.ok&&j?.success===true,'Cloudflare check failed: '+path.split('?')[0]+' HTTP '+r.status);
+           return j.result;
+          }
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const qa='ragasaan-po-menu-staging',qaVersion='b66fd1cb-469b-4d79-a4b5-d542f31e2618';
+
+          const b=(await cf('/workers/scripts/'+qa+'/settings')).bindings.find(x=>x.type==='d1'&&x.name==='MENU_STAGING_DB');
+          const id=b.id??b.database_id;assert.ok(id==='1df63a46-8d9f-4062-a3ba-49b82d43743b'&&id!==db);
+          const query=async(sql,params=[])=>{
+           assert.match(sql,/^(SELECT|WITH|PRAGMA table_info)/);
+           const r=await fetch(base+'/d1/database/'+id+'/query',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({sql,params})});
+           const j=await r.json();if(!j.success){console.log('schema probe',sql.slice(0,18),j.errors?.[0]?.message?.slice(-110));throw Error('schema');}return j.result[0];
+          };
+          const {removalDependencies}=await import('./web-migration/live/event-removal.mjs');
+          const tables=await query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+          console.log('schema tables',tables.results.length);
+          const deps=await removalDependencies({prepare:sql=>({all:()=>query(sql)}),batch:async rows=>{const out=[];for(const r of rows)out.push(await r.all());return out}});
+          console.log('dependency length',deps.length);
+          console.log('query ok',(await query("WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+deps,['qa-schema-probe',null,null])).results.length);
+          NODE
