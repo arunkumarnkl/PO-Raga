@@ -36,3 +36,30 @@ test('Approved PDF and Word group serving styles and keep MC only where recorded
  assert.doesNotMatch(word,/MC: No entries recorded/);
  for(const output of [h,word])assert.match(output,/Blank MC = no entries recorded — verify before service/);
 });
+
+test('Current print and Word keep actual allergens, flag unknown declarations and use a dash for an empty meal MC list',()=>{
+ const current={...m,current:true};
+ const empty={...current,meals:current.meals.map(meal=>({...meal,may:[],dishes:meal.dishes.map(d=>({...d,may:[]}))}))};
+ const outputs=model=>[approvedSummaryHtml(model),new TextDecoder().decode(approvedSummaryDocx(model))];
+ for(const output of outputs(empty)){
+  assert.match(output,/May contain: -/);
+  assert.doesNotMatch(output,/May contain: No entries recorded|Empty declarations are not confirmation/);
+  assert.match(output,/Blank MC or a dash means no entries recorded/);
+  assert.match(output,/Current menu — not a handover approval/);
+  assert.match(output,/No entries recorded — verify/);
+ }
+ for(const output of outputs(current)){
+  assert.match(output,/May contain: Sesame/);
+  assert.match(output,/MC: Sesame/);
+  assert.match(output,/Milk &amp; Soya/);
+ }
+});
+test('Current summaries distinguish meal, course and dish headings in both formats',()=>{
+ const current={...m,current:true};
+ const html=approvedSummaryHtml(current),word=new TextDecoder().decode(approvedSummaryDocx(current));
+ assert.match(html,/<h3 class="course"><span>Starter/);
+ assert.match(html,/\.columns article h3\{font-size:13px/);
+ assert.match(word,/<w:pBdr>/);
+ assert.match(word,/<w:jc w:val="center"\/>/);
+ assert.match(word,/w:fill="E9DEC4"/);
+});
