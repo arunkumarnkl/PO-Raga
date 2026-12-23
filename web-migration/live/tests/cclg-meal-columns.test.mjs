@@ -16,7 +16,7 @@ function fixture(kind="CCLG",reviewed=true){
   querySelector(selector){if(selector==='[role="status"]')return {textContent:""};return cells.get(selector)||null},
   querySelectorAll(){return []}
  };
- const event={id:"EV-101",no:"E101",date:"2026-12-06",sessions,calc:{tables:10,guestsPerTable:12},bookings:{CCG:{supplier:"Warehouse / Unit"}}};
+ const event={firstArrival:"07:00",id:"EV-101",no:"E101",date:"2026-12-06",sessions,calc:{tables:10,guestsPerTable:12},bookings:{CCG:{supplier:"Warehouse / Unit"}}};
  openCCLG({kind,event,venue:{name:"Sample Venue",hire:"Dry Hire"},
   products:[{id:"GL-HB-12",name:"Highball glass",pack:12,locations:["Warehouse / Unit"]}],
   equipmentProducts:[],suppliers:[],formulaRules:{},
