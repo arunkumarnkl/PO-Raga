@@ -235,7 +235,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  const items=()=>state.catalog.filter(i=>i.zone===state.zone);
  const sections=()=>[...new Set(items().map(i=>i.department))];
  const eventsThisWeek=()=>state.events.filter(e=>monday(e.date||"")===state.week);
- const tools=()=>'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label>'+
+ const tools=(weekly=true)=>'<div class="ops-work-tools">'+(weekly?'<label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label>':'')+
   '<label>Event <select data-ops-event>'+opt("","Select event…",state.eventId)+state.events.map(e=>opt(e.id,(e.no||e.id)+" · "+(e.date||"")+" · "+e.venue,state.eventId)).join("")+'</select></label></div>';
  const eventBanner=()=>{const e=event();return e?'<div class="ops-work-event"><strong>'+esc(e.no||e.id)+' · '+esc(e.venue)+'</strong><span>'+esc(e.date)+' · Planner: '+esc(e.planner||"Not assigned")+'</span><span>'+e.sessions.map(s=>esc(s.name)+": "+Number(s.pax||0)).join(" | ")+'</span><small>Event Sheet: '+esc(statusText(e.sheetStatus))+'</small></div>':'<p class="notice">Select an event from Weekly Planning.</p>';};
  const notes=message=>'<p class="ops-work-note" role="status">'+esc(message)+'</p>';
@@ -672,7 +672,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.kitchenVan)return header("Kitchen Dept · Van Schedule","Weekly preparation and transport")+kitchenNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-van-schedule></div>';
   if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
-  let out=header("Kitchen Dept · Menu","Confirmed food menus & allergens")+kitchenNav()+tools()+eventBanner();
+  let out=header("Kitchen Dept · Menu","Confirmed food menus & allergens")+kitchenNav()+tools(false)+eventBanner();
   if(!e)return out;
   if(sheet?.status==="Final"){
    const dishRows=Array.isArray(menus)?menus.map(m=>'<tr><td>'+esc(m.session||"")+'</td><td>'+esc(m.course||"")+'</td><td>'+esc(m.time||"")+'</td><td>'+esc(m.servingType||"")+'</td><td>'+esc(Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes||"")+'</td></tr>'):[];
