@@ -1,0 +1,71 @@
+name: Read-only catalogue rehearsal and service metrics 5c7139b2 (no deploy)
+on:
+  push:
+    branches: ['release/qa-catalogue-check-5c7139b2-20261223']
+    paths: ['.github/workflows/qa-catalogue-check-5c7139b2.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-live-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ github.event_name == 'push' && github.event.before == '5c7139b2b81cde6a9b4d33d515648f057acf17ec' && github.run_attempt == 1 && github.ref == 'refs/heads/release/qa-catalogue-check-5c7139b2-20261223' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '5c7139b2b81cde6a9b4d33d515648f057acf17ec'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Read aggregate Worker outcomes and two master records only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const acct=process.env.CLOUDFLARE_ACCOUNT_ID;
+          const post=async(path,body)=>{const r=await fetch('https://api.cloudflare.com/client/v4/'+path,{method:'POST',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});return r.json()};
+          for(const scriptName of ['ragasaan-po-live','ragasaan-po-menu-staging']){
+           try{
+            const r=await post('graphql',{query:'query($accountTag:string, $scriptName:string, $start:string, $end:string){viewer{accounts(filter:{accountTag:$accountTag}){workersInvocationsAdaptive(limit:30,filter:{scriptName:$scriptName,datetime_geq:$start,datetime_leq:$end}){dimensions{status} sum{requests errors}}}}}',variables:{accountTag:acct,scriptName,start:new Date(Date.now()-86400000).toISOString(),end:new Date().toISOString()}});
+            const rows=r.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive;
+            console.log(scriptName,JSON.stringify(rows?.map(x=>[x.dimensions.status,x.sum.requests,x.sum.errors])??'metrics unavailable'));
+           }catch{console.log('metrics unavailable')}
+          }
+          const query=async sql=>{const response=await post('accounts/'+encodeURIComponent(acct)+'/d1/database/ba8051c4-259d-4c0c-aacd-cfc596653bef/query',{sql,params:[]});assert.ok(response.success);return response.result[0].results[0]};
+          const catalog=await query("SELECT payload, revision FROM po_master_snapshots WHERE dataset='ingredients'");
+          const packages=await query("SELECT payload, revision FROM ops_drinks_package_master WHERE singleton=1");
+          assert.ok(catalog.revision===195&&packages.revision===1,'Recheck changed live revisions');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/rehearse.json',JSON.stringify([catalog.payload,packages.payload]),{mode:0o600});
+          NODE
+      - name: Dry run using production ID allocation without credentials or writes to Cloudflare
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/rehearse.json"' EXIT
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {applyMasterPatch} from './web-migration/live/admin-studio.mjs';
+          import {packageVariantReview,normalizePackageMaster} from './web-migration/live/public/drinks-package-master.mjs';
+          let [rows,packages]=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/rehearse.json','utf8')).map(s=>JSON.parse(s));
+          const created=[];
+          for(const [item,category,size] of [['Sprite 1.75 litr','SoftDrinks Plastic Big',1750],['Zinfandel Rosé 750ml','Rose Wines',750],['Haku Vodka 750ml','Vodka',750],['AU flavoured 750ml','Vodka',750],['JW Green Label 750ml','Whisky-Blended',750],['Kraken Rum 750ml','Rum',750],['Courvoisier VSOP 750ml','Cognac',750]]){
+           assert.ok(!rows.slice(1).some(r=>String(r[rows[0].indexOf('item')]).trim().toLowerCase()===item.toLowerCase()),'Duplicate item');
+           const patch=applyMasterPatch('ingredients',rows,'add',{values:{item,category,'Bottle Size':String(size),unit:'ml',Yield:String(size),'case size':'1',Source:'Supplier',available_locations:'[]',unit_price:'0',price_basis:'Single'}});
+           rows=patch.rows;created.push([item,Number(patch.after[rows[0].indexOf('id')])]);
+          }
+          console.log('Proposed IDs',JSON.stringify(created));
+          const products=rows.slice(1).map(row=>({id:'product:'+row[rows[0].indexOf('id')],label:String(row[rows[0].indexOf('item')]),category:String(row[rows[0].indexOf('category')])}));
+          const choices=packageVariantReview(packages,products);
+          const ready=choices.filter(r=>r.option);for(const r of ready)r.choice.ref=r.option.id;
+          normalizePackageMaster(packages);
+          console.log('Rehearsal',JSON.stringify({ready:ready.length,skipped:choices.length-ready.length,refsMissing:packages.flatMap(p=>p.groups).flatMap(g=>g.choices).filter(c=>c.ref?.startsWith('product:')&&!products.some(x=>x.id===c.ref)).length}));
+          NODE
