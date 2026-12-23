@@ -118,6 +118,8 @@ export function renderPackagePicker(root,model,initial={}){
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);if(customSlot)box.append(customSlot);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&choiceDefaultForSession(x,entry.session)));
    const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
+   if(g.formula?.method==="existing-po"&&g.id==="juice")box.append(make("small","Extra juice · one case per 200 guests per session, shared across flavours. Table juice is separate."));
+   if(g.formula?.method==="existing-po"&&g.id==="mocktails")box.append(make("small","One mocktail per guest per selected session, shared across recipes."));
    const fizz=g.id==="fizzy"||g.id==="fizzy-extra";
    if(fizz&&labels.includes("Sprite")){
     box.append(make("small","Sprite replaces Lemonade in this package. Fanta uses one bottle per 40 guests per session."));

@@ -240,7 +240,7 @@ export function mealDemand(input,masters){const rules=input.rules||[],guests=inp
  if(!small)continue;
  if(input.mealPackages){if(input.mealPackages.Breakfast==="None")bGuests=0;if(input.mealPackages.Lunch==="None")lGuests=0;}
  meal=bGuests>=lGuests?"Breakfast":"Lunch";if(Math.max(bGuests,lGuests)<=0)continue;
- }let iid=id(rule.ingredient_id);if(iid==="TABLE_JUICE")iid=id(input.juiceIds?.[meal]);const m=masters[iid];if(!packageAllows(input,meal,rule.group,m))continue;if(!m){issues.push(rid+": ingredient missing "+iid);continue;}const pack=packFactor(m);if(pack<=0){issues.push(String(m.item)+": case size must be positive");continue;}const vars={GST:n(guests[meal]),TBL:n(tables[meal]),PACK:pack,BOTTLE:n(m["Bottle Size"]),YIELD:n(m.Yield),B_GST:bGuests,L_GST:lGuests};let q;try{q=evaluateFormula(rule.formula,vars);}catch(e){issues.push(rid+": "+e.message);continue;}const basis=String(rule.quantity_basis||"").trim().toLowerCase();if(!["individual","purchase"].includes(basis)){issues.push(rid+": invalid quantity basis");continue;}const base=basis==="individual"?q:q*pack;details.push({key:rid+":"+meal+":"+iid,id:iid,meal,group:String(rule.group||""),ingredient:String(m.item),formula:String(rule.formula),calculated:round(q/pack*(basis==="individual"?1:pack),5),unit:purchaseUnit(m),packFactor:pack,baseUnits:base});}return {details,issues};}
+ }let iid=id(rule.ingredient_id);if(iid==="TABLE_JUICE")iid=id(input.juiceIds?.[meal]);const m=masters[iid];if(!packageAllows(input,meal,rule.group,m))continue;if(!m){issues.push(rid+": ingredient missing "+iid);continue;}const pack=packFactor(m);if(pack<=0){issues.push(String(m.item)+": case size must be positive");continue;}const vars={GST:n(guests[meal]),TBL:n(tables[meal]),PACK:pack,BOTTLE:n(m["Bottle Size"]),YIELD:n(m.Yield),B_GST:bGuests,L_GST:lGuests};let q;try{q=evaluateFormula(rule.formula,vars);}catch(e){issues.push(rid+": "+e.message);continue;}const basis=String(rule.quantity_basis||"").trim().toLowerCase();if(!["individual","purchase"].includes(basis)){issues.push(rid+": invalid quantity basis");continue;}const base=basis==="individual"?q:q*pack;details.push({key:rid+":"+meal+":"+iid,...(rule.ingredient_id==="TABLE_JUICE"?{tableJuice:true}:{}),id:iid,meal,group:String(rule.group||""),ingredient:String(m.item),formula:String(rule.formula),calculated:round(q/pack*(basis==="individual"?1:pack),5),unit:purchaseUnit(m),packFactor:pack,baseUnits:base});}return {details,issues};}
 export function mealPivot(details,masters){const grouped={};for(const d of details){const row=grouped[d.id]??={id:d.id,ingredient:masters[d.id]?.item||d.ingredient,unit:purchaseUnit(masters[d.id]||{}),Breakfast:0,Lunch:0,Dinner:0};row[d.meal]+=d.baseUnits/packFactor(masters[d.id]);}return Object.values(grouped).map(x=>({...x,Breakfast:round(x.Breakfast,4),Lunch:round(x.Lunch,4),Dinner:round(x.Dinner,4),Total:round(x.Breakfast+x.Lunch+x.Dinner,4)})).sort((a,b)=>a.ingredient.localeCompare(b.ingredient));}
 const measured=new Set(["ml","millilitre","milliliter","g","gram","grams","kg","l","litre","liter"]);
 // Split only client-supplied recipe contributions; retain independent alcohol-package demand.
@@ -319,6 +319,7 @@ function fizzy(item){
 }
 export function reconcilePackageMeals(policy,details,masters,input,matrix=[]){
  const selected=new Map(),named=new Set(),issues=[],manual=new Map(),receptionSoft={};
+ const juices=new Map(),tables=new Set();
  const spriteSelected=(item,session)=>policy.items.some(x=>x.packageId===item.packageId&&fizzy(x)==="Sprite"&&x.sessions.includes(session));
  // Legacy and hybrid meal formulas must not silently order unchosen spirits
  // for a reviewed named alcohol package. Separate approved recipes, explicitly
@@ -339,15 +340,34 @@ export function reconcilePackageMeals(policy,details,masters,input,matrix=[]){
    if(!named.has(session)||session==="Breakfast"&&/coke|coca[\s-]*cola|\blemonade\b/i.test(master.item))continue;
    if(fizzy(item)==="Lemonade"&&spriteSelected(item,session)||fizzy(item)==="Sprite"&&session==="Breakfast")continue;
    const key=iid+"|"+session;
-   selected.set(key,{iid,session,item});
+   if(item.groupId==="table-juice")tables.add(key);
+   if(item.groupId==="juice"&&categoryLabel(master)==="Juices"&&item.formula?.method==="existing-po"){
+    if(!juices.has(session))juices.set(session,new Set());
+    juices.get(session).add(iid);
+   }
+   if(!selected.has(key)||item.groupId==="table-juice")selected.set(key,{iid,session,item});
   }
  }
  const filtered=details.filter(line=>{
   const key=line.id+"|"+line.meal;
+  // An unchosen default table juice must not leak into a fruit-only selection.
+  if(juices.get(line.meal)?.has(line.id)&&!tables.has(key)&&line.tableJuice)return false;
   if(alcoholSessions.has(line.meal)&&isAlcoholProduct(masters[line.id],matrix)&&!selectedAlcohol.has(key))return false;
   return !named.has(line.meal)||!isSoftPackageProduct(masters[line.id])||selected.has(key);
  });
  for(const [key,{iid,session,item}] of selected){
+  if(juices.get(session)?.has(iid)&&item.formula?.method==="existing-po"){
+   const pax=Number(session==="Reception"?policy.receptionPax??input.guests?.Reception:input.guests?.[session]);
+   const master=masters[iid],pack=packFactor(master),size=Number(master["case size"]??master["Case Size"]),count=juices.get(session).size;
+   if(Number.isSafeInteger(pax)&&pax>0&&pack>0&&size>0){
+    const baseUnits=pax*size/(200*count);
+    if(session==="Reception")receptionSoft[iid]=baseUnits;
+    else filtered.push({key:"fruit:"+session+":"+iid,id:iid,meal:session,group:"Fruit juices",ingredient:master.item,formula:"GST/200/"+count+" cases",calculated:round(baseUnits/pack,5),unit:purchaseUnit(master),packFactor:pack,baseUnits});
+    continue;
+   }
+   if(pax===0)continue;
+   issues.push(item.label+" / "+session+": check guest count and juice case size.");
+  }
   const drink=fizzy(item);
   if(item.formula?.method==="existing-po"&&(drink==="Fanta"||drink==="Sprite"&&["Lunch","Dinner"].includes(session))){
    const pax=Number(session==="Reception"?policy.receptionPax??input.guests?.Reception:input.guests?.[session]);
@@ -431,7 +451,7 @@ if(premium)for(const session of SERVICE_SESSIONS)cocktails[session]={...cocktail
 for(const [iid,amount] of Object.entries(packageReview.receptionSoft||{})){
  const part=cocktails.Reception;
  part.raw[iid]=(part.raw[iid]||0)+amount;
- part.names[iid]=[part.names[iid],"Reception soft drinks (1 per 40 guests)"].filter(Boolean).join(" · ");
+ part.names[iid]=[part.names[iid],categoryLabel(masters[iid])==="Juices"?"Reception fruit juice (1 case per 200 guests, shared)":"Reception soft drinks (1 per 40 guests)"].filter(Boolean).join(" · ");
 }
 const c={raw:Object.values(cocktails).reduce((total,p)=>sumParts(total,p.raw),{}),names:{},issues:[...new Set(Object.values(cocktails).flatMap(p=>p.issues))],excluded:[...new Set(Object.values(cocktails).flatMap(p=>p.excluded))]};
 for(const part of Object.values(cocktails))for(const [iid,names] of Object.entries(part.names))c.names[iid]=[...new Set([c.names[iid],names].filter(Boolean))].join(" · ");
@@ -577,4 +597,4 @@ const breakdownRows=Object.entries(components).filter(([iid,columns])=>!excluded
   priceMissing:partsById.has(iid)?partsById.get(iid).some(r=>r.priceMissing):item?.priceMissing??false,
   ...(partsById.has(iid)?{routeParts:partsById.get(iid).map(({source,quantity,unit})=>({source,quantity,unit}))}:{}),remarks:item?.remarks??"",overrideApplied:override!==undefined&&override!==null&&override!==""};
 }).sort((a,b)=>displayCategoryRank(a.category)-displayCategoryRank(b.category)||a.ingredient.localeCompare(b.ingredient)||a.id.localeCompare(b.id));
-return {order,breakdownRows,mealRows:pivot.filter(r=>!excludedSupplyIds.has(r.id)),originalMealRows:originalPivot.filter(r=>!excludedSupplyIds.has(r.id)),alcoholGuide:a.display,excludedAlcohol:[...new Set([...c.excluded,...externalAlcoholRequirements.map(r=>r.ingredient)])],...((supplyPolicy||clientRecipeIds.size)?{externalAlcoholRequirements,unassignedAlcoholRequirements,excludedSupplyProductIds:[...excludedSupplyIds],...(!servicePolicy?{softPackageAlcoholFilter:true}:{})}:{}),unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues,...routeIssues],meta:{halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}
+return {order,breakdownRows,mealRows:pivot.filter(r=>!excludedSupplyIds.has(r.id)),originalMealRows:originalPivot.filter(r=>!excludedSupplyIds.has(r.id)),alcoholGuide:a.display,excludedAlcohol:[...new Set([...c.excluded,...externalAlcoholRequirements.map(r=>r.ingredient)])],...((supplyPolicy||clientRecipeIds.size)?{externalAlcoholRequirements,unassignedAlcoholRequirements,excludedSupplyProductIds:[...excludedSupplyIds],...(!servicePolicy?{softPackageAlcoholFilter:true}:{})}:{}),unresolvedGuides:Object.keys(a.missingGuides),issues:[...m.issues,...parsed.issues,...c.issues,...a.issues,...routeIssues],meta:{...(input.packagePolicy?.mocktailPortions?{mocktailPortions:input.packagePolicy.mocktailPortions}:{}),halls,guestCount:guests,tableCount:tables,guestsPerTable:guestsPerTable(input.guestsPerTable),vat:n(input.vat??settings.Default_VAT_Percent),company:String(settings.Company_Name||"Ragasaan")},totals:{unpriced:order.filter(x=>x.priceMissing).length,net:round(order.reduce((s,x)=>s+x.net,0),2),vat:0,gross:0}};}

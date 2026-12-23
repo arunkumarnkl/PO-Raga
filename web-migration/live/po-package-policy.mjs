@@ -4,7 +4,7 @@ import {validateActivatedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
 import {assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
-import {packageServings,buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
+import {packageMocktails,packageServings,buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
 import {getPlanningEvent,plannerOwnsEvent} from "./weekly-planning.mjs";
 export async function resolvePOPackagePolicy(db,body,plan,session){
  let approved=null,sessions=[];
@@ -53,7 +53,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  plan.alcoholPackage=tier;
  const tableWineScope=plan.packagePolicy.scopes.find(s=>s.type==="alcohol"&&s.tableWine===true);
  if(tableWineScope){const name=tableDrinkSessions(tableWineScope.sessions)[0];if(name){plan.packagePolicy.tableWineSession=name;plan.packagePolicy.tableWineGuests=Math.max(0,Number(sessions.find(s=>s.name===name)?.pax)||0);}}
- // Do not guess recipe servings: a configured rate is authoritative; otherwise require the existing recipe input.
+ // Explicit recipe rates and manual review take priority over shared allowances.
  const requiredRecipes=[];
  for(const item of plan.packagePolicy.items.filter(x=>x.kind==="recipe")){
   const eligible=item.sessions.filter(s=>s==="Reception"||s==="Dinner"||earlyRecipe(item.productName,s));
@@ -87,11 +87,20 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   if(plan.manualItems?.some(r=>!r.catalogId))throw Error("USE_CATALOGUE_PRODUCTS_FOR_ALCOHOL_SERVICE");
   if(plan.alcohol.some(r=>!opts.recipeProducts.some(p=>p.id===r.id&&p.alcoholic)))throw Error("UNVERIFIED_ALCOHOL_PRODUCT");
   plan.packagePolicy.alcoholService=service;
+  plan.packagePolicy.serviceMocktails={sessions:full,names:service.mocktails.map(ref=>opts.recipes.find(r=>r.id===ref).label).concat(custom.filter(r=>r.type==="Mocktail").map(r=>r.name))};
   plan.packagePolicy.alcoholServiceProductFlags=Object.fromEntries(opts.recipeProducts.map(p=>[p.id,p.alcoholic]));
   plan.packagePolicy.requiredRecipes=allowed.map(name=>({name,session:full.join(" / "),sessions:full}));
   plan.eventCustomRecipes=calculationRecipes(custom);
   plan.alcoholGuests=Math.max(0,...sessions.filter(s=>service.sharedSessions.includes(s.name)).map(s=>Number(s.pax)||0));
  }else plan.packagePolicy.requiredRecipes=requiredRecipes;
+ const portions=packageMocktails({...plan.packagePolicy,customRecipes:approved.customRecipes},sessions);
+ if(portions.length){
+  const entered=plan.drinks.slice();
+  for(const d of portions)if(d.servings>0&&!entered.some(x=>x.name===d.name&&(!x.session||x.session===d.session)))plan.drinks.push(d);
+  // When PAX is smaller than the number of recipes, some receive zero by design.
+  plan.packagePolicy.requiredRecipes=plan.packagePolicy.requiredRecipes.filter(r=>!portions.some(d=>d.name===r.name&&d.servings===0)||portions.some(d=>d.name===r.name&&d.servings>0));
+  plan.packagePolicy.mocktailPortions=portions.map(d=>entered.find(x=>x.name===d.name&&(!x.session||x.session===d.session))||d);
+ }
  if(tier&&body.planningEventId)plan.alcoholGuests=Math.max(0,...sessions.filter(s=>s.name==="Reception"||s.name==="Dinner").map(s=>Number(s.pax)||0));
  // Preserve explicit guide overrides, and auto-select approved alcohol products.
  const selectedAlcohol=plan.packagePolicy.items.filter(x=>x.kind==="product"&&/^(welcome|beer|wine-(red|white|rose)|spirits|shots(?:-\d+)?)$/.test(x.groupId));

@@ -1787,7 +1787,7 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
     if(found.length!==1){missing.push(p.name+" / "+g.name+" / "+label+": map to an existing "+g.kind);continue;}
     const target=found[0],item={packageId:p.id,groupId:g.id,group:g.name,kind:g.kind,label,ref:target.id,productName:target.label,category:target.category,sessions:sessionList,formula:g.formula,tableWine:choice.tableWine===true};
     items.push(item);
-    if(g.formula.method==="manual-review"||g.kind==="recipe"&&g.formula.method!=="servings-per-guest")warnings.push(label+": review quantities / recipe servings in Drinks PO.");
+    if(g.formula.method==="manual-review"||g.kind==="recipe"&&g.id!=="mocktails"&&g.formula.method!=="servings-per-guest")warnings.push(label+": review quantities / recipe servings in Drinks PO.");
    }
   }
  };
@@ -1827,9 +1827,30 @@ export function tableDrinksForSession(plans,session){
 export function approvedPackageSummary(plan){
  return (plan?.scopes||[]).map(s=>({name:s.name,packageId:s.packageId,calculationMode:s.calculationMode||SERVICE_PACKAGE_MODES[s.packageId]||null,sessions:s.sessions,tableWine:s.tableWine,...(s.mixersRequired!==undefined?{mixersRequired:s.mixersRequired}:{}),items:(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))).map(i=>({label:i.label,group:i.group})),tableDrinks:packageTableDrinkRows(s,(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))))}));
 }
+// One shared allowance per selected session. Distribute whole servings in
+// approved choice order so odd guest counts never create extra servings.
+export function packageMocktails(plan,sessions){
+ const result=[];
+ for(const {name:session,pax} of sessions){
+  if(!Number.isSafeInteger(pax)||pax<=0||!["Breakfast","Lunch","Reception","Dinner"].includes(session))continue;
+  const items=(plan?.items||[]).filter(i=>i.kind==="recipe"&&i.groupId==="mocktails"&&i.sessions.includes(session));
+  const names=new Set(items.filter(i=>i.formula?.method==="existing-po").map(i=>i.productName));
+  if(plan?.alcoholService){
+   if(!plan.serviceMocktails?.sessions.includes(session))continue;
+   names.clear();
+   for(const name of plan.serviceMocktails.names)if(!items.some(i=>i.productName===name&&i.formula?.method!=="existing-po"))names.add(name);
+  }else if(["Reception","Dinner"].includes(session)&&plan?.scopes?.some(s=>s.sessions.includes(session)&&!s.calculationMode&&s.packageId!=="no-drinks")){
+   for(const r of plan.customRecipes||[])if(r.type==="Mocktail")names.add(r.name);
+  }
+  let index=0;
+  for(const name of names)result.push({name,session,servings:Math.floor(pax/names.size)+(index++<pax%names.size?1:0)});
+ }
+ return result;
+}
 export function packagePOPrefill(plan,sessions,options){
  const alcohol=[],drinks=[],juiceIds={},warnings=[...(plan?.warnings||[])],seen=new Set();
  if(!plan)return {alcohol,drinks,juiceIds,warnings};
+ for(const d of packageMocktails(plan,sessions))if(d.servings>0&&(options.recipes||[]).some(r=>r.name===d.name))drinks.push(d);
  for(const i of plan.items||[]){
   if(i.formula?.method==="manual-review"){warnings.push(i.label+": manual procurement review required.");continue;}
   if(i.kind==="recipe"){
