@@ -1952,7 +1952,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
     const makeDraft=()=>{
      const match=matches.length===1?matches[0]:null,available=sessions.length?sessions:match?.sessions||[];
      if(!available.length){say("Enter a guest count for at least one session.");return;}
-     return make({title:val(f,"title")||match?.title||venue.name,date,deliveryAddress:val(f,"address")||venue.address||"",dayName:selectedContact?.name||"",contactId:selectedContact?.id||"",no:"New",sessions:available},venue);
+     return make({waiterShifts:match?.waiterShifts,title:val(f,"title")||match?.title||venue.name,date,deliveryAddress:val(f,"address")||venue.address||"",dayName:selectedContact?.name||"",contactId:selectedContact?.id||"",no:"New",sessions:available},venue);
     };
     if(matches.length){
      const current=$("active-form"),first=current.querySelector(".actions"),focus=first?.querySelector("[type=submit]");

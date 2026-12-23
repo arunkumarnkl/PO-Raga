@@ -1,5 +1,5 @@
 import {saveNotice,errorPopup} from "./save-notice.mjs";
-import {cclgDeliverySuggestion,cclgTableReference,cclgSessionSettings,serviceChoiceKeys,missingServiceChoices} from "./cclg-engine.mjs";
+import {deliveryHint,firstFloorArrival,deliveryLimit,confirmPODelivery,cclgTableReference,cclgSessionSettings,serviceChoiceKeys,missingServiceChoices} from "./cclg-engine.mjs";
 import {quantityCellState,paintQuantityCell} from "./quantity-cell.mjs";
 import {mountSupplierQuotes,reviewedDelivery,cclgDeliveryKey} from "./cclg-supplier-quote.mjs";
 import "./planning-engine.mjs";
@@ -94,15 +94,16 @@ export function openCCLG({event,venue,products,suppliers,locations,unitInventory
  const quoteSelections=new Map();
  let receiptId="",filter="*",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
  let availabilityNotices=[];
- const logisticsField=(name,label,type="text",hint="")=>name==="deliveryAddress"?`<label>${esc(label)}<textarea rows="2" data-logistics="${name}" maxlength="350" placeholder="${esc(hint)}">${esc(order.logistics[name]||"")}</textarea></label>`:type==="time"?`<label>${esc(label)}<select data-logistics="${name}">${options(halfHourChoices(order.logistics[name]),order.logistics[name]||"")}</select></label>`:`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
- const proposedDelivery=cclgDeliverySuggestion(event);
+ const logisticsField=(name,label,type="text",hint="")=>name==="deliveryAddress"?`<label>${esc(label)}<textarea rows="2" data-logistics="${name}" maxlength="350" placeholder="${esc(hint)}">${esc(order.logistics[name]||"")}</textarea></label>`:name==="floorArrival"||name==="deliveryTime"?`<label>${esc(label)}<input type="time" data-logistics="${name}" value="${esc(order.logistics[name]||"")}"></label>`:type==="time"?`<label>${esc(label)}<select data-logistics="${name}">${options(halfHourChoices(order.logistics[name]),order.logistics[name]||"")}</select></label>`:`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
+ let proposedDelivery=deliveryLimit(event.date,order.logistics.floorArrival);
  const logisticsEditor=()=>`<section class="cclg-logistics"><h4>Delivery & pickup details</h4><div class="cclg-logistics-grid">
+ ${firstFloorArrival(event)?'<label>First floor staff arrival <strong>'+esc(firstFloorArrival(event))+'</strong></label>':logisticsField("floorArrival","First floor staff arrival","time")}
  ${logisticsField("deliveryDate","Delivery date","date")}${logisticsField("deliveryTime","Delivery time","time")}
  ${logisticsField("pickupDate","Pickup date","date")}${logisticsField("pickupTime","Pickup time · closing / carriages","time")}
  ${logisticsField("deliveryAddress","Venue delivery address","text","Venue address or delivery entrance")}
  ${logisticsField("contactName","Contact on the day")}${logisticsField("contactPhone","Contact telephone","tel")}
  ${logisticsField("instructions","Delivery / pickup instructions","text","Access, loading, collection notes")}
- </div>${proposedDelivery&&!order.logistics.deliveryTime?`<button type="button" data-apply-delivery>Use planning suggestion · ${esc(proposedDelivery.date)} ${esc(proposedDelivery.time)}</button>`:""}<p class="muted">Editable. Pickup is suggested from Final Carriages or Bar Close when recorded; check actual collection arrangements with the venue and supplier.</p></section>`;
+ </div><p class="muted">${esc(deliveryHint(event,proposedDelivery))}</p>${proposedDelivery&&!order.logistics.deliveryTime?`<button type="button" data-apply-delivery>Use planning suggestion · ${esc(proposedDelivery.date)} ${esc(proposedDelivery.time)}</button>`:""}<p class="muted">Editable. Pickup is suggested from Final Carriages or Bar Close when recorded; check actual collection arrangements with the venue and supplier.</p></section>`;
  const supplierDocument=lines=>renderCCLGPrintDocument({kind,event,venue,order:{...order,deliveries:lines}});
 
  const col=(s)=>order.sessions[s.name];
@@ -474,6 +475,14 @@ export function openCCLG({event,venue,products,suppliers,locations,unitInventory
    t.value=String(q.value);paintQuantityCell(t,q.mode==="manual");
   };
   root.onchange=({target:t})=>{
+   if(!busy&&t.dataset.logistics==="floorArrival"){
+    update(t);
+    const next=deliveryLimit(event.date,t.value),l=order.logistics;
+    if(next&&(!l.deliveryTime||!proposedDelivery||l.deliveryDate===proposedDelivery.date&&l.deliveryTime===proposedDelivery.time)){
+     l.deliveryDate=next.date;l.deliveryTime=next.time;
+    }
+    proposedDelivery=next;render();return;
+   }
    if(!busy&&t.hasAttribute("data-variety-choice")&&t.checkValidity()){
     const line=t.dataset.extraKey?extraLine(t.dataset.extraKey):order.lines[t.dataset.id];if(!line)return;
     const id=t.dataset.extraKey?line.baseId:t.dataset.id,name=items[id]?.[1],value=t.value.trim();
@@ -535,6 +544,8 @@ export function openCCLG({event,venue,products,suppliers,locations,unitInventory
    }
    if(t.hasAttribute("data-review-email")){if(savedOrder&&reviewEmail)await reviewEmail();return;}
    if(!t.matches("[data-save],[data-final]"))return;
+   const issue=confirmPODelivery(event,order.logistics,msg=>window.confirm(msg));
+   if(issue){step=0;render();errorPopup(issue,host("cclg-work").querySelector('[role="status"]'));return;}
    if(t.hasAttribute("data-final")&&pendingChoices().length){const first=pendingChoices()[0];step=1;sessionIndex=first.i;render();const note=host("cclg-work")?.querySelector('[role="status"]');if(note)note.textContent="Confirm all service choices for "+first.name+" before saving the PO.";return;}
    calculate(false);
    if(problems.some(p=>p.includes("Split-source finalisation is not enabled yet"))){status.textContent="Split-source preview only. Existing saved order is unchanged. Resolve split routes before saving.";return;}

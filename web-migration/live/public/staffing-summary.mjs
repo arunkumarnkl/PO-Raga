@@ -85,9 +85,9 @@ export function staffingSheetSummary(E,M,state,e){
 // Shared half-hour selection for staffing and supplier logistics only.
 export function halfHourChoices(saved=""){
  const rows=[["","Not set"]];
- for(let n=0;n<1440;n+=30){const h=Math.floor(n/60),m=n%60,v=String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");rows.push([v,(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM")]);}
+ for(let n=300;n<1740;n+=30){const h=Math.floor(n/60)%24,m=n%60,v=String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");rows.push([v,(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM")]);}
  if(/^([01]\d|2[0-3]):[0-5]\d$/.test(saved)&&!rows.some(([v])=>v===saved))rows.push([saved,saved+" (existing — review)"]);
- return rows;
+ return rows.sort(([a],[b])=>!a?-1:!b?1:(a<"05:00")-(b<"05:00")||a.localeCompare(b));
 }
 export function roundShiftClock(value,closing=false){
  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value||""))return "";
@@ -347,4 +347,43 @@ function shiftLayout(frm,e,M,state,actual,box,preview,plans){
    tail.append(button);
   }
  }
+}
+
+// Keep the native time field for exact minute entry, constraints and form events.
+// A shared list replaces the browser clock popup for pointer and Alt+Down users.
+export function installEventClock(doc){
+ function show(e){
+  const field=e.target;
+  if(field.type!=="time"||field.disabled||field.readOnly||field.tagName!=="INPUT")return;
+  if(e.type==="keydown"&&!(e.altKey&&e.key==="ArrowDown"))return;
+  if(!doc.body.showPopover)return;
+  e.preventDefault();
+  const list=doc.createElement("select");
+  list.setAttribute("aria-label","Event time from 05:00 to 04:59");
+  list.popover="auto";list.size=10;
+  for(const [v,label] of halfHourChoices(field.value)){
+   if(!v&&field.required)continue;
+   const option=new Option(v?label+(v<"05:00"&&!field.matches('[data-logistics],#po-floor-arrival')?" (+1 day)":""):"Clear time",v);
+   option.disabled=!!v&&!!((field.min&&v<field.min)||(field.max&&v>field.max));
+   list.add(option);
+  }
+  list.value=field.value;
+  const rect=field.getBoundingClientRect();
+  list.style.cssText="position:fixed;inset:auto;margin:0;width:210px;max-height:50vh;padding:4px;border:1px solid #987621;background:white;color:#202722;font-size:15px;left:"+Math.max(0,Math.min(rect.left,doc.documentElement.clientWidth-218))+"px;top:"+Math.max(0,Math.min(rect.bottom,doc.documentElement.clientHeight-245))+"px";
+  function accept(){
+   if(list.selectedIndex<0)return;
+   const previous=field.value;
+   field.value=list.value;
+   list.hidePopover();field.focus();
+   if(field.value===previous)return;
+   for(const type of ["input","change"])field.dispatchEvent(new Event(type,{bubbles:true}));
+  }
+  list.onclick=ev=>{if(ev.target.tagName==="OPTION")accept()};
+  list.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();accept()}};
+  list.ontoggle=ev=>{if(ev.newState==="closed")list.remove()};
+  (field.closest("dialog[open]")||doc.body).append(list);list.showPopover();list.focus();
+  if(!field.value)list.scrollTop=0;
+ }
+ doc.addEventListener("click",show,true);
+ doc.addEventListener("keydown",show,true);
 }

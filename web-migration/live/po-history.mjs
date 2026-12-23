@@ -1,3 +1,4 @@
+import {deliveryProblem} from "./public/cclg-engine.mjs";
 import {getManualTemplates,readManualStatus,recordManualStatus} from "./manual-whatsapp-status.mjs";
 import {normalizeWhatsApp,manualPOText,renderManualTemplate} from "./public/whatsapp-contact.mjs";
 import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
@@ -22,6 +23,11 @@ const send=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"
 const refuse=(code,status,details)=>send({ok:false,error:code,...(Array.isArray(details)&&details.length?{details:details.filter(x=>typeof x==="string").slice(0,200).map(x=>x.slice(0,500))}:{})},status);
 const clock=()=>Math.floor(Date.now()/1000);
 const year=()=>Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric"}).format(new Date()));
+function checkDelivery(input,event){
+ // Historical drafts without delivery metadata remain readable.
+ if(input.floorArrival===undefined&&!event?.waiterShifts?.length&&!event?.firstArrival)return "";
+ return deliveryProblem(event||{date:input.eventDate},input,true);
+}
 export function validMetadata(input){
  const eventDate=String(input.eventDate||"").trim(),venue=String(input.venue||"").trim();
  const eventName=String(input.eventName||"").trim()||venue.slice(0,120);
@@ -31,6 +37,7 @@ export function validMetadata(input){
  if(deliveryDate&&!canonicalDate(deliveryDate))throw Error("INVALID_DELIVERY_DATE");
  if(deliveryTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(deliveryTime))throw Error("INVALID_DELIVERY_TIME");
  const extra={};
+ if(input.floorArrival)extra.floorArrival=String(input.floorArrival);
  for(const [key,max] of [["eventNumber",60],["contactOnDayId",60],["contactOnDayName",130],["contactOnDayPhone",45],["deliveryAddress",350]]){
   const value=String(input[key]??"").trim();
   if(value.length>max||/[\u0000-\u001f]/.test(value))throw Error("INVALID_EVENT_CONTACT");
@@ -310,6 +317,8 @@ export async function historyRoute(request,env,session,csrfOkay){
    if(planningSync.status==="review"&&planningSync.candidates?.length===1&&planningSync.candidates[0].existingPO)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
    if(["linked","created"].includes(planningSync.status))planningStatements=planningSync.statements||[];
   }
+  const deliveryIssue=checkDelivery(input,planningSync?.event);
+  if(deliveryIssue)return refuse(deliveryIssue,422);
   const y=year(),increment=await env.DB.prepare("INSERT INTO po_number_counters(year,last_value) VALUES (?,1) ON CONFLICT(year) DO UPDATE SET last_value=last_value+1 RETURNING last_value").bind(y).first();
   const number="RAG-"+y+"-"+String(increment.last_value).padStart(5,"0"),ts=clock(),p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot);
   try{
@@ -549,6 +558,9 @@ export async function historyRoute(request,env,session,csrfOkay){
    if(input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);
    fields=validExportFields({...input,deliveryTime:saved.deliveryTime||input.deliveryTime});
    if(warehouseSource(fields.source))return refuse("WAREHOUSE_ROUTED_TO_BLUE_ZONE_NO_WORD_OR_EMAIL",409);
+   const deliveryEvent=saved.planningEventId?(await getPlanningEvent(env.DB,saved.planningEventId))?.event:null;
+   const issue=checkDelivery({...saved,deliveryDate:fields.deliveryDate,deliveryTime:fields.deliveryTime},deliveryEvent);
+   if(issue)return refuse(issue,422);
    masters=await exportMasters(env.DB);
   }catch(e){return refuse(["EXPORT_MASTER_NOT_IMPORTED"].includes(e.message)?"EXPORT_MASTERS_UNAVAILABLE":e.message||"INVALID_EXPORT",422);}
   const vendor=masters.vendors.find(v=>String(v.id)===fields.vendorId);
@@ -637,10 +649,13 @@ export async function historyRoute(request,env,session,csrfOkay){
     if(!can(session,"orders","edit"))return refuse("ROLE_FORBIDDEN",403);
     const current=await getPlanningEvent(env.DB,String(input.planningEventId));
     if(current?.order?.id!==id||current.stamp!==input.planningInputStamp)return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
+    const issue=checkDelivery(input,current.event);
+    if(issue)return refuse(issue,422);
     linked=await syncPlanningFromPO(env.DB,calculated.plan,id,session.id,{eventId:String(input.planningEventId),planner,warehouseChanged});
     if(linked.status!=="linked")return refuse("PLANNING_EVENT_CHANGED_OR_LINKED",409);
     calculated.plan.planningEventId=linked.eventId;calculated.plan.planningInputStamp=linked.stamp;
    }
+   if(!linked&&checkDelivery(input))return refuse(checkDelivery(input),422);
    const changesForNotice=await recordRoutingChanges(env.DB,JSON.parse(record.snapshot_json),calculated.snapshot);
    const next=record.revision+1,p=JSON.stringify(calculated.plan),s=JSON.stringify(calculated.snapshot),ts=clock();
    const update=linked

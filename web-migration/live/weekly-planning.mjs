@@ -26,7 +26,7 @@ import {staffingSheetSummary} from "./public/staffing-summary.mjs";
 import {EVENT_TYPES} from "./public/event-sheet-templates.mjs";
 import {splitWarehouseZoneRows} from "./public/yellow-zone.mjs";
 import {eventSheetConflicts,eventSheetConflictSummary,eventNumberInUse} from "./event-sheet-lifecycle.mjs";
-import {isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,assertFinalCCLGServiceChoices,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility,unavailableVenueRoutes} from "./public/cclg-engine.mjs";
+import {deliveryProblem,firstFloorArrival,isWarehouseBlueRoute,cleanCCLGRules,cleanOrder,assertFinalCCLGServiceChoices,savedHallRoute,glassCrateSize,items as cclgItems,venueRoute,unitRoute,isCCLGCoveredFacility,unavailableVenueRoutes} from "./public/cclg-engine.mjs";
 import {normalizeEmailList} from "./email-routing.mjs";
 import {planningMailRoute,notifyPlanningAmendments,changedPlanningMailKinds} from "./planning-mail.mjs";
 import {can} from "./public/permissions.mjs";
@@ -265,6 +265,10 @@ function cclgRouteOptions(masters,locations){
 function updateCCLGRouting(event,old,masters,locations,key="cclg",kind=({cclg:"CCLG",linen:"Linen",furniture:"Furniture",ice:"Ice"})[key]){
  const order=event[key],prev=old?.[key];
  if(!order)return;
+ if(order.logistics?.floorArrival&&JSON.stringify(order)!==JSON.stringify(prev)){
+  const issue=deliveryProblem(event,order.logistics,true);
+  if(issue)bad(issue);
+ }
  if(kind==="CCLG")assertFinalCCLGServiceChoices(order,prev,event.sessions||[],old?.sessions||[]);
  if(order.finalised&&JSON.stringify(order)!==JSON.stringify(prev)){
   const venue=masters.venues?.find(v=>v.id===event.venueId);
@@ -972,7 +976,7 @@ export async function getPlanningEvent(db,id){
  const savedStamp=await inputStamp(e,v);
  const assigned=master.people.find(p=>p.id===e.plannerId)||rec.data.staffRecords.find(r=>r.id===e.staffing?.managerId);
  if(!e.dayName&&assigned){e.dayName=assigned.name;e.dayPhone=assigned.phone||"";}
- e.firstArrival=(e.waiterShifts||[]).map(s=>s.start).filter(Boolean).sort()[0]||"";
+ e.firstArrival=firstFloorArrival(e);
  const venue=pickVenue(v,rec.data),p=(await links(db,[e])).get(id),stamp=savedStamp;
  return {event:e,venue,stamp,stateRevision:rec.revision,order:p?{id:p.id,number:p.po_number,status:p.status,revision:p.revision,stale:p.input_stamp!==stamp}:null};
 }

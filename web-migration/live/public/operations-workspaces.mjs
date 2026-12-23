@@ -1635,7 +1635,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
          const p=await call(endpoint);if(!active()||seq!==generation||!fields.isConnected)return;
          const controls=element("div"),recipient=element("input"),hour=element("select"),save=element("button","Save reminder settings"),preview=element("button","Preview current counts");
          controls.className="ops-work-fields";recipient.type="email";recipient.value=p.recipient;recipient.maxLength=254;recipient.placeholder="Verified internal mailbox";
-         for(let h=0;h<24;h++){const o=element("option",String(h).padStart(2,"0")+":00 UK");o.value=String(h);hour.append(o);}hour.value=String(p.localHour);
+         for(let i=5;i<29;i++){const h=i%24,o=element("option",String(h).padStart(2,"0")+":00 UK");o.value=String(h);hour.append(o);}hour.value=String(p.localHour);
          const checkbox=(label,value)=>{const input=element("input"),l=element("label",label);input.type="checkbox";input.checked=value;l.prepend(input);controls.append(l);return input;};
          const enabled=checkbox("Enable daily reminder",p.enabled),weekdays=checkbox("Weekdays only",p.weekdaysOnly),overdue=checkbox("Include overdue",p.includeOverdue),today=checkbox("Include due today",p.includeToday);
          for(const [label,input] of [["Recipient",recipient],["Local send hour",hour]]){const l=element("label",label);l.append(input);controls.append(l);}

@@ -1,3 +1,5 @@
+import {installEventClock} from "./staffing-summary.mjs";
+installEventClock(document);
 import {routineSaveMessage,saveNotice,errorPopup,errorMessage,loadWorkspaceModule} from "./save-notice.mjs";
 import {clearGuideCheckpoints} from "./guided-event-input.mjs";
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
