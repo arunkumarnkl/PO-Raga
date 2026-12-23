@@ -46,8 +46,25 @@ export function mountTravel(host,state,event,admin){
  const make=(where,tag,label)=>{const n=document.createElement(tag);where.append(n);if(label)n.textContent=label;return n;};
  for(const h of ["Agency / staff","Journey","Route","Miles →","Vehicles","Trips","£ / mile","Free mi","Min £","Suggested","Agreed £",""])make(host.querySelector("tr"),"th",h);
  const body=host.querySelector("tbody"),total=host.querySelector("[data-total]"),status=host.querySelector("p[role]"),items=[];
+ const defaults=make(host.querySelector("details"),"details");
+ defaults.hidden=!admin;
+ make(defaults,"summary","Profile mileage defaults");
+ const entries=make(defaults,"div");
+ const renderRates=()=>{
+  entries.replaceChildren();
+  for(const [id,p] of Object.entries(rates)){
+   const line=make(entries,"p",(people.get(id)?.label||"Archived profile")+" · "+money(p.rate)+"/mile · "+p.free/10+" free miles · "+money(p.minimum)+" minimum ");
+   const clear=make(line,"button","Clear default");clear.type="button";
+   clear.onclick=()=>{
+    delete rates[id];renderRates();
+    status.textContent="Default cleared for future journeys. Save staffing to apply. Existing journeys keep their own rates.";
+   };
+  }
+  if(!entries.childElementCount)entries.textContent="Choose a profile on a journey and select Save rate to set a default.";
+ };
+ if(admin)renderRates();
  const update=()=>{
-  let suggested=0,agreed=0,pending=0,unknown=false;
+  let suggested=0,agreed=0,pending=0,unknown=false,planned=0;
   for(const x of items){
    const r=x.read(),ok=r.rate!=null&&r.free!=null&&r.minimum!=null&&r.miles>0&&r.vehicles>0&&r.trips>0;
    const cost=ok?estimate(r):null;
@@ -56,9 +73,9 @@ export function mountTravel(host,state,event,admin){
    x.agreed.style.background=r.agreed!==null&&ok&&r.agreed>cost?"#ffd79b":"";
    const allowance=people.get(r.id)?.allowance;
    x.note.textContent=allowance?"⚠ Driver allowance "+money(allowance):"";
-   unknown||=!ok;suggested+=cost||0;agreed+=r.agreed||0;if(r.agreed===null)pending++;
+   planned+=r.agreed??cost??0;unknown||=!ok;suggested+=cost||0;agreed+=r.agreed||0;if(r.agreed===null)pending++;
   }
-  total.textContent="Suggested "+(unknown?"⚠":money(suggested))+" · Agreed "+money(agreed)+(pending?" · "+pending+" pending":"");
+  total.textContent="Suggested "+(unknown?"⚠":money(suggested))+" · Agreed "+money(agreed)+(pending?" · "+pending+" pending":"")+(pending&&!unknown?" · Budget "+money(planned):"");
   status.textContent=admin?"Set a profile default with Save rate. Save staffing to persist changes. Existing journeys retain their original rate.":"Rates are configured by Operations. Save staffing to retain journeys.";
  };
  function add(r={}){
@@ -83,7 +100,7 @@ export function mountTravel(host,state,event,admin){
   const actions=cell();
   if(admin)btn(actions,"Save rate",()=>{
    if(!owner.value||!rate.reportValidity()||!free.reportValidity()||!min.reportValidity()){status.textContent="Choose a profile and enter the rate.";return;}
-   rates[owner.value]=policy(read());status.textContent="Default queued for "+people.get(owner.value).label+". Save staffing to apply.";
+   rates[owner.value]=policy(read());renderRates();status.textContent="Default queued for "+people.get(owner.value).label+". Save staffing to apply.";
   });
   btn(actions,"Remove",()=>{items.splice(items.indexOf(entry),1);tr.remove();update();});
   owner.onchange=()=>{const p=rates[owner.value];rate.value=p?p.rate/100:"";free.value=p?p.free/10:0;min.value=p?p.minimum/100:0;agreed.value="";update();};
