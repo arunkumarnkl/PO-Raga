@@ -7,7 +7,7 @@ const draftKind="po-raga-unified-designer-draft-v1";
 const auditTables=new Set(["ops_operations_audit","ms_audit_log","ops_event_removal_archive","po_order_revisions"]);
 const managedTables=new Set(["ops_event_sheet","ms_events","weekly_planning_po_links"]);
 const group=table=>/finance|payment|credit|refund|invoice|settlement|commercial|mixer|amendment|service_request/.test(table)?"Finance, quotation or amendment records":/client|portal|handover|submission|acceptance/.test(table)?"Client or venue evidence":/mail|supplier|po_|dispatch|receipt|packing|order/.test(table)?"Supplier, PO, dispatch or issue records":"Other operational records";
-const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite_schema m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%' AND p.name IN ('event_id','planning_event_id','menu_event_id','order_id','po_order_id','linked_po_id','drinks_po_id')";
+const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite_schema m JOIN pragma_table_info(m.name) p WHERE m.name <> '_cf_KV' AND m.type='table' AND m.name NOT LIKE 'sqlite_%' AND p.name IN ('event_id','planning_event_id','menu_event_id','order_id','po_order_id','linked_po_id','drinks_po_id')";
 // New event-linked tables are protected by default, rather than implicitly
 // becoming eligible for cascade deletion. A schema inspection failure fails closed.
 export async function removalDependencies(db){
@@ -16,7 +16,7 @@ export async function removalDependencies(db){
  catch{
   // Some D1 environments disallow table-valued pragmas. Inspect every table
   // with the statement form instead. Missing metadata must still block removal.
-  const tables=await tableRows(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+  const tables=await tableRows(db,"SELECT name FROM sqlite_master WHERE name <> '_cf_KV' AND type='table' AND name NOT LIKE 'sqlite_%'");
   rows=[];
   const linked=new Set(["event_id","planning_event_id","menu_event_id","order_id","po_order_id","linked_po_id","drinks_po_id"]);
   for(let i=0;i<tables.length;i+=30){

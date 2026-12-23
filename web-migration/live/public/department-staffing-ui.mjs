@@ -185,7 +185,7 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  let rows=structuredClone(data.plan?.rows||[]),editable=data.editable===true,ack=!!data.plan?.legacyAcknowledged,busy=false,dirty=false;
  const suggestedShift=data.suggestedPayShift==="Double"?"Double":"Single";
  const planStatus=el("p","Status: "+(data.plan?.status||"Not planned"));
- const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Named staff","Pay shift","Travel Agreed",""]);
+ const {wrap,body}=grid(["Role","Qty","Agency (Porter only)","Named staff","Pay shift","Driver",""]);
  const check=input("checkbox","","Legacy Kitchen staffing reviewed");check.checked=ack;const review=el("label"," Legacy Kitchen staffing reviewed");review.prepend(check);check.onchange=()=>{ack=check.checked;dirty=true;};
  const add=button("+ Add Chef"),addPorter=button("+ Porter"),save=button("Save Kitchen Staffing"),confirm=button("Confirm Kitchen Staffing");add.dataset.addKitchenChef="";
  const mail=button("Email staffing"),whatsapp=button("WhatsApp · manual"),mailPanel=el("div");
@@ -220,14 +220,15 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
    }
    profile.onchange=()=>{delete r.travelAgreed;r[profileKey]=profile.value;r.name=profileList.find(p=>p.id===profile.value)?.name||"";if(profile.value||chef){r.agencyId="";r.quantity=1;}dirty=true;draw();};
    role.onchange=()=>{delete r.travelAgreed;r.role=role.value;r.agencyId="";r.chefId="";r.porterId="";r.name="";r.quantity=1;r.shift=suggestedShift;r.payBasis="shift";r.start="";r.finish="";r.breakMinutes=0;dirty=true;draw();};
-   const travel=input("checkbox","","Travel Agreed · "+(r.name||"Chef"));
+   const travel=input("checkbox","","Driver · Travel Agreed · "+(r.name||"Chef"));
    travel.checked=r.travelAgreed===true;
    travel.disabled=!editable||busy||!travel.checked&&(!chef||!profileList.some(p=>p.id===r.chefId&&p.canDrive&&p.active!==false));
-   travel.title="Select a named Chef approved to drive. One driver per event.";
+   travel.title="One approved Chef per event. Changing Driver saves this draft and updates Van Schedule.";
    travel.onchange=()=>{
+    if(data.plan?.status==="confirmed"&&!window.confirm("Changing Driver saves this plan as a draft. Confirm staffing again after reviewing. Continue?")){travel.checked=r.travelAgreed===true;return;}
     if(travel.checked)for(const row of rows)delete row.travelAgreed;
     if(travel.checked)r.travelAgreed=true;else delete r.travelAgreed;
-    dirty=true;draw();
+    dirty=true;void submit("draft",true);
    };
    shift.onchange=()=>{r.shift=shift.value;dirty=true;};
    for(const [n,key,numeric] of [[qty,"quantity",true],[agency,"agencyId",false],[name,"name",false],[start,"start",false],[finish,"finish",false],[pause,"breakMinutes",true]])n.oninput=()=>{r[key]=numeric?Number(n.value):n.value;dirty=true;};
@@ -243,12 +244,12 @@ export async function mountDepartmentStaffing({host,eventId,mode,call,active,onS
  };
  const appendRole=role=>{if(rows.length>=100)return;rows.push({id:crypto.randomUUID(),role,quantity:1,agencyId:"",chefId:"",porterId:"",name:"",shift:suggestedShift,payBasis:"shift"});dirty=true;draw();};
  add.onclick=()=>appendRole("Chef");addPorter.onclick=()=>appendRole("Kitchen Porter");
- const submit=async value=>{
+ const submit=async (value,driverChange=false)=>{
   if(!active()||busy||!editable)return;
   if(value==="confirmed"&&!window.confirm("Confirm Kitchen staffing for this event?"))return;
   busy=true;draw();status.textContent="Saving…";
   try{const result=await call(endpoint,"POST",{expectedRevision:data.plan?.revision||0,planningRevision:data.planningRevision,status:value,rows,legacyAcknowledged:ack});
-   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;void Promise.resolve(onSaved(result.plan)).catch(()=>{});status.textContent=["Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved."),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].join(" | ");
+   if(!active())return;data={...data,...result};rows=structuredClone(result.plan.rows);dirty=false;planStatus.textContent="Status: "+result.plan.status;void Promise.resolve(onSaved(result.plan)).catch(()=>{});status.textContent=[driverChange?"Driver saved · Van Schedule updated.":"Kitchen staffing "+(value==="confirmed"?"confirmed.":"saved."),...(result.mailOutcomes||[]).map(x=>x.status+": "+x.message)].join(" | ");
   }catch(e){if(active())status.textContent=e.message+" · Review before retrying.";}
   finally{busy=false;if(active())draw();}
  };

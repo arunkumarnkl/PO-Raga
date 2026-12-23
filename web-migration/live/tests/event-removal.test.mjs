@@ -103,7 +103,8 @@ test("changed linked draft prevents restoration without partial writes",async()=
 
 test("Restricted table-valued pragmas still detect new linked tables and fail closed on incomplete metadata",async()=>{
  const f=fixture(),prepare=f.db.prepare.bind(f.db);
- f.db.prepare=sql=>{if(sql.includes("JOIN pragma_table_info"))throw Error("not authorized");return prepare(sql);};
+ f.sqlite.exec("CREATE TABLE _cf_KV(key TEXT,value BLOB)");
+ f.db.prepare=sql=>{if(sql.includes("_cf_KV")&&sql.startsWith("PRAGMA"))throw Error("D1 internal table access");if(sql.includes("JOIN pragma_table_info"))throw Error("not authorized");return prepare(sql);};
  f.db.batch=statements=>Promise.all(statements.map(s=>s.all()));
  assert.equal((await f.preview()).blockers.length,0);
  f.sqlite.exec("CREATE TABLE new_links(event_id TEXT); INSERT INTO new_links VALUES('e1')");
