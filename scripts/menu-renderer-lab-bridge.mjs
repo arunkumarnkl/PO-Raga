@@ -190,10 +190,17 @@ function compactStyle(meal,value){
  mealPick.value=meal.id;updateBuilderCourses();mealStyle.value=value;mealStyle.dispatchEvent(new Event('change'));
  renderCompactMenu();
 }
+function automaticDinner(meal){
+ return meal.name.trim().toLowerCase()==="dinner"&&mealStyleValue(meal)==="Plated Service";
+}
+function dinnerCourseStart(times={}){
+ return ["Starter","Main Course","Dessert"].map(k=>times[k]).find(Boolean)||"";
+}
 function compactTiming(meal,course,value){
  if(!compactEditable())return;
  const native=eventSessions.find(m=>m.id===meal.id);if(!native)return;
  if(course){native.courseTimes={...(native.courseTimes||{}),[course]:value};}else native.time=value;
+ if(course&&automaticDinner(meal))native.time=dinnerCourseStart(native.courseTimes);
  compactChanged();
 }
 function compactCourseStyle(meal,course,value){
@@ -364,7 +371,12 @@ function renderCompactMenu(){
    const head=cEl('div');head.className='summary-session-heading lab-card-session-head';head.append(cEl('strong',meal.name));
    const time=cInput('time',meal.name+' time',native.time);time.onchange=()=>compactTiming(meal,null,time.value);
    const styles=[['Buffet','Buffet'],['course-buffet','Course-wise buffet'],['Plated Service','Plated / mixed'],...['Bowl Food','Thali','Multi Stations','Live Station','Other',...(meal?.serviceMode==='Canapé'?['Canapé']:[])].map(v=>[v,v==='Multi Stations'?'Multi station Buffet':v==='Canapé'?'Canapé (saved menu)':v])];
-   const style=cSelect(meal.name+' serving style',styles,mealStyleValue(meal));style.onchange=()=>compactStyle(meal,style.value);head.append(time,style);const count=cEl('small',eventRecords.filter(i=>i.sessionId===meal.id).length+' dishes');count.className='lab-meal-dish-count';head.append(count,compactMealTools(meal,native));card.append(head);
+   const style=cSelect(meal.name+' serving style',styles,mealStyleValue(meal));style.onchange=()=>compactStyle(meal,style.value);if(automaticDinner(meal)){
+    const start=dinnerCourseStart(native.courseTimes);
+    const label=cEl("small",start?"Dinner starts "+start:"Set the first course after Canapés");
+    label.title="Dinner starts with the first timed Starter, Main Course or Dessert";
+    head.append(label,style);
+   }else head.append(time,style);const count=cEl('small',eventRecords.filter(i=>i.sessionId===meal.id).length+' dishes');count.className='lab-meal-dish-count';head.append(count,compactMealTools(meal,native));card.append(head);
    const courses=builderCourses(meal).slice().sort((a,b)=>{const order=['Canapé','Live Station','Starter','Main Course','Dessert'];return (order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99);});
    const courseGrid=cEl('div');courseGrid.className='lab-reference-courses';card.append(courseGrid);
    if(meal.serviceMode==='Multi Stations'){const field=cInput('text','New buffet station name','');field.placeholder='Station name';field.maxLength=100;head.append(compactTools('+','Add buffet station',[field,cButton('✓','Add station',()=>compactStructure(meal,{type:'add-station',id:eventUid(),name:field.value}))]));}

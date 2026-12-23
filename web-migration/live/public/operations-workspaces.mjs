@@ -341,7 +341,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<h4>Meal / Session &amp; Guests</h4>'+
    (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose the soft and alcohol packages in the meal rows. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft. For Custom Alcohol or Custom Soft Drinks, create the event then open Full package planner.</p>')+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   table(["Meal / Session","No. of PAX","Hall","Soft drinks package","Alcohol package",""],rows,"ops-event-line-table")+
+   table(["Meal / Session","No. of PAX","Hall","Soft drinks package","Alcohol package",""],rows,"ops-event-line-table ops-create-packages")+
    '<div class="ops-work-actions">'+buttons([["add-create-session","+ Add meal / session",false]])+'</div>'+
    '<div class="ops-work-actions">'+buttons([["check-new-duplicates","Check for duplicate events",false]])+
    '<button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div>'+
@@ -459,7 +459,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    catch(e){if(active()){root.innerHTML='<p class="notice warning" role="alert">'+esc(e.message)+'</p>';throw e;}return;}
    if(!active())return;
    state.createOptions=data.options;
-   if(creating){const master=await call("/api/drinks-packages").catch(()=>null);if(!active())return;state.createPackageMaster=master?.canSelect?master:null;}
+   if(creating||!id){const master=await call("/api/drinks-packages").catch(()=>null);if(!active())return;state.createPackageMaster=master?.canSelect?master:null;}
    if(!creating){
     if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";state.menuPane="editor";}
     state.sheet=data.sheet;
@@ -772,7 +772,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const suppliers=rowsOr("supplierPlan",[]);
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
-  const itineraryRows=itinerary.map((x,i)=>{const fixed=mandatoryTimelineKind(x),needsEnd=["meal","bar","clearance"].includes(fixed),needsStart=!!fixed&&fixed!=="clearance";return '<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'" data-required-timing="'+esc(fixed)+'">'+
+  // Keep a link for each session, with one editor per shared bar interval.
+  const barLeaders=new Map();
+  for(const row of itinerary.filter(r=>mandatoryTimelineKind(r)==="bar")){
+   const key=JSON.stringify([String(row.hall||"").trim().toLowerCase(),row.start||"",row.end||""]);
+   const first=barLeaders.get(key);
+   if(first&&first.session!==row.session&&!row.notes&&!row.team){row.hidden=true;row.barLeader=first.timingLink;}
+   else if(!first){row.hidden=false;barLeaders.set(key,row);}
+  }
+  const itineraryRows=itinerary.map((x,i)=>{const fixed=mandatoryTimelineKind(x),needsEnd=["meal","bar","clearance"].includes(fixed),needsStart=!!fixed&&fixed!=="clearance";return '<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'" data-required-timing="'+esc(fixed)+'"'+(x.barLeader?' hidden data-bar-leader="'+esc(x.barLeader)+'"':'')+'>'+
    '<td><input name="itinStart" type="time" aria-label="Itinerary start time"'+(needsStart?' aria-required="true"':'')+' value="'+esc(x.start||"")+'"></td><td>'+
    '<div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time"'+(needsEnd?' aria-required="true"':'')+' value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
    '<td><input name="itinActivity" list="ops-itinerary-options" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(fixed||x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
@@ -821,7 +829,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    timingNotices+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   '<p data-required-timing-warning class="ops-timing-warning" role="status">'+esc(requiredTimelineWarnings(itinerary).join(" · "))+'</p>'+
+   '<p data-required-timing-warning class="ops-timing-warning" role="status">'+esc(requiredTimelineWarnings(itinerary.filter(x=>!x.barLeader)).join(" · "))+'</p>'+
    '<datalist id="ops-itinerary-teams">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other",...itinerary.map(r=>r.team)],"")+'</datalist><datalist id="ops-itinerary-options"><option value="Evening arrival"></option></datalist>'+table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false],...(eveningArrival(origin,itinerary)?[["add-itinerary-evening","+ Evening arrival",false]]:[])])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
@@ -2034,6 +2042,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(row){syncMenuCourseGate(row);if(["session","course","time"].includes(target.name))syncMenuItinerary(root);}
    if(target?.name==="itinStart")delete target.dataset.menuAutoStart;
    const timingRow=target?.closest("[data-itinerary-row],[data-shared-timing-row],[data-amendment-row]");
+   if(timingRow?.dataset.requiredTiming==="bar"&&target.type==="time"){
+    for(const row of root.querySelectorAll("[data-bar-leader]"))if(row.dataset.barLeader===timingRow.dataset.timingLink){
+     for(const name of ["itinStart","itinEnd"])row.querySelector('[name="'+name+'"]').value=timingRow.querySelector('[name="'+name+'"]').value;
+     syncOvernightControls(row);
+    }
+   }
    if(timingRow&&target.type==="time"){syncOvernightControls(timingRow);if(timingRow.hasAttribute("data-itinerary-row"))refreshLiveChronology(root);}
    if(target?.name==="eventSessionName"||timingRow?.hasAttribute("data-itinerary-row"))refreshMealOrder(root);
    return change(ev);
@@ -2235,13 +2249,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const bars=meals.map(m=>{const row=find("bar",m.session),required=choices[m.session];return {session:m.session,required:required==="yes"?true:required==="no"?false:null,...(required==="yes"?{start:row?.start||"",end:row?.end||""}:{})};});
   return {access:find("access")?.start||"",meals,bars,lastOrders:bars.some(b=>b.required)?find("last")?.start||"":"",carriages:find("carriages")?.start||"",clearance:find("clearance")?.end||""};
  }
- function scheduleComplete(schedule){const valid=v=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v||"");return valid(schedule.access)&&valid(schedule.carriages)&&schedule.meals.length>0&&schedule.meals.every(x=>valid(x.start)&&valid(x.end)&&x.start!==x.end)&&schedule.bars.every(x=>x.required===false||x.required===true&&valid(x.start)&&valid(x.end)&&x.start!==x.end)&&(!schedule.bars.some(x=>x.required)||valid(schedule.lastOrders));}
+ function scheduleComplete(schedule){const valid=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||"");return valid(schedule.access)&&valid(schedule.carriages)&&schedule.meals.length>0&&schedule.meals.every(x=>valid(x.start)&&valid(x.end)&&x.start!==x.end)&&schedule.bars.every(x=>x.required===false||x.required===true&&valid(x.start)&&valid(x.end)&&x.start!==x.end)&&(!schedule.bars.some(x=>x.required)||valid(schedule.lastOrders));}
  function installOperationalSchedule(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const update=()=>{
    const warning=form.querySelector("[data-required-timing-warning]");if(!warning)return;
    const choices=currentBarChoices(form),issues=[];
    for(const row of form.querySelectorAll("[data-itinerary-row]")){
+    if(row.dataset.barLeader)continue;
     const read=name=>row.querySelector('[name="'+name+'"]'),start=read("itinStart"),end=read("itinEnd");
     const data={activity:read("itinActivity")?.value,session:read("itinSession")?.value,start:start?.value,end:end?.value,timingLink:row.dataset.timingLink};
     const kind=mandatoryTimelineKind(data);if(!kind||kind==="bar"&&choices[data.session]==="no")continue;
@@ -2806,8 +2821,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    }
    if(a==="new-event"){
     state.creatingEvent=true;state.createDraft=null;state.lastPlanningSync="";state.duplicateMessage="";
-    if(!state.createOptions)await loadCreateOptions();
-    render();return;
+    await refresh();return;
    }
    if(a==="cancel-new-event"){
     state.creatingEvent=false;state.createDraft=null;

@@ -2794,3 +2794,12 @@ body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden])
  body.ops-unified #workspace #po-live-main .po-calculation-sidebar #po-recipe-inputs:has(#po-drink-servings[hidden]) #po-drink-split {max-width:42vw;overflow-x:auto}
  body.ops-unified #workspace #po-live-main #po-recipe-inputs #po-drink-split label {flex-shrink:0}
 }
+
+@media screen {
+ body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages {table-layout:auto;width:100%;min-width:750px}
+ body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages :is(th,td) {white-space:nowrap;vertical-align:middle;padding:4px}
+ body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages :is(input,select) {width:100%;min-width:90px;max-width:none;margin:0}
+ body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages select {min-width:175px}
+ body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages [name="newSessionPax"] {min-width:66px;width:76px}
+ #ops-event-workspace tr[data-bar-leader][hidden] {display:none!important}
+}
