@@ -16,7 +16,9 @@ test("agency and staff defaults stay distinct and prior travel agreements retain
  assert.deepEqual(travelRows([r],rates),[r]);
  assert.throws(()=>travelRows([{...r,id:"staff:a"}],rates));
  assert.deepEqual(travelRows([r],{"agency:a":{...p,rate:40}},[r]),[r]);
+ assert.throws(()=>travelRows([{...r,rate:95}],rates));
+ assert.deepEqual(travelRows([r],{},[r]),[r]);
  assert.throws(()=>travelRates({"agency:b":p},[],[]));
  assert.throws(()=>travelRows([r,{...r,trip:" ALL DAY "}],rates));
- for(const field of ["rate","free","minimum","trips","miles","vehicles","agreed"])assert.throws(()=>travelRows([{...r,[field]:-1}],rates,[],true));
+ for(const field of ["rate","free","minimum","trips","miles","vehicles","agreed"])assert.throws(()=>travelRows([{...r,[field]:-1}],rates,[]));
 });

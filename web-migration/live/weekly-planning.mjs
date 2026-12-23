@@ -184,7 +184,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   // Session bar timings are server-managed through the revision-checked shared timing endpoint.
   ...(Array.isArray(old?.barSessionTimings)?{barSessionTimings:old.barSessionTimings}:{}),
   ...(old?.operationalTimingVersion===1?{operationalTimingVersion:1,operationalTimingSessions:old.operationalTimingSessions||[],customMealTimings:old.customMealTimings||[]}:{}),
-  staffNote:txt(x.staffNote,240),staffing:{...(masters.mileage&&s.journeys!==undefined?{journeys:travelRows(s.journeys,masters.mileage,old?.staffing?.journeys,admin)}:old?.staffing?.journeys?{journeys:old.staffing.journeys}:{}),...(plannerPay?{plannerPay}:{}),teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
+  staffNote:txt(x.staffNote,240),staffing:{...(masters.mileage&&s.journeys!==undefined?{journeys:travelRows(s.journeys,masters.mileage,old?.staffing?.journeys)}:old?.staffing?.journeys?{journeys:old.staffing.journeys}:{}),...(plannerPay?{plannerPay}:{}),teamId:optionalKey(s.teamId),managerId:optionalKey(s.managerId),managerShift:select(s.managerShift,["Single","Double"]),
     managerAssignments:unique(array(s.managerAssignments??old?.staffing?.managerAssignments,20).map(a=>({managerId:optionalKey(a.managerId),managerShift:select(a.managerShift,["Single","Double"],"Single"),...(a.financeExtraId?{financeExtraId:txt(a.financeExtraId,64),financeExtraRevision:a.financeExtraRevision}:{})})).filter(a=>a.managerId),a=>a.managerId),
     roleAgencies:Object.fromEntries(Object.entries(dict(s.roleAgencies??old?.staffing?.roleAgencies)).filter(([k])=>E.STAFF.includes(E.canonicalStaffRole(k))).map(([k,v])=>[E.canonicalStaffRole(k),optionalKey(v)])),
     chefAssignments:array(s.chefAssignments??old?.staffing?.chefAssignments,50).map(a=>({agencyId:optionalKey(a.agencyId),name:txt(a.name,90),count:q(a.count,1000),shift:select(a.shift,["Single","Double"],"Single")})).filter(a=>a.count),
@@ -484,7 +484,7 @@ function cleanState(raw,prior,masters,admin){
  const planIds=new Set(plans.map(p=>p.id)),venueIds=new Set(allVenues.map(v=>v.id));
  const workflow=cleanWorkflow(admin?(x.workflow??prior.workflow):prior.workflow,prior.workflow);
  const staffMatrix=admin?M.cleanStaffMatrix(x.staffMatrix??prior.staffMatrix):M.cleanStaffMatrix(prior.staffMatrix);
- const mileage=admin&&x.travelRates!==undefined?travelRates(x.travelRates,prior.teams||[],prior.staffRecords||[],prior.travelRates):prior.travelRates||{};
+ const mileage=prior.travelRates||{};
  const statusMasters={...masters,mileage,locations:poLocations(masters.productRows||[],masters.vendorRows||[],prior.warehouseMatches),fields:prior.fields,workflow,staffMatrix,venues:allVenues.map(v=>({...v,...prior.venueProfiles?.[v.id]}))};
  const events=unique(array(x.events,1300).map(y=>{
   const old=before.get(y.id),ev=cleanEvent(y,old,admin,workflow,statusMasters);
@@ -1571,13 +1571,25 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   if(!["OPM","Finance"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
   const rec=await stored(db);
   const directoryOptions=await loadLookupMasters(db);
-  const directoryResponse=(data,revision)=>json({ok:true,revision,staffRecords:data.staffRecords||[],teams:data.teams||[],roles:[...new Set([...M.ROLES,"Planner","Driver"])],agencyRoles:M.ROLES,people:(directoryOptions.contacts||[]).map(p=>({id:p.id,name:p.name,phone:p.phone||""})),audit:staffingDirectoryDiagnostics(data)});
+  const directoryResponse=(data,revision)=>json({ok:true,revision,travelRates:data.travelRates||{},staffRecords:data.staffRecords||[],teams:data.teams||[],roles:[...new Set([...M.ROLES,"Planner","Driver"])],agencyRoles:M.ROLES,people:(directoryOptions.contacts||[]).map(p=>({id:p.id,name:p.name,phone:p.phone||""})),audit:staffingDirectoryDiagnostics(data)});
   if(method==="GET")return directoryResponse(rec.data,rec.revision);
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   try{
    const raw=await request.text();if(raw.length>500000)return fail("STAFF_DIRECTORY_TOO_LARGE",413);
    const input=JSON.parse(raw);
    if(input.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+   if(input.action==="set-mileage"){
+    const next=structuredClone(rec.data),id=input.profileId;
+    const before=next.travelRates||{};
+    if(typeof id!=="string"||! /^(agency|staff|manager):/.test(id))bad("Select a travel profile.");
+    if(input.rate===null&&!Object.hasOwn(before,id))bad("No mileage rate to clear.");
+    const rates={...before,[id]:input.rate};
+    if(input.rate===null)delete rates[id];
+    next.travelRates=travelRates(rates,next.teams||[],next.staffRecords||[],before);
+    const [write]=await db.batch([stateWrite(db,rec,JSON.stringify(next),session.id),db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","staff-rate",id,"mileage_changed",JSON.stringify({before:before[id]??null,after:next.travelRates[id]??null}),session.id)]);
+    if(!write.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+    return directoryResponse(next,rec.revision+1);
+   }
    if(input.action==="append-rate"){
     const next=structuredClone(rec.data),kind=input.kind;
     const owner=kind==="manager"?(next.teams||[]).find(t=>t.id===input.parentId):null;

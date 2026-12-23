@@ -166,7 +166,7 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false,
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={travelRates:state.travelRates,plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
+  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     if(creation)load(await api("/api/planning/event",{revision,...creation}),selected);
     else if(role==="Planner"){
@@ -1430,7 +1430,7 @@ function staffCalcPanel(e,{legacy=false}={}){
    }
   };
   form(title,header+counterTools+staffingControls(e)+
-   '<div data-mileage></div><details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Enter passenger seats and a one-way vehicle price. Estimates are temporary.</p><div data-waves></div></details>' ,async f=>{
+   '<div data-mileage></div><details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Seats estimate only. Use Vehicle travel for agreed costs.</p><div data-waves></div></details>' ,async f=>{
       if($("staff-chef-editor")?.hasUnsavedStaffing?.())throw Error("Save Kitchen Staffing before saving Operations staffing.");
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
@@ -1451,7 +1451,7 @@ function staffCalcPanel(e,{legacy=false}={}){
        const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
        if(new Set(managerIds).size!==managerIds.length)throw Error("The same Event Manager cannot be assigned twice.");
        const current=event(e.id);if(!current)throw Error("Event is no longer available. Reopen Staffing Planner.");
-       const trips=mileage();if(role==="OPM")state.travelRates=trips.rates;
+       const trips=mileage();
        current.calc=calc;current.financeStaffShifts=linkedStaff;current.waiterShifts=floor;current.barShifts=bar;current.specialShifts=[...specialties,...(current.specialShifts||[]).filter(x=>x.role==="Kitchen Porter")];
       const chefAssignments=s.chefAssignments||[];
       for(const k of ["Chef","Kitchen Porter"])counts[k]=E.staffCount(s,k);
@@ -1463,7 +1463,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
     },{save:legacy?"Calculate and save":"Save staffing",extra:`<button type="button" data-sheet-preview="${html(e.id)}">Event Sheet preview</button>`+button("Upload event sheet","event-sheet",e.id)+(canNotifyStaff()?button("Email saved staffing","email-staffing",e.id)+button("WhatsApp saved staffing","whatsapp-staffing",e.id):"")});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
-  const mileage=mountTravel(frm.querySelector("[data-mileage]"),state,e,role==="OPM");
+  const mileage=mountTravel(frm.querySelector("[data-mileage]"),state,e);
   const travel=frm.querySelector("[data-travel]"),out=travel.querySelector("[data-waves]"),rates=new Map();
   function travelEstimate(){
    if(!travel.open)return;
@@ -1471,21 +1471,19 @@ function staffCalcPanel(e,{legacy=false}={}){
     const result=M.shiftTransport(readLiveStaffRows(new FormData(frm)));
     const time=n=>{const t=(n+1440)%1440;return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")+(n<0?" −1":n>=1440?" +1":"");};
     out.innerHTML="<p>"+result.posts+" shift posts · "+result.peak+" peak before breaks · "+(result.minutes/60).toFixed(2)+" net hours</p>"+
-     table(["Agency","Movement","Staff","Own travel","Seats","£ / trip","Vehicles","Charge"],result.waves.map((w,i)=>{
+     table(["Agency","Movement","Staff","Own travel","Seats","Vehicles"],result.waves.map((w,i)=>{
       const field=(label,k)=>td('<input type="number" aria-label="'+label+' '+i+'" style="width:6em" step="'+(k===2?'0.01':'1')+'" min="'+(k===1?'1':'0')+'" value="'+(rates.get(w.key)?.[k]??(k===0?0:''))+'">');
-      return '<tr data-wave="'+i+'">'+td(html(nameOf(state.teams,w.agency)||"Unassigned"))+td(w.direction+" "+time(w.time))+td(w.count)+field("Self travellers",0)+field("Seats",1)+field("Rate",2)+td("—")+td("—")+"</tr>";
+      return '<tr data-wave="'+i+'">'+td(html(nameOf(state.teams,w.agency)||"Unassigned"))+td(w.direction+" "+time(w.time))+td(w.count)+field("Self travellers",0)+field("Seats",1)+td("—")+"</tr>";
      }).join(""))+'<p aria-live="polite"></p>';
     const price=()=>{
      let total=0,ready=true;
      for(const tr of out.querySelectorAll("[data-wave]")){
       const w=result.waves[tr.dataset.wave],fields=[...tr.querySelectorAll("input")],values=fields.map(f=>f.value);
       rates.set(w.key,values);
-      const [own,seats,rate]=values.map(Number),n=own===w.count&&values[0]!==""?0:values[0]!==""&&Number.isInteger(own)&&own>=0&&own<w.count&&Number.isInteger(seats)&&seats>0?Math.ceil((w.count-own)/seats):null;
-      const cost=n===0?0:n!==null&&values[2]!==""&&rate>=0&&fields[2].validity.valid?n*Math.round(rate*100):null;
-      tr.cells[6].textContent=n??"—";tr.cells[7].textContent=cost===null?"—":"£"+(cost/100).toFixed(2);
-      ready&&=cost!==null&&!!w.agency;total+=cost||0;
+      const [own,seats]=values.map(Number),n=own===w.count&&values[0]!==""?0:values[0]!==""&&Number.isInteger(own)&&own>=0&&own<w.count&&Number.isInteger(seats)&&seats>0?Math.ceil((w.count-own)/seats):null;
+      tr.cells[5].textContent=n??"—";ready&&=n!==null&&!!w.agency;total+=n||0;
      }
-     out.lastElementChild.textContent=!result.posts?"Enter shift times first.":ready?"Estimated transport £"+(total/100).toFixed(2):"Confirm agency, passengers, seats and rates for every trip.";
+     out.lastElementChild.textContent=!result.posts?"Enter shift times first.":ready?total+" one-way vehicle movements":"Confirm agency, passengers and seats for every trip.";
     };
     out.oninput=price;price();
    }catch(err){out.textContent=err.message;}

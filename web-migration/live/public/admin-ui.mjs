@@ -1289,7 +1289,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(!team.hidden)await showDataset("contacts",$("admin-team-editor"));
    }
    else if(tab==="cclgformulas"){mountCalculationGuide(document.querySelector('[data-admin-pane="cclgformulas"]'),"cclg");await showOperations(tab,$("admin-cclg-formulas"));}
-   else if(tab==="staffmatrix"){mountCalculationGuide(document.querySelector('[data-admin-pane="staffmatrix"]'),"staffing");await showOperations(tab,$("admin-matrix-ops"));}
+   else if(tab==="staffmatrix"){mountCalculationGuide(document.querySelector('[data-admin-pane="staffmatrix"]'),"staffing");await showOperations(tab,$("admin-matrix-ops"));if(getProfile()?.role==="Admin")(await import("./staff-profile-ui.mjs")).mountRateSettings($("admin-matrix-ops"),call,()=>activeTab==="staffmatrix");}
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
    else if(tab==="email")await Promise.all([showEmailRouting(),showEmailTemplates(),loadWorkspaceModule("./email-config-ui.mjs",()=>import("./email-config-ui.mjs")).then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
    else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);

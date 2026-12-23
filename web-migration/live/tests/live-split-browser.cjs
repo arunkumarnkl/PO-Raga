@@ -615,12 +615,8 @@ async function verifyPlanningHandoff(page,base){
  const mileagePanel=agency.locator("[data-mileage]");
  await mileagePanel.locator("summary").first().click();
  await mileagePanel.getByText("+ Journey",{exact:true}).click();
- await mileagePanel.getByLabel("One-way miles").fill("30");
- await mileagePanel.getByLabel("Vehicles").fill("2");
- await mileagePanel.getByLabel("Mileage rate").fill("0.60");
- await mileagePanel.getByRole("button",{name:"£72.00"}).click();
- await mileagePanel.getByLabel("Free miles").fill("10");
- assert.match(await mileagePanel.locator("[data-total]").innerText(),/Suggested £60.00 · Agreed £72.00/);
+ for(const name of ["Mileage rate","Free miles","Minimum travel"])assert.equal(await mileagePanel.getByLabel(name,{exact:true}).isEditable(),false);
+ assert.equal(await mileagePanel.getByRole("button",{name:"Save rate"}).count(),0);
  await mileagePanel.getByRole("button",{name:"Remove",exact:true}).click();
  await mileagePanel.locator("summary").first().click();
  assert.equal(await barHint.innerText(),"2");

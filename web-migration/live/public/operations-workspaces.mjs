@@ -1999,6 +1999,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    void loadWorkspaceModule("./cclg-cost-quote-ui.mjs",()=>import("./cclg-cost-quote-ui.mjs")).then(m=>{if(active())m.mountCclgCostQuote({host:quote,eventId:id,call,active});}).catch(e=>{if(active())quote.textContent=e.message;});
   }
   if(state.mode==="finance"){
+   const rateProfile=getProfile(),rateView=()=>root.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===rateProfile;
+   if(rateProfile?.role==="Admin"||rateProfile?.finance||["Finance","OPM"].includes(rateProfile?.planningRole))void import("./staff-profile-ui.mjs").then(m=>{if(rateView())m.mountRateSettings(root,call,rateView);}).catch(()=>{});
    for(const [selector,flags] of [["[data-finance-po-report]",{}],["[data-finance-po-summary]",{summaryOnly:true}],["[data-finance-po-followups]",{followups:true}]]){
     const node=root.querySelector(selector),profile=getProfile(),scope=financeScope(),active=()=>node?.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
     if(node)void loadWorkspaceModule("./finance-operational-ui.mjs",()=>import("./finance-operational-ui.mjs")).then(m=>{if(active())return m.mountFinancePOReport({host:node,call,active,scope,...flags});}).catch(e=>{if(active())node.textContent=e.message;});
