@@ -2796,10 +2796,15 @@ body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden])
 }
 
 @media screen {
- body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages {table-layout:auto;width:100%;min-width:750px}
- body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages :is(th,td) {white-space:nowrap;vertical-align:middle;padding:4px}
- body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages :is(input,select) {width:100%;min-width:90px;max-width:none;margin:0}
- body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages select {min-width:175px}
- body.ops-unified #workspace [data-ops-form="new-event"] .ops-create-packages [name="newSessionPax"] {min-width:66px;width:76px}
+ body.ops-unified #workspace #ops-event-workspace form[data-ops-form="new-event"] {
+  width:100%!important;max-width:none!important;min-width:0;grid-template-columns:minmax(0,1fr);gap:8px;
+  & > * {min-width:0}
+  & .ops-create-packages {table-layout:auto!important;width:100%;min-width:870px}
+  & .ops-create-packages :is(th,td) {white-space:nowrap;vertical-align:middle;padding:4px}
+  & .ops-create-packages :is(input,select) {width:100%!important;min-width:110px!important;max-width:none!important;margin:0}
+  & .ops-create-packages select {min-width:266px!important}
+  & .ops-create-packages [name="newSessionPax"] {min-width:76px!important;width:76px!important}
+  & .ops-create-packages :is(th,td):last-child {width:42px}
+ }
  #ops-event-workspace tr[data-bar-leader][hidden] {display:none!important}
 }

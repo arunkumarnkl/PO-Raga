@@ -481,6 +481,9 @@ export function openCCLG({event,venue,products,suppliers,locations,unitInventory
     if(next&&(!l.deliveryTime||!proposedDelivery||l.deliveryDate===proposedDelivery.date&&l.deliveryTime===proposedDelivery.time)){
      l.deliveryDate=next.date;l.deliveryTime=next.time;
     }
+    if(!next&&proposedDelivery&&l.deliveryDate===proposedDelivery.date&&l.deliveryTime===proposedDelivery.time){
+     l.deliveryDate=event.date;l.deliveryTime="";
+    }
     proposedDelivery=next;render();return;
    }
    if(!busy&&t.hasAttribute("data-variety-choice")&&t.checkValidity()){

@@ -455,7 +455,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const next=deliveryLimit(date,field.value);
   const auto=!deliveryTime()||lastLimit&&day.value===lastLimit.date&&deliveryTime()===lastLimit.time;
   if(next&&auto){day.value=next.date;setDeliveryTime(next.time);}
-  else if(!day.value||!next&&!deliveryTime())day.value=date;
+  else if(!next&&auto){day.value=date;setDeliveryTime("");}
+  else if(!day.value)day.value=date;
   $("po-export-date").value=day.value;
   const note=$("po-delivery-suggestion");
   note.hidden=false;note.textContent=deliveryHint({...e,date},next);
