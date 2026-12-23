@@ -62,3 +62,59 @@ export function roundShiftClock(value,closing=false){
  const [h,m]=value.split(":").map(Number),n=(Math[closing?"ceil":"floor"]((h*60+m)/30)*30)%1440;
  return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 }
+
+export function teamPeak(rows){
+ const events=[];
+ for(const {start,end,count} of rows){
+  if(!start||!end||start===end||!(count>0))continue;
+  const min=s=>Number(s.slice(0,2))*60+Number(s.slice(3));
+  const a=min(start),b=min(end);
+  for(const offset of [0,1440])events.push([a+offset,+count],[b+offset+(b<a?1440:0),-count]);
+ }
+ let n=0,peak=0;
+ for(const [,d] of events.sort((a,b)=>a[0]-b[0]||a[1]-b[1]))peak=Math.max(peak,n+=d);
+ return peak;
+}
+export function dayTeams(peak,opening,start,finish,second,dessert,relay=false){
+ if(!(peak>0))return [];
+ const core=Math.min(peak,Math.max(1,opening||peak)),extra=peak-core;
+ const closing=relay&&dessert&&finish&&dessert!==finish;
+ return [["Opening"+(closing?"":" + closing"),core,start,closing?dessert:finish],
+ ...(extra?[["Second",extra,second,dessert]]:[]),
+ ...(closing?[["Closing",core,dessert,finish]]:[])];
+}
+export function dayAdvice(frm,e,M,state,actual){
+ const totals=frm.querySelector("#staff-live-totals");if(!totals)return;
+ let box=frm.querySelector("[data-day-plan]");
+ if(!box){
+  box=document.createElement("section");box.dataset.dayPlan="";
+  box.innerHTML='<h4>Whole-day shift suggestions</h4><label><input type="checkbox"> Separate floor closing team after dessert</label><div></div><strong role="status"></strong><small class="sub">Suggested only · Edit shift rows below. Peak counts include staff on unpaid breaks. Confirm travel and rest times.</small>';
+  totals.closest("table").before(box);
+  box.querySelector("input").onchange=()=>frm.refreshStaffAdvice();
+ }
+ const preview=M.staffingSuggestions(state,e),t=M.staffingTimingConfig(e.calc||{}),alerts=[],lines=[];
+ for(const [key,role] of Object.entries(M.staffingRoles)){
+  const rec=preview[key],peak=rec?.count,label=staffingRoleLabel(role);
+  if(peak==null){lines.push(label+" · Check service inputs");continue;}
+  const list=actual.filter(row=>row.querySelector('[name="allocationRole"]').value===role);
+  const rows=list.map(row=>{
+   const read=k=>row.querySelector('[name="allocation'+k+'"]')?.value;
+   if(!["saved","active"].includes(read("Draft"))||read("Cancelled")==="1")return null;
+   return {start:read("Start"),end:read("End"),count:+read("Count")};
+  }).filter(Boolean);
+  const onDuty=teamPeak(rows),target=Number(list.find(r=>r.hasAttribute("data-staff-primary"))?.querySelector("[data-required-index]")?.value||0);
+  for(const [name,n] of [["scheduled",onDuty],["target",target]])if(n>peak&&(name==="scheduled"||n!==onDuty))alerts.push(label+" "+name+" "+n+" exceeds calculated "+peak+" (+"+(n-peak)+")");
+  if(rows.some(r=>r.count>peak&&(!r.start||!r.end||r.start===r.end)))alerts.push(label+" count exceeds "+peak+" · Check shift times");
+  const shift=staffingShiftSuggestion(M,e,role,peak,state.staffMatrix);
+  const floor=key==="floor",opening=floor?(state.staffMatrix?.batchSettings?.openingStaff||state.staffMatrix?.minimumFloorStaff||5):peak;
+  const sessions=staffingSessionSuggestions(M,e,preview).floor;
+  const second=[t.breakfastStart,t.lunchStart,t.dinnerStart].find((v,i)=>v&&Number(sessions[i])>opening);
+  const dessert=roundShiftClock(t.dessertEnd||"",true),relay=floor&&box.querySelector("input").checked;
+  const groups=dayTeams(peak,opening,shift.start,shift.end,roundShiftClock(second||""),dessert,relay);
+  lines.push(label+" · Peak "+peak+" · "+groups.map(([team,n,a,b])=>team+" "+n+" ("+(a||"set start")+"–"+(b||"set end")+")").join(" · "));
+  if(relay&&(!shift.end||!dessert||dessert===shift.end))alerts.push("Check dessert and closing times for the handover");
+ }
+ const out=box.querySelector("div");out.replaceChildren();
+ for(const line of lines){const p=document.createElement("p");p.textContent=line;out.append(p);}
+ const warning=box.querySelector("strong");warning.textContent=alerts.length?"⚠ "+alerts.join(" · "):"";warning.className=alerts.length?"notice":"";
+}

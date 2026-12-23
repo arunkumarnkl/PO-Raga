@@ -5,7 +5,7 @@ import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mj
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
-import {staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,roundShiftClock,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
+import {dayAdvice,staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,roundShiftClock,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
 const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
@@ -546,7 +546,7 @@ function staffingControls(e) {
    '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+(s.chefAssignments?.length?s.chefAssignments:[{}]).map(x=>'<div class="staff-person-row"><strong>Chef</strong><span>'+html(x.count?[x.name,nameOf(state.teams,x.agencyId||s.teamId),x.count+" staff"].filter(Boolean).join(" · "):"Not assigned")+'</span><span>'+html(x.shift||"—")+'</span><small>Kitchen</small></div>').join("")+'</div><div class="staff-person-actions">'+button("+ Add Event Manager","add-event-manager",e.id)+(role==="OPM"?button("+ Add Chef","add-chef",e.id):"")+'</div><section id="staff-chef-editor" class="staff-chef-editor" hidden></section>'+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
-   '<p class="muted"><span class="staff-inline-key staff-suggested-key">Calculated (italic)</span> · <span class="staff-inline-key staff-saved-key">Saved / edited</span> · Enter staff per shift. Expand Target to edit the role total. Suggested times round out to 30-minute slots. Review hours before saving.</p>'+
+   '<p class="muted"><span class="staff-inline-key staff-suggested-key">Calculated (italic)</span> · <span class="staff-inline-key staff-saved-key">Saved / edited</span> · Shift qty · Expand Target for role total.</p>'+
    '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Shift / Role","Staff","Opening","Closing","Break (min)","Labour hrs","Description","Floor Staff/Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
    [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
     '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+(group==="floor"?'<tr data-floor-inline-control hidden><td colspan="9"><button type="button" data-use-floor-batches class="quiet">Use suggested floor shifts</button> <small data-floor-inline-note></small></td></tr>':"")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
@@ -1497,7 +1497,7 @@ function staffCalcPanel(e,{legacy=false}={}){
      const view=frm.querySelector("[data-counter-preview]");
      if(view)view.innerHTML=table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(candidate));
      const control=frm.querySelector("[data-floor-inline-control]");if(control){try{const batch=buildEventFloorPlan(state,candidate,M);const available=batch.enabled&&batch.complete&&batch.shifts.length&&!e.waiterShifts?.length&&!batchDraftApplied;control.hidden=!available;if(available)control.querySelector("[data-floor-inline-note]").textContent=batch.shifts.length+" suggested shifts";}catch{control.hidden=true;}}
-     let prior=[],priorRoles="";frm.refreshStaffAdvice=()=>{const actual=[...frm.querySelectorAll("[data-live-shift]:not([hidden])")],keys=actual.map(row=>staffRowField(row,"Role").value).join("|");if(keys===priorRoles&&actual.length===prior.length&&actual.every((row,i)=>row===prior[i]))return;prior=actual;priorRoles=keys;renderAdvice(frm,candidate,actual);};
+     let prior=[],priorRoles="";frm.refreshStaffAdvice=()=>{const actual=[...frm.querySelectorAll("[data-live-shift]:not([hidden])")],keys=actual.map(row=>staffRowField(row,"Role").value).join("|");dayAdvice(frm,candidate,M,state,actual);if(keys===priorRoles&&actual.length===prior.length&&actual.every((row,i)=>row===prior[i]))return;prior=actual;priorRoles=keys;renderAdvice(frm,candidate,actual);};
      updatePendingStaffRows(frm,candidate);refreshStaffLabour(frm);
    };
    const onEdit=ev=>{

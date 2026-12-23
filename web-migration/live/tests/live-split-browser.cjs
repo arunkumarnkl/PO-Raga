@@ -637,6 +637,7 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await barHint.innerText(),"2","Target does not overwrite the calculated quantity");
  assert.match(await barHint.getAttribute("title"),/Target below calculation/);
  await barCount.fill("5");
+ assert.match(await agency.locator("[data-day-plan]").innerText(),/Bar Staff target 5 exceeds calculated 2/);
  await targetToggle.click();
  assert.equal((await targetToggle.innerText()).trim(),"Target 5");
  await targetToggle.click();
