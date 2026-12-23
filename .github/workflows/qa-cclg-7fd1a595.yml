@@ -10,20 +10,25 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qa:
-    if: ${{ github.event.before == '7fd1a595c23ca4570f970263ef1eb7d983957da6' && github.run_attempt == 1 }}
+    if: ${{ github.event.before == 'ce25ef348ca4809c6604ba2fa5e6e8ad875aa59d' && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        working-directory: PO-Raga-Menu-Staging-Candidate
     steps:
       - uses: actions/checkout@v4
         with:
           ref: '7fd1a595c23ca4570f970263ef1eb7d983957da6'
+          path: PO-Raga-Menu-Staging-Candidate
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: PO-Raga-Menu-Staging-Candidate/package-lock.json
       - name: Build and test exact candidate
         run: |
           test "$(git rev-parse HEAD)" = '7fd1a595c23ca4570f970263ef1eb7d983957da6'
