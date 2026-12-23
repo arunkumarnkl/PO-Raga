@@ -83,7 +83,13 @@ export function renderPackagePicker(root,model,initial={}){
    const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
    mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
   }
-  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
+  let fixedFizz;
+  const updateProgress=()=>{
+   if(fixedFizz){
+    const sprite=entry.groups.some(g=>g.id==="fizzy-extra"&&g.selected().includes("Sprite"));
+    fixedFizz.node.textContent=fixedFizz.labels.filter(label=>!sprite||label!=="Lemonade").join(", ");
+   }
+   const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
   for(const rawGroup of p.groups){
    const g=effectivePackageGroup(rawGroup);
    const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
@@ -108,23 +114,28 @@ export function renderPackagePicker(root,model,initial={}){
    const customSlot=customKind&&g.limit!==0&&model.customHosts?make("div"):null;
    if(customSlot){customSlot.className="dp-custom-slot";entry.customSlots[customKind]=customSlot;}
    if(mixer&&automaticMixers){const labels=g.choices.map(c=>c.label);counter.textContent="Regular · included";counter.dataset.complete="yes";const list=make("p",labels.join(", ")||"Regular mixer products need Admin configuration.");list.className="dp-fixed";box.append(list);entry.groups.push({id:g.id,selected:()=>labels,enabled:()=>true});continue;}
-   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);if(customSlot)box.append(customSlot);continue;}
+   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";if(g.id==="fizzy")fixedFizz={node:included,labels:g.choices.map(c=>c.label)};box.append(included);if(customSlot)box.append(customSlot);continue;}
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);if(customSlot)box.append(customSlot);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&choiceDefaultForSession(x,entry.session)));
    const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
+   const fizz=g.id==="fizzy"||g.id==="fizzy-extra";
+   if(fizz&&labels.includes("Sprite")){
+    box.append(make("small","Sprite replaces Lemonade in this package. Fanta uses one bottle per 40 guests per session."));
+    if(previous.includes("Sprite")&&previous.includes("Lemonade"))previous.splice(previous.indexOf("Lemonade"),1);
+   }
    if(previous.length>limit)box.append(make("p","Previous selection exceeds the current limit. Review the choices before saving; the approved record is unchanged."));
    if(model.categoryNavigation){
     choices.className="dp-checklist";const chosen=new Set(previous.slice(0,limit)),search=make("input"),list=make("div");search.type="search";search.placeholder="Search "+g.name.toLowerCase();search.setAttribute("aria-label","Search "+g.name);list.className="dp-choice-grid";choices.append(search,list);
     const controls=labels.map(label=>{const line=make("label"),input=make("input");input.type="checkbox";input.checked=chosen.has(label);line.append(input,doc.createTextNode(label));list.append(line);return {label,line,input};});
     const enabled=()=>!mixer||entry.mixersRequired,count=()=>chosen.size,selected=()=>labels.filter(label=>chosen.has(label));
-    const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=model.readOnly===true||!c.input.checked&&chosen.size>=limit;c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
-    search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
+    const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=model.readOnly===true||!c.input.checked&&(chosen.size>=limit&&!(fizz&&c.label==="Sprite"&&chosen.has("Lemonade"))||fizz&&c.label==="Lemonade"&&chosen.has("Sprite"));c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
+    search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(fizz&&c.input.checked&&c.label==="Sprite")chosen.delete("Lemonade");if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
     if(!labels.length)list.append(make("p","No approved options configured; ask your planner."));
     updates.push({limit:g.fixed&&mixer?null:g.limit,optional:g.optional,count,enabled});entry.groups.push({id:g.id,selected,enabled});redraw();continue;
    }
    const selected=()=>slots.map(x=>x.value).filter(Boolean);
    const count=()=>selected().length;
-   const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected":n+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&n===g.limit?"yes":"no";for(const s of slots){const used=new Set(slots.filter(x=>x!==s).map(x=>x.value).filter(Boolean));for(const o of s.children)o.disabled=!!o.value&&used.has(o.value);}updateProgress();};
+   const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected":n+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&n===g.limit?"yes":"no";for(const s of slots){const used=new Set(slots.filter(x=>x!==s).map(x=>x.value).filter(Boolean));for(const o of s.children)o.disabled=!!o.value&&(used.has(o.value)||fizz&&o.value==="Lemonade"&&used.has("Sprite"));}updateProgress();};
    // Each selected item has a visible removal control. Unlimited groups keep
    // exactly one empty add slot (when options remain); limited groups retain
    // their required slots so approval can enforce the existing choice count.
@@ -151,7 +162,10 @@ export function renderPackagePicker(root,model,initial={}){
     const s=make("select"),row=make("div"),remove=make("button","×");
     row.className="dp-choice-slot";remove.type="button";remove.className="dp-choice-remove";
     option(s,"","Choose "+g.name.toLowerCase());for(const label of labels)option(s,label,label);s.value=value;
-    s.onchange=reconcileSlots;
+    s.onchange=()=>{
+     if(fizz&&s.value==="Sprite")for(const other of slots)if(other.value==="Lemonade")other.value="";
+     reconcileSlots();
+    };
     remove.onclick=()=>{s.value="";reconcileSlots();const next=slots.includes(s)?s:slots.find(x=>!x.value)||slots[0];next?.focus();};
     slots.push(s);slotRows.set(s,{row,remove});row.append(s,remove);choices.append(row);
    }
@@ -531,7 +545,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   const normalPick=(choice,draftOnly=false)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).filter(([,values])=>!draftOnly||values.length>0).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
   const scope=(selection,name)=>selection?.alcohol&&["Reception","Dinner"].includes(name)?selection.alcohol:selection?.soft?.find(x=>x.session===name);
   const tableScope=(p,choice,name)=>({tableWine:choice?.tableWine===true,sessions:p?.type==="alcohol"?event.event.sessions.filter(n=>["Reception","Dinner"].includes(n)):[name]});
-  const groupChoices=(g,choice)=>g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice?.selected?.[g.id]||[];
+  const groupChoices=(g,choice)=>(g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice?.selected?.[g.id]||[]).filter(label=>!(g.id==="fizzy"&&label==="Lemonade"&&choice?.selected?.["fizzy-extra"]?.includes("Sprite")));
   const tableRows=(choice,name)=>{
    const p=master.packages.find(p=>p.id===choice?.packageId);if(!p)return [];
    return packageTableDrinkRows(tableScope(p,choice,name),p.groups.flatMap(g=>groupChoices(g,choice).map(label=>({groupId:g.id,label})))).filter(r=>r.session===name);

@@ -37,6 +37,8 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  if(!approved?.alcoholService&&plan.drinks.some(d=>["Breakfast","Lunch"].includes(d.session)&&!earlyRecipe(d.name,d.session)))throw Error("RECIPE_NOT_APPROVED_FOR_SERVICE_SESSION");
  if(!approved)return;
  plan.packagePolicy={scopes:approved.scopes||[],items:approved.items||[]};
+ const reception=sessions.find(s=>s.name==="Reception");
+ if(reception)plan.packagePolicy.receptionPax=Number(reception.pax);
  if(approved.mixerActivation){
   if(!body.planningEventId)throw Error("MIXER_ACTIVATION_REVIEW_REQUIRED");
   const active=await db.prepare("SELECT mixer_revision,payload FROM ops_mixer_upgrade_activation WHERE event_id=?").bind(String(body.planningEventId)).first();

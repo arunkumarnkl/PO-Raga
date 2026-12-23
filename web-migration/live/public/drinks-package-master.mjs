@@ -1714,6 +1714,9 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
    if(list.some(v=>!g.choices.some(c=>c.label===v))||!(type==="alcohol"&&isMixerGroup(g)&&g.kind==="product")&&g.limit!==null&&list.length>g.limit)throw Error("INVALID_SELECTION_LIMIT_OR_OPTION");
    selected[id]=list;
   }
+  if(selected.fizzy?.includes("Sprite")||selected["fizzy-extra"]?.includes("Sprite")){
+   for(const id of ["fizzy","fizzy-extra"])if(selected[id])selected[id]=selected[id].filter(label=>label!=="Lemonade");
+  }
   if(type==="alcohol"||customSoft&&mixersRequired)for(const g of p.groups.filter(g=>isMixerGroup(g)&&g.kind==="product"))selected[g.id]=g.choices.map(c=>c.label);
   return {packageId:p.id,selected,...(mixersRequired!==undefined?{mixersRequired}:{})};
  };
@@ -1777,6 +1780,7 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
    const customCount=(options.eventCustomAlcoholId===p.id||options.eventCustomSoftId===p.id&&!selected.alcohol&&sessionList.some(serviceMeal))&&g.kind==="recipe"? (options.eventCustomRecipes||[]).filter(r=>g.id===(r.type==="Cocktail"?"cocktails":"mocktails")).length:0;
    if(!includedMixer&&!g.fixed&&!g.optional&&g.limit!==null&&labels.length+customCount!==g.limit)missing.push(p.name+" / "+g.name+": select "+g.limit);
    for(const label of labels){
+    if(g.id==="fizzy"&&label==="Lemonade"&&(choice.selected["fizzy-extra"]?.includes("Sprite")||choice.selected.fizzy?.includes("Sprite")))continue;
     const c=g.choices.find(x=>x.label===label);
     const pool=g.kind==="recipe"?options.recipes:options.products;
     const found=c.ref?pool.filter(x=>x.id===c.ref):pool.filter(x=>normalizedName(x.label)===normalizedName(label));

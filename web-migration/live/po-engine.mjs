@@ -313,8 +313,13 @@ export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3],ta
  return {raw,display,issues,missingGuides,sessions};
 }
 export function finalOrders(mealDetails,recipeRaw,alcoholRaw,masters,recipeNames={},sourceOverrides={},quantityOverrides={},priceRecords=[],extraDemand={},hallPlan=null,reviewedOffers={}){const demand={};for(const d of mealDetails||[])demand[id(d.id)]=(demand[id(d.id)]||0)+n(d.baseUnits);for(const raw of [recipeRaw||{},alcoholRaw||{},extraDemand])for(const [iid,q] of Object.entries(raw))demand[id(iid)]=(demand[id(iid)]||0)+n(q);const prices=Object.fromEntries(priceRecords.map(r=>[String(r.Source).toLowerCase()+"|"+id(r.ingredient_id),r]));const out=[];for(const [iid,raw] of Object.entries(demand)){if(raw<=0)continue;const m=masters[iid];if(!m)continue;const source=sourceOf(m,sourceOverrides[iid]),offer=reviewedOffers[iid],factor=offer?.packSize||packFactor(m,source);if(factor<=0)continue;const allocations=hallPlan?roundedHallOrders(hallPlan.sessions[iid]?.sessions,hallPlan.halls,hallPlan.extras[iid],hallPlan.defaultHall,factor):[];const computed=Math.max(offer?ceil(offer.minimum/factor):0,allocations.length?allocations.reduce((sum,x)=>sum+x.quantity,0):ceil(raw/factor)),override=quantityOverrides[iid],quantity=override===null||override===undefined||override===""?computed:Math.max(0,ceil(n(override)));if(!quantity)continue;const originalFactor=packFactor(m);const initialPrice=n(m.unit_price),basis=String(m.price_basis||"Pack").toLowerCase();const perSingle=basis==="single"?initialPrice:initialPrice/originalFactor;const overridePrice=prices[source.toLowerCase()+"|"+iid]||prices["champers|"+iid];const price=offer?(offer.pricePence??0)/100:overridePrice?(String(overridePrice.price_basis||"Pack").toLowerCase()==="single"?n(overridePrice.net_price)*factor:n(overridePrice.net_price)*(overridePrice.Source==="Champers"?factor/packFactor(m,"Supplier"):1)):perSingle*factor;out.push({id:iid,source,category:m.customUnit?m.category:displayCategory(m,source),ingredient:m.item,quantity,computed,unit:offer?(factor>1?"Case":purchaseUnit({...m,"case size":1},source)):purchaseUnit(m,source),net:round(quantity*price,2),priceMissing:offer?offer.pricePence==null:!(price>0),...(offer?{supplierOffer:{...offer}}:{}),remarks:String(recipeNames[iid]||"").slice(0,400),rawDemand:round(raw),...(allocations.length?{orderHallQuantities:allocateFinalHallQuantity(allocations,quantity)}:{}),...(allocations.length>1?{hallQuantities:allocations,hallRounding:{allocations,total:computed,pooled:ceil(raw/factor),difference:computed-ceil(raw/factor)}}:{}),caseSize:n(m["case size"]??m["Case Size"]),packFactor:factor});}return out.sort((a,b)=>a.source.localeCompare(b.source)||a.ingredient.localeCompare(b.ingredient));}
+// Package selections are session-specific. Leave recipes, manual additions and other scopes intact.
+function fizzy(item){
+ return item.kind==="product"&&["fizzy","fizzy-extra"].includes(item.groupId)?item.label:"";
+}
 export function reconcilePackageMeals(policy,details,masters,input,matrix=[]){
- const selected=new Map(),named=new Set(),issues=[],manual=new Map();
+ const selected=new Map(),named=new Set(),issues=[],manual=new Map(),receptionSoft={};
+ const spriteSelected=(item,session)=>policy.items.some(x=>x.packageId===item.packageId&&fizzy(x)==="Sprite"&&x.sessions.includes(session));
  // Legacy and hybrid meal formulas must not silently order unchosen spirits
  // for a reviewed named alcohol package. Separate approved recipes, explicitly
  // selected alcohol, and manual PO quantities are handled independently.
@@ -332,6 +337,7 @@ export function reconcilePackageMeals(policy,details,masters,input,matrix=[]){
    if(item.groupId==="table-juice"&&!tableDrinkSessions(item.sessions).includes(session))continue;
    if(categoryLabel(master)==="Mixers"&&policy.scopes?.find(s=>s.sessions?.includes(session))?.mixersRequired===false)continue;
    if(!named.has(session)||session==="Breakfast"&&/coke|coca[\s-]*cola|\blemonade\b/i.test(master.item))continue;
+   if(fizzy(item)==="Lemonade"&&spriteSelected(item,session)||fizzy(item)==="Sprite"&&session==="Breakfast")continue;
    const key=iid+"|"+session;
    selected.set(key,{iid,session,item});
   }
@@ -342,6 +348,21 @@ export function reconcilePackageMeals(policy,details,masters,input,matrix=[]){
   return !named.has(line.meal)||!isSoftPackageProduct(masters[line.id])||selected.has(key);
  });
  for(const [key,{iid,session,item}] of selected){
+  const drink=fizzy(item);
+  if(item.formula?.method==="existing-po"&&(drink==="Fanta"||drink==="Sprite"&&["Lunch","Dinner"].includes(session))){
+   const pax=Number(session==="Reception"?policy.receptionPax??input.guests?.Reception:input.guests?.[session]);
+   const master=masters[iid],pack=packFactor(master);
+   if(Number.isFinite(pax)&&pax>0&&pack>0){
+    // Mirror the enabled Lemonade guide in individual bottles, then use Sprite's own pack.
+    const guide=drink==="Sprite"&&details.find(x=>x.meal===session&&/^lemonade 1[.]75/i.test(masters[x.id]?.item));
+    const rate=drink==="Fanta"?40:session==="Lunch"?30:12;
+    const baseUnits=guide?guide.baseUnits:pax/rate;
+    for(let j=filtered.length-1;j>=0;j--)if(filtered[j].id===iid&&filtered[j].meal===session)filtered.splice(j,1);
+    if(session==="Reception")receptionSoft[iid]=baseUnits;
+    else filtered.push({key:"package:"+session+":"+iid,id:iid,meal:session,group:"Soft Drinks",ingredient:master.item,formula:guide?"Lemonade: "+guide.formula:"GST/"+rate,calculated:round(baseUnits/pack,5),unit:purchaseUnit(master),packFactor:pack,baseUnits});
+    continue;
+   }
+  }
   const matches=filtered.filter(x=>x.id===iid&&x.meal===session);
   const override=input.mealColumnOverrides?.[iid]?.[session];
   const reviewed=override!==undefined&&override!==null&&override!=="";
@@ -352,7 +373,7 @@ export function reconcilePackageMeals(policy,details,masters,input,matrix=[]){
   if(!reviewed)issues.push(item.label+" / "+session+": enter selected package quantity (purchase units).");
   for(let j=filtered.length-1;j>=0;j--)if(filtered[j].id===iid&&filtered[j].meal===session)filtered.splice(j,1);
  }
- return {details:filtered,manual:[...manual.values()],issues,named:[...named]};
+ return {details:filtered,receptionSoft,manual:[...manual.values()],issues,named:[...named]};
 }
 export function calculateOrder(data,input){const servicePolicy=input.packagePolicy?.alcoholService||null;
 const scopes=input.packagePolicy?.scopes||[],softScopes=scopes.filter(x=>x.type==="soft"&&x.packageId!=="no-drinks"),alcoholScopes=scopes.filter(x=>x.type==="alcohol");
@@ -407,6 +428,11 @@ for(const drink of input.drinks||[]){
 }
 const cocktails=Object.fromEntries(SERVICE_SESSIONS.map(session=>[session,cocktailDemand(groupedDrinks[session],parsed.recipes,masters,matrix,!!supplyPolicy||input.alcoholPackage===true,softEnabled,()=>!servicePolicy&&!softOnly&&softSession(session)&&!alcoholSessionApproved(session))]));
 if(premium)for(const session of SERVICE_SESSIONS)cocktails[session]={...cocktails[session],...premium.convertRecipeDemand(cocktails[session],session)};
+for(const [iid,amount] of Object.entries(packageReview.receptionSoft||{})){
+ const part=cocktails.Reception;
+ part.raw[iid]=(part.raw[iid]||0)+amount;
+ part.names[iid]=[part.names[iid],"Reception soft drinks (1 per 40 guests)"].filter(Boolean).join(" · ");
+}
 const c={raw:Object.values(cocktails).reduce((total,p)=>sumParts(total,p.raw),{}),names:{},issues:[...new Set(Object.values(cocktails).flatMap(p=>p.issues))],excluded:[...new Set(Object.values(cocktails).flatMap(p=>p.excluded))]};
 for(const part of Object.values(cocktails))for(const [iid,names] of Object.entries(part.names))c.names[iid]=[...new Set([c.names[iid],names].filter(Boolean))].join(" · ");
 const tableWineScope=input.packagePolicy?.scopes?.find(s=>s.type==="alcohol"&&s.tableWine===true);
