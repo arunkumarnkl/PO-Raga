@@ -13,7 +13,7 @@ const success=x=>assert.equal(x.ok,true,x.error);
 test('Event 3 · one linked account, formatted booking reference, exact signed schedule, no invented profit',async t=>{
  const {api,open,DB,event}=make(t);
  const a=await open(),list=await api({action:'list'});
- assert.equal(list.rows.length,1);assert.equal(a.no,'3');assert.equal(a.bookingCode,'300205-ADP-CLIENT');
+ assert.equal(list.rows.length,1);assert.equal(a.no,'3');assert.equal(a.bookingCode,'300205-ADP-SAMPLECLIENT');
  assert.equal(a.totals.gross,100);assert.equal(a.totals.paid,0);assert.equal(a.totals.balance,100);
  assert.equal(a.totals.profit,null);assert.deepEqual(a.schedule.map(x=>x.amount),[25,38,37]);
  assert.equal((await api({action:'open',key:'e:'+event.id})).account.key,a.key);

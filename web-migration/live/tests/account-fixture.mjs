@@ -11,7 +11,7 @@ export function fixture(sample){
   return bind()
  }};
  const event={title:sampleTitle,id:'event3',no:'3',date:'2030-02-05',venueId:'qa',sessions:[{name:'Dinner',pax:1,hall:'TEST ONLY'}],...sample?.event};
- const data={title:event.title,client:'QA Sample Client',email:'qa@example.invalid',date:event.date,venue:'Addington Palace',hall:'TEST ONLY',profile:{display_name:'Kumar'},sessions:event.sessions,signature:{revision:3},lines:[{title:'Demo',qty:1,price:100}],schedule:[{name:'Deposit',amount:25,due:'2026-12-24'},{name:'Second',amount:38,due:'2029-11-07'},{name:'Balance',amount:37,due:'2030-01-22'}],media:[],approval:{actor:'director'},...sample?.proposal};
+ const data={title:event.title,lead:{last:'Sample Client'},client:'QA Sample Client',email:'qa@example.invalid',date:event.date,venue:'Addington Palace',hall:'TEST ONLY',profile:{display_name:'Kumar'},sessions:event.sessions,signature:{revision:3},lines:[{title:'Demo',qty:1,price:100}],schedule:[{name:'Deposit',amount:25,due:'2026-12-24'},{name:'Second',amount:38,due:'2029-11-07'},{name:'Balance',amount:37,due:'2030-01-22'}],media:[],approval:{actor:'director'},...sample?.proposal};
  db.prepare("INSERT OR REPLACE INTO weekly_planning_state VALUES(1,1,?,'test',0)").run(JSON.stringify({events:[event],teams:[],staffRecords:[]}));
  db.prepare("INSERT INTO sales_cases(id,owner,rev,stage,data,event_id,updated) VALUES('sample','sales',7,'Confirmed',?,?,?)").run(JSON.stringify(data),event.id,new Date().toISOString());
  const env={DB},session={id:'staff'};

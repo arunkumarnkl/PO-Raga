@@ -25,7 +25,7 @@ try{
   const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.goto(origin+'/api/event-accounts');
   await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('Test records');await fit();
-  await page.getByRole('button',{name:/300205-ADP-CLIENT/}).click();
+  await page.getByRole('button',{name:/300205-ADP-SAMPLECLIENT/}).click();
   await page.getByText('Profit pending',{exact:false}).first().waitFor();
   for(const tab of ['Overview','Extras','Costs','Suppliers','Documents','History','Payments']){await click(tab);await fit()}
   const form=page.locator('form').filter({hasText:'Record verified payment'});
@@ -36,7 +36,7 @@ try{
   await page.getByLabel('Separate access code').fill('code');await click('View proposal');
   await click('My Account');await fit();
   const text=await page.locator('body').innerText();
-  assert.match(text,/300205-ADP-CLIENT/);assert.match(text,/£0.75/);assert.doesNotMatch(text,/PrivateReference|Actual costs|Profit|Stripe/);
+  assert.match(text,/300205-ADP-SAMPLECLIENT/);assert.match(text,/£0.75/);assert.doesNotMatch(text,/PrivateReference|Actual costs|Profit|Stripe/);
   assert.deepEqual(errors,[]);console.log(width,'account + portal passed');
   db.close();await page.close()
  }
