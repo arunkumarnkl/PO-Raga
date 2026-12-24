@@ -3,9 +3,11 @@ import {chromium as pw} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {fixture} from './account-fixture.mjs';
 import {salesRoute} from '../sales.mjs';
-const {env,db}=fixture();
+const {env,db,DB}=fixture();
+function DBSetup(){DB.batch=stmts=>Promise.all(stmts.map(s=>s.run()))}
 const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
 try{
+ DBSetup();
  const page=await browser.newPage({viewport:{width:390,height:844}});
  page.setDefaultTimeout(4500);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
@@ -20,12 +22,26 @@ try{
   await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.body&&Buffer.from(await res.arrayBuffer())});
  });
  const click=name=>page.getByRole('button',{name,exact:true}).click();
+ await page.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:'<main>Player fixture</main>'}));
+ await page.route('https://i.ytimg.com/**',r=>r.fulfill({contentType:'image/png',body:pixel}));
  await page.goto('https://example.test/api/sales');
  await click('Gallery');
- await page.getByText('73 items').waitFor();
+ await page.getByText('74 items').waitFor();
  await page.getByLabel('Filter cuisine').selectOption('Gujarati');
  await page.getByText(/Gujarati thali/).first().waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.getByRole('combobox',{name:'Category',exact:true}).selectOption('Company intro');
+ await page.getByLabel('Client-facing caption').fill('QA intro');
+ await page.getByLabel('YouTube link').fill('https://youtu.be/test_A-1234');
+ await click('Preview video');
+ await click('Play video');
+ assert.match(await page.locator('iframe').getAttribute('src'),/^https:\/\/www.youtube-nocookie.com\/embed\/test_A-1234/);
+ await page.getByLabel(/I checked that this video/).check();
+ await click('Save YouTube video');
+ await page.getByText('75 items').waitFor();
+ await page.getByLabel('Media type').selectOption('youtube');
+ await page.getByText('QA intro',{exact:true}).first().waitFor();
+ await click('Set as default');await page.getByText('Default film').waitFor();
  await click('Create proposal');
  await page.getByRole('combobox',{name:'Venue',exact:true}).selectOption('aa');
  await page.getByRole('button',{name:'+ Add line'}).nth(1).click();
@@ -36,5 +52,9 @@ try{
  await page.getByText(/Gold chafers/).first().waitFor();
  assert.equal(await page.getByText(/North Indian favourites/).count(),0);
  assert.equal(await page.locator('.cover img').getAttribute('alt'),'Addington Palace');
+ await page.getByText('QA intro',{exact:true}).waitFor();
+ await page.emulateMedia({media:'print'});
+ assert.ok(await page.locator('canvas.filmQR').isVisible());
+ assert.equal(await page.getByText('Watch on YouTube ↗').getAttribute('href'),'https://youtu.be/test_A-1234');
  assert.deepEqual(errors,[]);console.log('Mobile gallery and cover, cuisine and service matches passed')
 }finally{await browser.close();db.close()}

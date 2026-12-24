@@ -1,10 +1,15 @@
+import {qrScript} from './proposal-qr.mjs';
+import {videoId} from './proposal-video.mjs';
 import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
 export function salesPage(client,live=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+'</style><body><header><strong>ragasaan</strong> &nbsp; / &nbsp; '+(client?'Your event':'Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const client='+client+',liveProposal='+live+';'+studioCode+enquiryCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src data: blob:; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+'</style><body><header><strong>ragasaan</strong> &nbsp; / &nbsp; '+(client?'Your event':'Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const style=`
+.youtubeFilm{min-width:0;text-align:center;break-inside:avoid}.youtubeFilm a{color:inherit}.filmDemo{max-width:600px;margin:auto}.filmStage{min-height:200px;position:relative;aspect-ratio:16/9;background:#122f32;border-radius:9px;overflow:hidden}.filmStage :is(a,img,iframe){display:block;position:absolute;inset:0;width:100%;height:100%;max-height:none;border:0;object-fit:cover}.playing .filmStage a,.playing .playVideo,.filmQR,.filmPrint{display:none}.proposalPhotos .ribbon .youtubeFilm{flex-basis:min(96%,440px)}.story video{width:100%;aspect-ratio:16/9}
+@media print{.youtubeFilm iframe{display:none!important}.playing .filmStage a,.filmPrint,.filmQR{display:block!important}.filmQR{width:26mm;height:26mm;margin:auto}.filmStage{width:70mm;min-height:0;margin:auto}.proposalPhotos .ribbon .youtubeFilm{grid-column:1/-1}}
+
 *{box-sizing:border-box}body{margin:0;background:#f5f2ea;color:#202e31;font:15px/1.55 system-ui}
 header{background:#153d43;color:#fff;padding:15px max(5vw,18px)}header strong{font:32px Georgia;letter-spacing:1px;color:#e9d7b4}small{display:block;letter-spacing:1px;color:#69542f;font-size:12px}header small{float:right;color:#f2dfb4;padding:10px 0}
 main,#notice{max-width:1060px;margin:auto;padding:15px}#notice:empty{display:none}#notice{position:sticky;top:0;background:#fff3cf;border-bottom:1px solid #a37c34;z-index:3}
@@ -68,14 +73,43 @@ async function api(action,extra={},file){
  if(action==='media'&&r.ok)return r.blob();
  const obj=await r.json();if(!r.ok)throw Error(obj.error||'Request failed');return obj
 }
-async function media(root,key,title,item={}){
+let currentFilms=[],autoIntro=false;
+function filmCard(root,item,autoplay=false,printOnly=false){
+ const key=item.source;
+ if(!/^[a-zA-Z0-9_-]{11}$/.test(key))return;
+ const url='https://youtu.be/'+key,fig=el(root,'figure',null,'youtubeFilm'+(printOnly?' filmPrint':''));
+ const stage=el(fig,'div',null,'filmStage');
+ const thumb=['1','2','3'].includes(item.focus)?item.focus:'hqdefault';
+ const poster=el(stage,'a');poster.href=url;poster.target='_blank';poster.rel='noopener noreferrer';
+ const image=el(poster,'img');image.alt=item.description;image.referrerPolicy='no-referrer';image.src='https://i.ytimg.com/vi/'+key+'/'+thumb+'.jpg';
+ const open=()=>{
+  const player=el(stage,'iframe');player.title=item.description;player.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';player.allowFullscreen=true;player.referrerPolicy='origin';
+  player.src='https://www.youtube-nocookie.com/embed/'+key+'?playsinline=1&rel=0&autoplay=1'+(autoplay?'&mute=1':'');
+  fig.classList.add('playing');if(item.id)track('Film:'+item.id)
+ };
+ if(!printOnly){
+  poster.onclick=e=>{e.preventDefault();open()};
+  if(autoplay)open();else btn(fig,'Play video',open,'playVideo')
+ }
+ el(fig,'figcaption',item.description);
+ const a=el(fig,'a','Watch on YouTube ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+ if(item.id)a.onclick=()=>track('Film:'+item.id);
+ const qr=new ProposalQR(4,0);qr.addData(url);qr.make();
+ const count=qr.getModuleCount(),canvas=el(fig,'canvas',null,'filmQR');canvas.width=canvas.height=(count+8)*5;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='black';
+ for(let i=0;i<count;i++)for(let j=0;j<count;j++)if(qr.isDark(i,j))ctx.fillRect(20+j*5,20+i*5,5,5)
+}
+async function media(root,key,title,item={},playIntro=false){
+ item=currentFilms.find(m=>m.id===key)||item;
+ if(item.kind==='youtube'){filmCard(root,item,playIntro&&autoIntro);return}
  if((item.ai||item.source==='AI')&&!title.includes('AI illustration'))title+=' · AI illustration';
  if(!key)return;
  const wrap=el(root,'figure');
  async function show(){const blob=await api('media',{media:key});if(!wrap.isConnected)return;
  const v=blob.type.startsWith('video/'),node=document.createElement(v?'video':'img');
- if(v){node.controls=true;node.playsInline=true;node.preload='metadata'}else {node.alt=title;node.className='focus'+(item.focus||'Centre')}
+ if(v){node.controls=true;node.playsInline=true;node.preload='metadata';if(item.id)node.onplay=()=>track('Film:'+item.id);if(playIntro){node.muted=true;node.autoplay=true;node.loop=false}}else {node.alt=title;node.className='focus'+(item.focus||'Centre')}
  if(!v){node.tabIndex=0;node.onkeydown=e=>{if(e.key==='Enter')node.click()}}node.src=URL.createObjectURL(blob);urls.push(node.src);wrap.replaceChildren(node);el(wrap,'figcaption',title)}
+ if(playIntro){show().catch(alertUser);return}
  if(root.classList.contains('cover')){show().catch(alertUser);return}
  if(root.closest('.photoGrid')&&item.kind!=='video'&&item.kind){show().catch(()=>{wrap.textContent='Photo unavailable · replace or retry'});return}
  if(root.classList.contains('ribbon')){
@@ -97,7 +131,7 @@ async function media(root,key,title,item={}){
 const galleryCategories=['Venue','Cover photo','Company intro','Wedding film','Company gallery','Staff appearance','Food service','Buffet setup','Food','Drinks','Décor','Live station','Menu','Personal welcome'];
 const serviceOptions=['Buffet','Table service','Plated','Passed Canapés','Live Station','Thali','Bowl Food','Multi Stations','Others'];
 async function galleryPage(){
- clear();sectionTabs('Gallery');el(main,'h1','Proposal gallery');
+ clear();currentFilms=[];sectionTabs('Gallery');el(main,'h1','Proposal gallery');
  const metaList=await api('list');meta.gallery=metaList.gallery;
  const box=panel(main,'Add photos & films'),g=grid(box),v={course:'Venue',focus:'Centre'};
  const category=field(g,'Category',v,'course','select',galleryCategories);
@@ -127,7 +161,28 @@ async function galleryPage(){
   await api('upload',{...v,venue:selected?.name||''},f);await galleryPage();alertUser('Saved to the gallery.')
  });
  btn(box,'Reset',galleryPage,'sub');
+ const links=panel(main,'YouTube Unlisted'),form=grid(links),yt={poster:'hqdefault'};
+ p(links,'Choose a category and caption above. In YouTube Studio select Unlisted and allow embedding. Anyone with the link or printed QR code can reshare the video. Do not use confidential footage.');
+ const videoURL=field(form,'YouTube link',yt,'url','url');videoURL.placeholder='https://youtu.be/…';
+ const thumb=field(form,'Thumbnail',yt,'poster','select',[['hqdefault','YouTube cover'],['1','Frame 1'],['2','Frame 2'],['3','Frame 3']]);
+ const demo=el(links,'div',null,'filmDemo');
+ function testClip(){
+  demo.replaceChildren();const source=videoId(yt.url);
+  if(!source)throw Error('Paste a valid HTTPS YouTube video link.');
+  filmCard(demo,{source,description:v.description||'Film preview',focus:yt.poster})
+ }
+ btn(links,'Preview video',testClip,'sub');
+ thumb.onchange=()=>{if(videoId(yt.url))testClip()};
+ videoURL.addEventListener('input',()=>{demo.replaceChildren();confirmVideo.checked=yt.confirmed=false});
+ const confirmVideo=field(links,'I checked that this video is unlisted, plays here and is approved for client sharing.',yt,'confirmed','checkbox');
+ btn(links,'Save YouTube video',async()=>{
+  if(!videoId(yt.url)||!v.description?.trim()||!yt.confirmed)throw Error('Check the caption and link, then confirm the sharing settings.');
+  if(v.replace&&!confirm('Replace the selected item for future proposals?'))return;
+  await api('youtube',{...v,...yt});await galleryPage();alertUser('YouTube video saved.')
+ });
  const filters=grid(panel(main,'Browse the library')),q={};
+ field(filters,'Media type',q,'kind','select',[['','Photos & videos'],['videos','Videos'],['youtube','YouTube Unlisted'],['image','Photos']]);
+ p(main,'Video opens count one per proposal per day when activity tracking is enabled. They do not measure watch time.')
  field(filters,'Search photos & films',q,'query','search');
  field(filters,'Collection',q,'category','select',[['','All categories'],...galleryCategories]);
  field(filters,'Filter venue',q,'venue','select',[['','All venues'],...new Set([...meta.venues.map(x=>x.name),...meta.gallery.map(x=>x.venue)].filter(Boolean).sort())]);
@@ -138,11 +193,18 @@ async function galleryPage(){
  const count=el(main,'small'),gal=el(main,'div',null,'photoGrid');let limit=12;
  function draw(){
   gal.replaceChildren();
-  const items=meta.gallery.filter(m=>!!m.archived===!!q.archived&&(!q.category||m.course===q.category)&&['venue','style','cuisine','occasion'].every(k=>!q[k]||q[k]===m[k])&&[m.venue,m.description,m.course,m.style,m.cuisine,m.occasion].join(' ').toLowerCase().includes((q.query||'').toLowerCase()));
+  const items=meta.gallery.filter(m=>(!q.kind||(q.kind==='videos'?['video','youtube'].includes(m.kind):m.kind===q.kind))&&!!m.archived===!!q.archived&&(!q.category||m.course===q.category)&&['venue','style','cuisine','occasion'].every(k=>!q[k]||q[k]===m[k])&&[m.venue,m.description,m.course,m.style,m.cuisine,m.occasion].join(' ').toLowerCase().includes((q.query||'').toLowerCase()));
   count.textContent=items.length+' items';
   for(const item of items.slice(0,limit)){
-   const card=el(gal,'article');el(card,'small',[item.course,item.occasion,item.cuisine,item.style,item.source==='AI'?'AI illustration':item.source?'Ragasaan website':'Upload'].filter(Boolean).join(' · '));
+   const card=el(gal,'article');el(card,'small',[item.course,item.occasion,item.cuisine,item.style,item.kind==='youtube'?'YouTube':item.source==='AI'?'AI illustration':item.source?'Ragasaan website':'Upload'].filter(Boolean).join(' · '));
    media(card,item.id,item.description,item);
+   if(['video','youtube'].includes(item.kind)){
+    el(card,'small',(item.opens||0)+' client opens');
+    if(meta.admin&&!item.archived&&['Company intro','Wedding film'].includes(item.course)){
+     if(item.preferred)el(card,'strong','Default film');
+     else btn(card,'Set as default',async()=>{await api('defaultFilm',{media:item.id});await galleryPage()},'sub')
+    }
+   }
    if(!meta.admin)continue;
    const edit=fold(card,'Edit or replace'),copy={description:item.description};
    field(edit,'Caption',copy,'description');
@@ -153,7 +215,7 @@ async function galleryPage(){
      n.value=k==='venueId'?meta.venues.find(x=>x.name===item.venue)?.id||'':item[k]||(k==='focus'?'Centre':'');
      if(k==='description')n.value=n.value.replace(' · AI illustration','');v[k]=n.value
     }
-    file.value='';file.onchange();message.textContent='Replacing '+item.description+' · choose a new file.';box.scrollIntoView()
+    file.value='';file.onchange();message.textContent='Replacing '+item.description+' · choose a file or paste a YouTube link.';box.scrollIntoView()
    },'sub');
    btn(edit,item.archived?'Restore':'Archive',async()=>{await api('galleryStatus',{media:item.id,archived:!item.archived});await galleryPage()},'sub')
   }
@@ -267,7 +329,7 @@ function edit(d,changed=false){
   if(styles.includes('tbs'))styles.push('table service');
   if(styles.includes('plated'))styles.push('table service');
   const matches=meta.gallery.filter(m=>!m.archived&&!hiddenMedia.has(m.id)&&(!m.venue||venues.includes(m.venue))&&(!m.occasion||occasions.includes(norm(m.occasion)))&&(!m.style||styles.includes(norm(m.style)))&&(!m.cuisine||cuisines.includes(norm(m.cuisine)))).sort((a,b)=>Number(!!b.occasion)-Number(!!a.occasion));
-  const first=course=>matches.find(m=>m.course===course);
+  const first=course=>matches.find(m=>m.course===course&&m.preferred)||matches.find(m=>m.course===course);
   const best=[first('Cover photo'),first('Company intro'),...venues.map(venue=>matches.find(m=>m.venue===venue&&m.course==='Venue')),occasions.includes('wedding')&&first('Wedding film'),first('Staff appearance'),first('Food service'),first('Buffet setup'),first('Décor'),...matches.filter(m=>m.course==='Food'&&m.cuisine).slice(0,3),...matches.filter(m=>m.course==='Food service'&&m.style),...matches.filter(m=>['Venue','Company gallery','Drinks','Live station'].includes(m.course))].filter(Boolean);
   const pinned=d.media.filter(k=>!suggested.includes(k)&&(!manual||!meta.gallery.find(m=>m.id===k)?.archived));
   suggested=best.map(m=>m.id);
@@ -398,7 +460,7 @@ async function openCase(key){
 }
 function renderCase(r,client,back){
  const preview=!!back;
- design=r.design;const d=r.data;clear();
+ design=r.design;const d=r.data;clear();currentFilms=r.gallery||[];
  if(preview){
   navigation('Client portal preview',[[r.stage==='Unsaved draft'?'Back to editor':'Back to review',back],['Client portal preview',()=>{}]]);
   p(main,'Client preview · Signing, replies and payments are disabled here.').className='screen previewNote';
@@ -429,7 +491,7 @@ function renderCase(r,client,back){
  if(d.intro||intro){
   const story=el(main,'section',null,'story'),copy=el(story,'div');
   el(copy,'small','OUR STORY');el(copy,'h2','About Ragasaan');p(copy,d.intro);
-  if(intro)media(story,intro.id,intro.description)
+  if(intro)media(story,intro.id,intro.description,intro,true)
  }
  for(const atVenue of [...new Set(gallery.map(m=>m.venue).filter(Boolean)),'']){
   const group=gallery.filter(m=>m!==cover&&m!==intro&&(m.venue||'')===atVenue);
@@ -642,6 +704,8 @@ async function start(){
   if(!token){p(box,'Please open the private invitation link from Sales.');return}
   if(checkoutReturn)p(box,checkoutReturn==='cancel'?'Checkout cancelled. Enter your code to return to your proposal.':'Enter your code to verify the payment with Stripe.');
   const v={},input=field(box,'Separate access code',v,'code','password');
+  const consent=field(box,'Play YouTube intro muted on opening, if available',{},'auto','checkbox');
+  consent.onchange=()=>{autoIntro=consent.checked};
   const b=btn(box,'View proposal',async()=>{
    code=(v.code||'').replace(/\s/g,'');
    await openCase(id);

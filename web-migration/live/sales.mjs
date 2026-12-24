@@ -1,3 +1,4 @@
+import {manageVideo} from './proposal-video.mjs';
 import {knownEventType} from './public/event-sheet-templates.mjs';
 import {PRODUCTION_ORIGIN} from './public/menu-staging-origin.mjs';
 import {settings,validate,clientConfig,localDay,completion} from './sales-studio.mjs';
@@ -76,7 +77,7 @@ export function supplements(d){
  return (d.requests||[]).flatMap(({quote:q})=>q?.status==='accepted'?[{name:q.description,due:q.due,amount:q.amount}]:[]);
 }
 export const payable=d=>total(d)+supplements(d).reduce((sum,r)=>sum+r.amount,0);
-const mediaIds=d=>[d.welcome,...d.media,...d.lines.map(l=>l.media)].filter(Boolean);
+const mediaIds=d=>[d.welcome,...(d.media||[]),...(d.lines||[]).map(l=>l.media)].filter(Boolean);
 const testKey=env=>/^(?:sk|rk|rkcs)_test_[a-zA-Z0-9]+$/.test(env.STRIPE_TEST_SECRET||'');
 function verifyCheckout(c,id,amount){
  check(typeof c.id==='string'&&c.id.startsWith('cs_test_')&&c.currency==='gbp'&&c.client_reference_id===id&&c.amount_total===amount,'Payment does not match');
@@ -135,6 +136,17 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(result.meta.changes,'Settings changed. Reload before saving.',409);
    return res({ok:true});
   }
+  if(action==='youtube'&&accountsEnabled){
+   check(sales,'Sales access required',403);
+   return res(await manageVideo({x,sql,db,actor,admin,options,check,str}))
+  }
+  if(action==='defaultFilm'&&accountsEnabled){
+   check(admin,'Admin only',403);
+   const m=await sql("SELECT g.course FROM sales_gallery g JOIN proposal_media_info i ON i.id=g.id WHERE g.id=? AND i.archived=0 AND i.kind IN ('youtube','video')",str(x.media,40)).first();
+   check(['Company intro','Wedding film'].includes(m?.course),'Choose an active intro or wedding film');
+   await sql('INSERT INTO proposal_video_defaults VALUES(?,?) ON CONFLICT(course) DO UPDATE SET media=excluded.media',m.course,x.media).run();
+   return res({ok:true})
+  }
   if(action==='galleryStatus'&&accountsEnabled){
    check(admin&&typeof x.archived==='boolean','Admin only',403);
    const key=str(x.media,40);
@@ -156,7 +168,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     for(const row of rows)row.paid+=adjustments.find(r=>r.id===row.id)?.amount||0;
    }
    const opts=sales?await options():{};
-   const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
+   const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,(SELECT count(*) FROM sales_activity WHERE kind='Film:'||g.id) AS opens,EXISTS(SELECT 1 FROM proposal_video_defaults WHERE media=g.id) AS preferred,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
    for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
    return res({ok:true,rows,brand:sales?await brand():{},profile,admin,finance,director,sales,studio:sales?await settings(db):null,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery});
   }
@@ -171,6 +183,11 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check((client?mediaIds(d).includes(x.media):sales||((director||finance)&&row&&mediaIds(d).includes(x.media)))&&/^[a-f0-9-]{36}$/.test(x.media),'Unavailable',403);
    if(accountsEnabled&&x.media.startsWith('ba6aa000-0000-4000-8000-')){
     const info=await sql('SELECT asset FROM proposal_media_info WHERE id=?',x.media).first();
+    if(info?.asset==='ragasaan-intro.mp4'){
+     const clip=await env.ASSETS.fetch(new Request(new URL('/proposal-library/ragasaan-intro.mp4',url)));
+     check(clip.ok&&clip.headers.get('Content-Type')?.startsWith('video/mp4'),'Clip unavailable',404);
+     return new Response(clip.body,{headers:{'Content-Type':'video/mp4','Cache-Control':'private,no-store'}})
+    }
     check(info&&/^asset-\d+\.(jpg|webp|png)$/.test(info.asset),'Unavailable',404);
     const file=await env.ASSETS.fetch(new Request(new URL('/proposal-library/'+info.asset,url)));
     check(file.ok&&file.headers.get('Content-Type')?.startsWith('image/'),'Image unavailable',404);
@@ -209,16 +226,19 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(action==='open'||action==='activity'){
    const {config}=await settings(db);
    if(client&&config.features.activity){
-    const kind=action==='open'?'Opened':str(x.kind,40);
+    const kind=action==='open'?'Opened':str(x.kind,50);
+    if(kind.startsWith('Film:')&&accountsEnabled){
+     check(mediaIds(d).includes(kind.slice(5))&&await sql("SELECT id FROM proposal_media_info WHERE id=? AND kind IN ('video','youtube')",kind.slice(5)).first(),'Unavailable',403);
+    }else
     check(['Opened','Terms','Comparison','Appointment','Documents','Gallery','Catalogue'].includes(kind));
     await sql('INSERT OR IGNORE INTO sales_activity VALUES(?,?,?,?)',id,kind,localDay(new Date()),now()).run();
    }
    if(action==='activity')return res({ok:true});
 
    if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
-   const gallery=d.media?.length?await all(accountsEnabled?"SELECT g.id,g.description,g.course,g.venue,i.focus,i.kind,CASE WHEN i.source='AI' THEN 1 ELSE 0 END ai FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id WHERE g.id IN (SELECT value FROM json_each(?))":"SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
+   const gallery=mediaIds(d).length?await all(accountsEnabled?"SELECT g.id,g.description,g.course,g.venue,i.focus,i.kind,CASE WHEN i.kind='youtube' THEN i.source END source,CASE WHEN i.source='AI' THEN 1 ELSE 0 END ai FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id WHERE g.id IN (SELECT value FROM json_each(?))":"SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(mediaIds(d))):[];
    return res({ok:true,id,gallery,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
-    activity:client?[]:await all('SELECT kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60',id),
+    activity:client?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
     account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
   }

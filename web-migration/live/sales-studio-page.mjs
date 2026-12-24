@@ -114,6 +114,7 @@ async function showSignedCopy(){
    el(a,'small','R'+s.signature.revision+' · '+s.signature.at);
    el(a,'h2',s.title);p(a,[s.client,s.email,date(s.date),s.venue,s.hall,s.address,s.venueContact].filter(Boolean).join(' · '));p(a,s.intro);
    functionSummary(a,s,bookingCode);menuSummary(a,s);
+   for(const m of currentFilms.filter(m=>m.kind==='youtube'&&[s.welcome,...s.media,...s.lines.map(l=>l.media)].includes(m.id)))filmCard(a,m,false,true);
    for(const v of s.sessions)p(a,[v.time,v.name,v.hall,v.pax+' guests'].filter(Boolean).join(' · '));
    for(const v of s.lines){el(a,'strong',(v.extra?'Optional · ':'')+v.title+' × '+v.qty+' · '+gbp(v.qty*v.price));p(a,v.description)}
    el(a,'h2','Total incl. VAT · '+gbp(s.schedule.reduce((n,v)=>n+v.amount,0)));
