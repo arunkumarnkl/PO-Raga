@@ -1,12 +1,14 @@
+import {splitStyle,splitCode} from './sales-split.mjs';
+import {journeyStyle,journeyCode} from './shared-client-portal.mjs';
 import {chargeStyle,chargeCode} from './sales-costs.mjs';
 import {menuStyle,menuCode} from './sales-menu.mjs';
 import {qrScript} from './proposal-qr.mjs';
 import {videoId} from './proposal-video.mjs';
 import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
-export function salesPage(client,live=false){
+export function salesPage(client,live=false,draftFrame=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+'</style><body><header><strong>ragasaan</strong> &nbsp; / &nbsp; '+(client?'Your event':'Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame?'self':'none')+"'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const style=`
 .youtubeFilm{min-width:0;text-align:center;break-inside:avoid}.youtubeFilm a{color:inherit}.filmDemo{max-width:600px;margin:auto}.filmStage{min-height:200px;position:relative;aspect-ratio:16/9;background:#122f32;border-radius:9px;overflow:hidden}.filmStage :is(a,img,iframe){display:block;position:absolute;inset:0;width:100%;height:100%;max-height:none;border:0;object-fit:cover}.playing .filmStage a,.playing .playVideo,.filmQR,.filmPrint{display:none}.proposalPhotos .ribbon .youtubeFilm{flex-basis:min(96%,440px)}.story video{width:100%;aspect-ratio:16/9}
@@ -57,7 +59,7 @@ const panel=(root,title,cls)=>{const n=el(root,'section',null,cls);if(title)el(n
 const fold=(root,title)=>{const n=el(root,'details',null,'screen');el(n,'summary',title);return n};
 const grid=r=>el(r,'div',null,'grid'),p=(r,t)=>el(r,'p',t),gbp=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'}),date=v=>!v?'Date to be agreed':new Date(v).toLocaleDateString('en-GB',{dateStyle:'long'});
 const alertUser=e=>notice.textContent=e.message||String(e);
-function clear(){urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.oninput=null;main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
+function clear(){closeSplit();delete window.reviewEventSheet;urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.oninput=null;main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
 function btn(r,t,fn,cls=''){const n=el(r,'button',t,cls);n.type='button';n.onclick=async()=>{n.disabled=true;notice.textContent='';try{await fn(n)}catch(e){alertUser(e)}finally{n.disabled=false}};return n}
 function field(root,name,obj,k,kind='text',choices=[]){
  const label=el(root,'label',name),n=el(label,kind==='area'?'textarea':kind==='select'?'select':'input');
@@ -68,7 +70,9 @@ function field(root,name,obj,k,kind='text',choices=[]){
  n.oninput=()=>{obj[k]=kind==='checkbox'?n.checked:kind==='money'?Math.round(Number(n.value)*100):kind==='number'?Number(n.value):n.value};
  return n
 }
+let draftRead;
 async function api(action,extra={},file){
+ if(draftFrame)return action==='activity'?{}:draftRead(action,extra);
  const headers=client?{}:{'X-CSRF-Token':csrf};
  headers['Content-Type']=file?file.type:'application/json';
  const r=await fetch(location.pathname+(file?'?upload&'+new URLSearchParams(extra):''),{method:'POST',headers,body:file||JSON.stringify({id,rev,token,code,action,...extra})});
@@ -259,7 +263,7 @@ function functionSummary(root,d,code){
 function edit(d,changed=false){
  clear();dirty=changed;
  function leave(fn){if(!dirty||confirm('Discard unsaved changes?'))return fn()}
- function previewDraft(){
+ function draftSnapshot(){
   const c=meta.studio.config;
   const copy=structuredClone(d);
   copy.venue=meta.venues.find(v=>v.id===copy.venueId)?.name||'';
@@ -269,10 +273,15 @@ function edit(d,changed=false){
   copy.title||=copy.client+' · '+copy.type;
   if(copy.sessions.length===1&&!copy.sessions[0].pax)copy.sessions[0].pax=copy.lead.approx||0;
   if(!copy.schedule.length&&copy.date&&copy.lines.some(l=>!l.extra&&l.qty*l.price))copy.schedule=defaultPlan();
-  const wasDirty=dirty;
+
   const code=meta.venues.find(v=>v.id===copy.venueId)?.shortCode,last=(copy.lead.last||copy.client.split(/\s+/).at(-1)).normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
   const bookingCode=copy.date&&code&&last?[copy.date.slice(2).replaceAll('-',''),code,last].join('-'):'';
-  renderCase({data:copy,bookingCode,stage:'Unsaved draft',brand:meta.brand,gallery:meta.gallery,design:{...c,booking:c.features.appointments?c.booking:'',translations:c.features.languages?c.translations:[]},done:[],paid:0,supplements:[],receipts:[]},true,()=>edit(d,wasDirty))
+  delete copy.notes;delete copy.lead;delete copy.follow;delete copy.inviteToken;delete copy.approval;
+  return {data:copy,bookingCode,stage:'Unsaved draft',brand:meta.brand,gallery:meta.gallery,design:{...c,booking:c.features.appointments?c.booking:'',translations:c.features.languages?c.translations:[]},done:[],paid:0,supplements:[],receipts:[]}
+ }
+ function previewDraft(){
+  const wasDirty=dirty;
+  renderCase(draftSnapshot(),true,()=>edit(d,wasDirty))
  }
  const mode=id?'Edit proposal':'Create proposal';
  navigation(mode,[['Enquiries',()=>leave(home)],[mode,()=>{}],['Client portal preview',previewDraft],['Review',id&&(()=>leave(()=>openCase(id)))],['Settings',meta.admin&&(()=>leave(settingsPage))]]);
@@ -463,7 +472,8 @@ function edit(d,changed=false){
  if(quick){queue='Enquiry';if(d.lead.status==='Cancelled')queue='Cancelled';await home();alertUser('Saved · '+d.title);return}
  await openCase(r.id)
  }
- btn(controls,'Cancel',()=>{if(!dirty||confirm('Discard unsaved changes?'))return home()},'sub')
+ btn(controls,'Cancel',()=>{if(!dirty||confirm('Discard unsaved changes?'))return home()},'sub');
+ splitEditor(draftSnapshot)
 }
 function mealKeys(d){
  return new Map([...d.sessions.map(m=>[m,(m.name||'').trim()]),...(d.functions||[]).map((f,i)=>[f,String(i+2).padStart(2,'0')+' · '+(f.name||'').trim()+' · '+(f.meal||'').trim()])])
@@ -484,11 +494,15 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
  }
  queueMicrotask(()=>translate(list));
  const filter={session:meals[0],course:'Starter'},g=grid(list);
- const meal=field(g,'Meal',filter,'session','select',meals);
- if(!editing)p(list,'Choose the full replacement for each course you want to change. Sales will review your request before updating the proposal.');
+ let meal,configure,draw;
+ if(!editing){
+ p(list,'Choose the full replacement for each course you want to change. Sales will review your request before updating the proposal.');
+ proposalCollection(list,c,d,meals,request,filter);
+ }else{
+ meal=field(g,'Meal',filter,'session','select',meals);
  const setup=el(list,'div');
  const search=grid(list),course=field(search,'Course',filter,'course','select');
- function configure(){
+ configure=function(){
   configureMeal(setup,d,c,filter,course,editing,(plan,rebuild)=>{
    const previous=filter.course;
    d.menu.plans=(d.menu.plans||[]).filter(p=>p.session!==filter.session);
@@ -502,10 +516,10 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
    changed();match();draw();
   });
  }
- configure();meal.onchange=()=>{configure();draw()};course.onchange=draw;
+ configure();meal.onchange=()=>{configure();draw()};
  const query=field(search,'Search dish, cuisine or dietary type',filter,'q','search');
  const count=el(list,'small'),basket=el(list,'div'),results=el(list,'div',null,'scroll');
- function draw(){
+ draw=function(){
   const found=c.dishes.filter(m=>[m.name,m.cuisine,m.category,m.subcategory,m.dietary].join(' ').toLowerCase().includes((filter.q||'').toLowerCase()));
   const rule=d.menu?.plans?.find(x=>x.session===filter.session)?.courses.find(x=>x.course===filter.course);
   const chosen=request.food.filter(x=>x.session===filter.session&&x.course===filter.course);
@@ -520,7 +534,8 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
    choose.disabled=!filter.session||!filter.course||!!full||chosen.some(x=>x.id===m.id);
   }cursor+=35;if(cursor<found.length)btn(results,'Show more',n=>{n.remove();more()})}more()
  }
- query.addEventListener('input',draw);draw();
+ course.onchange=draw;query.addEventListener('input',draw);draw();
+ }
  el(list,'h3','Drinks packages');p(list,'Choose the meal above before adding each package. Sales will confirm availability and price.');
  const picks=el(list,'div');
  function picked(){picks.replaceChildren();for(const [i,x] of request.drinks.entries())btn(picks,x.session+' · '+[x.name,...x.items].join(' · ')+' ×',()=>{changed();request.drinks.splice(i,1);picked();match()},'sub')}
@@ -560,7 +575,7 @@ async function openCase(key){
 function renderCase(r,client,back){
  const preview=!!back;
  design=r.design;const d=r.data;clear();currentFilms=r.gallery||[];
- if(preview){
+ if(preview&&!draftFrame){
   navigation('Client portal preview',[[r.stage==='Unsaved draft'?'Back to editor':'Back to review',back],['Client portal preview',()=>{}]]);
   p(main,'Client preview · Signing, replies and payments are disabled here.').className='screen previewNote';
  }else if(!client){
@@ -576,7 +591,8 @@ function renderCase(r,client,back){
  
  btn(controls,'Print / save PDF',()=>print(),'sub');
  languages(controls,preview);
- const hero=panel(main,'','hero');
+ const hero=panel(main,'',client?'hero portal-hero':'hero');
+ if(client)eventJourney(hero,r,d,preview);
  const gallery=d.media.map(id=>r.gallery.find(m=>m.id===id)).filter(Boolean);
  const cover=design.features.gallery&&(gallery.find(m=>m.course==='Cover photo')||gallery.find(m=>m.course==='Venue'&&m.venue===d.venue&&m.kind==='image'));
  if(cover)media(el(hero,'div',null,'cover'),cover.id,cover.description,cover);
@@ -606,7 +622,7 @@ function renderCase(r,client,back){
  if(d.functions?.length)functionSummary(panel(main,'Booking schedule'),d,r.bookingCode);
  const schedule=panel(main,d.functions?.length?d.firstFunction+' · Meals':'Your event');for(const m of d.sessions)line(schedule,[m.time,m.name,m.hall].filter(Boolean).join(' · '),m.pax+' guests');
  const price=costSummary(main,d),request={choices:[],food:[],drinks:[],text:''};let total=bookingTotal(d);
- menuSummary(main,d);
+ const agreedMenu=el(main,'div');menuSummary(agreedMenu,d);if(agreedMenu.childNodes.length)agreedMenu.id='agreed-menu';
  const content=el(main,'div');
  for(const [i,l] of d.lines.entries()){
   if(!l.extra&&!l.media&&!l.style&&!l.cuisine)continue;
@@ -750,7 +766,11 @@ function renderCase(r,client,back){
   btn(guests,'Reset counts',()=>inputs.forEach(x=>x.reset()),'sub');
   if(design.features.social)queueMicrotask(()=>footer(main,design));
   const req=panel(main,d.signature?'Add to your booking':'Menu & package choices','screen');
-  p(req,'Selections are sent to Sales for review. They do not change the signed price.');choices(req,d,request);
+  req.id='menu-choices';
+  if(r.released?.includes(0))guests.remove();
+  if(r.released?.length)p(req,'Use Event planning for released menus and guest updates. Send extra requests to Sales here.');
+  else{p(req,'Selections are sent to Sales for review. They do not change the signed price.');choices(req,d,request)}
+  el(req,'div').id='proposal-request';
   field(req,'Changes, dietary requirements or special requests',request,'text','area');
   btn(req,'Send choices to Sales',()=>act('request',request));
   if(!d.signature&&r.stage!=='Changes requested'){
@@ -774,7 +794,7 @@ function renderCase(r,client,back){
    }
   }
   if(r.expires&&Date.parse(r.expires)<Date.now())p(area,'Link expired · Reminders stopped. Create a fresh invitation to resume.');
-  if(r.expires&&d.date>r.expires.slice(0,10))p(area,'This link expires before the event. Reminders after expiry require a renewed invitation.');
+  if(r.expires&&(d.functions?.at(-1)?.date||d.date)>r.expires.slice(0,10))p(area,'This link expires before the final function. Check access before sending reminders.');
   if(r.delivery.some(v=>v.state==='Failed'))p(area,'Email delivery failed. Check reminder history.');
   if(r.expires)p(area,'Invitation expires '+date(r.expires));
   const log=fold(area,'Engagement & reminder history');
@@ -785,6 +805,9 @@ function renderCase(r,client,back){
    
    if(!d.profile?.display_name)p(area,'Sharing unavailable. Link the owner’s Sales profile in Ragasaan Team, then edit and save this draft.');
    else btn(area,'Create private link',async()=>{if(!confirm('Replace any previous invitation?'))return;const v=await act('share');const block=panel(main,'Private invitation','screen');p(block,'Send the code separately. Expires '+date(v.expires)+'.');for(const k of ['link','code'])field(block,k,v,k).readOnly=true;block.scrollIntoView()});
+   const lastDay=d.functions?.at(-1)?.date||d.date;
+   if(r.stage==='Confirmed'&&r.expires&&Date.parse(r.expires)>Date.now()&&r.expires.slice(0,10)<lastDay)
+    btn(area,'Keep portal through final function',()=>{if(confirm('Keep the current invitation and code active through '+date(lastDay)+'? Event Sheet release deadlines stay unchanged.'))return act('extendPortal')},'sub');
    btn(area,'Revoke link',()=>{if(confirm('Close client access?'))return act('revoke')},'sub');
    if(r.stage==='Signed'&&meta.canCreate&&(d.approval||r.paid>=d.schedule[0].amount))btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
   }
@@ -816,5 +839,7 @@ async function start(){
   input.onkeydown=e=>{if(e.key==='Enter')b.click()};
  }else{const me=await (await fetch('/api/auth/me')).json();csrf=me.csrf;await home()}
 }
-start().catch(alertUser);
+if(draftFrame)window.showDraft=(snapshot,read,revision)=>{
+ draftRead=read;rev=revision;renderCase(structuredClone(snapshot),true,()=>{});
+};else start().catch(alertUser);
 `;

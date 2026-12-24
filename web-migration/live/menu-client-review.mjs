@@ -1,3 +1,4 @@
+import {portalTheme,menuCollection} from './shared-client-portal.mjs';
 // Environment-gated collaboration: one event + saved menu revision, no legacy tokens.
 // A response is evidence for staff review, never a direct approval or handover.
 import {normalizeSavedDraft} from './public/menu-saved-draft.mjs';
@@ -142,10 +143,47 @@ export async function verifyPortalAcceptance(db,eventId,receiptId,sheetRevision,
  if(label.sectionReviewRequired===true)normalizePortalAcceptance(evidence.acceptedSections,projected);
  return {evidence:'Online Client Portal acceptance · '+receipt.id,guard:{sql:" AND EXISTS(SELECT 1 FROM ms_design_submissions d JOIN ms_client_links l ON l.id=d.client_link_id AND l.menu_event_id=d.menu_event_id WHERE d.id=? AND d.menu_event_id=? AND d.design_json=? AND d.status='submitted' AND l.id=? AND l.label=? AND l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now'))",args:[receipt.id,menuId,receipt.design_json,receipt.link_id,receipt.label]}};
 }
+// A planner can publish a specific release to the current signed invitation.
+// Rotating either invitation removes access. Never send a link secret to the other portal.
+async function proposalTarget(db,eventId){
+ const rows=(await db.prepare(`SELECT id, invitation, expires, json_extract(data,'$.client') client FROM sales_cases
+ WHERE stage='Confirmed' AND invitation IS NOT NULL AND julianday(expires)>julianday('now')
+ AND json_type(data,'$.signature')='object' AND (event_id=? OR EXISTS(SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 2`).bind(eventId,eventId).all()).results;
+ if(rows.length!==1)return null;
+ const r=rows[0];
+ return {client:r.client,expires:r.expires,binding:await clientTokenHash(JSON.stringify([r.id,eventId,r.invitation]))};
+}
+export async function proposalReview(db,booking,index,x,artworkBucket){
+ const unavailable=()=>error('CLIENT_REVIEW_UNAVAILABLE',404);
+ if(!Number.isInteger(index)||index<0||index>19||booking.stage!=='Confirmed'||!booking.invitation||!(Date.parse(booking.expires)>Date.now()))return unavailable();
+ const data=JSON.parse(booking.data),eventId=index===0?booking.event_id:data.planningIds?.[index];
+ if(!eventId||!data.signature||!idPattern.test(eventId)||!x||typeof x!=='object'||JSON.stringify(x).length>(x.action==='upload-menu-logo'?340000:10000))return unavailable();
+ const binding=await clientTokenHash(JSON.stringify([booking.id,eventId,booking.invitation]));
+ const match=await db.prepare(`SELECT token_hash FROM ms_client_links WHERE menu_event_id=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')
+ AND json_extract(label,'$.proposalBinding')=? ORDER BY created_at DESC,rowid DESC LIMIT 1`).bind('unified-draft:'+eventId,binding).first();
+ if(!match)return unavailable();
+ const row=await db.prepare(INVITE).bind(match.token_hash).first();
+ if(!row||row.planning_event_id!==eventId)return unavailable();
+ const label=JSON.parse(row.label);
+ if(label.sharePortal!==true||label.revisionReview||label.proposalBinding!==binding)return unavailable();
+ return respondToReview(db,row,x,artworkBucket);
+}
 export async function manageClientReview(request,db,eventId,actor,{canEditPlanning=false,authorizedPlanningRevision,artworkBucket=null}={}){
  if(request.method!=='POST'||!idPattern.test(eventId))return error('INVALID_CLIENT_REQUEST',400);
  let x;try{x=await boundedBody(request);}catch{return error('INVALID_CLIENT_REQUEST',400);}
  const menuId='unified-draft:'+eventId;
+ if(x?.action==='publish-proposal'){
+  if(!canEditPlanning||!tokenPattern.test(x.token)||x.confirm!==true)return error('ROLE_FORBIDDEN',403);
+  const target=await proposalTarget(db,eventId);
+  if(!target||target.binding!==x.binding)return error('PROPOSAL_INVITATION_CHANGED');
+  const row=await db.prepare(INVITE).bind(await clientTokenHash(x.token)).first();
+  if(!row||row.planning_event_id!==eventId||row.menu_event_id!==menuId)return error('CLIENT_REVIEW_STALE');
+  const label=JSON.parse(row.label);
+  if(!label.sharePortal||label.revisionReview||label.proposalBinding||label.clientDraft||label.sectionProgress||label.clientLogoRefs?.length||label.sheetRevision!==row.sheet_revision||label.menuRevision!==row.menu_revision)return error('CLIENT_REVIEW_STALE');
+  const result=await db.prepare(`UPDATE ms_client_links SET label=? WHERE id=? AND label=? AND legacy_created_by=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND NOT EXISTS(SELECT 1 FROM ms_design_submissions WHERE id=?) AND ${CURRENT_GUARD}`)
+   .bind(JSON.stringify({...label,proposalBinding:target.binding}),row.link_id,row.label,actor,row.link_id,...guardArgs(row,menuId)).run();
+  return result.meta?.changes===1?json({ok:true}):error('CLIENT_REVIEW_STALE');
+ }
  if(['save-permissions','save-branding'].includes(x?.action)){
   if(!canEditPlanning)return error('ROLE_FORBIDDEN',403);
   if(!Number.isSafeInteger(x.expectedRevision)||x.expectedRevision<0||!(x.action==='save-branding'?x.branding:x.permissions))return error('INVALID_PORTAL_SETTINGS',400);
@@ -367,7 +405,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   // Archive the entire previous invitation, including its draft and receipts.
   // Transfer the credential digest to a fresh logical invitation in one D1 batch.
   const archive=db.prepare(`UPDATE ms_client_links SET token_hash=?,revoked_at=CURRENT_TIMESTAMP WHERE id=? AND menu_event_id=? AND token_hash=? AND label=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND ${CURRENT_GUARD} AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)`).bind(archivedHash,old.id,menuId,old.token_hash,old.label,...guardArgs(row,menuId),portalPlanning.revision,portalPlanning.payload);
-  const insert=db.prepare("INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,menuId,old.token_hash,JSON.stringify({...next.label,previousLinkId:old.id}),nextExpiry,actor);
+  const insert=db.prepare("INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(id,menuId,old.token_hash,JSON.stringify({...next.label,previousLinkId:old.id,proposalBinding:JSON.parse(old.label).proposalBinding}),nextExpiry,actor);
   const results=await db.batch([archive,insert]);if(results[0]?.meta?.changes!==1||results[1]?.meta?.changes!==1)return error('CLIENT_REVIEW_STALE');
   return json({ok:true,republished:true,expiresAt:nextExpiry,message:'Revised portal released. Existing link and access code remain valid; previous responses are retained.'});
  }
@@ -375,7 +413,9 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
  const result=await db.prepare(`INSERT INTO ms_client_links(id,menu_event_id,token_hash,label,expires_at,legacy_created_by) SELECT ?,?,?,?,?,? WHERE ${CURRENT_GUARD}${portalPlanning?" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=? AND payload=?)":""}`).bind(id,menuId,hash,JSON.stringify({...releaseLabel,accessCodeHash}),expires,actor,...guardArgs(row,menuId),...(portalPlanning?[portalPlanning.revision,portalPlanning.payload]:[])).run();
  if(result.meta?.changes!==1)return error('CLIENT_REVIEW_STALE');
  // The secret is returned once, as a fragment (not transmitted in URL requests).
- return json({ok:true,url:new URL(request.url).origin+'/client-review#'+token,accessCode,expiresAt:expires,...(model.portal?{drinksShared:!!drinksHash}:{})});
+ let proposal=null;
+ if(canEditPlanning&&model.portal){try{proposal=await proposalTarget(db,eventId)}catch{/* Standalone portal deployments have no sales module. */}}
+ return json({ok:true,...(proposal?{proposal}:{}),url:new URL(request.url).origin+'/client-review#'+token,accessCode,expiresAt:expires,...(model.portal?{drinksShared:!!drinksHash}:{})});
 }
 async function portalBrandingImages(db,bucket,eventId,settings,permissions){
  const brand=normalizePortalBranding(settings),result={showCompanyLogo:brand.showCompanyLogo};
@@ -402,6 +442,9 @@ export async function clientReviewApi(request,db,origin,{artworkBucket=null}={})
   denial.headers.set('X-Review-Access','denied');
   return denial;
  }
+ return respondToReview(db,row,x,artworkBucket);
+}
+async function respondToReview(db,row,x,artworkBucket){
  if(x?.action==='payment-view'){
   if(Object.keys(x).some(k=>!['action','accessCode'].includes(k)))return error('INVALID_CLIENT_REQUEST',400);
   try{const label=JSON.parse(row?.label||'{}');reviewExpiry(row.event_date);const payments=await readClientPaymentSummary(db,row.planning_event_id,label);if(!payments)throw Error('unavailable');return json({ok:true,paymentOnly:true,payments});}catch{return error('CLIENT_REVIEW_UNAVAILABLE',404);}
@@ -467,15 +510,15 @@ export async function clientReviewApi(request,db,origin,{artworkBucket=null}={})
  if(r?.id!==receiptId)return error('CLIENT_REVIEW_UNAVAILABLE',409);
  return json({ok:true,receipt:receiptId,message:'Response recorded for staff verification. The event is not automatically approved.'});
 }
-export function clientReviewPage(request){
+export function clientReviewPage(request,embedded=false){
  if(request.method!=='GET'&&request.method!=='HEAD')return error('METHOD_NOT_ALLOWED',405);
  const nonce=random();
  const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ragasaan · Event review</title><style nonce="${nonce}">body{font:15px system-ui;margin:24px auto;max-width:900px;padding:0 16px;color:#111;background:#fff}h1{font-size:22px}h2{font-size:18px;border-bottom:1px solid #ddd;padding:8px 0}article{border-bottom:1px solid #ddd;padding:8px 0}small{display:block}textarea{width:100%;min-height:100px}#access-code{width:100%;max-width:420px;padding:8px;box-sizing:border-box}button{margin:8px 8px 8px 0;padding:8px 14px}label{display:block;margin:12px 0}.selection-panel{border:1px solid #ccc;padding:12px;margin:12px 0;border-radius:6px}.selection-panel select,.selection-panel input:not([type=checkbox]){display:block;width:100%;max-width:100%;box-sizing:border-box;padding:6px;margin:6px 0}.selection-panel label{margin:6px 0}.selection-panel textarea{min-height:60px}.selection-panel ul{padding-left:20px}.decl{color:#9b1212}.may{color:#805500}${DRINKS_PICKER_CSS}
-[hidden]{display:none!important}*{box-sizing:border-box}body{max-width:1180px;margin:0 auto;padding:0 20px 32px;font:16px/1.5 system-ui;color:#222;background:white}h1,h2,h3{font-family:Georgia,serif;color:#72562e;font-weight:600}h1{font-size:clamp(24px,4vw,38px);margin:8px 0}h2{font-size:22px;border-bottom:1px solid #e7dece}h3{font-size:19px}p{overflow-wrap:anywhere}header.portal-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 0;border-bottom:1px solid #e7dece}header.portal-header strong{letter-spacing:.22em;font-family:Georgia,serif;color:#92733d;font-size:19px}.portal-hero{padding:clamp(18px,5vw,44px);text-align:center;background:#faf7f1;border:1px solid #e7dece;border-radius:10px;margin:16px 0}.portal-hero h1{overflow-wrap:anywhere}.portal-hero p{margin:6px 0}.portal-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin:16px 0}.portal-nav a{display:flex;align-items:center;min-height:48px;text-decoration:none;color:#72562e;background:#fff;border:1px solid #e7dece;border-radius:8px;padding:10px;font-weight:600}.portal-panel{padding:16px;border:1px solid #e7dece;border-radius:8px;margin:12px 0;min-width:0}.portal-panel h2{margin-top:0}.portal-table-wrap{overflow-x:auto;max-width:100%}.portal-table{border-collapse:collapse;width:100%;font-size:15px;min-width:340px}.portal-table th,.portal-table td{text-align:left;padding:8px;border-bottom:1px solid #e7dece}.portal-table th{background:#f4eddf;color:#222}.portal-menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}.portal-menu-grid section{padding:12px;border:1px solid #e7dece;border-radius:8px}button{background:#fff;border:1px solid #92733d;border-radius:6px;color:#48351d;min-height:40px;cursor:pointer;font:inherit;padding:8px 12px}button:disabled{opacity:.55;cursor:default}#open-review,#accept{background:#72562e;color:white}input:not([type=checkbox]),select,textarea{max-width:100%;min-height:40px;border:1px solid #d7cdbd;border-radius:5px;padding:8px;font:inherit;background:white;color:#222}input[type=checkbox]{accent-color:#72562e;width:18px;height:18px;vertical-align:middle}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #72562e;outline-offset:2px}#unlock{max-width:440px;margin:24px auto;padding:20px;border:1px solid #e7dece;border-radius:8px}#response{padding:16px;border:1px solid #d9c7a5;border-radius:8px;margin:16px 0}#status{font-size:14px;color:#514b42}#proposals>section{margin:16px 0}footer{border-top:1px solid #e7dece;padding:18px 0;text-align:center;color:#72562e;font-size:13px}@media(max-width:600px){body{padding-inline:10px}header.portal-header{flex-wrap:wrap}.portal-panel{padding:10px}.portal-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.portal-table{font-size:14px}.portal-menu-grid{grid-template-columns:1fr}}
+[hidden]{display:none!important}*{box-sizing:border-box}body{max-width:1180px;margin:0 auto;padding:0 20px 32px;font:16px/1.5 system-ui;color:#222;background:white}h1,h2,h3{font-family:Georgia,serif;color:#72562e;font-weight:600}h1{font-size:clamp(24px,4vw,38px);margin:8px 0}h2{font-size:22px;border-bottom:1px solid #e7dece}h3{font-size:19px}p{overflow-wrap:anywhere}${portalTheme}button{background:#fff;border:1px solid #92733d;border-radius:6px;color:#48351d;min-height:40px;cursor:pointer;font:inherit;padding:8px 12px}button:disabled{opacity:.55;cursor:default}#open-review,#accept{background:#72562e;color:white}input:not([type=checkbox]),select,textarea{max-width:100%;min-height:40px;border:1px solid #d7cdbd;border-radius:5px;padding:8px;font:inherit;background:white;color:#222}input[type=checkbox]{accent-color:#72562e;width:18px;height:18px;vertical-align:middle}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #72562e;outline-offset:2px}#unlock{max-width:440px;margin:24px auto;padding:20px;border:1px solid #e7dece;border-radius:8px}#response{padding:16px;border:1px solid #d9c7a5;border-radius:8px;margin:16px 0}#status{font-size:14px;color:#514b42}#proposals>section{margin:16px 0}footer{border-top:1px solid #e7dece;padding:18px 0;text-align:center;color:#72562e;font-size:13px}@media(max-width:600px){body{padding-inline:10px}header.portal-header{flex-wrap:wrap}.portal-panel{padding:10px}.portal-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.portal-table{font-size:14px}.portal-menu-grid{grid-template-columns:1fr}}
 .portal-floor-svg{display:block;width:100%;max-height:560px;min-height:240px;background:#faf7f1;border:1px solid #e7dece;border-radius:8px}.portal-floor-svg text{font:18px system-ui;fill:#362d20;text-anchor:middle;pointer-events:none}.portal-floor-svg g[tabindex]{cursor:pointer}.portal-floor-svg g[tabindex]:focus-visible{outline:4px solid #92733d}.portal-floor-svg .selected rect,.portal-floor-svg .selected circle{stroke:#92733d;stroke-width:6}.portal-diet-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}.portal-diet-fields label{margin:4px 0}.portal-diet-fields input,.portal-diet-fields select{display:block;width:100%}.portal-diet-queue{padding:0;list-style:none}.portal-diet-queue li{border-bottom:1px solid #e7dece;padding:8px 0}.portal-diet-queue button{margin-left:12px}
 .portal-company-logo{display:block;max-width:190px;max-height:65px;object-fit:contain}.portal-cover{display:block;width:100%;max-height:340px;object-fit:cover;border-radius:8px;margin-bottom:20px}
 .portal-menu-frame{display:block;width:100%;height:800px;border:1px solid #e7dece;border-radius:8px;background:white}.portal-menu-preview{margin-top:12px}
-.mb{margin:24px 0;border:1px solid #d6bc83;border-radius:16px;overflow-wrap:anywhere;background:#fcf9f2;scroll-margin:12px}.mb-head{padding:24px;color:#fff8e8;border-radius:15px 15px 0 0;background:repeating-radial-gradient(circle at 100% 0,transparent 0 17px,#dfbc7022 18px 19px,transparent 20px 32px),#183f3a}.mb-head small{color:#f1d096;font-weight:bold}.mb-head h2{color:white;font:clamp(28px,4vw,42px) Georgia;margin:6px 0;border:0}.mb-head p{margin:0;max-width:65ch}.mb-controls,.mb-layout,.mb-grid{display:grid;gap:14px}.mb-controls{padding:16px;grid-template-columns:repeat(4,minmax(0,1fr))}.mb-controls label{margin:0;color:#63471f;font-weight:600}.mb-controls label:last-child{grid-column:1/-1}.mb-controls select,.mb-controls input[type=search]{display:block;width:100%;max-width:none;min-width:0;padding:10px;background:white;border:1px solid #c5ad80;border-radius:8px;font:inherit;color:#193d36;margin:5px 0 0}.mb-layout{padding:0 16px 18px;grid-template-columns:minmax(0,1fr) minmax(220px,26%);align-items:start}.mb-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));margin-bottom:14px}.mb-card,.mb-aside{background:white;border:1px solid #dfd1b5;border-radius:12px;padding:16px}.mb-card{display:flex;flex-direction:column;gap:7px;border-top:3px solid #bb8b43}.mb-card h3,.mb-aside h3{margin:0;color:#183f3a;font-size:21px}.mb-card p{font-size:14px;margin:0}.mb-card small{color:#755023}.mb-card strong{color:#30634c;font-size:14px}.mb-card button,.mb-aside a,.portal-nav a[href="#menu-builder"]{margin-top:auto;background:#183f3a;color:white;border:0;border-radius:8px;padding:11px}.mb-aside a{display:block;text-decoration:none;margin:12px 0}.mb-aside summary{cursor:pointer;font-weight:bold}.mb-aside strong{display:block;margin-top:12px}.mb-aside>div>div{padding:9px 0;border-bottom:1px solid #e4dac4}.mb-aside button{margin-left:6px}.mb-aside details{margin-top:14px}.mb :focus-visible{outline:3px solid #aa7521;outline-offset:2px}@media(max-width:760px){.mb-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.mb-layout{grid-template-columns:1fr}.mb-aside{grid-row:1}.mb-aside>div{max-height:165px;overflow:auto}.mb-head{padding:18px}}
+
 </style><header class="portal-header"><strong id="portal-brand">RAGASAAN</strong><span>Your event portal</span></header><p id="status" role="status">Enter the 6-digit code from your planner. Older invitations still use their original code.</p><section id="unlock"><label for="access-code">Access code</label><input id="access-code" type="password" autocomplete="off" spellcheck="false" maxlength="40" inputmode="numeric" autocapitalize="off" ><button type="button" id="legacy-code">Use older code</button><button id="open-review" type="button">Open review</button></section><main id="content"></main><section id="response" hidden><details><summary>Review and update your event preferences</summary><p>Send your requested changes to your planner. The saved event details and approvals remain unchanged until reviewed.</p><div id="proposals"></div></details><label for="note">Comments / requested changes</label><textarea id="note" maxlength="2000"></textarea><fieldset id="section-review" hidden><legend>Confirm each released section before final acceptance</legend><button id="save-section-progress" type="button">Save section review progress</button><span id="section-progress-status" role="status"></span></fieldset><label><input type="checkbox" id="reviewed"> I have reviewed the displayed revision and any displayed drinks package charges, and accept those charges when selecting Accept this revision. Empty allergen declarations do not establish allergen-free status.</label><button id="save-draft" type="button" hidden>Save draft</button><span id="draft-status" role="status"></span><button id="accept">Accept this revision</button><button id="changes">Request changes</button></section><footer>RAGASAAN · Your event, thoughtfully planned</footer><script nonce="${nonce}">
  const $=id=>document.getElementById(id),token=location.hash.slice(1);history.replaceState(null,'',location.pathname);let model,accessCode='',guestInputs=[],menuInputs=[],selectionAdd=[],selectionRemove=[],preferenceInputs=[],collectDrinks=null,portalInputs=[],draftRevision=0,saveBusy=false,dietaryChanges=[],menuLogoChange,menuPreviewFrame=null,menuPreviewListener=null;
  // Worker keepNames wraps nested functions in __name. The copied functions
@@ -489,65 +532,10 @@ export function clientReviewPage(request){
  ${effectivePackageGroup.toString()}
  ${renderPackagePicker.toString()}
  const add=(parent,tag,value,cls)=>{const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;parent.append(n);return n;};
- async function api(x){const r=await fetch('/api/client-review',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({...x,accessCode})});const d=await r.json();if(r.headers.get('X-Review-Access')==='denied')throw Error('CODE_REQUIRED');if(!r.ok||!d.ok)throw Error(d.error||'Review unavailable');return d;}
+ const embedded=${embedded?'true':'false'};
+ async function api(x){if(embedded)return parent.reviewEventSheet(window,x);const r=await fetch('/api/client-review',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({...x,accessCode})});const d=await r.json();if(r.headers.get('X-Review-Access')==='denied')throw Error('CODE_REQUIRED');if(!r.ok||!d.ok)throw Error(d.error||'Review unavailable');return d;}
  function renderSelection(parent){selectionAdd=structuredClone(model.clientDraft?.input?.selection?.add||[]);selectionRemove=[];preferenceInputs=[];if(!Array.isArray(model.catalogue))return;if(model.submitted||!canRequest('food')||model.revisionReview)return;
- const box=add($('content'),'section','','mb');box.id='menu-builder';
- const nav=document.querySelector('.portal-nav');if(nav){const link=add(nav,'a','✦ Build your menu');link.href='#menu-builder';nav.prepend(link);}
- const hero=add(box,'div','','mb-head');add(hero,'small','R A G A S A A N   /   MENU COLLECTION');add(hero,'h2','Build your menu');
- add(hero,'p','Choose dishes from the shared catalogue. Your planner will review every request and confirm allergens and availability.');
- const controls=add(box,'div','','mb-controls');
- const field=(label,tag='select')=>{const l=add(controls,'label',label);return add(l,tag,'');};
- const option=(el,v,label)=>{add(el,'option',label).value=String(v);};
- const meal=field('01   Meal'),course=field('02   Course or station'),cuisine=field('03   Cuisine'),diet=field('Dietary preference'),search=field('Find a dish','input');
- search.type='search';search.placeholder='Search by name, cuisine or section';
- model.menu.forEach((m,i)=>option(meal,i,m.name));
- option(cuisine,'','All cuisines');for(const v of new Set(model.catalogue.map(d=>d.cuisine).filter(Boolean)))option(cuisine,v,v);
- for(const [v,label] of [['','All dishes'],['vegetarian','Vegetarian'],['vegan','Vegan']])option(diet,v,label);
- const layout=add(box,'div','','mb-layout'),list=add(layout,'div',''),aside=add(layout,'aside','', 'mb-aside');
- const button=(p,title,fn)=>{const b=add(p,'button',title);b.type='button';b.onclick=fn;return b;};
- const summary=add(list,'p','');summary.setAttribute('aria-live','polite');
- const grid=add(list,'div','','mb-grid'),more=button(list,'Show more dishes',()=>{limit+=12;draw();});
- const tally=add(aside,'h3','');tally.setAttribute('aria-live','polite');
- const queue=add(aside,'div',''),existing=add(aside,'details','');add(existing,'summary','Request removals');
- const review=add(aside,'a','Review & request changes →');review.href='#response';
- add(aside,'small','Use Request changes below to send your choices for review. A dash or blank declaration does not confirm allergy safety.');
- const byId=new Map(model.catalogue.map(d=>[d.id,d])),key=d=>d.recipeId||d.id;
- let limit=12;
- const count=()=>selectionAdd.length+selectionRemove.filter(x=>x.input.checked).length;
- model.menu.forEach((m,mi)=>{if(m.dishes.length)add(existing,'strong',m.name);m.dishes.forEach((d,di)=>{
-  const l=add(existing,'label',''),input=add(l,'input','');input.type='checkbox';l.append(document.createTextNode(' '+d.name+' · '+d.course));
-  input.checked=(model.clientDraft?.input?.selection?.remove||[]).some(x=>x.mealIndex===mi&&x.dishIndex===di);
-  selectionRemove.push({mealIndex:mi,dishIndex:di,input});input.onchange=()=>{if(count()>40)input.checked=false;draw();};
- });});
- function draw(){
-  const mi=Number(meal.value),m=model.menu[mi],q=search.value.trim().toLowerCase();
-  const matches=model.catalogue.filter(d=>(!cuisine.value||cuisine.value===d.cuisine)&&(!diet.value||(!d.pending&&diet.value===d.dietary))&&[d.name,d.category,d.subcategory,d.cuisine].join(' ').toLowerCase().includes(q));
-  tally.textContent='Your requests · '+count()+' / 40';queue.replaceChildren();grid.replaceChildren();
-  if(!count())add(queue,'p','Choose a course, then add a dish.');
-  const entry=(title,undo)=>{const row=add(queue,'div','');add(row,'span',title);button(row,'Undo',()=>{undo();draw();});};
-  selectionAdd.forEach((x,i)=>entry('+ '+byId.get(x.dishId).name+' · '+model.menu[x.mealIndex].name+' / '+x.course,()=>selectionAdd.splice(i,1)));
-  for(const x of selectionRemove.filter(x=>x.input.checked)){const mealRow=model.menu[x.mealIndex];entry('− '+mealRow.dishes[x.dishIndex].name+' · '+mealRow.name,()=>{x.input.checked=false;});}
-  summary.textContent=matches.length?Math.min(limit,matches.length)+' of '+matches.length+' dishes · '+(m?.name||'Choose a meal'):'No matching dishes. Try another search or filter.';
-  more.hidden=matches.length<=limit;
-  for(const d of matches.slice(0,limit)){
-   const target=m?.dishes.length?course.value:d.category||'Menu';
-   const card=add(grid,'article','','mb-card');
-   add(card,'small',[d.cuisine,d.category,d.subcategory].filter(Boolean).join('  /  '));
-   add(card,'h3',d.name);
-   if(d.pending)add(card,'p','Recipe and allergen details require planner review.');
-   else{
-    add(card,'strong',({vegan:'Vegan',vegetarian:'Vegetarian'})[d.dietary]||'Dietary status unconfirmed');
-    add(card,'p','Declared: '+declarations(d.declared));add(card,'p','May contain: '+declarations(d.may));
-   }
-   const selected=selectionAdd.some(x=>x.mealIndex===mi&&x.course===target&&key(byId.get(x.dishId))===key(d));
-   const current=m?.dishes.some(v=>v.course===target&&v.name.trim().toLowerCase()===d.name.trim().toLowerCase());
-   const b=button(card,current?'On your menu':selected?'✓ Added':count()>=40?'Limit reached':'+ Add to '+target,()=>{selectionAdd.push({mealIndex:mi,course:target,dishId:d.id,dishRevision:d.revision});draw();});
-   b.disabled=!m||!target||current||selected||count()>=40;
-  }
- }
- function reset(){limit=12;draw();}
- function chooseMeal(){course.replaceChildren();const dishes=model.menu[Number(meal.value)]?.dishes||[];for(const v of new Set(dishes.map(d=>d.course)))option(course,v,v);if(!dishes.length)option(course,'','From dish category');reset();}
- meal.onchange=chooseMeal;course.onchange=cuisine.onchange=diet.onchange=reset;search.oninput=reset;chooseMeal();
+ ${menuCollection}
  add(parent,'h2','Event and design preferences (optional)');for(const [key,label,max] of [['bride','Bride name',90],['groom','Groom name',90],['welcome','Welcome message — Table Menu Card only',300],['dietaryNotes','Dietary requirements / allergy concerns (planner verification required)',400],['designNotes','Design or logo preferences (request only)',400]]){if(!canRequest(key==='dietaryNotes'?'dietary':'personalisation'))continue;const l=add(parent,'label',label);const t=document.createElement('textarea');t.maxLength=max;t.value=model.clientDraft?.input?.selection?.preferences?.[key]||'';l.append(t);preferenceInputs.push({key,input:t});}}
  function collectSelection(){if(!Array.isArray(model.catalogue))return undefined;const remove=selectionRemove.filter(x=>x.input.checked).map(({mealIndex,dishIndex})=>({mealIndex,dishIndex}));if(remove.length+selectionAdd.length>40)throw Error('Limit: 40 combined dish changes.');const preferences={};for(const {key,input} of preferenceInputs)if(input.value.trim())preferences[key]=input.value.trim();if(!selectionAdd.length&&!remove.length&&!Object.keys(preferences).length)return undefined;return {add:selectionAdd,remove,preferences};}
 
@@ -663,13 +651,18 @@ export function clientReviewPage(request){
  function visible(key){return !model.permissions||model.permissions[key]!=='hidden';}
  function declarations(a){return a.length?a.join(', '):'No entries recorded — verify with catering team';}
  function renderPayments(c,payments){if(!payments?.rows?.length)return;const s=portalSection(c,'portal-payments','Payment summary'),cash=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n/100);for(const r of payments.rows){add(s,'h3',r.name);add(s,'p','Approved charge: '+cash(r.originalGrossPence)+' · Credits: '+cash(r.creditPence)+' · Current charge: '+cash(r.grossPence));add(s,'p','Received: '+cash(r.receivedPence)+' · Refunded: '+cash(r.refundedPence));add(s,'strong','Outstanding: '+cash(r.outstandingPence)+(r.overpaidPence?' · Overpayment: '+cash(r.overpaidPence):'')+' · '+r.status);}add(s,'small','Recorded payments only for shared drinks charges. This is not a complete event account or payment request.');}
- async function load(){if($('open-review').disabled)return;if(!/^[a-f0-9]{64}$/.test(token)){$('status').textContent='Reopen the complete original invitation link from your planner. Refreshing this page removes the private link.';return;}
+ async function load(){if($('open-review').disabled)return;if(!embedded&&!/^[a-f0-9]{64}$/.test(token)){$('status').textContent='Reopen the complete original invitation link from your planner. Refreshing this page removes the private link.';return;}
  accessCode=$('access-code').value.trim().toLowerCase().replace(/[\\s‐‑–—-]/g,'');
- if(!/^(?:[0-9]{6}|[a-f0-9]{32})$/.test(accessCode)){$('status').textContent='Enter the 6-digit code or the original code for an older invitation. A staff password will not work here.';return;}
+ if(!embedded&&!/^(?:[0-9]{6}|[a-f0-9]{32})$/.test(accessCode)){$('status').textContent='Enter the 6-digit code or the original code for an older invitation. A staff password will not work here.';return;}
  $('open-review').disabled=true;try{model=null;try{model=await api({action:'view'});}catch(err){if(err.message!=='CLIENT_REVIEW_UNAVAILABLE')throw err;model=await api({action:'payment-view'});}if(model.paymentOnly){$('access-code').value='';$('unlock').hidden=true;$('response').hidden=true;$('content').replaceChildren();renderPayments($('content'),model.payments);$('status').textContent='Payment summary only. Ask your planner for the current event review.';return;}$('access-code').value='';$('unlock').hidden=true;const c=$('content');c.replaceChildren();renderPortalContent(c);renderPayments(c,model.payments);$('status').textContent=model.submitted?'Response already recorded.':'Review the saved revision. Acceptance requires staff verification before release.';draftRevision=model.clientDraft?.revision||0;$('note').value=model.clientDraft?.note||'';renderProposals();renderSectionReview();$('save-draft').hidden=!model.portal||model.submitted;$('draft-status').textContent=draftRevision?'Draft restored':'';$('response').hidden=model.submitted;}catch(e){accessCode='';$('status').textContent=model?'Review opened but could not be displayed. Contact your planner.':e.message==='CODE_REQUIRED'?'Check your code. After five failed attempts, wait 15 minutes before trying again.':e.message==='CLIENT_REVIEW_UNAVAILABLE'?'Review unavailable. Check the separate access code or ask your planner for a new link.':'Unable to load your review. Check your connection and try again.';$('unlock').hidden=false;$('content').replaceChildren();$('response').hidden=true;$('open-review').disabled=false;}}
  async function saveDraft(){if(saveBusy||!model?.portal||model.submitted)return;let proposals;try{proposals=collectProposals();}catch(e){$('draft-status').textContent=e.message;return;}saveBusy=true;$('save-draft').disabled=$('accept').disabled=$('changes').disabled=true;try{const d=await api({action:'save-draft',sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,expectedDraftRevision:draftRevision,note:$('note').value,proposals});draftRevision=d.draftRevision;$('draft-status').textContent=d.message;}catch(e){$('draft-status').textContent='Not saved: '+e.message;}finally{saveBusy=false;$('save-draft').disabled=$('accept').disabled=$('changes').disabled=false;}}
  async function submit(decision){if(saveBusy)return;const sections=Array.from($('section-review').querySelectorAll('input:checked'),e=>e.value);if(decision==='accept'&&model.acceptanceSections&&sections.length!==model.acceptanceSections.length){$('status').textContent='Confirm every released section before accepting the revision.';return;}if(!$('reviewed').checked){$('status').textContent='Please confirm you reviewed the displayed revision.';return;}let proposals;try{proposals=collectProposals();}catch(e){$('status').textContent=e.message;return;}const changed=proposals.guestCounts.length||proposals.menuRequests.length||!!proposals.selection||!!proposals.drinks||!!proposals.portal||!!proposals.dietaryChanges?.length||!!proposals.menuLogo;if(decision==='accept'&&changed){$('status').textContent='You have proposed changes. Use Request changes instead.';return;}if(decision==='changes'&&!$('note').value.trim()&&!changed){$('status').textContent='Please describe the requested changes.';return;}saveBusy=true;$('save-draft').disabled=$('accept').disabled=$('changes').disabled=true;try{const d=await api({action:'respond',decision,reviewed:true,sheetRevision:model.sheetRevision,menuRevision:model.menuRevision,note:$('note').value,proposals,...(model.portal?{expectedDraftRevision:draftRevision}:{}),...(model.acceptanceSections?{expectedSectionRevision:model.sectionProgress.revision,...(decision==='accept'?{acceptedSections:sections}:{})}:{})});$('status').textContent=d.message;$('response').hidden=true;model.submitted=true;const design=$('portal-menu-design');if(design)design.querySelectorAll('input,button').forEach(e=>e.disabled=true);const dietary=$('portal-dietary');if(dietary){dietary.querySelectorAll('input,button,select').forEach(e=>e.disabled=true);}const drinks=$('portal-drinks');if(drinks){drinks.replaceChildren();add(drinks,'h2','Drinks packages');add(drinks,'p','Your response has been recorded. Contact your planner for changes.');}accessCode='';}catch(e){$('status').textContent='Response not recorded: '+e.message;$('save-draft').disabled=$('accept').disabled=$('changes').disabled=false;}finally{saveBusy=false;}}
  $('save-section-progress').onclick=saveSectionProgress;$('save-draft').onclick=saveDraft;$('accept').onclick=()=>submit('accept');$('changes').onclick=()=>submit('changes');$('legacy-code').onclick=()=>{const input=$('access-code');input.inputMode='text';input.focus();};$('open-review').onclick=load;$('access-code').addEventListener('keydown',e=>{if(e.key==='Enter')load();});
+ if(embedded){
+  $('unlock').hidden=true;document.querySelector('.portal-header').hidden=true;
+  $('status').textContent='Loading your event…';
+  load().finally(()=>{if(!$('unlock').hidden){$('unlock').hidden=true;$('status').textContent='This Event Sheet is unavailable. Ask your planner to publish the current revision.'}});
+ }
  </script></html>`;
- return new Response(request.method==='HEAD'?null:html,{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src data:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`}});
+ return new Response(request.method==='HEAD'?null:html,{headers:{...headers,'X-Frame-Options':embedded?'SAMEORIGIN':'DENY','Content-Type':'text/html; charset=utf-8','Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src data:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors '${embedded?'self':'none'}'`}});
 }

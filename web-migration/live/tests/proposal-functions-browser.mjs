@@ -62,6 +62,13 @@ try{
  await page.getByLabel('Unit price £ incl. VAT').last().fill('50');
  await page.getByLabel('Quantity',{exact:true}).last().fill('2');
  await page.getByText('£2,100.00',{exact:true}).first().waitFor();
+ const desktop=Number(process.env.QA_WIDTH||390)>1000;
+ if(!desktop)await page.getByRole('button',{name:'Preview',exact:true}).click();
+ const draft=page.frameLocator('iframe[title="Live client preview"]');
+ await draft.locator('.chargeSummary').getByText('£2,100.00',{exact:true}).waitFor();
+ if(desktop)assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('main').offsetWidth/innerWidth-0.3)<0.002));
+ if(!desktop)await page.getByRole('button',{name:'Edit',exact:true}).click();
+ await page.getByLabel('Sales notes · private').fill('INTERNAL-CHECK');
  await click('Browse the food menu & drinks packages');
  await click('Load available choices');
  await page.getByRole('combobox',{name:'Meal',exact:true}).selectOption({index:1});
@@ -77,6 +84,11 @@ try{
  await page.getByText('Choose package',{exact:true}).first().evaluate(b=>{b.closest('details').open=true;b.click()});
  await page.getByLabel('Function name',{exact:true}).fill('Wedding breakfast');
  await page.getByLabel('Function name',{exact:true}).blur();
+ if(desktop){
+  await draft.locator('.reference-menu-dish').filter({hasText:'Wheat'}).first().waitFor();
+  assert.doesNotMatch(await draft.locator('body').innerText(),/INTERNAL-CHECK/);
+  if(process.env.QA_SHOT)await page.screenshot({path:process.env.QA_SHOT});
+ }
  await fit();await click('Save & preview');
  await page.getByText('About Ragasaan',{exact:true}).waitFor();
  await fit();
@@ -96,6 +108,9 @@ try{
  await page.goto(invite);await page.getByLabel('Separate access code').fill(code);await click('View proposal');
  await page.locator('.chargeSummary').getByText('£2,100.00',{exact:true}).waitFor();
  await page.locator('.reference-menu-dish').filter({hasText:'Wheat'}).first().waitFor();
+ await click('Browse the food menu & drinks packages');await click('Load available choices');
+ await page.getByLabel('Find a dish').fill('Pea');
+ await click('+ Add to Starter');await click('Undo');
  await page.getByLabel('Full name as signature').fill('Test Client');
  await page.getByLabel('Email on proposal').fill(d.email);
  await page.getByLabel('I accept').check();await page.getByRole('button',{name:/Sign revision/}).click();

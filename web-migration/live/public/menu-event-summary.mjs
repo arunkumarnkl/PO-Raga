@@ -121,3 +121,21 @@ export function referenceMenuColumns(meals,{mealInstructions=[],instructionSlots
  if(sorted.length!==1&&other.length)body+=stack(other);
  return allergenLegend+'<div class="reference-menu-document">'+body+'</div>';
 }
+
+export function publishToProposal(root,release,call,eventId){
+ const target=release.proposal;
+ if(!target)return;
+ const button=document.createElement('button'),status=document.createElement('p');
+ button.type='button';button.textContent='Publish to proposal portal';
+ status.textContent='Use the existing private invitation for '+target.client+' or share the separate link above.';
+ root.append(status,button);
+ button.onclick=async()=>{
+  if(!confirm('Publish this Event Sheet and the selected sections to '+target.client+' using their current proposal link and code?'))return;
+  button.disabled=true;
+  try{
+   await call('/api/ops/client-review/'+encodeURIComponent(eventId),'POST',{action:'publish-proposal',binding:target.binding,token:new URL(release.url).hash.slice(1),confirm:true});
+   status.textContent='Published to the proposal portal. The client can open Event planning with their existing code until either invitation expires.';
+   root.replaceChildren(status);
+  }catch(e){status.textContent=e.message||'Could not publish. Refresh and check the invitation.';button.disabled=false}
+ };
+}

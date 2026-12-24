@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {journey} from './journey-fixture.mjs';
+test('One invitation · publish only the approved event, enforce both credentials, permissions and revocations',async t=>{
+ const {client,manage,publish,db,api,id}=await journey();t.after(()=>db.close());
+ assert.equal((await client()).status,404);
+ assert.equal((await manage(publish,false)).status,403);
+ assert.equal((await manage({...publish,binding:'changed'})).status,409);
+ assert.equal((await manage(publish)).status,200);
+ assert.deepEqual((await (await client({action:'open'})).json()).released,[0]);
+ assert.equal((await client({index:1})).status,404);
+ const rev=db.prepare('SELECT rev FROM sales_cases').get().rev;
+ assert.equal((await client({action:'extendPortal',rev})).ok,false);
+ assert.ok((await api({action:'extendPortal',rev,id})).ok);
+ assert.equal(db.prepare('SELECT expires FROM sales_cases').get().expires,'2030-08-12T23:59:59.999Z');
+ assert.equal((await client({code:'wrong'})).status,403);
+ const view=await (await client()).json();
+ assert.equal(view.portal.itinerary[0].activity,'Welcome reception');
+ assert.doesNotMatch(JSON.stringify(view),/secret finance|private hall|proposalBinding|token_hash/);
+ const saved=await client({review:{action:'save-draft',note:'Wedding guest list',expectedDraftRevision:0,sheetRevision:3,menuRevision:4,proposals:{}}});
+ assert.equal(saved.status,200);
+ assert.equal((await (await client()).json()).clientDraft.note,'Wedding guest list');
+ db.exec('UPDATE ops_event_sheet SET revision=4');assert.ok(!(await client()).ok);
+ db.exec('UPDATE ops_event_sheet SET revision=3; UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP');
+ assert.equal((await client()).status,404);
+ db.exec('UPDATE ms_client_links SET revoked_at=NULL; UPDATE sales_cases SET invitation=NULL');
+ assert.equal((await client()).status,403);
+});

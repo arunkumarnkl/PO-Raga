@@ -1,3 +1,5 @@
+import {proposalReview,clientReviewPage} from './menu-client-review.mjs';
+import {clientCollaborationEnabled,eventArtworkStorageEnabled} from './public/menu-staging-origin.mjs';
 import {charges,bases,quantityFor} from './sales-costs.mjs';
 import {validServiceCatalogue,normalizeSessionService,requiresCourseSelection,courseNames} from './public/session-service.mjs';
 async function proposalServices(db){
@@ -116,11 +118,19 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
  const mediaPrefix=live?'sales/production/':'sales/staging/';
  const sql=(q,...args)=>db.prepare(q).bind(...args),all=async(q,...args)=>(await sql(q,...args).all()).results;
  try{
+  const linkedPortal=client&&clientCollaborationEnabled(url.origin,env);
+  if(client&&request.method==='GET'&&url.searchParams.has('eventSheet')){
+   check(linkedPortal,'Event portal unavailable',404);
+   return clientReviewPage(request,true);
+  }
   if(client&&request.method==='GET')return salesPage(true,live);
   const admin=session?.role==='Admin',finance=admin||!!session?.finance||session?.planningRole==='Finance';
   const profile=client?null:profileFor?await profileFor(db,actor):await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
   const sales=admin||!!profile,director=session?.planningRole==='GM';
   check(client||sales||finance||director,'Sales access required',403);
+  if(request.method==='GET'&&url.searchParams.has('draftPreview')){
+   check(sales,'Sales access required',403);return salesPage(true,live,true)
+  }
   if(request.method==='GET')return salesPage(false,live);
   check(request.method==='POST'&&request.headers.get('Origin')===url.origin,'Invalid origin',403);
   if(!client&&url.searchParams.has('upload')){
@@ -224,11 +234,15 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,id});
   }
   const accountKey='s:'+id;
-  const book=accountsEnabled&&['open','confirm','accountDecision','bank','decide','quote','sign','save','share','request','guests'].includes(action)?await readBook(db,accountKey):null;
+  const book=accountsEnabled&&['extendPortal','eventReview','open','confirm','accountDecision','bank','decide','quote','sign','save','share','request','guests'].includes(action)?await readBook(db,accountKey):null;
   const account=book?publicBook(book):null;
   if(book&&action!=='open'){
    check(book.status==='Open'&&!book.cancelled,'Event Account locked or cancelled',409);
    check(!['bank','quote'].includes(action),'Record payments and propose extras in Event Accounts',409);
+  }
+  if(action==='eventReview'){
+   check(linkedPortal,'Event portal unavailable',404);
+   return await proposalReview(db,row,x.index,x.review,eventArtworkStorageEnabled(url.origin,env)?bucket:null);
   }
   const receipts=await all('SELECT amount,method,stamp,reference FROM sales_receipts WHERE case_id=? ORDER BY stamp',id);
   if(account)receipts.push(...account.receipts);
@@ -257,7 +271,15 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
 
    if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
    const gallery=mediaIds(d).length?await all(accountsEnabled?"SELECT g.id,g.description,g.course,g.venue,i.focus,i.kind,CASE WHEN i.kind='youtube' THEN i.source END source,CASE WHEN i.source='AI' THEN 1 ELSE 0 END ai FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id WHERE g.id IN (SELECT value FROM json_each(?))":"SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(mediaIds(d))):[];
-   return res({ok:true,id,gallery,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
+   const released=[];
+   if(linkedPortal&&row.stage==='Confirmed'&&d.signature){
+    const ids=d.planningIds?.length?d.planningIds:[row.event_id];
+    const targets=await Promise.all(ids.map(async(eventId,i)=>({menu:'unified-draft:'+eventId,binding:await hash(JSON.stringify([id,eventId,row.invitation])),i})));
+    const available=await all(`SELECT DISTINCT json_extract(t.value,'$.i') AS idx FROM json_each(?) t JOIN ms_client_links l ON l.menu_event_id=json_extract(t.value,'$.menu')
+     WHERE l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now') AND json_extract(l.label,'$.proposalBinding')=json_extract(t.value,'$.binding') ORDER BY idx`,JSON.stringify(targets));
+    released.push(...available.map(x=>x.idx));
+   }
+   return res({ok:true,id,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
     account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
@@ -271,6 +293,12 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    ]);
    check(changes[0].meta.changes,'Proposal changed. Please reopen.',409);
   };
+  if(write&&action==='extendPortal'){
+   const end=(d.functions?.at(-1)?.date||d.date)+'T23:59:59.999Z';
+   check(row.stage==='Confirmed'&&d.signature&&row.invitation&&row.expires>now()&&end>row.expires,'Only an active confirmed portal can be extended');
+   await persist(row.stage,d,row.invitation,end);
+   return res({ok:true,id,message:'The current portal invitation is valid through the last function. Event Sheet release deadlines are unchanged.'});
+  }
   if(write&&action==='reminders'){
    reminders(x,d);await persist(row.stage,d);return res({ok:true,id});
   }

@@ -15,7 +15,7 @@ import {makeRendererPreviewPackage,validateRendererPreviewPackage} from "./menu-
 import {recoverMenuDraft} from "./menu-saved-draft.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewMarkup} from "./menu-designer-review.mjs";
-import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
+import {publishToProposal,eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
 import {eveningArrival,itinerarySpans,combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
@@ -3112,7 +3112,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       const code=document.createElement('input');code.readOnly=true;code.value=response.accessCode;code.setAttribute('aria-label','Separate access code');code.style.width='100%';
       const notice=document.createElement('p');notice.textContent='Confidential link (expires '+response.expiresAt+'). Copy it now.';
       const codeLabel=document.createElement('p');codeLabel.textContent='Separate access code — share through a different channel. Verify the recipient before sharing. Both are displayed only now.';
-      region.append(notice,link,codeLabel,code);link.focus();link.select();
+      region.append(notice,link,codeLabel,code);link.focus();link.select();publishToProposal(region,response,call,id);
      }else if(action==='preview'){
       const model=response.preview,make=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el;};
       const preview=make('section','');preview.className='raga-client-preview';region.append(preview);
