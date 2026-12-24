@@ -1051,8 +1051,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
    '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Sync &amp; Save</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
-   '<p class="ops-work-note">Version R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · Last modified: '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'})):'')+
-   '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
+   '<p class="ops-work-note"><span data-saved-sheet-version>Version R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · Last modified: '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'})):'')+
+   '</span>. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
   const canVerifyClient=!!state.sheet?.source&&!!sheet.revision;
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
@@ -1968,7 +1968,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     void loadWorkspaceModule("./drinks-package-ui.mjs",()=>import("./drinks-package-ui.mjs")).then(m=>{if(active())return m.mountEventPackagePicker({host:packageHost,eventId:id,call,active,locked:!!(sheet?.plannerApproved||sheet?.clientApproved||sheet?.status==="Final"),say,onApproved:async()=>{
      const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
      // Approval changes Planning packages, not the user's unsaved form fields.
-     state.sheet=fresh;timingClean=null;
+     state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);timingClean=null;
      const d=fresh.sheet?.data||{},sessions=d.eventInfo?.sessions||fresh.source?.sessions||event()?.sessions||[];
      for(const el of root.querySelectorAll("[data-inline-approved-drinks]"))el.innerHTML=drinksSessionList(sessions,d.approvedDrinksPackages);
      for(const el of root.querySelectorAll("[data-approved-drinks-session]"))el.innerHTML=drinksSessionList(sessions.filter(x=>x.name===el.dataset.approvedDrinksSession),d.approvedDrinksPackages,{itemsOnly:true});
@@ -2340,6 +2340,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   for(const [name,key] of Object.entries(instructionFields)){const n=form.querySelector('textarea[name="'+name+'"]');if(n?.richNote||Object.hasOwn(previous,key))out[key]=n?.richNote||null;}
   return out;
  }
+ function refreshSavedRevision(root,sheet){
+  if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)return;
+  const open=root.querySelector('[data-ops-action="open-local-renderer"]');
+  if(open)open.dataset.opsRevision=String(sheet.revision);
+  const title=root.querySelector('.ops-event-top-title');
+  let badge=title?.querySelector('.ops-version-id');
+  if(title&&!badge){badge=document.createElement('small');badge.className='ops-version-id';title.querySelector('h2')?.after(badge);}
+  const label='R'+sheet.revision+' · '+sheet.status;
+  const date=Number(sheet.updatedAt)>0?new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'}):'';
+  if(badge)badge.textContent=label+(date?' · '+date:'');
+  const note=root.querySelector('[data-saved-sheet-version]');
+  if(note)note.textContent='Version '+label+(date?' · Last modified: '+date:'');
+ }
  function installDraftAutosave(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const editable=new Set(["information","sessions","itinerary","setup","drinks","staffing","suppliers","instructions"]);
@@ -2366,7 +2379,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(!active())return;
     const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
-    state.sheet=fresh;
+    state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);
     if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}
     if(saved.revision!==(sheet?.revision||0))state.menuApprovalReview=null;
     await loadSectionProgress(root);if(!active())return;
@@ -2649,7 +2662,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
-      state.sheet=fresh;if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
+      state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
       await loadSectionProgress(root);
       if(!active())return;
       if(section==="itinerary")void refreshInlineMenuSummary();
@@ -3215,7 +3228,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
        const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft,syncItinerary:true,...(canEditMealInstructions&&mealInstructionChanges!==undefined?{mealInstructionChanges}:{})});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
        if((result.itinerarySynced||result.mealInstructionsSynced)&&active()){
-        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;b.dataset.opsRevision=String(revision);
+        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;refreshSavedRevision(root,updated.sheet);b.dataset.opsRevision=String(revision);
          if(result.itinerarySynced)syncMenuItinerary(root,draft.snapshot);
          if(result.mealInstructionsSynced){
           for(const item of mealInstructionChanges||[]){const n=[...root.querySelectorAll("[data-instruction-session]")].find(n=>n.dataset.instructionSession===item.session);const text=updated.sheet.data?.mealInstructions?.find(x=>x.session===item.session)?.note||"";if(n&&n.value!==text){if(n.applySavedRichNote)n.applySavedRichNote(text);else{n.value=text;n.richNote=null;}}}
