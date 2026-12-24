@@ -36,3 +36,33 @@ export function commercialReceiptEvidence(model,decision,proposals){
  if(!q||decision!=="accept"||proposals.drinks||proposals.guestCounts.length)return null;
  return {draftRevision:q.draftRevision,masterRevision:q.masterRevision,planningRevision:q.planningRevision,rows:q.rows.map(r=>({id:r.id,revision:r.revision})),grossPence:q.grossPence};
 }
+
+// Shared by the approval preflight and the conditional sheet write.
+export const provisionalDrinksSQL="SELECT 1 FROM ops_drinks_commercial WHERE event_id=? AND status='Provisional' LIMIT 1";
+
+export const drinksApprovalWhere=" WHERE NOT EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1) AND NOT EXISTS("+provisionalDrinksSQL+")";
+
+// Only the staff receipt verifier may compare the accepted projection. The public
+// portal must continue to reject invitations made stale by a Planner decision.
+export async function receiptCommercialQuote(db,eventId,quote,{receiptId,accepted,approved}){
+ if(!quote||!accepted||!approved||!quote.rows.some(r=>r.status==="Confirmed"&&accepted.rows.some(a=>a.id===r.id&&a.revision!==r.revision)))return quote;
+ const stale=()=>{throw Error("CLIENT_PORTAL_ACCEPTANCE_STALE");};
+ if(approved.draftRevision!==quote.draftRevision||approved.masterRevision!==quote.masterRevision||
+    accepted.draftRevision!==quote.draftRevision||accepted.masterRevision!==quote.masterRevision||
+    accepted.grossPence!==quote.grossPence||accepted.rows.length!==quote.rows.length)stale();
+ // Require immutable evidence for this receipt and the single, status-only
+ // Provisional -> Confirmed transition. Never disregard a price or scope edit.
+ const rows=(await db.prepare(`SELECT c.id,c.revision FROM ops_drinks_commercial c
+  JOIN ops_drinks_commercial_history h ON h.commercial_id=c.id AND h.revision=c.revision-1
+  JOIN ops_drinks_commercial_acceptance a ON a.commercial_id=h.commercial_id AND a.accepted_revision=h.revision
+  WHERE c.event_id=? AND c.status='Confirmed' AND h.status='Provisional'
+    AND h.payload=c.payload AND h.package_id=c.package_id AND h.classification=c.classification
+    AND a.evidence_ref=? AND a.recorded_by='client-portal'`).bind(eventId,receiptId).all()).results;
+ return {...quote,rows:quote.rows.map((r,i)=>{
+  const before=accepted.rows[i];
+  if(r.id!==before.id||r.status!=="Confirmed")stale();
+  if(r.revision===before.revision)return r;
+  if(r.revision!==before.revision+1||!rows.some(x=>x.id===r.id&&x.revision===r.revision))stale();
+  return {...r,status:"Provisional",revision:before.revision};
+ })};
+}

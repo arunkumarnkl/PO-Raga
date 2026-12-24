@@ -30,6 +30,7 @@ import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRule
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
 import {readDrinksReceivables,recordDrinksPayment,recordDrinksRefund,projectDrinksPaymentTasks} from "./drinks-commercial-payments.mjs";
 import {isMixerReceivable,readMixerReceivables,readMixerPayments,recordMixerPayment,recordMixerInvoice,recordMixerCredit,recordMixerRefund,readMixerCredits,readMixerRefunds} from "./drinks-mixer-payments.mjs";
+import {provisionalDrinksSQL,drinksApprovalWhere} from "./drinks-commercial-client.mjs";
 const allDrinksReceivables=async(db,ids)=>[...await readDrinksReceivables(db,ids),...await readMixerReceivables(db,ids)];
 import {settleDrinks,pendingDrinkSettlements} from "./drinks-service-settlement.mjs";
 import {prepareCommercialDiscountWrite} from "./drinks-commercial-discounts.mjs";
@@ -1868,7 +1869,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
-  if(approving){const pendingDrinks=await db.prepare("SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1").bind(es[1]).first();if(pendingDrinks)return fail("DRINKS_CLASSIFICATION_REQUIRED",409);const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
+  if(approving){const pendingDrinks=await db.prepare("SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1").bind(es[1]).first();if(pendingDrinks)return fail("DRINKS_CLASSIFICATION_REQUIRED",409);
+   // Approving either side locks the draft and would strand the Planner's quote.
+   if(await db.prepare(provisionalDrinksSQL).bind(es[1]).first())return fail("DRINKS_APPROVAL_REQUIRED",409);
+   const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
   if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
   let portalReceipt=null;
   if(x.portalReceiptId!==undefined){
@@ -1892,7 +1896,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
   }
   if(portalReceipt)guard={sql:guard.sql+portalReceipt.guard.sql,args:[...guard.args,...portalReceipt.guard.args]};
-  if(approving)guard={sql:guard.sql+" AND NOT EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1)",args:[...guard.args,es[1]]};
+  // Check before INSERT as well as on conflict, including a first-time approval.
+  const drinksGuard=approving?drinksApprovalWhere:"";
   // Material edits reset the two approvals. First-time Pro pinning never inherits
   // an old legacy approval, even if the Event Sheet was previously reviewed.
   const plannerApproved=x.plannerApproved===true||(!revised&&!newPin&&!!prev?.planner_approved_at);
@@ -1910,9 +1915,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   // A Final handover must be built from exactly the Planning snapshot being approved.
   if(status==="Final"){guard={sql:guard.sql+" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)",args:[...guard.args,found.planningRevision]};}
-  const write=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
+  const write=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) SELECT ?,?,?,?,?,?,?"+drinksGuard+" "+
     "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,payload=excluded.payload,planner_approved_at=excluded.planner_approved_at,client_approved_at=excluded.client_approved_at,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_event_sheet.revision=?"+guard.sql)
-   .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision,...guard.args);
+   .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,...(approving?[es[1],es[1]]:[]),x.expectedRevision,...guard.args);
   let result,handover=null;
   if(status==="Final"){
    const prepared=await finalDepartmentStatements(db,{event:found.event,sheet:{event_id:es[1],revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:1,client_approved_at:1},planningRevision:found.planningRevision,actor:session.id});

@@ -917,6 +917,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    }catch(e){if(active()&&serial===quoteSerial){if(!focusCorrectionField(e.correctionField,e.message,pricingStatus))quoteHost.replaceChildren(make("p",e.message));}}finally{quoteButton.disabled=false;}
   };
   const save=button("Save draft"),approve=button("Approve accepted quote"),review=button("Review changes");
+  approve.dataset.dpApprove="";
   const serviceHost=make("div");optionalServices.insertBefore(serviceHost,mixerPanel);
   let serviceCommercialSaved=!!draft.commercialWrite,commercialReviewRequired=!!(draft.commercialWrite||event.approved||savedMixer&&savedMixer.status!=="Cancelled");
   let serviceEditable=event.canConfigureAlcoholService===true&&(!draft.commercialWrite||!!draft.alcoholService)&&!event.approved&&(!event.mixerUpgrade||event.mixerUpgrade.status==="Cancelled");

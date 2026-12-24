@@ -160,3 +160,79 @@ test('Client acceptance succeeds when D1 counts triggered commercial writes, wit
   assert.equal(sql.prepare('SELECT count(*) AS n FROM audit').get().n,1);
  }finally{sql.close();}
 });
+
+test('Silver Soft receipt survives only a matching Planner confirmation, with one accepted Finance line',async()=>{
+ const {verifyPortalAcceptance}=await import('../menu-client-review.mjs');
+ const {drinksApprovalWhere,receiptCommercialQuote}=await import('../drinks-commercial-client.mjs');
+ const {drinksPackageRoute}=await import('../drinks-package-api.mjs');
+ const {DEFAULT_PACKAGES,packagePOPrefill}=await import('../public/drinks-package-master.mjs');
+ const {preparedNames}=await import('../po-api.mjs');
+ const {db,sql}=fixture();
+ try{
+  sql.exec(`CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,payload TEXT,revision INTEGER,updated_by,updated_at);
+   CREATE TABLE po_master_snapshots(dataset TEXT,payload TEXT);
+   CREATE TABLE po_hybrid_guides(ingredient_id,meal,method,rate,fixed_units,bands_json,active,revision);
+   CREATE TABLE ops_mixer_upgrade_draft(event_id,revision,status,payload);
+   ALTER TABLE ops_finance_extras ADD COLUMN operational_key TEXT;
+   ALTER TABLE ops_finance_extras ADD COLUMN operational_target TEXT;`);
+  for(const file of ['20261127c_drinks_package_master','20261212_drinks_commercial','20261212b_drinks_finance_projection','20261212d_drinks_client_acceptance']){
+   sql.exec(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+  }
+  for(const name of preparedNames)sql.prepare('INSERT INTO po_master_snapshots VALUES(?,?)').run(name,'[["id"]]');
+  const silver=structuredClone(DEFAULT_PACKAGES.find(p=>p.id==='silver-soft'));
+  silver.groups=[{id:'water',name:'Water',kind:'product',fixed:false,limit:1,choices:[{label:'Still water',ref:'product:4'}],formula:{method:'manual-review',servingsPerGuest:null}}];
+  sql.prepare("INSERT INTO ops_drinks_package_master VALUES(1,?,1,'planner')").run(JSON.stringify([silver]));
+  sql.prepare("UPDATE po_master_snapshots SET payload=? WHERE dataset='ingredients'").run(JSON.stringify([['id','item','category','unit'],['4','Still water','Water','ml']]));
+  const event={id:'e1',ownerAccountId:'planner',sessions:[{name:'Dinner',pax:120}]};
+  sql.prepare('INSERT INTO weekly_planning_state VALUES(1,?,9,NULL,NULL)').run(JSON.stringify({events:[event]}));
+  const line={classification:'add-on',pax:120,ratePence:500,discountPence:0,netPence:60000,vatPence:12000,grossPence:72000};
+  const payload={projectionVersion:1,financeIds:{package:'finance1'},labels:{package:'Silver Soft'},amounts:{package:line,grossPence:72000},terms:{pax:120,vatBasisPoints:2000}};
+  sql.prepare("INSERT INTO ops_drinks_commercial(id,event_id,scope_type,scope_slot,package_id,classification,payload,updated_by) VALUES('soft','e1','soft','Dinner','silver-soft','add-on',?,'planner')").run(JSON.stringify(payload));
+  const draft={shareWithClient:true,masterRevision:1,selection:{soft:[{packageId:'silver-soft',session:'Dinner',selected:{water:['Still water']}}],alcohol:null,special:[]},commercialWrite:{version:1,rows:[{id:'soft',packageId:'silver-soft',payload}]}};
+  sql.prepare("INSERT INTO ops_drinks_package_requests VALUES('e1',?,1,'planner')").run(JSON.stringify(draft));
+  const portal=await manageClientReview(new Request(origin+'/api/ops/client-review/e1',{method:'POST',body:JSON.stringify({action:'create',sheetRevision:3,menuRevision:4,sharePortal:true,shareDrinks:true})}),db,'e1','planner',{authorizedPlanningRevision:9});
+  const j=await portal.json();assert.equal(portal.status,200,JSON.stringify(j.error));assert.equal(j.drinksShared,true);
+  const link={token:new URL(j.url).hash.slice(1),accessCode:j.accessCode};
+  const view=await (await api(db,link,{action:'view'})).json();
+  assert.equal(view.drinks?.commercialQuote.grossPence,72000,view.error);
+  const response={...answer,acceptedSections:view.acceptanceSections.map(s=>s.key)};
+  const r=await api(db,link,response),result=await r.json();
+  assert.equal(r.status,200,result.error);
+  assert.equal((await api(db,link,response)).status,409);
+  assert.equal(sql.prepare('SELECT evidence_ref FROM ops_drinks_commercial_acceptance').get().evidence_ref,result.receipt);
+  sql.exec('CREATE TABLE locks(event_id TEXT PRIMARY KEY, revision INTEGER)');
+  const lock=sql.prepare('INSERT INTO locks SELECT ?,1'+drinksApprovalWhere+' ON CONFLICT(event_id) DO UPDATE SET revision=revision+1 WHERE locks.revision=1');
+  const lockSheet=id=>lock.run(id,id,id).changes;
+  assert.equal(lockSheet('e1'),0);assert.equal(lockSheet('other'),1);
+  sql.exec("INSERT INTO locks VALUES('e1',1)");
+  assert.equal(lockSheet('e1'),0);
+  assert.equal(sql.prepare('SELECT client_status FROM ops_finance_extras').get().client_status,'Draft');
+  db.batch=async statements=>{
+   sql.exec('BEGIN');
+   try{const results=[];for(const s of statements)results.push(await s.run());sql.exec('COMMIT');return results;}
+   catch(e){sql.exec('ROLLBACK');throw e;}
+  };
+  const approve=()=>drinksPackageRoute(new Request(origin+'/api/drinks-packages/event/e1',{method:'POST',body:JSON.stringify({action:'approve',expectedRevision:1,masterRevision:1})}),{DB:db},{id:'planner',role:'Standard user'},()=>true,{role:'Planner'});
+  const approval=await approve();
+  assert.equal(approval.status,200,await approval.text());
+  event.approvedDrinksPackages=JSON.parse(sql.prepare('SELECT payload FROM weekly_planning_state').get().payload).events[0].approvedDrinksPackages;
+  assert.equal(event.approvedDrinksPackages.draftRevision,1);
+  assert.equal(event.approvedDrinksPackages.items[0].ref,'product:4');
+  assert.ok(packagePOPrefill(event.approvedDrinksPackages,event.sessions,{}).warnings.some(w=>w.includes('Still water: manual procurement review required')));
+  assert.equal(lockSheet('e1'),1);
+  assert.deepEqual(sql.prepare('SELECT client_status,unit_sale_pence,billing_status FROM ops_finance_extras').all().map(r=>({...r})),[{client_status:'Accepted',unit_sale_pence:60000,billing_status:'Unbilled'}]);
+  const verify=()=>verifyPortalAcceptance(db,'e1',result.receipt,3,4,event);
+  assert.match((await verify()).evidence,/Online Client Portal acceptance/);
+  assert.equal((await api(db,link,{action:'view'})).status,404);
+  const accepted=JSON.parse(sql.prepare('SELECT design_json FROM ms_design_submissions').get().design_json).commercialAcceptance;
+  const confirmed={...accepted,rows:[{id:'soft',revision:2,status:'Confirmed'}]};
+  await assert.rejects(()=>receiptCommercialQuote(db,'e1',confirmed,{receiptId:'unrelated',accepted,approved:event.approvedDrinksPackages}),/STALE/);
+  event.approvedDrinksPackages.draftRevision=2;
+  await assert.rejects(verify,/STALE/);
+  event.approvedDrinksPackages.draftRevision=1;
+  sql.exec("UPDATE ops_drinks_commercial SET revision=revision+1");
+  await assert.rejects(verify,/STALE/);
+  sql.exec("UPDATE ops_event_sheet SET status='Final',planner_approved_at=1,client_approved_at=1");
+  assert.equal((await (await approve()).json()).error,'REOPEN_EVENT_SHEET_FIRST');
+ }finally{sql.close();}
+});

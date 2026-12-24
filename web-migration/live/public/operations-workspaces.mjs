@@ -246,6 +246,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const root=host(),message=String(e?.message||e||"");
   if(state.mode!=="event"||state.eventQueue||!root||root.hidden||state.sheet?.sheet?.status==="Final")return false;
   const routes=[
+   [/Approve the accepted drinks quote/,"drinks",'[data-dp-approve]'],
    [/DRINKS_CLASSIFICATION_REQUIRED|Review & classify the saved drinks selection/,"drinks",'[data-dp-review-pricing]'],
    [/OPERATIONAL_TIMINGS_REQUIRED/,"itinerary",'[data-required-timing-warning] .raga-correction-link'],
    [/MEAL_SERVICE_REQUIRED/,"details",'[data-session-service-warnings] .raga-correction-link'],
@@ -267,7 +268,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const note=document.createElement("p");note.dataset.eventCorrectionNote="";note.className="ops-timing-warning";note.setAttribute("role","status");note.textContent=message;section.prepend(note);
   return true;
  }
- const showError=e=>{if(!routeEventCorrection(e))errorPopup(e,host()?.querySelector("[data-ops-status]"));};
+ const showError=e=>{
+  if(String(e?.message||e).includes("DRINKS_APPROVAL_REQUIRED"))e=Error("Approve the accepted drinks quote in Drinks Packages before approving the Event Sheet. Then return to the client receipt.");
+  if(!routeEventCorrection(e))errorPopup(e,host()?.querySelector("[data-ops-status]"));};
 
  async function loadEvents(){
   const x=await call("/api/ops/events");state.events=x.events||[];

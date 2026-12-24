@@ -10,7 +10,7 @@ import {linkDrinksExtra} from "./drinks-extra-link.mjs";
 import {commercialQuoteScopes,previewCommercialQuote,commercialScopeMatchesPlan} from "./drinks-commercial-quote.mjs";
 import {assertSharedSoftTransition,SHARED_SOFT_PACKAGE} from "./drinks-shared-soft-scope.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
-import {clientCommercialQuote} from "./drinks-commercial-client.mjs";
+import {clientCommercialQuote,receiptCommercialQuote} from "./drinks-commercial-client.mjs";
 import {previewMixerUpgrade,readMixerUpgradeDraft,writeMixerUpgradeDraft,approvedMixerSnapshot,clientMixerQuote} from "./drinks-mixer-commercial.mjs";
 import {preparePremiumMixerProcurement} from "./po-premium-mixer.mjs";
 import {applyServiceDecision,serviceApplications} from "./drinks-service-apply.mjs";
@@ -55,7 +55,7 @@ export function addRecipeChoices(packages,options){
  return packages;
 }
 const requestItems=options=>options.products.filter(x=>isSoftPackageProduct(x)||["Beer","Wines","Spirits","Liqueur","Puree & Syrups"].includes(categoryLabel(x))||/^(spirits?|champagne|sparkling.*|cocktail juices)$/i.test(x.category)).concat(options.recipes);
-export async function clientDrinksModel(db,eventId,sessions){
+export async function clientDrinksModel(db,eventId,sessions,verification=null){
  const draft=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
  if(!draft)return null;
  const saved=JSON.parse(draft.payload);if(!saved.shareWithClient)return null;
@@ -63,13 +63,14 @@ export async function clientDrinksModel(db,eventId,sessions){
  const options=await packageOptions(db),packages=eventPackageOptions(addRecipeChoices(structuredClone(master.packages),options),{eventCustomAlcohol:customAlcoholSelected(saved.selection,saved.eventCustomAlcohol)?saved.eventCustomAlcohol:null,eventCustomSoft:saved.selection?.soft?.some(x=>x.packageId===saved.eventCustomSoft?.definition.id)?saved.eventCustomSoft:null},eventId);
  const requests=requestItems(options).map(({id,label,category})=>({id,label,category}));
  const overrides=normalizeEventPackagePrices(saved.priceOverrides||[],saved.selection,packages);
- const commercialQuote=await clientCommercialQuote(db,eventId,draft);
+ const currentQuote=await clientCommercialQuote(db,eventId,draft);
+ const commercialQuote=verification?await receiptCommercialQuote(db,eventId,currentQuote,verification):currentQuote;
  const mixer=await readMixerUpgradeDraft(db,eventId);
  let serviceQuote=null;
  if(saved.alcoholService){
   const planning=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
   const event=JSON.parse(planning?.payload||"{}").events?.find(e=>e.id===eventId);
-  if(!event||event.approvedDrinksPackages||!commercialQuote||planning.revision!==commercialQuote.planningRevision||!commercialQuote.rows.length||commercialQuote.rows.some(r=>r.status!=="Provisional")||(mixer&&mixer.status!=="Cancelled"))throw Error("ALCOHOL_SERVICE_QUOTE_CHANGED");
+  if(!event||(event.approvedDrinksPackages&&(!verification||commercialQuote===currentQuote||!event.approvedDrinksPackages.alcoholService))||!commercialQuote||planning.revision!==commercialQuote.planningRevision||!commercialQuote.rows.length||commercialQuote.rows.some(r=>r.status!=="Provisional")||(mixer&&mixer.status!=="Cancelled"))throw Error("ALCOHOL_SERVICE_QUOTE_CHANGED");
   const customRecipes=normalizeEventRecipes(saved.customRecipes||[],options.recipeProducts,options.recipes);
   const policy=validateSavedAlcoholService(saved.alcoholService,{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!saved.selection.alcohol});
   const plan=buildApprovedPackagePlan(saved.selection,applyEventPackagePrices(packages,overrides),event.sessions,{...options,requests:requestItems(options)});

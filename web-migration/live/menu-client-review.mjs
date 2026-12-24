@@ -136,7 +136,7 @@ export async function verifyPortalAcceptance(db,eventId,receiptId,sheetRevision,
  if(JSON.stringify(normalizePortalPermissions(label.permissions))!==JSON.stringify(settings.permissions)||JSON.stringify(normalizePortalBranding(label.branding))!==JSON.stringify(normalizePortalBranding(settings.branding)))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');
  model.portal=portalEventDetails(JSON.parse(row.sheet_payload));
  if(label.catalogueHash){const catalogue=await clientCatalogue(db,label.cuisineCards===true);if(!catalogue.length||!constantDigestEqual(label.catalogueHash,await clientTokenHash(JSON.stringify(catalogue))))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');model.catalogue=catalogue;}
- if(label.drinksHash){const drinks=await clientDrinksModel(db,eventId,model.event.sessions.map(s=>s.name));if(!drinks||!constantDigestEqual(label.drinksHash,await clientTokenHash(drinksHashInput(drinks))))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');model.drinks=drinks;}
+ if(label.drinksHash){const drinks=await clientDrinksModel(db,eventId,model.event.sessions.map(s=>s.name),{receiptId,accepted:evidence.commercialAcceptance,approved:event?.approvedDrinksPackages});if(!drinks||!constantDigestEqual(label.drinksHash,await clientTokenHash(drinksHashInput(drinks))))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');model.drinks=drinks;}
  if(label.iceHash&&label.permissions?.extras!=='hidden'){const ice=await readClientIceCharge(db,eventId);if(!constantDigestEqual(label.iceHash,await clientTokenHash(JSON.stringify(ice))))throw Error('CLIENT_PORTAL_ACCEPTANCE_STALE');if(ice)model.iceCharge=ice;}
  const projected=projectPortalPermissions(model,label.permissions);
  if(label.sectionReviewRequired===true)normalizePortalAcceptance(evidence.acceptedSections,projected);
