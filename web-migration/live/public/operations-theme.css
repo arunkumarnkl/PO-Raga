@@ -2836,3 +2836,7 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-doc
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]:not([data-event-preview-only])>.ops-event-fixed-nav[data-ribbon-group-active] .ops-ribbon-progress-heading{justify-content:center!important;font-size:13px;color:#184038}
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]:not([data-event-preview-only])>.ops-event-fixed-nav[data-ribbon-group-active] [data-planning-readiness] progress{width:100%!important}
 }
+
+@media screen{
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon] .ops-event-fixed-content :is(button,input,select,textarea,[tabindex]){scroll-margin-top:calc(var(--event-sticky-top,60px) + 88px)}
+}

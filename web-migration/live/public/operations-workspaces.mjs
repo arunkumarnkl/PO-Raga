@@ -1579,7 +1579,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
 };
    const ribbonIcon=(button,key)=>{
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'path');
-    svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');svg.setAttribute('display','none');svg.setAttribute('width','22');svg.setAttribute('height','22');svg.setAttribute('viewBox','0 0 24 24');
     line.setAttribute('d',eventIcons[key]||eventIcons.sheet);svg.append(line);button.prepend(svg);
    };
    for(const [key,b] of groupButtons){b.title=b.textContent;b.setAttribute('aria-label',b.title);ribbonIcon(b,key);}
