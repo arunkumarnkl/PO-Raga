@@ -83,18 +83,33 @@ function leadForm(d){
  btn(loc,'Copy location to proposal',()=>document.getElementById('venueAddress').value=d.address=[l.venue1,l.venue2,l.venueTown,l.venueCounty,l.venuePostcode].filter(Boolean).join(', '),'sub');
  group('Event brief & catering notes',{brief:'Event details',guestNotes:'Guest notes',chef:'Chef notes',allergens:'Allergen notes'},'area');
 }
+function navigation(active,items){
+ const bar=el(main,'nav',null,'screen workspaceTabs');
+ bar.setAttribute('aria-label','Event proposal workspace');
+ for(const [name,run] of items){
+  if(!run)continue;
+  const current=name===active;
+  const tab=btn(bar,name,run,current?'':'sub');
+  if(current){tab.setAttribute('aria-current','page');tab.disabled=true}
+ }
+ return bar
+}
+function sectionTabs(name){
+ navigation(name,[['Enquiries',home],['Create proposal',meta.sales&&(()=>edit(draft()))],['Settings',meta.admin&&settingsPage]])
+}
 let queue='All';
 function stageOf(r){
  if(r.stage==='Confirmed')return 'Confirmed events';
  if(r.stage==='Signed')return r.approvedAt||r.deposit>0&&r.paid>=r.deposit?'Approved':'Awaiting approval';
  return r.booking==='Cancelled'?'Cancelled':'Enquiry'
 }
+function inQueue(r,q){return q==='All'||stageOf(r)===q||q==='Signed'&&['Signed','Releasing','Confirmed'].includes(r.stage)}
 function pipeline(root,draw){
  const nav=el(root,'nav');
  function display(){
   nav.replaceChildren();
-  for(const q of ['All','Enquiry','Awaiting approval','Approved','Confirmed events','Cancelled']){
-   const n=meta.rows.filter(r=>q==='All'||stageOf(r)===q).length;
+  for(const q of ['All','Enquiry','Signed','Awaiting approval','Approved','Confirmed events','Cancelled']){
+   const n=meta.rows.filter(r=>inQueue(r,q)).length;
    btn(nav,q+' · '+n,()=>{queue=q;display();draw()},queue===q?'':'sub').setAttribute('aria-pressed',String(queue===q))
   }
  }

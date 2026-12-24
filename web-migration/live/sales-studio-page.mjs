@@ -8,6 +8,9 @@ a{color:#15535a}.social a{border-radius:40px;border:1px solid #aa8035;padding:8p
 .dark a{background:#143d43;color:white}.simple a{border:none;text-decoration:underline}
 dialog{width:min(850px,96vw);max-height:94dvh;border:1px solid #b99852;border-radius:10px;padding:20px;color:#153d43}
 dialog img{max-height:75vh}.ribbon img{cursor:zoom-in;object-fit:cover}
+.workspaceTabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;margin-bottom:14px;border-bottom:1px solid #ba954a}
+.workspaceTabs button{margin:0}.workspaceTabs [aria-current]{opacity:1;cursor:default}
+.previewNote{padding:12px 16px;background:#fff7de;border-left:4px solid #b68c37}
 .toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .toolbar>label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .toolbar select{width:auto;max-width:100%}
@@ -33,9 +36,9 @@ function footer(root,c){
  if(!row.children.length)row.remove()
 }
 function settingsPage(){
- clear();const {config:c,version}=meta.studio;
+ clear();main.oninput=null;sectionTabs('Settings');const {config:c,version}=structuredClone(meta.studio);
  el(main,'small','ADMIN   /   SETTINGS   /   VERSION '+version);
- el(main,'h1','Event proposals');
+ el(main,'h1','Proposal settings');
  p(main,'Defaults apply to new drafts. Existing terms and instalments stay with each proposal. Reminder rules and appearance apply to current invitations.');
  const company=fold(main,'Company profile · About Ragasaan');company.open=true;
  p(company,'Logo and contact details come from Master Settings.');
@@ -105,18 +108,7 @@ function documentPage(title,render){
  btn(box,'Back to proposal',()=>box.close(),'sub');btn(box,'Print / save PDF',()=>print());
  el(box,'h1',title);render(box);box.showModal()
 }
-function documents(root,d,r,total){
- const terms=()=>{track('Terms');documentPage('Ragasaan · Terms & conditions',a=>{
-  el(a,'small',d.title+' · Settings v'+(d.version||0)+' · Proposal R'+(d.signature?.revision||r.rev));
-  p(a,d.terms);el(a,'h2','Payment terms');p(a,d.payment);
-  for(const v of d.schedule)p(a,v.name+' · '+date(v.due)+' · '+gbp(v.amount));
-  if(d.signature)p(a,d.signature.name+' · '+d.signature.at+' · '+d.signature.agreement)
- })};
- btn(root,'Terms & conditions',terms,'sub');
- if(!design.features.documents)return;
- const centre=fold(root,'Documents');centre.ontoggle=()=>{if(centre.open)track('Documents')};
- btn(centre,'Terms & conditions',terms,'sub');if(!d.signature)btn(centre,'Print draft',()=>print(),'sub');
- else btn(centre,'Signed proposal',async()=>{
+async function showSignedCopy(){
   const {snapshot:s}=await api('contract');
   documentPage('Ragasaan · Signed proposal',a=>{
    el(a,'small','R'+s.signature.revision+' · '+s.signature.at);
@@ -131,7 +123,19 @@ function documents(root,d,r,total){
    for(const q of s.requests||[])p(a,[q.text,...q.choices,...(q.selections||[]).map(v=>[v.session,v.name,...(v.items||[])].join(' · ')),q.reply?.message].filter(Boolean).join('\n'));
    p(a,s.signature.agreement);p(a,s.signature.name+' · '+s.signature.email);el(a,'small',s.signature.documentHash)
   })
- },'sub');
+}
+function documents(root,d,r,total){
+ const terms=()=>{track('Terms');documentPage('Ragasaan · Terms & conditions',a=>{
+  el(a,'small',d.title+' · Settings v'+(d.version||0)+' · Proposal R'+(d.signature?.revision||r.rev));
+  p(a,d.terms);el(a,'h2','Payment terms');p(a,d.payment);
+  for(const v of d.schedule)p(a,v.name+' · '+date(v.due)+' · '+gbp(v.amount));
+  if(d.signature)p(a,d.signature.name+' · '+d.signature.at+' · '+d.signature.agreement)
+ })};
+ btn(root,'Terms & conditions',terms,'sub');
+ if(!design.features.documents)return;
+ const centre=fold(root,'Documents');centre.ontoggle=()=>{if(centre.open)track('Documents')};
+ btn(centre,'Terms & conditions',terms,'sub');if(!d.signature)btn(centre,'Print draft',()=>print(),'sub');
+ else btn(centre,'Signed proposal',showSignedCopy,'sub');
  btn(centre,'Pro forma invoice',()=>documentPage('Ragasaan · Pro forma invoice',a=>{
   p(a,d.title+' · '+d.client+' · '+id+' · R'+r.rev);
   for(const l of d.lines.filter(l=>!l.extra))p(a,l.title+' × '+l.qty+' · '+gbp(l.price*l.qty));
@@ -164,8 +168,8 @@ function translate(root){
   }
  }
 }
-function languages(root){
- if(!client||!design.translations.length)return;
+function languages(root,preview=false){
+ if(!(client||preview)||!design.translations.length)return;
  const picker=field(root,'Language · navigation', {language},'language','select',[['','English'],...design.translations.map(t=>[t.code,t.name])]);
  picker.onchange=()=>{language=picker.value;translate(main)};
  queueMicrotask(()=>translate(main))
