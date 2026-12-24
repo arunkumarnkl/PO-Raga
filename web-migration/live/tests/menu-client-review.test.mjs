@@ -101,18 +101,35 @@ test('Review-only invitation displays grouped dishes after a successful code che
  assert.match(bundled,/const rank=__name/);
  const nodes=new Map(),created=[];
  class Node {
-  append(){} replaceChildren(){} setAttribute(){} addEventListener(){} querySelectorAll(){return [];}
+  value='';prepend(){} append(){} replaceChildren(){} setAttribute(){} addEventListener(){} querySelectorAll(){return [];}
  }
  const document={
-  getElementById(id){if(!html.includes('id="'+id+'"'))return null;if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id);},
+  querySelector(){return null;},getElementById(id){if(!html.includes('id="'+id+'"'))return null;if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id);},
   createElement(){const n=new Node();created.push(n);return n;},createTextNode(){return new Node();}
  };
  const menu=[{name:'Dinner',declared:['Milk'],may:[],dishes:[{course:'Main Course',name:'Paneer',declared:['Milk'],may:[]}]}];
- const fetch=async()=>Response.json({ok:true,event:{title:'QA',sessions:[{name:'Dinner',guests:200}]},menu,submitted:false});
- new Function('document','history','location','fetch',bundled)(document,{replaceState(){}},{hash:'#'+'a'.repeat(64),pathname:'/client-review'},fetch);
+ let catalogue;
+ const fetch=async()=>Response.json({ok:true,catalogue,event:{title:'QA',sessions:[{name:'Dinner',guests:200}]},menu,submitted:false});
+ const collect=new Function('document','history','location','fetch',bundled+';return collectSelection;')(document,{replaceState(){}},{hash:'#'+'a'.repeat(64),pathname:'/client-review'},fetch);
  nodes.get('access-code').value='000007';
  await nodes.get('open-review').onclick();
  assert.match(nodes.get('status').textContent,/Review the saved revision/);
  assert.equal(nodes.get('response').hidden,false);
  for(const value of ['Main Course','Paneer','Milk'])assert.ok(created.some(n=>n.textContent===value),value);
+ assert.ok(!created.some(n=>n.id==='menu-builder'));
+ nodes.get('open-review').disabled=false;
+ catalogue=[{id:'d2',name:'Dal',category:'Main Course',revision:2,cuisine:'Indian',dietary:'vegan',declared:[],may:[]}];
+ nodes.get('access-code').value='000007';
+ await nodes.get('open-review').onclick();
+ assert.ok(created.some(n=>n.id==='menu-builder'));
+ const search=created.find(n=>n.type==='search');
+ search.value='missing dish';search.oninput();
+ assert.ok(created.some(n=>n.textContent?.startsWith('No matching dishes')));
+ search.value='dal';search.oninput();
+ const course=created.find(n=>n.onchange&&n!==search&&n.onchange!==undefined&&n.onchange===search.oninput);
+ course.value='Main Course';course.onchange();
+ created.findLast(n=>n.textContent==='+ Add to Main Course').onclick();
+ assert.deepEqual(collect().add,[{mealIndex:0,course:'Main Course',dishId:'d2',dishRevision:2}]);
+ created.findLast(n=>n.textContent==='Undo').onclick();
+ assert.equal(collect(),undefined);
 });
