@@ -92,3 +92,27 @@ test('Leading zeros and original grouped codes are accepted only with their matc
   assert.equal((await api(db,a,{action:'view',accessCode:Array(8).fill('ABCD').join('-')})).status,200);
  }finally{sql.close();}
 });
+
+test('Review-only invitation displays grouped dishes after a successful code check with Worker keepNames',async()=>{
+ const html=await clientReviewPage(new Request(origin+'/client-review')).text();
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ // Reproduce the wrapper added to nested functions by the Worker bundler.
+ const bundled=script.replace(/const rank\s*=\s*([^;]+);/,'const rank=__name($1,"rank");');
+ assert.match(bundled,/const rank=__name/);
+ const nodes=new Map(),created=[];
+ class Node {
+  append(){} replaceChildren(){} setAttribute(){} addEventListener(){} querySelectorAll(){return [];}
+ }
+ const document={
+  getElementById(id){if(!html.includes('id="'+id+'"'))return null;if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id);},
+  createElement(){const n=new Node();created.push(n);return n;},createTextNode(){return new Node();}
+ };
+ const menu=[{name:'Dinner',declared:['Milk'],may:[],dishes:[{course:'Main Course',name:'Paneer',declared:['Milk'],may:[]}]}];
+ const fetch=async()=>Response.json({ok:true,event:{title:'QA',sessions:[{name:'Dinner',guests:200}]},menu,submitted:false});
+ new Function('document','history','location','fetch',bundled)(document,{replaceState(){}},{hash:'#'+'a'.repeat(64),pathname:'/client-review'},fetch);
+ nodes.get('access-code').value='000007';
+ await nodes.get('open-review').onclick();
+ assert.match(nodes.get('status').textContent,/Review the saved revision/);
+ assert.equal(nodes.get('response').hidden,false);
+ for(const value of ['Main Course','Paneer','Milk'])assert.ok(created.some(n=>n.textContent===value),value);
+});
