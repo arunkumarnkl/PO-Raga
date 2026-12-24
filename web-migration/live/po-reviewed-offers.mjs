@@ -1,4 +1,4 @@
-import {records,indexIngredients} from "./po-engine.mjs";
+import {records,indexIngredients,singleBottleSpirit} from "./po-engine.mjs";
 import {productMasterType} from "./public/products-ui.mjs";
 export function cleanReviewedOffers(raw){
  if(raw===undefined)return {};
@@ -15,7 +15,7 @@ export function eligibleDrinksOffers(ingredients,offers,plan,date){
  for(const [id,source] of Object.entries(plan.sourceOverrides||{})){
   const supplier=/^vendor:(\d+)$/.exec(source)?.[1],m=masters[id];
   if(!supplier||!m||plan.sourceAllocation?.[id]||!["soft","alcohol"].includes(productMasterType(m))||skuCounts.get(String(m.sku||""))!==1)continue;
-  const rows=offers.filter(o=>o.supplier_id===supplier&&o.master_sku===String(m.sku)&&o.available===1&&o.price_basis==="purchase"&&!o.calculation_code&&o.effective_date<=date&&Number.isSafeInteger(o.pack_size)&&o.pack_size>0&&Number.isSafeInteger(o.minimum_quantity)&&o.minimum_quantity>=0);
+  const rows=offers.filter(o=>o.supplier_id===supplier&&o.master_sku===String(m.sku)&&o.available===1&&o.price_basis==="purchase"&&!o.calculation_code&&o.effective_date<=date&&Number.isSafeInteger(o.pack_size)&&o.pack_size>0&&(!singleBottleSpirit(m)||o.pack_size===1)&&Number.isSafeInteger(o.minimum_quantity)&&o.minimum_quantity>=0);
   if(rows.length)result[id]=rows.map(o=>({offerId:o.offer_id,revision:o.revision,supplierId:o.supplier_id,sku:o.master_sku,name:o.supplier_name,code:o.supplier_code,variety:o.variety,packSize:o.pack_size,minimum:o.minimum_quantity,pricePence:o.pack_price_pence??null,effectiveDate:o.effective_date}));
  }
  return result;
