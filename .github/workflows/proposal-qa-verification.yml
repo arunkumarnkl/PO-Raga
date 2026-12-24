@@ -1,0 +1,38 @@
+name: proposal-qa-verification
+on:
+  push:
+    branches: ["release/proposals-qa-4a8de721"]
+    paths: [".github/workflows/proposal-qa-verification.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-menu-qa-unified-deploy
+  cancel-in-progress: false
+jobs:
+  unified-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    if: ${{ github.event.before == '61ccba2a72a94864862393cfcf90b74d69d32b38' && github.ref == 'refs/heads/release/proposals-qa-4a8de721' && github.run_attempt == 1 }}
+    steps:
+      - name: Verify staging proposal page, code access and protected APIs
+        run: |
+          set -euo pipefail
+          host="https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev"
+          curl --retry 8 --retry-all-errors --retry-delay 3 -fsS "$host/" -o "$RUNNER_TEMP/home.html"
+          grep -q 'id="ops-global-dispatch-alert"' "$RUNNER_TEMP/home.html"
+          for path in /api/auth/me /api/sales /api/ops/dispatch-alerts /api/ops/events /api/po/options /api/po/orders; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$host$path")
+            echo "$path HTTP $code"
+            [[ "$code" == 401 ]]
+          done
+          curl --retry 8 --retry-all-errors --retry-delay 3 -fsS "$host/proposal" -o "$RUNNER_TEMP/proposal.html"
+          wc -c "$RUNNER_TEMP/proposal.html"
+          grep -q 'Separate access code' "$RUNNER_TEMP/proposal.html"
+          grep -q 'Event reminder overrides' "$RUNNER_TEMP/proposal.html"
+          node -e "new Function(require('fs').readFileSync(process.env.RUNNER_TEMP+'/proposal.html','utf8').match(/<script[^>]*>([\s\S]*)<\/script>/)[1])"
+          code=$(curl -sS -w '%{http_code}' -o /dev/null -H "Origin: $host" -H 'Content-Type: application/json' -d '{"action":"open","id":"invalid-qa-test"}' "$host/proposal")
+          echo "Invalid invitation returned $code"
+          test "$code" = 403
+          echo "QA module available. Missing invitations denied. No mail, live payments or production changes."
