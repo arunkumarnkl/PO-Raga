@@ -128,7 +128,9 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    const record=await sql("SELECT document FROM sales_records WHERE case_id=? AND action='sign' AND rev=?",id,d.signature.revision+1).first();
    check(record,'Signed copy unavailable',404);
    const snapshot=visible(JSON.parse(record.document));
-   check(snapshot.signature?.documentHash===d.signature.documentHash,'Signed copy mismatch',409);
+   const {signature,...unsigned}=snapshot;
+   check(signature&&JSON.stringify(signature)===JSON.stringify(d.signature)&&
+    await hash(JSON.stringify(unsigned))===signature.documentHash,'Signed copy mismatch',409);
    return res({ok:true,snapshot});
   }
   if(action==='open'||action==='activity'){
@@ -290,20 +292,25 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    let due=0;for(const r of [...d.schedule,...supplements(d)]){due+=r.amount;if(due>paid)break}
    const n=due-paid;check(n>0,'No balance due');
    const c=await stripe(env,'',{mode:'payment',client_reference_id:id,'line_items[0][quantity]':'1','line_items[0][price_data][currency]':'gbp','line_items[0][price_data][unit_amount]':String(n),'line_items[0][price_data][product_data][name]':'Event instalment '+id.slice(0,8),success_url:url.origin+'/proposal?return=success',cancel_url:url.origin+'/proposal?return=cancel'},'sale-'+id+'-'+row.rev+'-'+paid+'-'+Math.floor(Date.now()/3600000));
-   verifyCheckout(c,id,n);check(hosted(c),'Stripe test checkout unavailable');
+   verifyCheckout(c,id,n);check(c.status==='open'&&c.payment_status==='unpaid'&&hosted(c),'Stripe test checkout unavailable');
    const r=await sql('INSERT OR IGNORE INTO sales_checkout SELECT ?,?,? WHERE (SELECT COALESCE(SUM(amount),0) FROM sales_receipts WHERE case_id=?)=?',id,c.id,n,id,paid).run();
    check(r.meta.changes,'Reopen to review Stripe status');
    return res({ok:true,url:c.url});
   }
+  if(action==='check'&&!pending)return res({error:'No pending checkout. Review your receipts and balance.'},409);
   if((action==='check'||client&&action==='pay')&&pending){
    const c=await stripe(env,'/'+encodeURIComponent(pending.reference));
    verifyCheckout(c,id,pending.amount);check(c.id===pending.reference,'Payment does not match');
    if(c.payment_status==='paid'){
+    check(c.status==='complete','Checkout is not complete');
     await db.batch([sql('INSERT OR IGNORE INTO sales_receipts VALUES(?,?,?,?,?,?)',c.id,id,pending.amount,'Stripe test',actor,now()),sql('DELETE FROM sales_checkout WHERE reference=?',c.id)]);
-   }else if(c.status==='expired')await sql('DELETE FROM sales_checkout WHERE reference=?',c.id).run();
-   else if(action==='pay'&&hosted(c))return res({ok:true,url:c.url});
+    return res({ok:true,id,message:'Stripe verified payment. Your balance has been updated.'});
+   }else if(c.status==='expired'){
+    await sql('DELETE FROM sales_checkout WHERE reference=?',c.id).run();
+    return res({ok:true,id,message:'Checkout expired. Start a new checkout to pay.'});
+   }
+   else if(action==='pay'&&c.status==='open'&&hosted(c))return res({ok:true,url:c.url});
    else return res({ok:true,message:'Payment not yet received.'});
-   return res({ok:true,id});
   }
   return res({error:'No available action or pending checkout'},409);
  }catch(err){return res({error:err.status?err.message:'Unable to complete this request. Check the current revision.'},err.status||500)}

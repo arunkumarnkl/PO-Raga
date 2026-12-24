@@ -1,40 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {fixture} from './sales-fixture.mjs';
 import {salesRoute,catalogue} from '../sales.mjs';
-
-function fixture(){
- const db=new DatabaseSync(':memory:');
- db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
- db.exec(readFileSync(new URL('../migrations/20261223c_sales_studio.sql',import.meta.url),'utf8'));
- db.exec(`
- INSERT INTO sales_profiles VALUES('rep','Sales','sales@example.test','',1);
- CREATE TABLE ms_dishes(id,name,category,subcategory,data_json,revision,archived,master_uid);
- INSERT INTO ms_dishes VALUES('dish','Pea samosa','Starter','','{"allergens":["Wheat"],"mayContain":[],"dietaryType":"vegan"}',1,0,'d');
- CREATE TABLE ms_workbook_cards(title,code,position);
- CREATE TABLE ms_workbook_card_items(code,entry_id,section,subsection,display_name,revision,match_status,master_uid,position);
- INSERT INTO ms_workbook_cards VALUES('Indian','A',1);
- INSERT INTO ms_workbook_card_items VALUES('A',1,'Starter','','Pea samosa',3,'Exact Match','d',1);
- CREATE TABLE ops_drinks_package_master(payload,revision,singleton);
- CREATE TABLE po_master_snapshots(dataset,payload);
- CREATE TABLE po_hybrid_guides(ingredient_id,meal,method,rate,fixed_units,bands_json,active,revision);
- `);
- for(const name of ['ingredients','recipe','po_rules','po_settings','po_alcohol_matrix','po_supplier_prices'])
-  db.prepare('INSERT INTO po_master_snapshots VALUES(?,?)').run(name,'[["Item"]]');
- const DB={prepare(q){
-  const bind=(...args)=>{
-   const s=db.prepare(q);
-   return {first:()=>s.get(...args),all:()=>({results:s.all(...args)}),run:()=>({meta:s.run(...args)})};
-  };
-  return {bind,...bind()};
- },batch:stmts=>stmts.map(s=>s.run())};
- const env={DB},staff={session:{id:'rep'},options:async()=>({venues:[{id:'v',name:'Manor'}],eventTypes:['Wedding']})};
- const origin='https://example.test';
- const api=async(body,ctx=staff)=>(await salesRoute(new Request(origin,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),env,ctx)).json();
- const data={title:'Summer wedding',date:'2030-08-12',client:'A Client',venueId:'v',email:'client@example.test',media:[],sessions:[{name:'Dinner',pax:80}],terms:'Example terms',lines:[{title:'Dinner',qty:80,price:5000}],schedule:[{name:'Booking',amount:400000,due:'2030-01-01'}]};
- return {db,env,staff,api,data};
-}
 
 test('Catalogue, signed add-ons, declines and Stripe test reconciliation',async t=>{
  const {db,env,api,data}=fixture();
@@ -76,7 +43,7 @@ test('Catalogue, signed add-ons, declines and Stripe test reconciliation',async 
    amount=Number(opts.body.get('line_items[0][price_data][unit_amount]'));
    ref='cs_test_'+amount;paid=false;
   }
-  return Response.json({livemode:false,id:ref,amount_total:amount,currency:'gbp',client_reference_id:id,url:'https://checkout.stripe.com/test',payment_status:paid?'paid':'unpaid'});
+  return Response.json({livemode:false,id:ref,amount_total:amount,currency:'gbp',client_reference_id:id,url:'https://checkout.stripe.com/test',status:paid?'complete':'open',payment_status:paid?'paid':'unpaid'});
  });
  for(const n of [400000,5000]){
   assert.ok((await guest('pay',9)).url);
@@ -134,7 +101,7 @@ test('Temporary sandbox credentials, invalid sessions, pending checkout and expi
  const guest=(action,extra={})=>api({action,id,token:link.split('/').at(-1),code,rev:3,...extra},{});
  assert.ok((await guest('sign',{name:'Test client',email:data.email,accept:true,rev:2})).ok);
  let calls=0,override={};
- const valid={id:'cs_test_example',livemode:false,url:'https://checkout.stripe.com/test',currency:'gbp',amount_total:400000,client_reference_id:id,payment_status:'unpaid'};
+ const valid={status:'open',id:'cs_test_example',livemode:false,url:'https://checkout.stripe.com/test',currency:'gbp',amount_total:400000,client_reference_id:id,payment_status:'unpaid'};
  t.mock.method(globalThis,'fetch',async(url,options)=>{
   calls++;
   assert.equal(options.headers.Authorization,'Bearer rkcs_test_fixture');
@@ -161,7 +128,7 @@ test('Temporary sandbox credentials, invalid sessions, pending checkout and expi
  override={};
  assert.equal((await guest('pay')).url,valid.url);
  assert.equal((await guest('pay')).url,valid.url);
- for(const mismatch of [...invalid,{id:'cs_test_different'}]){
+ for(const mismatch of [...invalid,{id:'cs_test_different'},{status:'open'},{status:'expired'}]){
   override={...mismatch,payment_status:'paid'};
   assert.ok((await guest('check')).error);
   assert.equal((await guest('open')).paid,0);
@@ -171,4 +138,16 @@ test('Temporary sandbox credentials, invalid sessions, pending checkout and expi
  assert.ok((await guest('check')).ok);
  assert.equal(db.prepare('select count(*) n from sales_checkout').get().n,0);
  assert.equal((await guest('open')).paid,0);
+});
+
+test('A modified saved document cannot be served as the signed proposal',async t=>{
+ const {db,api,data}=fixture();
+ t.after(()=>db.close());
+ const {id}=await api({action:'save',data});
+ const {link,code}=await api({id,action:'share',rev:1});
+ const guest=(action,x={})=>api({id,action,code,token:link.split('/').at(-1),...x},{});
+ assert.ok((await guest('sign',{rev:2,name:'Example Client',email:data.email,accept:true})).ok);
+ assert.equal((await guest('contract')).snapshot.terms,data.terms);
+ db.prepare("UPDATE sales_records SET document=json_set(document,'$.terms','Changed') WHERE action='sign'").run();
+ assert.equal((await guest('contract')).error,'Signed copy mismatch');
 });

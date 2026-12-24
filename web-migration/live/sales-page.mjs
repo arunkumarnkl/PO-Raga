@@ -20,7 +20,23 @@ body{overflow-wrap:anywhere}.line>*{min-width:0}figure{min-width:0}
 const script=String.raw`
 const main=document.querySelector('main'),notice=document.querySelector('#notice');
 let token,code,id='',rev=0,meta={},csrf='',urls=[],dirty=false;
-if(client){[id,token]=location.hash.slice(1).split('/');history.replaceState(null,'',location.pathname)}
+const returnKey='proposal.checkout.v1';
+let checkoutReturn='';
+if(client){
+ window.addEventListener('hashchange',()=>{if(location.hash.includes('/'))location.reload()});
+ [id,token]=location.hash.slice(1).split('/');
+ const result=new URLSearchParams(location.search).get('return');
+ if(!token&&['success','cancel'].includes(result)){
+  try{
+   const saved=JSON.parse(sessionStorage.getItem(returnKey));
+   sessionStorage.removeItem(returnKey);
+   if(saved?.until>Date.now()&&saved.id&&saved.token){
+    id=saved.id;token=saved.token;checkoutReturn=result;
+   }
+  }catch{}
+ }
+ history.replaceState(null,'',location.pathname);
+}
 const el=(root,tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;root.append(n);return n};
 const panel=(root,title,cls)=>{const n=el(root,'section',null,cls);if(title)el(n,'h2',title);return n};
 const fold=(root,title)=>{const n=el(root,'details',null,'screen');el(n,'summary',title);return n};
@@ -72,6 +88,7 @@ async function home(){
   btn(main,'Settings · Event proposals',settingsPage,'sub');
   if(location.hash==='#settings'){history.replaceState(null,'',location.pathname);settingsPage();return}
  }
+ if(meta.sales&&!meta.profile)p(main,'Sharing requires a Sales profile. Link your login to an active contact with an email in Ragasaan Team and enable Sales. Save the draft again after linking.');
  if(meta.sales)btn(main,'+ New enquiry',()=>edit({terms:meta.studio.config.terms,payment:meta.studio.config.payment,intro:meta.studio.config.intro,version:meta.studio.version,client:'',title:'',type:meta.types[0],sessions:[{name:'Dinner',pax:0}],media:[],lines:[],schedule:[]}));
  if(meta.admin)p(main,'Manage logins and Sales access in Ragasaan Team.');
  if(meta.sales){const box=fold(main,'Gallery · company film, venues & courses'),g=grid(box),v={};
@@ -320,7 +337,13 @@ async function openCase(key){
     throw Error('Send or clear your pending choices and guest numbers first.');
    }
   }
-  const result=await api(action,data);if(result.url){location.assign(result.url);return}await openCase(id);if(result.message)alertUser(result.message);return result
+  const result=await api(action,data);
+  if(result.url){
+   if(!client||action!=='pay'||new URL(result.url).origin!=='https://checkout.stripe.com')throw Error('Checkout unavailable');
+   try{sessionStorage.setItem(returnKey,JSON.stringify({id,token,until:Date.now()+30*60000}))}catch{}
+   location.assign(result.url);return
+  }
+  await openCase(id);if(result.message)alertUser(result.message);return result
  }
  if(client){
   const guests=fold(main,'Guest numbers');
@@ -354,7 +377,7 @@ async function openCase(key){
    field(sign,'I accept this proposal, payment schedule and terms.',s,'accept','checkbox');
    btn(sign,'Sign revision '+rev,()=>{if(request.choices.length||request.food.length||request.drinks.length||request.text)throw Error('Submit your changes for review before signing.');if(confirm('Sign this exact proposal?'))return act('sign',s)})
   }
-  if(d.signature&&r.paid<total){if(r.stripe)btn(payments,'Stripe test checkout · next instalment',()=>act('pay'));else p(payments,'Card checkout is not configured.');btn(payments,'Check payment status',()=>act('check'),'sub')}
+  if(d.signature&&r.paid<total){if(r.stripe)btn(payments,'Stripe test checkout · next instalment',()=>act('pay'));else p(payments,'Card checkout is not configured.');if(r.stripe)btn(payments,'Check payment status',()=>act('check'),'sub')}
  }else{
   const area=panel(main,'Sales workspace','screen');p(area,d.notes);
   if(r.expires&&Date.parse(r.expires)<Date.now())p(area,'Link expired · Reminders stopped. Create a fresh invitation to resume.');
@@ -367,7 +390,8 @@ async function openCase(key){
    const rules=reminderControls(area,d);
    btn(rules,'Save reminder overrides',()=>act('reminders',{pause:d.pause,muted:d.muted,deadlines:d.deadlines}));
    if(!d.signature)btn(area,'Edit proposal',()=>edit(d));
-   btn(area,'Create private link',async()=>{if(!confirm('Replace any previous invitation?'))return;const v=await act('share');const block=panel(main,'Private invitation','screen');p(block,'Send the code separately. Expires '+date(v.expires)+'.');for(const k of ['link','code'])field(block,k,v,k).readOnly=true;block.scrollIntoView()});
+   if(!d.profile?.display_name)p(area,'Sharing unavailable. Link the owner’s Sales profile in Ragasaan Team, then edit and save this draft.');
+   else btn(area,'Create private link',async()=>{if(!confirm('Replace any previous invitation?'))return;const v=await act('share');const block=panel(main,'Private invitation','screen');p(block,'Send the code separately. Expires '+date(v.expires)+'.');for(const k of ['link','code'])field(block,k,v,k).readOnly=true;block.scrollIntoView()});
    btn(area,'Revoke link',()=>{if(confirm('Close client access?'))return act('revoke')},'sub');
    if(r.stage==='Signed'&&meta.canCreate)btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
   }
@@ -379,8 +403,18 @@ async function start(){
  if(client){
   const box=panel(main,'Your private proposal');
   if(!token){p(box,'Reopen the original link from Sales. After Stripe checkout use Check payment status.');return}
+  if(checkoutReturn)p(box,checkoutReturn==='cancel'?'Checkout cancelled. Enter your code to return to your proposal.':'Enter your code to verify the payment with Stripe.');
   const v={},input=field(box,'Separate access code',v,'code','password');
-  const b=btn(box,'View proposal',()=>{code=(v.code||'').replace(/\s/g,'');return openCase(id)});
+  const b=btn(box,'View proposal',async()=>{
+   code=(v.code||'').replace(/\s/g,'');
+   await openCase(id);
+   if(checkoutReturn==='success'){
+    checkoutReturn='';
+    const result=await api('check');
+    await openCase(id);
+    if(result.message)alertUser(result.message)
+   }
+  });
   input.onkeydown=e=>{if(e.key==='Enter')b.click()};
  }else{const me=await (await fetch('/api/auth/me')).json();csrf=me.csrf;await home()}
 }
