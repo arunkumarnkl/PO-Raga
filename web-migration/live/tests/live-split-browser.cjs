@@ -1934,12 +1934,20 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const enlarged=Number(await separator.getAttribute("aria-valuenow"));await separator.focus();await page.keyboard.press("ArrowRight");assert.ok(Number(await separator.getAttribute("aria-valuenow"))<enlarged,"Keyboard adjusts preview width");
    assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),3,"Editor, divider and preview below the ribbon");
    const ribbon=page.locator(".ops-event-fixed-nav");
-   assert.ok(await ribbon.evaluate(nav=>{
-    const bounds=nav.getBoundingClientRect(),panel=nav.parentElement.querySelector(".ops-event-fixed-content").getBoundingClientRect();
-    const tabs=[...nav.querySelectorAll('button[data-ops-pro-tab]:not([hidden])')];
-    return bounds.width>panel.width&&bounds.bottom<=panel.top+1&&tabs.length>1&&tabs.every((b,i)=>b.dataset.step===String(i+1).padStart(2,'0')&&b.querySelector("svg")&&b.getAttribute("aria-label")&&b.offsetTop===tabs[0].offsetTop)
-     &&getComputedStyle(nav.querySelector('[aria-current="location"]')).backgroundImage.includes("gradient");
-   }),"Full-width numbered icon row above the editor with a visible current section");
+   const layout=await ribbon.evaluate(nav=>{
+    const panel=nav.parentElement.querySelector(".ops-event-fixed-content"),tabs=[...nav.querySelectorAll('button[data-ops-pro-tab]:not([hidden])')];
+    return {row:getComputedStyle(nav).gridRowStart,editorRow:getComputedStyle(panel).gridRowStart,
+     width:nav.offsetWidth,editorWidth:panel.offsetWidth,steps:tabs.map(b=>b.dataset.step),
+     icons:tabs.every(b=>b.querySelector('svg')&&b.getAttribute('aria-label')),rows:new Set(tabs.map(b=>b.offsetTop)).size,
+     active:getComputedStyle(nav.querySelector('[aria-current="location"]')).backgroundImage};
+   });
+   assert.equal(layout.row,'1','Ribbon in first grid row even when sticky after resizing');
+   assert.equal(layout.editorRow,'2','Editor follows the ribbon');
+   assert.ok(layout.width>layout.editorWidth,'Navigation spans both panes');
+   assert.ok(layout.steps.length>1&&layout.icons,'Named SVG controls');
+   assert.deepEqual(layout.steps,layout.steps.map((_,i)=>String(i+1).padStart(2,'0')));
+   assert.equal(layout.rows,1,'One row of section icons');
+   assert.match(layout.active,/gradient/,'Selected section is highlighted');
    const editor=page.locator(".ops-event-fixed-content").first();assert.ok((await editor.boundingBox()).width>=450,"Editor remains readable");
    const remove=page.locator(".ops-event-preview-tools [data-ops-action='event-workspace-task:remove-event']");
    await remove.click();assert.deepEqual(await page.evaluate(()=>window.lastPOTask),{task:"remove-event",id:"acceptance-event"},"Removal opens existing permission-gated review");
