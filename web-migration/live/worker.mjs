@@ -1,6 +1,10 @@
 import {runSalesReminders} from './sales-studio.mjs';
 import {setTeamLogin,teamProfile} from './team-logins.mjs';
 import {EVENT_TYPES as proposalTypes} from './public/event-sheet-templates.mjs';
+async function proposalBrand(db){
+ const profile=await db.prepare("SELECT company_name AS name,address,phone,email,website,registration_number AS registration,vat_number AS vat FROM po_company_profile WHERE singleton=1").first();
+ return {...profile,logo:await loadCompanyLogo(db)};
+}
 import {salesRoute} from "./sales.mjs";
 import {eventSheetCreationOptions,createPlanningEventFromSheet} from "./weekly-planning.mjs";
 import {stagingEnabled,productionMenuEnabled} from "./public/menu-staging-origin.mjs";
@@ -310,7 +314,7 @@ async function route(request,env){
   if(!session)return anonymous();
   const access=await planningAccess(env.DB,session);
   const proposalsEnabled=proposalsAvailable(u.origin,env);
-  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||access.role==="Finance"||!!await teamProfile(env.DB,session.id).catch(()=>null));
+  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||access.role==="Finance"||access.role==="GM"||!!await teamProfile(env.DB,session.id).catch(()=>null));
   return json({...publicProfile(session),proposalsEnabled,proposalAccess,planningOnly:access.exclusive,planningRole:access.role});
  }
  if(path==="/api/auth/logout"&&method==="POST"){
@@ -337,7 +341,7 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
-  return salesRoute(request,env,{session,profileFor:teamProfile,options:async()=>{
+  return salesRoute(request,env,{brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async()=>{
    const options=await eventSheetCreationOptions(env.DB,session,access);
    const {venues}=await loadLookupMasters(env.DB);
    const choices=options.ok?options.venues:venues;
@@ -494,7 +498,7 @@ export default {
  },
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
- if(path==="/proposal"&&proposalsAvailable(url.origin,env))return salesRoute(request,env);
+ if(path==="/proposal"&&proposalsAvailable(url.origin,env))return salesRoute(request,env,{brand:()=>proposalBrand(env.DB)});
  if(path==="/client-review"||path==="/api/client-review"){
   if(!clientCollaborationEnabled(url.origin,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   if(path==="/client-review"){

@@ -27,7 +27,20 @@ const list=(v,n=80)=>{check(Array.isArray(v)&&v.length<=n);return v};
 export const total=d=>d.lines.reduce((n,l)=>n+(l.extra?0:l.price*l.qty),0);
 export function clean(x,opts,profile){
  const venue=opts.venues.find(v=>v.id===x.venueId);
- const d={title:str(x.title,100),client:str(x.client),email:str(x.email),phone:str(x.phone),date:date(x.date),type:opts.eventTypes.includes(x.type)?x.type:'Other',venueId:venue?.id||'',venue:venue?.name||'',hall:str(x.hall,65),venueContact:str(x.venueContact,500),address:str(x.address,500),intro:str(x.intro,3000),terms:str(x.terms,18000),follow:str(x.follow,10),notes:str(x.notes,3000),profile,media:list(x.media,12).map(i=>str(i,40))};
+ const d={title:str(x.title,100),client:str(x.client),email:str(x.email),phone:str(x.phone),date:x.date?date(x.date):'',type:opts.eventTypes.includes(x.type)?x.type:'Other',venueId:venue?.id||'',venue:venue?.name||'',hall:str(x.hall,65),venueContact:str(x.venueContact,500),address:str(x.address,500),intro:str(x.intro,3000),terms:str(x.terms,18000),follow:str(x.follow,10),notes:str(x.notes,3000),profile,media:list(x.media,12).map(i=>str(i,40))};
+ if(x.lead){
+  const l=x.lead;
+  d.lead={};
+  for(const key of ['status','source','referral','first','last','mobile','company','line1','line2','town','county','postcode','preference','venue1','venue2','venueTown','venueCounty','venuePostcode','secondFirst','secondLast','secondPhone','secondMobile','secondEmail','manager','caterer','typeId','originalStatus'])
+   d.lead[key]=str(l[key],240);
+  for(const key of ['brief','guestNotes','chef','allergens'])d.lead[key]=str(l[key],3000);
+  for(const key of ['approx','dayAdults','dayChildren','eveningAdults','eveningChildren','budget'])
+   if(l[key]!==undefined&&l[key]!=='')d.lead[key]=money(l[key]);
+  d.lead.received=l.received?date(l.received):'';
+  check(['','Enquiry','Provisional','Cancelled'].includes(d.lead.status),'Confirmation requires approval');
+  check(!l.start||/^([01]\d|2[0-3]):[0-5]\d$/.test(l.start),'Check start time');
+  d.lead.start=l.start||'';
+ }
  check(d.title&&d.client,'Enter event title and client');
  d.sessions=list(x.sessions,20).map(m=>({name:str(m.name,48),pax:money(m.pax),hall:str(m.hall,65),time:str(m.time,5)}));
  d.lines=list(x.lines).map(l=>({title:str(l.title),category:str(l.category),description:str(l.description,4000),style:str(l.style),cuisine:str(l.cuisine),media:str(l.media,40),qty:money(l.qty),price:money(l.price),extra:l.extra===true}));
@@ -38,11 +51,12 @@ export function clean(x,opts,profile){
  return d;
 }
 export function ready(d){
+ check(d.date&&d.lead?.status!=='Cancelled','Set the event date and reopen cancelled enquiries before sharing');
  check(d.venue&&d.terms&&d.profile?.display_name&&d.email&&d.sessions.length&&d.sessions.every(m=>m.name&&m.pax&&m.pax<=100000)&&new Set(d.sessions.map(m=>m.name.toLowerCase())).size===d.sessions.length,'Complete the venue, terms, email, Sales profile and sessions');
  check(total(d)>0&&d.lines.every(l=>l.title&&l.qty),'Complete package and quantities');
  check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
-export function visible({notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+export function visible({lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
 export function supplements(d){
  return (d.requests||[]).flatMap(({quote:q})=>q?.status==='accepted'?[{name:q.description,due:q.due,amount:q.amount}]:[]);
 }
@@ -60,7 +74,7 @@ export async function stripe(env,path,body,key){
  const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,{headers,method:body?'POST':'GET',body:body?new URLSearchParams(body):undefined});
  check(r.ok,'Stripe test session unavailable');const c=await r.json();check(c.livemode===false);return c;
 }
-export async function salesRoute(request,env,{session,options,create,profileFor}={}){
+export async function salesRoute(request,env,{session,options,create,profileFor,brand=async()=>({})}={}){
  const {DB:db,EVENT_LOGOS:bucket}=env,url=new URL(request.url),client=!session,actor=client?'Client':session.id;
  const live=url.origin===PRODUCTION_ORIGIN;
  const mediaPrefix=live?'sales/production/':'sales/staging/';
@@ -69,8 +83,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
   if(client&&request.method==='GET')return salesPage(true,live);
   const admin=session?.role==='Admin',finance=admin||!!session?.finance||session?.planningRole==='Finance';
   const profile=client?null:profileFor?await profileFor(db,actor):await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
-  const sales=admin||!!profile;
-  check(client||sales||finance,'Sales access required',403);
+  const sales=admin||!!profile,director=session?.planningRole==='GM';
+  check(client||sales||finance||director,'Sales access required',403);
   if(request.method==='GET')return salesPage(false,live);
   check(request.method==='POST'&&request.headers.get('Origin')===url.origin,'Invalid origin',403);
   if(!client&&url.searchParams.has('upload')){
@@ -103,19 +117,19 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    return res({ok:true});
   }
   if(!client&&action==='list'){
-   const rows=await all("SELECT id,stage,rev,updated,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0);
+   const rows=await all("SELECT id,stage,rev,updated,json_extract(data,'$.lead.status') booking,json_extract(data,'$.lead.source') source,json_extract(data,'$.schedule[0].amount') deposit,json_extract(data,'$.approval.at') approvedAt,(SELECT coalesce(sum(amount),0) FROM sales_receipts WHERE case_id=sales_cases.id) paid,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 OR (?=1 AND stage='Signed') ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0,director?1:0);
    const opts=sales?await options():{};
-   return res({ok:true,rows,profile,admin,finance,sales,studio:sales?await settings(db):null,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
+   return res({ok:true,rows,brand:sales?await brand():{},profile,admin,finance,director,sales,studio:sales?await settings(db):null,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
    const proof=await hash(id+':'+str(x.token,70)+':'+str(x.code,50));
    check(row?.invitation===proof&&row.expires>now(),'Invitation unavailable. Check the full link and separate code.',403);
-  }else check(!row||admin||row.owner===actor||finance,'Not assigned',403);
+  }else check(!row||admin||row.owner===actor||finance||(director&&row.stage==='Signed'),'Not assigned',403);
   const write=sales&&(!row||admin||row.owner===actor),d=row?JSON.parse(row.data):null;
   if(action==='catalogue'&&(sales||client))return res({ok:true,...await catalogue(db)});
   if(action==='media'){
-   check((client?mediaIds(d).includes(x.media):sales)&&/^[a-f0-9-]{36}$/.test(x.media),'Unavailable',403);
+   check((client?mediaIds(d).includes(x.media):sales||((director||finance)&&row&&mediaIds(d).includes(x.media)))&&/^[a-f0-9-]{36}$/.test(x.media),'Unavailable',403);
    const obj=await bucket.get(mediaPrefix+x.media);check(obj,'Unavailable',404);
    return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
   }
@@ -148,7 +162,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
 
    if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
    const gallery=d.media?.length?await all("SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
-   return res({ok:true,id,gallery,design:clientConfig(config),done:completion(d),expires:row.expires,
+   return res({ok:true,id,gallery,brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client?[]:await all('SELECT kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60',id),
     delivery:client?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
     supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
@@ -273,8 +287,15 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    await persist(row.stage,d);
    return res({ok:true,id});
   }
+  if(action==='approve'&&director){
+   check(row.stage==='Signed'&&!d.approval&&!row.event_id,'Approval unavailable',409);
+   const reason=str(x.reason,500);check(reason,'Enter the Director approval reason');
+   await persist('Signed',{...d,approval:{actor,reason,at:now()}});
+   return res({ok:true,id});
+  }
   if(action==='confirm'&&write){
    check(row.stage==='Signed'&&!row.event_id,'Already released',409);
+   check(d.approval?.actor||(d.schedule[0]?.amount>0&&paid>=d.schedule[0].amount),'Record the full deposit or obtain Director approval before confirmation');
    await persist('Releasing',d);
    const result=await create({title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:d.sessions.map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall}))});
    if(!result.ok){

@@ -7,7 +7,14 @@ export const studioStyle=`
 a{color:#15535a}.social a{border-radius:40px;border:1px solid #aa8035;padding:8px 15px;text-decoration:none}
 .dark a{background:#143d43;color:white}.simple a{border:none;text-decoration:underline}
 dialog{width:min(850px,96vw);max-height:94dvh;border:1px solid #b99852;border-radius:10px;padding:20px;color:#153d43}
-dialog img{max-height:75vh}.ribbon img{cursor:zoom-in}dialog::backdrop{background:#153d43aa}
+dialog img{max-height:75vh}.ribbon img{cursor:zoom-in;object-fit:cover}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.toolbar>label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar select{width:auto;max-width:100%}
+.toolbar details{padding:8px 14px;margin:0}
+.toolbar details[open]{flex-basis:100%}
+@media(max-width:600px){.toolbar{font-size:13px}.toolbar button,.toolbar details{padding:7px}.toolbar label{font-size:12px}.toolbar select{font-size:14px}}
+dialog::backdrop{background:#153d43aa}
 progress{width:100%;accent-color:#18615a}section.warn{border:2px solid #b07422}
 @media print{body.document>*:not(dialog){display:none!important}body.document dialog{position:static;width:100%;padding:0;overflow:visible;max-height:none;border:none}dialog{break-inside:auto}}
 `;
@@ -30,9 +37,13 @@ function settingsPage(){
  el(main,'small','ADMIN   /   SETTINGS   /   VERSION '+version);
  el(main,'h1','Event proposals');
  p(main,'Defaults apply to new drafts. Existing terms and instalments stay with each proposal. Reminder rules and appearance apply to current invitations.');
- const terms=fold(main,'Terms, payment conditions & introduction');terms.open=true;
+ const company=fold(main,'Company profile · About Ragasaan');company.open=true;
+ p(company,'Logo and contact details come from Master Settings.');
+ companyCard(company,meta.brand);
+ field(company,'About Ragasaan',c,'intro','area').rows=5;
+ const terms=fold(main,'Contract & payment templates');terms.open=true;
  field(terms,'Ragasaan terms & conditions',c,'terms','area').rows=8;
- field(terms,'Payment terms',c,'payment','area');field(terms,'Welcome message',c,'intro','area');
+ field(terms,'Payment terms',c,'payment','area');
  field(terms,'Invitation validity in days (1–365)',c,'validDays','number');
  const plan=fold(main,'Instalment defaults'),rows=el(plan,'div');
  function redraw(){
@@ -63,7 +74,7 @@ function settingsPage(){
  ['gallery','autoGallery','progress','countdown','comparison','appointments','documents','activity','languages','social'].forEach((k,i)=>field(g,names[i],c.features,k,'checkbox'));
  field(appearance,'Appointment booking URL · HTTPS',c,'booking','url');
  p(appearance,'Manage private photos, clips and captions in the Sales gallery. Choose a personal welcome clip in each proposal.');
- const socials=fold(main,'Social profiles & footer design');
+ const socials=fold(main,'Social media links & footer design');
  field(socials,'Style',c,'theme','select',['Gold outline','Dark teal','Simple text']);const sg=grid(socials);
  for(const k of Object.keys(c.social))field(sg,k,c.social,k,'url');
  const preview=el(socials,'div');socials.oninput=()=>{preview.replaceChildren();footer(preview,c)};socials.oninput();

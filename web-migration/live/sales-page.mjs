@@ -1,7 +1,8 @@
+import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
 export function salesPage(client,live=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+'</style><body><header><strong>ragasaan</strong> &nbsp; / &nbsp; '+(client?'Your event':'Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const client='+client+',liveProposal='+live+';'+studioCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src blob:; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+'</style><body><header><strong>ragasaan</strong> &nbsp; / &nbsp; '+(client?'Your event':'Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const client='+client+',liveProposal='+live+';'+studioCode+enquiryCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src data: blob:; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const style=`
 *{box-sizing:border-box}body{margin:0;background:#f5f2ea;color:#202e31;font:15px/1.55 system-ui}
@@ -13,6 +14,12 @@ label{display:block;font-size:14px;margin:6px 0;min-width:0}input,textarea,selec
 button{background:#165058;color:#fff;cursor:pointer;padding:8px 14px;margin:5px 5px 5px 0;border-color:#165058}button:hover{background:#286770}button:disabled{opacity:.55}.sub{background:white;color:#164147;border-color:#b69960}.sub:hover{background:#f7edd4}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}.hero{text-align:center;padding:42px 18px;background:linear-gradient(135deg,#fff,#faf2df)}.hero small{margin:0 0 18px;letter-spacing:3px}.line{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #e1d8bd;padding:9px 0;flex-wrap:wrap}
 img,video{width:100%;max-height:370px;object-fit:contain;border-radius:7px}figure{margin:10px 0}figcaption{color:#76613c;font-size:13px}.scroll{max-height:390px;overflow:auto}.actions{position:sticky;bottom:0;padding:6px;background:#f5f2ea}
+.hero:has(.cover){padding-top:0;overflow:hidden}.hero:has(.cover):before{display:none}
+.cover{margin:0 -18px 16px}.cover figure{margin:0}.cover img{height:clamp(180px,30vw,340px);width:100%;object-fit:cover;border-radius:0;display:block}.cover figcaption{display:none}
+.ribbon img{object-fit:cover}.brand{text-align:center;padding:12px}.brand img{display:block;max-width:210px;max-height:88px;margin:0 auto 14px}.brand p{font-size:14px;margin:4px auto;color:#505653}
+.story{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;align-items:center;padding:clamp(18px,4vw,46px)}
+.story h2{font-size:34px;color:#18484a}.story p{line-height:1.8}.story figure{background:#143e41;text-align:center;padding:12px;border-radius:9px}.story figcaption{color:#ecd7ac}
+.hero progress{display:block;margin:12px 0}.hero h1{font-size:clamp(35px,5.4vw,66px)}.hero:before{content:"";display:block;width:58px;margin:0 auto 18px;border-top:2px solid #b08946}
 body{overflow-wrap:anywhere}.line>*{min-width:0}figure{min-width:0}
 @media(max-width:540px){header small{float:none;padding:0}main{padding:10px}.hero{padding:24px 12px}.grid{grid-template-columns:minmax(0,1fr)}button,summary{min-height:44px}button{margin-right:0}.actions{position:static}}
 @media print{@page{size:A4;margin:14mm}header small,button,.screen,#notice,video,.actions{display:none!important}body{background:white;font-size:11pt}section,article{border:0;padding:5px}article,figure,.line{break-inside:avoid}h2{background:#efe4cb;padding:6px;break-after:avoid}.hero{padding:90px 0}main{padding:0}img{max-height:250px}}
@@ -40,7 +47,7 @@ if(client){
 const el=(root,tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;root.append(n);return n};
 const panel=(root,title,cls)=>{const n=el(root,'section',null,cls);if(title)el(n,'h2',title);return n};
 const fold=(root,title)=>{const n=el(root,'details',null,'screen');el(n,'summary',title);return n};
-const grid=r=>el(r,'div',null,'grid'),p=(r,t)=>el(r,'p',t),gbp=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'}),date=v=>new Date(v).toLocaleDateString('en-GB',{dateStyle:'long'});
+const grid=r=>el(r,'div',null,'grid'),p=(r,t)=>el(r,'p',t),gbp=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'}),date=v=>!v?'Date to be agreed':new Date(v).toLocaleDateString('en-GB',{dateStyle:'long'});
 const alertUser=e=>notice.textContent=e.message||String(e);
 function clear(){urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
 function btn(r,t,fn,cls=''){const n=el(r,'button',t,cls);n.type='button';n.onclick=async()=>{n.disabled=true;notice.textContent='';try{await fn(n)}catch(e){alertUser(e)}finally{n.disabled=false}};return n}
@@ -67,6 +74,7 @@ async function media(root,key,title){
  const v=blob.type.startsWith('video/'),node=document.createElement(v?'video':'img');
  if(v){node.controls=true;node.playsInline=true;node.preload='metadata'}else node.alt=title;
  if(!v){node.tabIndex=0;node.onkeydown=e=>{if(e.key==='Enter')node.click()}}node.src=URL.createObjectURL(blob);urls.push(node.src);wrap.replaceChildren(node);el(wrap,'figcaption',title)}
+ if(root.classList.contains('cover')){show().catch(alertUser);return}
  if(root.classList.contains('ribbon')){
   const observer=new IntersectionObserver(entries=>{
    if(!entries.some(e=>e.isIntersecting))return;
@@ -83,38 +91,46 @@ async function media(root,key,title){
 
 }
 async function home(){
- id='';rev=0;meta=await api('list');clear();el(main,'h1','Enquiries & proposals');
+ id='';rev=0;meta=await api('list');clear();el(main,'h1','Event proposals');
+ btn(main,'← Dashboard',()=>location.assign('/'),'sub');
+ pipeline(main,draw);
  if(meta.admin){
   btn(main,'Settings · Event proposals',settingsPage,'sub');
   if(location.hash==='#settings'){history.replaceState(null,'',location.pathname);settingsPage();return}
  }
  if(meta.sales&&!meta.profile)p(main,'Sharing requires a Sales profile. Link your login to an active contact with an email in Ragasaan Team and enable Sales. Save the draft again after linking.');
- if(meta.sales)btn(main,'+ New enquiry',()=>edit({terms:meta.studio.config.terms,payment:meta.studio.config.payment,intro:meta.studio.config.intro,version:meta.studio.version,client:'',title:'',type:meta.types[0],sessions:[{name:'Dinner',pax:0}],media:[],lines:[],schedule:[]}));
+ if(meta.sales){btn(main,'+ New enquiry',()=>edit(draft()));importBox()}
  if(meta.admin)p(main,'Manage logins and Sales access in Ragasaan Team.');
  if(meta.sales){const box=fold(main,'Gallery · company film, venues & courses'),g=grid(box),v={};
  field(g,'Client-facing caption',v,'description');
  field(g,'Venue',v,'venue','select',[['','All venues'],...meta.venues.map(m=>m.name)]);
- const kind={use:'Venue'},use=field(g,'Show in',kind,'use','select',['Venue','Company intro','Menu','Food','Drinks','Décor','Personal welcome']);
+ const kind={use:'Venue'},use=field(g,'Show in',kind,'use','select',['Venue','Cover photo','Company intro','Company gallery','Menu','Food','Drinks','Décor','Personal welcome']);
  for(const [k,t] of Object.entries({cuisine:'Cuisine',style:'Serving style',course:'Course'}))field(g,t,v,k);
  const f=el(box,'input');f.type='file';f.accept='image/jpeg,image/png,image/webp,video/mp4,video/webm';
- btn(box,'Upload to private gallery',async()=>{if(!f.files[0]||f.files[0].size>40000000)throw Error('Select a JPEG, PNG, WebP, MP4 or WebM up to 40 MB');await api('upload',{...v,venue:kind.use==='Company intro'?'':v.venue||'',course:kind.use==='Menu'?v.course||'':kind.use},f.files[0]);await home();alertUser('Media saved')});
+ p(box,'New proposals use the latest cover photo and company introduction, the selected venue’s gallery and up to four company gallery items. Check the selection before sharing.');
+ btn(box,'Upload to private gallery',async()=>{
+ if(kind.use==='Cover photo'&&!f.files[0]?.type.startsWith('image/'))throw Error('Choose an image for the cover.');
+ if(kind.use==='Venue'&&!v.venue)throw Error('Choose the venue for this photo or film.');
+ if(!f.files[0]||f.files[0].size>40000000)throw Error('Select a JPEG, PNG, WebP, MP4 or WebM up to 40 MB');await api('upload',{...v,venue:['Cover photo','Company intro','Company gallery'].includes(kind.use)?'':v.venue||'',course:kind.use==='Menu'?v.course||'':kind.use},f.files[0]);await home();alertUser('Media saved')});
  const gal=grid(box);for(const item of meta.gallery){
   const card=el(gal,'article');media(card,item.id,item.description);
   if(meta.admin){const v={description:item.description};field(card,'Caption',v,'description');btn(card,'Update caption',async()=>{await api('caption',{media:item.id,previous:item.description,...v});await home()},'sub')}
  }}
  const search={},filter=field(main,'Find by event, owner, stage or client',search,'q','search'),rows=el(main,'div');
- function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
- const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',r.stage+(r.unanswered?' · '+r.unanswered+' awaiting reply':'')+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',r.title+' · '+r.client);p(text,date(r.date));btn(a,'Open',()=>openCase(r.id),'sub')}
+ function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>(queue==='All'||stageOf(r)===queue)&&JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
+ const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',[stageOf(r),r.stage,r.booking==='Provisional'?'Provisional':'',r.source].filter(Boolean).join(' · ')+(r.unanswered?' · '+r.unanswered+' awaiting reply':'')+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',r.title+' · '+r.client);p(text,date(r.date));btn(a,'Open',()=>openCase(r.id),'sub')}
  if(!rows.children.length)p(rows,'No matching enquiries.')}
  filter.addEventListener('input',draw);draw()
 }
 function edit(d){
  clear();el(main,'h1',id?'Edit proposal':'New enquiry');
+ leadForm(d);
  const box=panel(main,'Event details'),g=grid(box);
- for(const [key,t] of Object.entries({title:'Event title',client:'Client name',email:'Client email',phone:'Contact number',date:'Event date',follow:'Follow up (internal)'}))field(g,t,d,key,['date','follow'].includes(key)?'date':'text');
+ for(const [key,t] of Object.entries({title:'Event title',client:'Client name',email:'Client email',phone:'Telephone',date:'Event date',follow:'Follow up (internal)'}))field(g,t,d,key,['date','follow'].includes(key)?'date':'text').id=key==='client'?'clientName':'event-'+key;
  field(g,'Event type',d,'type','select',meta.types);
  const venue=field(g,'Venue',d,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
  field(g,'Suite or hall',d,'hall');const address=field(g,'Venue address',d,'address'),contact=field(g,'Client-facing venue contact',d,'venueContact');
+ address.id='venueAddress';
  btn(box,'Use venue directory details',()=>{
   const v=meta.venues.find(m=>m.id===d.venueId);
   if(!v?.address&&!v?.contact)throw Error('No directory details available. Enter the client-facing details manually.');
@@ -140,9 +156,19 @@ function edit(d){
   address.value=d.address='';contact.value=d.venueContact='';
   const venueName=meta.venues.find(m=>m.id===d.venueId)?.name;
   d.media=d.media.filter(id=>{const m=meta.gallery.find(x=>x.id===id);return !m?.venue||m.venue===venueName});
-  if(c.features.autoGallery&&venueName)d.media=[...new Set([...d.media,...meta.gallery.filter(m=>m.course==='Company intro'||m.course==='Venue'&&m.venue===venueName).map(m=>m.id)])].slice(0,12);
+  pickMedia(venueName);
   gallery();
- };gallery();
+ };
+ function pickMedia(name){
+  if(!c.features.autoGallery)return;
+  const intro=meta.gallery.find(m=>m.course==='Company intro'&&!m.venue);
+  const cover=meta.gallery.find(m=>m.course==='Cover photo'&&!m.venue);
+  const photos=meta.gallery.filter(m=>m.course==='Company gallery'&&!m.venue).slice(0,4);
+  const related=meta.gallery.filter(m=>m.course==='Venue'&&name&&m.venue===name);
+  d.media=[...new Set([cover?.id,intro?.id,...d.media,...related.map(m=>m.id),...photos.map(m=>m.id)].filter(Boolean))].slice(0,12)
+ }
+ if(!id)pickMedia(meta.venues.find(v=>v.id===d.venueId)?.name);
+ gallery();
  function repeat(title,key,blank,paint){
  const section=panel(main,title),rows=el(section,'div');
  function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');paint(card,grid(card),row);btn(card,'Remove',()=>{d[key].splice(i,1);draw();summary()},'sub')})}
@@ -159,7 +185,8 @@ function edit(d){
  tags.forEach(n=>n.onchange=suggest);venue.addEventListener('change',suggest);suggest();
  });
  const redrawPlan=repeat('Payment schedule','schedule',{amount:0},(r,g,l)=>{field(g,'Instalment',l,'name');field(g,'Due',l,'due','date');field(g,'Amount £',l,'amount','money')});
- btn(main,'Calculate default instalments',()=>{
+ btn(main,'Calculate default instalments',calculate);
+ function calculate(){
   const total=d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0);
   if(!total||!d.date)throw Error('Enter event date and package price first.');
   if(d.schedule.length&&!confirm('Replace existing instalments?'))return;
@@ -170,14 +197,23 @@ function edit(d){
    const due=new Date(Date.parse(d.date)-v.days*86400000).toISOString().slice(0,10);
    return {name:v.name,amount,due:v.booking||due<today?today:due}
   });redrawPlan();summary();dirty=true
- },'sub');
+ }
  reminderControls(main,d);
  field(main,'Payment terms',d,'payment','area');
  field(main,'Contract terms, cancellation policy and exclusions',d,'terms','area');
  const controls=el(main,'div',null,'actions'),sum=el(controls,'strong');
  function summary(){sum.textContent='Package '+gbp(d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0))+' · Scheduled '+gbp(d.schedule.reduce((n,l)=>n+l.amount,0))+'  '}
  summary();main.oninput=()=>{dirty=true;summary()};
- btn(controls,'Save & preview',async()=>{if(id&&!confirm('Save a new draft and close any current invitation?'))return;const r=await api('save',{data:d});await openCase(r.id)});
+ if(!id)btn(box,'Create enquiry',()=>save(true));
+ btn(controls,'Save & preview',()=>save(false));
+ async function save(quick){if(id&&!confirm('Save a new draft and close any current invitation?'))return;if(!d.schedule.length&&d.date&&d.lines.some(l=>!l.extra&&l.qty*l.price))calculate();
+ if(!d.client)d.client=[d.lead.first,d.lead.last].filter(Boolean).join(' ')||d.lead.company;
+ if(d.sessions.length===1&&!d.sessions[0].pax&&d.lead.approx)d.sessions[0].pax=d.lead.approx;
+ if(!d.title&&d.client)d.title=[d.client,d.type].filter(Boolean).join(' · ');
+ const r=await api('save',{data:d});
+ if(quick){queue='Enquiry';if(d.lead.status==='Cancelled')queue='Cancelled';await home();alertUser('Saved · '+d.title);return}
+ await openCase(r.id)
+ }
  btn(controls,'Cancel',()=>{if(!dirty||confirm('Discard unsaved changes?'))return home()},'sub')
 }
 function choices(root,d,request){
@@ -223,20 +259,32 @@ function choices(root,d,request){
 }
 async function openCase(key){
  id=key;const r=await api('open');rev=r.rev;design=r.design;const d=r.data;clear();main.oninput=null;
- const controls=el(main,'div',null,'screen');
+ const controls=el(main,'div',null,'screen toolbar');
  if(!client)btn(controls,'← Enquiries',home,'sub');
  btn(controls,'Print / save PDF',()=>print(),'sub');
  languages(controls);
- const hero=panel(main,'','hero');el(hero,'small','RAGASAAN   /   EVENT PROPOSAL   ·   '+id.slice(0,8).toUpperCase()+'   /   R'+rev);
- el(hero,'h1',d.title);p(hero,d.client+'   ·   '+date(d.date));el(hero,'strong',d.venue);el(hero,'small',r.stage+(r.event?' · Planning event created':''));
- if(d.intro)p(hero,d.intro);
+ const hero=panel(main,'','hero');
+ const gallery=d.media.map(id=>r.gallery.find(m=>m.id===id)).filter(Boolean);
+ const cover=design.features.gallery&&gallery.find(m=>m.course==='Cover photo');
+ if(cover)media(el(hero,'div',null,'cover'),cover.id,cover.description);
+ companyCard(hero,r.brand);
+ el(hero,'small','EVENT PROPOSAL   ·   '+id.slice(0,8).toUpperCase()+'   /   R'+rev);
+ el(hero,'h1',d.title);p(hero,d.client+'   ·   '+date(d.date));el(hero,'h3',d.venue);el(hero,'small',r.stage+(r.event?' · Planning event created':''));
+ 
  dashboard(hero,d,r);
  if(d.welcome)media(hero,d.welcome,'Personal welcome');
- const gallery=d.media.map(id=>r.gallery.find(m=>m.id===id)).filter(Boolean);
- if(design.features.gallery&&gallery.length){
-  const area=panel(main,'Gallery','screen'),strip=el(area,'div',null,'ribbon');
+ const intro=design.features.gallery&&gallery.find(m=>m.course==='Company intro');
+ if(d.intro||intro){
+  const story=el(main,'section',null,'story'),copy=el(story,'div');
+  el(copy,'small','OUR STORY');el(copy,'h2','About Ragasaan');p(copy,d.intro);
+  if(intro)media(story,intro.id,intro.description)
+ }
+ for(const atVenue of [true,false]){
+  const group=gallery.filter(m=>m!==cover&&m!==intro&&Boolean(m.venue)===atVenue);
+  if(!design.features.gallery||!group.length)continue;
+  const area=panel(main,atVenue?'Inside '+d.venue:'Gallery','screen'),strip=el(area,'div',null,'ribbon');
   strip.onclick=()=>track('Gallery');
-  for(const m of gallery)media(strip,m.id,m.description);
+  for(const m of group)media(strip,m.id,m.description);
   for(const dir of [-1,1])btn(area,dir<0?'← Previous':'Next →',()=>strip.scrollBy({left:dir*(strip.firstChild.offsetWidth+12),behavior:'smooth'}),'sub')
  }
  const info=grid(main),venue=panel(info,'Venue & contact'),sales=panel(info,'Your sales executive');
@@ -380,6 +428,18 @@ async function openCase(key){
   if(d.signature&&r.paid<total){if(r.stripe)btn(payments,'Stripe test checkout · next instalment',()=>act('pay'));else if(!liveProposal)p(payments,'Card checkout is not configured.');if(r.stripe)btn(payments,'Check payment status',()=>act('check'),'sub')}
  }else{
   const area=panel(main,'Sales workspace','screen');p(area,d.notes);
+  if(d.lead){
+   const details=fold(area,'Private enquiry details');
+   for(const [k,v] of Object.entries(d.lead))if(v!==''&&v!=null)line(details,k.replace(/[A-Z]/g,m=>' '+m.toLowerCase()),k==='budget'?gbp(v):String(v))
+  }
+  if(r.stage==='Signed'){
+   const due=d.schedule[0].amount;
+   p(area,d.approval?'Director approved · '+d.approval.reason:r.paid>=due?'Approved · deposit received':'Awaiting approval · '+gbp(due-r.paid)+' remaining on deposit');
+   if(meta.director&&!d.approval&&r.paid<due){
+    const v={};field(area,'Director approval reason',v,'reason');
+    btn(area,'Approve without full deposit',()=>{if(confirm('Approve this signed event without the full deposit? The balance will remain due.'))return act('approve',v)})
+   }
+  }
   if(r.expires&&Date.parse(r.expires)<Date.now())p(area,'Link expired · Reminders stopped. Create a fresh invitation to resume.');
   if(r.expires&&d.date>r.expires.slice(0,10))p(area,'This link expires before the event. Reminders after expiry require a renewed invitation.');
   if(r.delivery.some(v=>v.state==='Failed'))p(area,'Email delivery failed. Check reminder history.');
@@ -393,7 +453,7 @@ async function openCase(key){
    if(!d.profile?.display_name)p(area,'Sharing unavailable. Link the owner’s Sales profile in Ragasaan Team, then edit and save this draft.');
    else btn(area,'Create private link',async()=>{if(!confirm('Replace any previous invitation?'))return;const v=await act('share');const block=panel(main,'Private invitation','screen');p(block,'Send the code separately. Expires '+date(v.expires)+'.');for(const k of ['link','code'])field(block,k,v,k).readOnly=true;block.scrollIntoView()});
    btn(area,'Revoke link',()=>{if(confirm('Close client access?'))return act('revoke')},'sub');
-   if(r.stage==='Signed'&&meta.canCreate)btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
+   if(r.stage==='Signed'&&meta.canCreate&&(d.approval||r.paid>=d.schedule[0].amount))btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
   }
   if(meta.finance&&d.signature){const v={};field(area,'Bank reference',v,'reference');field(area,'Verified transfer £',v,'amount','money');btn(area,'Record verified bank transfer',()=>{if(confirm('Verified against the bank statement?'))return act('bank',v)});if(r.stripe)btn(area,'Check Stripe',()=>act('check'),'sub')}
   for(const a of r.history)line(area,'R'+a.rev+' · '+a.action,new Date(a.stamp).toLocaleString('en-GB'))
