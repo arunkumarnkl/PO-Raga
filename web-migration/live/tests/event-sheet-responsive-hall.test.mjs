@@ -122,3 +122,13 @@ test('new hall notes override legacy display without dropping stored setup field
  assert.ok(html.includes('data-hall-fixed="yes"'));
  assert.ok(html.includes('data-ops-action="hall-location-add"'));
 });
+
+test('Meal editor allocates eight columns including counters, package and remove',()=>{
+ const css=readFileSync(new URL('../public/operations-theme.css',import.meta.url),'utf8');
+ const widths=Array.from(css.matchAll(/\.ops-meal-session-table th:nth-child\((\d+)\)\{width:(\d+)%\}/g),m=>[Number(m[1]),Number(m[2])]);
+ assert.deepEqual(widths.map(([i])=>i),[1,2,3,4,5,6,7,8]);
+ assert.equal(widths.reduce((sum,[,w])=>sum+w,0),100);
+ assert.ok(widths[6][1]>=18 && widths[7][1]>=4);
+ assert.match(css,/\.ops-meal-session-table th\{white-space:nowrap/);
+ assert.match(css,/:has\(> \.ops-meal-session-table\)\{[^}]*overflow-x:auto/);
+});

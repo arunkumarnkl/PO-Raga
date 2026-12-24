@@ -2330,15 +2330,19 @@ body.ops-unified #workspace .dish-grid-table [data-dish-editing] :is(input,selec
 }
 
 @media screen{
-#ops-event-workspace .ops-meal-session-table{width:100%;table-layout:fixed;min-width:0}
-#ops-event-workspace .ops-meal-session-table th:nth-child(1){width:14%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(2){width:7%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(3){width:20%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(4){width:12%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(5){width:15%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(6){width:28%}
-#ops-event-workspace .ops-meal-session-table th:nth-child(7){width:4%}
-#ops-event-workspace .ops-meal-session-table :is(td,th){padding:2px 3px!important;overflow-wrap:anywhere;vertical-align:middle}
+/* Keep all eight meal fields accessible in the split editor. */
+#ops-event-workspace .ops-event-document-section:has(> .ops-meal-session-table){min-width:0!important;max-width:100%;overflow-x:auto!important}
+#ops-event-workspace .ops-meal-session-table{width:100%!important;table-layout:fixed;min-width:860px!important;max-width:none!important}
+#ops-event-workspace .ops-meal-session-table th:nth-child(1){width:12%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(2){width:8%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(3){width:18%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(4){width:13%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(5){width:14%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(6){width:9%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(7){width:21%}
+#ops-event-workspace .ops-meal-session-table th:nth-child(8){width:5%}
+#ops-event-workspace .ops-meal-session-table :is(td,th){padding:2px 3px!important;vertical-align:middle}
+#ops-event-workspace .ops-meal-session-table th{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
 #ops-event-workspace .ops-meal-session-table :is(input:not([type=hidden]),select,button){min-width:0!important;max-width:100%!important;width:100%!important;box-sizing:border-box;font-size:12px!important;height:28px!important;padding:2px 3px!important}
 #ops-event-workspace .ops-meal-session-table .dp-package-status{display:block;font-size:10px!important;line-height:1.2}
 #ops-event-workspace .ops-meal-session-table [data-course-select][data-missing-courses]{border-color:#ad7b24!important;color:#795000!important}
