@@ -1932,7 +1932,14 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const box=await separator.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+25);await page.mouse.down();await page.mouse.move(box.x-70,box.y+25,{steps:5});await page.mouse.up();
    assert.ok(Number(await separator.getAttribute("aria-valuenow"))>initial,"Pointer adjusts preview width");
    const enlarged=Number(await separator.getAttribute("aria-valuenow"));await separator.focus();await page.keyboard.press("ArrowRight");assert.ok(Number(await separator.getAttribute("aria-valuenow"))<enlarged,"Keyboard adjusts preview width");
-   assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4,"Four explicit columns");
+   assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),3,"Editor, divider and preview below the ribbon");
+   const ribbon=page.locator(".ops-event-fixed-nav");
+   assert.ok(await ribbon.evaluate(nav=>{
+    const bounds=nav.getBoundingClientRect(),panel=nav.parentElement.querySelector(".ops-event-fixed-content").getBoundingClientRect();
+    const tabs=[...nav.querySelectorAll('button[data-ops-pro-tab]:not([hidden])')];
+    return bounds.width>panel.width&&bounds.bottom<=panel.top+1&&tabs.length>1&&tabs.every((b,i)=>b.dataset.step===String(i+1).padStart(2,'0')&&b.querySelector("svg")&&b.getAttribute("aria-label")&&b.offsetTop===tabs[0].offsetTop)
+     &&getComputedStyle(nav.querySelector('[aria-current="location"]')).backgroundImage.includes("gradient");
+   }),"Full-width numbered icon row above the editor with a visible current section");
    const editor=page.locator(".ops-event-fixed-content").first();assert.ok((await editor.boundingBox()).width>=450,"Editor remains readable");
    const remove=page.locator(".ops-event-preview-tools [data-ops-action='event-workspace-task:remove-event']");
    await remove.click();assert.deepEqual(await page.evaluate(()=>window.lastPOTask),{task:"remove-event",id:"acceptance-event"},"Removal opens existing permission-gated review");
