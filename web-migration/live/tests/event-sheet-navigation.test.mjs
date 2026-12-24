@@ -223,3 +223,14 @@ test("Planner sync uses the displayed sheet revision even if creation options ar
   assert.equal(read.options.canCreate,fallback!==null);
  }
 });
+
+test('Horizontal Event Sheet ribbon covers both groups and preserves section names',()=>{
+ const js=text('../public/operations-workspaces.mjs'),css=text('../public/operations-theme.css');
+ const icons=JSON.parse(js.split('const eventIcons=')[1].split(';')[0]);
+ for(const key of ["sheet","management","details","menu","floor","itinerary","setup","drinks","staffing","orders","suppliers","arrangements","personalisation","client-portal","tasting","client","finance","approval-department-handover","prints","other"])assert.ok(icons[key]?.startsWith('M'),key);
+ assert.match(js,/ribbonCounts\[b.dataset.ribbonGroup\]/);
+ assert.ok(js.includes("b.setAttribute('aria-label',b.title)"));
+ assert.ok(css.includes('grid-area:1 / 1 / 2 / -1!important'));
+ assert.ok(css.includes('content:attr(data-step)'));
+ assert.ok(css.includes('overflow:auto hidden!important'));
+});

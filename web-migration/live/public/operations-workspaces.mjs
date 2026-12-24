@@ -1555,6 +1555,41 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.dataset.ribbonGroup=groupOf(b.dataset.opsProTab);
    const managementOrder=[['CLIENT MANAGEMENT',['client-portal','tasting','client']],['FINANCE',['finance']],['APPROVAL & DOCUMENTS',['approval-department-handover','prints','other']]];
    for(const [label,keys] of managementOrder){const items=keys.map(key=>nav.querySelector('[data-ops-pro-tab="'+key+'"]')).filter(Boolean);if(!items.length)continue;const heading=document.createElement('div');heading.className='ops-ribbon-group-title';heading.dataset.ribbonGroup='management';heading.textContent=label;nav.append(heading,...items);}
+   const eventIcons={
+  "sheet": "M6 3h9l4 4v14H5V3h1M14 3v6h5M9 13h6m-6 4h6",
+  "management": "M3 7h18v13H3zM9 7V4h6v3M3 12q9 4 18 0M12 12v3",
+  "details": "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2",
+  "menu": "M3 4v5q3 5 6 0V4M6 4v17M18 3q-6 3-5 11h5m0-11v18",
+  "floor": "M3 3h18v18H3zM3 12h5m4 0h9M12 3v5m1 4v5",
+  "itinerary": "M12 3a9 9 0 1 0 .01 0M12 7v5l4 2",
+  "setup": "M12 6a6 6 0 1 0 .01 0M10 2h4M10 22h4M2 10v4m20-4v4M4 5l1-1m14 0 1 1M4 19l1 1m14 0 1-1",
+  "drinks": "M6 3h12l-1 7a5 5 0 0 1-10 0L6 3M7 8h10m-5 7v6m-4 0h8",
+  "staffing": "M9 4a3.5 3.5 0 1 0 .01 0M2 20v-1a7 6 0 0 1 14 0v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6",
+  "orders": "M4 4h16v17H4zM9 2h6v5H9zM8 12l1 1 2-3m2 2h3m-8 5h8",
+  "suppliers": "M2 5h12v12H8m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M6 15a2 2 0 1 0 .01 0M18 15a2 2 0 1 0 .01 0",
+  "arrangements": "M12 21V11M12 16Q4 16 3 11q7 0 9 5m0 3q8 0 9-6-7 0-9 6M12 11Q3 8 7 3l3 2 2-3 2 3 3-2q4 5-5 8",
+  "personalisation": "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4M13 21h8",
+  "client-portal": "M3 4h18v14H3zM8 21h8m-4-3v3M9 11h6m-3-3 3 3-3 3",
+  "tasting": "M2 18h20M4 15a8 8 0 0 1 16 0H4M12 7V4m-2 0h4",
+  "client": "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15M5 9h4m6 0h4M5 13h4m6 0h4",
+  "finance": "M17 6a5 5 0 0 0-9 3v6q0 3-3 4h14M5 12h10",
+  "approval-department-handover": "M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6",
+  "prints": "M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM17 11h1",
+  "other": "M2 5h8l2 3h10v12H2zM2 11h20"
+};
+   const ribbonIcon=(button,key)=>{
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'path');
+    svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox','0 0 24 24');
+    line.setAttribute('d',eventIcons[key]||eventIcons.sheet);svg.append(line);button.prepend(svg);
+   };
+   for(const [key,b] of groupButtons){b.title=b.textContent;b.setAttribute('aria-label',b.title);ribbonIcon(b,key);}
+   const ribbonCounts={sheet:0,management:0};
+   for(const b of nav.querySelectorAll('button[data-ops-pro-tab]')){
+    const name=document.createElement('span');name.dataset.ribbonLabel='';name.textContent=b.textContent.trim();
+    b.title=name.textContent;b.setAttribute('aria-label',b.title);b.replaceChildren(name);
+    b.dataset.step=String(++ribbonCounts[b.dataset.ribbonGroup]).padStart(2,'0');
+    ribbonIcon(b,b.dataset.opsProTab);
+   }
    function updateRibbonGroup(which){const group=groupOf(which);nav.dataset.ribbonGroupActive=group;for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));for(const node of nav.querySelectorAll('[data-ribbon-group]'))node.hidden=node.dataset.ribbonGroup!==group;}
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
@@ -1571,7 +1606,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     setInactive(main,!hasForm);
     for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:which==='other'?node===venuePrep:node!==chosen);
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
-    const activeTitle=[...nav.querySelectorAll('[data-ops-pro-tab]')].find(b=>b.dataset.opsProTab===which)?.textContent?.trim();
+    const current=nav.querySelector('[aria-current="location"][data-ops-pro-tab]');
+    const activeTitle=current?.querySelector('[data-ribbon-label]')?.textContent?.trim();
+    requestAnimationFrame(()=>{if(current?.isConnected&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;});
     if(activeTitle&&!root.hidden)document.dispatchEvent(new CustomEvent('ops:event-section-title',{detail:{title:(groupOf(which)==='management'?'Event Management · ':'')+activeTitle}}));
    };
    const requested=state.eventSectionView==='overview'?(validTabs.has(remembered.last)?remembered.last:'details'):state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
