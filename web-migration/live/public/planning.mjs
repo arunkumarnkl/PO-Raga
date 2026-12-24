@@ -2424,6 +2424,11 @@ return {
  async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
  async openEventAction(id,task){
   close();await refreshPlanning();const e=event(id);if(!e)throw Error("Event is no longer accessible.");
+  // A refresh may have selected a different event behind the order dialog.
+  if(tab==="Plan"&&eventView==="folder"){
+   folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);
+   chooseFolder(e);render();
+  }
   if(task==="staffing"&&rights.staffView!==false){staffCalcPanel(e);return;}
   if(task==="drinks-po"&&(role==="OPM"||editOwn(e))&&cfg.plannerPO){po(e);return;}
   const kinds={cclg:"CCLG",linen:"Linen",furniture:"Furniture",ice:"Ice"};
