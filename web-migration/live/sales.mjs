@@ -110,7 +110,17 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(bytes.byteLength<=40000000&&({'image/jpeg':prefix(255,216,255),'image/png':prefix(137,80,78,71),'image/webp':String.fromCharCode(...a.slice(8,12))==='WEBP','video/mp4':String.fromCharCode(...a.slice(4,8))==='ftyp','video/webm':prefix(26,69,223,163)})[kind],'File format mismatch');
    const tags=['venue','cuisine','style','course'].map(tag);
    await bucket.put(mediaPrefix+id,bytes,{httpMetadata:{contentType:kind}});
-   try{await sql('INSERT INTO sales_gallery VALUES(?,?,?,?,?,?,?)',id,name,...tags,actor).run()}
+   try{
+    const insert=sql('INSERT INTO sales_gallery VALUES(?,?,?,?,?,?,?)',id,name,...tags,actor);
+    if(accountsEnabled){
+     const focus=tag('focus')||'Centre',replace=tag('replace');
+     check(['Top','Centre','Bottom','Left','Right'].includes(focus));
+     check(!replace||admin,'Admin only',403);
+     const writes=[insert,sql('INSERT INTO proposal_media_info(id,occasion,venue_id,focus,kind) VALUES(?,?,?,?,?)',id,tag('occasion'),tag('venueId'),focus,kind.startsWith('video/')?'video':'image')];
+     if(replace)writes.push(sql('INSERT INTO proposal_media_info(id,archived) VALUES(?,1) ON CONFLICT(id) DO UPDATE SET archived=1',replace));
+     await db.batch(writes)
+    }else await insert.run()
+   }
    catch(err){await bucket.delete(mediaPrefix+id);throw err}
    return res({ok:true,id});
   }
@@ -124,6 +134,13 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const result=await sql('INSERT OR IGNORE INTO sales_settings SELECT ?,?,?,? WHERE (SELECT coalesce(max(version),0) FROM sales_settings)=?',x.version+1,actor,now(),JSON.stringify(config),x.version).run();
    check(result.meta.changes,'Settings changed. Reload before saving.',409);
    return res({ok:true});
+  }
+  if(action==='galleryStatus'&&accountsEnabled){
+   check(admin&&typeof x.archived==='boolean','Admin only',403);
+   const key=str(x.media,40);
+   check(await sql('SELECT id FROM sales_gallery WHERE id=?',key).first());
+   await sql('INSERT INTO proposal_media_info(id,archived) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET archived=excluded.archived',key,+x.archived).run();
+   return res({ok:true})
   }
   if(action==='caption'){
    check(admin,'Admin only',403);
@@ -139,7 +156,9 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     for(const row of rows)row.paid+=adjustments.find(r=>r.id===row.id)?.amount||0;
    }
    const opts=sales?await options():{};
-   return res({ok:true,rows,brand:sales?await brand():{},profile,admin,finance,director,sales,studio:sales?await settings(db):null,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
+   const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
+   for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
+   return res({ok:true,rows,brand:sales?await brand():{},profile,admin,finance,director,sales,studio:sales?await settings(db):null,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
@@ -150,6 +169,13 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(action==='catalogue'&&(sales||client))return res({ok:true,...await catalogue(db)});
   if(action==='media'){
    check((client?mediaIds(d).includes(x.media):sales||((director||finance)&&row&&mediaIds(d).includes(x.media)))&&/^[a-f0-9-]{36}$/.test(x.media),'Unavailable',403);
+   if(accountsEnabled&&x.media.startsWith('ba6aa000-0000-4000-8000-')){
+    const info=await sql('SELECT asset FROM proposal_media_info WHERE id=?',x.media).first();
+    check(info&&/^asset-\d+\.(jpg|webp|png)$/.test(info.asset),'Unavailable',404);
+    const file=await env.ASSETS.fetch(new Request(new URL('/proposal-library/'+info.asset,url)));
+    check(file.ok&&file.headers.get('Content-Type')?.startsWith('image/'),'Image unavailable',404);
+    return new Response(file.body,{headers:{'Content-Type':file.headers.get('Content-Type'),'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}})
+   }
    const obj=await bucket.get(mediaPrefix+x.media);check(obj,'Unavailable',404);
    return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
   }
@@ -190,7 +216,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(action==='activity')return res({ok:true});
 
    if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
-   const gallery=d.media?.length?await all("SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
+   const gallery=d.media?.length?await all(accountsEnabled?"SELECT g.id,g.description,g.course,g.venue,i.focus,i.kind,CASE WHEN i.source='AI' THEN 1 ELSE 0 END ai FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id WHERE g.id IN (SELECT value FROM json_each(?))":"SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
    return res({ok:true,id,gallery,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client?[]:await all('SELECT kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60',id),
     delivery:client?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
@@ -390,7 +416,7 @@ async function validatePicks(db,d,x){
      check(dish,'Dish changed. Reload the menu.');
      check(['Canapés','Starter','Main Course','Dessert','Live Station','Other'].includes(pick.course),'Select a course');
      check(!selections.some(s=>s.id===dish.id&&s.session===pick.session&&s.course===pick.course),'Dish already selected');
-     selections.push({id:dish.id,name:dish.name,revision:dish.revision,recipeRevision:dish.recipeRevision,session:sessionFor(pick),course:str(pick.course,60)});
+     selections.push({id:dish.id,name:dish.name,cuisine:dish.cuisine,revision:dish.revision,recipeRevision:dish.recipeRevision,session:sessionFor(pick),course:str(pick.course,60)});
     }
     for(const pick of list(x.drinks,20)){
      const pkg=menu.packages.find(m=>m.id===pick.id);

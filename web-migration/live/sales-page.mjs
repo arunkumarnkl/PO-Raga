@@ -20,9 +20,10 @@ img,video{width:100%;max-height:370px;object-fit:contain;border-radius:7px}figur
 .story{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;align-items:center;padding:clamp(18px,4vw,46px)}
 .story h2{font-size:34px;color:#18484a}.story p{line-height:1.8}.story figure{background:#143e41;text-align:center;padding:12px;border-radius:9px}.story figcaption{color:#ecd7ac}
 .hero progress{display:block;margin:12px 0}.hero h1{font-size:clamp(35px,5.4vw,66px)}.hero:before{content:"";display:block;width:58px;margin:0 auto 18px;border-top:2px solid #b08946}
+ .ribbon figure:empty{min-height:160px}.photoGrid,.examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}.photoGrid article{min-width:0;background:white}.photoGrid img,.examples img,.ribbon figure img{width:100%;aspect-ratio:4/3;height:auto;object-fit:cover}.examples .wide img,.cover figure img{aspect-ratio:16/9;height:auto;max-height:none;object-fit:cover}.examples .upright img{aspect-ratio:4/5}.focusTop{object-position:top}.focusBottom{object-position:bottom}.focusLeft{object-position:left}.focusRight{object-position:right}
 body{overflow-wrap:anywhere}.line>*{min-width:0}figure{min-width:0}
 @media(max-width:540px){header small{float:none;padding:0}main{padding:10px}.hero{padding:24px 12px}.grid{grid-template-columns:minmax(0,1fr)}button,summary{min-height:44px}button{margin-right:0}.actions{position:static}}
-@media print{@page{size:A4;margin:14mm}header small,button,.screen,#notice,video,.actions{display:none!important}body{background:white;font-size:11pt}section,article{border:0;padding:5px}article,figure,.line{break-inside:avoid}h2{background:#efe4cb;padding:6px;break-after:avoid}.hero{padding:90px 0}main{padding:0}img{max-height:250px}}
+@media print{.proposalPhotos .ribbon{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.proposalPhotos .ribbon figure{padding:4px}.proposalPhotos figure:not(:has(img)){display:none}.cover figure img{max-height:100mm}.hero:has(.cover){padding:0 14px 12px}@page{size:A4;margin:14mm}header small,button,.screen,#notice,video,.actions{display:none!important}body{background:white;font-size:11pt}section,article{border:0;padding:5px}article,figure,.line{break-inside:avoid}h2{background:#efe4cb;padding:6px;break-after:avoid}.hero{padding:90px 0}main{padding:0}img{max-height:250px}}
 `;
 const script=String.raw`
 const main=document.querySelector('main'),notice=document.querySelector('#notice');
@@ -67,29 +68,100 @@ async function api(action,extra={},file){
  if(action==='media'&&r.ok)return r.blob();
  const obj=await r.json();if(!r.ok)throw Error(obj.error||'Request failed');return obj
 }
-async function media(root,key,title){
+async function media(root,key,title,item={}){
+ if((item.ai||item.source==='AI')&&!title.includes('AI illustration'))title+=' · AI illustration';
  if(!key)return;
  const wrap=el(root,'figure');
  async function show(){const blob=await api('media',{media:key});if(!wrap.isConnected)return;
  const v=blob.type.startsWith('video/'),node=document.createElement(v?'video':'img');
- if(v){node.controls=true;node.playsInline=true;node.preload='metadata'}else node.alt=title;
+ if(v){node.controls=true;node.playsInline=true;node.preload='metadata'}else {node.alt=title;node.className='focus'+(item.focus||'Centre')}
  if(!v){node.tabIndex=0;node.onkeydown=e=>{if(e.key==='Enter')node.click()}}node.src=URL.createObjectURL(blob);urls.push(node.src);wrap.replaceChildren(node);el(wrap,'figcaption',title)}
  if(root.classList.contains('cover')){show().catch(alertUser);return}
+ if(root.closest('.photoGrid')&&item.kind!=='video'&&item.kind){show().catch(()=>{wrap.textContent='Photo unavailable · replace or retry'});return}
  if(root.classList.contains('ribbon')){
+  if(item.kind==='image')show().catch(alertUser);else{
   const observer=new IntersectionObserver(entries=>{
    if(!entries.some(e=>e.isIntersecting))return;
    observer.disconnect();show().catch(alertUser)
   },{root});
-  observer.observe(wrap);
+  observer.observe(wrap);}
   wrap.addEventListener('click',e=>{
    const source=e.target;if(source.tagName!=='IMG')return;
    const box=el(document.body,'dialog');btn(box,'Close',()=>box.close(),'sub');
    const image=el(box,'img');image.alt=title;image.src=source.src;box.onclose=()=>box.remove();box.showModal()
   })
  }
- btn(wrap,'View '+title,show,'sub');
+ if(!root.classList.contains('ribbon'))btn(wrap,'View '+title,show,'sub');
 
 }
+const galleryCategories=['Venue','Cover photo','Company intro','Wedding film','Company gallery','Staff appearance','Food service','Buffet setup','Food','Drinks','Décor','Live station','Menu','Personal welcome'];
+const serviceOptions=['Buffet','Table service','Plated','Passed Canapés','Live Station','Thali','Bowl Food','Multi Stations','Others'];
+async function galleryPage(){
+ clear();sectionTabs('Gallery');el(main,'h1','Proposal gallery');
+ const metaList=await api('list');meta.gallery=metaList.gallery;
+ const box=panel(main,'Add photos & films'),g=grid(box),v={course:'Venue',focus:'Centre'};
+ const category=field(g,'Category',v,'course','select',galleryCategories);
+ const venue=field(g,'Venue profile',v,'venueId','select',[['','All venues'],...meta.venues.map(x=>[x.id,x.name])]);
+ const occasion=field(g,'Occasion',v,'occasion','select',[['','All occasions'],...new Set([...meta.types,'Reception','Mehndi','Sangeet','Wedding'])]);
+ const style=field(g,'Service type',v,'style','select',[['','All services'],...serviceOptions]);
+ const cuisine=field(g,'Cuisine',v,'cuisine'),caption=field(g,'Client-facing caption',v,'description'),focus=field(g,'Keep in frame',v,'focus','select',['Centre','Top','Bottom','Left','Right']);
+ const file=el(box,'input');file.type='file';file.accept='image/jpeg,image/png,image/webp,video/mp4,video/webm';
+ p(box,'Use Company intro for a short Ragasaan film and Wedding film for a wedding example. MP4, WebM, JPEG, PNG or WebP · 40 MB per file. Upload only media approved for client use.');
+ const preview=el(box,'div',null,'examples'),message=el(box,'strong');
+ let local='';
+ function frame(){
+  preview.replaceChildren();
+  if(!local)return;
+  for(const [label,css] of [['Cover · 16:9','wide'],['Gallery · 4:3','tile'],['Portrait · 4:5','upright']]){
+   const n=el(preview,'figure',null,css);const pic=el(n,'img',null,'focus'+v.focus);pic.src=local;pic.alt='Crop preview';el(n,'figcaption',label)
+  }
+ }
+ file.onchange=()=>{if(local)URL.revokeObjectURL(local);local='';const f=file.files[0];if(f?.type.startsWith('image/')){local=URL.createObjectURL(f);urls.push(local)}frame()};focus.onchange=frame;
+ btn(box,'Upload to private gallery',async()=>{
+  const f=file.files[0],selected=meta.venues.find(x=>x.id===v.venueId);
+  if(!v.description?.trim()||!f||f.size>40000000)throw Error('Enter a caption and choose a file up to 40 MB.');
+  if(v.course==='Venue'&&!selected)throw Error('Select a venue.');
+  if(v.course==='Cover photo'&&!f.type.startsWith('image/'))throw Error('Select an image.');
+  if(['Company intro','Wedding film','Personal welcome'].includes(v.course)&&!f.type.startsWith('video/'))throw Error('Choose an MP4 or WebM film.');
+  if(v.replace&&!confirm('Replace this item for future proposals and keep the original in existing proposals?'))return;
+  await api('upload',{...v,venue:selected?.name||''},f);await galleryPage();alertUser('Saved to the gallery.')
+ });
+ btn(box,'Reset',galleryPage,'sub');
+ const filters=grid(panel(main,'Browse the library')),q={};
+ field(filters,'Search photos & films',q,'query','search');
+ field(filters,'Collection',q,'category','select',[['','All categories'],...galleryCategories]);
+ field(filters,'Filter venue',q,'venue','select',[['','All venues'],...new Set([...meta.venues.map(x=>x.name),...meta.gallery.map(x=>x.venue)].filter(Boolean).sort())]);
+ field(filters,'Filter occasion',q,'occasion','select',[['','Any occasion'],...new Set(meta.gallery.map(x=>x.occasion).filter(Boolean))]);
+ field(filters,'Filter service',q,'style','select',[['','Any service'],...serviceOptions]);
+ field(filters,'Filter cuisine',q,'cuisine','select',[['','Any cuisine'],...new Set(meta.gallery.map(x=>x.cuisine).filter(Boolean))]);
+ field(filters,'Archived only',q,'archived','checkbox');
+ const count=el(main,'small'),gal=el(main,'div',null,'photoGrid');let limit=12;
+ function draw(){
+  gal.replaceChildren();
+  const items=meta.gallery.filter(m=>!!m.archived===!!q.archived&&(!q.category||m.course===q.category)&&['venue','style','cuisine','occasion'].every(k=>!q[k]||q[k]===m[k])&&[m.venue,m.description,m.course,m.style,m.cuisine,m.occasion].join(' ').toLowerCase().includes((q.query||'').toLowerCase()));
+  count.textContent=items.length+' items';
+  for(const item of items.slice(0,limit)){
+   const card=el(gal,'article');el(card,'small',[item.course,item.occasion,item.cuisine,item.style,item.source==='AI'?'AI illustration':item.source?'Ragasaan website':'Upload'].filter(Boolean).join(' · '));
+   media(card,item.id,item.description,item);
+   if(!meta.admin)continue;
+   const edit=fold(card,'Edit or replace'),copy={description:item.description};
+   field(edit,'Caption',copy,'description');
+   btn(edit,'Save caption',async()=>{await api('caption',{media:item.id,previous:item.description,...copy});await galleryPage()},'sub');
+   if(!item.archived)btn(edit,'Replace',()=>{
+    v.replace=item.id;
+    for(const [k,n] of Object.entries({course:category,occasion,style,cuisine,description:caption,focus,venueId:venue})){
+     n.value=k==='venueId'?meta.venues.find(x=>x.name===item.venue)?.id||'':item[k]||(k==='focus'?'Centre':'');
+     if(k==='description')n.value=n.value.replace(' · AI illustration','');v[k]=n.value
+    }
+    file.value='';file.onchange();message.textContent='Replacing '+item.description+' · choose a new file.';box.scrollIntoView()
+   },'sub');
+   btn(edit,item.archived?'Restore':'Archive',async()=>{await api('galleryStatus',{media:item.id,archived:!item.archived});await galleryPage()},'sub')
+  }
+  if(items.length>limit)btn(gal,'Show more',()=>{limit+=12;draw()},'sub')
+ }
+ filters.oninput=()=>{limit=12;draw()};draw()
+}
+
 async function home(){
  id='';rev=0;meta=await api('list');clear();el(main,'h1','Event proposals');
  btn(main,'← Dashboard',()=>location.assign('/'),'sub');
@@ -102,21 +174,6 @@ async function home(){
  if(meta.sales&&!meta.profile)p(main,'Sharing requires a Sales profile. Link your login to an active contact with an email in Ragasaan Team and enable Sales. Save the draft again after linking.');
  if(meta.sales){btn(main,'+ New enquiry',()=>edit(draft()));importBox()}
  if(meta.admin)p(main,'Manage logins and Sales access in Ragasaan Team.');
- if(meta.sales){const box=fold(main,'Gallery · company film, venues & courses'),g=grid(box),v={};
- field(g,'Client-facing caption',v,'description');
- field(g,'Venue',v,'venue','select',[['','All venues'],...meta.venues.map(m=>m.name)]);
- const kind={use:'Venue'},use=field(g,'Show in',kind,'use','select',['Venue','Cover photo','Company intro','Company gallery','Menu','Food','Drinks','Décor','Personal welcome']);
- for(const [k,t] of Object.entries({cuisine:'Cuisine',style:'Serving style',course:'Course'}))field(g,t,v,k);
- const f=el(box,'input');f.type='file';f.accept='image/jpeg,image/png,image/webp,video/mp4,video/webm';
- p(box,'New proposals use the latest cover photo and company introduction, the selected venue’s gallery and up to four company gallery items. Check the selection before sharing.');
- btn(box,'Upload to private gallery',async()=>{
- if(kind.use==='Cover photo'&&!f.files[0]?.type.startsWith('image/'))throw Error('Choose an image for the cover.');
- if(kind.use==='Venue'&&!v.venue)throw Error('Choose the venue for this photo or film.');
- if(!f.files[0]||f.files[0].size>40000000)throw Error('Select a JPEG, PNG, WebP, MP4 or WebM up to 40 MB');await api('upload',{...v,venue:['Cover photo','Company intro','Company gallery'].includes(kind.use)?'':v.venue||'',course:kind.use==='Menu'?v.course||'':kind.use},f.files[0]);await home();alertUser('Media saved')});
- const gal=grid(box);for(const item of meta.gallery){
-  const card=el(gal,'article');media(card,item.id,item.description);
-  if(meta.admin){const v={description:item.description};field(card,'Caption',v,'description');btn(card,'Update caption',async()=>{await api('caption',{media:item.id,previous:item.description,...v});await home()},'sub')}
- }}
  const search={},filter=field(main,'Find by event, owner, stage or client',search,'q','search'),rows=el(main,'div');
  function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>inQueue(r,queue)&&JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
  const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',[stageOf(r),r.stage,r.booking==='Provisional'?'Provisional':'',r.source].filter(Boolean).join(' · ')+(r.unanswered?' · '+r.unanswered+' awaiting reply':'')+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',(r.bookingCode?r.bookingCode+' · ':'')+r.title+' · '+r.client);p(text,date(r.date));btn(a,'Open',()=>openCase(r.id),'sub')}
@@ -159,7 +216,7 @@ function edit(d,changed=false){
  leadForm(d);
  const box=panel(main,'Event details'),g=grid(box);
  for(const [key,t] of Object.entries({title:'Event title',client:'Client name',email:'Client email',phone:'Telephone',date:'Event date',follow:'Follow up (internal)'}))field(g,t,d,key,['date','follow'].includes(key)?'date':'text').id=key==='client'?'clientName':'event-'+key;
- field(g,'Event type',d,'type','select',meta.types);
+ const eventType=field(g,'Event type',d,'type','select',meta.types);
  const venue=field(g,'Venue',d,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
  field(g,'Suite or hall',d,'hall');const address=field(g,'Venue address',d,'address'),contact=field(g,'Client-facing venue contact',d,'venueContact');
  address.id='venueAddress';
@@ -175,18 +232,22 @@ function edit(d,changed=false){
  },'sub');
  field(box,'Sales notes · private',d,'notes','area');field(box,'About Ragasaan & welcome',d,'intro','area');
  const c=meta.studio.config;
- field(box,'Personal welcome clip',d,'welcome','select',[['','None'],...meta.gallery.map(m=>[m.id,m.description])]);
+ field(box,'Personal welcome clip',d,'welcome','select',[['','None'],...meta.gallery.filter(m=>!m.archived&&m.course==='Personal welcome').map(m=>[m.id,m.description])]);
  const selected=fold(box,'Choose company and venue photos or clips');
- const norm=v=>(v||'').trim().toLowerCase();
+ const norm=v=>(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-_ ]+/g,' ');
  const rank=(m,l)=>[[m.venue,meta.venues.find(v=>v.id===d.venueId)?.name,8],[m.course,l.title,5],[m.style,l.style,2],[m.cuisine,l.cuisine,3]].reduce((n,[a,b,w])=>n+(norm(a)&&norm(a)===norm(b)?w:0),0);
- const sorted=l=>meta.gallery.slice().sort((a,b)=>rank(b,l)-rank(a,l));
- const order=el(selected,'div');
+ const sorted=l=>meta.gallery.filter(m=>!m.archived||d.media.includes(m.id)).sort((a,b)=>rank(b,l)-rank(a,l));
+ const order=el(selected,'div'),hiddenMedia=new Set();
+ const optionsFor=(id,values)=>{const choices=el(main,'datalist');choices.id=id;for(const name of new Set(values.filter(Boolean)))el(choices,'option').value=name};
+ optionsFor('serviceHints',serviceOptions);optionsFor('cuisineHints',meta.gallery.map(m=>m.cuisine));
+ btn(selected,'Match venue, occasion & menu',()=>{pickMedia(null,true);gallery();dirty=true},'sub');
  function gallery(){order.replaceChildren();d.media.forEach((key,i)=>{
  const m=meta.gallery.find(v=>v.id===key);const row=el(order,'div',null,'line');el(row,'strong',(i+1)+' · '+(m?.description||key));
  if(i)btn(row,'Move up',()=>{d.media.splice(i,1);d.media.splice(i-1,0,key);gallery()},'sub');
- btn(row,'Hide',()=>{d.media.splice(i,1);gallery()},'sub')
+ btn(row,'Hide',()=>{dirty=true;hiddenMedia.add(key);d.media.splice(i,1);gallery()},'sub')
  });selected.querySelectorAll('label').forEach(n=>n.remove());for(const m of sorted({title:'Company intro'})){
- const n=field(selected,(rank(m,{title:'Company intro'})?'★ ':'')+m.description+' · '+m.venue,{use:d.media.includes(m.id)},'use','checkbox');n.onchange=()=>{d.media=n.checked?[...d.media,m.id]:d.media.filter(i=>i!==m.id);gallery()}}}
+ if(m.venue&&!d.media.includes(m.id)&&![d,...d.functions||[]].some(f=>meta.venues.find(v=>v.id===f.venueId)?.name===m.venue))continue;
+ const n=field(selected,(rank(m,{title:'Company intro'})?'★ ':'')+m.description+' · '+m.venue,{use:d.media.includes(m.id)},'use','checkbox');n.onchange=()=>{if(n.checked)hiddenMedia.delete(m.id);else hiddenMedia.add(m.id);d.media=n.checked?[...d.media,m.id]:d.media.filter(i=>i!==m.id);gallery()}}}
  venue.onchange=()=>{
   const chosen=meta.venues.find(v=>v.id===d.venueId);
   address.value=d.address=chosen?.address||'';contact.value=d.venueContact=chosen?.contact||'';profileInfo(chosen,facilities);
@@ -195,19 +256,29 @@ function edit(d,changed=false){
   pickMedia(venueName);
   gallery();
  };
- function pickMedia(name){
-  if(!c.features.autoGallery)return;
-  const intro=meta.gallery.find(m=>m.course==='Company intro'&&!m.venue);
-  const cover=meta.gallery.find(m=>m.course==='Cover photo'&&!m.venue);
-  const photos=meta.gallery.filter(m=>m.course==='Company gallery'&&!m.venue).slice(0,4);
-  const related=meta.gallery.filter(m=>m.course==='Venue'&&name&&m.venue===name);
-  d.media=[...new Set([cover?.id,intro?.id,...d.media,...related.map(m=>m.id),...photos.map(m=>m.id)].filter(Boolean))].slice(0,12)
+ let suggested=[];
+ function pickMedia(name,manual=false){
+  if(!manual&&!c.features.autoGallery)return;
+  const venues=[...new Set([d,...(d.functions||[])].map(f=>meta.venues.find(v=>v.id===f.venueId)?.name).filter(Boolean))];
+  const occasions=[d.type,d.firstFunction,...(d.functions||[]).map(f=>f.name)].map(norm);
+  const styles=d.lines.map(l=>norm(l.style)),cuisines=d.lines.map(l=>norm(l.cuisine));
+  for(const x of d.menu?.food||[])if(x.cuisine)cuisines.push(norm(x.cuisine));
+
+  if(styles.includes('tbs'))styles.push('table service');
+  if(styles.includes('plated'))styles.push('table service');
+  const matches=meta.gallery.filter(m=>!m.archived&&!hiddenMedia.has(m.id)&&(!m.venue||venues.includes(m.venue))&&(!m.occasion||occasions.includes(norm(m.occasion)))&&(!m.style||styles.includes(norm(m.style)))&&(!m.cuisine||cuisines.includes(norm(m.cuisine)))).sort((a,b)=>Number(!!b.occasion)-Number(!!a.occasion));
+  const first=course=>matches.find(m=>m.course===course);
+  const best=[first('Cover photo'),first('Company intro'),...venues.map(venue=>matches.find(m=>m.venue===venue&&m.course==='Venue')),occasions.includes('wedding')&&first('Wedding film'),first('Staff appearance'),first('Food service'),first('Buffet setup'),first('Décor'),...matches.filter(m=>m.course==='Food'&&m.cuisine).slice(0,3),...matches.filter(m=>m.course==='Food service'&&m.style),...matches.filter(m=>['Venue','Company gallery','Drinks','Live station'].includes(m.course))].filter(Boolean);
+  const pinned=d.media.filter(k=>!suggested.includes(k)&&(!manual||!meta.gallery.find(m=>m.id===k)?.archived));
+  suggested=best.map(m=>m.id);
+  d.media=[...new Set([...pinned,...suggested])].slice(0,12)
  }
- if(!id)pickMedia(meta.venues.find(v=>v.id===d.venueId)?.name);
+ eventType.addEventListener('change',()=>{pickMedia();gallery()});
+ if(!id||!d.media.length)pickMedia(meta.venues.find(v=>v.id===d.venueId)?.name);
  gallery();
  function repeat(title,key,blank,paint){
  const section=panel(main,title),rows=el(section,'div');
- function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');paint(card,grid(card),row);btn(card,'Remove',()=>{dirty=true;d[key].splice(i,1);draw();summary()},'sub')})}
+ function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');paint(card,grid(card),row);btn(card,'Remove',()=>{dirty=true;d[key].splice(i,1);draw();summary();if(key!=='schedule'){pickMedia();gallery()}},'sub')})}
  btn(section,key==='functions'?'+ Add function':'+ Add line',()=>{dirty=true;d[key].push({...blank});draw();summary()},'sub');draw();return draw
  }
  repeat('Meal sessions','sessions',{pax:0},(card,g,m)=>{field(g,'Meal',m,'name');field(g,'Guests',m,'pax','number');field(g,'Hall',m,'hall');field(g,'Time',m,'time','time')});
@@ -218,16 +289,17 @@ function edit(d,changed=false){
  field(card,'Inclusions or choices',l,'description','area');field(card,'Optional add-on',l,'extra','checkbox');
  const picker=field(card,'Gallery suggestions',l,'media','select');
  function suggest(){picker.replaceChildren(new Option('No media',''));for(const m of sorted(l))picker.add(new Option((rank(m,l)?'★ ':'')+m.description,m.id));picker.value=l.media||''}
- tags.forEach(n=>n.onchange=suggest);venue.addEventListener('change',suggest);suggest();
+ tags[1].placeholder='Select or enter cuisine';tags[2].placeholder='Select or enter service';tags[1].setAttribute('list','cuisineHints');tags[2].setAttribute('list','serviceHints');
+ tags.forEach(n=>n.onchange=()=>{suggest();pickMedia();gallery()});venue.addEventListener('change',suggest);suggest();
  });
  d.functions??=[];
  const multi=panel(main,'Multi-day booking');
  p(multi,'Use the event details, meals and package above for function 01. Add each later date below, then recalculate instalments.');
- field(multi,'First function name (multi-day only)',d,'firstFunction');
+ field(multi,'First function name (multi-day only)',d,'firstFunction').onchange=()=>{pickMedia();gallery()};
  repeat('Additional functions','functions',{name:'',meal:'Dinner',pax:0,price:0},(card,g,f)=>{
-  field(g,'Function name',f,'name');field(g,'Function date',f,'date','date');
+  field(g,'Function name',f,'name').onchange=()=>{pickMedia();gallery()};field(g,'Function date',f,'date','date');
   const vf=field(g,'Function venue',f,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
-  const detail=el(card,'small');vf.onchange=()=>profileInfo(meta.venues.find(v=>v.id===f.venueId),detail);vf.onchange();
+  const detail=el(card,'small');const showVenue=()=>profileInfo(meta.venues.find(v=>v.id===f.venueId),detail);showVenue();vf.onchange=()=>{showVenue();pickMedia();gallery()};
   field(g,'Hall or suite',f,'hall');field(g,'Meal or service',f,'meal');field(g,'Time',f,'time','time');field(g,'Function guests',f,'pax','number');
   field(g,'Function price £ incl. VAT',f,'price','money');field(card,'Menu, services and inclusions',f,'description','area')
  });
@@ -235,7 +307,7 @@ function edit(d,changed=false){
  const menuPanel=panel(main,'Food menu & drinks packages');
  p(menuPanel,'Set the function and meal names first. Include the agreed prices in your package above.');
  menuSummary(menuPanel,d);
- choices(menuPanel,d,d.menu,true);
+ choices(menuPanel,d,d.menu,true,()=>{pickMedia();gallery()});
  const redrawPlan=repeat('Payment schedule','schedule',{amount:0},(r,g,l)=>{field(g,'Instalment',l,'name');field(g,'Due',l,'due','date');field(g,'Amount £',l,'amount','money')});
  btn(main,'Calculate default instalments',calculate);
  function calculate(){
@@ -277,7 +349,7 @@ function menuSummary(root,d){
  el(root,'h3','Included food & drinks');
  for(const x of [...d.menu.food,...d.menu.drinks])p(root,[x.session,x.course,x.name,...(x.items||[])].filter(Boolean).join(' · '))
 }
-function choices(root,d,request,editing=false){
+function choices(root,d,request,editing=false,match=()=>{}){
  const box=fold(root,'Browse the food menu & drinks packages');
  const list=el(box,'div');
  btn(box,'Load available choices',async b=>{
@@ -299,11 +371,11 @@ function choices(root,d,request,editing=false){
   const found=c.dishes.filter(m=>[m.name,m.cuisine,m.category,m.subcategory,m.dietary].join(' ').toLowerCase().includes((filter.q||'').toLowerCase()));
   count.textContent=found.length+' dishes · '+request.food.length+' selected';
   results.replaceChildren();basket.replaceChildren();
-  for(const [i,x] of request.food.entries())btn(basket,x.session+' · '+x.course+' · '+x.name+' ×',()=>{changed();request.food.splice(i,1);draw()},'sub');
+  for(const [i,x] of request.food.entries())btn(basket,x.session+' · '+x.course+' · '+x.name+' ×',()=>{changed();request.food.splice(i,1);match();draw()},'sub');
   let cursor=0;
   function more(){for(const m of found.slice(cursor,cursor+35)){
    const r=el(results,'div',null,'line'),a=el(r,'div');el(a,'strong',m.name);el(a,'small',[m.cuisine,m.category,m.dietary,m.declared?.join(', '),m.may?.length?'MC '+m.may.join(', '):''].filter(Boolean).join(' · '));
-   btn(r,'Choose',()=>{changed();if(!request.food.some(x=>x.id===m.id&&x.session===filter.session&&x.course===filter.course))request.food.push({id:m.id,revision:m.revision,recipeRevision:m.recipeRevision,name:m.name,session:filter.session,course:filter.course});draw()},'sub')
+   btn(r,'Choose',()=>{changed();if(!request.food.some(x=>x.id===m.id&&x.session===filter.session&&x.course===filter.course))request.food.push({id:m.id,revision:m.revision,recipeRevision:m.recipeRevision,name:m.name,cuisine:m.cuisine,session:filter.session,course:filter.course});match();draw()},'sub')
   }cursor+=35;if(cursor<found.length)btn(results,'Show more',n=>{n.remove();more()})}more()
  }
  query.addEventListener('input',draw);draw();
@@ -345,8 +417,8 @@ function renderCase(r,client,back){
  languages(controls,preview);
  const hero=panel(main,'','hero');
  const gallery=d.media.map(id=>r.gallery.find(m=>m.id===id)).filter(Boolean);
- const cover=design.features.gallery&&gallery.find(m=>m.course==='Cover photo');
- if(cover)media(el(hero,'div',null,'cover'),cover.id,cover.description);
+ const cover=design.features.gallery&&(gallery.find(m=>m.course==='Cover photo')||gallery.find(m=>m.course==='Venue'&&m.venue===d.venue&&m.kind==='image'));
+ if(cover)media(el(hero,'div',null,'cover'),cover.id,cover.description,cover);
  companyCard(hero,r.brand);
  el(hero,'small','EVENT PROPOSAL   ·   '+(r.bookingCode||id.slice(0,8).toUpperCase()||'DRAFT')+'   /   R'+rev);
  el(hero,'h1',d.title);p(hero,d.client+'   ·   '+date(d.date));el(hero,'h3',d.venue);el(hero,'small',r.stage+(r.event?' · Planning event created':''));
@@ -359,12 +431,12 @@ function renderCase(r,client,back){
   el(copy,'small','OUR STORY');el(copy,'h2','About Ragasaan');p(copy,d.intro);
   if(intro)media(story,intro.id,intro.description)
  }
- for(const atVenue of [true,false]){
-  const group=gallery.filter(m=>m!==cover&&m!==intro&&Boolean(m.venue)===atVenue);
+ for(const atVenue of [...new Set(gallery.map(m=>m.venue).filter(Boolean)),'']){
+  const group=gallery.filter(m=>m!==cover&&m!==intro&&(m.venue||'')===atVenue);
   if(!design.features.gallery||!group.length)continue;
-  const area=panel(main,atVenue?'Inside '+d.venue:'Gallery','screen'),strip=el(area,'div',null,'ribbon');
+  const area=panel(main,atVenue?'Inside '+atVenue:'Service, food & inspiration','proposalPhotos'),strip=el(area,'div',null,'ribbon');
   strip.onclick=()=>track('Gallery');
-  for(const m of group)media(strip,m.id,m.description);
+  for(const m of group)media(strip,m.id,m.description,m);
   for(const dir of [-1,1])btn(area,dir<0?'← Previous':'Next →',()=>strip.scrollBy({left:dir*(strip.firstChild.offsetWidth+12),behavior:'smooth'}),'sub')
  }
  const info=grid(main),venue=panel(info,'Venue & contact'),sales=panel(info,'Your sales executive');

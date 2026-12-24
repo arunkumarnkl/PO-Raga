@@ -95,7 +95,7 @@ function navigation(active,items){
  return bar
 }
 function sectionTabs(name){
- navigation(name,[['Enquiries',home],['Create proposal',meta.sales&&(()=>edit(draft()))],['Settings',meta.admin&&settingsPage]])
+ navigation(name,[['Enquiries',home],['Create proposal',meta.sales&&(()=>edit(draft()))],['Gallery',meta.sales&&galleryPage],['Settings',meta.admin&&settingsPage]])
 }
 let queue='All';
 function stageOf(r){

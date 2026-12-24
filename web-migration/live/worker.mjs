@@ -509,6 +509,7 @@ export default {
  },
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
+ if(path.startsWith('/proposal-library/'))return new Response('Not found',{status:404});
  if(path==="/proposal"&&proposalsAvailable(url.origin,env))return salesRoute(request,env,{accountsEnabled:true,brand:()=>proposalBrand(env.DB)});
  if(path==="/client-review"||path==="/api/client-review"){
   if(!clientCollaborationEnabled(url.origin,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
