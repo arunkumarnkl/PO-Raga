@@ -34,3 +34,13 @@ test("time choices run 05:00 through 04:30, retaining precise existing values",(
  assert.equal(values.at(-1),"04:30");
  assert.equal(new Set(values).size,50);
 });
+
+test("Live Editor reads confirmed floor shifts from the sheet even when the event queue omits timings",async()=>{
+ const {sheetFloorArrival}=await import('../public/operations-workspaces.mjs');
+ const rows=[{role:"Bar Staff",count:3,start:"05:00"},{role:"Floor Staff",count:2,start:"05:30",suggestedTiming:true},{role:"Floor Staff",count:0,start:"06:00"}];
+ assert.equal(sheetFloorArrival({rows},{}),"");
+ rows.push({role:"Floor Staff",count:4,start:"10:00"},{role:"Floor Staff",count:12,start:"06:30"});
+ const arrival=sheetFloorArrival({rows},{});
+ assert.equal(arrival,"06:30");
+ assert.equal(deliveryLimit("2026-12-26",arrival).time,"06:00");
+});

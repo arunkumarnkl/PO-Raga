@@ -1535,7 +1535,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const overviewOnly=[...layout.children].filter(n=>n===banner||n===reuse||n.classList.contains('ops-work-tools'));
    const sections=[...form.querySelectorAll('[data-doc-section]')];
-   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,readArrival:()=>firstFloorArrival(event()||{}),canRemove:canEventTask("remove-event",event()),previewFraction:state.eventPreviewFraction,onPreviewFraction:ratio=>{state.eventPreviewFraction=ratio;},mode:state.eventPreviewMode||"live",onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live,previewDrinks:live?form.querySelector("[data-event-package-picker]")?.readPackagePreview?.():null};}}):null;
+   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,readArrival:()=>sheetFloorArrival(state.sheet?.source?.staffing,event()),canRemove:canEventTask("remove-event",event()),previewFraction:state.eventPreviewFraction,onPreviewFraction:ratio=>{state.eventPreviewFraction=ratio;},mode:state.eventPreviewMode||"live",onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live,previewDrinks:live?form.querySelector("[data-event-package-picker]")?.readPackagePreview?.():null};}}):null;
    const independent=()=>[...content.children].filter(n=>n!==main);
    const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
@@ -3694,4 +3694,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   setInterval(()=>void checkDispatchAlert(),30000);
  }
  return {open,hasPendingQuantities:()=>state.mode==="dispatch"&&!host()?.hidden&&yellowDraftInputs().length>0};
+}
+
+export function sheetFloorArrival(staffing,event){
+ // The queue only supplies event metadata. Use confirmed, assigned floor rows from the sheet.
+ if(!Array.isArray(staffing?.rows))return firstFloorArrival(event||{});
+ return firstFloorArrival({waiterShifts:staffing.rows.filter(row=>row.role==='Floor Staff'&&!row.suggestedTiming&&Number(row.count)>0)});
 }
