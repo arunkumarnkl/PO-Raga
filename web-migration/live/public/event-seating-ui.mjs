@@ -1,3 +1,4 @@
+import {deliveryLimit} from "./cclg-engine.mjs";
 import {counterFields} from "./session-service.mjs";
 import {renderRichNote} from "./rich-instructions.mjs";
 import {tableDrinksForSession,packageTableDrinkRows} from "./drinks-package-master.mjs";
@@ -454,7 +455,7 @@ export function eventSheetPreviewDocument(event,saved,liveData,origin="",preview
  if(liveData){sheet.status="Draft";sheet.plannerApproved=false;sheet.clientApproved=false;sheet.menuReview=null;sheet.liveDraft=true;delete sheet.archive;}
  return eventSheetPrintDocument("planner",event,sheet,{preview:true,previewOrigin,previewDrinks:liveData?previewDrinks:null});
 }
-export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChange,canRemove=false,previewFraction,onPreviewFraction}){
+export function mountEventDocumentPreview({shell,form,readArrival,readModel,mode,onModeChange,canRemove=false,previewFraction,onPreviewFraction}){
  const doc=shell.ownerDocument,tools=doc.createElement("div"),aside=doc.createElement("aside"),heading=doc.createElement("div"),note=doc.createElement("p"),frameBox=doc.createElement("div"),frame=doc.createElement("iframe"),divider=doc.createElement("div");
  tools.className="ops-event-preview-tools";aside.className="ops-event-live-preview";aside.setAttribute("aria-label","Live Event Sheet preview");
  heading.className="ops-event-preview-heading";heading.textContent="Live Event Sheet preview";
@@ -472,6 +473,16 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  const metric=doc.createElement('small');metric.textContent='PEAK GUESTS';stats.append(metric,peak,sessions);summary.append(intro,stats);
  summary.id='ops-live-paper-heading';form.before(summary);
  const display=(el,v)=>{if(el.textContent!==String(v))el.textContent=String(v);};
+ const timings=doc.createElement('section');timings.className='live-service-times';timings.hidden=true;
+ const timingTitle=doc.createElement('h3');timingTitle.textContent='03 · Service timings';timings.append(timingTitle);
+ const timingCell=(name,key)=>{
+  const b=doc.createElement('button'),caption=doc.createElement('small'),v=doc.createElement('strong');
+  b.type='button';caption.textContent=name;b.append(caption,v);timings.append(b);
+  if(key){b.title='Open '+key;b.onclick=()=>shell.querySelector('[data-ops-pro-tab="'+key+'"]')?.click();}else b.disabled=true;
+  return v;
+ };
+ const firstStaff=timingCell('First floor staff ↗','staffing'),dinnerTime=timingCell('Dinner start ↗','itinerary'),deliveryTime=timingCell('PO delivery default',null);
+ form.querySelector('[data-doc-section="sessions"]')?.after(timings);
  const liveHeader=()=>{
   if(summary.hidden)return;
   const field=name=>form.querySelector('[name="'+name+'"]'),value=name=>field(name)?.value?.trim()||'';
@@ -480,6 +491,11 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
   display(label,'EVENT SHEET   /   '+(value('eventNumber')||'DRAFT'));
   display(title,value('eventTitle')||'Untitled event');
   display(meta,[value('eventType'),when&&Number.isFinite(+when)?when.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):date,venue?.value?venue.selectedOptions[0]?.textContent?.replace(/ · [0-9]+$/,''):value('eventVenueName')].filter(Boolean).join('  ·  '));
+  const arrival=readArrival?.()||'',cutoff=deliveryLimit(date,arrival);
+  display(firstStaff,arrival||'Check staffing');
+  display(deliveryTime,cutoff?(cutoff.crossesMidnight?'Confirm previous day · ':'')+cutoff.time:'Awaiting staff arrival');
+  const dinner=Array.from(form.querySelectorAll('[data-itinerary-row][data-required-timing="meal"]')).find(r=>r.querySelector('[name=itinSession]')?.value.trim().toLowerCase()==='dinner');
+  display(dinnerTime,dinner?.querySelector('[name=itinStart]')?.value||'Check itinerary');
   display(peak,Math.max(0,...rows.map(row=>Number(row.querySelector('[name="eventSessionPax"]')?.value)||0)).toLocaleString('en-GB'));
   display(sessions,'across '+rows.length+(rows.length===1?' session':' sessions'));
  };
@@ -511,7 +527,7 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  const nav=shell.querySelector(":scope > .ops-event-fixed-nav");
  if(nav&&typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}resize();});observer.observe(nav,{attributes:true,attributeFilter:["data-ribbon-pinned"]});}
  const refresh=()=>{if(!aside.isConnected||aside.hidden)return;try{const {event,saved,live,previewDrinks}=readModel();if(!event)return;const markup=eventSheetPreviewDocument(event,saved,live,doc.location.origin,previewDrinks);if(markup!==last){last=markup;frame.srcdoc=markup;}print.disabled=!saved?.revision;note.textContent=live?"Live draft · drinks selections are provisional; approvals and linked POs use saved records.":"Saved reference · use Print saved for the issued document.";}catch{note.textContent="Complete the current inputs to refresh the draft preview.";print.disabled=true;}};
- const update=()=>{const active=eligible();tools.hidden=!active&&!canRemove;const inline=active&&mode==='live';shell.toggleAttribute('data-live-editor',inline);tools.toggleAttribute('data-inline-mode',inline);summary.hidden=!inline;liveHeader();aside.hidden=!active||mode==="grid"||inline;shell.toggleAttribute("data-live-preview",!aside.hidden);shell.toggleAttribute("data-event-preview-only",active&&mode==="preview");for(const [key,b] of choices){b.hidden=!active;b.setAttribute("aria-pressed",String(key===mode));}resize();if(!aside.hidden)requestAnimationFrame(refresh);};
+ const update=()=>{const active=eligible();tools.hidden=!active&&!canRemove;const inline=active&&mode==='live';shell.toggleAttribute('data-live-editor',inline);tools.toggleAttribute('data-inline-mode',inline);summary.hidden=!inline;timings.hidden=!inline||section!=="details";liveHeader();aside.hidden=!active||mode==="grid"||inline;shell.toggleAttribute("data-live-preview",!aside.hidden);shell.toggleAttribute("data-event-preview-only",active&&mode==="preview");for(const [key,b] of choices){b.hidden=!active;b.setAttribute("aria-pressed",String(key===mode));}resize();if(!aside.hidden)requestAnimationFrame(refresh);};
  const schedule=()=>{clearTimeout(timer);if(!summary.hidden){liveHeader();return;}timer=setTimeout(refresh,250);};
  for(const name of ["input","change","event-package-preview"])form.addEventListener(name,schedule);
  if(typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!form.isConnected){observer.disconnect();return;}schedule();});observer.observe(form,{childList:true,subtree:true});}

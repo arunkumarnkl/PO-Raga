@@ -2888,3 +2888,14 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-live-editor]:has(#ops-live-paper-heading) .ops-reference-details>.ops-work-fields:has([name=eventTitle]){grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))!important}
 body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-live-editor]:has(#ops-live-paper-heading) [data-doc-section=sessions]{align-self:stretch!important;min-width:0!important;width:100%!important;box-sizing:border-box}
 }
+
+.live-service-times[hidden]{display:none!important}
+@media screen{
+#workspace #ops-event-workspace [data-live-editor]:has(#ops-live-paper-heading) .live-service-times:not([hidden]){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:8px;margin:8px 0 18px;order:2}
+#workspace #ops-event-workspace [data-live-editor]:has(#ops-live-paper-heading) .live-service-times h3{grid-column:1/-1;background:#f8f4e9!important;color:#123e36!important;font:600 19px Georgia,serif!important;padding:10px 16px!important;margin:0!important;border:0!important}
+#workspace #ops-event-workspace [data-live-editor]:has(#ops-live-paper-heading) .live-service-times button{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:6px!important;text-align:left!important;height:auto!important;background:white!important;border:1px solid transparent!important;padding:10px 16px!important;opacity:1!important;color:#123e36!important}
+#workspace #ops-event-workspace [data-live-editor]:has(#ops-live-paper-heading) .live-service-times button:not(:disabled):hover{background:#fff5d6!important;border-color:#a47b38!important}
+#workspace #ops-event-workspace [data-live-editor]:has(#ops-live-paper-heading) .live-service-times small{font:700 11px Arial!important;letter-spacing:.06em;text-transform:uppercase;color:#566b64!important}
+#workspace #ops-event-workspace [data-live-editor]:has(#ops-live-paper-heading) .live-service-times strong{font:600 17px Arial!important;color:#123e36!important}
+}
+@media print{.live-service-times,.live-paper-heading{display:none!important}}

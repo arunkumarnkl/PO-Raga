@@ -1,3 +1,4 @@
+import {firstFloorArrival} from "./cclg-engine.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {readSheetThali,mountSessionCourseEditors,readCourseSelection,counterServiceKind,validCounterQuantity} from "./session-service.mjs";
 import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
@@ -1534,7 +1535,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const overviewOnly=[...layout.children].filter(n=>n===banner||n===reuse||n.classList.contains('ops-work-tools'));
    const sections=[...form.querySelectorAll('[data-doc-section]')];
-   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,canRemove:canEventTask("remove-event",event()),previewFraction:state.eventPreviewFraction,onPreviewFraction:ratio=>{state.eventPreviewFraction=ratio;},mode:state.eventPreviewMode||"live",onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live,previewDrinks:live?form.querySelector("[data-event-package-picker]")?.readPackagePreview?.():null};}}):null;
+   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,readArrival:()=>firstFloorArrival(event()||{}),canRemove:canEventTask("remove-event",event()),previewFraction:state.eventPreviewFraction,onPreviewFraction:ratio=>{state.eventPreviewFraction=ratio;},mode:state.eventPreviewMode||"live",onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live,previewDrinks:live?form.querySelector("[data-event-package-picker]")?.readPackagePreview?.():null};}}):null;
    const independent=()=>[...content.children].filter(n=>n!==main);
    const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
