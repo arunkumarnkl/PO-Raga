@@ -139,3 +139,17 @@ test("Category requests stay with the right session and group through a full dra
  draft.special[0].groupId="other";
  assert.throws(()=>normalizePackageRequest(draft,model.packages,model.sessions),/INVALID_REQUEST_CATEGORY/);
 });
+for(const categoryNavigation of [true,false])test("Sprite releases the Lemonade choice in "+(categoryNavigation?"checklist":"dropdown"),()=>{
+ const root=doc.createElement("div");
+ const pkg=makePackage("silver-soft","soft","Silver",2);
+ pkg.groups=[{id:"fizzy",kind:"product",name:"Fizzy",limit:2,fixed:false,choices:["Lemonade","Sprite","Fanta"].map(label=>({label}))}];
+ const collect=renderPackagePicker(root,{sessions:["Lunch"],packages:[pkg],categoryNavigation},{soft:[{session:"Lunch",packageId:pkg.id,selected:{fizzy:["Lemonade"]}}]});
+ if(categoryNavigation){
+  const sprite=walk(root).find(x=>x.tagName==="label"&&x.children.some(c=>c.textContent==="Sprite")).children[0];
+  sprite.checked=true;sprite.onchange();
+ }else{
+  const sprite=walk(root).find(x=>x.attrs?.["aria-label"]==="Fizzy choice 2");
+  sprite.value="Sprite";sprite.onchange();
+ }
+ assert.deepEqual(collect("Lunch").soft[0].selected.fizzy,["Sprite"]);
+});

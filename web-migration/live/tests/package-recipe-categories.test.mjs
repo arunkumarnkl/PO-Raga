@@ -23,7 +23,7 @@ test("Package recipe choices support actual catalogue categories",()=>{
  assert.deepEqual(packages[0].groups[0].choices.map(x=>x.ref),
   recipes.slice(0,7).map(x=>x.id));
  assert.deepEqual(packages[0].groups[1].choices.map(x=>x.ref),
-  ["recipe:Virgin Mojito"]);
+  ["recipe:Virgin Mojito","recipe:Chai Soda"]);
 });
 
 test("Explicit recipe mappings are preserved",()=>{

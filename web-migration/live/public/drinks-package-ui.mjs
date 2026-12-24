@@ -1,11 +1,22 @@
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {catalogueKey,catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
-import {packageRecipeOptions,mountCalculationGuide} from "./calculation-guide.mjs";
+import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
 const PREMIUM_PACKAGE_CSS="\n.drinks-picker .dp-dropdown-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:4px;padding:3px 0}.drinks-picker .dp-dropdown-grid select{width:100%;min-width:0;max-width:100%;margin:0!important;font-size:12px;min-height:26px}\n.drinks-picker .dp-dropdown-grid .dp-choice-slot{display:flex;align-items:center;gap:3px;min-width:0}.drinks-picker .dp-choice-slot select{flex:1 1 0;min-width:0!important}.drinks-picker .dp-choice-slot button.dp-choice-remove{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 26px;width:26px!important;min-width:26px!important;max-width:26px!important;height:26px!important;min-height:26px!important;padding:0!important;margin:0!important;border:1px solid #b64b4b!important;border-radius:4px!important;background:#fff!important;color:#9c2727!important;font-size:19px!important;line-height:1!important;box-shadow:none!important}.drinks-picker .dp-choice-slot button.dp-choice-remove[hidden]{display:none!important}\n\n.dp-premium-layout,.raga-package-menu-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,26%);gap:12px;align-items:start;container-type:inline-size}\n.dp-premium-main,.raga-package-menu-main{min-width:0;background:#fff;color:#222;border:1px solid #e7dece;border-radius:8px;padding:clamp(10px,2vw,25px)}\n.dp-premium-side,.raga-package-menu-list{min-width:0;display:grid;gap:8px;align-content:start;background:#faf7f1;color:#222;border:1px solid #e7dece;border-radius:8px;padding:10px}\n.dp-premium-side .dp-tier-grid{grid-template-columns:1fr!important}\n.dp-premium-side .dp-meal-row{grid-template-columns:1fr!important}\n.dp-premium-side .dp-section{margin:0;background:#fff}\n.dp-premium-main .dp-section,.dp-premium-main .dp-meal-details{border:0;padding:4px;margin:0}\n.dp-premium-main [data-menu-focused=\"no\"]{display:none!important}\n.dp-premium-main .dp-group{border:0;border-bottom:1px solid #e7dece;padding:10px 0}\n.dp-premium-main .dp-group summary{font-size:15px;color:#72562e}\n.dp-premium-main .dp-choice-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px 10px}\n.dp-premium-main .dp-choice-grid label{font-size:14px!important}\n.dp-premium-main h4,.raga-package-menu-main h3{font-family:Georgia,serif;color:#72562e!important;font-size:clamp(18px,2.2vw,26px)!important;text-align:center}\n.dp-menu-brand,.raga-package-menu-brand{display:block;text-align:center;color:#92733d;letter-spacing:.22em;font-weight:600;margin:8px 0}\n.dp-premium-main .dp-meal-details>summary{font-size:14px;text-align:center;color:#72562e}\n.raga-package-menu-list button{display:block;width:100%;text-align:left;padding:10px!important;white-space:normal}\n.raga-package-menu-list button[aria-pressed=true]{outline:2px solid #92733d;outline-offset:-2px}\n.raga-package-menu-main .raga-menu-category{text-align:center;padding:10px 0;border-bottom:1px solid #e7dece}\n.raga-package-menu-main .raga-menu-category h4{font:600 17px Georgia,serif;color:#72562e!important;margin:0 0 6px}\n.raga-package-menu-main .raga-menu-category p{margin:0;line-height:1.65;color:#222!important}\n@media(max-width:740px){.dp-premium-layout,.raga-package-menu-layout{grid-template-columns:minmax(0,1fr)}.dp-premium-side,.raga-package-menu-list{grid-row:1}.dp-premium-side .dp-tier-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important}}\n";
 export const DRINKS_PICKER_CSS="\n.drinks-picker{color:#111;background:#fff;font:13px/1.4 Arial,sans-serif}\n.drinks-picker h3{font-size:15px;margin:8px 0}.drinks-picker h4{font-size:13px;margin:5px 0}\n.drinks-picker p{margin:5px 0}.drinks-picker small{font-size:11px}\n.drinks-picker .dp-tier-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px;margin:5px 0}\n.drinks-picker button.dp-tier{background:#fff!important;color:#111!important;border:1px solid #b9ab95!important;border-radius:4px!important;padding:8px!important;margin:0!important;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center;font-size:12px;box-shadow:none!important}\n.drinks-picker button.dp-tier[aria-pressed=true]{border:2px solid #88672f!important;padding:7px!important;font-weight:700}\n.drinks-picker .dp-tier strong{font-family:Georgia,serif;font-size:15px}.drinks-picker .dp-tier-status{font-size:10px;color:#555}\n.drinks-picker .dp-section{border:1px solid #d1c9bc;border-radius:4px;padding:7px;margin:7px 0}\n.drinks-picker .dp-meal-row{display:grid;grid-template-columns:minmax(90px,1fr) minmax(120px,1fr) minmax(110px,2fr);align-items:center;gap:6px;border-bottom:1px solid #ddd;padding:4px 0}\n.drinks-picker .dp-meal-row label{margin:0!important;display:block}.drinks-picker .dp-meal-row select{max-width:100%!important;margin:0!important;width:100%;min-width:0!important}\n.drinks-picker .dp-meal-details{grid-column:1/-1}.drinks-picker .dp-meal-details[hidden]{display:none!important}\n.drinks-picker .dp-group{border:0;border-bottom:1px solid #ddd;padding:5px 0;margin:0}\n.drinks-picker .dp-group summary,.drinks-picker .dp-meal-details summary{cursor:pointer;font-size:12px;font-weight:600;display:flex;gap:6px;justify-content:space-between;align-items:center;padding:4px 2px}\n.drinks-picker .dp-group summary::before,.drinks-picker .dp-meal-details summary::before{content:'+';font-weight:bold}\n.drinks-picker .dp-group[open]>summary::before,.drinks-picker .dp-meal-details[open]>summary::before{content:'−'}\n.drinks-picker .dp-group-name{flex:1}.drinks-picker .dp-count{font-size:11px;font-weight:400;color:#555}.drinks-picker .dp-count[data-complete=yes]{color:#176438}\n.drinks-picker .dp-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:2px 8px;padding:3px 5px}\n.drinks-picker .dp-choice-grid label,.drinks-picker .dp-table-wine{display:flex!important;align-items:center;gap:5px;margin:2px 0!important;font-size:12px;overflow-wrap:anywhere}\n.drinks-picker .dp-choice-grid input{flex:none}.drinks-picker .dp-coverage{font-size:11px;color:#555}\n.drinks-picker .dp-progress{font-size:11px;color:#333;border-bottom:1px solid #ddd;padding:3px 0}\n.drinks-picker .dp-fixed{font-size:12px;margin:3px 0 5px!important}.drinks-picker .dp-request-list{display:grid;gap:4px}\n.drinks-picker .drinks-package-request{display:flex;flex-wrap:wrap;gap:5px;align-items:end;border-bottom:1px solid #ddd;padding:4px 0}\n.drinks-picker .drinks-package-request label{font-size:11px;margin:0!important;flex:1 1 120px}\n.drinks-picker .drinks-package-request :is(select,input){width:100%;max-width:100%!important;min-width:0!important;margin:0!important}\n.drinks-picker :is(select,input:not([type=checkbox]),button:not(.dp-tier)){background:#fff!important;color:#111!important;border:1px solid #c6c6c6!important;border-radius:3px!important;min-height:25px;padding:3px 5px;font-size:12px;box-sizing:border-box}\n.drinks-picker :is(button,select,input,summary):focus-visible{outline:2px solid #805b2a;outline-offset:2px}\n.drinks-picker [hidden]{display:none!important}\n@media(max-width:550px){.drinks-picker .dp-meal-row{grid-template-columns:1fr 1fr}.drinks-picker .dp-coverage{grid-column:1/-1}.drinks-picker .dp-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}\n"+PREMIUM_PACKAGE_CSS+"\n.drinks-picker.dp-event-compact-picker .dp-premium-main{padding:4px;border:0}\n.drinks-picker.dp-event-compact-picker .dp-premium-main h4{font:600 14px/1.4 Arial,sans-serif!important;text-align:left}\n.drinks-picker .dp-compact-category-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:6px;align-items:start}\n.drinks-picker .dp-compact-category-grid .dp-group{border:1px solid #d4c3a3;border-radius:5px;padding:0 5px 5px;margin:0;min-width:0}\n.drinks-picker .dp-compact-category-grid .dp-group>summary{background:#faf7f1;color:#72562e;padding:4px;font-size:12px}\n.drinks-picker .dp-compact-category-grid .dp-choice-grid{grid-template-columns:minmax(0,1fr);padding:2px;gap:1px}\n.drinks-picker .dp-compact-category-grid .dp-choice-grid label{font-size:12px!important}\n.drinks-picker .dp-compact-category-grid .dp-checklist>input{width:100%;min-width:0;box-sizing:border-box}\n";
+export function softCardSections(pkg,options){
+ if(pkg.type!=="soft"||!["standard-soft","table-only","standard-soft-mixers","soft-drinks-mixers"].includes(pkg.id))return [];
+ const source=options?.softPackageInclusions?.[pkg.id],groups=new Map();
+ for(const meal of ["Breakfast","Lunch","Dinner"]){
+  const items=source?.[meal]?.[String(pkg.mixersDefault===true)]||[];
+  const key=JSON.stringify(items);
+  if(!groups.has(key))groups.set(key,{meals:[],items});
+  groups.get(key).meals.push(meal);
+ }
+ return [...groups.values()];
+}
 export function renderPackagePicker(root,model,initial={}){
  const doc=root.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const option=(s,value,label)=>{const n=make("option",label);n.value=value;s.append(n);};
@@ -27,7 +38,6 @@ export function renderPackagePicker(root,model,initial={}){
  }
  root.replaceChildren();root.classList.add("drinks-picker");root.append(make("h3","Select drinks packages"));
  const note=make("p","Choose one alcohol package per event and soft-drinks packages by meal. Reception and Dinner are covered by a selected alcohol package under the current approval rules.");root.append(note);
- const priceLabel=p=>typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT / guest":"";
  const available=type=>packages.filter(p=>p.type===type&&p.enabled!==false);
  const layout=make("div"),main=make("section"),sidebar=make("aside"),brand=make("small","RAGASAAN · DRINKS MENU");layout.className="dp-premium-layout";main.className="dp-premium-main";sidebar.className="dp-premium-side";brand.className="dp-menu-brand";main.append(brand);layout.append(main,sidebar);root.append(layout);
  const alcoholArea=make("section");alcoholArea.className="dp-section";alcoholArea.append(make("h4","Alcohol package · event-wide"));
@@ -42,7 +52,7 @@ export function renderPackagePicker(root,model,initial={}){
   if(!model.customHosts)return;
   for(const [kind,node] of Object.entries(model.customHosts)){
    const service=model.serviceEditor,serviceActive=service?.enabled()===true;
-   const allowed=!serviceActive||service.canShowCustom(kind);
+   const allowed=serviceActive?service.canShowCustom(kind):!!entry?.customSlots?.[kind];
    const slot=(serviceActive&&allowed?service.customSlots[kind]:entry?.customSlots?.[kind])||fallbackSlots[kind];
    if(node.parentElement!==slot)slot.append(node);
    node.hidden=!allowed;
@@ -65,14 +75,21 @@ export function renderPackagePicker(root,model,initial={}){
   content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",p.notes));
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
   const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
+  const customSoft=type==="soft"&&p.id.startsWith("event-soft-");
   const supportsMixers=!["no-drinks","table-only"].includes(p.id);
-  const automaticMixers=(type==="alcohol"||p.id==="soft-drinks-mixers")&&!model.readOnly;
-  entry.mixersRequired=automaticMixers||supportsMixers&&(old.mixersRequired??p.mixersDefault??(type==="alcohol"))===true;
-  if(type!=="alcohol"&&p.id!=="soft-drinks-mixers"){
+  const automaticMixers=customSoft&&p.mixersDefault===true||p.id==="standard-soft-mixers"||(type==="alcohol"||p.id==="soft-drinks-mixers")&&!model.readOnly;
+  entry.mixersRequired=customSoft?p.mixersDefault===true:automaticMixers||supportsMixers&&(old.mixersRequired??p.mixersDefault??(type==="alcohol"))===true;
+  if(type!=="alcohol"&&!customSoft&&p.id!=="soft-drinks-mixers"&&p.id!=="standard-soft-mixers"){
    const mixerToggle=select(content,"Mixers required",[["yes","Yes"],["no","No"]],entry.mixersRequired?"yes":"no");mixerToggle.parentElement.hidden=!supportsMixers;
    mixerToggle.onchange=()=>{entry.mixersRequired=mixerToggle.value==="yes";for(const box of mixerBoxes)box.hidden=!entry.mixersRequired;updateProgress();};
   }
-  const updateProgress=()=>{const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
+  let fixedFizz;
+  const updateProgress=()=>{
+   if(fixedFizz){
+    const sprite=entry.groups.some(g=>g.id==="fizzy-extra"&&g.selected().includes("Sprite"));
+    fixedFizz.node.textContent=fixedFizz.labels.filter(label=>!sprite||label!=="Lemonade").join(", ");
+   }
+   const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":"No fixed selection limits stated";refreshCategories();};
   for(const rawGroup of p.groups){
    const g=effectivePackageGroup(rawGroup);
    const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
@@ -94,26 +111,34 @@ export function renderPackagePicker(root,model,initial={}){
     box.append(add,feedback,host);placeRequests();
    }
    const customKind=g.kind==="recipe"&&(/mocktail/i.test(g.id+" "+g.name)?"Mocktail":/cocktail/i.test(g.id+" "+g.name)?"Cocktail":null);
-   const customSlot=customKind&&model.customHosts?make("div"):null;
+   const customSlot=customKind&&g.limit!==0&&model.customHosts?make("div"):null;
    if(customSlot){customSlot.className="dp-custom-slot";entry.customSlots[customKind]=customSlot;}
    if(mixer&&automaticMixers){const labels=g.choices.map(c=>c.label);counter.textContent="Regular · included";counter.dataset.complete="yes";const list=make("p",labels.join(", ")||"Regular mixer products need Admin configuration.");list.className="dp-fixed";box.append(list);entry.groups.push({id:g.id,selected:()=>labels,enabled:()=>true});continue;}
-   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";box.append(included);if(customSlot)box.append(customSlot);continue;}
+   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";if(g.id==="fizzy")fixedFizz={node:included,labels:g.choices.map(c=>c.label)};box.append(included);if(customSlot)box.append(customSlot);continue;}
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);if(customSlot)box.append(customSlot);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&choiceDefaultForSession(x,entry.session)));
    const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
+   if(g.formula?.method==="existing-po"&&g.id==="juice")box.append(make("small","Extra juice · one case per 200 guests per session, shared across flavours. Table juice is separate."));
+   if(g.formula?.method==="existing-po"&&g.id==="cocktails")box.append(make("small","One cocktail per guest per selected session, shared across cocktail recipes. Client-supplied alcohol stays off the PO."));
+   if(g.formula?.method==="existing-po"&&g.id==="mocktails")box.append(make("small","One mocktail per guest per selected session, shared across recipes."));
+   const fizz=g.id==="fizzy"||g.id==="fizzy-extra";
+   if(fizz&&labels.includes("Sprite")){
+    box.append(make("small","Sprite replaces Lemonade in this package. Fanta uses one bottle per 40 guests per session."));
+    if(previous.includes("Sprite")&&previous.includes("Lemonade"))previous.splice(previous.indexOf("Lemonade"),1);
+   }
    if(previous.length>limit)box.append(make("p","Previous selection exceeds the current limit. Review the choices before saving; the approved record is unchanged."));
    if(model.categoryNavigation){
     choices.className="dp-checklist";const chosen=new Set(previous.slice(0,limit)),search=make("input"),list=make("div");search.type="search";search.placeholder="Search "+g.name.toLowerCase();search.setAttribute("aria-label","Search "+g.name);list.className="dp-choice-grid";choices.append(search,list);
     const controls=labels.map(label=>{const line=make("label"),input=make("input");input.type="checkbox";input.checked=chosen.has(label);line.append(input,doc.createTextNode(label));list.append(line);return {label,line,input};});
     const enabled=()=>!mixer||entry.mixersRequired,count=()=>chosen.size,selected=()=>labels.filter(label=>chosen.has(label));
-    const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=model.readOnly===true||!c.input.checked&&chosen.size>=limit;c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
-    search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
+    const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=model.readOnly===true||!c.input.checked&&(chosen.size>=limit&&!(fizz&&c.label==="Sprite"&&chosen.has("Lemonade"))||fizz&&c.label==="Lemonade"&&chosen.has("Sprite"));c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
+    search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(fizz&&c.input.checked&&c.label==="Sprite")chosen.delete("Lemonade");if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
     if(!labels.length)list.append(make("p","No approved options configured; ask your planner."));
     updates.push({limit:g.fixed&&mixer?null:g.limit,optional:g.optional,count,enabled});entry.groups.push({id:g.id,selected,enabled});redraw();continue;
    }
    const selected=()=>slots.map(x=>x.value).filter(Boolean);
    const count=()=>selected().length;
-   const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected":n+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&n===g.limit?"yes":"no";for(const s of slots){const used=new Set(slots.filter(x=>x!==s).map(x=>x.value).filter(Boolean));for(const o of s.children)o.disabled=!!o.value&&used.has(o.value);}updateProgress();};
+   const update=()=>{const n=count();counter.textContent=g.limit===null?n+" selected":n+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&n===g.limit?"yes":"no";for(const s of slots){const used=new Set(slots.filter(x=>x!==s).map(x=>x.value).filter(Boolean));for(const o of s.children)o.disabled=!!o.value&&(used.has(o.value)||fizz&&o.value==="Lemonade"&&used.has("Sprite"));}updateProgress();};
    // Each selected item has a visible removal control. Unlimited groups keep
    // exactly one empty add slot (when options remain); limited groups retain
    // their required slots so approval can enforce the existing choice count.
@@ -140,7 +165,10 @@ export function renderPackagePicker(root,model,initial={}){
     const s=make("select"),row=make("div"),remove=make("button","×");
     row.className="dp-choice-slot";remove.type="button";remove.className="dp-choice-remove";
     option(s,"","Choose "+g.name.toLowerCase());for(const label of labels)option(s,label,label);s.value=value;
-    s.onchange=reconcileSlots;
+    s.onchange=()=>{
+     if(fizz&&s.value==="Sprite")for(const other of slots)if(other.value==="Lemonade")other.value="";
+     reconcileSlots();
+    };
     remove.onclick=()=>{s.value="";reconcileSlots();const next=slots.includes(s)?s:slots.find(x=>!x.value)||slots[0];next?.focus();};
     slots.push(s);slotRows.set(s,{row,remove});row.append(s,remove);choices.append(row);
    }
@@ -183,7 +211,6 @@ export function renderPackagePicker(root,model,initial={}){
  if(model.compactAlcohol){alcoholArea.hidden=true;mealArea.querySelector("h4").textContent="Meal / Session packages";sidebar.classList.add("dp-inline-meal-packages");}
  for(const p of tierOptions){
   const b=make("button");b.type="button";b.className="dp-tier";b.append(make("strong",p.name));
-  if(priceLabel(p))b.append(make("small",priceLabel(p)));
   if(p.id){const highlights=p.groups.filter(g=>!g.fixed&&g.limit!==null).slice(0,4).map(g=>g.limit+" "+g.name).join(" · ");if(highlights)b.append(make("small",highlights));}
   const selected=make("span");selected.className="dp-tier-status";b.append(selected);tierGrid.append(b);tierButtons.push({id:p.id,b,selected});
   b.onclick=()=>{change(alcohol,p.id);};
@@ -191,7 +218,7 @@ export function renderPackagePicker(root,model,initial={}){
  for(const session of sessions){
   const prior=(initial.soft||[]).find(x=>x.session===session);
   const row=make("div");row.className="dp-meal-row";row.append(make("strong",session));
-  const s=select(row,session+" soft package",[["","Not selected"],...available("soft").map(p=>[p.id,packageDisplayName(p)+(priceLabel(p)?" · "+priceLabel(p):"")])],prior?.packageId);
+  const s=select(row,session+" soft package",[["","Not selected"],...available("soft").map(p=>[p.id,packageDisplayName(p)])],prior?.packageId);
   if(!available("soft").some(p=>p.id===s.value))s.value="";
   if(model.compactAlcohol){if(["Reception","Dinner"].includes(session)){const a=select(row,session+" alcohol package",tierOptions.map(p=>[p.id,p.name]),alcohol.select.value);alcoholDropdowns.push(a);a.onchange=()=>change(alcohol,a.value);}else row.append(make("small","Alcohol: not applicable"));}
   const coverage=make("span");coverage.className="dp-coverage";row.append(coverage);
@@ -250,7 +277,7 @@ export function mountPlannerPackagePrices({host,packages,initial=[]}){
  function add(prior={}){
   const row=make("div");row.className="drinks-package-request dp-price-override-row";list.append(row);
   const field=(label,input)=>{const l=make("label",label);l.append(input);row.append(l);return input;};
-  const select=make("select");for(const p of [{id:"",name:"Select package"},...packages.filter(p=>p.enabled!==false)]){const o=make("option",p.name+(typeof p.price==="number"?" · £"+p.price.toFixed(2):""));o.value=p.id;select.append(o);}
+  const select=make("select");for(const p of [{id:"",name:"Select package"},...packages.filter(p=>p.enabled!==false)]){const o=make("option",packageDisplayName(p));o.value=p.id;select.append(o);}
   select.value=prior.packageId||"";field("Package / catalogue rate",select);
   const price=make("input");price.type="number";price.min="0";price.max="10000";price.step="0.01";price.value=prior.price??"";price.placeholder="0.00";price.setAttribute("aria-label","Agreed price per guest excluding VAT");field("Agreed £ / guest (excl. VAT)",price);
   const reason=make("input");reason.maxLength=250;reason.value=prior.reason||"";reason.placeholder="Why this rate was agreed";field("Reason for override",reason);
@@ -305,6 +332,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
    const data=await call("/api/drinks-packages");if(token!==serial||profile!==getProfile()||host.hidden)return;
    host.replaceChildren();
    const actions=make("div"),body=make("div");host.append(actions,body);
+   let requestedCustomType="",planButton=null;
    function browse(){
     body.replaceChildren();const layout=make("div"),main=make("article"),list=make("aside");layout.className="raga-package-menu-layout";main.className="raga-package-menu-main";list.className="raga-package-menu-list";layout.append(list,main);body.append(layout);
     const available=data.packages.filter(p=>p.enabled!==false&&(!browseType||p.type===browseType)),buttons=[];
@@ -313,23 +341,59 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      const brand=make("small","RAGASAAN");brand.className="raga-package-menu-brand";main.append(brand,make("h3",p.name));
      const terms=[typeof p.price==="number"?"£"+p.price.toFixed(2)+" + VAT / guest":"",p.duration?p.duration/60+" hours":"",p.minGuests?"Minimum "+p.minGuests+" guests":""].filter(Boolean);
      if(terms.length){const line=make("p",terms.join(" · "));line.style.textAlign="center";main.append(line);}
+     for(const {meals,items} of softCardSections(p,data.options)){
+      const section=make("section");section.className="raga-menu-category";
+      section.append(make("h4",meals.join(" · ")));
+      for(const item of items){
+       const line=make("p");line.append(make("strong",item.name+" · "),make("span",item.value));section.append(line);
+      }
+      if(!items.length)section.append(make("p","No items listed. Confirm package details with the planner."));
+      main.append(section);
+     }
      for(const g of p.groups){const section=make("section");section.className="raga-menu-category";section.append(make("h4",g.name+(g.fixed?" · Included":g.limit===null?"":g.optional?" · Choose up to "+g.limit+" (optional)":" · Choose "+g.limit)),...(/cocktail|mocktail/i.test(g.name)?[]:[make("p",g.choices.map(x=>x.label).join(" · ")||"Recipe Book selection")]));main.append(section);}
      if(p.included?.length){const section=make("section");section.className="raga-menu-category";section.append(make("h4","Included extras"),make("p",p.included.join(" · ")));main.append(section);}
      if(p.notes){const note=make("p",p.notes);note.style.textAlign="center";main.append(note);}
      button(main,"Print / Save PDF",()=>{const popup=window.open("","_blank");if(!popup){say("Allow pop-ups to print the package.");return;}popup.opener=null;const d=popup.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Drinks package</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}h3,small{display:block;text-align:center}section{break-inside:avoid}h4{margin-bottom:4px}@media print{button{display:none}}</style></head><body></body></html>');d.close();const copy=d.importNode(main,true);copy.querySelectorAll("button").forEach(n=>n.remove());d.body.append(copy);const print=d.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();d.body.append(print);});
     }
-    for(const type of ["alcohol","soft"]){const group=available.filter(p=>p.type===type);if(!group.length)continue;list.append(make("h4",type==="alcohol"?"Alcohol packages":"Soft drinks packages"));for(const p of group){const b=button(list,p.name,()=>show(p));buttons.push({id:p.id,button:b});}}
+    for(const type of ["alcohol","soft"]){
+     if(browseType&&browseType!==type)continue;
+     const group=available.filter(p=>p.type===type);
+     list.append(make("h4",type==="alcohol"?"Alcohol packages":"Soft drinks packages"));
+     for(const p of group){const b=button(list,p.name,()=>{requestedCustomType="";show(p);});buttons.push({id:p.id,button:b});}
+     const name=type==="alcohol"?"Custom Alcohol":"Custom Soft Drinks",key="custom-template-"+type;
+     const b=button(list,name,()=>{
+      requestedCustomType=type;main.replaceChildren(make("h3",name),make("p","Configured for each event: permitted drink choices, selection limits, mapped mixers, cost and selling price. Final selection and price require the planner's review and client acceptance."));
+      for(const x of buttons)x.button.setAttribute("aria-pressed",String(x.id===key));
+      if(data.canSelect&&planButton)button(main,"Configure for an event",()=>planButton.click());
+     });buttons.push({id:key,button:b});
+    }
     if(available.length)show(available[0]);else main.append(make("p","No enabled packages."));
    }
-   if(requestedEventId)button(actions,"Package list",browse);else actions.hidden=true;
-   if(data.canSelect&&requestedEventId)button(actions,"Plan event packages",async()=>{
+   if(requestedEventId)button(actions,"Package list",browse);
+   else if(data.canEdit&&browseType){
+    actions.className="ops-work-actions";
+    const active=()=>token===serial&&profile===getProfile()&&!host.hidden;
+    const openMaster=async(review=false)=>{
+     if(!active())return;
+     actions.hidden=true;
+     await mountPackageMaster({host:body,call,active,type:browseType,review,back:()=>open("","",browseType)});
+    };
+    button(actions,"Manage packages",()=>openMaster());
+    button(actions,"Review single variants",()=>openMaster(true));
+   }else actions.hidden=true;
+   if(data.canSelect&&(requestedEventId||data.customAlcoholBases?.length||data.customSoftBases?.length)){actions.hidden=false;planButton=button(actions,"Plan event packages",async()=>{
     body.replaceChildren(make("p","Loading assigned events…"));try{
      const x=await call("/api/ops/events");if(token!==serial||profile!==getProfile()||host.hidden)return;body.replaceChildren();
      const eventControl=select(body,"Event",[["","Select event"],...(x.events||[]).map(e=>[e.id,[e.no,e.date,e.venue,e.title].filter(Boolean).join(" · ")])],requestedEventId,loadEvent);
      const area=make("div");body.append(area);let generation=0;
      async function loadEvent(id){const turn=++generation;area.replaceChildren();if(!id)return;try{
       const event=await call("/api/drinks-packages/event/"+encodeURIComponent(id));if(turn!==generation||token!==serial||profile!==getProfile()||host.hidden)return;
-      const saved=event.draft||{},controls=make("div"),picker=make("div");area.append(controls,picker);
+      const saved=event.draft||{};
+      if(saved.eventCustomAlcohol||saved.eventCustomSoft||event.canConfigureCustomAlcohol){
+       const active=()=>turn===generation&&token===serial&&profile===getProfile()&&!host.hidden&&area.isConnected;
+       await mountEventPackagePicker({host:area,eventId:id,call,active,receiptId:id===requestedEventId?receiptId:"",requestedCustomType,say});return;
+      }
+      const controls=make("div"),picker=make("div");area.append(controls,picker);
       let share=saved.shareWithClient===true,prices=saved.showPrices===true;
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
       const collect=renderPackagePicker(picker,{packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection||event.approved?.selection||event.legacySelection||{});
@@ -360,9 +424,9 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      }catch(e){if(turn===generation)area.replaceChildren(make("p",e.message));}}
      if(eventControl.value)await loadEvent(eventControl.value);
     }catch(e){body.replaceChildren(make("p",e.message));}
-   });
+   });}
    // Package master settings are accessed from central Admin only.
-   browse();if(requestedEventId&&data.canSelect)actions.children[1]?.click();
+   browse();if(requestedEventId&&data.canSelect)planButton?.click();
   }catch(e){if(token===serial&&profile===getProfile())host.replaceChildren(make("p",e.message));}
  }
  return {open,close(){serial++;host.hidden=true;host.replaceChildren();}};
@@ -371,7 +435,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
 
 // The Event Sheet uses the same authoritative event package draft and
 // approval endpoints as the dedicated package planner, not legacy meal modes.
-export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{},procurementReview=null}){
+export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{},procurementReview=null,receiptId="",requestedCustomType=""}){
  const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const endpoint="/api/drinks-packages/event/"+encodeURIComponent(eventId);
  host.replaceChildren(make("p","Loading event drinks packages…"));
@@ -379,7 +443,15 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
   const master=await call("/api/drinks-packages");if(!active())return;
   if(!master.canSelect){host.replaceChildren(make("p","Package selection is available to authorised event planners."));return;}
   const event=await call(endpoint);if(!active())return;
-  const draft=event.draft||{},baseInitial=draft.selection||event.approved?.selection||event.legacySelection||{};
+  const draft=event.draft||{},offer=draft.eventCustomAlcohol,softOffer=draft.eventCustomSoft;
+  const globalPackages=master.packages.slice();
+  master.packages=[...globalPackages,...[offer,softOffer].filter(x=>x?.definition).map(x=>x.definition)];
+  let baseInitial=draft.selection||event.approved?.selection||event.legacySelection||{};
+  if(receiptId&&(offer||softOffer)){
+   if(locked)throw Error("Reopen the Event Sheet before reviewing client choices.");
+   const receipt=await call(endpoint,"POST",{action:"preview-custom-receipt",receiptId,expectedRevision:event.revision,masterRevision:master.revision});
+   if(!active())return;baseInitial=receipt.selection;
+  }
   const proposal=procurementReview&&!event.approved&&!locked?proposeProcurementChoices(baseInitial,master.packages,event.event.sessions,procurementReview):null,initial=proposal?.selection||baseInitial;
   const picker=make("div"),actions=make("div"),status=make("p");actions.className="ops-work-actions dp-event-package-actions";status.setAttribute("role","status");
   host.replaceChildren(picker,actions,status);
@@ -466,15 +538,17 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   let dirty=false,approvedSelection=event.approved?.selection||null,savedSelection=event.draft?.selection||null;
   let refreshService=()=>{};
   const inlineControls=[];
-  let refreshDisclosure=()=>{},drinksActions=null;
+  let refreshDisclosure=()=>{},drinksActions=null,cleanupPackageMount=()=>{};
   // Keep the meal table package-only. The editor, commercial controls and
   // package save/approval actions belong to the visible Drinks section.
   const drinks=host.closest('[data-doc-section="drinks"]');
   if(drinks){drinksActions=make("div");drinksActions.className="dp-drinks-actions";drinks.append(drinksActions);drinksActions.append(status);}
-  const normalPick=(choice)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
+  // The picker emits [] for untouched groups that can be absent from a stored draft.
+  // Keep the approved comparison exact and ignore only empty groups for draft display.
+  const normalPick=(choice,draftOnly=false)=>choice?JSON.stringify([choice.packageId,choice.tableWine===true,choice.mixersRequired??null,Object.entries(choice.selected||{}).filter(([,values])=>!draftOnly||values.length>0).sort(([a],[b])=>a.localeCompare(b)).map(([key,values])=>[key,[...values].sort()])]):"";
   const scope=(selection,name)=>selection?.alcohol&&["Reception","Dinner"].includes(name)?selection.alcohol:selection?.soft?.find(x=>x.session===name);
   const tableScope=(p,choice,name)=>({tableWine:choice?.tableWine===true,sessions:p?.type==="alcohol"?event.event.sessions.filter(n=>["Reception","Dinner"].includes(n)):[name]});
-  const groupChoices=(g,choice)=>g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice?.selected?.[g.id]||[];
+  const groupChoices=(g,choice)=>(g.fixed&&!(g.mixerGroup??g.id==="mixers")?g.choices.map(v=>v.label):choice?.selected?.[g.id]||[]).filter(label=>!(g.id==="fizzy"&&label==="Lemonade"&&choice?.selected?.["fizzy-extra"]?.includes("Sprite")));
   const tableRows=(choice,name)=>{
    const p=master.packages.find(p=>p.id===choice?.packageId);if(!p)return [];
    return packageTableDrinkRows(tableScope(p,choice,name),p.groups.flatMap(g=>groupChoices(g,choice).map(label=>({groupId:g.id,label})))).filter(r=>r.session===name);
@@ -493,7 +567,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     const choice=scope(current,name),saved=scope(savedSelection,name),ap=scope(approvedSelection,name);
     const bar=row.querySelector("[data-schedule-bar-required]");
     if(bar&&!locked){const next=choice&& !["no-drinks","table-only"].includes(choice.packageId)?"yes":"no";if(bar.value!==next){bar.value=next;bar.dispatchEvent(new Event("change",{bubbles:true}));}}
-    const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice)===normalPick(saved);
+    const same=normalPick(choice)===normalPick(ap),isSaved=normalPick(choice,true)===normalPick(saved,true);
     const state=!choice?(ap?"Changes — approval required":"Not selected"):ap&&same?"Approved":isSaved?"Draft — not approved":ap?"Changes — approval required":"Unsaved draft";
     stamp.textContent=state;stamp.dataset.packageState=state==="Approved"?"approved":state==="Not selected"?"none":"review";
     view.hidden=secondary;view.disabled=false;row.querySelector("[data-approved-drinks-session]")?.setAttribute("hidden","");
@@ -583,8 +657,12 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     legacy.after(detailControl);legacy.hidden=true;
     x.detailControl=detailControl;x.detailName=name;
     detailControl.onchange=()=>{if(detailControl.disabled)return;x.control.value=detailControl.value;x.control.dispatchEvent(new Event("change",{bubbles:true}));sync();};
-    name.addEventListener("input",()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();});
+    x.sessionNameListener=()=>{x.control.disabled=locked||name.value!==x.name;x.view.disabled=name.value!==x.name;sync();};name.addEventListener("input",x.sessionNameListener);
    }
+   cleanupPackageMount=()=>{
+    for(const x of inlineControls){x.detailName?.removeEventListener("input",x.sessionNameListener);for(const node of [x.control,x.linked,x.drinkSummary,x.view,x.stamp,x.detailControl])node?.remove();}
+    if(dialog.open)dialog.close();dialog.remove();
+   };
    const note=make("small","New or renamed sessions must be saved first. Reception and Dinner share one alcohol package.");
    (drinksActions||host).prepend(note);
   }
@@ -594,6 +672,104 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   picker.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.hasAttribute("data-menu-view-only"))markPending();});
   sync();
   if(drinksActions)drinksActions.append(actions);
+  if(event.canConfigureCustomAlcohol&&!locked&&!draft.commercialWrite&&!draft.shareWithClient&&!draft.alcoholService){
+   for(const type of ["alcohol","soft"]){
+   const isSoft=type==="soft",currentOffer=isSoft?softOffer:offer,bases=isSoft?master.customSoftBases:master.customAlcoholBases;
+   if(!bases?.length||!isSoft&&!event.event.sessions.some(s=>["Reception","Dinner"].includes(s)))continue;
+   const cfg=make("details"),heading=make("summary",currentOffer?(isSoft?"Edit event Custom Soft Drinks package":"Edit event custom alcohol package"):(isSoft?"Configure Custom Soft Drinks package":"Configure one-off custom alcohol package"));
+   cfg.className="dp-workflow-card";cfg.open=requestedCustomType===type;cfg.append(heading);const content=make("div");content.className="dp-private-config";cfg.append(content);
+   (drinksActions||host).prepend(cfg);
+   const basis=make("select"),name=make("input"),price=make("input"),cost=make("input"),session=make("select"),mixerFormat=make("select"),mixerChoices=make("div"),groups=make("div"),result=make("p"),saveOffer=make("button","Save private custom package");
+   const fields=make("div");fields.className="dp-private-fields";content.append(fields);
+   const field=(label,control,parent=fields)=>{const l=make("label",label);l.append(control);parent.append(l);return control;};
+   for(const p of bases){const o=make("option",p.name);o.value=p.id;basis.append(o);}
+   basis.value=currentOffer?.basis||basis.options[0]?.value||"";name.value=currentOffer?.definition.name||(isSoft?"Custom Soft Drinks":"Custom Alcohol");name.maxLength=65;
+   for(const n of [price,cost]){n.type="number";n.min="0";n.max="10000";n.step="0.01";n.required=true;
+    // Private quotes save independently. Exclude their prices from the enclosing Event Sheet form.
+    n.setAttribute("form","dp-private-quote-"+type);
+   }
+   price.value=currentOffer?.definition.price??"";cost.value=currentOffer?.definition.manualCost??"";
+   field("Base catalogue tier",basis);field("Event package name",name);field("Selling price per guest ex VAT (£)",price);field("Estimated cost per guest (£)",cost);
+   if(isSoft){
+    for(const n of event.event.sessions.filter(n=>!draft.selection?.alcohol||!["Reception","Dinner"].includes(n))){const o=make("option",n);o.value=n;session.append(o);}
+    const prior=draft.selection?.soft?.find(s=>s.packageId===currentOffer?.definition.id);if(prior)session.value=prior.session;
+    field("Apply first to meal",session);field("Mixer format",mixerFormat);content.append(mixerChoices);
+   }
+   const intro=make("p",isSoft?"Select mapped items, limits and the mixer format. The saved package can be selected in other eligible meals of this event.":"Set the number of cocktails and mocktails to choose later. Select mapped products for other categories. Regular mixers remain included.");
+   const categoryNav=make("nav");categoryNav.className="dp-private-nav";categoryNav.setAttribute("aria-label","Custom package categories");
+   groups.className="dp-private-groups";content.append(intro,categoryNav,groups,saveOffer,result);
+   result.setAttribute("role","status");saveOffer.type="button";let readers=[];
+   function drawGroups(){
+    groups.replaceChildren();categoryNav.replaceChildren();readers=[];
+    for(const g of bases.find(p=>p.id===basis.value)?.groups||[]){
+     const section=make("fieldset"),limit=make("input"),optional=make("input"),choices=make("div"),count=make("small");
+     const preset=currentOffer?.basis===basis.value?currentOffer.definition.groups.find(x=>x.id===g.id):null;
+     const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
+     section.className="dp-private-group";section.tabIndex=-1;
+     const jump=make("button",g.name);jump.type="button";jump.onclick=()=>{section.scrollIntoView({block:"start",behavior:"auto"});section.focus({preventScroll:true});};categoryNav.append(jump);
+     section.append(make("legend",g.name));limit.type="number";limit.min="0";limit.max="100";limit.step="1";limit.value=preset?.limit??0;optional.type="checkbox";optional.checked=preset?.optional===true;
+     field("Allowed selection count (0 = exclude)",limit,section);if(!mixer)field("Maximum (rather than exact count)",optional,section);
+     groups.append(section);
+     if(g.kind==="recipe"){
+      const mapped=g.choices.filter(c=>c.mapped===true);
+      count.textContent=mapped.length+" mapped recipes available for later selection";
+      section.append(count);limit.max=String(Math.min(100,mapped.length));
+      if(mapped.length>1000){count.textContent="Recipe catalogue exceeds the 1,000 option limit. Review the catalogue before saving.";limit.disabled=true;limit.value=0;continue;}
+      if(Number(limit.value)>Number(limit.max))limit.value=limit.max;
+      readers.push(()=>Number(limit.value)>0?{id:g.id,limit:Number(limit.value),optional:optional.checked,labels:mapped.map(c=>c.label)}:null);
+      continue;
+     }
+     const find=make("input");find.type="search";find.placeholder="Search "+g.name;find.setAttribute("aria-label",find.placeholder);
+     find.oninput=()=>{for(const label of choices.children)label.hidden=!label.textContent.toLowerCase().includes(find.value.trim().toLowerCase());};
+     section.append(count,find,choices);choices.className="dp-choice-grid";
+     const checks=[];
+     for(const c of g.choices){
+      const check=make("input");check.type="checkbox";check.checked=!!preset?.choices.some(x=>x.label===c.label);check.disabled=c.mapped!==true;
+      const l=make("label");l.append(check,doc.createTextNode(c.label+(check.disabled?" · mapping required":"")));choices.append(l);checks.push([c.label,check]);
+     }
+     const update=()=>{const n=checks.filter(([,c])=>c.checked).length;count.textContent=n+" eligible choices";if(mixer)limit.value=n;};
+     for(const [,c] of checks)c.onchange=update;update();if(mixer)limit.disabled=true;
+     readers.push(()=>Number(limit.value)>0?{id:g.id,limit:Number(limit.value),optional:optional.checked,labels:checks.filter(([,c])=>c.checked&&!c.disabled).map(([label])=>label)}:null);
+    }
+   }
+   let mixerChecks=[];
+   function drawMixerChoices(){
+    mixerChoices.replaceChildren();mixerChecks=[];
+    const f=bases.find(p=>p.id===basis.value)?.mixerFormats?.find(x=>x.format===mixerFormat.value);
+    for(const c of f?.choices||[]){const n=make("input");n.type="checkbox";n.disabled=c.mapped!==true;n.checked=currentOffer?.mixerFormat===f.format&&!!currentOffer.definition.groups.find(g=>g.id==="mixers")?.choices.some(x=>x.label===c.label);const l=make("label");l.append(n,doc.createTextNode(c.label));mixerChoices.append(l);mixerChecks.push([c.label,n]);}
+   }
+   function drawFormats(){
+    if(!isSoft)return;mixerFormat.replaceChildren();for(const f of ["None",...(bases.find(p=>p.id===basis.value)?.mixerFormats||[]).map(f=>f.format)]){const o=make("option",f);o.value=f;mixerFormat.append(o);}
+    mixerFormat.value=currentOffer?.mixerFormat||"None";if(!mixerFormat.value)mixerFormat.value="None";drawMixerChoices();
+   }
+   mixerFormat.onchange=drawMixerChoices;basis.onchange=()=>{drawGroups();drawFormats();};drawGroups();drawFormats();
+   saveOffer.onclick=async()=>{
+    if(!active()||saveOffer.disabled)return;
+    if(price.value===""||cost.value===""){result.textContent="Enter the selling price and estimated cost.";return;}
+    if(!price.reportValidity()||!cost.reportValidity())return;
+    if(!doc.defaultView.confirm("Save this private event package? Any unsaved package selections will be discarded; no Finance or PO approval is made."))return;
+    saveOffer.disabled=true;
+    try{
+     await call(endpoint,"POST",{action:isSoft?"configure-custom-soft":"configure-custom-alcohol",...(isSoft?{session:session.value}:{}),expectedRevision:event.revision,masterRevision:master.revision,offer:{name:name.value,basis:basis.value,price:Number(price.value),cost:Number(cost.value),groups:readers.map(fn=>fn()).filter(Boolean),...(isSoft?{mixerFormat:mixerFormat.value,mixerLabels:mixerChecks.filter(([,n])=>n.checked&&!n.disabled).map(([label])=>label)}:{})}});
+     if(active()){cleanupPackageMount();drinksActions?.remove();await mountEventPackagePicker({host,eventId,call,active,locked,onApproved,say,procurementReview});}
+    }catch(e){
+     if(active()&&e.message==="DRINKS_MASTER_CHANGED"){
+      result.replaceChildren(make("span","The saved draft uses an older drinks catalogue. "));
+      const refresh=make("button","Refresh private draft for review");refresh.type="button";result.append(refresh);
+      refresh.onclick=async()=>{
+       if(!active()||!doc.defaultView.confirm("Refresh this unshared private draft against the current catalogue? The form will reload. Review selections and prices before saving again."))return;
+       refresh.disabled=true;
+       try{
+        await call(endpoint,"POST",{action:"refresh-private-master",confirm:true,expectedRevision:event.revision,masterRevision:master.revision});
+        if(active()){cleanupPackageMount();drinksActions?.remove();await mountEventPackagePicker({host,eventId,call,active,locked,onApproved,say,procurementReview,requestedCustomType:type});}
+       }catch(error){if(active())result.append(make("span"," "+(error.message==="DRINKS_PRIVATE_REFRESH_REVIEW_REQUIRED"?"This draft has protected changes. Review it through the amendment workflow.":error.message)));refresh.disabled=false;}
+      };
+     }else if(active())result.textContent=({CUSTOM_ALCOHOL_PRODUCT_REQUIRED:"Select at least one mapped alcohol product. Ask Admin to map the required item if unavailable.",CUSTOM_ALCOHOL_MIXERS_REQUIRED:"Include regular mixers. Ask Admin to map them if unavailable."})[e.message]||e.message;
+    }finally{saveOffer.disabled=false;}
+   };
+  }
+   }
+  if(receiptId&&(offer||softOffer)&&!locked){markPending();status.textContent="Client choices loaded for review. Review and confirm pricing, save the quotation, then obtain client acceptance before release.";}
   if(locked){for(const control of picker.querySelectorAll("button,input,select,textarea"))if(!control.hasAttribute("data-menu-view-only")&&control.type!=="search")control.disabled=true;status.textContent="Event Sheet approval locks package editing. Reopen the Event Sheet before making changes.";return;}
   const settings=make("details"),settingsTitle=make("summary","Pricing, client sharing & approval");settings.className="dp-event-package-settings";settings.open=!!(draft.classificationPending||draft.commercialWrite||draft.priceOverrides?.length);settings.append(settingsTitle);(drinksActions||host).insertBefore(settings,actions);
   const sharing=make("section"),sharingControls=make("div");sharing.className="dp-workflow-card dp-client-sharing";sharingControls.className="ops-work-actions";sharing.append(make("h4","Client sharing"),make("p","Private selections are not shared. Enable sharing only when saving a reviewed quotation for the client."),sharingControls);
@@ -741,6 +917,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    }catch(e){if(active()&&serial===quoteSerial){if(!focusCorrectionField(e.correctionField,e.message,pricingStatus))quoteHost.replaceChildren(make("p",e.message));}}finally{quoteButton.disabled=false;}
   };
   const save=button("Save draft"),approve=button("Approve accepted quote"),review=button("Review changes");
+  approve.dataset.dpApprove="";
   const serviceHost=make("div");optionalServices.insertBefore(serviceHost,mixerPanel);
   let serviceCommercialSaved=!!draft.commercialWrite,commercialReviewRequired=!!(draft.commercialWrite||event.approved||savedMixer&&savedMixer.status!=="Cancelled");
   let serviceEditable=event.canConfigureAlcoholService===true&&(!draft.commercialWrite||!!draft.alcoholService)&&!event.approved&&(!event.mixerUpgrade||event.mixerUpgrade.status==="Cancelled");
@@ -844,7 +1021,17 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      if(activateMixer&&savedMixer.status!=="Client accepted")throw Error("Record client acceptance or cancel the premium mixer quotation before approval.");
      if(!window.confirm(service.enabled()?"Approve the accepted alcohol-service configuration and confirm its Finance charges? Existing linked POs require an amendment first.":activateMixer?"Approve the accepted package and premium mixer quotation? The additional Finance charge will be confirmed. Existing linked POs require an amendment first.":confirmNoAlcohol?"Confirm removal of existing unverified alcohol booking?":"Approve saved packages after client acceptance? Linked POs require review."))return false;
      pending=true;save.disabled=approve.disabled=true;
-     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,...(activateMixer?{activateMixer:true}:{}),...(service.enabled()?{approveService:true}:{})});
+     const customAlcohol=offer&&selection.alcohol?.packageId===offer.definition.id;
+     const customSoft=softOffer&&selection.soft.some(s=>s.packageId===softOffer.definition.id&&(!selection.alcohol||!["Reception","Dinner"].includes(s.session)));
+     const customSelected=customAlcohol||customSoft;
+     if(customSelected){
+      const applicable=[...(customAlcohol?[offer]:[]),...(customSoft?[softOffer]:[])],rates=[];
+      for(const config of applicable){const reviewed=event.commercialQuote?.rows.filter(r=>r.package?.label===config.definition.name)||[];
+       if(!reviewed.length||reviewed.some(r=>!Number.isFinite(r.package.ratePence)))throw Error("Refresh the reviewed custom quotation before confirming the final price.");
+       rates.push(config.definition.name+": "+reviewed.map(r=>"£"+(r.package.ratePence/100).toFixed(2)+" / guest").join(" · "));}
+      if(!window.confirm("Confirm the final selected items and reviewed prices? "+rates.join("; ")+". VAT and discounts as shown in the quotation."))return false;
+     }
+     const result=await call(endpoint,"POST",{action:"approve",expectedRevision:event.revision,masterRevision:master.revision,reviewedSpecial:true,confirmNoAlcohol,...(customSelected?{confirmCustomPrice:true}:{}),...(activateMixer?{activateMixer:true}:{}),...(service.enabled()?{approveService:true}:{})});
      notifyPackageApproval();if(!active())return false;
      canApprove=false;approvedSelection=structuredClone(selection);approvedCustom=collectCustom();host.dataset.packagePending="no";status.textContent=(result.alcoholServiceApproved?"Alcohol service approved. Finance confirmed. OPS must review recipe servings and PO quantities. ":result.mixerActivated?"Packages and premium mixer format approved. Finance confirmed. ":"Packages approved. Finance confirmed. Linked PO requires review. ")+(result.warnings||[]).join(" ");sync();
      await onApproved();if(active())say("Drinks packages approved.",true);return true;
@@ -878,7 +1065,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
 
 
  // Admin-only master editor uses the existing revision-checked API.
-export async function mountPackageMaster({host,call,active=()=>true}){
+export async function mountPackageMaster({host,call,active=()=>true,type="",back,review=false}){
  const doc=host.ownerDocument;
  const make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const btn=(parent,label,fn)=>{const n=make("button",label);n.type="button";n.onclick=fn;parent.append(n);return n;};
@@ -893,23 +1080,41 @@ export async function mountPackageMaster({host,call,active=()=>true}){
  host.replaceChildren(make("p","Loading package master…"));
  let data;try{data=await call("/api/drinks-packages");}catch(e){if(active())host.replaceChildren(make("p",e.message));return;}
  if(!active())return;if(!data.canEdit){host.replaceChildren(make("p","Administrator access required."));return;}
- let draft=structuredClone(data.packages),selected="",busy=false,dirty=false;
+ let draft=structuredClone(data.packages),selected=review?"@variants":"",busy=false,dirty=false;
+ host.canLeavePackage=()=>!busy&&(!dirty||doc.defaultView.confirm("Discard unsaved package changes?"));
  const changed=()=>{dirty=true;};
  const newId=prefix=>prefix+"-"+crypto.randomUUID().slice(0,12);
- const serviceIds=new Set(["no-drinks","table-only","standard-soft","soft-drinks-mixers"]);
- const title=make("h2","Drinks & Bar Configuration"),tools=make("div"),cards=make("div"),editor=make("section"),status=make("p");
+ const serviceIds=new Set(["no-drinks","table-only","standard-soft","standard-soft-mixers","soft-drinks-mixers"]);
+ const title=make("h2",type==="soft"?"Soft drink packages":"Alcohol packages"),tools=make("div"),cards=make("div"),editor=make("section"),status=make("p");
  tools.className="ops-work-actions";cards.className="drinks-package-gallery";editor.className="raga-package-master-editor";status.setAttribute("role","status");
- host.replaceChildren(title,tools,cards,editor,status);mountCalculationGuide(host,"packages");
- const add=btn(tools,"+ Create soft package",()=>{
+ host.replaceChildren(title,tools,cards,editor,status);
+ if(back)btn(tools,"Back to package preview",()=>{
+  if(active()&&!busy&&(!dirty||doc.defaultView.confirm("Discard unsaved package changes?")))back();
+ });
+ const alcoholMode=type==="alcohol";
+ const bases=draft.filter(p=>p.type===(alcoholMode?"alcohol":"soft")&&!serviceIds.has(p.id));
+ const template=select(tools,"Start from",[...(!alcoholMode?[["","Blank soft package"]]:[]),...bases.map(p=>[p.id,packageDisplayName(p)])],alcoholMode?"gold":"",()=>{});
+ const add=btn(tools,alcoholMode?"+ Create alcohol package":"+ Create soft package",()=>{
   if(busy)return;
   if(draft.length>=30){status.textContent="Maximum 30 package definitions.";return;}
-  const p={id:newId("soft"),name:"New soft package",type:"soft",price:0,duration:0,minGuests:0,enabled:false,groups:[],included:[],notes:"",mealAddOn:0,tableWineAddOn:0};
+  const source=draft.find(x=>x.id===template.value);
+  if(alcoholMode&&!source){status.textContent="Choose an alcohol package to copy.";return;}
+  const p=source?structuredClone(source):{type:"soft",price:0,duration:0,minGuests:0,groups:[],included:[],notes:"",mealAddOn:0,tableWineAddOn:0};
+  p.id=newId(p.type);p.name=source?source.name.slice(0,66)+" copy":"New soft package";p.enabled=false;
   draft.push(p);selected=p.id;changed();draw();
+  status.textContent="New package is disabled until you enable and save it. Review the name, price, choices and serving rates.";
+  editor.querySelector("input")?.focus();
  });
+ const variants=btn(tools,"Review single variants",()=>{if(!busy){selected="@variants";draw();}});
+ const house=type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")?btn(tools,"House wine settings",()=>{if(!busy){selected="@house";draw();}}):null;
  const save=btn(tools,"Save package master",async()=>{
   if(busy||!active())return;busy=true;save.disabled=add.disabled=true;editor.inert=true;
   try{
    for(const p of draft){
+    for(const g of p.groups)if(g.ownChoices){
+     if(g.limit!==null&&(!Number.isInteger(g.limit)||g.limit<0||g.limit>g.choices.length))throw Error(p.name+" · "+g.name+" · Check selection limit against available varieties.");
+     if(g.formula.method.endsWith("per-guest")&&!(g.formula.servingsPerGuest>0&&g.formula.servingsPerGuest<=20))throw Error(p.name+" · "+g.name+" · Enter a serving rate above 0 and up to 20.");
+    }
     if(!p.mixerUpgrades?.length)continue;
     for(const u of p.mixerUpgrades){
      const issue=message=>{throw Error(p.name+" · "+u.format+" · "+message);};
@@ -933,7 +1138,51 @@ export async function mountPackageMaster({host,call,active=()=>true}){
  function draw(){
   cards.replaceChildren();editor.replaceChildren();
   for(const p of draft){
+   if(type&&p.type!==type)continue;
    const card=make("button");card.type="button";card.className="drinks-package-card raga-master-card";card.setAttribute("aria-pressed",String(p.id===selected));card.append(make("strong",packageDisplayName(p)),make("small",(p.type==="alcohol"?"Alcohol":"Soft drinks")+" · "+(p.enabled?"Enabled":"Archived")));card.onclick=()=>{if(!busy){selected=p.id;draw();}};cards.append(card);
+  }
+  variants.setAttribute("aria-pressed",String(selected==="@variants"));
+  if(selected==="@variants"){
+   const rows=packageVariantReview(draft,data.options.products,type);
+   const ready=rows.filter(r=>r.option);
+   editor.append(make("h3","Single-variant review"),make("p",ready.length+" matches · "+(rows.length-ready.length)+" need review. Existing mappings stay unchanged. Save package master after applying."));
+   const apply=btn(editor,"Apply matches to draft",()=>{
+    if(busy||!active())return;
+    for(const r of ready)r.choice.ref=r.option.id;
+    changed();draw();status.textContent=ready.length+" mappings added to the draft. Save package master to confirm.";
+   });
+   apply.disabled=!ready.length;
+   const grid=make("div"),table=make("table"),header=make("tr");
+   grid.className="ops-work-grid";
+   for(const title of ["Package","Group","Drink","Product or reason"])header.append(make("th",title));
+   table.append(header);
+   for(const r of rows){
+    const tr=make("tr");
+    for(const value of [r.tier,r.group,r.choice.label,r.option?.label||r.reason])tr.append(make("td",value));
+    table.append(tr);
+   }
+   grid.append(table);editor.append(grid);return;
+  }
+  if(house){
+   house.setAttribute("aria-pressed",String(selected==="@house"));
+   if(selected==="@house"){
+    editor.append(make("h3","House wine settings"),make("p","Choose Gold first, then copy to all tiers or set each separately. Only matching labels are copied. Champagne stays separate from Prosecco. Save package master to apply."));
+    const tiers=()=>houseWineTiers(draft,data.options.products);
+    btn(editor,"Copy Gold wines to all tiers",()=>{
+     try{applyGoldHouseWines(tiers());changed();draw();status.textContent="Copied matching wines to all tiers. Review before saving.";}
+     catch(e){status.textContent=e.message;}
+    });
+    for(const tier of tiers()){
+     const fields=make("div");fields.className="dp-dropdown-grid";
+     editor.append(make("h4",tier.name),fields);
+     for(const row of tier.rows){
+      if(!row.choice){fields.append(make("p",row.label+" — review the group in "+tier.name));continue;}
+      const control=select(fields,tier.name+" · "+row.label,[["","Unmapped — review required"],...row.options],row.choice.ref,v=>{row.set(v);changed();if(row.choice.label!==row.label)draw();});
+      control.style.maxWidth="100%";
+     }
+    }
+    return;
+   }
   }
   const p=draft.find(x=>x.id===selected);if(!p)return;
   editor.append(make("h3",packageDisplayName(p)));
@@ -942,8 +1191,8 @@ export async function mountPackageMaster({host,call,active=()=>true}){
   const name=input(base,"Package name",p.name,update(p,"name"));name.disabled=p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id);
   input(base,"Enabled",p.enabled,update(p,"enabled"),"checkbox");
   if(p.type==="soft"&&!serviceIds.has(p.id))select(base,"Soft drink format",[["","Not specified"],...SOFT_DRINK_FORMATS.map(v=>[v,v])],p.format,v=>{if(v)p.format=v;else delete p.format;changed();});
-  if(p.type==="alcohol")base.append(make("p","Regular mixers are automatically included. Map their products in the mixer category."));
-  else input(base,"Mixers required by default",p.mixersDefault??false,update(p,"mixersDefault"),"checkbox");
+  if(p.type==="alcohol")base.append(make("p","Regular mixers are automatically included. Choose them from Products in the mixer category."));
+  else if(p.id!=="standard-soft-mixers")input(base,"Mixers required by default",p.mixersDefault??false,update(p,"mixersDefault"),"checkbox");
   input(base,"Price per guest ex VAT",p.price,update(p,"price"),"number",serviceIds.has(p.id));
   const duration=input(base,"Duration (minutes)",p.duration,update(p,"duration"),"number");duration.step="1";
   const min=input(base,"Minimum guests",p.minGuests,update(p,"minGuests"),"number");min.step="1";
@@ -952,59 +1201,174 @@ export async function mountPackageMaster({host,call,active=()=>true}){
   select(base,"Costing method",[["mapped","Mapped products / recipes"],["manual","Manual estimate per guest"]],p.costMethod||"mapped",update(p,"costMethod"));
   input(base,"Manual estimated cost per guest (optional)",p.manualCost,update(p,"manualCost"),"number",true);
   input(base,"Terms / notes",p.notes,update(p,"notes"));
-  input(base,"Included extras (semicolon separated)",p.included.join("; "),v=>{p.included=v.split(";").map(s=>s.trim()).filter(Boolean);changed();});
+  input(base,"Included extras (semicolon separated)",(p.included||[]).join("; "),v=>{p.included=v.split(";").map(s=>s.trim()).filter(Boolean);changed();});
   if(p.type==="soft"&&!serviceIds.has(p.id))btn(editor,"Duplicate soft package",()=>{
    if(draft.length>=30){status.textContent="Maximum 30 package definitions.";return;}
    const copy=structuredClone(p);copy.id=newId("soft");copy.name=(p.name.slice(0,73)+" copy");copy.enabled=false;draft.push(copy);selected=copy.id;changed();draw();
   });
   if(serviceIds.has(p.id)){editor.append(make("p","Existing service calculation mode is retained."));return;}
-  editor.append(make("p","Map each package to actual Product Master items. For different drink formats, duplicate the soft package and map its corresponding products; no automatic substitution is performed. Session-specific defaults override the general default."));
-  const groups=make("div");editor.append(groups);
+  editor.append(make("p","Choose products or recipes directly. Guest wording can be edited without changing the selected item. Session defaults override the general default."));
+  const quick=make("div"),groups=make("div");quick.className="ops-work-actions";editor.append(quick,groups);
+  const expanded=new Set();
+  for(const [id,label] of [["cocktails","Cocktails"],["mocktails","Mocktails"]]){
+   if(p.groups.some(g=>g.id===id))continue;
+   const create=btn(quick,"+ "+label,()=>{
+    const g={id,name:label,kind:"recipe",ownChoices:true,fixed:false,limit:1,choices:[],formula:{method:"shared-per-guest",servingsPerGuest:1}};
+    g.choices=packageRecipeOptions(g,data.options.recipes).map(x=>({label:x.label,ref:x.id}));
+    p.groups.push(g);expanded.add(id);create.hidden=true;changed();drawGroups();
+   });
+  }
+  editor.append(make("small","Choice count controls the number of varieties. Shared servings per guest are divided across the selected recipes."));
+
   function drawGroups(){
    groups.replaceChildren();
    for(const g of p.groups){
-    const section=make("fieldset");section.append(make("legend",g.name),make("p",g.fixed?"Fixed inclusion: every mapped item is included.":g.limit===null?"No fixed choice count: eligible mappings define the available options.":"Selection limit: defines the permitted choices; the selected calculation method determines quantity."));groups.append(section);
-    const settings=make("div");settings.className="ops-work-fields";section.append(settings);
-    input(settings,"Category name",g.name,update(g,"name"));input(settings,"Fixed inclusion",g.fixed,update(g,"fixed"),"checkbox");input(settings,"Mixer category",g.mixerGroup??g.id==="mixers",update(g,"mixerGroup"),"checkbox");
-    const kind=select(settings,"Item source",[["product","Product Master"],["recipe","Recipe Book"]],g.kind,v=>{g.kind=v;g.choices=[];g.formula={method:"existing-po",servingsPerGuest:null};changed();drawGroups();});kind.disabled=g.choices.length>0;
+    const section=make("fieldset"),detail=make("details"),summary=make("summary");
+    section.style.cssText="border:1px solid #bc9c56;border-radius:8px;padding:8px;margin:6px 0;min-width:0";
+    section.append(make("legend",g.name));groups.append(section);
+    const settings=make("div"),extra=make("div");settings.className=extra.className="ops-work-fields";
+    section.append(settings,detail);detail.append(summary,extra);detail.open=expanded.has(g.id);
+    detail.ontoggle=()=>{if(detail.open)expanded.add(g.id);else expanded.delete(g.id);};
+    const own=()=>{g.ownChoices=true;changed();};
+    input(extra,"Category name",g.name,v=>{g.name=v;own();});
+    input(extra,"Mixer category",g.mixerGroup??g.id==="mixers",update(g,"mixerGroup"),"checkbox");
+    const kind=select(extra,"Item source",[["product","Product Master"],["recipe","Recipe Book"]],g.kind,v=>{g.kind=v;g.choices=[];g.formula={method:"existing-po",servingsPerGuest:null};own();drawGroups();});kind.disabled=g.choices.length>0;
     const effective=effectivePackageGroup(g);
-    const mode=effective.limit===null?"unlimited":effective.optional?"maximum":"exact";
-    select(settings,"Choice rule",[["unlimited","Unlimited"],["maximum","Maximum"],["exact","Exact selection"]],mode,v=>{
-     if(v==="unlimited"){g.limit=null;g.unrestricted=true;delete g.optional;}
-     else{g.limit=effective.limit??Math.min(1,g.choices.length);delete g.unrestricted;g.optional=v==="maximum";}
-     changed();drawGroups();
-    }).disabled=g.fixed;
-    const lim=input(settings,"Selection limit",effective.limit,v=>{g.limit=v;g.unrestricted=v===null;g.optional=v!==null&&mode==="maximum";changed();},"number",true);lim.step="1";lim.max="100";lim.disabled=g.fixed||mode==="unlimited";
-    select(settings,"Calculation method",[["existing-po","Existing PO rules"],...(g.kind==="recipe"?[["servings-per-guest","Recipe servings per guest"]]:[]),["manual-review","Manual review"]],g.formula.method,update(g.formula,"method"));
-    input(settings,"Servings per guest",g.formula.servingsPerGuest,update(g.formula,"servingsPerGuest"),"number",true);
+    const mode=g.fixed?"fixed":effective.limit===null?"unlimited":effective.optional?"maximum":"exact";
+    const automaticMixer=p.type==="alcohol"&&(g.mixerGroup??g.id==="mixers");
+    select(settings,"Choice rule",[["fixed","Include all"],["unlimited","Unlimited"],["maximum","Maximum"],["exact","Exact selection"]],mode,v=>{
+     g.fixed=v==="fixed";g.optional=v==="maximum";g.unrestricted=v==="unlimited";
+     g.limit=g.fixed||g.unrestricted?null:effective.limit??Math.min(1,g.choices.length);
+     own();drawGroups();
+    }).disabled=automaticMixer;
+    const lim=input(settings,"Selection limit",effective.limit,v=>{g.limit=v;own();},"number",true);
+    lim.step="1";lim.max="100";lim.disabled=g.fixed||mode==="unlimited"||automaticMixer;
+    const mix=g.kind==="recipe"&&["cocktails","mocktails"].includes(g.id);
+    select(settings,"Calculation method",[["existing-po",mix?"Default · 1 per guest":"Existing PO rules"],...(mix?[["shared-per-guest","Shared across recipes"]]:[]),...(g.kind==="recipe"?[["servings-per-guest","Per recipe"]]:[]),["manual-review","Manual review"]],g.formula.method,v=>{
+     g.formula.method=v;
+     g.formula.servingsPerGuest=v.endsWith("per-guest")?g.formula.servingsPerGuest||1:null;
+     own();drawGroups();
+    });
+    if(g.kind==="recipe"){
+     const rate=input(settings,"Servings per guest",g.formula.servingsPerGuest??(mix&&g.formula.method==="existing-po"?1:null),v=>{g.formula.servingsPerGuest=v;own();},"number",true);
+     rate.disabled=!g.formula.method.endsWith("per-guest");rate.max="20";
+    }
     const options=g.kind==="recipe"?packageRecipeOptions(g,data.options.recipes):data.options.products;
-    const list=make("div");list.className="ops-work-grid";section.append(list);
+    const list=make("div");list.className="ops-work-grid";detail.append(list);
+    const source=g.kind==="recipe"?"Recipe Book":"Products";
+    const describe=x=>[x.label,x.category,x.size&&!catalogueKey(x.label).replace(/ /g,"").includes(catalogueKey(x.size).replace(/ /g,""))?x.size:"",g.kind==="product"?"ID "+x.id.slice(8):""].filter(Boolean).join(" · ");
+    function choose(current=null){
+     if(busy||!active())return;
+     const box=make("dialog"),bar=make("div"),results=make("div"),notice=make("p");
+     box.setAttribute("aria-label","Choose from "+source);
+     box.style.cssText="width:min(620px,94vw);max-height:86vh;overflow:auto;padding:16px;border:1px solid #a88739;border-radius:12px;color:#302911;background:#fffdf7";
+     doc.body.append(box);
+     box.onclose=()=>box.remove();
+     box.oncancel=e=>{if(busy)e.preventDefault();};
+     const close=btn(box,"Close",()=>box.close());close.style.float="right";
+     box.append(make("h3",g.name+" · "+source),bar);
+     bar.className="ops-work-fields";
+     const search=input(bar,"Search "+source,"",()=>render(),"search");
+     search.placeholder="Name, category or ID";
+     const filter=select(bar,"Category",[["","All categories"],...sourceCategories.map(x=>[x,x])],"",()=>render());
+     const alias=input(bar,"Guest wording (optional)","",()=>{});
+     alias.maxLength=120;alias.placeholder="Use catalogue name";
+     notice.setAttribute("role","status");box.append(notice,results);
+     results.style.cssText="display:grid;gap:4px;max-height:36vh;overflow:auto";
+     function assign(x){
+      if(!active()||!section.isConnected)return box.close();
+      try{
+       selectCatalogueChoice(g,x,current,alias.value);
+       own();kind.disabled=true;drawChoices();box.close();
+       status.textContent=x.label+" selected. Save package master to confirm.";
+      }catch(e){notice.textContent=e.message;}
+     }
+     function render(){
+      const rows=catalogueMatches(options,search.value,filter.value);
+      results.replaceChildren();notice.textContent=rows.length>60?"Showing 60 of "+rows.length+". Refine the search.":rows.length+" results";
+      for(const x of rows.slice(0,60)){
+       const used=g.choices.some(c=>c!==current&&c.ref===x.id);
+       const action=btn(results,describe(x)+(used?" · Already added":""),()=>assign(x));
+       action.disabled=used;action.style.cssText="text-align:left;padding:8px;white-space:normal;height:auto";
+      }
+     }
+     if(g.kind==="product"){
+      const create=make("details"),fields=make("div");fields.className="ops-work-fields";
+      create.append(make("summary","+ Create new product"),fields);box.append(create);
+      const name=input(fields,"Product name","",()=>{});name.maxLength=120;
+      const cat=select(fields,"Product category",[["","Choose category"],...sourceCategories.map(x=>[x,x])],"",()=>{});
+      const size=input(fields,"Size per item","",()=>{},"number");
+      const unit=select(fields,"Unit",["ml","g","Each"].map(x=>[x,x]),"ml",()=>{});
+      const pack=input(fields,"Items per pack",1,()=>{},"number");
+      create.ontoggle=()=>{if(create.open){if(!name.value)name.value=search.value.trim();if(!cat.value)cat.value=filter.value;}};
+      create.append(make("p","Saves to Products immediately. Price and availability are unconfirmed. Save the package separately."));
+      const feedback=make("p");feedback.setAttribute("role","status");
+      btn(create,"Create product and select",async()=>{
+       if(busy||!active())return;
+       busy=true;box.inert=true;
+       try{
+        const values={name:name.value,category:cat.value,size:Number(size.value),unit:unit.value,pack:Number(pack.value)};
+        const trial={...g,choices:g.choices.map(x=>({...x}))};
+        selectCatalogueChoice(trial,{id:"product:new",label:values.name},current?trial.choices[g.choices.indexOf(current)]:null,alias.value);
+        const x=await createCatalogueProduct(call,values,active);
+        if(!active())return box.close();
+        options.push(x);render();assign(x);
+       }catch(e){feedback.textContent=e.message;}
+       finally{busy=false;box.inert=false;}
+      });create.append(feedback);
+     }
+     render();box.showModal();search.focus();
+    }
     function drawChoices(){
+     summary.textContent="Choose varieties · "+g.choices.length+" available"+(g.ownChoices?" · Custom":"");
+     kind.disabled=g.choices.length>0;
      list.replaceChildren();
-     const table=make("table"),thead=make("thead"),header=make("tr"),tbody=make("tbody");for(const label of ["Guest wording","Mapped "+g.kind,"Default",...(p.type==="soft"?["Default sessions"]:[]),""]){header.append(make("th",label));}thead.append(header);table.append(thead,tbody);list.append(table);
+     const table=make("table"),thead=make("thead"),header=make("tr"),tbody=make("tbody");for(const label of ["Guest wording",source,"Default",...(p.type==="soft"?["Default sessions"]:[]),""]){header.append(make("th",label));}thead.append(header);table.append(thead,tbody);list.append(table);
      for(const c of g.choices){
       const tr=make("tr"),a=make("td"),b=make("td"),d=make("td"),e=make("td");tr.append(a,b,d,e);tbody.append(tr);
       const wording=input(a,"Item",c.label,update(c,"label"));wording.setAttribute("aria-label","Guest wording");
-      const mappingOptions=[["","Unmapped — review required"],...options.map(x=>[x.id,x.label+" · "+x.category])];
-       if(c.ref&&!options.some(x=>x.id===c.ref))mappingOptions.push([c.ref,"Existing mapping — category review required"]);
-       select(b,"Mapping",mappingOptions,c.ref,v=>{c.ref=v;if(!c.label){c.label=options.find(x=>x.id===v)?.label||"";wording.value=c.label;}changed();});
+      wording.maxLength=120;
+      const linked=options.find(x=>x.id===c.ref);
+      if(linked)b.append(make("span",describe(linked)));
+      else b.append(make("small",c.ref?"⚠ Review category":"⚠ Choose an item"));
+      btn(b,linked?"Change":"Choose",()=>choose(c)).setAttribute("aria-label",(linked?"Change ":"Choose ")+(c.label||g.name));
       const def=input(d,"Default",c.defaultSelected,update(c,"defaultSelected"),"checkbox");def.disabled=g.fixed;
       if(p.type==="soft"){
        const sessionCell=make("td");tr.insertBefore(sessionCell,e);
        const override=input(sessionCell,"Use session defaults",Array.isArray(c.defaultSessions),v=>{if(v)c.defaultSessions=[];else delete c.defaultSessions;changed();drawChoices();},"checkbox");override.disabled=g.fixed;
        if(Array.isArray(c.defaultSessions)){const sessionInput=input(sessionCell,"Sessions (separate with ;)",c.defaultSessions.join("; "),v=>{c.defaultSessions=[...new Set(v.split(";").map(x=>x.trim()).filter(Boolean))];changed();});sessionInput.disabled=g.fixed;def.disabled=true;}
       }
-      btn(e,"Remove",()=>{g.choices.splice(g.choices.indexOf(c),1);changed();drawChoices();});
+      btn(e,"Remove",()=>{g.choices.splice(g.choices.indexOf(c),1);own();drawChoices();});
      }
     }
     const sourceCategories=[...new Set(options.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-    const sourceCategory=select(section,"Import from catalogue category",[["","Select category"],...sourceCategories.map(x=>[x,x])],"",()=>{});
-    btn(section,"+ Add category items",()=>{if(!sourceCategory.value)return;const existing=new Set(g.choices.map(c=>c.ref));const labels=new Set(g.choices.map(c=>c.label.trim().toLowerCase()));for(const item of options.filter(x=>x.category===sourceCategory.value)){if(existing.has(item.id)||labels.has(item.label.trim().toLowerCase())||g.choices.length>=150)continue;g.choices.push({label:item.label,ref:item.id});existing.add(item.id);labels.add(item.label.trim().toLowerCase());}changed();drawChoices();});
-    btn(section,"+ Add item",()=>{g.choices.push({label:"",ref:""});changed();drawChoices();});drawChoices();
-    btn(section,"Remove category",()=>{if(confirm("Remove this category from the next master version? Approved event snapshots are retained.")){p.groups.splice(p.groups.indexOf(g),1);changed();drawGroups();}});
+    if(mix){
+     const types=make("div"),selectedTypes=new Set(),partial=new Set();
+     types.className="ops-work-fields";
+     detail.insertBefore(types,list);
+     for(const category of sourceCategories){
+      const matches=options.filter(x=>x.category===category);
+      const count=matches.filter(x=>g.choices.some(c=>c.ref===x.id)).length;
+      if(count===matches.length)selectedTypes.add(category);
+      const toggle=input(types,category+" ("+matches.length+")",count===matches.length,v=>{partial.delete(category);if(v)selectedTypes.add(category);else selectedTypes.delete(category);},"checkbox");
+      toggle.indeterminate=count>0&&count<matches.length;if(toggle.indeterminate)partial.add(category);
+     }
+     const feedback=make("small");
+     btn(types,"Use selected recipe categories",()=>{
+      const prior=new Map(g.choices.map(c=>[c.ref,c]));
+      const choices=options.filter(x=>selectedTypes.has(x.category)||partial.has(x.category)&&prior.has(x.id)).map(x=>prior.get(x.id)||{label:x.label,ref:x.id});
+      if(!choices.length||choices.length<(g.limit||0)){feedback.textContent="Choose enough recipes for the selection limit.";return;}
+      g.choices=choices;expanded.add(g.id);own();drawGroups();
+     });
+     types.append(feedback);
+    }
+    const sourceCategory=select(detail,"Import from catalogue category",[["","Select category"],...sourceCategories.map(x=>[x,x])],"",()=>{});
+    btn(detail,"+ Add category items",()=>{if(!sourceCategory.value)return;const existing=new Set(g.choices.map(c=>c.ref));const labels=new Set(g.choices.map(c=>c.label.trim().toLowerCase()));for(const item of options.filter(x=>x.category===sourceCategory.value)){if(existing.has(item.id)||labels.has(item.label.trim().toLowerCase())||g.choices.length>=150)continue;g.choices.push({label:item.label,ref:item.id});existing.add(item.id);labels.add(item.label.trim().toLowerCase());}own();drawChoices();});
+    btn(detail,"+ Add from "+source,()=>choose());drawChoices();
+    btn(detail,"Remove category",()=>{if(confirm("Remove this category from the next master version? Approved event snapshots are retained.")){p.groups.splice(p.groups.indexOf(g),1);changed();drawGroups();}});
    }
   }
-  btn(editor,"+ Add category",()=>{p.groups.push({id:newId("group"),name:"New category",limit:null,unrestricted:true,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});
+  btn(editor,"+ Add category",()=>{const id=newId("group");expanded.add(id);p.groups.push({id,name:"New category",limit:null,unrestricted:true,fixed:false,kind:"product",choices:[],formula:{method:"existing-po",servingsPerGuest:null}});changed();drawGroups();});
   drawGroups();
   if(p.type==="alcohol"){
    const panel=make("fieldset");panel.append(make("legend","Premium mixer format mapping"),make("p","Regular mixers are included. Configure the replacement products and incremental selling charge for each premium format. Event selection and Finance approval integration are not enabled yet."));

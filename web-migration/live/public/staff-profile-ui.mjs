@@ -1,7 +1,7 @@
 import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
 import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
 // Staff directory management, using existing master records and a narrow API.
-export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title="Staff Profiles"}){
+export async function mountStaffProfiles({root,call,active,onSaved=()=>{},ratesPanel=false,title="Staff Profiles"}){
  root.classList.add("staff-directory-inline");
  const endpoint="/api/planning/staff-profiles";
  const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=String(text);return x;};
@@ -17,33 +17,49 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title=
  const editor=el("section"),grid=el("div"),note=el("p");
  editor.className="ops-work-panel";editor.hidden=true;grid.className="ops-work-grid";note.setAttribute("role","status");
  const iconButton=(symbol,label,fn)=>{const b=button(symbol,fn);b.title=label;b.setAttribute("aria-label",label);return b;};
- const css=el("style",`
- .staff-directory-inline .staff-inline-grid{width:100%;min-width:0;container-type:inline-size}
- .staff-directory-inline .staff-inline-table{width:100%;table-layout:fixed;min-width:0!important;border-collapse:collapse;font-size:12px}
- .staff-directory-inline .staff-inline-table th,.staff-directory-inline .staff-inline-table td{padding:4px 3px!important;min-width:0!important;overflow-wrap:anywhere;white-space:normal!important;vertical-align:top;border:1px solid var(--ui-border,#d5cfe1)}
- .staff-directory-inline .staff-inline-table th{position:sticky;top:0;z-index:1;background:var(--ui-surface,#fff)}
- .staff-directory-inline .staff-inline-table input,.staff-directory-inline .staff-inline-table select{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;padding:3px 2px!important;min-height:25px!important;height:auto;font-size:11px!important;margin:0!important}
- .staff-directory-inline .staff-inline-table input[type=checkbox]{width:auto!important;min-height:0!important}
- .staff-directory-inline .staff-inline-table label{display:block;font-size:10px;min-width:0;white-space:normal}
- .staff-directory-inline .staff-inline-table fieldset{padding:2px;min-width:0;margin:0}
- .staff-directory-inline .staff-inline-table fieldset label{display:flex;align-items:center;gap:3px}
- .staff-directory-inline .staff-inline-table button{min-width:0!important;min-height:25px!important;padding:3px 5px!important;font-size:13px!important;line-height:1.1}
- .staff-directory-inline .staff-inline-table [data-staff-editing]{outline:1px solid var(--ui-border,#a98c55)}
- .staff-directory-inline .staff-inline-table .staff-actions{display:flex;flex-wrap:wrap;gap:3px}
- .staff-directory-inline .staff-inline-table .staff-duplicate{display:block;color:#a06000;font-weight:600;font-size:10px}
- .staff-directory-inline .staff-inline-table [hidden]{display:none!important}
- @container (max-width:760px){
- .staff-directory-inline .staff-inline-table colgroup,.staff-directory-inline .staff-inline-table thead{display:none}
- .staff-directory-inline .staff-inline-table,.staff-directory-inline .staff-inline-table tbody{display:block}
- .staff-directory-inline .staff-inline-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px;border:1px solid var(--ui-border,#aaa);margin-bottom:6px}
- .staff-directory-inline .staff-inline-table td{display:block}
- .staff-directory-inline .staff-inline-table td::before{content:attr(data-label);display:block;font-size:10px;font-weight:600}
- }
- `);
+
  grid.className="staff-inline-grid";
  const reload=button("↻",()=>load());reload.title="Reload Staff Profiles";reload.setAttribute("aria-label","Reload Staff Profiles");
  bar.append(el("h2",title),filter,search,reload);
- root.replaceChildren(css,bar,note,editor,grid);
+ const mileage=el("div");mileage.hidden=!ratesPanel;
+ root.replaceChildren(bar,note,mileage,editor,grid);
+ function drawMileage(){
+  if(!ratesPanel)return;
+  const choices=[["","Choose agency, manager or staff"]];
+  for(const [kind,list] of [["agency",data.teams],["staff",data.staffRecords]]){
+   for(const p of list||[]){
+    if(p.active===false||p.archived)continue;
+    choices.push([kind+":"+p.id,(kind==="agency"?"Agency":p.role||"Staff")+" · "+p.name]);
+    for(const m of p.managerProfiles||[])if(m.active!==false&&!m.archived)choices.push(["manager:"+p.id+":"+m.id,"Manager · "+m.name+" · "+p.name]);
+   }
+  }
+  const box=el("fieldset");box.append(el("legend","Travel per vehicle"));
+  box.style.cssText="display:flex;align-items:end;gap:10px;flex-wrap:wrap;border:1px solid #b2984e";
+  const owner=field(box,"Travel profile",select(choices,""));
+  const number=(name,step,max)=>{const n=field(box,name,input("number",""));n.min=0;n.max=max;n.step=step;n.required=true;n.style.width="7em";return n;};
+  const rate=number("£ per mile",0.01,100),free=number("Free miles per trip",0.1,1000),min=number("Minimum £ per trip",0.01,10000);
+  const message=el("p");message.setAttribute("role","status");
+  const save=button("Save mileage",()=>commit(false)),clear=button("Clear default",()=>commit(true));
+  box.append(save,clear);mileage.replaceChildren(box,message);
+  owner.onchange=()=>{
+   const p=data.travelRates?.[owner.value];rate.value=p?p.rate/100:"";free.value=p?p.free/10:0;min.value=p?p.minimum/100:0;
+   clear.disabled=!p;save.disabled=!owner.value;
+   message.textContent="Changes apply to new journeys. Use Rate history below for pay and driver allowances.";
+  };
+  owner.onchange();
+  async function commit(reset){
+   if(busy||!active()||!owner.value)return;
+   if(editingRow){message.textContent="Finish editing the profile first.";return;}
+   if(!reset&&![rate,free,min].every(n=>n.reportValidity()))return;
+   const profileId=owner.value,policy=reset?null:{rate:Math.round(rate.value*100),free:Math.round(free.value*10),minimum:Math.round(min.value*100)};
+   busy=true;save.disabled=clear.disabled=true;
+   try{
+    const result=await call(endpoint,"POST",{action:"set-mileage",revision:data.revision,profileId,rate:policy});
+    if(!active())return;data=result;owner.value=profileId;owner.onchange();message.textContent=reset?"Mileage default cleared.":"Mileage default saved.";await onSaved();
+   }catch(e){if(active()){owner.onchange();message.textContent=e.message;}}
+   finally{busy=false;}
+  }
+ }
  function setBusy(v){busy=v;for(const b of grid.querySelectorAll("button"))b.disabled=v||!!editingRow&&!editingRow.contains(b);search.disabled=filter.disabled=reload.disabled=v||!!editingRow;}
  async function load(){
   if(busy||!active())return;
@@ -66,6 +82,7 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title=
  }
  function render(){
   if(!data||!active())return;
+  if(mileage.dataset.revision!==String(data.revision)){drawMileage();mileage.dataset.revision=String(data.revision);}
   const rows=[...(data.teams||[]).map(t=>({id:t.id,name:t.name,kind:"agency",roles:t.roles||[],contact:t.mailGroup||"",active:t.active!==false,rate:t.hourlyRate,single:t.porterSingleShiftRate,double:t.porterDoubleShiftRate})),...(data.staffRecords||[]).map(p=>({id:p.id,name:p.name,kind:"staff",independent:!p.agency&&!p.agencyId,roles:[p.role,...(p.role==="Chef"&&p.canDrive?["Driver"]:[])],contact:[p.phone,p.email].filter(Boolean).join(" · "),active:p.active!==false,rate:p.rate,single:p.singleShiftRate,double:p.doubleShiftRate,allowance:p.drivingAllowancePence==null?null:p.drivingAllowancePence/100})),...(data.teams||[]).flatMap(t=>(t.managerProfiles||[]).map(p=>({id:p.id,parent:t.id,name:p.name,kind:"manager",roles:["Event Manager"],contact:t.name,active:t.active!==false&&p.active!==false,single:p.singleShiftRate,double:p.doubleShiftRate})))];
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   for(const row of rows){
@@ -229,4 +246,17 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},title=
   const actions=el("div");actions.className="staff-actions";actions.append(commit,iconButton("×","Cancel profile edits",()=>{editingRow=null;note.textContent="";search.disabled=filter.disabled=false;render();}));cells[10].append(actions);name.focus();
  }
  search.oninput=()=>{if(!editingRow)render();};filter.onchange=()=>{if(!editingRow)render();};await load();
+}
+
+export function mountRateSettings(container,call,valid){
+ container.querySelector("[data-rate-settings]")?.remove();
+ const box=document.createElement("details"),label=document.createElement("summary"),root=document.createElement("div");
+ box.dataset.rateSettings="";box.style.cssText="padding:10px;border:2px solid #b59a50;margin:8px 0;background:#fffdf5";
+ label.textContent="Staff, agency, manager & driver rates";label.style.cssText="cursor:pointer;font-weight:bold";
+ box.append(label,root);container.prepend(box);
+ const active=()=>valid()&&box.isConnected&&box.open;
+ box.ontoggle=()=>{
+  if(!active()){root.replaceChildren();return;}
+  void mountStaffProfiles({root,call,active,ratesPanel:true,title:"Pay & mileage settings",onSaved:()=>{if(typeof BroadcastChannel==="function"){const c=new BroadcastChannel("ragasaan-workspace-updates");c.postMessage("staff-directory-saved");c.close();}}}).catch(e=>{if(active())root.textContent=e.message;});
+ };
 }

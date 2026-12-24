@@ -1,17 +1,20 @@
+import {planningReads,missingMealServices,planningFailure} from "./planning-read.mjs";
+import {mountTravel} from "./vehicle-travel.mjs";
+import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
-import {staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,roundShiftClock,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
+import {dayAdvice,staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,roundShiftClock,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
 const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import {buildEventFloorPlan,editableFloorBatches,validateEditableFloorBatches} from "./multi-session-floor-batches.mjs";
 import "./planning-import.mjs";
-import {items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,thaliTypes,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
-import {REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
+import {duplicateCCLGCategories,items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,thaliTypes,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
+import {eventListFields,REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
 
 export async function mountPlanning(cfg={}) {
 const host=cfg.host||document;
@@ -41,12 +44,14 @@ const localKey="raga-planning-view";
 let eventView="planning",folderEventId="",folderSearch="",folderYear="",folderMonth="";
 function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
-let standaloneOrders=null,standaloneError="",archiveKind="CCLG",archiveVenue="";
+let standaloneOrders=null,standaloneError="",archiveKind=cfg.historyKind?.()||"CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
+const readPlanning=planningReads(cfg.getProfile);
 async function api(path="/api/planning",input,method="POST"){
   // Refresh the CSRF token after same-account reauthentication, without replaying writes.
+  if(input)readPlanning();
   if(input&&cfg.viewAccount){
-   const auth=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});
+   const auth=await readPlanning("/api/auth/me",()=>fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"}));
    if(auth.status===401)throw Error("Your sign-in session has expired. Keep this draft open, sign in to the same PO workspace and account in another browser tab, then retry Save.");
    if(!auth.ok)throw Error("Unable to verify your sign-in. No changes submitted.");
    const profile=await auth.json();
@@ -55,8 +60,7 @@ async function api(path="/api/planning",input,method="POST"){
    csrf=profile.csrf;
   }
   const request=()=>fetch(path,{credentials:"same-origin",cache:"no-store",headers:input?{"Content-Type":"application/json","X-CSRF-Token":csrf}:{},...(input?{method,body:JSON.stringify(input)}:{})});
-  let r;try{r=await request();}catch(cause){const error=Error(input?"Connection interrupted. Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Unable to connect to Planning.");error.uncertainWrite=!!input;throw error;}
-  if(!input&&[502,503,504].includes(r.status)){await new Promise(resolve=>setTimeout(resolve,350));r=await request();}
+  let r;try{r=input?await request():await readPlanning(path,request);}catch(cause){if(!input&&cause.message?.startsWith("Planning temporarily"))throw cause;const error=Error(input?"Connection interrupted. Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Unable to connect to Planning.");error.uncertainWrite=!!input;throw error;}
   const type=r.headers.get("content-type")||"";
   if(!type.includes("application/json")){const error=Error("Planning server returned a non-JSON response (HTTP "+r.status+"). "+(input?"Save not confirmed. Keep this editor open and check the saved revision before retrying.":"Temporary read failure; please refresh when service returns."));error.uncertainWrite=!!input;throw error;}
   const j=await r.json();
@@ -90,21 +94,28 @@ catch(e){
   $("screen").innerHTML='<p class="notice warning">'+html(e.message)+'</p><p><a href="/?workspace=planning'+(href.searchParams.get("plan")?"&amp;plan="+encodeURIComponent(href.searchParams.get("plan")):"")+'">Open PO workspace</a></p>' ;return;
 }
 $("role-label").textContent=labels[role];
-let refreshNeeded=false, refreshing=false;
+let refreshNeeded=false, refreshing=false, refreshId=0;
 const lifecycle=new AbortController();
 const changes=typeof BroadcastChannel==="function"?new BroadcastChannel("ragasaan-workspace-updates"):null;
-async function refreshPlanning(selectedPlan=state.selected){
+async function refreshPlanning(selectedPlan=state.selected,navigate=false){
   const workspaceHidden=workspaceMode&&host.host?.closest("[hidden]");
   if(lifecycle.signal.aborted)return;
-  if(document.hidden||workspaceHidden||busy||refreshing||$("drawer").open||$("inline-staff-directory")?.querySelector("[data-staff-editing],[data-staff-rate-row]")){refreshNeeded=true;return;}
+  if((!navigate&&(document.hidden||refreshing))||workspaceHidden||busy||$("drawer").open||$("inline-staff-directory")?.querySelector("[data-staff-editing],[data-staff-rate-row]")){refreshNeeded=true;return;}
   refreshNeeded=false;refreshing=true;
-  const requested=revision;
+  const requested=revision,id=++refreshId;
+  if(navigate)$("screen").textContent="Loading planning view…";
   try{
     const data=await api();
-    if(lifecycle.signal.aborted)return;
-    if(busy||$("drawer").open||revision!==requested){refreshNeeded=true;return;}
-    load(data,selectedPlan||state.selected);await renderSelected();
-  }catch{}finally{refreshing=false;}
+    if(lifecycle.signal.aborted||id!==refreshId)return;
+    if(busy||$("drawer").open||revision!==requested){refreshNeeded=true;if(navigate)throw Error("Planning changed. Please reopen this view.");return;}
+    load(data,selectedPlan||state.selected);await renderSelected(id);
+    return id===refreshId;
+  }catch(e){
+    if(navigate&&id===refreshId&&!lifecycle.signal.aborted){
+      $("screen").textContent="Unable to open this view. "+e.message;
+      throw e;
+    }
+  }finally{if(id===refreshId)refreshing=false;}
 }
 changes?.addEventListener("message",()=>refreshPlanning());
 window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();},{signal:lifecycle.signal});
@@ -193,7 +204,7 @@ function show(title, content) {
 }
 function failure(message) {
   const area = $("form-error");
-  errorPopup(message,area||$("notice"));
+  errorPopup(planningFailure(message),area||$("notice"));
 }
 function form(title, body, onSubmit, { save = "Save", extra = "" } = {}) {
   show(title, `<form id="active-form">${body}<p id="form-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">${html(save)}</button>${extra}${button("Cancel","close")}</div></form>`);
@@ -224,24 +235,26 @@ async function reviewEventRemoval(e){
   },{save:"Remove selected"});
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
-let removedRevision;
+let removedRevision,removedNumberReviews=new Map();
 async function removedEvents(){
  if(busy)return;busy=true;
  try{
   const list=await api(removalURL);removedRevision=list.revision;
+  removedNumberReviews=new Map(list.events.filter(e=>e.differentDateNumber).map(e=>[e.id,e]));
   show("Removed events",'<p>Restore an event and its selected drafts together. Retained linked records become available again when the event is restored.</p>'+(list.events.length?'<div class="table-scroll"><table><thead><tr><th>Event no.</th><th>Date</th><th>Removed</th><th>Action</th></tr></thead><tbody>'+list.events.map(e=>'<tr>'+td(html(e.no||"—"))+td(html(dateText(e.date)))+td(html(new Date(e.removedAt*1000).toLocaleDateString("en-GB")))+td(e.canRestore?button("Restore","restore-event",e.id):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>No removed events.</p>')+button("Close","close"));
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
 async function restoreRemovedEvent(id){
- if(busy||!window.confirm("Restore this event and the selected linked drafts?"))return;
+ const review=removedNumberReviews.get(id);
+ const message=review?"Event "+review.no+" is also used on a different date. Restore "+review.date+" and its selected drafts with the original number? Other events will remain unchanged.":"Restore this event and the selected linked drafts?";
+ if(busy||!window.confirm(message))return;
  busy=true;
- try{const saved=await api(removalURL+"/"+encodeURIComponent(id)+"/restore",{revision:removedRevision,confirm:true});load(saved,state.selected);close();await renderSelected();say("Event restored. Review linked drafts before use.");changes?.postMessage("planning-updated");}
+ try{const saved=await api(removalURL+"/"+encodeURIComponent(id)+"/restore",{revision:removedRevision,confirm:true,...(review?{keepDifferentDateNumber:true}:{})});load(saved,state.selected);close();await renderSelected();say("Event restored. Review linked drafts before use.");changes?.postMessage("planning-updated");}
  catch(error){failure(removalError(error));}finally{busy=false;}
 }
 function profileHTML(venue) {
   const p=E.facilityProfile(venue,state.fields),parent=p.facilities.find(x=>x.name==="CCLG");
-  // The parent CCLG status already describes all standard tableware,
-  // service accessories and furniture; don't repeat identical statuses.
+
   const recorded=p.facilities.filter(x=>x.status!=="Unknown"&&(
    !isCCLGCoveredFacility(x.name)||x.name==="CCLG"||
    !(isDryHire(venue)||parent?.status===x.status)));
@@ -359,9 +372,7 @@ function readExtraRows(f){
   return {itemId:kind&&selection!=="__other__"?selection:itemId,qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim(),variant:kind&&selection==="__other__"?String(other[i]).trim():""};
  }).filter(x=>x.itemId&&x.qty);
 }
-// Use the unified session and exact Planning event ID for the Menu / Event Sheet
-// handoff. The legacy designer is explicitly identified within the Event Sheet;
-// never send events to a second login via an unreliable cross-origin popup.
+
 function sendEventToMenuStudio(e){
  if(!e?.id)return say("Select a Planning event first.");
  if(workspaceMode&&cfg.onEventTask){close();void cfg.onEventTask("menu",e).catch(error=>say(error.message));return;}
@@ -538,7 +549,7 @@ function staffingControls(e) {
    '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+(s.chefAssignments?.length?s.chefAssignments:[{}]).map(x=>'<div class="staff-person-row"><strong>Chef</strong><span>'+html(x.count?[x.name,nameOf(state.teams,x.agencyId||s.teamId),x.count+" staff"].filter(Boolean).join(" · "):"Not assigned")+'</span><span>'+html(x.shift||"—")+'</span><small>Kitchen</small></div>').join("")+'</div><div class="staff-person-actions">'+button("+ Add Event Manager","add-event-manager",e.id)+(role==="OPM"?button("+ Add Chef","add-chef",e.id):"")+'</div><section id="staff-chef-editor" class="staff-chef-editor" hidden></section>'+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
 
-   '<p class="muted"><span class="staff-inline-key staff-suggested-key">Calculated (italic)</span> · <span class="staff-inline-key staff-saved-key">Saved / edited</span> · Outlined qty = target · Opening and closing use 30-minute slots; suggested opening rounds down and closing rounds up. Review labour hours before saving. Existing off-slot times are retained for review.</p>'+
+   '<p class="muted"><span class="staff-inline-key staff-suggested-key">Calculated (italic)</span> · <span class="staff-inline-key staff-saved-key">Saved / edited</span> · Shift qty · Expand Target for role total.</p>'+
    '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Shift / Role","Staff","Opening","Closing","Break (min)","Labour hrs","Description","Floor Staff/Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
    [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
     '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+(group==="floor"?'<tr data-floor-inline-control hidden><td colspan="9"><button type="button" data-use-floor-batches class="quiet">Use suggested floor shifts</button> <small data-floor-inline-note></small></td></tr>':"")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
@@ -703,8 +714,7 @@ function printAlcoholStock(){
   $("print-area").innerHTML=pages.map((eventIds,i)=>`<section class="print-page"><h2>Alcohol inventory</h2><p>${html(range(p))}${pages.length>1?` · Event group ${i+1}/${pages.length} · totals are for the whole week`:""}</p>${stockTable(p,rows,{editable:false,eventIds,compact:true})}</section>`).join("");
   window.print();
 }
-// Use the initials of a multiword venue (Addington Palace -> AP), plus
-// local event day and weekday (10/THU); never truncate initials to "ADD".
+
 const dispatchVenueCode=name=>{
  const words=String(name||"Venue").match(/[A-Za-z0-9]+/g)||[];
  return words.length>1?words.map(word=>word[0]).join("").slice(0,4).toUpperCase():
@@ -730,8 +740,7 @@ function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
   }
   return table(["Product name",...(printColumns?["Unit"]:[]),...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)+(printColumns?1:0)),"matrix blue-zone-matrix");
 }
-// Blue Zone is Drinks/Bar after dedicated Yellow service-equipment migration.
-// This presentation filter does not modify PO or weekly allocation calculations.
+
 const isYellowDispatchRow=r=>{
  const category=String(r.item?.category||"").toLowerCase(),name=String(r.item?.name||"").toLowerCase();
  if(/\b(accessor|equipment|cclg)\b/.test(category)&&/\b(wooden (?:katoris?|plates?|spoons?|cones?|cups?|shot cups?|cocktail sticks?)|bamboo boats?|hot towels?|silver spoons?|shot glasses?|cocktail sticks?|newspaper cones?|special trays?|rectangular trays?|round trays?|square trays?|serving slates?)\b/.test(name))return true;
@@ -790,9 +799,9 @@ async function refreshStaffingProgress(){
  try{const result=await api("/api/ops/event-sections");staffingProgress=new Map((result.events||[]).map(e=>[e.id,e]));staffingProgressError=false;}
  catch{staffingProgress=null;staffingProgressError=true;}
 }
-function filteredPeriodEvents(active){
+function filteredPeriodEvents(active,byDate=false){
  if(tab==="Plan"&&PMode==="five"&&!fiveVisiblePlans().some(p=>p.id===active.id))return [];
- return E.eventList(state,active,browse&&PMode==="week"||["month","year"].includes(PMode)).filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
+ return E.eventList(state,active,byDate||browse&&PMode==="week"||["month","year"].includes(PMode)).filter(e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter));
 }
 async function reviewPlanningWhatsApp(kind,events,standalone=false,orderType="CCLG"){
  if(kind==="staffing"?!canNotifyStaff():!standalone&&!canCCLG(events[0]))return;
@@ -865,7 +874,7 @@ function visiblePlanEvents(periodEvents){
   });
 }
 const canReport=()=>rights.reportView===true;
-const reportViews=()=>REPORT_VIEWS.filter(([id])=>rights.staffView!==false||!["staffing","managers","agency-labour"].includes(id));
+const reportViews=()=>REPORT_VIEWS.filter(([id])=>rights.staffView!==false||!["staffing","managers","agency-labour","event-list"].includes(id));
 let reportKind="packages",reportGroup="",reportService="",reportEventType="",reportStatus="";
 
 function managerShiftReport(events){
@@ -936,16 +945,18 @@ function reportStatusList(e){
  const s=statusRow(e,byId(state.plans,e.planId)||plan());
  return [...new Set([e.staffing?.status,e.po?.status,e.drinkOrder,e.dispatch,s.staff,s.po,s.ordering,s.unit,...s.bookings].filter(Boolean))];
 }
+let reportFrom="",reportTo="";
 function reportData(){
  const allowedIds=new Set(canReport()&&Array.isArray(state.reportEventIds)?state.reportEventIds:[]);
  if(!reportViews().some(([id])=>id===reportKind))reportKind="packages";
- const active=viewPeriod(),base=visiblePlanEvents(filteredPeriodEvents(active)).filter(e=>allowedIds.has(e.id));
+ const period=viewPeriod(),custom=reportKind==="event-list"&&reportFrom&&reportTo;
+ const active=custom?{...period,start:reportFrom,end:reportTo}:period,base=visiblePlanEvents(filteredPeriodEvents(active,custom)).filter(e=>allowedIds.has(e.id));
  const types=[...new Set(base.map(e=>e.eventType).filter(Boolean))].sort();
  const statuses=[...new Set(base.flatMap(reportStatusList))].sort();
  if(!types.includes(reportEventType))reportEventType="";
  if(!statuses.includes(reportStatus))reportStatus="";
  const events=base.filter(e=>(!reportEventType||e.eventType===reportEventType)&&(!reportStatus||reportStatusList(e).includes(reportStatus)));
- const groups=["managers","agency-labour"].includes(reportKind)?[]:groupPlanningEvents(events,reportKind,{people:state.people,venues:state.venues,teams:state.teams,service:reportService,supplierDirectory:state.suppliers});
+ const groups=["managers","agency-labour","event-list"].includes(reportKind)?[]:groupPlanningEvents(events,reportKind,{people:state.people,venues:state.venues,teams:state.teams,service:reportService,supplierDirectory:state.suppliers});
  if(!groups.some(g=>g.id===reportGroup))reportGroup="";
  return {active,events,groups,types,statuses};
 }
@@ -953,6 +964,11 @@ function reportBody({active,events,groups}=reportData(),print=false){
  const lines=values=>values.filter(Boolean).map(v=>`<div>${html(v)}</div>`).join("")||"—";
  const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only",reportEventType&&"Event type: "+reportEventType,reportStatus&&"Status: "+reportStatus].filter(Boolean).join(" · ");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
+ if(reportKind==="event-list"){
+  const heads=["Date / day","Event","Venue","Planner","Event Manager","Floor agency","Bar agency","BF / L / D","Drinks","CCLG"];
+  const rows=events.map(e=>"<tr>"+[dateText(e.date,true),[e.no,e.title].filter(Boolean).join(" · "),E.venueFor(state,e)?.name||e.venueName,byId(state.people,e.plannerId)?.name,...eventListFields(e,state,roleAgency,E.staffCount)].map(v=>td(html(v||"—"))).join("")+"</tr>").join("");
+  return scope+table(heads,rows||empty("No events match these filters.",heads.length),"planning-report compact-matrix");
+ }
   if(reportKind==="managers")return scope+managerShiftReport(events);
   if(reportKind==="agency-labour")return scope+agencyStaffReport(events);
  const displayed=groups.filter(g=>!reportGroup||g.id===reportGroup),count=new Set(displayed.flatMap(g=>g.rows.map(r=>r.event.id))).size;
@@ -984,7 +1000,7 @@ function viewFilters(compact=false){
   (role==="Planner"?"":select("planner-filter",compact?"Planner":"Filter by planner",[["","All planners"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"'));
 }
 let reportOpened=false;
-const reportDescriptions={packages:"Events grouped by selected drinks package",suppliers:"Supplier allocations by service",planners:"Events assigned to each planner",venues:"Event allocation by venue","event-types":"Events grouped by event type",staffing:"Events allocated to staffing agencies",managers:"Single and double manager shifts","agency-labour":"Recorded staffing hours by agency"};
+const reportDescriptions={"event-list":"Daily events, teams, meal numbers, drinks and CCLG",packages:"Events grouped by selected drinks package",suppliers:"Supplier allocations by service",planners:"Events assigned to each planner",venues:"Event allocation by venue","event-types":"Events grouped by event type",staffing:"Events allocated to staffing agencies",managers:"Single and double manager shifts","agency-labour":"Recorded staffing hours by agency"};
 const reportSymbols={packages:"◈",suppliers:"▣",planners:"▤",venues:"⌂","event-types":"◇",staffing:"◎",managers:"♙","agency-labour":"◷"};
 function selectReport(id){
  if(!canReport()||!reportViews().some(([value])=>value===id))return false;
@@ -995,9 +1011,11 @@ function reportView(){
  if(!canReport())return '<p class="notice warning">Your account does not have Reports access.</p>';
  const data=reportData();
  const services=reportOpened&&reportKind==="suppliers"?select("report-service","Supplier service",[["","All services"],...SUPPLIER_SERVICES],reportService,'id="report-service" aria-label="Supplier service"'):"";
- const groups=reportOpened&&!["managers","agency-labour"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
+ const groups=reportOpened&&!["managers","agency-labour","event-list"].includes(reportKind)?select("report-group","Show group",[["","All groups"],...data.groups.map(g=>[g.id,g.label])],reportGroup,'id="report-group" aria-label="Show group"'):"";
  const title=reportViews().find(([id])=>id===reportKind)?.[1]||"Report";
- const controls='<div class="tools report-controls">'+dateControls("Report period")+services+groups+viewFilters(true)+select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')+select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')+(PMode==="week"?'<label><input id="browse-days" type="checkbox" '+(browse?"checked":"")+'> By date</label>':"")+'<label><input id="attention" type="checkbox" '+(attention?"checked":"")+'> Needs attention</label></div>';
+ const dates=reportOpened&&reportKind==="event-list"?
+  '<label>From <input type="date" id="report-from" value="'+html(data.active.start)+'"></label><label>To <input type="date" id="report-to" value="'+html(data.active.end)+'"></label>'+button("Reset dates","report-reset-dates"):"";
+ const controls='<div class="tools report-controls">'+dateControls("Report period")+dates+services+groups+viewFilters(true)+select("report-event-type","Event type",[["","All event types"],...data.types],reportEventType,'id="report-event-type"')+select("report-status","Status",[["","All statuses"],...data.statuses],reportStatus,'id="report-status"')+(PMode==="week"?'<label><input id="browse-days" type="checkbox" '+(browse?"checked":"")+'> By date</label>':"")+'<label><input id="attention" type="checkbox" '+(attention?"checked":"")+'> Needs attention</label></div>';
  if(reportOpened)return '<div class="bar"><h1>'+html(title)+'</h1><div class="tools">'+button("All reports","report-catalogue")+printButton("Print "+title,"report-print",reportKind)+'</div></div>'+controls+reportBody(data);
  const cards=reportViews().map(([id,label])=>'<article class="raga-report-card"><span class="raga-report-symbol" aria-hidden="true">'+html(reportSymbols[id]||"▤")+'</span><h2>'+html(label)+'</h2><p>'+html(reportDescriptions[id]||"")+'</p><div class="tools">'+button("View","report-view",id,"primary")+button("Print","report-print",id)+'</div></article>').join("");
  return '<div class="bar"><h1>Reports</h1><div class="tools">'+button("Back to Planning Sheet","tab","Plan")+'</div></div>'+controls+'<div class="raga-report-catalogue">'+cards+'</div>';
@@ -1100,8 +1118,9 @@ function staffingWorkspace(){
  const matching=list.map(e=>{
   const sheet=staffingProgress?.get(e.id),venue=E.venueFor(state,e)?.name||"Venue not set",title=sheet?.title||e.title||e.eventType||venue;
   const validSessions=(e.sessions||[]).filter(s=>Number(s.pax)>0),saved=Number(sheet?.revision)>0;
-  const ready=saved&&validSessions.length>0,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||""))||/review/i.test(sheet?.sections?.find(s=>s.id==="staffing")?.status||""),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
-  const status=notRequired?"Not required":needsReview?"Needs review":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":"Guest counts required";
+  const missing=missingMealServices(e);
+  const ready=saved&&validSessions.length>0&&!missing.length,completion=E.staffingCompletion(e),needsReview=/review|stale/i.test(String(e.staffing?.status||""))||/review/i.test(sheet?.sections?.find(s=>s.id==="staffing")?.status||""),done=(completion==="Y"||completion==="PE")&&!needsReview,notRequired=completion==="—";
+  const status=notRequired?"Not required":needsReview?"Needs review":done?"Planned":ready?"Ready for planning":staffingProgressError||!staffingProgress?"Sheet status unavailable":!saved?"Awaiting saved Event Sheet":missing.length?"Select service in Event Sheet · "+missing.join(", "):"Guest counts required";
   return {e,venue,title,sheet,validSessions,ready,done,notRequired,status,activity:needsReview?"Staffing review required":e.staffing?.status==="Awaiting confirmation"?"Awaiting agency confirmation":e.staffing?.status==="Confirmed"?"Staffing confirmed":done?"Staffing planned":ready&&!notRequired?"Staffing to plan":""};
  });
  const counts=[["ready","Ready for planning",matching.filter(x=>x.ready&&!x.done&&!x.notRequired).length],["planned","Planned",matching.filter(x=>x.done).length],["waiting","Awaiting inputs",matching.filter(x=>!x.ready&&!x.done&&!x.notRequired).length],["all","All events",matching.length]];
@@ -1285,7 +1304,7 @@ function staffShiftRow(shift={},primary=null,status="saved"){
  const actions=finance?(shift.cancelled?'<small>Cancelled</small>':shift.financeChanged&&shift.latest?'<button type="button" data-review-finance-staff="'+html(shift.financeExtraId)+'">Review change</button>':shift.financeChanged?'<button type="button" data-cancel-finance-staff="'+html(shift.financeExtraId)+'">Confirm cancellation</button>':status==="pending"?'<small>Enter shift times</small>':'<small>Linked</small>'):primary?'<button type="button" class="quiet" data-op="staff-use-suggestion" data-staff-apply'+(status==="pending"?"":" hidden")+'>Use suggestion</button><button type="button" class="quiet danger" data-op="staff-clear-shift" data-staff-clear'+(status==="pending"?" hidden":"")+'>Clear shift</button>':button("Remove","remove-entry","","quiet danger");
  return '<tr class="entry shift-row'+(primary?' staff-required-row':'')+'" data-live-shift data-staff-state="'+status+'"'+(primary?' data-staff-primary="'+primary.index+'"':'')+(primary?.hidden?' hidden':'')+'>'+
   td(roleMarkup+hidden("FinanceId",shift.financeExtraId||"")+hidden("FinanceRevision",shift.financeExtraRevision||"")+hidden("Cancelled",shift.cancelled?"1":"")+hidden("CancellationReason",shift.cancellationReason||"")+hidden("Draft",status)+hidden("Label",shift.label||label+" shift")+'<small class="muted staff-row-status" data-staff-row-status>'+ (status==="pending"?"Suggested · not saved":status==="saved"?"Saved shift":"New shift")+'</small>'+(shift.label?'<small class="sub">'+html(shift.label)+'</small>':''))+
-  td(input("Count",label+" shift staff",shift.count,"number",'min="0" max="1000" step="1"'+(finance?' readonly':""))+(primary?'<label class="staff-required-inline" title="Staffing target">'+required+'</label>':''))+
+  td(input("Count",label+" shift staff",shift.count,"number",'min="0" max="1000" step="1"'+(finance?' readonly':""))+(primary?'<details><summary>Target <span>'+html(primary.required)+'</span></summary>'+required+'</details>':''))+
   td('<select aria-label="'+html(label+" opening")+'" name="allocationStart">'+options(halfHourChoices(shift.start),shift.start)+'</select>')+
   td('<select aria-label="'+html(label+" closing")+'" name="allocationEnd">'+options(halfHourChoices(shift.end),shift.end)+'</select>')+
   td('<select aria-label="'+html(label+" break minutes")+'" name="allocationBreak">'+options(breakMinuteChoices(breakMinutes),breakMinutes)+'</select>' +'<span class="staff-break-window" data-break-window '+(shift.breakStart||shift.breakEnd?"":"hidden")+'>'+input("BreakStart",label+" break start",shift.breakStart||"","time")+input("BreakEnd",label+" break finish",shift.breakEnd||"","time")+'</span>')+
@@ -1317,13 +1336,14 @@ function staffRowState(row,status){
  const apply=row.querySelector("[data-staff-apply]"),clear=row.querySelector("[data-staff-clear]");
  if(apply)apply.hidden=!["pending","cleared"].includes(status);if(clear)clear.hidden=["pending","cleared"].includes(status);
 }
+function shiftConfig(e,f){return {...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>f.elements[k]).map(k=>[k,f.elements[k].value]))};}
 function updatePendingStaffRows(frm,e){
  for(const row of frm.querySelectorAll("[data-staff-primary]")){
   if(staffRowField(row,"Draft").value!=="pending")continue;
   const i=row.dataset.staffPrimary,required=frm.elements["staff"+i]?.value??"",role=staffRowField(row,"Role").value,kind=Object.keys(M.staffingRoles).find(k=>M.staffingRoles[k]===role);
   const count=required===""&&kind?M.staffingSuggestions(state,{...e,sessions:e.sessions||[]})[kind]?.count:required;
   const suggestion=staffTimeSuggestion(e,role,count);
-  for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes}))staffRowField(row,key).value=v;
+  for(const [key,v] of Object.entries({Count:suggestion.count,Start:suggestion.start,End:suggestion.end,Break:suggestion.breakMinutes})){const f=staffRowField(row,key);if(f.options&&v&&!Array.from(f.options).some(o=>o.value==v))f.add(new Option(v,v));f.value=v;}
   if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
  }
 }
@@ -1391,7 +1411,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     const wine=role==="Wine waiter"?M.wineStaffingSuggestion(state,candidate):null;
     if(!key&&!wine?.required)continue;
     const rec=key?preview[key]:wine,known=Math.max(0,...(rec.rows||[]).map(x=>x.staff)),n=rec.count??(known||null),target=E.staffCount(candidate.staffing,role);
-    let warning=rec.missing?.length?"Check floor plan / service: "+rec.missing.join(" · "):n==null?"Calculation pending":"";
+    let warning=rec.missing?.length?"Check floor plan / service: "+rec.missing.join(" · "):n==null?key==="bar"?"Review bar service, package and guest counts":"Calculation pending":"";
     if(n!=null&&(target>0||candidate.staffing.countReview?.[key])&&target<n)warning+=(warning?" · ":"")+"Target below calculation";
     let batches=[],blocked=rec.count==null;if(key==="floor"&&!blocked)try{const plan=buildEventFloorPlan(state,candidate,M);if(plan.enabled){if(plan.complete)batches=editableFloorBatches(plan);else{blocked=true;warning+=(warning?" · ":"")+(plan.warnings.join(" · ")||"Review batch coverage");}}}catch{blocked=true;warning+=(warning?" · ":"")+"Review proposed shift timings";}
     if(batches.length&&(target>0||candidate.staffing.countReview?.floor)&&target<batches.reduce((sum,b)=>sum+b.count,0)&&!warning.includes("Target below"))warning+=(warning?" · ":"")+"Target below batch total";
@@ -1411,7 +1431,7 @@ function staffCalcPanel(e,{legacy=false}={}){
    }
   };
   form(title,header+counterTools+staffingControls(e)+
-   '<details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Enter passenger seats and a one-way vehicle price. Estimates are temporary.</p><div data-waves></div></details>' ,async f=>{
+   '<div data-mileage></div><details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Seats estimate only. Use Vehicle travel for agreed costs.</p><div data-waves></div></details>' ,async f=>{
       if($("staff-chef-editor")?.hasUnsavedStaffing?.())throw Error("Save Kitchen Staffing before saving Operations staffing.");
       const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
       const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
@@ -1432,17 +1452,19 @@ function staffCalcPanel(e,{legacy=false}={}){
        const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
        if(new Set(managerIds).size!==managerIds.length)throw Error("The same Event Manager cannot be assigned twice.");
        const current=event(e.id);if(!current)throw Error("Event is no longer available. Reopen Staffing Planner.");
+       const trips=mileage();
        current.calc=calc;current.financeStaffShifts=linkedStaff;current.waiterShifts=floor;current.barShifts=bar;current.specialShifts=[...specialties,...(current.specialShifts||[]).filter(x=>x.role==="Kitchen Porter")];
       const chefAssignments=s.chefAssignments||[];
       for(const k of ["Chef","Kitchen Porter"])counts[k]=E.staffCount(s,k);
       counts["Event Manager"]=(val(f,"manager")?1:0)+managerAssignments.filter(m=>!m.financeExtraId).length||(!s.managerId&&!(s.managerAssignments||[]).length?E.staffCount(s,"Event Manager"):0);
       const roleAgencies=Object.fromEntries(roles.flatMap((k,i)=>f.has("roleAgency"+i)?[[k,val(f,"roleAgency"+i)]]:[]));
-      current.staffing={...s,...(role==="OPM"&&f.has("plannerPayShift")?{plannerPay:{useAssigned:!val(f,"staffingPlanner"),plannerId:val(f,"staffingPlanner")||current.plannerId,shift:val(f,"plannerPayShift")}}:{}),teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
+      current.staffing={...s,journeys:trips.rows,...(role==="OPM"&&f.has("plannerPayShift")?{plannerPay:{useAssigned:!val(f,"staffingPlanner"),plannerId:val(f,"staffingPlanner")||current.plannerId,shift:val(f,"plannerPayShift")}}:{}),teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
       if(!legacy)return store("Staffing updated.");
       $("staff-calc-result").textContent="Calculating and saving…";
       if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
-    },{save:legacy?"Calculate and save":"Save staffing",extra:button("Upload event sheet","event-sheet",e.id)+(canNotifyStaff()?button("Email saved staffing","email-staffing",e.id)+button("WhatsApp saved staffing","whatsapp-staffing",e.id):"")});
+    },{save:legacy?"Calculate and save":"Save staffing",extra:`<button type="button" data-sheet-preview="${html(e.id)}">Event Sheet preview</button>`+button("Upload event sheet","event-sheet",e.id)+(canNotifyStaff()?button("Email saved staffing","email-staffing",e.id)+button("WhatsApp saved staffing","whatsapp-staffing",e.id):"")});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
+  const mileage=mountTravel(frm.querySelector("[data-mileage]"),state,e);
   const travel=frm.querySelector("[data-travel]"),out=travel.querySelector("[data-waves]"),rates=new Map();
   function travelEstimate(){
    if(!travel.open)return;
@@ -1450,21 +1472,19 @@ function staffCalcPanel(e,{legacy=false}={}){
     const result=M.shiftTransport(readLiveStaffRows(new FormData(frm)));
     const time=n=>{const t=(n+1440)%1440;return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")+(n<0?" −1":n>=1440?" +1":"");};
     out.innerHTML="<p>"+result.posts+" shift posts · "+result.peak+" peak before breaks · "+(result.minutes/60).toFixed(2)+" net hours</p>"+
-     table(["Agency","Movement","Staff","Own travel","Seats","£ / trip","Vehicles","Charge"],result.waves.map((w,i)=>{
+     table(["Agency","Movement","Staff","Own travel","Seats","Vehicles"],result.waves.map((w,i)=>{
       const field=(label,k)=>td('<input type="number" aria-label="'+label+' '+i+'" style="width:6em" step="'+(k===2?'0.01':'1')+'" min="'+(k===1?'1':'0')+'" value="'+(rates.get(w.key)?.[k]??(k===0?0:''))+'">');
-      return '<tr data-wave="'+i+'">'+td(html(nameOf(state.teams,w.agency)||"Unassigned"))+td(w.direction+" "+time(w.time))+td(w.count)+field("Self travellers",0)+field("Seats",1)+field("Rate",2)+td("—")+td("—")+"</tr>";
+      return '<tr data-wave="'+i+'">'+td(html(nameOf(state.teams,w.agency)||"Unassigned"))+td(w.direction+" "+time(w.time))+td(w.count)+field("Self travellers",0)+field("Seats",1)+td("—")+"</tr>";
      }).join(""))+'<p aria-live="polite"></p>';
     const price=()=>{
      let total=0,ready=true;
      for(const tr of out.querySelectorAll("[data-wave]")){
       const w=result.waves[tr.dataset.wave],fields=[...tr.querySelectorAll("input")],values=fields.map(f=>f.value);
       rates.set(w.key,values);
-      const [own,seats,rate]=values.map(Number),n=own===w.count&&values[0]!==""?0:values[0]!==""&&Number.isInteger(own)&&own>=0&&own<w.count&&Number.isInteger(seats)&&seats>0?Math.ceil((w.count-own)/seats):null;
-      const cost=n===0?0:n!==null&&values[2]!==""&&rate>=0&&fields[2].validity.valid?n*Math.round(rate*100):null;
-      tr.cells[6].textContent=n??"—";tr.cells[7].textContent=cost===null?"—":"£"+(cost/100).toFixed(2);
-      ready&&=cost!==null&&!!w.agency;total+=cost||0;
+      const [own,seats]=values.map(Number),n=own===w.count&&values[0]!==""?0:values[0]!==""&&Number.isInteger(own)&&own>=0&&own<w.count&&Number.isInteger(seats)&&seats>0?Math.ceil((w.count-own)/seats):null;
+      tr.cells[5].textContent=n??"—";ready&&=n!==null&&!!w.agency;total+=n||0;
      }
-     out.lastElementChild.textContent=!result.posts?"Enter shift times first.":ready?"Estimated transport £"+(total/100).toFixed(2):"Confirm agency, passengers, seats and rates for every trip.";
+     out.lastElementChild.textContent=!result.posts?"Enter shift times first.":ready?total+" one-way vehicle movements":"Confirm agency, passengers and seats for every trip.";
     };
     out.oninput=price;price();
    }catch(err){out.textContent=err.message;}
@@ -1480,7 +1500,7 @@ function staffCalcPanel(e,{legacy=false}={}){
      const view=frm.querySelector("[data-counter-preview]");
      if(view)view.innerHTML=table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(candidate));
      const control=frm.querySelector("[data-floor-inline-control]");if(control){try{const batch=buildEventFloorPlan(state,candidate,M);const available=batch.enabled&&batch.complete&&batch.shifts.length&&!e.waiterShifts?.length&&!batchDraftApplied;control.hidden=!available;if(available)control.querySelector("[data-floor-inline-note]").textContent=batch.shifts.length+" suggested shifts";}catch{control.hidden=true;}}
-     let prior=[],priorRoles="";frm.refreshStaffAdvice=()=>{const actual=[...frm.querySelectorAll("[data-live-shift]:not([hidden])")],keys=actual.map(row=>staffRowField(row,"Role").value).join("|");if(keys===priorRoles&&actual.length===prior.length&&actual.every((row,i)=>row===prior[i]))return;prior=actual;priorRoles=keys;renderAdvice(frm,candidate,actual);};
+     frm.refreshStaffAdvice=()=>{const actual=[...frm.querySelectorAll("[data-live-shift]:not([hidden])")];renderAdvice(frm,candidate,actual);dayAdvice(frm,candidate,M,state,actual);};
      updatePendingStaffRows(frm,candidate);refreshStaffLabour(frm);
    };
    const onEdit=ev=>{
@@ -1503,7 +1523,7 @@ function staffCalcPanel(e,{legacy=false}={}){
      if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd|Description|Agency|Role)$/.test(target.name||"")){
       const draft=staffRowField(row,"Draft").value;
       if(["pending","cleared"].includes(draft)&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name)){
-       const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(row,"Count").value;staffRowState(row,"active");
+       const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");
       }else if(draft==="saved"){row.dataset.staffState="active";const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent="Edited · not saved";}
      }
      if(/^counter/.test(target.name||"")&&!target.checkValidity())return;
@@ -1554,6 +1574,7 @@ function refreshStaffLabour(frm){
  const shown=$("staff-live-totals");if(!shown)return;frm.refreshStaffAdvice?.();
  let floor=0,bar=0,other=0,extras=0,incomplete=false;
  for(const row of frm.querySelectorAll("[data-live-shift]")){
+  const t=row.querySelector("summary span");if(t)t.textContent=row.querySelector("[data-required-index]").value;
   const out=row.querySelector("[data-shift-hours]");
   try{
    const record=staffRowRecord(k=>staffRowField(row,k).value);
@@ -1798,7 +1819,7 @@ function register(kind){
 function registerEdit(kind,id){
   if(!allowed("plan:manage"))return;
   if(["Contact","KitchenContact","ManagerContact","Staff","Manager","Agency"].includes(kind)){tab="Staff";close();render();return;}
-    // Preserve the existing supplier routing editor.
+
     const master=byId(state.suppliers,id),x=byId(state.supplierProfiles,id)||{id:master?.id||uid("record-"),name:master?.name||"",type:master?.type||"DRINKS"};
     form("Planning supplier",fields(field("name","Name",x.name,"text",'required maxlength="90"')+
       `<fieldset><legend>Supplier planning types</legend>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t)}</label>`).join("")}</fieldset>`),f=>{
@@ -1877,15 +1898,13 @@ async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
  try{standaloneOrders=(await api("/api/planning/cclg")).orders;standaloneError="";}
  catch(e){standaloneOrders=[];standaloneError=e.message;}
- if(["CCLG","Linen","Furniture","Ice"].includes(tab))render();
+ if(!lifecycle.signal.aborted&&["CCLG","Linen","Furniture","Ice","Order history"].includes(tab))render();
 }
 function openEventOrder(e,kind="CCLG"){
  if(!canCCLG(e))return;
  const key=kind==="Linen"?"linen":kind==="Furniture"?"furniture":kind==="Ice"?"ice":"cclg";
- const other=kind==="Linen"?e.cclg:kind==="Furniture"?e.cclg:e.linen;
- const duplicateCategory=kind==="Furniture"?"Furniture":"Linen";
- const lettered=other?.deliveries?.some(d=>cclgItems[d.id]?.[0]===duplicateCategory);
- if(lettered&&!window.confirm("This event already has "+duplicateCategory.toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
+ const duplicate=duplicateCCLGCategories(e,kind);
+ if(duplicate.length&&!window.confirm("This event already has "+duplicate.join(" and ").toLowerCase()+" on another PO. Review quantities to avoid ordering twice. Continue?"))return;
  Promise.all([import("./cclg-ui.mjs"),kind==="CCLG"?api("/api/ops/supplier-catalogue").catch(()=>null):Promise.resolve(null)]).then(([{openCCLG},supplierCatalogue])=>openCCLG({kind,supplierCatalogue,event:{...e,cclg:e[key]},venue:E.venueFor(state,e),products:state.glassProducts||[],equipmentProducts:state.equipmentProducts||[],suppliers:state.suppliers,locations:state.cclgRoutes,unitInventory:state.unitInventory||{},productLinks:state.cclgProducts||{},formulaRules:state.cclgRules,show,host:$,save:async order=>{
   const current=event(e.id);if(!current)throw Error("Event no longer available. Reopen the PO.");
   const before=JSON.stringify(current[key]?.routingUpdates||[]);current[key]=order;
@@ -1934,7 +1953,7 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
     const makeDraft=()=>{
      const match=matches.length===1?matches[0]:null,available=sessions.length?sessions:match?.sessions||[];
      if(!available.length){say("Enter a guest count for at least one session.");return;}
-     return make({title:val(f,"title")||match?.title||venue.name,date,deliveryAddress:val(f,"address")||venue.address||"",dayName:selectedContact?.name||"",contactId:selectedContact?.id||"",no:"New",sessions:available},venue);
+     return make({waiterShifts:match?.waiterShifts,title:val(f,"title")||match?.title||venue.name,date,deliveryAddress:val(f,"address")||venue.address||"",dayName:selectedContact?.name||"",contactId:selectedContact?.id||"",no:"New",sessions:available},venue);
     };
     if(matches.length){
      const current=$("active-form"),first=current.querySelector(".actions"),focus=first?.querySelector("[type=submit]");
@@ -2011,6 +2030,7 @@ function matrixSettings(){
  const qty=(key,label)=>'<small>'+html(label)+'</small><strong data-staff-qty="'+html(key)+'"></strong>';
  const grid=table(["Staff role / service",...staffMatrixSessions],
  '<tr class="section"><td colspan="5">Floor staffing</td></tr>'+
+ '<tr>'+td("Minimum floor staff")+'<td colspan="4">'+num("minimumFloorStaff")+' <small>Per active meal; shared across non-overlapping sessions</small></td></tr>'+
  '<tr>'+td("Buffet waiters")+td(num("breakfastGuests")+qty("Breakfast","PAX ÷ ratio"))+td(num("lunchGuests")+qty("Lunch buffet","PAX ÷ ratio"))+blank()+blank()+'</tr>'+
  shared("regularNearRatio","Regular · near-table staff / table")+shared("regularFarRatio","Regular · far-table staff / table")+shared("premiumRatio","Premium · staff / table")+
  '<tr>'+td("Table service · selected venue tier")+'<td colspan="4">'+qty("Table service","Shared table rule · test result")+'</td></tr>'+
@@ -2071,13 +2091,8 @@ host.addEventListener("click",ev=>{
  else if(t.hasAttribute("data-band-add")){const body=$("staff-band-body"),last=body.lastElementChild;if(body.children.length>=30)return;body.insertAdjacentHTML("beforeend",staffBandRow({max:Math.min(100000,Number(last.querySelector("[data-band-max]").value)+100),count:Number(last.querySelector("[data-band-count]").value)},body.children.length));compareStaffMatrix();}
  else if(t.hasAttribute("data-band-remove")){const row=t.closest("[data-staff-band]");if(row.parentElement.children.length<=2)return say("Keep at least two bar bands.");row.remove();compareStaffMatrix();}
 });
-const formulaScope={style:"Buffet",search:"",category:"",display:"both",pax:200,tables:20,optional:false};
+const formulaScope={style:"Buffet",search:"",category:"",display:"both",scale:"guests",period:"main",course:"",type:"Steel",pax:200,tables:20,optional:false};
 let formulaEdits=new Map(),formulaBaseRevision=null;
-function matrixColumns(){
- if(formulaScope.style==="Thali")return thaliTypes.flatMap(type=>["Lunch","Dinner"].map(session=>({style:"Thali:"+type,session,course:"",label:type+" · "+session})));
- const style=formulaScope.style;
- return ["Breakfast","Lunch","Hi Tea","Reception","Dinner","Late Night Snack"].flatMap(session=>style==="Table service"&&session!=="Reception"?["",...ruleCourses].map(course=>({style,session,course,label:session+" · "+(course||"Total")})):[{style,session,course:"",label:session}]);
-}
 function effectiveMatrixRules(){
  const merged={...state.cclgRules};
  for(const [key,raw] of formulaEdits){const parsed=parseMatrixFormula(raw);if(parsed)merged[key]=parsed;else delete merged[key];}
@@ -2093,66 +2108,46 @@ function matrixValue(key,rules){
 }
 function cclgFormulaSettings(){
  if(!allowed("plan:manage"))return "";
- const columns=matrixColumns(),all=Object.entries(cclgItems),cats=[...new Set(all.map(([,r])=>r[0]))];
+ const columns=matrixColumns(formulaScope),all=Object.entries(cclgItems),cats=[...new Set(all.map(([,r])=>r[0]))];
  const rows=all.filter(([id,r])=>(formulaScope.style!=="Thali"||["THALI","KATORI"].includes(id))&&(!formulaScope.category||r[0]===formulaScope.category)&&[id,r[1],r[0]].join(" ").toLowerCase().includes(formulaScope.search.toLowerCase()));
  const grouped=Object.groupBy(rows,([,r])=>r[0]);
  const saved=state.cclgRules||{};
  const body=Object.entries(grouped).map(([category,entries])=>'<tr class="section"><th colspan="'+(columns.length+1)+'">'+html(category)+'</th></tr>'+entries.map(([id,r])=>'<tr><th scope="row">'+html(r[1])+'</th>'+columns.map(col=>{
   const key=cclgRuleKey(col.style,col.session,col.course,id),value=formulaEdits.has(key)?formulaEdits.get(key):matrixFormulaText(saved[key]),base=matrixValue(key,{...saved,[key]:undefined});
-  return '<td><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><button type="button" class="matrix-rule-builder" data-matrix-build>Build rule</button><strong data-matrix-result="'+html(key)+'"></strong></td>';
+  if(id==="BOWLFORK")return '<td>Manual on PO</td>';
+  return '<td><input type="number" min="0" max="1000000" step="1" data-matrix-result="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label+" quantity")+'"><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><button type="button" class="matrix-rule-builder" data-matrix-build>Build rule</button></td>';
  }).join("")+'</tr>').join("")).join("");
  return '<h2>CCLG formula matrix</h2><div class="tools compact-plan-filters">'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
  '<label>Search <input data-matrix-control="search" value="'+html(formulaScope.search)+'" placeholder="Item or code"></label>'+select("matrix-category","Category",[["","All categories"],...cats],formulaScope.category,'data-matrix-control="category"')+
- '<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Formula + quantity"],["formula","Formula"],["qty","Quantity"]],formulaScope.display,'data-matrix-control="display"')+
- '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Type PAX+15%, TBL/3, TBL+5, 10 or PAX*0.5; min 30. Clear an override to inherit its existing rule. Thali Katori rules may use PLATES. Whole-session overrides take precedence over course rules. Conditional service rules and linked requirements are retained unless explicitly overridden.</p>'+
+ matrixFilters(formulaScope,select)+'<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Formula + quantity"],["formula","Formula"],["qty","Quantity"]],formulaScope.display,'data-matrix-control="display"')+
+ '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Editing a quantity replaces that cell’s rule using the selected scale. Clear to inherit. Whole-meal rules override course totals.</p>'+
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
 }
-// The builder lives inside the selected formula cell; all edits still use the
-// existing draft map, live quantity preview and revision-checked Save all.
-host.addEventListener("click",ev=>{
- const button=ev.target.closest("[data-matrix-build]");if(!button)return;
- const td=button.closest("td"),input=td.querySelector("[data-matrix-key]");if(!input)return;
- const root=td.closest("table");root.querySelector(".matrix-builder-fields")?.remove();
- let current;try{current=parseMatrixFormula(input.value);}catch{}
- const box=document.createElement("div");box.className="matrix-builder-fields";box.style.cssText="display:grid;gap:4px;min-width:150px";
- const bases=[["inherit","Inherit existing"],["guests","Guests"],["tables","Tables"],["plates","Thali plates"],["fixed","Fixed quantity"]];
- box.innerHTML='<label>Basis <select>'+bases.map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join("")+'</select></label><label>Quantity per basis <input type="number" min="0" max="10000" step="any"></label><label>Extra / deduction <input type="number" step="1"></label><label>Minimum <input type="number" min="0" step="1"></label><button type="button">Apply to cell</button><small role="status"></small>';
- const base=box.querySelector("select"),[factor,offset,min]=box.querySelectorAll("input"),apply=box.querySelector("button"),status=box.querySelector("small");
- base.value=current?.base||(!input.value?"inherit":"guests");factor.value=current?.factor??1;offset.value=current?.offset??0;min.value=current?.min??0;
- const sync=()=>{factor.disabled=min.disabled=base.value==="inherit";offset.disabled=factor.disabled||base.value==="fixed";};base.onchange=sync;sync();
- apply.onclick=()=>{try{
-  if(base.value==="inherit")input.value="";
-  else{
-   if(factor.value===""||min.value===""||(!offset.disabled&&offset.value===""))throw Error("Complete the quantities.");
-   const rule={base:base.value,factor:Number(factor.value),offset:offset.disabled?0:Number(offset.value),min:Number(min.value)};
-   const formula=matrixFormulaText(rule);parseMatrixFormula(formula);input.value=formula;
-  }
-  input.dispatchEvent(new Event("input",{bubbles:true}));box.remove();
- }catch(e){status.textContent=e.message;}};
- if(input.value&&!current)status.textContent="Existing advanced value retained until Apply.";
- button.after(box);
-});
+
+
+mountMatrixEditor(host,formulaScope,{plateCount:key=>matrixValue(key,effectiveMatrixRules()).quantity});
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
  let rules;
  try{rules=effectiveMatrixRules();}catch(e){status.textContent=e.message;return;}
  for(const input of area.querySelectorAll("[data-matrix-key]")){
   const key=input.dataset.matrixKey;
-  try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");out.textContent=String(result.quantity);out.title=result.basis;input.parentElement.dataset.changed=String(formulaEdits.has(key));}
+  try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");if(out!==document.activeElement){out.value=String(result.quantity);out.setCustomValidity("");}out.title=result.basis;input.parentElement.querySelector(".matrix-basis").textContent=result.basis;input.parentElement.dataset.changed=String(formulaEdits.has(key));}
   catch(e){input.setCustomValidity(e.message);}
  }
  status.textContent=formulaEdits.size+" unsaved formula changes.";
 }
 async function saveFormulaMatrix(){
  if(busy||!allowed("plan:manage")||!formulaEdits.size)return;
+ const invalid=$("cclg-matrix-scroll")?.querySelector("input:invalid");if(invalid){invalid.reportValidity();return;}
  try{
   const rules=effectiveMatrixRules();busy=true;
   const saved=await api("/api/planning/cclg-formulas",{revision:formulaBaseRevision??revision,rules});
   state.cclgRules=saved.rules;stable.cclgRules=E.clone(saved.rules);revision=saved.revision;formulaEdits.clear();formulaBaseRevision=null;render();say("CCLG formulas saved. Existing POs unchanged.");changes?.postMessage("planning-updated");
  }catch(e){failure(e.message);}finally{busy=false;}
 }
-async function renderSelected(){if(tab==="Staffing"&&rights.staffView===true||tab==="Plan"&&cfg.eventTasks?.().event)await refreshStaffingProgress();render();}
+async function renderSelected(id=refreshId){if(tab==="Staffing"&&rights.staffView===true||tab==="Plan"&&cfg.eventTasks?.().event)await refreshStaffingProgress();if(id===refreshId&&!lifecycle.signal.aborted)render();}
 function resizePlanningColumns(){
  const grid=$("screen").querySelector("table.weekly");if(!grid)return;
  const sizes=localView.columns||{};
@@ -2215,7 +2210,7 @@ host.addEventListener("click",ev=>{
    case "move-five-event":if(e)move(e);break;
    case "new-five-plan":if(allowed("plan:manage"))newFivePlan(id);break;
    case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";if(tab==="Plan")planningViewMode="week";render();}break;
-   case "cclg-matrix-style":formulaScope.style=id;formulaScope.category="";render();break;
+   case "cclg-matrix-style":if(formulaScope.style!==id)formulaScope.scale=id==="Thali"?"plates":formulaScope.scale==="plates"?"guests":formulaScope.scale;formulaScope.style=id;formulaScope.category="";render();break;
    case "cclg-matrix-discard":formulaEdits.clear();formulaBaseRevision=null;render();break;
    case "cclg-matrix-save":void saveFormulaMatrix();break;
    case "tab":if(id==="Report"&&!canReport())return;if(!["Plan","Report"].includes(id)&&!(["CCLG","Linen","Furniture","Ice"].includes(id)&&allowCCLGTab())&&!allowed("unit:manage"))return;if(["Stored","Recipes","Admin"].includes(id)){location.href="/?workspace="+id.toLowerCase();return;}tab=id;render();say();cfg.onPlanningTab?.(id);if(["CCLG","Linen","Furniture","Ice"].includes(id))loadStandalone();break;
@@ -2253,11 +2248,11 @@ host.addEventListener("click",ev=>{
       staffRowState(row,"pending");
       const active=state.events.find(x=>x.id===frm.dataset.staffEventId);
       if(active){
-       const calc={...active.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>frm.elements[k]).map(k=>[k,frm.elements[k].value]))};
+       const calc=shiftConfig(active,frm);
        updatePendingStaffRows(frm,{...active,calc});
       }
      }
-     const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(row,"Count").value;staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
+     const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
     }
     case "staff-clear-shift":{
      const row=b.closest("[data-staff-primary]"),frm=$("active-form");if(!row||!frm)break;
@@ -2272,15 +2267,15 @@ host.addEventListener("click",ev=>{
      if(primary&&["pending","cleared"].includes(staffRowField(primary,"Draft").value)){
       if(staffRowField(primary,"Draft").value==="cleared"){
        staffRowState(primary,"pending");
-       const calc={...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(k=>frm.elements[k]).map(k=>[k,frm.elements[k].value]))};
+       const calc=shiftConfig(e,frm);
        updatePendingStaffRows(frm,{...e,calc});
       }
-      const demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=staffRowField(primary,"Count").value;staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
+      const demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=primary.dataset.peak||staffRowField(primary,"Count").value;staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
      }
      const target="staff-allocation-"+sub;
      if(!frm||$(target)?.querySelectorAll("[data-live-shift]").length>=149){failure("This event can hold up to 150 actual staffing rows.");break;}
-     const config={...e.calc,...Object.fromEntries(Object.keys(globalThis.WeeklyImport.eventTimes).filter(key=>frm.elements[key]).map(key=>[key,frm.elements[key].value]))};
-     const row=staffTimeSuggestion({...e,calc:config},targetRole,"");
+     const config=shiftConfig(e,frm);
+     const row=(sub==="floor"&&frm.floorNext)||(sub==="bar"&&frm.barNext)||staffTimeSuggestion({...e,calc:config},targetRole,"");
      $(target)?.insertAdjacentHTML("beforeend",staffShiftRow({...row,role:targetRole,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
      $(target)?.lastElementChild?.querySelector('[name="allocationCount"]')?.focus();refreshStaffLabour(frm);break;
     }
@@ -2330,6 +2325,7 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "printed":if(e&&allowed("unit:manage")){
     if(!["Prepared","Printed"].includes(e.dispatch)){say("Prepare this unit sheet first.");return;}
     e.dispatch="Printed";store("Event marked printed.");}break;
+   case "report-reset-dates":reportFrom=reportTo="";render();break;
    case "report-catalogue":if(canReport()){reportOpened=false;reportGroup="";reportService="";render();}break;
    case "report-view":if(tab==="Report"&&selectReport(id)){reportOpened=true;render();}break;
    case "report-print":if(tab==="Report"&&selectReport(id)){if(!reportOpened){reportGroup="";reportService="";}printPlanning();}break;
@@ -2380,7 +2376,7 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="po-queue-search"){poQueueSearch=t.value;render();}
   else if(t.id==="staffing-status-filter"&&["ready","planned","waiting","all"].includes(t.value)){staffingFilter=t.value;render();$("staffing-status-filter")?.focus();}
   else if(t.id==="staffing-search"){staffingSearch=t.value;render();}
-  else if(t.id==="active-plan"&&byId(state.plans,t.value)){state.selected=t.value;stable.selected=t.value;month=plan().start.slice(0,7);year=month.slice(0,4);render();}
+  else if(t.id==="active-plan"&&byId(state.plans,t.value)){reportFrom=reportTo="";state.selected=t.value;stable.selected=t.value;month=plan().start.slice(0,7);year=month.slice(0,4);render();}
   else if(t.id==="ops-archive-venue"){archiveVenue=t.value;render();}
   else if(t.id==="ops-archive-kind"){if(t.value==="Drinks")cfg.onDrinksHistory?.();else{archiveKind=t.value;render();}}
   else if(t.id==="plan-venue-filter"){venueFilter=t.value;render();}
@@ -2388,11 +2384,18 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="report-kind"&&canReport()&&reportViews().some(([value])=>value===t.value)){reportKind=t.value;reportGroup="";render();}
   else if(t.id==="report-service"){reportService=t.value;reportGroup="";render();}
   else if(t.id==="report-group"){reportGroup=t.value;render();}
+  else if(["report-from","report-to"].includes(t.id)){
+   const current=reportData().active;
+   if(!t.value)reportFrom=reportTo="";
+   else if(t.id==="report-from"){reportFrom=t.value;reportTo=current.end<t.value?t.value:current.end;}
+   else {reportTo=t.value;reportFrom=current.start>t.value?t.value:current.start;}
+   render();
+  }
   else if(t.id==="report-event-type"){reportEventType=t.value;reportGroup="";render();}
   else if(t.id==="report-status"){reportStatus=t.value;reportGroup="";render();}
-  else if(t.id==="plan-mode"){PMode=t.value;if(tab==="Plan"){planningViewMode=PMode;localView.planningMode=PMode;try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}}if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
-  else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){month=t.value;year=t.value.slice(0,4);render();}
-  else if(t.id==="active-year"&&/^\d{4}$/.test(t.value)&&Number(t.value)>=2000&&Number(t.value)<=2100){year=t.value;render();}
+  else if(t.id==="plan-mode"){reportFrom=reportTo="";PMode=t.value;if(tab==="Plan"){planningViewMode=PMode;localView.planningMode=PMode;try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}}if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
+  else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){reportFrom=reportTo="";month=t.value;year=t.value.slice(0,4);render();}
+  else if(t.id==="active-year"&&/^\d{4}$/.test(t.value)&&Number(t.value)>=2000&&Number(t.value)<=2100){reportFrom=reportTo="";year=t.value;render();}
   else if(t.id==="grid-width"||t.id==="grid-spacing"){
     localView={...localView,[t.id==="grid-width"?"width":"spacing"]:t.value};
     try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}
@@ -2421,6 +2424,11 @@ return {
  async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
  async openEventAction(id,task){
   close();await refreshPlanning();const e=event(id);if(!e)throw Error("Event is no longer accessible.");
+
+  if(tab==="Plan"&&eventView==="folder"){
+   folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);
+   chooseFolder(e);render();
+  }
   if(task==="staffing"&&rights.staffView!==false){staffCalcPanel(e);return;}
   if(task==="drinks-po"&&(role==="OPM"||editOwn(e))&&cfg.plannerPO){po(e);return;}
   const kinds={cclg:"CCLG",linen:"Linen",furniture:"Furniture",ice:"Ice"};
@@ -2444,7 +2452,7 @@ return {
   if(next==="Staffing"&&rights.staffView!==true)throw Error("Your account does not have Staffing access.");
   if(next==="Build"&&!cfg.plannerPO)throw Error("Your account does not have Purchase Orders access.");
   if(!["Plan","Report","Staffing"].includes(next)&&!(next==="Build"&&cfg.plannerPO)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;await refreshPlanning(selectedPlan||state.selected);if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
+  close();if($("drawer").open)return;if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;if(!await refreshPlanning(selectedPlan||state.selected,true))return;if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);

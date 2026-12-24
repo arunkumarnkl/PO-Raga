@@ -28,7 +28,7 @@ export async function adminExtraRecordsRoute(request,env,session,csrfOkay){
    db.prepare("SELECT id,record_type AS recordType,record_name AS name,category,unit,description,record_scope AS scope,event_id AS eventId,valid_from AS validFrom,valid_to AS validTo,native_status AS nativeStatus,revision,active,created_at AS createdAt FROM ops_admin_extra_records ORDER BY created_at DESC,id LIMIT 1000").all(),
    db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first(),
    db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active FROM ops_blue_accessories ORDER BY department,item_name").all(),
-   db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active,zone FROM ops_kitchen_items WHERE zone IN ('PURPLE','GREEN') AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_name").all()
+   db.prepare("SELECT item_id AS id,item_name AS name,department AS category,unit,active,zone FROM ops_kitchen_items WHERE zone IN ('PURPLE','GREEN') AND item_id NOT LIKE 'KTE-%' AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_name").all()
   ]);
   const events=planning?.payload?(JSON.parse(planning.payload).events||[]):[];
   return respond({ok:true,types:TYPES,records:list.results||[],packing:[...(blue.results||[]).map(r=>({...r,recordType:"Blue Zone"})),...(kitchen.results||[]).map(r=>({...r,recordType:r.zone==="PURPLE"?"Purple Zone":"Green Zone"}))],
@@ -62,12 +62,14 @@ export async function adminExtraRecordsRoute(request,env,session,csrfOkay){
    const match=old.find(r=>escName(r.name)===key);
    if(match)return fail("USE_EXISTING_ITEM_INSTEAD",409,{existingId:match.id,existingName:match.name});
   }
-  const id="X-"+crypto.randomUUID(),nativeStatus=INTEGRATED.has(x.recordType)?"Integrated":"Reference Only";
+  const bluePacking=x.recordType==="Blue Zone"&&x.scope==="Permanent"&&x.destination==="blue-packing";
+  if(bluePacking&&/\bgarnish(?:es)?\b/i.test(x.name+" "+x.category))return fail("INVALID_EXTRA_RECORD");
+  const id=(bluePacking?"BZ-":"X-")+crypto.randomUUID(),nativeStatus=INTEGRATED.has(x.recordType)?"Integrated":"Reference Only";
   const q=[
    db.prepare("INSERT INTO ops_admin_extra_records(id,record_type,record_name,name_key,category,unit,description,record_scope,event_id,valid_from,valid_to,native_status,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
     .bind(id,x.recordType,x.name.trim(),key,x.category?.trim()||"",x.unit||"Each",x.description?.trim()||"",x.scope,eventId,from,to,nativeStatus,session.id,session.id)
   ];
-  if(x.recordType==="Blue Zone")
+  if(x.recordType==="Blue Zone"&&!bluePacking)
    q.push(db.prepare("INSERT INTO ops_blue_accessories(item_id,item_name,department,unit,active) VALUES(?,?,?,?,1)")
     .bind(id,x.name.trim(),x.category?.trim()||"Additional Service Accessories",x.unit||"Each"));
   else if(x.recordType==="Purple Zone"||x.recordType==="Green Zone")

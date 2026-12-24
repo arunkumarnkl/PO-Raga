@@ -53,7 +53,7 @@ test("Supplier report includes actual ice delivery allocation without duplicate 
  assert.deepEqual(groupPlanningEvents([a],"suppliers",{service:"Ice"}).map(g=>[g.label,idList(g),g.rows[0].details]),[["Ice Co",["a"],["Ice"]],["Raga-Unit",["a"],["Ice"]]]);
 });
 
-test("Reports exclude the duplicate weekly planning overview",()=>{assert.equal(REPORT_VIEWS.length,8);assert.equal(REPORT_VIEWS[0][0],"packages");assert.ok(!REPORT_VIEWS.some(([key])=>key==="overview"));});
+test("Reports exclude the duplicate weekly planning overview",()=>{assert.equal(REPORT_VIEWS.length,9);assert.equal(REPORT_VIEWS[0][0],"packages");assert.ok(!REPORT_VIEWS.some(([key])=>key==="overview"));});
 
 import {reportEventIds,eventPlanningViewEvents} from "../weekly-planning.mjs";
 import {defaults} from "../public/permissions.mjs";
@@ -71,4 +71,13 @@ test("Both Event Planning views use explicit allocation and existing role permis
   assert.deepEqual(ids(role,session),["mine","other","unallocated"]);
  }
  assert.deepEqual(ids(null,{role:"Standard user",policyRole:"Kitchen",permissions:defaults("Kitchen")}),[]);
+});
+
+import {eventListFields} from "../public/planning-report.mjs";
+test("Event List resolves assignments, shift overrides, meal totals and CCLG without duplicates",()=>{
+ const e={staffing:{managerId:"m",managerAssignments:[{managerId:"m"}]},waiterShifts:[{agencyId:"f"}],barShifts:[{agencyId:"b"}],
+ sessions:[{name:"Dinner",pax:40},{name:"Dinner",pax:12},{name:"Lunch",pax:0}],drinkPackages:{Dinner:{base:"Soft",softTier:"Silver"}},
+ bookings:{CCG:{supplier:"Hire"}},cclg:{deliveries:[{source:"Hire"}]}};
+ const state={managers:[{id:"m",name:"Manager"}],teams:[{id:"f",name:"Floor"},{id:"b",name:"Bar"}]};
+ assert.deepEqual(eventListFields(e,state,()=>"",()=>0),["Manager","Floor","Bar","— / 0 / 52","Silver","Hire"]);
 });

@@ -103,11 +103,63 @@ test("changed linked draft prevents restoration without partial writes",async()=
 
 test("Restricted table-valued pragmas still detect new linked tables and fail closed on incomplete metadata",async()=>{
  const f=fixture(),prepare=f.db.prepare.bind(f.db);
- f.db.prepare=sql=>{if(sql.includes("JOIN pragma_table_info"))throw Error("not authorized");return prepare(sql);};
+ f.sqlite.exec("CREATE TABLE _cf_KV(key TEXT,value BLOB)");
+ f.db.prepare=sql=>{if(sql.includes("_cf_KV")&&sql.startsWith("PRAGMA"))throw Error("D1 internal table access");if(sql.includes("JOIN pragma_table_info"))throw Error("not authorized");return prepare(sql);};
  f.db.batch=statements=>Promise.all(statements.map(s=>s.all()));
  assert.equal((await f.preview()).blockers.length,0);
  f.sqlite.exec("CREATE TABLE new_links(event_id TEXT); INSERT INTO new_links VALUES('e1')");
  assert.ok((await f.preview()).blockers.length);
  f.db.batch=async()=>[];
  await assert.rejects(f.preview(),/EVENT_REMOVAL_SCHEMA_REVIEW/);
+});
+
+test("Large dependency list still checks the last linked table",async()=>{
+ const f=fixture();
+ for(let i=0;i<90;i++)f.sqlite.exec("CREATE TABLE extra_"+i+"(event_id TEXT)");
+ const p=await f.preview();
+ assert.deepEqual(p.blockers,[]);
+ assert.doesNotMatch(p.dependencies,/UNION ALL/);
+ f.sqlite.prepare("INSERT INTO extra_89 VALUES(?)").run(f.event.id);
+ assert.ok((await f.preview()).blockers.length);
+});
+test("Cleared Kitchen draft remains intact through archive and restore, but staffing evidence still blocks",async()=>{
+ const f=fixture(),empty='{"rows":[],"legacyAcknowledged":false}';
+ f.sqlite.exec("CREATE TABLE r22_staffing_plans(event_id TEXT,department TEXT,status TEXT,payload TEXT)");
+ f.sqlite.prepare("INSERT INTO r22_staffing_plans VALUES('e1','kitchen','draft',?)").run(empty);
+ const p=await f.preview();
+ assert.deepEqual(p.blockers,[]);
+ for(const value of [null,'{}','{"rows":[{}],"legacyAcknowledged":false}','{"rows":[],"legacyAcknowledged":true}','{"rows":[],"legacyAcknowledged":false,"other":1}']){
+  f.sqlite.prepare("UPDATE r22_staffing_plans SET payload=?").run(value);
+  assert.ok((await f.preview()).blockers.length);
+ }
+ f.sqlite.prepare("UPDATE r22_staffing_plans SET payload=?,status='confirmed'").run(empty);
+ assert.ok((await f.preview()).blockers.length);
+ await assert.rejects(f.apply([],p));
+ assert.equal(f.state().data.events.length,1);
+ f.sqlite.exec("UPDATE r22_staffing_plans SET status='draft'");
+ await f.apply([]);
+ assert.equal(f.row("r22_staffing_plans").payload,empty);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
+ assert.equal(f.row("r22_staffing_plans").payload,empty);
+});
+test("explicit different-day restore retains both IDs, draft revision and linked order",async()=>{
+ const f=fixture(),before=f.row("ops_event_sheet"),po=f.row("po_orders");
+ const other={...f.event,id:"other",date:"2026-12-20"};
+ f.rec.data.events.push(other);
+ await f.apply([]);
+ const arc=f.archive();
+ await assert.rejects(restoreEventRemoval(f.db,f.state(),arc,"actor"),/EVENT_RESTORE_NUMBER_IN_USE/);
+ await restoreEventRemoval(f.db,f.state(),arc,"actor",{keepDifferentDateNumber:true});
+ assert.deepEqual(f.state().data.events,[other,f.event]);
+ assert.deepEqual(f.row("ops_event_sheet"),before);
+ assert.deepEqual(f.row("po_orders"),po);
+ assert.equal(f.archive(),undefined);
+});
+test("different-day confirmation cannot override ID, date or invalid date conflicts",async()=>{
+ for(const other of [{id:"other",date:"2026-12-21",no:" 1 "},{id:"other",date:""},{id:"other",date:"2026-02-31"},{id:"e1",date:"2026-12-22",no:"99"}]){
+  const f=fixture();await f.apply([]);
+  const rec=f.state();rec.data.events.push({...f.event,...other});
+  await assert.rejects(restoreEventRemoval(f.db,rec,f.archive(),"actor",{keepDifferentDateNumber:true}),/EVENT_RESTORE_NUMBER_IN_USE/);
+  assert.ok(f.archive());
+ }
 });

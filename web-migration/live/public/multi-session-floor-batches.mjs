@@ -269,12 +269,18 @@ export function liveStationRow(b,opts,m,norm,hm){
   formula:counters+" counters × "+perCounter+" staff per counter",liveStation:true,
   counter:{counters,perCounter,duty:staff,staff,base:0,support:0,suggested:counters,opening:0,closing:0},timingMissing:duration===null};
 }
+export function tableServiceRequirement(n,band,m,override=null){
+ const near=Math.floor(n/2),far=n-near,premium=band==="Premium";
+ const calculated=override?.staff??Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
+  const staff=Math.max(m.minimumFloorStaff,calculated);
+ return {staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes))};
+}
 export function counterPlan(pax,base,count,team,m){
  const suggested=Math.ceil(pax/m.counterGuests);
  const counters=Number(count)||suggested,perCounter=Number(team)||m.counterTeam;
  if(!Number.isSafeInteger(counters)||counters<1||!Number.isSafeInteger(perCounter)||perCounter<1||perCounter>100)throw Error("Check counter count and staff per counter.");
  const duty=counters*perCounter,support=(counters-1)*m.extraCounterSupport;
- const staff=Math.max(2,base+support,duty),opening=Math.ceil(staff/2),closing=staff-opening;
+ const staff=Math.max(2,m.minimumFloorStaff??5,base+support,duty),opening=Math.ceil(staff/2),closing=staff-opening;
  return {suggested,counters,perCounter,duty,support,staff,opening,closing,base};
 }
 export function shiftTransport(rows,actualShift,hm){
@@ -317,4 +323,30 @@ export function cleanBatchSettings(raw={}){
  const result={enabled:raw.enabled===true,arrivals:slots("arrivals"),departures:slots("departures"),minimumBreak:number("minimumBreak",30,30,60,30),maxContinuous:number("maxContinuous",360,60,720,30),maxSpan:number("maxSpan",720,60,1440,30),maxPaid:number("maxPaid",690,30,1440,30),guestSetupMinutes:number("guestSetupMinutes",null,0,120,0),guestClosingMinutes:number("guestClosingMinutes",null,0,120,0),openingStaff:number("openingStaff",null,1,1000)};
  if(result.maxPaid>result.maxSpan||result.minimumBreak>=result.maxContinuous)throw Error("Check shift and break limits");
  return result;
+}
+
+export function barMeals(e){
+ const scopes=e.approvedDrinksPackages?.scopes,legacy=e.drinkPackages;
+ function serves(name){
+  if(Array.isArray(scopes))return scopes.some(s=>s.sessions?.includes(name)&&(s.type==="alcohol"||s.type==="soft"&&!["no-drinks","table-only"].includes(s.packageId)&&!["None","TableOnly"].includes(s.calculationMode)));
+  const p=legacy?.[name]??(name==="Lunch"?legacy?.["Breakfast + Lunch"]:null);
+  if(p)return p.alcohol===true||["Full","Soft Drink Package","Standard Soft","Standard Soft + Alcohol Mixers"].includes(p.base);
+  if(!legacy&&e.itineraryBar&&e.sheetClocks?.lunchBar)return name==="Lunch"||!!e.sheetClocks.barOpen;
+  // Preserve existing evening estimates for older events without package data.
+  return !legacy&&name!=="Lunch";
+ }
+ let lunch=0,evening=0;
+ for(const session of e.sessions||[]){
+  const name=String(session.name).trim().toLowerCase(),pax=Number(session.pax)||0;
+  if(name==="lunch"&&serves("Lunch"))lunch=Math.max(lunch,pax);
+  if(["reception","dinner","evening","late night snack"].includes(name)&&serves(name==="reception"?"Reception":"Dinner"))evening=Math.max(evening,pax);
+ }
+ return {lunch,evening};
+}
+export function barDemand(e,matrix,bands){
+ const {lunch,evening}=barMeals(e),pax=Math.max(lunch,evening);
+ const qty=n=>n>0?(bands.find(b=>n<=b.max)?.count??bands.at(-1).count+Math.ceil((n-bands.at(-1).max)/matrix.barStepGuests)):null;
+ const lunchCount=lunch>0?lunch<=250?2:3+Math.ceil(Math.max(0,lunch-400)/100):null;
+ const eveningCount=qty(evening),count=Math.max(lunchCount||0,eveningCount||0)||null;
+ return {count,pax,lunchCount,eveningCount,basis:count==null?"":JSON.stringify([pax,matrix.barStepGuests,...bands.flatMap(b=>[b.max,b.count]),...(lunch?[lunch,evening,lunchCount]:[])])};
 }

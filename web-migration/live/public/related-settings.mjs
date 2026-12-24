@@ -18,3 +18,15 @@ export function relatedSettingsFor(workspace,profile,can){
   item.admin?profile.role==="Admin":typeof can==="function"&&can(profile,item.feature,"view")
  ).map(item=>({...item,access:item.admin||can(profile,item.feature,"edit")?"Manage":"View"}));
 }
+
+// Resolve the current workspace to a settings directory scope.
+export function settingsContextFor(group="",workspace=""){
+ const groups={purchase:"purchaseGroup",menu:"menuGroup",resource:"resource",staffing:"staffing"};
+ const workspaces={
+  "dashboard-home":"global","planning-workspace":"planning","menu-workspace":"menu",
+  "ops-basic-menu-workspace":"menu","ops-event-workspace":"event",
+  "ops-dispatch-workspace":"stock","ops-kitchen-workspace":"kitchen",
+  "ops-finance-workspace":"finance","ops-routing-workspace":"routing"
+ };
+ return group?(groups[group]||""):(workspaces[workspace]||"");
+}

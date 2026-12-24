@@ -5,8 +5,8 @@ test("half-hour selectors provide 48 valid slots and a blank choice",()=>{
  const rows=halfHourChoices();
  assert.equal(rows.length,49);
  assert.deepEqual(rows[0],["","Not set"]);
- assert.equal(rows[1][0],"00:00");
- assert.equal(rows.at(-1)[0],"23:30");
+ assert.equal(rows[1][0],"05:00");
+ assert.equal(rows.at(-1)[0],"04:30");
  assert.equal(rows.find(([v])=>v==="08:30")[1],"8:30 AM");
  assert.equal(rows.find(([v])=>v==="20:30")[1],"8:30 PM");
  assert.ok(rows.slice(1).every(([v])=>/:(00|30)$/.test(v)));
@@ -14,7 +14,7 @@ test("half-hour selectors provide 48 valid slots and a blank choice",()=>{
 test("historical off-slot times stay visible without changing the standard slots",()=>{
  const rows=halfHourChoices("08:15");
  assert.equal(rows.length,50);
- assert.deepEqual(rows.at(-1),["08:15","08:15 (existing — review)"]);
+ assert.deepEqual(rows[8],["08:15","08:15 (existing — review)"]);
  assert.equal(halfHourChoices("08:30").length,49);
  assert.equal(halfHourChoices("invalid").length,49);
 });

@@ -601,7 +601,7 @@ test("bar recommendations use the largest evening session and require explicit r
 test("confirmed bar and floor formulas, manual override and bar shifts round-trip on one event",async()=>{
  const {sql,request}=await fixture(),M=globalThis.WeeklyMethod;
  try{
-  let doc=await load(request),e={...event(doc.state),sessions:[{name:"Lunch",pax:200},{name:"Dinner",pax:250}],staffing:{status:"To plan"}};
+  let doc=await load(request),e={...event(doc.state),drinkPackages:{"Breakfast + Lunch":{base:"Soft Drink Package",alcohol:true},Dinner:{base:"Soft Drink Package",alcohol:false}},sessions:[{name:"Lunch",pax:200},{name:"Dinner",pax:250}],staffing:{status:"To plan"}};
   doc.state.events.push(e);
   assert.equal((await save(request,doc)).status,200);
   doc=await load(request);
@@ -1287,5 +1287,54 @@ test("Custom kitchen catalogue changes are inline-ready, restricted, and retain 
   assert.equal((await request("/api/ops/yellow/quantity",ROOT,{eventId:"event-example",itemId:used,session:"Breakfast",quantity:3,expectedRevision:0})).status,200);
   assert.equal((await request(yellowPath,ROOT,{action:"archive",id:used})).status,409);
   assert.equal((await request(yellowPath,ROOT,{id:used,name:"Used Yellow custom tray",unit:"Box",category})).status,409);
+ }finally{sql.close();}
+});
+
+test("Temporary packing items stay on one event and reject stale edits",async()=>{
+ const {sql,request}=await fixture();
+ try{
+ const doc=await load(request),first=event(doc.state),second={...first,id:"event-second",no:"SECOND",title:"Second",date:doc.state.events[0]?.date||first.date};
+ doc.state.events.push(first,second);assert.equal((await save(request,doc)).status,200);
+ for(const zone of ["GREEN","PURPLE"]){
+ const department=sql.prepare("SELECT department FROM ops_kitchen_items WHERE zone=? AND active=1 LIMIT 1").get(zone).department;
+ const path="/api/ops/kitchen/event-item",data={action:"create",eventId:first.id,zone,department,name:"Event only "+zone,unit:"Each",quantity:4};
+ const review=async eventId=>(await (await request("/api/ops/kitchen/zone-review/"+eventId+"?zone="+zone,ROOT)).json()).fingerprint;
+ const before=await review(first.id),other=await review(second.id);
+ assert.ok(before&&other);
+ const r=await request(path,ROOT,data);assert.equal(r.status,200,await r.clone().text());const id=(await r.json()).itemId;
+ assert.notEqual(await review(first.id),before);assert.equal(await review(second.id),other);
+ assert.equal((await request(path,ROOT,data)).status,409);
+ const read=async id=>(await request("/api/ops/kitchen/event/"+id,ROOT)).json();
+ assert.ok((await read(first.id)).temporaryItems.some(i=>i.id===id));
+ assert.equal((await read(second.id)).temporaryItems.length,0);
+ assert.ok(!(await (await request("/api/ops/kitchen/catalog",ROOT)).json()).items.some(i=>i.id===id));
+ const edit={...data,id,action:"quantity",quantity:7,previous:4};
+ assert.equal((await request(path,ROOT,{...edit,eventId:second.id})).status,409);
+ assert.equal((await request(path,ROOT,edit)).status,200);
+ assert.equal((await request(path,ROOT,edit)).status,409);
+ assert.equal((await read(first.id)).temporaryItems.find(i=>i.id===id).quantity,7);
+ }
+ }finally{sql.close();}
+});
+test("Permanent packing items stay in their own zone and temporary items stay off both catalogues",async()=>{
+ const {request,sql}=await fixture();
+ try{
+ const doc=await load(request),e=event(doc.state);doc.state.events.push(e);assert.equal((await save(request,doc)).status,200);
+ sql.prepare("INSERT INTO ops_event_sheet(event_id,updated_by) VALUES(?,?)").run(e.id,ROOT);
+ const path="/api/ops/kitchen-requirements/"+e.id;
+ const payload={name:"Blue test tote",unit:"Each",category:"Unit List",scope:"Permanent",recordType:"Blue Zone",destination:"blue-packing"};
+ assert.equal((await request("/api/admin/extra-records",PLANNER,payload)).status,403);
+ const blue=await request("/api/admin/extra-records",ROOT,payload);assert.equal(blue.status,201,await blue.clone().text());
+ const yellow=await request("/api/ops/yellow/item",ROOT,{name:"Yellow test tray",category:"Canapé & Service Accessories",unit:"Each"});assert.equal(yellow.status,201);
+ const data=await (await request(path,ROOT)).json();
+ assert.deepEqual(data.catalogue.filter(i=>i.name===payload.name).map(i=>i.zone),["BLUE"]);
+ assert.deepEqual(data.catalogue.filter(i=>i.name==="Yellow test tray").map(i=>i.zone),["YELLOW"]);
+ const rows=["BLUE","YELLOW"].map(zone=>({zone,name:"Temporary "+zone,unit:"Each",qty:3,eventOnly:true}));
+ const saved=await request(path,ROOT,{expectedRevision:data.revision,rows});assert.equal(saved.status,200,await saved.clone().text());
+ const after=await (await request(path,ROOT)).json();assert.equal(after.rows.filter(i=>i.eventOnly).length,2);
+ assert.ok(!after.catalogue.some(i=>i.name.startsWith("Temporary ")));
+ const view=await (await request("/api/ops/blue-zone?week="+e.date,ROOT)).json();
+ assert.ok(view.rows.some(i=>i.name.includes("Temporary BLUE")&&i.events[e.id]?.qty===3));
+ assert.ok(view.yellowRows.some(i=>i.name.includes("Temporary YELLOW")&&i.events[e.id]?.qty===3));
  }finally{sql.close();}
 });

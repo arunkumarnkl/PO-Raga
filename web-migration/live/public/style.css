@@ -896,3 +896,27 @@ button.secondary.po-delete{color:#842e31}
 #po-linked-meals .po-package-card small{line-height:1.35;max-height:5em;overflow:auto}
 
 #ops-global-dispatch-alert:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;background:#9f2630;color:#fff;border-radius:5px;padding:8px 11px;margin:4px 0;font-size:12px;font-weight:600}#ops-global-dispatch-alert[hidden],#ops-global-dispatch-alert button[hidden]{display:none!important}#ops-global-dispatch-alert button{flex:none;background:#fff;color:#8f1e2a;border:1px solid #fff;min-height:24px;font-size:11px;padding:3px 8px}
+
+@media screen{
+ #po-live-main .po-availability-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:15px;color:#855100!important;-webkit-text-fill-color:currentColor!important;cursor:help}
+ #po-live-main .po-availability-icon:focus-visible{outline:2px solid currentColor}
+ #po-live-main #po-order-table .po-visible-remove.po-delete{padding:2px!important;min-width:24px;min-height:24px;display:inline-flex;align-items:center;justify-content:center}
+ .cclg-availability-summary{padding:4px 8px!important;margin:4px 0!important}
+ .cclg-availability-summary summary{cursor:pointer;font-weight:650}
+ .cclg-availability-summary ul{margin:4px 0;padding-left:20px}
+}
+
+@media screen and (min-width:1001px){
+ #po-live-main #po-order-table .po-category-table{overflow-x:auto}
+ #po-live-main #po-order-table .po-unified-table{--meal-count:4;width:calc(411px + 46px * var(--meal-count))!important;min-width:0!important;max-width:none!important}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="0"]{--meal-count:0}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="1"]{--meal-count:1}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="2"]{--meal-count:2}
+ #po-live-main #po-order-table .po-unified-table[data-meal-columns="3"]{--meal-count:3}
+ #po-live-main #po-order-table .po-unified-table .po-product-col{width:240px!important;min-width:240px!important}
+ #po-live-main #po-order-table .po-unified-table .po-num{width:46px!important}
+ #po-live-main #po-order-table .po-unified-table .po-order-qty{width:58px!important}
+ #po-live-main #po-order-table .po-unified-table .po-unit-col{width:55px!important}
+ #po-live-main #po-order-table .po-unified-table .po-row-action{width:58px!important}
+ #po-live-main #po-order-table .po-product-line{grid-template-columns:84px minmax(0,1fr)!important}
+}

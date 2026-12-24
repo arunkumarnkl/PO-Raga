@@ -1,4 +1,4 @@
-export async function mountKitchenRequirements({host,eventId,call,active,readOnly=false,zoneFilter=''}){
+export async function mountKitchenRequirements({host,eventId,call,active,readOnly=false,zoneFilter='',onSaved=null}){
  const d=host.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const status=el('p','Loading item requirements…');status.setAttribute('role','status');host.replaceChildren(status);
  const path='/api/ops/kitchen-requirements/'+encodeURIComponent(eventId);
@@ -8,7 +8,7 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
  const editable=data.editable&&!readOnly;
  const linkedPanel=el('div');linkedPanel.className='ops-work-grid';host.append(linkedPanel);
  const linkedStatus=el('p');linkedStatus.setAttribute('role','status');host.append(linkedStatus);
- const renderLinked=()=>{
+ const renderLinked=()=>{if(zoneFilter)return;
   linkedPanel.replaceChildren();const items=(data.linked||[]).filter(x=>!zoneFilter||x.zone===zoneFilter);
   if(!items.length){linkedStatus.textContent='No linked Drinks / CCLG warehouse-unit or Yellow Zone quantities for this event.';return;}
   linkedStatus.textContent='Linked Drinks / CCLG PO and Yellow Zone quantities · read-only. Additional requirements below are separate.';
@@ -20,10 +20,29 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
  let refreshing=false;
  const refreshLinked=async()=>{if(!active()||refreshing)return;refreshing=true;try{const latest=await call(path+'?linked=1');if(!active()||latest.eventId!==eventId)return;data.linked=latest.linked||[];renderLinked();}catch(e){if(active())linkedStatus.textContent='Linked PO refresh failed: '+e.message+' — last loaded quantities shown.';}finally{refreshing=false;}};
  const timer=setInterval(()=>{if(!active()){clearInterval(timer);return;}if(d.visibilityState!=='hidden')void refreshLinked();},30000);
- const refresh=el('button','↻');refresh.type='button';refresh.className='ops-floor-icon';refresh.title='Refresh linked PO items';refresh.setAttribute('aria-label','Refresh linked PO items');refresh.onclick=()=>void refreshLinked();host.append(refresh);
+ const refresh=el('button','↻');refresh.type='button';refresh.className='ops-floor-icon';refresh.title='Refresh linked PO items';refresh.setAttribute('aria-label','Refresh linked PO items');refresh.onclick=()=>void refreshLinked();if(!zoneFilter)host.append(refresh);
  const list=el('div');list.className='ops-kitchen-inline-scroll';host.append(list);let entryRow=null,entryHeaders=null;
  const actions=el('div');actions.className='ops-work-actions';host.append(actions);
  const render=()=>{
+  if(zoneFilter){
+   list.replaceChildren();
+   for(const [index,row] of rows.entries()){
+    if(row.zone!==zoneFilter)continue;
+    const line=el('div');line.className='ops-work-actions';
+    line.append(el('strong',row.name),el('span',row.unit));
+    if(row.session||row.hall)line.append(el('small',[row.session,row.hall].filter(Boolean).join(' · ')));
+    if(editable){
+     const n=el('input');n.type='number';n.min='1';n.max='1000000';n.value=String(row.qty);n.setAttribute('aria-label',row.name+' additional quantity');
+     n.oninput=()=>{row.qty=Number(n.value);dirty=true;save.disabled=busy;};
+     const remove=el('button','×');remove.type='button';remove.setAttribute('aria-label','Remove '+row.name);remove.onclick=()=>{rows.splice(index,1);dirty=true;render();};
+     line.append(n,remove);
+    }else line.append(el('span',String(row.qty)));
+    list.append(line);
+   }
+   if(entryRow)list.append(entryRow);
+   if(editable)save.disabled=busy||!dirty;
+   return;
+  }
   list.replaceChildren();const t=el('table'),head=el('thead'),hr=el('tr'),body=el('tbody');
   t.className='ops-kitchen-inline-table';for(const name of ['Zone','Item','Unit','Quantity','Meal','Hall',...(editable?['Action']:[])])hr.append(el('th',name));head.append(hr);t.append(head,body);
   for(const [i,row] of rows.entries()){if(zoneFilter&&row.zone!==zoneFilter)continue;const tr=el('tr');tr.append(el('td',row.zone),el('td',row.name+(row.itemId?'':' · Custom')),el('td',row.unit));
@@ -37,6 +56,7 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
   const fields=el('tr');fields.className='ops-kitchen-entry-row';entryRow=fields;const field=(name,n,cell)=>{const c=cell||el('td'),l=el('label');n.setAttribute('aria-label',name);l.append(n);c.append(l);if(!cell)fields.append(c);return n;};
   const fill=(s,items)=>{const old=s.value;s.replaceChildren();for(const [id,name] of items){const opt=el('option',name);opt.value=id;s.append(opt);}if(items.some(x=>x[0]===old))s.value=old;};
   const zone=field('Zone',el('select'));fill(zone,[['BLUE','Blue Zone'],['YELLOW','Yellow Zone']]);
+  if(zoneFilter){zone.value=zoneFilter;zone.disabled=true;}
   const itemCell=el('td');fields.append(itemCell);const search=field('Find item',el('input'),itemCell);search.type='search';search.placeholder='Search catalogue';
   const item=field('Item',el('select'),itemCell);
   const customName=field('Custom item name',el('input'),itemCell);customName.maxLength=160;customName.placeholder='Custom item';
@@ -45,16 +65,57 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
   const qty=field('Additional quantity',el('input'));qty.type='number';qty.min='1';qty.max='1000000';qty.step='1';qty.value='1';
   const meal=field('Meal (optional)',el('select'));fill(meal,[['','All meals'],...data.sessions.map(x=>[x.name,x.name])]);
   const hall=field('Hall (optional)',el('select'));
+  if(zoneFilter){meal.parentElement.hidden=true;hall.parentElement.hidden=true;}
   const refreshHall=()=>fill(hall,[['','All halls'],...[...new Set([data.hall,...data.sessions.filter(x=>!meal.value||x.name===meal.value).map(x=>x.hall)].filter(Boolean))].map(h=>[h,h])]);meal.onchange=refreshHall;refreshHall();
-  const items=()=>{const q=search.value.trim().toLowerCase();fill(item,[['','Choose item'],['custom','+ Custom item'],...data.catalogue.filter(x=>x.zone===zone.value&&(!q||[x.name,x.category].join(' ').toLowerCase().includes(q))).map(x=>[x.id,x.name+' · '+x.unit])]);toggle();};
-  const toggle=()=>{const custom=item.value==='custom';customName.parentElement.hidden=customUnit.parentElement.hidden=!custom;unitDisplay.hidden=custom;unitDisplay.textContent=data.catalogue.find(x=>x.id===item.value&&x.zone===zone.value)?.unit||'—';};
-  zone.onchange=items;search.oninput=items;item.onchange=toggle;items();
+  let categoryScope='',permanent,permanentCategory;
+  const items=()=>{const q=search.value.trim().toLowerCase();fill(item,[['','Choose item'],['custom','+ Custom item'],...data.catalogue.filter(x=>x.zone===zone.value&&(!categoryScope||x.category===categoryScope)&&(!q||[x.name,x.category].join(' ').toLowerCase().includes(q))).map(x=>[x.id,x.name+' · '+x.unit])]);toggle();};
+  const toggle=()=>{const custom=item.value==='custom';if(permanent)permanent.hidden=!custom;customName.parentElement.hidden=customUnit.parentElement.hidden=!custom;unitDisplay.hidden=custom;unitDisplay.textContent=data.catalogue.find(x=>x.id===item.value&&x.zone===zone.value)?.unit||'—';};
+  zone.onchange=items;search.oninput=()=>{categoryScope='';items();};item.onchange=toggle;items();
   const add=el('button','+');add.type='button';add.className='ops-floor-icon';add.title='Add item';add.setAttribute('aria-label','Add item');const addCell=el('td');addCell.append(add);fields.append(addCell);
-  add.onclick=()=>{try{if(busy||!item.value)throw Error('Select an item');const master=data.catalogue.find(x=>x.zone===zone.value&&x.id===item.value),name=master?.name||customName.value.trim(),unit=master?.unit||customUnit.value.trim(),n=Number(qty.value);if(!name||!unit||!Number.isSafeInteger(n)||n<1||n>1000000)throw Error('Enter item and positive whole quantity');const row={zone:zone.value,itemId:master?.id||'',name,unit,qty:n,session:meal.value,hall:hall.value};if(rows.some(r=>r.zone===row.zone&&(r.itemId||r.name.toLowerCase())===(row.itemId||row.name.toLowerCase())&&r.session===row.session&&r.hall===row.hall))throw Error('Already listed — edit quantity in the table');const matching=(data.linked||[]).filter(x=>x.zone===row.zone&&(x.id===row.itemId||x.name.trim().toLowerCase()===row.name.trim().toLowerCase()));if(matching.length&&!d.defaultView.confirm('This item is already on a linked PO ('+matching.map(x=>x.qty+' '+x.unit).join(', ')+'). Add only a genuinely additional requirement?'))return;rows.push(row);dirty=true;customName.value='';qty.value='1';render();status.textContent='Unsaved requirements';}catch(e){status.textContent=e.message;}};
+  add.onclick=()=>{try{if(busy||!item.value)throw Error('Select an item');const master=data.catalogue.find(x=>x.zone===zone.value&&x.id===item.value),name=master?.name||customName.value.trim(),unit=master?.unit||customUnit.value.trim(),n=Number(qty.value);if(!name||!unit||!Number.isSafeInteger(n)||n<1||n>1000000)throw Error('Enter item and positive whole quantity');const row={...(zoneFilter&&!master?{eventOnly:true}:{}),zone:zone.value,itemId:master?.id||'',name,unit,qty:n,session:meal.value,hall:hall.value};if(rows.some(r=>r.zone===row.zone&&(r.itemId||r.name.toLowerCase())===(row.itemId||row.name.toLowerCase())&&r.session===row.session&&r.hall===row.hall))throw Error('Already listed — edit quantity in the table');const matching=(data.linked||[]).filter(x=>x.zone===row.zone&&(x.id===row.itemId||x.name.trim().toLowerCase()===row.name.trim().toLowerCase()));if(matching.length&&!d.defaultView.confirm('This item is already on a linked PO ('+matching.map(x=>x.qty+' '+x.unit).join(', ')+'). Add only a genuinely additional requirement?'))return;rows.push(row);dirty=true;customName.value='';qty.value='1';render();status.textContent='Unsaved requirements';}catch(e){status.textContent=e.message;}};
+  if(zoneFilter){
+   const line=el('div');line.className='ops-work-actions';
+   line.append(...itemCell.children,...unitCell.children,qty,add);entryRow=line;
+   add.textContent='+ Add to event';add.className='secondary';
+   if(data.canCreatePermanent){
+    permanent=el('span');permanent.hidden=true;
+    const category=el('select'),create=el('button','Save permanently');
+    permanentCategory=category;category.setAttribute('aria-label','Permanent item category');
+    const categories=zoneFilter==='YELLOW'?['Warehouse CCLG & service equipment','Tea, coffee & creams','Canapé & Service Accessories','Glassware']:['Unit List',...new Set(data.catalogue.filter(i=>i.zone==='BLUE'&&i.category!=='Unit List').map(i=>i.category))];
+    fill(category,categories.map(v=>[v,v]));create.type='button';
+    create.onclick=async()=>{
+     const name=customName.value.trim(),unit=customUnit.value.trim();
+     if(!name||name.length>150||!unit||/\bgarnish(?:es)?\b/i.test(name)){status.textContent='Enter a valid packing item and unit.';return;}
+     if(data.catalogue.some(i=>i.zone===zoneFilter&&i.name.trim().toLowerCase()===name.toLowerCase())){status.textContent='Already listed. Select the existing item.';return;}
+     if(busy||dirty){status.textContent='Save event changes first.';return;}
+     busy=true;list.inert=true;
+     try{
+      const payload={name,unit,category:category.value};
+      const result=zoneFilter==='BLUE'?await call('/api/admin/extra-records','POST',{...payload,scope:'Permanent',recordType:'Blue Zone',destination:'blue-packing'}):await call('/api/ops/yellow/item','POST',payload);
+      if(!active())return;
+      const id=result.itemId||result.id;
+      data.catalogue.push({...payload,id,zone:zoneFilter});search.value='';items();item.value=id;toggle();
+      status.textContent='Catalogue item saved. Add a quantity only if needed for this event.';
+     }catch(e){if(active())status.textContent=e.message;}finally{busy=false;list.inert=false;}
+    };
+    permanent.append(category,create);line.append(permanent);
+   }
+   host.selectDispatchCategory=label=>{
+    // One existing editor moves between category rows; never duplicate its unsaved state.
+    // Preserve partially entered choices; otherwise narrow the catalogue to this category.
+    if(!item.value&&!customName.value.trim()){
+     categoryScope=data.catalogue.some(x=>x.zone===zoneFilter&&x.category===label)?label:'';
+     search.value='';items();
+     if(permanentCategory&&[...permanentCategory.options].some(o=>o.value===label))permanentCategory.value=label;
+    }
+    search.focus();
+   };
+   if(host.dataset.dispatchCategory)host.selectDispatchCategory(host.dataset.dispatchCategory);
+  }
   actions.append(save);
-  save.onclick=async()=>{if(!active()||busy||!dirty)return;busy=true;save.disabled=true;fields.inert=list.inert=true;status.textContent='Saving requirements…';try{const r=await call(path,'POST',{expectedRevision:data.revision,rows});if(!active())return;data.revision=r.revision;rows=structuredClone(r.rows);dirty=false;if(typeof BroadcastChannel==='function'){const c=new BroadcastChannel('ragasaan-workspace-updates');c.postMessage('warehouse-requirements-saved');c.close();}status.textContent='Saved · Warehouse review required. Existing PO quantities unchanged.';void refreshLinked();}catch(e){if(active())status.textContent='Save failed: '+e.message;}finally{busy=false;if(active()){fields.inert=list.inert=false;render();}}};
+  save.onclick=async()=>{if(!active()||busy||!dirty)return;busy=true;save.disabled=true;if(zoneFilter&&rows.some(r=>r.zone===zoneFilter&&(!Number.isSafeInteger(r.qty)||r.qty<1||r.qty>1000000))){busy=false;save.disabled=false;status.textContent='Enter positive whole quantities.';return;}fields.inert=list.inert=true;status.textContent='Saving requirements…';try{const r=await call(path,'POST',{expectedRevision:data.revision,rows});if(!active())return;data.revision=r.revision;rows=structuredClone(r.rows);dirty=false;if(typeof BroadcastChannel==='function'){const c=new BroadcastChannel('ragasaan-workspace-updates');c.postMessage('warehouse-requirements-saved');c.close();}status.textContent='Saved · Warehouse review required. Existing PO quantities unchanged.';if(zoneFilter&&onSaved){try{await onSaved();}catch{if(active())status.textContent='Saved. Refresh to reload packing quantities.';}}else void refreshLinked();}catch(e){if(active())status.textContent='Save failed: '+e.message;}finally{busy=false;if(active()){fields.inert=list.inert=false;render();}}};
  }
- if(editable){const section=host.closest('section'),heading=section?.querySelector(':scope > h3');if(heading){const help=el('details');help.className='ops-heading-help';const trigger=el('summary','?');trigger.setAttribute('aria-label','Kitchen requirements guidance');const content=el('div','Add catalogue or custom items. Saved items assigned to Blue or Yellow Zone appear in the weekly packing totals. Unassigned items require review.');content.className='ops-heading-help-body';help.append(trigger,content);heading.append(help);}}status.textContent=readOnly?'Additional Kitchen requests · review separately from issued PO and packing quantities.':editable?'':'Saved requirements · read-only.';
+ if(editable&&!zoneFilter){const section=host.closest('section'),heading=section?.querySelector(':scope > h3');if(heading){const help=el('details');help.className='ops-heading-help';const trigger=el('summary','?');trigger.setAttribute('aria-label','Kitchen requirements guidance');const content=el('div','Add catalogue or custom items. Saved items assigned to Blue or Yellow Zone appear in the weekly packing totals. Unassigned items require review.');content.className='ops-heading-help-body';help.append(trigger,content);heading.append(help);}}status.textContent=readOnly?'Additional Kitchen requests · review separately from issued PO and packing quantities.':editable?'':'Saved requirements · read-only.';
  render();
 }
 

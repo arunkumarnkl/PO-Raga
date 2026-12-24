@@ -1,5 +1,5 @@
 import {counterServiceKind} from "./session-service.mjs";
-import {cleanBatchSettings,counterPlan,liveStationRow,shiftTransport as transportSummary} from "./multi-session-floor-batches.mjs";
+import {barDemand,barMeals,cleanBatchSettings,counterPlan,tableServiceRequirement,liveStationRow,shiftTransport as transportSummary} from "./multi-session-floor-batches.mjs";
 (function methodModule(root) {
 "use strict";
 const E = root.WeeklyPlanning;
@@ -305,7 +305,7 @@ function hm(s){
   return m?Number(m[1])*60+Number(m[2]):null;
 }
 const STAFF_MATRIX=Object.freeze({
- breakfastGuests:30,breakfastMinutes:120,lunchGuests:20,lunchMinutes:255,
+ minimumFloorStaff:5,breakfastGuests:30,breakfastMinutes:120,lunchGuests:20,lunchMinutes:255,
  regularNearRatio:0.5,regularFarRatio:2/3,premiumRatio:2/3,
  dinnerServiceMinutes:360,regularSetupMinutes:30,premiumSetupMinutes:40,regularClearMinutes:15,premiumClearMinutes:20,
  counterGuests:150,counterTeam:5,liveStationTeam:1,extraCounterSupport:2,counterSetupMinutes:180,counterClearMinutes:30,barStepGuests:100,barFirstGuests:250,barFirstCount:2,barSecondGuests:350,barSecondCount:3,
@@ -320,6 +320,7 @@ function cleanStaffMatrix(raw={}){
    throw Error("Enter a valid staffing matrix value for "+key+".");
   return [key,Math.round(n*100)/100];
  }));
+ if(matrix.minimumFloorStaff<1||matrix.minimumFloorStaff>1000)throw Error("Minimum floor staff must be 1–1,000.");
  if(!matrix.liveStationTeam||matrix.liveStationTeam>100||!matrix.counterTeam||matrix.counterTeam>100||matrix.extraCounterSupport>100||!matrix.counterSetupMinutes||!matrix.counterClearMinutes)throw Error("Check counter team, support and fixed allowances.");
  if(matrix.barSecondGuests<=matrix.barFirstGuests||matrix.barFirstCount<1||matrix.barSecondCount<matrix.barFirstCount||matrix.barSecondCount>1000)throw Error("Enter increasing bar guest thresholds and positive staffing counts up to 1,000.");
  if(raw.ratioOptions!==undefined)matrix.ratioOptions=cleanStaffRatioOptions(raw.ratioOptions);
@@ -421,11 +422,6 @@ function staffRatioOverride(opts,session,basis,quantity){
  const [a,b]=ratio.split(":").map(Number);
  return {staff:Math.ceil(quantity*a/b),ratio};
 }
-function tableServiceRequirement(n,band,m,override=null){
- const near=Math.floor(n/2),far=n-near,premium=band==="Premium";
- const staff=override?.staff??Math.ceil(premium?n*m.premiumRatio:near*m.regularNearRatio+far*m.regularFarRatio);
- return {staff,minutes:staff*m.dinnerServiceMinutes+n*((premium?m.premiumSetupMinutes:m.regularSetupMinutes)+(premium?m.premiumClearMinutes:m.regularClearMinutes))};
-}
 // A saved counterKind (including the explicit empty value) comes from the
 // Event Sheet selection; older projections use their canonical serving style.
 const basisCounterKind=b=>b.counterKind??counterServiceKind(b.style);
@@ -440,8 +436,8 @@ function staffCalc(s,e){
  const dinner=paxBy("Dinner"),lunch=paxBy("Lunch"),bf=paxBy("Breakfast");
  const rows=[],missing=[];
  const guestRow=(session,pax,divisor,minutes,label)=>{
-  const override=staffRatioOverride(opts,session,"guests",pax),staff=override?.staff??Math.ceil(pax/divisor);
-  return {name:label,session,staff,minutes:staff*minutes,formula:override?pax+" guests × "+override.ratio:pax+" guests ÷ "+divisor,ratioBasis:"guests",ratioQuantity:pax,ratioKey:staffRatioKey(session,"guests"),ratioDefault:"1:"+divisor};
+  const override=staffRatioOverride(opts,session,"guests",pax),calculated=override?.staff??Math.ceil(pax/divisor),staff=Math.max(m.minimumFloorStaff,calculated);
+  return {name:label,session,staff,calculated,minutes:staff*minutes,formula:(override?pax+" guests × "+override.ratio:pax+" guests ÷ "+divisor)+(staff>calculated?" · minimum "+staff:""),ratioBasis:"guests",ratioQuantity:pax,ratioKey:staffRatioKey(session,"guests"),ratioDefault:"1:"+divisor};
  };
  const tableRow=(session,n,band,label,legacy=false)=>{
   const override=staffRatioOverride(opts,session,"tables",n),req=tableServiceRequirement(n,band,m,override);
@@ -453,7 +449,7 @@ function staffCalc(s,e){
   const r=guestRow(basis.session,Number(basis.pax),breakfast?m.breakfastGuests:m.lunchGuests,duration,breakfast?"Breakfast":basis.session+" buffet");
   if(usesCounterStaffing(basis)){
    const input=opts.counterInputs?.[basis.session];
-   const plan=counterPlan(Number(basis.pax),r.staff,input?.count||basis.counters,input?.team,m);
+   const plan=counterPlan(Number(basis.pax),r.calculated,input?.count||basis.counters,input?.team,m);
    if(plan.staff>1000){missing.push(basis.session+": staffing exceeds 1,000. Check counters.");return;}
    r.counter=plan;r.staff=plan.staff;
    r.minutes=r.staff*duration+plan.opening*m.counterSetupMinutes+plan.closing*m.counterClearMinutes;
@@ -509,14 +505,14 @@ const staffingRoles={floor:"Floor waiter",bar:"Bar staff"};
 const specialistRoles=["Wine waiter","Flairtender","Butler","Hostess","Cloakroom attendant","Crew meal staff","Kitchen Porter"];
 const barStaffTotal=staff=>["Bar staff","Mixologist","Flairtender"].reduce((sum,role)=>sum+E.staffCount(staff,role),0);
 function specialistShift(e,role,matrix={}){
- const configured=configuredStaffShift(e,role,matrix);if(configured)return {...configured,role,count:E.staffCount(e.staffing,role)};
- if(!specialistRoles.includes(role)||role==="Kitchen Porter")return null;
+ const configured=!["Hostess","Mixologist","Butler","Wine waiter"].includes(role)&&configuredStaffShift(e,role,matrix);if(configured)return {...configured,role,count:E.staffCount(e.staffing,role)};
+ if((role!=="Mixologist"&&!specialistRoles.includes(role))||role==="Kitchen Porter")return null;
  const timings=e.calc||{},startRaw=timings.receptionStart||timings.canapeStart||"";
  const reception=hm(startRaw);
  const count=E.staffCount(e.staffing,role);
  if(reception===null)return {role,count,start:"",end:"",reason:"Add Reception/Canapé start to calculate this shift."};
  const start=(reception-30+1440)%1440,cloak=role==="Cloakroom attendant";
- const endRaw=cloak?(timings.barClose||timings.eventFinish):(timings.dessertEnd||timings.dinnerFinish);
+ const endRaw=cloak?(timings.barClose||timings.eventFinish):(timings.dessertStart||timings.dessertEnd||timings.dinnerFinish);
  const finish=hm(endRaw),duration=finish===null?(cloak?null:360):(finish-start+1440)%1440;
  if(duration===null)return {role,count,start:[Math.floor(start/60),start%60].map(n=>String(n).padStart(2,"0")).join(":"),end:"",reason:"Enter Bar Close or End of Event."};
  const minutes=cloak?duration:Math.min(360,duration),end=(start+minutes)%1440;
@@ -535,13 +531,10 @@ function staffingSuggestions(s,e,calculated=null){
  const matrix=cleanStaffMatrix(s.staffMatrix);
  // Reuse a calculation only within the same synchronous render, never across state changes.
  const result=calculated||staffCalc(s,{...e,waiterShifts:[]});
- const sessions=(e.sessions||[]).map(x=>[norm(x.name),Number(x.pax)||0]);
- const pax=Math.max(0,...sessions.filter(([name])=>["reception","dinner","evening","late night snack"].includes(name)).map(([,n])=>n));
- const bands=staffBarBands(matrix),barCount=pax>0?(bands.find(b=>pax<=b.max)?.count??bands.at(-1).count+Math.ceil((pax-bands.at(-1).max)/matrix.barStepGuests)):null;
  const floorCount=result.rows.length&&!result.incomplete?Math.max(...result.rows.map(row=>row.staff)):null;
  return {
   floor:{count:floorCount,basis:floorCount==null?"":JSON.stringify([floorCount,result.tables,...result.rows.map(r=>[r.name,r.formula,r.minutes])]),rows:result.rows,missing:result.missing},
-  bar:{count:barCount,pax,basis:barCount==null?"":JSON.stringify([pax,matrix.barStepGuests,...bands.flatMap(b=>[b.max,b.count])])}
+  bar:barDemand(e,matrix,staffBarBands(matrix))
  };
 }
 // Simulate using the same production functions and a synthetic isolated event.
@@ -573,6 +566,6 @@ function suggestedShift(e,kind,count){
  const arrival=hm(e.arrivalTime);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
-const api={shiftTransport:rows=>transportSummary(rows,actualShift,hm),counterPlan,basisCounterKind,usesCounterStaffing,norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,wineStaffingSuggestion,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
+const api={barMeals,shiftTransport:rows=>transportSummary(rows,actualShift,hm),counterPlan,basisCounterKind,usesCounterStaffing,norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,wineStaffingSuggestion,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
 root.WeeklyMethod=api;
 })(globalThis);

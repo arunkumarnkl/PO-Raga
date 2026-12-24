@@ -33,15 +33,16 @@ export function cclgRouteAvailable(locations,source){
 // Availability is advisory, not part of the save/finalise validation.
 export function cclgAvailabilityWarnings(deliveries,inventory={}){
  const mapping=new Map(),totals=new Map();
+ const availabilityLabel=d=>d.name+(d.variety&&!normal(d.name).includes(normal(d.variety))?" · "+d.variety:"");
  for(const d of deliveries||[]){
   if(!(Number(d.qty)>0)||!d.source||d.source==="Venue provided")continue;
   if(Array.isArray(d.locations)&&!cclgRouteAvailable(d.locations,d.source)){
-   const key=d.name+"|"+d.source;
-   mapping.set(key,d.name+" · "+cclgRouteLabel(d.source)+": availability not confirmed; order retained.");
+   const key=String(d.sku||d.name)+"|"+cclgRouteKey(d.source);
+   mapping.set(key,availabilityLabel(d)+" · "+cclgRouteLabel(d.source)+": availability not confirmed; order retained.");
   }
   const sku=String(d.sku||"");
   if(!Object.hasOwn(inventory,sku)||!cclgRouteAvailable(["Warehouse / Unit"],d.source))continue;
-  const item=inventory[sku],n=totals.get(sku)||{name:item.name||d.name,required:0,available:item.qty};
+  const item=inventory[sku],n=totals.get(sku)||{name:d.variety?availabilityLabel(d):item.name||d.name,required:0,available:item.qty};
   n.required+=Number.isFinite(d.order)&&Number(d.pack)>0?d.order*d.pack:d.qty;
   totals.set(sku,n);
  }
@@ -55,14 +56,37 @@ export function cclgRouteLabel(source){
 export function thaliProductType(product){
  const name=normal([product?.name,product?.variant,product?.variety].filter(Boolean).join(" "));
  if(/\bcompartment\b/.test(name))return "Compartment";
- if(/\bepns\b/.test(name))return "EPNS";
- if(/\bcopper\b/.test(name))return "Copper";
- if(/\bsteel\b/.test(name))return "Steel";
- return "";
+ const matched=[["EPNS",/\bepns\b|electro[ -]?plated nickel silver/],["Copper",/\bcopper\b/],["Steel",/\bsteel\b|\bstainless\b/]].filter(([,pattern])=>pattern.test(name));
+ return matched.length===1?matched[0][0]:"";
 }
 export function resolveThaliProduct(candidates,type,savedSku=""){
  const matching=(candidates||[]).filter(p=>thaliProductType(p)===type);
  const saved=matching.find(p=>String(p.id)===String(savedSku));
  if(saved)return String(saved.id);
  return matching.length===1?String(matching[0].id):"";
+}
+
+// Typed tableware is not a generic "Regular" choice. The material must come
+// from the actual catalogue name or variety, and the selected ID stays exact.
+export const typedCCLGItem=id=>id==="THALI"||id==="KATORI";
+export function typedCCLGMaterial(id,product){
+ if(!product||!typedCCLGItem(id))return "";
+ if(id==="THALI")return thaliProductType(product);
+ const name=normal([product.name,product.variant,product.variety].filter(Boolean).join(" "));
+ const materials=[["EPNS",/\bepns\b|electro[ -]?plated nickel silver/],["Copper",/\bcopper\b/],["Steel",/\bsteel\b|\bstainless\b/],["Ceramic",/\bceramic\b|\bporcelain\b|\bstoneware\b|\b(?:bone )?china\b/],["Brass",/\bbrass\b/],["Glass",/\bglass\b/],["Melamine",/\bmelamine\b/],["Silver",/\bsilver\b/]].filter(([,pattern])=>pattern.test(name)).map(([label])=>label);
+ const matched=materials.includes("EPNS")?materials.filter(v=>v!=="Silver"):materials;
+ return matched.length===1?matched[0]:"";
+}
+export function explicitTypedCCLGProduct(id,candidates,{savedSku="",savedVariety=""}={}){
+ const choices=(candidates||[]).filter(p=>typedCCLGMaterial(id,p));
+ if(savedSku)return choices.some(p=>String(p.id)===String(savedSku))?String(savedSku):"";
+ const name=normal(savedVariety);
+ if(!name||name==="regular")return "";
+ const matches=choices.filter(p=>[p.name,p.variant,p.variety,typedCCLGMaterial(id,p),cclgVariantLabel(p,id==="THALI"?"Thali":"Katori")].some(v=>normal(v)===name));
+ return matches.length===1?String(matches[0].id):"";
+}
+export function thaliLineMaterialError(product,types){
+ const expected=[...new Set((types||[]).filter(Boolean))];
+ if(expected.length>1)return "Multiple Thali types across sessions: split into explicitly linked product variety rows before finalising the PO.";
+ return expected.length===1&&product&&thaliProductType(product)!==expected[0]?"Selected Thali variety does not match "+expected[0]+".":"";
 }

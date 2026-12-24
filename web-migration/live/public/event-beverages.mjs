@@ -128,7 +128,7 @@ export function mountAlcoholServiceEditor({host,sessions=[],products=[],recipes=
  const exceptions=[];
  const early=el("div");for(const meal of names.filter(n=>["Breakfast","Lunch"].includes(n))){const box=el("input");box.type="checkbox";box.checked=!!initial?.earlyExceptions?.includes(meal);exceptions.push([meal,box]);early.append(label(meal,box));}if(exceptions.length)row("Early meal exceptions",early);
  const cocktails=new Set(["cocktail","cocktails","vodka","gin","whisky","whiskey","rum","tequila","martini","bubbly","pimms"]);
- const kinds=[["Cocktail","cocktailMax","cocktails",r=>cocktails.has(String(r.category||"").trim().toLowerCase())],["Mocktail","mocktailMax","mocktails",r=>["mocktail","mocktails"].includes(String(r.category||"").trim().toLowerCase())]];
+ const kinds=[["Cocktail","cocktailMax","cocktails",r=>cocktails.has(String(r.category||"").trim().toLowerCase())],["Mocktail","mocktailMax","mocktails",r=>["mocktail","mocktails","indian drink","indian drinks"].includes(String(r.category||"").trim().toLowerCase())]];
  const recipeControls=[];
  for(const [type,maxKey,listKey,match] of kinds){
   const wrap=el("div"),max=el("input");max.type="number";max.min="0";max.max="30";max.step="1";max.value=String(initial?.[maxKey]??0);max.setAttribute("aria-label",type+" maximum choices");

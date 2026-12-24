@@ -19,6 +19,29 @@ export function productMasterType(p){
  if(/^(?:water|juices?|softdrinks.*|mixers.*|syrups?|purees?|garnish|garnishes|coffee|tea|cordials?|tonic|energydrinks|drinks)$/.test(c))return "soft";
  return "review";
 }
+// UI subdivisions only; keep the existing three authoritative master types.
+export function productViewMatches(p,view){
+ const type=productMasterType(p),cat=normal(p.category).replace(/[^a-z0-9]/g,"");
+ if(view==="all")return true;
+ if(view==="linen"||view==="furniture")return type==="cclg"&&cat===view;
+ return type===view&&(view!=="cclg"||!["linen","furniture"].includes(cat));
+}
+export function productInlineChanges(p,values){
+ const changes={};
+ for(const key of ["item","category","unit","case size"]){
+  const v=String(values[key]??"").trim();
+  if(key==="case size"){
+   const n=Number(v);
+   if(!v||!Number.isFinite(n)||n<=0||n>100000)throw Error("Case / crate size must be greater than zero and at most 100000.");
+   if(/glasses|glassware/i.test(values.category)&&!Number.isInteger(n))throw Error("Glassware crate size must be a whole number.");
+   if(n!==Number(p[key]))changes[key]=n;
+  }else{
+   if(!v||v.length>({item:180,category:80,unit:45}[key]))throw Error("Enter a valid "+key+".");
+   if(v!==String(p[key]??"").trim())changes[key]=v;
+  }
+ }
+ return changes;
+}
 export function supplierMasterTypes(col){
  if(col.key==="warehouse")return ["soft","alcohol","cclg"];
  if(col.key==="warehouse-alc")return ["alcohol"];
@@ -88,16 +111,16 @@ export function productLocationEditor(m,id,isNew,warehouse){
  if(hidden.length)fieldset.append(element("small","Other existing locations retained for review: "+hidden.map(k=>known.find(c=>c.key===k)?.name||k).join(", ")));
  return {fieldset,initial:serialize(),value:serialize};
 }
-export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,mayMatch,edit,add,match,batch,reviewIds=[]}){
+export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,mayMatch,edit,add,match,batch,openOffers,reviewIds=[]}){
  container.replaceChildren();
  const search=toolbar(container);
  search.placeholder="Search product, category or location";
  const tools=search.closest(".admin-edit-toolbar");
- const section=title=>{const group=element("section");group.className="product-editor-strip";group.append(element("h4",title));return group;};
+ const section=title=>{const group=element("section");group.className="product-editor-strip";if(title)group.append(element("h4",title));return group;};
  if(!document.querySelector('link[href="/products.css"]')){
   const css=document.createElement("link");css.rel="stylesheet";css.href="/products.css";document.head.append(css);
  }
- const productTools=section("Product edit"),filters=section("Filters");
+ const productTools=section(),filters=section();
  const searchLabel=search.closest("label")||search;
  filters.append(searchLabel);for(const node of [...tools.children])productTools.append(node);tools.remove();
  container.append(productTools,filters);
@@ -105,17 +128,17 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const catalogueTabs=element("div");
  catalogueTabs.className="admin-form-actions";
  const tabs=new Map();
- for(const [key,title] of [["soft","Soft Beverages"],["alcohol","Alcohol"],["cclg","CCLG"],["review","Classification review"],["all","All Items"],["matching","Product Matching"]]){
+ for(const [key,title] of [["soft","Soft Beverages"],["alcohol","Alcohol"],["cclg","CCLG"],["linen","Linen"],["furniture","Furniture"],["review","Classification review"],["all","All Items"],["matching","Product Matching"]]){
   const tab=action(title,()=>changeView(key));tabs.set(key,tab);catalogueTabs.append(tab);
  }
  function changeView(view){
   catalogueView=view;
-  const scope=view==="matching"?pending:records.map(r=>r.p).filter(p=>view==="all"||productMasterType(p)===view);
+  const scope=view==="matching"?pending:records.map(r=>r.p).filter(p=>productViewMatches(p,view));
   category.replaceChildren(new Option("All categories",""),...[...new Set(scope.map(p=>p.category).filter(Boolean))].sort().map(v=>new Option(v,v)));
   reviewOnly=false;reviewBar.hidden=true;
   category.value="";filter.value="";page.index=0;chosen.clear();render();
  }
- container.insertBefore(catalogueTabs,filters);
+ container.insertBefore(catalogueTabs,productTools);
  // All physical products use the single "+ Add product" action from the master toolbar.
  // Category, variety, supplier/warehouse availability and pack size are data fields.
  
@@ -123,14 +146,16 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  filter.append(new Option("All products",""),...columns(m).map(c=>new Option(c.name,c.key)),
   new Option("Supplier to assign","needs-supplier"),new Option("Legacy unmatched references · review only","unmatched"));
  label.append(filter);filters.append(label);
+ const datalist=element("datalist");datalist.id="product-category-list";datalist.append(...[...new Set(m.rows.map(row=>product(m,row).category).filter(Boolean))].sort().map(v=>new Option(v,v)));container.append(datalist);
  const panel=element("div");panel.className="admin-edit-form";panel.id="admin-current-edit";
  productTools.after(panel);
  const wrap=element("div"),table=element("table"),head=table.createTHead().insertRow(),body=table.createTBody();
  wrap.className="admin-directory";wrap.append(table);container.append(wrap);
  let locationCols=columns(m),batchLocation=null;
  function refreshColumns(){
-  locationCols=category.value?categoryLocationColumns(columns(m),category.value,records.map(r=>r.p)):masterLocationColumns(columns(m),catalogueView==="matching"?"review":catalogueView);
-  head.replaceChildren();for(const label of [...(mayEdit?["Select"]:[]),"Product name","Category","Variant / pack",...locationCols.map(c=>c.name),"Actions"]){const th=element("th",label);th.scope="col";head.append(th);}
+  const typeCategory=catalogueView==="linen"||catalogueView==="furniture"?records.find(r=>productViewMatches(r.p,catalogueView))?.p.category|| (catalogueView==="linen"?"Linen":"Furniture"):"";
+  locationCols=category.value||typeCategory?categoryLocationColumns(columns(m),category.value||typeCategory,records.map(r=>r.p)):masterLocationColumns(columns(m),catalogueView==="matching"?"review":catalogueView);
+  head.replaceChildren();for(const label of [...(mayEdit?["Select"]:[]),"Product name","Category","Variant / pack",...locationCols.map(c=>c.name),"Actions"]){const th=element("th",label);th.scope="col";if(label==="Product name")th.classList.add("product-name-cell");if(label==="Select")th.classList.add("product-select-cell");head.append(th);}
   const old=filter.value;filter.replaceChildren(new Option("All products",""),...locationCols.map(c=>new Option(c.name,c.key)),new Option("Supplier to assign","needs-supplier"));filter.value=[...filter.options].some(x=>x.value===old)?old:"";
   if(batchLocation){const old=batchLocation.value;batchLocation.replaceChildren(new Option("Choose location",""),...locationCols.map(c=>new Option(c.name,c.key)));batchLocation.value=[...batchLocation.options].some(x=>x.value===old)?old:"";}
   for(const [key,tab] of tabs)tab.setAttribute("aria-pressed",String(catalogueView===key));
@@ -143,8 +168,8 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  const reviewBar=element("section");
  reviewBar.className="product-saved-review";
  if(reviewOnly){
-  const label=element("strong","Saved changes · refreshed from D1");
-  const details=element("span",savedIds.size+" saved product"+(savedIds.size===1?"":"s")+" shown below. Product records have retained their identity.");
+  const label=element("strong","Selected products · current D1 records");
+  const details=element("span",savedIds.size+" product"+(savedIds.size===1?"":"s")+" shown below.");
   const showAll=action("Show all products",()=>{
    reviewOnly=false;reviewBar.hidden=true;catalogueView="all";
    search.value="";filter.value="";category.value="";chosen.clear();page.index=0;render();
@@ -154,10 +179,12 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  }else reviewBar.hidden=true;
  const records=m.rows.map((row,index)=>({p:product(m,row),index})).filter(x=>x.p.id&&x.p.item);
  const pending=m.productAvailability?.unmatched||[];
- const categories=[...new Set(records.filter(r=>catalogueView==="all"||productMasterType(r.p)===catalogueView).map(r=>r.p.category).filter(Boolean))].sort();
+ const categories=[...new Set(records.filter(r=>productViewMatches(r.p,catalogueView)).map(r=>r.p.category).filter(Boolean))].sort();
  const category=element("select"),categoryLabel=element("label","Category ");
  category.append(new Option("All categories",""),...categories.map(v=>new Option(v,v)));categoryLabel.append(category);filters.append(categoryLabel);
  const chosen=new Set(),count=element("span"),visible=[];
+ let inlineIndex=null;
+ let inlineBusy=false;
  if(mayEdit){
   const mode=element("select"),location=element("select"),report=element("span");
   mode.setAttribute("aria-label","Location change");location.setAttribute("aria-label","Batch location");batchLocation=location;
@@ -277,20 +304,24 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
  }
  category.addEventListener("change",()=>{page.index=0;chosen.clear();filter.value="";render();});
  function resetInline(){
+  inlineIndex=null;
   const old=wrap.querySelector("[data-product-editor]");
   if(old){panel.replaceChildren();productTools.after(panel);old.remove();}
  }
  productTools.addEventListener("click",event=>{if(event.target.closest("button"))resetInline();},true);
- function render(){
+ function render(keepInline=false){
+  const editingIndex=keepInline===true?inlineIndex:null;
+  if(inlineBusy)return;
+  for(const n of container.querySelectorAll("[data-product-inline-lock]")){n.disabled=false;delete n.dataset.productInlineLock;}
   const batchEditor=container.querySelector(".product-batch-editor");
   if(batchEditor){batchEditor.hidden=true;batchEditor.replaceChildren();}
-  resetInline();
+  resetInline();inlineIndex=editingIndex;
   refreshColumns();
   body.replaceChildren();visible.length=0;count.textContent=chosen.size+" selected";
   const q=normal(search.value),f=filter.value;
   const searchMatch=(...values)=>!q||values.some(v=>normal(v).includes(q));
   const rows=records.flatMap(({p,index})=>{
-   if(catalogueView==="matching"||catalogueView!=="all"&&productMasterType(p)!==catalogueView)return [];
+   if(catalogueView==="matching"||!productViewMatches(p,catalogueView))return [];
    const info=loc(m,p.id),refs=m.productAvailability?.references?.[sku(p.id)]||[];
    if(f==="unmatched"||f==="needs-supplier"&&!info.needsSupplier||f&&f!=="needs-supplier"&&!locationSelected(info.selected,f))return [];
    if(reviewOnly&&!savedIds.has(sku(p.id)))return [];
@@ -307,13 +338,28 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
    const tr=body.insertRow();
    if(reviewOnly&&p&&savedIds.has(sku(p.id)))tr.classList.add("product-just-saved");
    if(mayEdit){
-    const cell=tr.insertCell();
+    const cell=tr.insertCell();cell.classList.add("product-select-cell");
     if(p){const box=element("input");box.type="checkbox";box.checked=chosen.has(index);box.setAttribute("aria-label","Select "+p.item);visible.push(index);box.onchange=()=>{if(box.checked){if(chosen.size>=50){box.checked=false;return;}chosen.add(index);}else chosen.delete(index);count.textContent=chosen.size+" selected";const editor=container.querySelector(".product-batch-editor");if(editor){editor.hidden=true;editor.replaceChildren();}};cell.append(box);}
    }
    const fields=p?[p.item,p.category,typeLabel(p)]:[ref.item,ref.category,[ref.size,ref.unit].join(" ")+" · "+ref.pack+"/pack"];
-   const group=p?productVariantGroup(p):null;
+   const group=p?productVariantGroup(p):null,editing=mayEdit&&p&&inlineIndex===index,inputs={};
+   if(editing)tr.dataset.productInline="";
+   const inlineField=(key,type="text")=>{
+    const field=element("input");field.type=type;field.value=String(p[key]??"");field.setAttribute("aria-label",key+" · "+p.item);
+    if(type==="number"){field.min="0.0001";field.max="100000";field.step="any";}
+    else field.maxLength=({item:180,category:80,unit:45}[key]||180);
+    if(key==="category")field.setAttribute("list","product-category-list");
+    inputs[key]=field;return field;
+   };
    for(const [i,value] of fields.entries()){
     const cell=tr.insertCell();cell.textContent=value;
+    if(p&&i===0){const identity=element("small","ID "+p.id+(p.sku?" · SKU "+p.sku:""));identity.className="product-id";cell.append(identity);}
+    if(editing){
+     cell.replaceChildren();
+     if(i===0)cell.append(inlineField("item"),element("small","ID "+p.id+(p.sku?" · SKU "+p.sku:"")));
+     if(i===1)cell.append(inlineField("category"));
+     if(i===2){const unit=inlineField("unit"),pack=inlineField("case size","number");cell.append(element("small",String(p["Bottle Size"]??"")+" · unit / pack"),unit,pack);}
+    }
     if(i===0)cell.classList.add("product-name-cell");
     if(i===0&&p&&group===priorGroup){cell.classList.add("product-variant-name");}
    }
@@ -325,7 +371,7 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
     cell.textContent=p?(there?"Y":"N")+(c.key==="warehouse"&&balance?" · "+balance.qty+" pcs":""):"—";
     if(c.key==="warehouse")cell.title=balance?"Recorded stock quantity; shortage checks enabled":"No inventory count: no equipment-shortage alerts";
     cell.setAttribute("aria-label",c.name+(there?" available":" not marked"));
-    if(p&&mayEdit){const toggle=action(there?"Y":"N",async()=>{toggle.disabled=true;const keys=new Set(info.selected);for(const k of there?(c.key==="warehouse"?unitKeys:[c.key]):locationKeys(c.key,info.selected))there?keys.delete(k):keys.add(k);try{await batch([{operation:"patch",index:index+m.rowStart,changes:{available_locations:JSON.stringify([...keys].sort())}}]);}catch(e){toggle.title=e.message;window.alert(e.message);toggle.disabled=false;}});toggle.setAttribute("aria-label",p.item+" · "+c.name+" · "+(there?"remove availability":"mark available"));toggle.setAttribute("aria-pressed",String(there));cell.replaceChildren(toggle);if(c.key==="warehouse"&&balance)cell.append(document.createTextNode(" · "+balance.qty+" pcs"));}
+    if(p&&mayEdit&&!editing){const toggle=action(there?"Y":"N",async()=>{toggle.disabled=true;const keys=new Set(info.selected);for(const k of there?(c.key==="warehouse"?unitKeys:[c.key]):locationKeys(c.key,info.selected))there?keys.delete(k):keys.add(k);try{await batch([{operation:"patch",index:index+m.rowStart,changes:{available_locations:JSON.stringify([...keys].sort())}}]);}catch(e){toggle.title=e.message;window.alert(e.message);toggle.disabled=false;}});toggle.setAttribute("aria-label",p.item+" · "+c.name+" · "+(there?"remove availability":"mark available"));toggle.setAttribute("aria-pressed",String(there));cell.replaceChildren(toggle);if(c.key==="warehouse"&&balance)cell.append(document.createTextNode(" · "+balance.qty+" pcs"));}
    }
    const buttons=tr.insertCell();
    if(ref){
@@ -338,13 +384,28 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
     if(refs.length)buttons.title="Matching warehouse references: "+refs.map(r=>r.item).join(", ");
     if(info.needsSupplier)buttons.append(element("small","Supplier to assign · "));
     if(info.selected.some(k=>!locationCols.some(c=>c.key===k||c.key==="warehouse"&&isUnitKey(k))))buttons.append(element("small","Other mapped locations retained · review"));
-    if(mayEdit){
-     const btn=action("Edit",()=>{
+    if(openOffers&&!editing){const offer=action("Suppliers",()=>openOffers({id:String(p.id),sku:String(p.sku||""),name:p.item}));offer.title="Supplier offers for this exact product";offer.setAttribute("aria-label","Supplier offers for "+p.item+" · ID "+p.id);buttons.append(offer);}
+    if(editing){
+     const save=action("Save",async()=>{
+      if(inlineBusy)return;
+      try{
+       const changes=productInlineChanges(p,Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])));
+       if(!Object.keys(changes).length){inlineIndex=null;render();return;}
+       if(("unit" in changes||"case size" in changes)&&!window.confirm("Unit or pack changes affect PO calculations. Save this product?"))return;
+       inlineBusy=true;save.disabled=true;cancel.disabled=true;
+       await batch([{operation:"patch",index:index+m.rowStart,changes}]);
+      }catch(e){window.alert(e.message);}
+      finally{inlineBusy=false;save.disabled=false;cancel.disabled=false;}
+     });
+     const cancel=action("Cancel",()=>{inlineIndex=null;render();});buttons.append(save,cancel);
+    }else if(mayEdit){
+     const quick=action("Edit",()=>{resetInline();inlineIndex=index;render(true);});quick.setAttribute("aria-label","Edit cells for "+p.item);buttons.append(quick);
+     const btn=action("Details",()=>{
       resetInline();const editor=body.insertRow(tr.sectionRowIndex+1);editor.dataset.productEditor="";
       const cell=editor.insertCell();cell.colSpan=head.cells.length;cell.append(panel);edit(index);
      });btn.setAttribute("aria-label","Edit "+p.item);buttons.append(btn);
     }
-    if(mayMatch)for(const r of refs){
+    if(mayMatch&&!editing)for(const r of refs){
      const btn=action("Match",()=>match(r,sku(p.id)));btn.setAttribute("aria-label","Match warehouse reference "+r.item);buttons.append(btn);
     }
    }
@@ -352,6 +413,8 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
   if(!rows.length){const cell=body.insertRow().insertCell();cell.colSpan=head.cells.length;cell.textContent="No matching products or references.";}
   footer.firstElementChild.disabled=page.index===0;footer.lastElementChild.disabled=page.index===last;
   footer.hidden=rows.length<=pageSize;result.textContent=(start+1)+"–"+Math.min(start+pageSize,rows.length)+" of "+rows.length;
+  if(inlineIndex!==null)for(const n of container.querySelectorAll("button,input,select"))if(!n.closest("[data-product-inline]")&&!n.disabled){n.disabled=true;n.dataset.productInlineLock="";}
+
  }
  search.value=query;search.addEventListener("input",()=>{page.index=0;chosen.clear();render();});
  filter.addEventListener("change",()=>{page.index=0;chosen.clear();render();});render();

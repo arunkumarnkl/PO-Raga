@@ -7,7 +7,7 @@ const draftKind="po-raga-unified-designer-draft-v1";
 const auditTables=new Set(["ops_operations_audit","ms_audit_log","ops_event_removal_archive","po_order_revisions"]);
 const managedTables=new Set(["ops_event_sheet","ms_events","weekly_planning_po_links"]);
 const group=table=>/finance|payment|credit|refund|invoice|settlement|commercial|mixer|amendment|service_request/.test(table)?"Finance, quotation or amendment records":/client|portal|handover|submission|acceptance/.test(table)?"Client or venue evidence":/mail|supplier|po_|dispatch|receipt|packing|order/.test(table)?"Supplier, PO, dispatch or issue records":"Other operational records";
-const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite_schema m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%' AND p.name IN ('event_id','planning_event_id','menu_event_id','order_id','po_order_id','linked_po_id','drinks_po_id')";
+const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite_schema m JOIN pragma_table_info(m.name) p WHERE m.name <> '_cf_KV' AND m.type='table' AND m.name NOT LIKE 'sqlite_%' AND p.name IN ('event_id','planning_event_id','menu_event_id','order_id','po_order_id','linked_po_id','drinks_po_id')";
 // New event-linked tables are protected by default, rather than implicitly
 // becoming eligible for cascade deletion. A schema inspection failure fails closed.
 export async function removalDependencies(db){
@@ -16,7 +16,7 @@ export async function removalDependencies(db){
  catch{
   // Some D1 environments disallow table-valued pragmas. Inspect every table
   // with the statement form instead. Missing metadata must still block removal.
-  const tables=await tableRows(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+  const tables=await tableRows(db,"SELECT name FROM sqlite_master WHERE name <> '_cf_KV' AND type='table' AND name NOT LIKE 'sqlite_%'");
   rows=[];
   const linked=new Set(["event_id","planning_event_id","menu_event_id","order_id","po_order_id","linked_po_id","drinks_po_id"]);
   for(let i=0;i<tables.length;i+=30){
@@ -38,13 +38,19 @@ export async function removalDependencies(db){
   const conditions=clauses.get(t)||[];conditions.push("target."+which+" IS NOT NULL AND "+col+"=target."+which);clauses.set(t,conditions);
  }
  const select=[...clauses].map(([t,conditions])=>{
-  const extra=t==="ops_event_section_release"?" AND state='released'":"";
+  // Clearing the last chef leaves a versioned empty draft. Keep this row for
+  // restore. Only the exact empty Kitchen payload is inert, including at write time.
+  const extra=t==="ops_event_section_release"?" AND state='released'":t==="r22_staffing_plans"?
+   ` AND NOT (department IS 'kitchen' AND status IS 'draft' AND payload IS '{"rows":[],"legacyAcknowledged":false}')`:"";
   return "SELECT '"+t+"' AS linked_table FROM target WHERE EXISTS(SELECT 1 FROM "+quote(t)+" WHERE ("+conditions.join(" OR ")+")"+extra+")";
  });
  // Any PO claiming this event in its saved JSON but not in the exact
  // canonical link needs explicit reconciliation, never fuzzy matching.
  select.push("SELECT 'unmatched_po_order' AS linked_table FROM target WHERE EXISTS(SELECT 1 FROM po_orders WHERE json_extract(plan_json,'$.planningEventId')=target.event_id AND (target.po_id IS NULL OR id<>target.po_id))");
- return select.join(" UNION ALL ");
+ // Keep the guard atomic even when dozens of new linked tables are added.
+ // Scalar subqueries produce NULL for absent links. Filter those out before
+ // the same query is used by preview, archive and restore.
+ return "SELECT column1 AS linked_table FROM (VALUES "+select.map(sql=>"(("+sql+"))").join(",")+") WHERE column1 IS NOT NULL";
 }
 async function digest(value){
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value)));
@@ -122,11 +128,20 @@ export async function archiveEventRemoval(db,rec,event,info,input,actor){
  if(result.some(r=>r.meta?.changes!==1))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
  return {id,data,revision:rec.revision+1};
 }
-// Retained drafts stay linked and recoverable. Restoring validates that all
-// saved records still match the archived state and refuses number collisions.
-export async function restoreEventRemoval(db,rec,archive,actor){
+// Legacy planning numbers may repeat on different dates. Never permit an
+// identity collision or same-day reuse. Ordinary restores remain strict.
+export function restoreNumberStatus(events,event){
+ const key=n=>String(n??"").trim().toLowerCase();
+ const dateOK=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(events.some(e=>e.id===event.id))return "blocked";
+ const collisions=events.filter(e=>key(event.no)&&key(e.no)===key(event.no));
+ if(!collisions.length)return "clear";
+ return dateOK(event.date)&&collisions.every(e=>dateOK(e.date)&&e.date!==event.date)?"different-date":"blocked";
+}
+export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDateNumber=false}={}){
  const event=parse(archive.event_json),id=archive.id;
- if(rec.data.events.some(e=>e.id===event.id||event.no&&String(e.no||"").toLowerCase()===String(event.no).toLowerCase()))throw Error("EVENT_RESTORE_NUMBER_IN_USE");
+ const numbering=restoreNumberStatus(rec.data.events,event);
+ if(numbering==="blocked"||numbering==="different-date"&&keepDifferentDateNumber!==true)throw Error("EVENT_RESTORE_NUMBER_IN_USE");
  if(rec.data.events.length>=1300)throw Error("EVENT_RESTORE_CAPACITY");
  const data=structuredClone(rec.data),plan=parse(archive.plan_json);
  if(!data.plans.some(p=>p.id===event.planId)&&data.plans.length>=270)throw Error("EVENT_RESTORE_CAPACITY");
@@ -162,7 +177,7 @@ export async function restoreEventRemoval(db,rec,archive,actor){
  if(original&&archive.sheet_action==="files")statements.push(db.prepare("UPDATE ops_event_sheet SET revision=revision+1,payload=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND "+restored).bind(original.payload,actor,event.id,original.revision+1,...restoreArgs));
  if(archive.menu_archived)statements.push(db.prepare("UPDATE ms_events SET status=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND status='archived' AND revision=? AND "+restored).bind(archive.menu_status,archive.menu_id,archive.menu_revision+1,...restoreArgs));
  if(archive.po_archived)statements.push(db.prepare("UPDATE po_orders SET status=?,updated_at=unixepoch() WHERE id=? AND status='Cancelled' AND revision=? AND "+restored).bind(archive.po_status,archive.po_id,archive.po_revision,...restoreArgs));
- statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+restored).bind(crypto.randomUUID(),event.id,"event-removal",id,"restored","{}",actor,...restoreArgs));
+ statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+restored).bind(crypto.randomUUID(),event.id,"event-removal",id,"restored",JSON.stringify(numbering==="different-date"?{keptNumberAcrossDates:true}:{}),actor,...restoreArgs));
  const result=await db.batch(statements);
  if(result.some(r=>r.meta?.changes!==1))throw Error("EVENT_RESTORE_CONFLICT");
  return {data,revision:rec.revision+1};

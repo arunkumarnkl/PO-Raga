@@ -73,7 +73,7 @@ test("Staffing uses saved session table counts and warns about theatre table-ser
  const basis=floorSessionBasis(event,data);
  const result=M.staffCalc(state,{...event,floorBasis:basis});
  assert.ok(M.usesSessionStaffBasis({...event,floorBasis:basis}));
- assert.equal(result.rows.find(r=>r.session==="Lunch").staff,3);
+ assert.equal(result.rows.find(r=>r.session==="Lunch").staff,5);
  assert.equal(result.rows.some(r=>r.session==="Dinner"),false);
  assert.ok(result.missing.some(x=>x.includes("theatre-only")));
  const corrected=convertScopeSeating(seating,JSON.stringify(["Dinner","H"]),"round");

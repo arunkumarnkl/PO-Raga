@@ -30,6 +30,7 @@ import {cleanFinanceDeadlineRule,readFinanceDeadlineRule,readFinanceDeadlineRule
 import {financeTaskOwners,financeOwnerView,assignFinanceTask} from "./finance-task-owner.mjs";
 import {readDrinksReceivables,recordDrinksPayment,recordDrinksRefund,projectDrinksPaymentTasks} from "./drinks-commercial-payments.mjs";
 import {isMixerReceivable,readMixerReceivables,readMixerPayments,recordMixerPayment,recordMixerInvoice,recordMixerCredit,recordMixerRefund,readMixerCredits,readMixerRefunds} from "./drinks-mixer-payments.mjs";
+import {provisionalDrinksSQL,drinksApprovalWhere} from "./drinks-commercial-client.mjs";
 const allDrinksReceivables=async(db,ids)=>[...await readDrinksReceivables(db,ids),...await readMixerReceivables(db,ids)];
 import {settleDrinks,pendingDrinkSettlements} from "./drinks-service-settlement.mjs";
 import {prepareCommercialDiscountWrite} from "./drinks-commercial-discounts.mjs";
@@ -139,7 +140,7 @@ const evMeta=(event,venues,people)=>({
  id:event.id,no:event.no||"",date:event.date||"",venueId:event.venueId||"",
  venue:venues.find(v=>v.id===event.venueId)?.name||event.venueId||"",
  planner:people.find(p=>p.id===event.plannerId)?.name||event.plannerId||"",
- title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||"",courseSelection:s.courseSelection||[],...(counterFields(s)||{})})),
+ title:event.title||"",eventType:event.eventType||"",brideName:event.brideName||"",groomName:event.groomName||"",sessions:(event.sessions||[]).map(s=>({name:s.name,pax:s.pax||0,hall:s.hall||event.hall||"",style:s.style||"",courseSelection:s.courseSelection||[],...(s.thali?{thali:s.thali}:{}),...(counterFields(s)||{})})),
  hall:event.hall||"",hireType:event.hireType||""
 });
 export function proposeVenueMiseenplace(event,venue,formulaRules={}){
@@ -252,7 +253,7 @@ export function eventSupplierDirectory(lookup,planning,{includeAgencyEmail=false
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
  const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",
-  pack:s.pack||"",style:s.style||"",courseSelection:s.courseSelection||[],...(counterFields(s)||{}),
+  pack:s.pack||"",style:s.style||"",courseSelection:s.courseSelection||[],...(s.thali?{thali:s.thali}:{}),...(counterFields(s)||{}),
   tables:Number.isSafeInteger(Number(event.cclg?.sessions?.[s.name]?.tables))&&Number(event.cclg.sessions[s.name].tables)>0?Number(event.cclg.sessions[s.name].tables):null}));
  const bookings=Object.entries(event.bookings||{}).map(([type,rec])=>({
   type,status:String(rec?.status||""),supplier:String(rec?.supplier||"")
@@ -386,21 +387,26 @@ export async function kitchenPackingReview(e,zone,items,qty,pack,dept,revision,r
   const status=current&&ready?(receipt.printedAt?"PE":"Y"):"N";
  return {status,fingerprint,missing,conflict,finance,current,ready,needsReprint:!!receipt?.printedAt&&!current};
 }
+async function eventPackingItems(db,ids){
+ const q=await db.prepare("SELECT p.event_id AS eventId,i.item_id AS id,i.zone,i.department,i.item_name AS name,i.unit,p.prepare_qty AS quantity FROM ops_kitchen_event_packing p JOIN ops_kitchen_items i ON i.item_id=p.item_id WHERE i.active=0 AND i.item_id LIKE 'KTE-%' AND p.event_id IN (SELECT value FROM json_each(?)) ORDER BY i.item_id").bind(JSON.stringify(ids)).all();
+ return q.results||[];
+}
 async function kitchenPackingReviews(db,events,receipts){
  const result=new Map();if(!receipts.length)return result;
  const ids=JSON.stringify(events.map(e=>e.id)),zones=[...new Set(receipts.map(r=>r.zone))];
- const [catalog,quantities,packs,sections,sheets]=await Promise.all([
+ const [catalog,quantities,packs,sections,sheets,temporary]=await Promise.all([
   db.prepare("SELECT zone,item_id AS itemId,department,item_name AS name,unit FROM ops_kitchen_items WHERE active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY item_id").all(),
   db.prepare("SELECT event_id,item_id AS itemId,session_name AS session,quantity,revision FROM ops_kitchen_session_qty WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY item_id,session_name").bind(ids).all(),
   db.prepare("SELECT event_id,item_id AS itemId,required,prepare_qty AS prepareQty,override_reason AS reason FROM ops_kitchen_event_packing WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY item_id").bind(ids).all(),
   db.prepare("SELECT event_id,zone,department,required FROM ops_kitchen_section_review WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY department").bind(ids).all(),
-  db.prepare("SELECT event_id,revision FROM ops_event_sheet WHERE event_id IN (SELECT value FROM json_each(?))").bind(ids).all()
+  db.prepare("SELECT event_id,revision FROM ops_event_sheet WHERE event_id IN (SELECT value FROM json_each(?))").bind(ids).all(),eventPackingItems(db,events.map(e=>e.id))
  ]);
  for(const zone of zones){
   const matching=events.filter(e=>receipts.some(r=>r.zone===zone&&r.event_id===e.id));
   const finance=await readWarehouseDispatchExtras(db,matching,zone);
-  const items=(catalog.results||[]).filter(r=>r.zone===zone).map(({zone,...row})=>row),itemIds=new Set(items.map(x=>x.itemId));
+  const shared=(catalog.results||[]).filter(r=>r.zone===zone).map(({zone,...row})=>row);
   for(const e of matching){
+   const items=shared.concat(temporary.filter(i=>i.eventId===e.id&&i.zone===zone).map(({id,department,name,unit})=>({itemId:id,department,name,unit}))),itemIds=new Set(items.map(x=>x.itemId));
    const qty=(quantities.results||[]).filter(r=>r.event_id===e.id&&itemIds.has(r.itemId)).map(({event_id,...r})=>r);
    const pack=(packs.results||[]).filter(r=>r.event_id===e.id&&itemIds.has(r.itemId)).map(({event_id,...r})=>r);
    const dept=(sections.results||[]).filter(r=>r.event_id===e.id&&r.zone===zone).map(({event_id,zone,...r})=>r);
@@ -1254,7 +1260,31 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  const itemPath=path.match(/^\/api\/ops\/kitchen\/event\/([a-z0-9-]{1,64})$/i);
  if(path==="/api/ops/kitchen/catalog"&&method==="GET"){
   const r=await db.prepare("SELECT item_id AS id,zone,department,item_name AS name,unit,product_sku AS productSku,active FROM ops_kitchen_items WHERE active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL) ORDER BY zone,department,item_id").all();
-  return reply({ok:true,items:r.results||[],canManage:access.role==="OPM"&&permitted(session,"eventSheets","edit")});
+  return reply({ok:true,items:r.results||[],canAddEventItem:!!canKitchenEdit(session,access,kitchen),canManage:access.role==="OPM"&&permitted(session,"eventSheets","edit")});
+ }
+ if(path==="/api/ops/kitchen/event-item"&&method==="POST"){
+  if(!canKitchenEdit(session,access,kitchen))return fail("ROLE_FORBIDDEN",403);
+  const x=await body(request);
+  if(!validId(x?.eventId)||!["GREEN","PURPLE"].includes(x.zone)||!whole(x.quantity,1000000))return fail("INVALID_QUANTITY");
+  const found=await eventContext(db,session,access,x.eventId,kitchen);
+  if(!found)return fail("EVENT_NOT_FOUND",404);
+  let id=x.id;
+  if(x.action==="create"){
+   if(!x.quantity||!text(x.name,160)||!x.name.trim()||!text(x.unit,32)||!x.unit.trim()||!text(x.department,100))return fail("INVALID_KITCHEN_ITEM");
+   id="KTE-"+crypto.randomUUID();
+   // Inactive catalogue entries are excluded from all shared product feeds.
+   // Only the matching event packing row grants access to this item.
+   const results=await db.batch([
+    db.prepare("INSERT INTO ops_kitchen_items(item_id,zone,department,item_name,unit,active) SELECT ?,?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM ops_kitchen_items WHERE zone=? AND department=? AND active=1) AND NOT EXISTS(SELECT 1 FROM ops_kitchen_items i LEFT JOIN ops_kitchen_event_packing p ON i.item_id=p.item_id AND p.event_id=? WHERE i.zone=? AND i.department=? AND lower(trim(i.item_name))=lower(?) AND (i.active=1 OR (i.item_id LIKE 'KTE-%' AND p.event_id IS NOT NULL)))").bind(id,x.zone,x.department,x.name.trim(),x.unit.trim(),x.zone,x.department,x.eventId,x.zone,x.department,x.name.trim()),
+    db.prepare("INSERT INTO ops_kitchen_event_packing(event_id,item_id,prepare_qty,updated_by) SELECT ?,item_id,?,? FROM ops_kitchen_items WHERE item_id=? AND active=0").bind(x.eventId,x.quantity,session.id,id)
+   ]);
+   if(!results[1].meta?.changes)return fail("DUPLICATE_OR_UNKNOWN_DEPARTMENT",409);
+  }else if(x.action==="quantity"&&/^KTE-[a-f0-9-]{36}$/i.test(id)&&whole(x.previous,1000000)){
+   const r=await db.prepare("UPDATE ops_kitchen_event_packing SET prepare_qty=?,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND item_id=? AND prepare_qty=? AND EXISTS(SELECT 1 FROM ops_kitchen_items WHERE item_id=? AND zone=? AND active=0)").bind(x.quantity,session.id,x.eventId,id,x.previous,id,x.zone).run();
+   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
+  }else return fail("INVALID_KITCHEN_ITEM");
+  await audit(db,x.eventId,"kitchen",id,"event-item",session.id,{zone:x.zone,quantity:x.quantity});
+  return reply({ok:true,itemId:id});
  }
  if(path==="/api/ops/kitchen/catalog-item"&&method==="POST"){
   if(access.role!=="OPM"||!permitted(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
@@ -1311,7 +1341,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   ]);
   const financeDispatch={};
   for(const zone of ["GREEN","PURPLE"])financeDispatch[zone]=(await readWarehouseDispatchExtras(db,[found.event],zone)).get(itemPath[1])||{allocations:[],warnings:[]};
-  return reply({ok:true,financeDispatch,event:await details(db,found.event),sheetStatus:sheet?.status||"Not started",
+  return reply({ok:true,temporaryItems:await eventPackingItems(db,[itemPath[1]]),financeDispatch,event:await details(db,found.event),sheetStatus:sheet?.status||"Not started",
    quantities:quantities.results||[],sections:sections.results||[],packs:packs.results||[]});
  }
  if(path==="/api/ops/kitchen/quantity"&&method==="POST"){
@@ -1778,13 +1808,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     text(info.venueContactName||"",80)===null||text(info.venueContactPhone||"",35)===null||
     text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||
     !Array.isArray(info.sessions)||info.sessions.length>20||
-    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection","counters"].includes(k))||
-     (counterServiceKind(s.style)&&s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
+    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection","counters","thali"].includes(k))||
+     (counterServiceKind(s.style,s.courseSelection)&&s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
      text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
      text(s.hall||"",65)===null||!normalizeSessionService(s)||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
     return fail("INVALID_EVENT_INFO");
    // Discard counters from ineligible styles, including stale legacy values.
-   info.sessions=info.sessions.map(s=>{const {counters,...session}=s;return {...session,...(counterServiceKind(s.style)?{counters:1}:{}),...counterFields(s)};});
+   info.sessions=info.sessions.map(s=>{const {counters,thali,...session}=s;return {...session,...normalizeSessionService(s),...(counterServiceKind(s.style,s.courseSelection)?{counters:1}:{}),...counterFields(s)};});
   }
   if(x.data.eventType!==undefined&&!["",...EVENT_TYPES].includes(x.data.eventType))return fail("INVALID_EVENT_TYPE");
   if(!validEventSheetLogistics(x.data))return fail("INVALID_EVENT_SHEET_LOGISTICS");
@@ -1839,7 +1869,10 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const materialData=data=>{const {clientApprovalEvidence,...material}=data;return JSON.stringify(material);};
   const revised=materialData(previousData)!==materialData(x.data);
   const approving=x.plannerApproved===true||x.clientApproved===true;
-  if(approving){const pendingDrinks=await db.prepare("SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1").bind(es[1]).first();if(pendingDrinks)return fail("DRINKS_CLASSIFICATION_REQUIRED",409);const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
+  if(approving){const pendingDrinks=await db.prepare("SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1").bind(es[1]).first();if(pendingDrinks)return fail("DRINKS_CLASSIFICATION_REQUIRED",409);
+   // Approving either side locks the draft and would strand the Planner's quote.
+   if(await db.prepare(provisionalDrinksSQL).bind(es[1]).first())return fail("DRINKS_APPROVAL_REQUIRED",409);
+   const serviceIssues=sessionServiceIssues(x.data.eventInfo?.sessions||found.event.sessions,await readSessionServiceCatalogue(db));if(serviceIssues.length)return fail("MEAL_SERVICE_REQUIRED: "+serviceIssues.join(" · "),409);const issues=operationalTimingIssues(found.event,x.data);if(issues.length)return fail("OPERATIONAL_TIMINGS_REQUIRED: "+issues.join(" · "),409);}
   if(x.sectionSave!==undefined&&prev&&!revised)return reply({ok:true,revision:prev.revision,status:prev.status});
   let portalReceipt=null;
   if(x.portalReceiptId!==undefined){
@@ -1863,7 +1896,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    }catch(e){if(e.message==="PRO_MENU_REVIEW_REQUIRED"||/^(Invalid|Missing|Unsupported|Only an unapproved)/.test(String(e.message)))return fail("PRO_MENU_REVIEW_REQUIRED",409);throw e;}
   }
   if(portalReceipt)guard={sql:guard.sql+portalReceipt.guard.sql,args:[...guard.args,...portalReceipt.guard.args]};
-  if(approving)guard={sql:guard.sql+" AND NOT EXISTS(SELECT 1 FROM ops_drinks_package_requests WHERE event_id=? AND json_extract(payload,'$.classificationPending')=1)",args:[...guard.args,es[1]]};
+  // Check before INSERT as well as on conflict, including a first-time approval.
+  const drinksGuard=approving?drinksApprovalWhere:"";
   // Material edits reset the two approvals. First-time Pro pinning never inherits
   // an old legacy approval, even if the Event Sheet was previously reviewed.
   const plannerApproved=x.plannerApproved===true||(!revised&&!newPin&&!!prev?.planner_approved_at);
@@ -1881,9 +1915,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   }
   // A Final handover must be built from exactly the Planning snapshot being approved.
   if(status==="Final"){guard={sql:guard.sql+" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)",args:[...guard.args,found.planningRevision]};}
-  const write=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) VALUES(?,?,?,?,?,?,?) "+
+  const write=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by) SELECT ?,?,?,?,?,?,?"+drinksGuard+" "+
     "ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,payload=excluded.payload,planner_approved_at=excluded.planner_approved_at,client_approved_at=excluded.client_approved_at,updated_by=excluded.updated_by,updated_at=unixepoch() WHERE ops_event_sheet.revision=?"+guard.sql)
-   .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,x.expectedRevision,...guard.args);
+   .bind(es[1],rev,status,JSON.stringify(payload),plannerApproved?Math.floor(Date.now()/1000):null,clientApproved?Math.floor(Date.now()/1000):null,session.id,...(approving?[es[1],es[1]]:[]),x.expectedRevision,...guard.args);
   let result,handover=null;
   if(status==="Final"){
    const prepared=await finalDepartmentStatements(db,{event:found.event,sheet:{event_id:es[1],revision:rev,status,payload:JSON.stringify(payload),planner_approved_at:1,client_approved_at:1},planningRevision:found.planningRevision,actor:session.id});

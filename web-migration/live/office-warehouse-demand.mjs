@@ -1,3 +1,26 @@
+import {sheetThaliLines} from "./public/session-service.mjs";
+
+// Recompute from saved meals on each read. Consume matching deliveries once,
+// even with multiple meals in the same hall. Keep manual extras additive.
+export function thaliWarehouseDemand(event,yellow){
+ const allocations=[],warnings=[],key=x=>String(x||"").trim().toLowerCase();
+ const deliveries=(event.cclg?.deliveries||[]).filter(d=>d.order>0).map(d=>({...d,left:d.order*d.pack}));
+ for(const s of event.sessions||[])for(const {name,qty} of sheetThaliLines(s)){
+  const hall=s.hall||event.hall||"",matches=yellow.filter(p=>p.productId&&key(p.name)===key(name)&&/^(each|ea|piece|pc)$/i.test(p.unit));
+  if(matches.length!==1){warnings.push({name,status:"Review Yellow product mapping for "+s.name});continue;}
+  const item=matches[0];
+  let quantity=qty;
+  for(const d of deliveries){
+   if(!d.left||d.hall&&key(d.hall)!==key(hall))continue;
+   const line=d.lineKey?event.cclg.extraLines?.find(l=>l.key===d.lineKey):event.cclg.lines?.[d.id];
+   if(!(line?.sku&&String(line.sku)===String(item.productSku))&&
+    ![d.name,d.variety,[d.variety,d.name].join(" "),[d.variety,d.id].join(" ")].some(x=>key(x)===key(name)))continue;
+   const used=Math.min(d.left,quantity);quantity-=used;d.left-=used;
+  }
+  if(quantity)allocations.push({key:JSON.stringify(["sheet-thali",event.id,item.id,s.name,hall]),zone:"YELLOW",itemId:item.id,name:item.name,category:item.category,productId:item.productId,unit:item.unit,pack:1,quantity,hall,session:s.name,sheetThali:true});
+ }
+ return {allocations,warnings};
+}
 import {yellowCatalog} from "./yellow-ops.mjs";
 // Explicit additional quantities only: source identity does not depend on qty.
 // Keep a separate packing line, never merge into an issued purchase order.
@@ -25,7 +48,15 @@ export async function readOfficeWarehouseDemand(db,events,blueCatalogue){
  for(let i=0;i<events.length;i+=50){
   const group=events.slice(i,i+50),ids=group.map(e=>e.id);
   const result=await db.prepare("SELECT event_id,revision,payload FROM r22_kitchen_requirements WHERE event_id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
-  for(const e of group){const row=(result.results||[]).find(r=>r.event_id===e.id);if(row){const entry=officeWarehouseDemand(JSON.parse(row.payload),e,catalogue);entries.set(e.id,{...entry,revision:row.revision});}}
+  for(const e of group){
+   const row=(result.results||[]).find(r=>r.event_id===e.id);
+   const automatic=thaliWarehouseDemand(e,yellow);
+   if(!row&&!automatic.allocations.length&&!automatic.warnings.length)continue;
+   const entry=officeWarehouseDemand(row?JSON.parse(row.payload):[],e,catalogue);
+   entry.allocations.push(...automatic.allocations);
+   entry.warnings.push(...automatic.warnings);
+   entries.set(e.id,{...entry,revision:row?.revision||0});
+  }
  }
  return entries;
 }
@@ -33,9 +64,9 @@ export function officeDispatchRows(entries,zone){
  const result=[],customRows=new Map();
  for(const [eventId,entry] of entries)for(const a of entry.allocations.filter(x=>x.zone===zone)){
   const halls=a.hall?[{hall:a.hall,qty:a.quantity}]:[];
-  if(a.custom){
+  if(a.custom||a.sheetThali){
    let row=customRows.get(a.itemId);
-   if(!row){row={id:a.itemId,name:a.name+" · Custom",category:"Office requirements",unit:a.unit,pack:1,stockTracked:false,officeRequirement:true,events:{}};customRows.set(a.itemId,row);result.push(row);}
+   if(!row){row={id:a.sheetThali?"sheet-"+a.itemId:a.itemId,name:a.name+(a.sheetThali?" · Event Sheet":" · Custom"),category:"Office requirements",unit:a.unit,pack:1,stockTracked:false,officeRequirement:true,events:{}};customRows.set(a.itemId,row);result.push(row);}
    const line=row.events[eventId]||={qty:0,sourceQty:0,halls:[],sourceHalls:[],picked:0,topup:0,topupKnown:false};
    line.qty+=a.quantity;line.sourceQty+=a.quantity;line.halls.push(...halls);line.sourceHalls.push(...halls);
    continue;

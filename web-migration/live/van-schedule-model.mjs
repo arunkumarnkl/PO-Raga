@@ -21,14 +21,16 @@ export function vanEventBasis(event,sheet,plan,venue,profiles,teams){
  const porters=porterRows.map(r=>({name:profiles.find(p=>p.id===r.porterId)?.name||teams.find(t=>t.id===r.agencyId)?.name||r.name||"Unassigned Porter",quantity:r.quantity,shift:r.shift||""}));
  const drivers=eligibleVanDrivers(profiles,chefIds).map(p=>({id:p.id,name:p.name,role:p.role,assignedChef:chefIds.includes(p.id)}));
  const address=String(venue?.address||"");
- const basis={date:event.date,venueId:event.venueId,address,accessTime:shared.accessTime,accessAt:londonEpoch(event.date,shared.accessTime),firstMeal:first?.session||"",firstMealAt:first?.at??null,chefIds,chefs,porters};
+ const agreed=chefRows.find(r=>r.travelAgreed===true)?.chefId;
+ const basis={...(agreed?{agreedDriverId:agreed}:{}),date:event.date,venueId:event.venueId,address,accessTime:shared.accessTime,accessAt:londonEpoch(event.date,shared.accessTime),firstMeal:first?.session||"",firstMealAt:first?.at??null,chefIds,chefs,porters};
  return {...basis,drivers,fingerprint:JSON.stringify(basis)};
 }
 export function cleanVanInput(input,basis,previous=null){
  if(!input||typeof input!=="object")throw Error("INVALID_VAN_SCHEDULE");
  const clean=(v,max)=>{if(typeof v!=="string"||v.length>max||/[\x00-\x1f]/.test(v))throw Error("INVALID_VAN_INPUT");return v.trim();};
  const driverId=clean(input.driverId??"",64);
- if(driverId&&!basis.drivers.some(d=>d.id===driverId)&&driverId!==previous?.driverId)throw Error("DRIVER_NOT_ELIGIBLE");
+ if(basis.agreedDriverId&&driverId!==basis.agreedDriverId)throw Error("CHECK_KITCHEN_TRAVEL_AGREEMENT");
+ if(driverId&&!basis.drivers.some(d=>d.id===driverId)&&(basis.agreedDriverId||driverId!==previous?.driverId))throw Error("DRIVER_NOT_ELIGIBLE");
  const travelMinutes=input.travelMinutes??null;
  if(travelMinutes!==null&&(!Number.isInteger(travelMinutes)||travelMinutes<0||travelMinutes>1440))throw Error("INVALID_TRAVEL_MINUTES");
  const departureDate=clean(input.departureDate??"",10),departureTime=clean(input.departureTime??"",5);
@@ -38,10 +40,11 @@ export function cleanVanInput(input,basis,previous=null){
   const distance=(Date.parse(departureDate+"T00:00:00Z")-Date.parse(basis.date+"T00:00:00Z"))/86400000;
   if(!Number.isInteger(distance)||Math.abs(distance)>1||(overrideAt=londonEpoch(departureDate,departureTime))===null)throw Error("INVALID_MANUAL_DEPARTURE");
  }
- return {driverId,travelMinutes,departureDate,departureTime,chefOverride:clean(input.chefOverride??"",300),porterOverride:clean(input.porterOverride??"",300),basisFingerprint:basis.fingerprint};
+ return {driverId,...(basis.agreedDriverId?{fromKitchen:true}:{}),travelMinutes,departureDate,departureTime,chefOverride:clean(input.chefOverride??"",300),porterOverride:clean(input.porterOverride??"",300),basisFingerprint:basis.fingerprint};
 }
 export function vanScheduleProjection(basis,record){
  const overrideAt=record?.departureDate&&record?.departureTime?londonEpoch(record.departureDate,record.departureTime):null;
  const calculation=planVanDeparture({accessAt:basis.accessAt,firstMealAt:basis.firstMealAt,travelSeconds:record?.travelMinutes==null?null:record.travelMinutes*60,overrideAt});
- return {calculation,stale:!!record&&record.basisFingerprint!==basis.fingerprint,driverReview:!!record?.driverId&&!basis.drivers.some(d=>d.id===record.driverId)};
+ const effectiveDriverId=basis.agreedDriverId||(record?.fromKitchen?"":record?.driverId||"");
+ return {effectiveDriverId,calculation,stale:!!record&&record.basisFingerprint!==basis.fingerprint,driverReview:!!effectiveDriverId&&!basis.drivers.some(d=>d.id===effectiveDriverId)};
 }

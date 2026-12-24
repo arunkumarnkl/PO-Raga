@@ -88,7 +88,7 @@ test("New primary rows have editable suggested times before allocation",()=>{
  const markup=api.staffingControls(synthetic,()=>"-");
  assert.match(markup,/aria-label="Floor Staff opening" name="allocationStart">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option value="14:00" selected>/);
  assert.match(markup,/aria-label="Bar Staff closing" name="allocationEnd">[^<]*(?:<option[^>]*>[^<]*<\/option>)*<option value="00:30" selected>/);
- assert.match(markup,/data-staff-apply/);assert.match(markup,/data-staff-state="pending"/);assert.match(markup,/staff-required-inline/);
+ assert.match(markup,/data-staff-apply/);assert.match(markup,/data-staff-state="pending"/);assert.match(markup,/<details><summary>Target <span>[^<]*<\/span><\/summary><input aria-label="Floor Staff required"/);
  assert.doesNotMatch(markup,/data-chef-row|staff-allocation-kitchen|Default staffing agency/);
  assert.doesNotMatch(markup,/Edit shifts below/);
 });

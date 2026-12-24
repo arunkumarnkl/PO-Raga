@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {suggestEventSheet} from '../public/event-sheet-templates.mjs';
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from '../public/event-seating-ui.mjs';
-import {inferOvernightFinish,integratedItinerary,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from '../public/run-sheet-model.mjs';
+import {inferOvernightFinish,integratedItinerary,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,eveningArrival,barServiceChoice} from '../public/run-sheet-model.mjs';
 
 import {halfHourChoices} from '../public/staffing-summary.mjs';
 
@@ -14,7 +14,7 @@ const end=source.indexOf('\n function reusePastEventSheet(',start);
 assert.ok(start>=0&&end>start,'Event Sheet renderer source must exist');
 // Execute the real renderer and form reader with isolated, non-persistent state.
 const common=source.slice(source.indexOf('const esc='),source.indexOf('const statusText='));
-const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish','integratedItinerary','hallSetupGroups','barServiceTable','tableDrinksMarkup','halfHourChoices','requiredTimeline','mandatoryTimelineKind','requiredTimelineWarnings','barServiceChoice',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish,integratedItinerary,hallSetupGroups,barServiceTable,tableDrinksMarkup,halfHourChoices,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice);
+const {eventSheetLogistics,readEventSheetLogistics}=new Function('suggestEventSheet','drinksSessionList','inferOvernightFinish','integratedItinerary','hallSetupGroups','barServiceTable','tableDrinksMarkup','halfHourChoices','requiredTimeline','mandatoryTimelineKind','requiredTimelineWarnings','eveningArrival','barServiceChoice',common+'\n'+source.slice(start,end)+'\nconst state={sheet:null}; const chronologyMarkup=()=>""; const drinksReconciliationMarkup=()=>""; return {eventSheetLogistics,readEventSheetLogistics};')(suggestEventSheet,drinksSessionList,inferOvernightFinish,integratedItinerary,hallSetupGroups,barServiceTable,tableDrinksMarkup,halfHourChoices,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,eveningArrival,barServiceChoice);
 const sessions=[{name:'Lunch',hall:'Hall A',pax:140,pack:'Full'},{name:'Dinner',hall:'Hall B',pax:220,pack:'TableOnly'}];
 const event={id:'test',hall:'Default Hall',sessions,eventType:'Wedding'};
 const data={eventInfo:{sessions},hallSetup:[{session:'Dinner',hall:'Hall B',layout:'Round tables',tables:22,notes:'Keep entrance clear'},{session:'Breakfast',hall:'Old Hall',notes:'Saved old setup'},{session:'Lunch',hall:'Hall A',equipment:'Tray stand'},{session:'Lunch',hall:'Hall A',notes:'Extra setup'}],approvedDrinksPackages:[{name:'Gold',sessions:['Dinner'],items:[{group:'Wine',label:'Merlot'}]},{name:'Standard Soft',sessions:['Lunch'],items:[{group:'Soft Drinks',label:'Coke'}]}]};
@@ -121,4 +121,14 @@ test('new hall notes override legacy display without dropping stored setup field
  assert.match(html,/name="hallSetupText"[^>]*>New instruction only<\/textarea>/);
  assert.ok(html.includes('data-hall-fixed="yes"'));
  assert.ok(html.includes('data-ops-action="hall-location-add"'));
+});
+
+test('Meal editor allocates eight columns including counters, package and remove',()=>{
+ const css=readFileSync(new URL('../public/operations-theme.css',import.meta.url),'utf8');
+ const widths=Array.from(css.matchAll(/\.ops-meal-session-table th:nth-child\((\d+)\)\{width:(\d+)%\}/g),m=>[Number(m[1]),Number(m[2])]);
+ assert.deepEqual(widths.map(([i])=>i),[1,2,3,4,5,6,7,8]);
+ assert.equal(widths.reduce((sum,[,w])=>sum+w,0),100);
+ assert.ok(widths[6][1]>=18 && widths[7][1]>=4);
+ assert.match(css,/\.ops-meal-session-table th\{white-space:nowrap/);
+ assert.match(css,/:has\(> \.ops-meal-session-table\)\{[^}]*overflow-x:auto/);
 });

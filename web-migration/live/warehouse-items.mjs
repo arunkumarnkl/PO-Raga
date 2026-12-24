@@ -167,23 +167,39 @@ export function addMissingWarehouseItems(matrix,_matches={}){
  return {rows:[header,...matrix.slice(1).map(row=>header.map((_,i)=>row[i]??""))],added:[]};
 }
 
-// Each category owns a block of 10,000 numbers. Existing numeric SKUs reserve
-// their block and sequence even when the master is sorted or a product is added.
+// Numeric SKUs are permanent commercial identities. Category blocks are
+// used for allocating new SKUs only, never for renumbering moved products.
 export function numberProductRows(header,rows){
  const cat=header.indexOf("category"),id=header.indexOf("id"),sku=header.indexOf("sku");
- const categories=new Map(),blocks=new Set(),used=new Set();
+ const categories=new Map(),blocks=new Set(),used=new Set(),counts=new Map();
  for(const row of rows){
   const category=String(row[cat]||"Other").trim().toLowerCase();
   if(!categories.has(category))categories.set(category,{block:null,pending:[]});
-  const group=categories.get(category),n=Number(row[sku]);
-  if(!Number.isSafeInteger(n)||n<100001||n%10000===0){group.pending.push(row);continue;}
+  const group=categories.get(category),raw=String(row[sku]??""),n=Number(raw);
+  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(n)||n<=0){group.pending.push(row);continue;}
+  if(used.has(n))throw Error("Conflicting numeric product SKUs");
+  used.add(n);
+  // Legacy positive numeric SKUs remain valid commercial references but
+  // only conventional category-block numbers establish allocation ranges.
+  if(n<100001||n%10000===0)continue;
   const block=Math.floor(n/10000);
-  if(used.has(n)||(group.block!==null&&group.block!==block)||(group.block===null&&blocks.has(block)))throw Error("Conflicting numeric product SKUs");
-  group.block=block;blocks.add(block);used.add(n);
+  blocks.add(block);
+  if(!counts.has(block))counts.set(block,new Map());
+  const members=counts.get(block);members.set(category,(members.get(category)||0)+1);
+ }
+ // A block may now contain more than one category, or a category may span
+ // multiple blocks. Pick its dominant existing block deterministically.
+ const candidates=[...counts].flatMap(([block,members])=>[...members].map(([category,count])=>({block,category,count})))
+  .sort((a,b)=>b.count-a.count||a.block-b.block||a.category.localeCompare(b.category));
+ const allocated=new Set();
+ for(const {block,category} of candidates){
+  const group=categories.get(category);
+  if(group.block===null&&!allocated.has(block)){group.block=block;allocated.add(block);}
  }
  let free=10;
  for(const key of [...categories.keys()].sort()){
   const group=categories.get(key);
+  if(!group.pending.length)continue;
   if(group.block===null){while(blocks.has(free))free++;group.block=free;blocks.add(free);}
   let sequence=1;
   for(const row of group.pending.sort((a,b)=>Number(a[id])-Number(b[id]))){

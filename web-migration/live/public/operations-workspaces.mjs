@@ -1,10 +1,11 @@
+import {firstFloorArrival} from "./cclg-engine.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
-import {mountSessionCourseEditors,readCourseSelection,counterServiceKind,validCounterQuantity} from "./session-service.mjs";
+import {readSheetThali,mountSessionCourseEditors,readCourseSelection,counterServiceKind,validCounterQuantity} from "./session-service.mjs";
 import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
 import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
 import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
-import {saveNotice,errorPopup,focusCorrectionField} from "./save-notice.mjs";
+import {saveNotice,errorPopup,focusCorrectionField,loadWorkspaceModule} from "./save-notice.mjs";
 import {sectionProgress,combinedProgress} from "./document-navigator.mjs";
 import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
@@ -16,22 +17,22 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewMarkup} from "./menu-designer-review.mjs";
 import {eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
-import {combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
+import {eveningArrival,itinerarySpans,combinedRunSheet,runSheetFinish,menuMealStarts,mealServiceMatches,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {floorAttachmentScopes,floorAttachmentURL,floorMeasurements,isFloorImageName} from "./event-seating.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint,openFloorReference,mountEventDocumentPreview} from "./event-seating-ui.mjs";
 /* Ragasaan integrated Operations workspace. No digital Porter checkboxes. */
 import {EVENT_TYPES,knownEventType,eventTypeDescription,suggestEventSheet,REUSABLE_SHEET_SECTIONS,reuseEventSheetSections} from "./event-sheet-templates.mjs";
 import {renderYellowDispatch,renderYellowKitchen,yellowPrintMarkup} from "./yellow-ui.mjs";
-import {ZONE_GUIDES,compactDispatchEventHeader,dispatchGroups,dispatchHeading} from "./warehouse-guidance.mjs";
+import {zonePage,ZONE_GUIDES,compactDispatchEventHeader,dispatchTotal,dispatchGroups,dispatchHeading,dispatchCategoryAdd,dispatchColumns,dispatchName,dispatchWarning,dispatchAlerts,dispatchEventHeader,dispatchHeaderContent} from "./warehouse-guidance.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cash=p=>"£"+(Number(p||0)/100).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=v=>{const x=String(v||"").trim();if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(x))throw Error("Enter a positive amount, up to two decimal places.");const [a,b=""]=x.split(".");return Number(a)*100+Number((b+"00").slice(0,2));};
 const monday=d=>{const x=new Date(d+"T12:00:00Z");if(!Number.isFinite(+x))return "";x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10);};
 const currentDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const relativeKitchenWeek=offset=>{const d=new Date(monday(currentDate())+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+7*offset);return d.toISOString().slice(0,10);};
-const th=(s)=>"<th>"+esc(s)+"</th>";
-const table=(head,rows,cls="")=>'<div class="ops-work-grid"><table class="'+cls+'"><thead><tr>'+head.map(th).join("")+"</tr></thead><tbody>"+(rows.length?rows.join(""):'<tr><td colspan="'+head.length+'">No records found.</td></tr>')+"</tbody></table></div>";
+const th=(s)=>"<th>"+(s?.kind==="dispatch-event"?dispatchHeaderContent(s):esc(s))+"</th>";
+const table=(head,rows,cls="")=>{const fixed=/\bops-(?:blue-table|weekly-matrix|kitchen-entry|dispatch-extra-table)\b/.test(cls);return '<div class="ops-work-grid"><table class="'+cls+(fixed?' ops-dispatch-fixed':'')+'">'+(fixed?dispatchColumns(head):"")+'<thead><tr>'+head.map(th).join("")+"</tr></thead><tbody>"+(rows.length?rows.join(""):'<tr><td colspan="'+head.length+'">No records found.</td></tr>')+"</tbody></table></div>";};
 const opt=(v,label,selected)=>'<option value="'+esc(v)+'"'+(selected===v?' selected':'')+'>'+esc(label)+'</option>';
 // Local feedback stays with the action, even when the global status is off screen.
 function clientPortalFeedback(button,message){
@@ -53,7 +54,7 @@ export function menuDishOptions(rows,query=""){
  const counts=new Map();
  for(const row of rows){const k=menuDishKey(row.name);counts.set(k,(counts.get(k)||0)+1);}
  const q=menuDishKey(query);
- const matches=rows.filter(r=>!q||menuDishKey([r.name,r.category,r.subcategory].join(" ")).includes(q));
+ const matches=rows.filter(r=>!q||menuDishKey([r.name,r.category,r.subcategory,r.id].join(" ")).includes(q));
  const shown=matches.slice(0,80);
  return {total:matches.length,html:'<option value="">'+(matches.length?'Choose dish…':'No matching dishes')+'</option>'+shown.map(r=>{
   const ambiguous=counts.get(menuDishKey(r.name))>1;
@@ -94,7 +95,10 @@ export async function fetchEventWorkspaceReads(call,eventId,creating=false){
   call("/api/ops/venue-prep/"+id),
   call("/api/ops/finance/extras?eventId="+id)
  ]);
- return {options:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraCatalog:extras.catalog||[],customCategories:extras.customCategories||{},extraRelease:extras.release||null};
+ // Bind edits to the same Planning snapshot as the displayed sheet. The parallel
+ // venue/options read can precede creation or fail. Never rebase an edit at save time.
+ const revision=sheet?.source?.sharedTiming?.planningRevision;
+ return {options:Number.isSafeInteger(revision)?{...create,revision}:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraCatalog:extras.catalog||[],customCategories:extras.customCategories||{},extraRelease:extras.release||null};
 }
 
 const blueQty=q=>q==null?"—":String(q);
@@ -105,12 +109,12 @@ const blueNote=s=>'<p class="ops-work-note">'+esc(s)+'</p>';
 const blueEdit=(data,row,e,line)=>{
  if(row.financeExtra||row.officeRequirement||line?.officeQty||!e||!data.canEdit||(!data.catalog?.some(r=>r.id===row.id)&&line?.sourceQty==null))return '<strong>'+esc(blueQty(line?.qty))+'</strong>';
  return '<input class="ops-qty-input ops-blue-qty" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="—" data-blue-qty="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" value="'+esc(line?.qty??"")+'" aria-label="'+esc(row.name+" "+(e.no||e.id)+" final packing quantity")+'">'+
- (line?.manual||line?.staleOverride?'<small class="ops-blue-detail">Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+'</small><button type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Reset to source quantity">Reset</button>':"");
+ (line?.manual||line?.staleOverride?'<button class="ops-dispatch-reset'+(line.staleOverride?' ops-dispatch-icon-danger':'')+'" type="button" data-ops-action="blue-reset-quantity" data-blue-item="'+esc(row.id)+'" data-blue-event="'+esc(e.id)+'" title="Source: '+esc(blueQty(line.sourceQty))+' · '+(line.staleOverride?"Review edit":"Manual")+' · Reset to source quantity" aria-label="Reset '+esc(row.name)+' to source quantity">↺</button>':"");
 };
 export function blueDispatchMarkup(data,view="event",id="",category="",page=0,allocatedOnly=false){
  if(!data?.ok)return '<section class="ops-work-panel">'+blueNote("Blue Zone allocations unavailable. Refresh to retry.")+'</section>';
  const scope=(data.events||[]).filter(e=>view!=="event"||e.id===id);
- const group=view==="event"?scope:scope.slice(page*6,(page+1)*6);
+ const grid=zonePage(scope,page,true),group=view==="event"?scope:grid.shown;
  const merged=new Map((data.catalog||[]).map(r=>[r.id,r]));
  for(const r of data.rows||[])merged.set(r.id??r.name,r);
  const all=[...merged.values()];
@@ -121,11 +125,11 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
  let out='<section class="ops-work-panel ops-blue-dispatch"><div class="ops-work-panel-head"><h3>Warehouse allocations</h3><span>'+positive+' allocated / '+rows.length+' items</span></div>'+
  blueNote("Edit packing quantities here. Reset restores PO demand.")+
  '<div class="ops-work-actions">'+buttons([["blue-filter:all","All warehouse products",!allocatedOnly],["blue-filter:allocated","Allocated items only",allocatedOnly]])+'</div>';
- for(const e of scope.filter(e=>e.financeWarnings?.length))out+=blueNote("Finance extra review required: "+e.financeWarnings.map(w=>w.name+" · "+w.status).join(" / "));
- for(const e of scope.filter(e=>e.officeWarnings?.length))out+=blueNote("Additional requirements review: "+e.officeWarnings.map(w=>w.name+" · "+w.status).join(" / "));
+ out+=dispatchAlerts("Finance extra review required",scope.flatMap(e=>(e.financeWarnings||[]).map(w=>(e.no||e.id)+" · "+w.name+" · "+w.status)),"danger");
+ out+=dispatchAlerts("Additional requirements review",scope.flatMap(e=>(e.officeWarnings||[]).map(w=>(e.no||e.id)+" · "+w.name+" · "+w.status)),"danger");
  const outdated=scope.filter(e=>["Needs review","Needs reprint"].includes(e.dispatch)||e.drinksPOStatus==="Needs review"||e.staleOverrides);
- if(outdated.length)out+='<div class="ops-blue-warning" role="alert"><strong>Warehouse dispatch review required</strong>'+outdated.map(e=>'<div>'+esc((e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: confirm the revised quantities with ✓ before printing."))+'</div>').join("")+'</div>';
- for(const e of scope.filter(e=>e.staleOverrides))out+='<div class="ops-blue-warning" role="alert">'+esc((e.no||e.id)+" · "+e.staleOverrides+" manual packing adjustment(s) became outdated after a source change. Reset or re-enter the quantities before preparing.")+(data.canEdit?'<button type="button" data-ops-action="blue-reset-overrides" data-blue-event="'+esc(e.id)+'">Reset all event adjustments</button>':"")+'</div>';
+ out+=dispatchAlerts("Warehouse dispatch review required",outdated.map(e=>(e.no||e.id)+" · "+e.venue+" — "+(e.dispatch==="Needs reprint"?"Needs reprint: replace the previous packing sheet.":e.drinksPOStatus==="Needs review"?"Planning inputs changed: review and save the linked Drinks PO.":"Needs review: confirm the revised quantities with ✓ before printing.")),"danger");
+ for(const e of scope.filter(e=>e.staleOverrides))out+='<div class="ops-dispatch-compact-alert" role="alert">'+dispatchWarning((e.no||e.id)+" · "+e.staleOverrides+" manual packing adjustment(s) became outdated after a source change. Reset or re-enter the quantities before preparing.","danger")+'<strong>'+esc((e.no||e.id)+" · "+e.staleOverrides+" outdated adjustments")+'</strong>'+(data.canEdit?'<button type="button" data-ops-action="blue-reset-overrides" data-blue-event="'+esc(e.id)+'">Reset all</button>':"")+'</div>';
  if(!group.length)out+=blueNote(view==="event"?"Select an event in this week.":"No events this week.");
  else if(!positive){
   out+=blueNote("No saved warehouse allocations for "+(view==="event"?"the selected event.":"this selection."));
@@ -135,23 +139,23 @@ export function blueDispatchMarkup(data,view="event",id="",category="",page=0,al
   }
  }
  if(!all.length)out+=blueNote("No Blue Zone warehouse products configured. Review Product availability for Raga-Unit.");
- const heads=view==="event"?["Product name","Unit","Hall allocation","Packing Qty","Stock picked","Still due in"]:["Product name","Unit",...group.map(compactDispatchEventHeader),"Combined Qty"];
+ const heads=view==="event"?["Product name","Unit","Hall allocation","Packing Qty","Stock picked","Still due in"]:["Product name","Unit",...group.map(dispatchEventHeader),...grid.empty,"Page Qty"];
  const body=[];
  for(const [cat,matching] of dispatchGroups(rows)){
-  body.push(dispatchHeading(cat,heads.length));
+  body.push(dispatchHeading(cat,heads.length,data.canEdit&&group.length?dispatchCategoryAdd(cat):""));
   for(const r of matching){
-   const lead='<td>'+esc(r.name)+'</td><td>'+esc(blueUnit(r))+'</td>';
+   const lead='<td>'+dispatchName(r.name)+'</td><td>'+esc(blueUnit(r))+'</td>';
    if(view==="event"){
     const l=r.events?.[group[0]?.id];
-    body.push('<tr>'+lead+'<td>'+(blueHalls(l)||"—")+'</td><td class="num">'+blueEdit(data,r,group[0],l)+'</td><td class="num">'+esc(l&&r.stockTracked&&l.topupKnown!==false?blueQty(l.picked):"—")+'</td><td>'+esc(!l||!r.stockTracked?"—":l.topupKnown===false?"Not counted":blueQty(l.topup))+'</td></tr>');
+    body.push('<tr>'+lead+'<td>'+(blueHalls(l)||"—")+'</td><td class="num">'+blueEdit(data,r,group[0],l)+'</td><td class="num">'+esc(l&&r.stockTracked&&l.topupKnown!==false?blueQty(l.picked):"—")+'</td><td>'+(!l||!r.stockTracked?"—":l.topupKnown===false?dispatchWarning("Stock not counted"):esc(blueQty(l.topup))+(l.topup>0?dispatchWarning(blueQty(l.topup)+" due"):""))+'</td></tr>');
    }else{
-    const cells=group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+blueEdit(data,r,e,l)+(l&&r.stockTracked&&(l.topupKnown===false||l.topup>0)?'<small class="ops-blue-detail">'+esc(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due")+'</small>':"")+'</td>';}).join("");
-    body.push('<tr>'+lead+cells+'<td class="num"><strong>'+esc(hasQty(r)?group.reduce((n,e)=>n+(r.events?.[e.id]?.qty||0),0):"—")+'</strong></td></tr>');
+    const cells=group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+blueEdit(data,r,e,l)+(l&&r.stockTracked&&(l.topupKnown===false||l.topup>0)?dispatchWarning(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due"):"")+'</td>';}).join("");
+    body.push('<tr>'+lead+cells+grid.blankCells+'<td class="num"><strong>'+esc(dispatchTotal(group.map(e=>r.events?.[e.id]?.qty))??"—")+'</strong></td></tr>');
    }
   }
  }
  out+=blueNote("Dispatch status: "+group.map(e=>(e.no||e.id)+" · "+e.dispatch).join(" | "))+table(heads,body,"ops-blue-table"+(view==="weekly"?" ops-unit-weekly":""));
- if(view!=="event")out+='<div class="ops-work-actions">'+buttons([["prev-blue-page","Previous six events",false],["next-blue-page","Next six events",false]])+'<span>Page '+(page+1)+' of '+Math.max(1,Math.ceil(scope.length/6))+'</span></div>';
+ if(view!=="event")out+=grid.nav;
  return out+'</section>';
 }
 export function blueDispatchPrint(data,id=""){
@@ -166,7 +170,7 @@ export function blueDispatchPrint(data,id=""){
  for(let i=0;i<events.length;i+=6){
   const group=events.slice(i,i+6),rows=dispatchGroups(data.rows.filter(r=>group.some(e=>Number(r.events?.[e.id]?.qty)>0))).flatMap(([,items])=>items);
   for(let j=0;j<rows.length;j+=18){
-   const heads=["Product name","Unit",...group.map(compactDispatchEventHeader)];
+   const heads=["Product name","Unit",...group.map(dispatchEventHeader)];
    const body=dispatchGroups(rows.slice(j,j+18)).flatMap(([cat,items])=>[dispatchHeading(cat,heads.length),...items.map(r=>'<tr><td class="ops-print-name">'+esc(r.name)+'</td><td class="ops-print-unit">'+esc(blueUnit(r))+'</td>'+group.map(e=>{const l=r.events?.[e.id];return '<td class="num">'+(l?'<strong>'+esc(blueQty(l.qty))+'</strong> <span class="ops-porter-square" aria-label="Manual check"></span>'+(l.halls?.length?'<small class="ops-blue-detail">'+blueHalls(l)+'</small>':"")+(r.stockTracked&&(l.topupKnown===false||l.topup>0)?'<small class="ops-blue-detail">'+esc(l.topupKnown===false?"Stock not counted":blueQty(l.topup)+" due")+'</small>':""):"")+'</td>';}).join("")+'</tr>')]);
    html+='<section class="ops-a3-page ops-blue-print"><header><strong>Ragasaan · Ops UNIT Prep — Blue Zone</strong><span>Week '+esc(data.week)+' · Final packing quantities</span></header><div class="ops-a3-meta">'+group.map(e=>'<div>'+esc(compactDispatchEventHeader(e))+' · '+esc(e.venue)+'</div>').join("")+'</div>'+table(heads,body,"ops-a3-table")+'<footer><span>Packing list prepared by: ___________________</span><span>Porter manual check</span></footer></section>';
   }
@@ -174,7 +178,7 @@ export function blueDispatchPrint(data,id=""){
  return html;
 }
 
-export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=>{},getProfile,openEventTask,canEventTask=()=>false}){
+export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=>{},getProfile,onEventContext,openEventTask,canEventTask=()=>false}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,financeTab:"overview",financePeriodMode:"plan",financePlanId:"",financeMonth:"",financePeriods:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   eventQueue:false,queueEvents:[],queueCanCreate:false,queuePeriod:"week",queueDate:currentDate(),queueFilter:"all",queueSearch:"",queuePage:0,copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,kitchenStaffingWeek:false,kitchenStaffingAll:false,kitchenStaffingExpanded:"",kitchenStaffingData:null,kitchenVan:false,kitchenMise:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
@@ -232,7 +236,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  const items=()=>state.catalog.filter(i=>i.zone===state.zone);
  const sections=()=>[...new Set(items().map(i=>i.department))];
  const eventsThisWeek=()=>state.events.filter(e=>monday(e.date||"")===state.week);
- const tools=()=>'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label>'+
+ const tools=(weekly=true)=>'<div class="ops-work-tools">'+(weekly?'<label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label>':'')+
   '<label>Event <select data-ops-event>'+opt("","Select event…",state.eventId)+state.events.map(e=>opt(e.id,(e.no||e.id)+" · "+(e.date||"")+" · "+e.venue,state.eventId)).join("")+'</select></label></div>';
  const eventBanner=()=>{const e=event();return e?'<div class="ops-work-event"><strong>'+esc(e.no||e.id)+' · '+esc(e.venue)+'</strong><span>'+esc(e.date)+' · Planner: '+esc(e.planner||"Not assigned")+'</span><span>'+e.sessions.map(s=>esc(s.name)+": "+Number(s.pax||0)).join(" | ")+'</span><small>Event Sheet: '+esc(statusText(e.sheetStatus))+'</small></div>':'<p class="notice">Select an event from Weekly Planning.</p>';};
  const notes=message=>'<p class="ops-work-note" role="status">'+esc(message)+'</p>';
@@ -242,6 +246,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const root=host(),message=String(e?.message||e||"");
   if(state.mode!=="event"||state.eventQueue||!root||root.hidden||state.sheet?.sheet?.status==="Final")return false;
   const routes=[
+   [/Approve the accepted drinks quote/,"drinks",'[data-dp-approve]'],
    [/DRINKS_CLASSIFICATION_REQUIRED|Review & classify the saved drinks selection/,"drinks",'[data-dp-review-pricing]'],
    [/OPERATIONAL_TIMINGS_REQUIRED/,"itinerary",'[data-required-timing-warning] .raga-correction-link'],
    [/MEAL_SERVICE_REQUIRED/,"details",'[data-session-service-warnings] .raga-correction-link'],
@@ -263,13 +268,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const note=document.createElement("p");note.dataset.eventCorrectionNote="";note.className="ops-timing-warning";note.setAttribute("role","status");note.textContent=message;section.prepend(note);
   return true;
  }
- const showError=e=>{if(!routeEventCorrection(e))errorPopup(e,host()?.querySelector("[data-ops-status]"));};
+ const showError=e=>{
+  if(String(e?.message||e).includes("DRINKS_APPROVAL_REQUIRED"))e=Error("Approve the accepted drinks quote in Drinks Packages before approving the Event Sheet. Then return to the client receipt.");
+  if(!routeEventCorrection(e))errorPopup(e,host()?.querySelector("[data-ops-status]"));};
 
  async function loadEvents(){
   const x=await call("/api/ops/events");state.events=x.events||[];
   if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
  }
- async function loadCatalog(){if(state.catalog.length)return;const x=await call("/api/ops/kitchen/catalog");state.catalog=x.items||[];state.kitchenCatalogueEditable=x.canManage===true;}
+ async function loadCatalog(){if(state.catalog.length)return;const x=await call("/api/ops/kitchen/catalog");state.catalog=x.items||[];state.kitchenCatalogueEditable=x.canManage===true;state.canAddEventItem=x.canAddEventItem===true;}
  async function loadKitchen(){
   if(!state.eventId){state.zoneReview=null;return state.detail=null;}
   const id=state.eventId,zone=state.zone;state.zoneReview=null;
@@ -336,9 +343,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
    newVenueRegistrationMarkup({fields:state.createOptions.venueFields||[],hireTypes:state.createOptions.hireTypes||[],facilityStates:state.createOptions.facilityStates||[],canRegister:state.createOptions.canRegisterVenue===true},d.newVenue||{})+
    '<h4>Meal / Session &amp; Guests</h4>'+
-   (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose the soft and alcohol packages in the meal rows. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft for review, not automatically approved.</p>')+
+   (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose the soft and alcohol packages in the meal rows. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft. For Custom Alcohol or Custom Soft Drinks, create the event then open Full package planner.</p>')+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   table(["Meal / Session","No. of PAX","Hall","Soft drinks package","Alcohol package",""],rows,"ops-event-line-table")+
+   table(["Meal / Session","No. of PAX","Hall","Soft drinks package","Alcohol package",""],rows,"ops-event-line-table ops-create-packages")+
    '<div class="ops-work-actions">'+buttons([["add-create-session","+ Add meal / session",false]])+'</div>'+
    '<div class="ops-work-actions">'+buttons([["check-new-duplicates","Check for duplicate events",false]])+
    '<button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div>'+
@@ -456,7 +463,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    catch(e){if(active()){root.innerHTML='<p class="notice warning" role="alert">'+esc(e.message)+'</p>';throw e;}return;}
    if(!active())return;
    state.createOptions=data.options;
-   if(creating){const master=await call("/api/drinks-packages").catch(()=>null);if(!active())return;state.createPackageMaster=master?.canSelect?master:null;}
+   if(creating||!id){const master=await call("/api/drinks-packages").catch(()=>null);if(!active())return;state.createPackageMaster=master?.canSelect?master:null;}
    if(!creating){
     if(state.floorEvent!==id){state.floorEvent=id;state.floorScope={};state.floorStudioOpen=false;state.eventSectionView="overview";state.menuPane="editor";}
     state.sheet=data.sheet;
@@ -504,38 +511,45 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.zone==="YELLOW"){
    if(state.kitchenYellow)return out+'<div class="ops-work-actions">'+buttons([["yellow-kitchen-back","Back to Yellow Zone list",false]])+'</div>'+renderYellowKitchen({data:state.yellowEvent,event:event()});
    const stock=state.yellowWeek?.inventoryAlerts||[],unknown=state.yellowWeek?.financeInventoryUnmatched||[];
-   if(stock.length)out+=notes("Equipment inventory shortages · planning period: "+stock.map(r=>r.name+" · "+r.required+" pcs required / "+r.available+" available / "+r.shortage+" short").join(" | "));
-   if(unknown.length)out+=notes("Finance additions — stock review: "+unknown.map(r=>r.name+" · "+r.reason).join(" | "));
+   out+=dispatchAlerts("Equipment inventory shortages",stock.map(r=>r.name+" · "+r.required+" pcs required / "+r.available+" available / "+r.shortage+" short"));
+   out+=dispatchAlerts("Finance additions — stock review",unknown.map(r=>r.name+" · "+r.reason));
    const officeUnknown=state.yellowWeek?.officeInventoryUnmatched||[];
-   if(officeUnknown.length)out+=notes("Office additions — stock review: "+officeUnknown.map(r=>r.name+" · "+r.reason).join(" | "));
+   out+=dispatchAlerts("Office additions — stock review",officeUnknown.map(r=>r.name+" · "+r.reason));
    out+='<div class="ops-work-actions">'+buttons([
     ["view:event","Event-wise",state.view==="event"],
     ["view:weekly","Weekly matrix",state.view==="weekly"],
     ["yellow-open-kitchen","Edit Yellow quantities / handover",false],
     ["yellow-prepare","Save preparation",false],["yellow-print","Print selected event A3",false]])+'</div>';
    const selected=state.yellowWeek?.events?.find(e=>e.id===state.eventId);
-   if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?notes("Review outstanding Finance or Office additions before preparing or printing."):"");
-   out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="YELLOW"></div></section>';
+   if(selected)out+='<div class="ops-work-note" role="status"><strong>Dispatch: '+esc(selected.yellowDispatch||"To prepare")+'</strong></div>'+(selected.yellowBlocked?dispatchAlerts("Dispatch blocked",["Review outstanding Finance or Office additions before preparing or printing."],"danger"):"");
+   out+='<details class="ops-work-panel"><summary>Additional items · '+esc(event()?.no||state.eventId||"Select event")+'</summary><div data-kitchen-requirements data-zone-filter="YELLOW"></div></details>';
    out+=printedQuantityComparison("Yellow",selected);
    return out+renderYellowDispatch({data:state.yellowWeek,view:state.view,
     filter:state.yellowFilter,page:state.page,eventId:state.eventId,eventDetail:state.yellowEvent,mealSessions:event()?.sessions||[]});
   }
   if(state.zone==="BLUE"){
    out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["blue-prepare","Save selected event",false],["blue-print-event","Print selected event A3",false]])+'</div>';
-   out+='<section class="ops-work-panel"><h3>Kitchen requests · selected event</h3><div data-kitchen-requirements data-zone-filter="BLUE"></div></section>';
+   out+='<details class="ops-work-panel"><summary>Additional items · '+esc(event()?.no||state.eventId||"Select event")+'</summary><div data-kitchen-requirements data-zone-filter="BLUE"></div></details>';
    out+=printedQuantityComparison("Blue",state.blueData?.events?.find(e=>e.id===state.eventId));
    return out+blueDispatchMarkup(state.blueData,state.view,state.eventId,"",state.page,!!state.blueAllocatedOnly)+'<section class="ops-work-panel" data-legacy-unit-prep></section>';
   }
   out+='<div class="ops-work-actions">'+buttons([["view:event","Event-wise input",state.view==="event"],["view:weekly","Weekly matrix",state.view==="weekly"],["zone-save","Save selected event",false],["print-a3","Print selected event A3",false]])+'<strong class="ops-status-code">'+esc(state.zoneReview?.status||"N")+'</strong></div>';
-  if(state.zoneReview?.needsReprint)out+=notes("Needs reprint · preparation quantities changed since the last print.");
-  if(state.zoneReview?.missing?.length||state.zoneReview?.conflict?.length)out+=notes("Review required: "+[...(state.zoneReview.missing||[]),...(state.zoneReview.conflict||[])].join(", "));
+  if(state.zoneReview?.needsReprint)out+=dispatchAlerts("Needs reprint",["Preparation quantities changed since the last print."],"danger");
+  out+=dispatchAlerts("Preparation review required",[...(state.zoneReview?.missing||[]),...(state.zoneReview?.conflict||[])],"danger");
   out+='<div class="ops-work-tools"><span>'+count+" "+(state.zone==="GREEN"?"food-prep":"kitchen equipment")+' items · All manual quantities</span></div>';
   const rows=items(),grouped=dispatchGroups(rows,"department");
   const data=state.detail||{quantities:[],sections:[],packs:[]};
+  const addShared=(department,width)=>{
+   if(!state.canAddEventItem&&!state.kitchenCatalogueEditable)return '<tr hidden data-kitchen-department="'+esc(department)+'"><td colspan="'+width+'"></td></tr>';
+   const targets=state.view==="weekly"?zonePage(eventsThisWeek(),state.page).shown:[event()].filter(Boolean);
+   return '<tr data-kitchen-department="'+esc(department)+'"><td colspan="'+width+'"><details><summary>+ Add item · '+esc(department)+'</summary><div class="ops-work-actions"><label>Item <input data-kitchen-item-name maxlength="160"></label><label>Unit <input data-kitchen-item-unit maxlength="32" value="Each"></label>'+
+    (state.canAddEventItem&&targets.length?'<label>Event <select data-temp-event>'+targets.map(e=>opt(e.id,(e.no||e.id)+" · "+e.date+" · "+(e.venue||e.title||""),state.eventId)).join("")+'</select></label><label>Qty <input type="number" min="1" max="1000000" value="1" data-temp-qty></label><button type="button" data-ops-action="temporary-create">Add to event only</button>':"")+
+    (state.kitchenCatalogueEditable===true?'<button type="button" data-ops-action="kitchen-item-create">Add permanently to catalogue</button>':"")+'</div></details></td></tr>';
+  };
   if(state.view==="weekly"){
-   const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),headers=["Kitchen ID","Item name","Unit",...es.map(e=>(e.no||e.id)+" · "+(e.date||"").slice(5))];
-   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+'</tr>')]);
-   out+=table(headers,body,"ops-weekly-matrix")+'<div class="ops-work-actions">'+buttons([["prev-page","Previous six events",false],["next-page","Next six events",false]])+'</div>';
+   const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,headers=["Kitchen ID","Item name","Unit",...es.map(dispatchEventHeader),...grid.empty];
+   const body=grouped.flatMap(([department,matching])=>[dispatchHeading(department,headers.length),addShared(department,headers.length),...matching.map(item=>'<tr><td>'+esc(item.id)+'</td><td>'+dispatchName(item.name)+'</td><td>'+esc(item.unit)+'</td>'+es.map(e=>'<td data-ops-total="'+esc(e.id)+'|'+esc(item.id)+'">Loading…</td>').join("")+grid.blankCells+'</tr>')]);
+   out+=table(headers,body,"ops-weekly-matrix")+grid.nav;
    return out+'<section data-finance-zone-week></section>'+notes("Only combined quantities appear in the weekly matrix. Porters tick blank squares on the printed A3 sheet.");
   }
   if(!state.eventId||!event())return out;
@@ -545,30 +559,34 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const body=grouped.flatMap(([department,matching])=>{
    const review=data.sections.find(s=>s.zone===state.zone&&s.department===department);
    const pending=review?.required==null?"Department not assessed":review.required===1&&state.zoneReview?.status==="N"?"Save event after review":"";
-   const controls='<div class="ops-work-actions" data-dispatch-department="'+esc(department)+'">'+buttons([["section-required","Mark section required",review?.required===1],["section-not-required","Not required",review?.required===0]])+(pending?'<span class="ops-warning" role="status">'+esc(pending)+'</span>':'')+'</div>';
-   return [dispatchHeading(department,headings.length,controls),...matching.map(item=>{
+   const controls='<div class="ops-work-actions" data-dispatch-department="'+esc(department)+'">'+buttons([["section-required","Mark section required",review?.required===1],["section-not-required","Not required",review?.required===0]])+(pending?dispatchWarning(pending):'')+'</div>';
+   return [dispatchHeading(department,headings.length,controls),addShared(department,headings.length),...(data.temporaryItems||[]).filter(i=>i.zone===state.zone&&i.department===department).map(i=>temporaryRow(i,[],headings.length)),...matching.map(item=>{
    const pack=data.packs.find(p=>p.itemId===item.id);
    const qtys=ss.map(s=>data.quantities.find(r=>r.itemId===item.id&&r.session===s.name));
    const sum=itemTotal(data.quantities,item.id,pack);
    const missing=pack?.required===1&&!qtys.some(x=>x?.quantity!==null&&x?.quantity!==undefined);
    const custom=manage&&item.id.startsWith("KCU-");
-   return '<tr'+(missing?' class="ops-work-missing"':'')+' data-kitchen-department="'+esc(item.department)+'"><td><small>'+esc(item.id)+'</small></td><td>'+(custom?itemField("name",item.name):esc(item.name))+'</td><td>'+(custom?itemField("unit",item.unit):esc(item.unit))+'</td>'+
+   return '<tr'+(missing?' class="ops-work-missing"':'')+' data-kitchen-department="'+esc(item.department)+'"><td><small>'+esc(item.id)+'</small></td><td>'+(custom?itemField("name",item.name):dispatchName(item.name))+'</td><td>'+(custom?itemField("unit",item.unit):esc(item.unit))+'</td>'+
     ss.map((s,i)=>'<td><input class="ops-qty-input" inputmode="numeric" type="number" min="0" max="1000000" placeholder="—" data-ops-qty="'+esc(item.id)+'" data-ops-session="'+esc(s.name)+'" value="'+esc(qtys[i]?.quantity??"")+'" aria-label="'+esc(item.name+" "+s.name+" quantity")+'"></td>').join("")+
     '<td class="num"><strong>'+esc(qtys.every(q=>q?.quantity==null)&&pack?.prepareQty==null?"—":sum)+'</strong></td>'+
     (state.zone==="PURPLE"?'<td><input class="ops-qty-input" type="number" min="0" data-ops-override="'+esc(item.id)+'" placeholder="Auto" value="'+esc(pack?.prepareQty??"")+'" aria-label="'+esc(item.name+" final pack quantity")+'"><input data-pack-reason placeholder="Override reason" maxlength="250" aria-label="Override reason" value="'+esc(pack?.reason||"")+'"></td>':"")+
 
-    '<td>'+(missing?'<span class="ops-warning">Missing quantity</span>':pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+(custom?'<button type="button" data-ops-action="kitchen-item-update:'+esc(item.id)+'" title="Save item details">✓</button><button type="button" data-ops-action="kitchen-item-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')+'</td></tr>';
+    '<td>'+(missing?dispatchWarning("Missing quantity"):pack?.prepareQty!=null?'<small title="'+esc(pack.reason)+'">Override</small>':'')+(custom?'<button type="button" data-ops-action="kitchen-item-update:'+esc(item.id)+'" title="Save item details">✓</button><button type="button" data-ops-action="kitchen-item-archive:'+esc(item.id)+'" title="Archive unused item">−</button>':'')+'</td></tr>';
    })];
   });
-  if(manage&&sections().length)body.push(dispatchHeading("Add shared custom item",headings.length),'<tr><td><select data-kitchen-item-department aria-label="Department">'+sections().map(v=>opt(v,v,"")).join("")+'</select></td><td>'+itemField("name","")+'</td><td>'+itemField("unit","Each")+'</td><td colspan="'+(headings.length-4)+'">Shared catalogue; changes may require reprinting prepared lists.</td><td><button type="button" data-ops-action="kitchen-item-create" title="Add shared item">+</button></td></tr>');
+  if(manage&&!grouped.length&&sections().length)body.push(dispatchHeading("Add shared custom item",headings.length),'<tr><td><select data-kitchen-item-department aria-label="Department">'+sections().map(v=>opt(v,v,"")).join("")+'</select></td><td>'+itemField("name","")+'</td><td>'+itemField("unit","Each")+'</td><td colspan="'+(headings.length-4)+'">Shared catalogue; changes may require reprinting prepared lists.</td><td><button type="button" data-ops-action="kitchen-item-create" title="Add shared item">+</button></td></tr>');
   out+='<section class="ops-work-panel"><div class="ops-work-panel-head"><h3>'+esc(state.zone==="GREEN"?"Food Preparation":"Kitchen Equipment")+'</h3></div>'+
    table(headings,body,"ops-kitchen-entry")+
    ((data.financeDispatch?.[state.zone]?.allocations||[]).length?'<h3>Finance additions</h3>'+table(["Item","Unit","Hall","Combined qty"],data.financeDispatch[state.zone].allocations.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td>'+esc(r.quantity)+'</td></tr>')):"")+
    notes("Review each category. Blank = not entered; zero = explicitly none. Existing required-item and conflicting-quantity checks remain in force. Purple Zone pack overrides require a reason.")+'</section>';
   return out;
  }
+ function temporaryRow(item,events,width){
+  const qty=!state.canAddEventItem?esc(item.quantity):'<input type="number" min="0" max="1000000" data-temp-qty value="'+esc(item.quantity)+'" aria-label="'+esc(item.name)+' event quantity"><button type="button" data-ops-action="temporary-update" title="Save quantity" aria-label="Save '+esc(item.name)+' quantity">✓</button>';
+  return '<tr data-temp-id="'+esc(item.id)+'" data-temp-owner="'+esc(item.eventId)+'" data-temp-previous="'+esc(item.quantity)+'"><td>Event only</td><td>'+dispatchName(item.name)+'</td><td>'+esc(item.unit)+'</td>'+(events.length?events.map(e=>'<td>'+(e.id===item.eventId?qty:'')+'</td>').join("")+'<td></td>'.repeat(8-events.length):'<td colspan="'+(width-3)+'">'+qty+'</td>')+'</tr>';
+ }
  async function fillWeek(){
-  const es=eventsThisWeek().slice(state.page*6,(state.page+1)*6),root=host(),profile=getProfile(),layout=root?.firstElementChild;
+  const grid=zonePage(eventsThisWeek(),state.page),es=grid.shown,root=host(),profile=getProfile(),layout=root?.firstElementChild;
   const zone=state.zone;
   const all=await Promise.all(es.map(e=>call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)).catch(()=>({quantities:[],packs:[],unavailable:true}))));
   if(!root||root.hidden||root!==host()||root.firstElementChild!==layout||profile!==getProfile())return;
@@ -578,8 +596,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const rows=new Map();
    all.forEach((d,i)=>{for(const a of d.financeDispatch?.[zone]?.allocations||[]){const r=rows.get(a.id)||{name:a.name,unit:a.unit,values:{}};r.values[es[i].id]=a;rows.set(a.id,r);}});
    const warnings=all.flatMap((d,i)=>d.unavailable?[compactDispatchEventHeader(es[i])+" · quantities unavailable"]:(d.financeDispatch?.[zone]?.warnings||[]).map(w=>compactDispatchEventHeader(es[i])+" · "+w.name+" · "+w.status));
-   extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(compactDispatchEventHeader),"Combined qty"],[...rows.values()].map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>')):"")+(warnings.length?notes(warnings.join(" | ")):"");
+   extraWeek.innerHTML=(rows.size?'<h3>Finance additions</h3>'+table(["Item","Unit",...es.map(dispatchEventHeader),...grid.empty,"Page qty"],[...rows.values()].map(r=>'<tr><td>'+dispatchName(r.name)+'</td><td>'+esc(r.unit)+'</td>'+es.map(e=>'<td>'+esc(r.values[e.id]?.quantity??"—")+(r.values[e.id]?'<small> · '+esc(r.values[e.id].hall)+'</small>':"")+'</td>').join("")+grid.blankCells+'<td>'+esc(Object.values(r.values).reduce((n,a)=>n+a.quantity,0))+'</td></tr>'),"ops-dispatch-extra-table"):"")+dispatchAlerts("Finance allocation review",warnings,"danger");
   }
+  const anchors=new Map([...root.querySelectorAll(".ops-weekly-matrix tr[data-kitchen-department]")].map(tr=>[tr.dataset.kitchenDepartment,tr]));
+  for(const d of all)for(const i of d.temporaryItems||[])if(i.zone===zone)anchors.get(i.department)?.insertAdjacentHTML("afterend",temporaryRow(i,es,11));
   const departmentItems=items();
   const cells=new Map([...root.querySelectorAll("[data-ops-total]")].map(el=>[el.dataset.opsTotal,el]));
   for(let k=0;k<es.length;k++){
@@ -588,7 +608,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    for(const item of departmentItems){
     const cell=cells.get(es[k].id+"|"+item.id);if(!cell)continue;
     const pack=packs.get(item.id),x=quantities.get(item.id)||[];
-    cell.textContent=x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
+    if(all[k].unavailable){cell.innerHTML=dispatchWarning("Quantities unavailable","danger");continue;}
+     cell.textContent=x.every(q=>q.quantity==null)&&pack?.prepareQty==null?"—":String(itemTotal(x,item.id,pack));
    }
   }
  }
@@ -601,13 +622,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const chunks=[];for(let n=0;n<es.length;n+=6)chunks.push(es.slice(n,n+6));
   const data=new Map();
   for(const e of es)data.set(e.id,await call("/api/ops/kitchen/event/"+encodeURIComponent(e.id)));
+  catalog.push(...(data.get(id)?.temporaryItems||[]).filter(i=>i.zone===zone));
   let markup="";
   for(const department of [...new Set(catalog.map(i=>i.department))]){
-   const rows=catalog.filter(i=>i.department===department);
+   const rows=catalog.filter(i=>i.department===department&&es.some(e=>{
+    const d=data.get(e.id);return itemTotal(d.quantities||[],i.id,d.packs?.find(p=>p.itemId===i.id))>0;
+   }));
    for(let offset=0;offset<rows.length;offset+=35){
     const part=rows.slice(offset,offset+35);
     for(const group of chunks){
-     const heads=["Product name","Unit",...group.map(compactDispatchEventHeader)];
+     const heads=["Product name","Unit",...group.map(dispatchEventHeader)];
      const body=[dispatchHeading(department,heads.length),...part.map(item=>{
       const cells=group.map(e=>{
        const d=data.get(e.id),r=(d.quantities||[]).filter(q=>q.itemId===item.id),pack=d.packs?.find(p=>p.itemId===item.id);
@@ -622,7 +646,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }
    }
   }
-  const extraRows=data.get(id)?.financeDispatch?.[zone]?.allocations||[];
+  const extraRows=(data.get(id)?.financeDispatch?.[zone]?.allocations||[]).filter(r=>Number(r.quantity)>0);
+  if(!markup&&!extraRows.length)throw Error("No positive packing quantities to print.");
   for(let offset=0;offset<extraRows.length;offset+=30){const part=extraRows.slice(offset,offset+30);markup+='<section class="ops-a3-page"><header><strong>Ragasaan · '+esc(zone)+' Zone — Finance additions</strong><span>'+esc(es[0].date)+' · '+esc(es[0].venue)+'</span></header>'+table(["Product name","Unit","Hall","Packing qty"],part.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.unit)+'</td><td>'+esc(r.hall)+'</td><td class="num"><strong>'+esc(r.quantity)+'</strong> <span class="ops-porter-square" aria-label="Manual check"></span></td></tr>'),"ops-a3-table")+'<footer>Packing list prepared by: ___________________</footer></section>';}
   const latest=await call(path);if(latest.fingerprint!==review.fingerprint||!["Y","PE"].includes(latest.status)||state.eventId!==id||state.zone!==zone||profile!==getProfile()||root!==host()||root.hidden)throw Error("Packing data changed. Refresh and review before printing.");
   const printRoot=root.querySelector(".ops-print-root");printRoot.innerHTML=markup;
@@ -644,14 +669,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-work-tools">'+buttons([["kitchen-staff-period:all","All events",state.kitchenStaffingAll],...[[ -1,"Last week"],[0,"Current week"],[1,"Next week"]].map(([n,label])=>["kitchen-staff-period:"+n,label,!state.kitchenStaffingAll&&state.week===relativeKitchenWeek(n)])])+'<label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div>'+
    '<div class="ops-work-panel"><div class="ops-work-actions"><strong>'+rows.length+' events</strong><span>Chefs: '+total("chefs")+'</span><span>Porters: '+total("porters")+'</span><span>Single: '+total("single")+'</span><span>Double: '+total("double")+'</span>'+(total("legacyHourly")?'<span>Legacy hourly: '+total("legacyHourly")+'</span>':"")+'</div>'+
    (rows.length?rows.map(e=>'<section class="ops-kitchen-staff-event"><button type="button" class="secondary ops-kitchen-staff-expand" data-ops-action="kitchen-staffing-expand" data-event-id="'+esc(e.id)+'" aria-expanded="'+(expanded===e.id)+'"><span>'+esc(e.date)+'</span><strong>'+esc(e.venue)+' · '+esc(e.title)+'</strong><span>Chefs '+e.chefs+' · Porters '+e.porters+'</span><span>'+esc(e.status)+'</span><span aria-hidden="true">'+(expanded===e.id?"−":"+")+'</span></button>'+
-    (expanded===e.id?'<div class="ops-kitchen-staff-body"><p>'+esc(e.sessions.map(s=>s.name+": "+s.pax).join(" · "))+'</p><div data-department-staffing="kitchen" data-staffing-event="'+esc(e.id)+'"></div></div>':"")+'</section>').join(""):'<p>No accessible events in this week.</p>')+'</div>';
+    (expanded===e.id?'<div class="ops-kitchen-staff-body"><button type="button" data-sheet-preview="'+esc(e.id)+'">Event Sheet preview</button><p>'+esc(e.sessions.map(s=>s.name+": "+s.pax).join(" · "))+'</p><div data-department-staffing="kitchen" data-staffing-event="'+esc(e.id)+'"></div></div>':"")+'</section>').join(""):'<p>No accessible events in this week.</p>')+'</div>';
  }
  function kitchen(){
   if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+tools()+'<div data-mise-en-place></div>';
   if(state.kitchenVan)return header("Kitchen Dept · Van Schedule","Weekly preparation and transport")+kitchenNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-van-schedule></div>';
   if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
-  let out=header("Kitchen Dept · Menu","Confirmed food menus & allergens")+kitchenNav()+tools()+eventBanner();
+  let out=header("Kitchen Dept · Menu","Confirmed food menus & allergens")+kitchenNav()+tools(false)+eventBanner();
   if(!e)return out;
   if(sheet?.status==="Final"){
    const dishRows=Array.isArray(menus)?menus.map(m=>'<tr><td>'+esc(m.session||"")+'</td><td>'+esc(m.course||"")+'</td><td>'+esc(m.time||"")+'</td><td>'+esc(m.servingType||"")+'</td><td>'+esc(Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes||"")+'</td></tr>'):[];
@@ -675,10 +700,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const rows=sessions.map((x,i)=>'<tr data-event-session-row="'+i+'">'+
    '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
    '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
-   '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select></td>'+
+   '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select><div hidden data-thali="'+esc(JSON.stringify(x.thali||{}))+'"></div></td>'+
    '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
-   '<td><input type="number" name="mealCounters" min="1" max="1000" step="1" aria-label="Number of counters for '+esc(x.name)+'" '+(counterServiceKind(x.style)?'required value="'+esc(x.counters??1)+'"':'disabled value=""')+'></td>'+
+   '<td><input type="number" name="mealCounters" min="1" max="1000" step="1" aria-label="Number of counters for '+esc(x.name)+'" '+(counterServiceKind(x.style,x.courseSelection)?'required value="'+esc(x.counters??1)+'"':'disabled value=""')+'></td>'+
    '<td><select name="eventSessionPack">'+["No drinks","Full","Table drinks","Reception"].map(v=>opt(v,({"No drinks":"No Drinks","Full":"Standard Soft","Table drinks":"Table Only","Reception":"Alcohol tier review required"})[v],x.pack||"No drinks")).join("")+'</select></td>'+
 
    '<td><button type="button" data-ops-action="remove-event-session" data-index="'+i+'" aria-label="Remove meal session">×</button></td></tr>');
@@ -710,7 +735,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function readEventMasterForm(form,{keepBlankSessions=false}={}){
   const value=n=>form.elements.namedItem(n)?.value||"";
   const sessions=[...form.querySelectorAll("[data-event-session-row]")].map(tr=>{
-   const style=tr.querySelector('[name="eventSessionStyle"]')?.value||"",eligible=counterServiceKind(style);
+   const style=tr.querySelector('[name="eventSessionStyle"]')?.value||"",eligible=counterServiceKind(style,readCourseSelection(tr));
    const field=tr.querySelector('[name="mealCounters"]'),count=Number(field.value);
    if(eligible&&!validCounterQuantity(count)&&!keepBlankSessions)throw Error("Enter a whole counter quantity between 1 and 1000.");
    return {
@@ -718,7 +743,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    pax:Number(tr.querySelector('[name="eventSessionPax"]').value||0),
    hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
    ...(eligible&&validCounterQuantity(count)?{counters:count}:{}),
-   pack:tr.querySelector('[name="eventSessionPack"]').value,style,courseSelection:readCourseSelection(tr)
+   ...readSheetThali(tr,keepBlankSessions),pack:tr.querySelector('[name="eventSessionPack"]').value,style,courseSelection:readCourseSelection(tr)
   };});
   if(!keepBlankSessions&&sessions.some(x=>!x.name&&(x.pax>0||x.hall)))throw Error("Enter the meal/session name before saving its guest count or hall.");
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
@@ -751,12 +776,20 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const suppliers=rowsOr("supplierPlan",[]);
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
   const statuses=["Not booked","To confirm","Enquiry sent","Booked","Confirmed","Delivered","Completed","Cancelled"];
-  const itineraryRows=itinerary.map((x,i)=>{const fixed=mandatoryTimelineKind(x),needsEnd=["meal","bar","clearance"].includes(fixed),needsStart=!!fixed&&fixed!=="clearance";return '<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'" data-required-timing="'+esc(fixed)+'">'+
+  // Keep a link for each session, with one editor per shared bar interval.
+  const barLeaders=new Map();
+  for(const row of itinerary.filter(r=>mandatoryTimelineKind(r)==="bar")){
+   const key=JSON.stringify([String(row.hall||"").trim().toLowerCase(),row.start||"",row.end||""]);
+   const first=barLeaders.get(key);
+   if(first&&first.session!==row.session&&!row.notes&&!row.team){row.hidden=true;row.barLeader=first.timingLink;}
+   else if(!first){row.hidden=false;barLeaders.set(key,row);}
+  }
+  const itineraryRows=itinerary.map((x,i)=>{const fixed=mandatoryTimelineKind(x),needsEnd=["meal","bar","clearance"].includes(fixed),needsStart=!!fixed&&fixed!=="clearance";return '<tr data-itinerary-row="'+i+'" data-timing-link="'+esc(x.timingLink||"")+'" data-timing-hidden="'+(x.hidden===true?"yes":"no")+'" data-required-timing="'+esc(fixed)+'"'+(x.barLeader?' hidden data-bar-leader="'+esc(x.barLeader)+'"':'')+'>'+
    '<td><input name="itinStart" type="time" aria-label="Itinerary start time"'+(needsStart?' aria-required="true"':'')+' value="'+esc(x.start||"")+'"></td><td>'+
    '<div class="ops-itin-end"><input name="itinEnd" type="time" aria-label="Itinerary end time"'+(needsEnd?' aria-required="true"':'')+' value="'+esc(x.end||"")+'"><span data-itin-next'+(inferOvernightFinish(x.start,x.end)?'':' hidden')+'>+1 day</span></div></td>'+
-   '<td><input name="itinActivity" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(fixed||x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
+   '<td><input name="itinActivity" list="ops-itinerary-options" maxlength="180" aria-label="Activity" value="'+esc(x.activity||"")+'"'+(fixed||x.timingLink?' readonly':'')+'><input type="hidden" name="itinSession" value="'+esc(x.session||"")+'"></td>'+
    '<td><input name="itinHall" list="ops-event-hall-list" maxlength="100" aria-label="Activity hall" value="'+esc(x.hall||"")+'"'+(x.timingLink?' readonly':'')+'></td>'+
-   '<td><select name="itinTeam" aria-label="Responsible team">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other"],x.team||"Operations")+'</select></td>'+
+   '<td><input name="itinTeam" list="ops-itinerary-teams" maxlength="80" aria-label="Responsible team" value="'+esc(x.team||"")+'"></td>'+
    '<td><input name="itinNotes" maxlength="500" aria-label="Itinerary instructions" value="'+esc(x.notes==="Suggested · confirm timing and scope"?"":x.notes||"")+'"></td>'+
    '<td>'+(fixed?'<span class="ops-timing-lock" title="Mandatory timeline entry" aria-label="Mandatory timeline entry">◆</span>':'<button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'◉':'⊘'):'×')+'</button>')+'</td></tr>';});
   // Both the editable and printed Bar table use the same hall grouping.
@@ -800,9 +833,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    timingNotices+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   '<p data-required-timing-warning class="ops-timing-warning" role="status">'+esc(requiredTimelineWarnings(itinerary).join(" · "))+'</p>'+
-   table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
-   '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false]])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
+   '<p data-required-timing-warning class="ops-timing-warning" role="status">'+esc(requiredTimelineWarnings(itinerary.filter(x=>!x.barLeader)).join(" · "))+'</p>'+
+   '<datalist id="ops-itinerary-teams">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other",...itinerary.map(r=>r.team)],"")+'</datalist><datalist id="ops-itinerary-options"><option value="Evening arrival"></option></datalist>'+table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
+   '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false],...(eveningArrival(origin,itinerary)?[["add-itinerary-evening","+ Evening arrival",false]]:[])])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
    '<p class="ops-work-note" data-event-help>Meal headings and hall details come from Planning. Edit drinks packages and bar service instructions in the Bar &amp; Drinks Service table.</p>'+
    '<div class="ops-work-fields"><label class="ops-work-full">Seating and table layout instructions<textarea name="seatingNotes" rows="2" maxlength="1800">'+esc(data.seatingNotes||"")+'</textarea></label></div>'+
@@ -953,7 +986,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     '<label>Serving type *<select name="servingType" aria-required="true" aria-label="Serving style">'+opt("","Choose serving type",m.servingType||"")+selectOptions(styles,m.servingType)+'</select></label></div>'+
     '<p data-menu-required-note role="status" class="ops-work-note">'+(ready?"":"Complete meal session, time and serving type to select dishes.")+'</p>'+
     '<fieldset class="ops-menu-course-items" data-menu-items'+(ready?"":" disabled")+'><legend>Selected dishes</legend><textarea name="dishes" rows="3" aria-label="Selected dishes">'+esc(picked)+'</textarea>'+
-    '<div class="ops-menu-add-dish"><input type="search" data-ops-dish-filter placeholder="Filter dishes…" aria-label="Search Menu Studio master dishes"><select data-ops-dish-select aria-label="Choose master dish">'+menuDishOptions(state.dishCatalog).html+'</select><button type="button" data-ops-action="add-dish" data-index="'+i+'">Add dish</button><small data-ops-dish-count>'+esc(state.dishCatalog.length?"Showing up to 80 of "+state.dishCatalog.length+" dishes. Type to filter.":"No active master dishes — ask Admin to import the master.")+'</small></div></fieldset>'+
+    '<div class="ops-menu-add-dish"><input type="search" data-ops-dish-filter placeholder="Dish name, ID or category…" aria-label="Search Menu Studio master dishes"><select data-ops-dish-select aria-label="Choose master dish">'+menuDishOptions(state.dishCatalog).html+'</select><button type="button" data-ops-action="add-dish" data-index="'+i+'">Add dish</button><small data-ops-dish-count>'+esc(state.dishCatalog.length?"Showing up to 80 of "+state.dishCatalog.length+" dishes. Type to filter.":"No active master dishes — ask Admin to import the master.")+'</small></div></fieldset>'+
     '<div class="ops-work-actions"><button type="button" data-ops-action="remove-menu" data-index="'+i+'">Remove course</button></div></details>';
   });
   const menuMealMarkup='<div class="ops-event-menu-table ops-menu-meal-layout" data-menu-source-layout><nav class="ops-menu-meal-tabs" aria-label="Meal sessions">'+mealOrder.map(name=>'<button type="button" data-ops-action="menu-meal-tab" data-menu-meal="'+esc(name)+'" aria-pressed="'+String(name===selectedMeal)+'">'+esc(name||"Choose meal")+'</button>').join("")+'</nav>'+mealOrder.map(name=>'<section data-menu-meal-panel="'+esc(name)+'"'+(name===selectedMeal?"":" hidden")+'><h4>'+esc(name||"Unassigned meal")+'</h4>'+menus.map((m,i)=>(m.session||"")===name?menuRows[i]:"").join("")+'<button type="button" data-ops-action="add-menu" data-menu-meal="'+esc(name)+'">+ Add course</button></section>').join("")+'</div>';
@@ -1018,8 +1051,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<label class="ops-work-full">Planner follow-up / actions<textarea name="tastingFollowupNote" rows="2">'+esc(tasting.followupNote||"")+'</textarea></label></div></section>'+
    '<label class="ops-work-full">Special Chef / dietary instructions<textarea name="specialRequests" rows="2">'+esc(d.specialRequests||"")+'</textarea></label>'+
    '<div class="ops-work-actions"><button type="submit" class="primary" data-ops-sync="yes"'+finalSaveAttributes+'>Sync &amp; Save</button></div>'+(sheet.status==="Final"?'<p class="ops-work-note" role="status">Final Event Sheet — reopen through the approved revision workflow to make changes.</p>':'')+'</form>'+
-   '<p class="ops-work-note">Version R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · Last modified: '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'})):'')+
-   '. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
+   '<p class="ops-work-note"><span data-saved-sheet-version>Version R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · Last modified: '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'})):'')+
+   '</span>. Changing meal details or tasting decisions creates a new material revision. Client acceptance must be evidenced separately.</p></section>';
   out+=seatingPrintControls(state.savedSeating||[],sheet.status,state.savedFloorFixtures||[]);
   const canVerifyClient=!!state.sheet?.source&&!!sheet.revision;
   out+='<section class="ops-work-panel"><h3>Event Sheet approval / department handover</h3>'+
@@ -1232,7 +1265,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function chronologyMarkup(e,sheet,live=false){
   if(!sheet?.revision&&!live)return '<p>Save the Event Sheet first.</p>';
   const timeline=combinedRunSheet(e,sheet,{live,menuState:live&&sheet.menuReview?.saved?.snapshot?"draft":eventMenuSummary(sheet.menuReview,sheet.revision).state});
-  const rows=timeline.rows.map(r=>'<tr>'+[r.start||"—",runSheetFinish(r)||"—",r.activity,[r.session,r.hall].filter(Boolean).join(" / "),r.source+(r.review?" · Review":"")].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>');
+  const spans=itinerarySpans(timeline.rows);
+  const rows=timeline.rows.map((r,i)=>'<tr>'+(spans[i]?[r.start||"—",runSheetFinish(r)||"—"].map(v=>'<td'+(spans[i]>1?' rowspan="'+spans[i]+'"':'')+'>'+esc(v)+'</td>').join(""):"")+[r.activity,[r.session,r.hall].filter(Boolean).join(" / "),r.source+(r.review?" · Review":"")].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>');
   return '<p class="ops-work-note">Live draft timings are shown when edited; save the source to retain changes. Course finish is not assumed.</p>'+table(["Start","Finish","Activity","Meal / hall","Source"],rows)+timeline.warnings.map(w=>'<p class="ops-work-note">'+esc(w)+'</p>').join("");
  }
  let menuSummaryEpoch=0;
@@ -1504,7 +1538,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const reuse=layout.querySelector('[data-event-reuse-top]');if(reuse)banner.before(reuse);
    const overviewOnly=[...layout.children].filter(n=>n===banner||n===reuse||n.classList.contains('ops-work-tools'));
    const sections=[...form.querySelectorAll('[data-doc-section]')];
-   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,canRemove:canEventTask("remove-event",event()),previewFraction:state.eventPreviewFraction,onPreviewFraction:ratio=>{state.eventPreviewFraction=ratio;},mode:state.eventPreviewMode||(matchMedia("(min-width:1200px)").matches?"split":"grid"),onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live,previewDrinks:live?form.querySelector("[data-event-package-picker]")?.readPackagePreview?.():null};}}):null;
+   const documentPreview=state.sheet?.source?mountEventDocumentPreview({shell,form,readArrival:()=>sheetFloorArrival(state.sheet?.source?.staffing,event()),canRemove:canEventTask("remove-event",event()),previewFraction:state.eventPreviewFraction,onPreviewFraction:ratio=>{state.eventPreviewFraction=ratio;},mode:state.eventPreviewMode||"live",onModeChange:mode=>{state.eventPreviewMode=mode;},readModel:()=>{const saved=state.sheet?.sheet||{},live=saved.status!=="Final"&&!saved.plannerApproved&&!saved.clientApproved?readEventForm(form,null,{keepBlankSessions:true}):null;return {event:{...event(),officeBookings:state.sheet?.source?.bookings||[]},saved,live,previewDrinks:live?form.querySelector("[data-event-package-picker]")?.readPackagePreview?.():null};}}):null;
    const independent=()=>[...content.children].filter(n=>n!==main);
    const ribbonPanelKeys=new Set([...adminTabs].map(key=>tabTargets.get(key)));const isRibbonPanel=n=>ribbonPanelKeys.has(n)||n.matches('[data-extra-charge-panel]');
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
@@ -1525,6 +1559,41 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.dataset.ribbonGroup=groupOf(b.dataset.opsProTab);
    const managementOrder=[['CLIENT MANAGEMENT',['client-portal','tasting','client']],['FINANCE',['finance']],['APPROVAL & DOCUMENTS',['approval-department-handover','prints','other']]];
    for(const [label,keys] of managementOrder){const items=keys.map(key=>nav.querySelector('[data-ops-pro-tab="'+key+'"]')).filter(Boolean);if(!items.length)continue;const heading=document.createElement('div');heading.className='ops-ribbon-group-title';heading.dataset.ribbonGroup='management';heading.textContent=label;nav.append(heading,...items);}
+   const eventIcons={
+  "sheet": "M6 3h9l4 4v14H5V3h1M14 3v6h5M9 13h6m-6 4h6",
+  "management": "M3 7h18v13H3zM9 7V4h6v3M3 12q9 4 18 0M12 12v3",
+  "details": "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2",
+  "menu": "M3 4v5q3 5 6 0V4M6 4v17M18 3q-6 3-5 11h5m0-11v18",
+  "floor": "M3 3h18v18H3zM3 12h5m4 0h9M12 3v5m1 4v5",
+  "itinerary": "M12 3a9 9 0 1 0 .01 0M12 7v5l4 2",
+  "setup": "M12 6a6 6 0 1 0 .01 0M10 2h4M10 22h4M2 10v4m20-4v4M4 5l1-1m14 0 1 1M4 19l1 1m14 0 1-1",
+  "drinks": "M6 3h12l-1 7a5 5 0 0 1-10 0L6 3M7 8h10m-5 7v6m-4 0h8",
+  "staffing": "M9 4a3.5 3.5 0 1 0 .01 0M2 20v-1a7 6 0 0 1 14 0v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6",
+  "orders": "M4 4h16v17H4zM9 2h6v5H9zM8 12l1 1 2-3m2 2h3m-8 5h8",
+  "suppliers": "M2 5h12v12H8m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M6 15a2 2 0 1 0 .01 0M18 15a2 2 0 1 0 .01 0",
+  "arrangements": "M12 21V11M12 16Q4 16 3 11q7 0 9 5m0 3q8 0 9-6-7 0-9 6M12 11Q3 8 7 3l3 2 2-3 2 3 3-2q4 5-5 8",
+  "personalisation": "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4M13 21h8",
+  "client-portal": "M3 4h18v14H3zM8 21h8m-4-3v3M9 11h6m-3-3 3 3-3 3",
+  "tasting": "M2 18h20M4 15a8 8 0 0 1 16 0H4M12 7V4m-2 0h4",
+  "client": "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15M5 9h4m6 0h4M5 13h4m6 0h4",
+  "finance": "M17 6a5 5 0 0 0-9 3v6q0 3-3 4h14M5 12h10",
+  "approval-department-handover": "M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6",
+  "prints": "M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM17 11h1",
+  "other": "M2 5h8l2 3h10v12H2zM2 11h20"
+};
+   const ribbonIcon=(button,key)=>{
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'path');
+    svg.setAttribute('aria-hidden','true');svg.setAttribute('display','none');svg.setAttribute('width','22');svg.setAttribute('height','22');svg.setAttribute('viewBox','0 0 24 24');
+    line.setAttribute('d',eventIcons[key]||eventIcons.sheet);svg.append(line);button.prepend(svg);
+   };
+   for(const [key,b] of groupButtons){b.title=b.textContent;b.setAttribute('aria-label',b.title);ribbonIcon(b,key);}
+   const ribbonCounts={sheet:0,management:0};
+   for(const b of nav.querySelectorAll('button[data-ops-pro-tab]')){
+    const name=document.createElement('span');name.dataset.ribbonLabel='';name.textContent=b.textContent.trim();
+    b.title=name.textContent;b.setAttribute('aria-label',b.title);b.replaceChildren(name);
+    b.dataset.step=String(++ribbonCounts[b.dataset.ribbonGroup]).padStart(2,'0');
+    ribbonIcon(b,b.dataset.opsProTab);
+   }
    function updateRibbonGroup(which){const group=groupOf(which);nav.dataset.ribbonGroupActive=group;for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));for(const node of nav.querySelectorAll('[data-ribbon-group]'))node.hidden=node.dataset.ribbonGroup!==group;}
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
@@ -1541,7 +1610,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     setInactive(main,!hasForm);
     for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:which==='other'?node===venuePrep:node!==chosen);
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
-    const activeTitle=[...nav.querySelectorAll('[data-ops-pro-tab]')].find(b=>b.dataset.opsProTab===which)?.textContent?.trim();
+    const current=nav.querySelector('[aria-current="location"][data-ops-pro-tab]');
+    const activeTitle=current?.querySelector('[data-ribbon-label]')?.textContent?.trim();
+    requestAnimationFrame(()=>{if(current?.isConnected&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;});
     if(activeTitle&&!root.hidden)document.dispatchEvent(new CustomEvent('ops:event-section-title',{detail:{title:(groupOf(which)==='management'?'Event Management · ':'')+activeTitle}}));
    };
    const requested=state.eventSectionView==='overview'?(validTabs.has(remembered.last)?remembered.last:'details'):state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
@@ -1613,7 +1684,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
          const p=await call(endpoint);if(!active()||seq!==generation||!fields.isConnected)return;
          const controls=element("div"),recipient=element("input"),hour=element("select"),save=element("button","Save reminder settings"),preview=element("button","Preview current counts");
          controls.className="ops-work-fields";recipient.type="email";recipient.value=p.recipient;recipient.maxLength=254;recipient.placeholder="Verified internal mailbox";
-         for(let h=0;h<24;h++){const o=element("option",String(h).padStart(2,"0")+":00 UK");o.value=String(h);hour.append(o);}hour.value=String(p.localHour);
+         for(let i=5;i<29;i++){const h=i%24,o=element("option",String(h).padStart(2,"0")+":00 UK");o.value=String(h);hour.append(o);}hour.value=String(p.localHour);
          const checkbox=(label,value)=>{const input=element("input"),l=element("label",label);input.type="checkbox";input.checked=value;l.prepend(input);controls.append(l);return input;};
          const enabled=checkbox("Enable daily reminder",p.enabled),weekdays=checkbox("Weekdays only",p.weekdaysOnly),overdue=checkbox("Include overdue",p.includeOverdue),today=checkbox("Include due today",p.includeToday);
          for(const [label,input] of [["Recipient",recipient],["Local send hour",hour]]){const l=element("label",label);l.append(input);controls.append(l);}
@@ -1860,6 +1931,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function render(){
   const root=host();if(!root)return;
   let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
+  if(!root.hidden&&state.mode==="event"&&!state.eventQueue&&!state.creatingEvent&&event())onEventContext?.(event());
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'"'+(state.mode==="dispatch"?' data-dispatch-zone="'+esc(state.zone)+'"':'')+'>'+html+'</div>';
   if(state.mode==="dispatch"){
@@ -1884,19 +1956,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    name.addEventListener("input",()=>{if(name.value.trim())id.value="";updateNewVenueRegistration(newEventForm,!!name.value.trim()&&!id.value);});
   }
   if(state.mode==="dispatch"&&state.zone==="BLUE"){for(const cell of root.querySelectorAll("[data-blue-qty]")){if(state.blueChanged?.has(JSON.stringify([cell.dataset.blueQty,cell.dataset.blueEvent])))cell.closest("td")?.classList.add("ops-allocation-changed");}scheduleBluePoll();}else clearInterval(bluePoll);
-  if(state.mode==="kitchen"&&state.kitchenMise){const target=root.querySelector("[data-mise-en-place]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenMise&&state.week===week&&profile===getProfile();void import("./mise-en-place-ui.mjs").then(m=>{if(active())return m.mountMiseEnPlace({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
-  if(state.mode==="kitchen"&&state.kitchenVan){const target=root.querySelector("[data-van-schedule]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenVan&&state.week===week&&profile===getProfile();void import("./van-schedule-ui.mjs").then(m=>{if(active())return m.mountVanSchedule({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
-  if(state.mode==="dispatch"&&state.zone==="BLUE"){const target=root.querySelector("[data-legacy-unit-prep]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="dispatch"&&state.zone==="BLUE"&&state.week===week&&profile===getProfile();void import("./unit-prep-legacy-ui.mjs").then(m=>{if(active())return m.mountLegacyUnitPrep({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
+  if(state.mode==="kitchen"&&state.kitchenMise){const target=root.querySelector("[data-mise-en-place]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenMise&&state.week===week&&profile===getProfile();void loadWorkspaceModule("./mise-en-place-ui.mjs",()=>import("./mise-en-place-ui.mjs")).then(m=>{if(active())return m.mountMiseEnPlace({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
+  if(state.mode==="kitchen"&&state.kitchenVan){const target=root.querySelector("[data-van-schedule]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenVan&&state.week===week&&profile===getProfile();void loadWorkspaceModule("./van-schedule-ui.mjs",()=>import("./van-schedule-ui.mjs")).then(m=>{if(active())return m.mountVanSchedule({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
+  if(state.mode==="dispatch"&&state.zone==="BLUE"){const target=root.querySelector("[data-legacy-unit-prep]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="dispatch"&&state.zone==="BLUE"&&state.week===week&&profile===getProfile();void loadWorkspaceModule("./unit-prep-legacy-ui.mjs",()=>import("./unit-prep-legacy-ui.mjs")).then(m=>{if(active())return m.mountLegacyUnitPrep({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="event"&&!state.eventQueue){
    installProMenuTab(root);const eventForm=root.querySelector('[data-ops-form="event"]');if(eventForm)mountSessionCourseEditors(eventForm,{catalogue:state.sheet?.source?.serviceCatalogue||[],editable:!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final"&&!state.sheet?.sheet?.plannerApproved&&!state.sheet?.sheet?.clientApproved});installInstructionEditors(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void loadSectionProgress(root);
    const packageHost=root.querySelector("[data-event-package-picker]");
    if(packageHost&&state.eventId){
     const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
     const active=()=>packageHost.isConnected&&!root.hidden&&root===host()&&state.mode==="event"&&state.eventId===id&&getProfile()===profile;
-    void import("./drinks-package-ui.mjs").then(m=>{if(active())return m.mountEventPackagePicker({host:packageHost,eventId:id,call,active,locked:!!(sheet?.plannerApproved||sheet?.clientApproved||sheet?.status==="Final"),say,onApproved:async()=>{
+    void loadWorkspaceModule("./drinks-package-ui.mjs",()=>import("./drinks-package-ui.mjs")).then(m=>{if(active())return m.mountEventPackagePicker({host:packageHost,eventId:id,call,active,locked:!!(sheet?.plannerApproved||sheet?.clientApproved||sheet?.status==="Final"),say,onApproved:async()=>{
      const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
      // Approval changes Planning packages, not the user's unsaved form fields.
-     state.sheet=fresh;timingClean=null;
+     state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);timingClean=null;
      const d=fresh.sheet?.data||{},sessions=d.eventInfo?.sessions||fresh.source?.sessions||event()?.sessions||[];
      for(const el of root.querySelectorAll("[data-inline-approved-drinks]"))el.innerHTML=drinksSessionList(sessions,d.approvedDrinksPackages);
      for(const el of root.querySelectorAll("[data-approved-drinks-session]"))el.innerHTML=drinksSessionList(sessions.filter(x=>x.name===el.dataset.approvedDrinksSession),d.approvedDrinksPackages,{itemsOnly:true});
@@ -1920,10 +1992,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const id=state.eventId,profile=getProfile(),mode=state.mode;
    const department=allergenHost.dataset.allergenDepartment||(profile?.policyRole==="GM"?"Operations":"");
    const active=()=>allergenHost.isConnected&&root===host()&&!root.hidden&&state.mode===mode&&state.eventId===id&&getProfile()===profile;
-   void import("./menu-allergen-controls.mjs").then(m=>{if(active())return m.mountCurrentAllergenControls({host:allergenHost,call,eventId:id,department,active});}).catch(()=>{if(active())allergenHost.textContent="Current allergen summary unavailable.";});
+   void loadWorkspaceModule("./menu-allergen-controls.mjs",()=>import("./menu-allergen-controls.mjs")).then(m=>{if(active())return m.mountCurrentAllergenControls({host:allergenHost,call,eventId:id,department,active});}).catch(()=>{if(active())allergenHost.textContent="Current allergen summary unavailable.";});
   }
   const changeHost=root.querySelector("[data-menu-change-notification]");
-  if(changeHost&&state.eventId){const id=state.eventId,profile=getProfile();const active=()=>changeHost.isConnected&&root===host()&&!root.hidden&&state.eventId===id&&getProfile()===profile;void import("./menu-change-controls.mjs").then(m=>{if(active())return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active,onChange:()=>refresh()});}).catch(()=>{if(active())changeHost.textContent="Menu approval controls unavailable.";});}
+  if(changeHost&&state.eventId){const id=state.eventId,profile=getProfile();const active=()=>changeHost.isConnected&&root===host()&&!root.hidden&&state.eventId===id&&getProfile()===profile;void loadWorkspaceModule("./menu-change-controls.mjs",()=>import("./menu-change-controls.mjs")).then(m=>{if(active())return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active,onChange:()=>refresh()});}).catch(()=>{if(active())changeHost.textContent="Menu approval controls unavailable.";});}
   installTaskOverview(root);
   const warehouseExtra=root.querySelector("[data-finance-warehouse-review]");
   if(warehouseExtra&&state.eventId){
@@ -1951,39 +2023,59 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    void renderReview().catch(error=>{if(active())warehouseExtra.textContent=error.message;});
   }
   const kitchenItems=root.querySelector("[data-kitchen-requirements]");
-  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void import("./kitchen-requirements-ui.mjs").then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:true,zoneFilter:kitchenItems.dataset.zoneFilter||""});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
+  if(kitchenItems?.dataset.zoneFilter){
+   const matrix=root.querySelector(kitchenItems.dataset.zoneFilter==="BLUE"?".ops-blue-table":".ops-yellow-table");
+   const panel=kitchenItems.closest("details");
+   if(matrix?.tBodies[0]&&panel){
+    const tr=matrix.tBodies[0].insertRow(0),cell=tr.insertCell();
+    cell.colSpan=matrix.tHead.rows[0].cells.length;cell.append(panel);
+    panel.hidden=!state.eventId;
+    for(const add of matrix.querySelectorAll("[data-dispatch-category-add]")){
+     add.disabled=!state.eventId;
+     add.addEventListener("click",()=>{
+      const category=add.dataset.dispatchCategoryAdd;
+      add.closest("tr").after(tr);panel.open=true;
+      kitchenItems.dataset.dispatchCategory=category;
+      kitchenItems.selectDispatchCategory?.(category);
+     });
+    }
+   }
+  }
+  if(kitchenItems&&state.eventId){const id=state.eventId,mode=state.mode,profile=getProfile(),active=()=>kitchenItems.isConnected&&!root.hidden&&root===host()&&state.eventId===id&&state.mode===mode&&getProfile()===profile;void loadWorkspaceModule("./kitchen-requirements-ui.mjs",()=>import("./kitchen-requirements-ui.mjs")).then(m=>{if(active())return kitchenItems.hasAttribute("data-office-requirements")?m.mountOfficeRequirements({host:kitchenItems,eventId:id,call,active,readOnly:state.sheet?.sheet?.status==="Final"||!state.sheet?.source}):m.mountKitchenRequirements({host:kitchenItems,eventId:id,call,active,readOnly:!['BLUE','YELLOW'].includes(kitchenItems.dataset.zoneFilter),zoneFilter:kitchenItems.dataset.zoneFilter||"",onSaved:async()=>{if(active()){await refresh();say("Additional items saved. Review the updated packing quantities.",true);}}});}).catch(e=>{if(active())kitchenItems.textContent=e.message;});}
   const quote=root.querySelector("[data-cclg-cost-quote]");
   if(quote&&state.eventId){
    const id=state.eventId,profile=getProfile(),active=()=>quote.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.eventId===id&&getProfile()===profile;
-   void import("./cclg-cost-quote-ui.mjs").then(m=>{if(active())m.mountCclgCostQuote({host:quote,eventId:id,call,active});}).catch(e=>{if(active())quote.textContent=e.message;});
+   void loadWorkspaceModule("./cclg-cost-quote-ui.mjs",()=>import("./cclg-cost-quote-ui.mjs")).then(m=>{if(active())m.mountCclgCostQuote({host:quote,eventId:id,call,active});}).catch(e=>{if(active())quote.textContent=e.message;});
   }
   if(state.mode==="finance"){
+   const rateProfile=getProfile(),rateView=()=>root.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===rateProfile;
+   if(rateProfile?.role==="Admin"||rateProfile?.finance||["Finance","OPM"].includes(rateProfile?.planningRole))void import("./staff-profile-ui.mjs").then(m=>{if(rateView())m.mountRateSettings(root,call,rateView);}).catch(()=>{});
    for(const [selector,flags] of [["[data-finance-po-report]",{}],["[data-finance-po-summary]",{summaryOnly:true}],["[data-finance-po-followups]",{followups:true}]]){
     const node=root.querySelector(selector),profile=getProfile(),scope=financeScope(),active=()=>node?.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
-    if(node)void import("./finance-operational-ui.mjs").then(m=>{if(active())return m.mountFinancePOReport({host:node,call,active,scope,...flags});}).catch(e=>{if(active())node.textContent=e.message;});
+    if(node)void loadWorkspaceModule("./finance-operational-ui.mjs",()=>import("./finance-operational-ui.mjs")).then(m=>{if(active())return m.mountFinancePOReport({host:node,call,active,scope,...flags});}).catch(e=>{if(active())node.textContent=e.message;});
    }
    for(const [selector,followups] of [["[data-finance-cash-summary]",false],["[data-finance-cash-followups]",true]]){
     const node=root.querySelector(selector),profile=getProfile(),scope=financeScope(),active=()=>node?.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
-    if(node)void import("./finance-operational-ui.mjs").then(m=>{if(active())return m.mountCashbookSummary({host:node,call,active,scope,followups});}).catch(e=>{if(active())node.textContent=e.message;});
+    if(node)void loadWorkspaceModule("./finance-operational-ui.mjs",()=>import("./finance-operational-ui.mjs")).then(m=>{if(active())return m.mountCashbookSummary({host:node,call,active,scope,followups});}).catch(e=>{if(active())node.textContent=e.message;});
    }
    const node=root.querySelector("[data-event-cashbook]"),profile=getProfile(),planId=state.financePlanId,eventId=state.eventId,active=()=>node?.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
-   if(node)void import("./finance-operational-ui.mjs").then(m=>{if(active())return m.mountEventCashbook({host:node,call,active,planId,eventId});}).catch(e=>{if(active())node.textContent=e.message;});
+   if(node)void loadWorkspaceModule("./finance-operational-ui.mjs",()=>import("./finance-operational-ui.mjs")).then(m=>{if(active())return m.mountEventCashbook({host:node,call,active,planId,eventId});}).catch(e=>{if(active())node.textContent=e.message;});
   }
   const labourWeek=root.querySelector("[data-finance-labour-week]");
   if(labourWeek){
    const profile=getProfile(),week=state.week,active=()=>labourWeek.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&state.week===week&&getProfile()===profile;
-   void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountWeeklyFinanceLabour({host:labourWeek,week,scope:financeScope(),call,active});}).catch(e=>{if(active())labourWeek.textContent=e.message;});
+   void loadWorkspaceModule("./department-staffing-ui.mjs",()=>import("./department-staffing-ui.mjs")).then(m=>{if(active())return m.mountWeeklyFinanceLabour({host:labourWeek,week,scope:financeScope(),call,active});}).catch(e=>{if(active())labourWeek.textContent=e.message;});
   }
   const cashbook=root.querySelector("[data-petty-cash]");
   if(cashbook){
    const profile=getProfile(),active=()=>cashbook.isConnected&&!root.hidden&&root===host()&&state.mode==="finance"&&getProfile()===profile;
-   void import("./petty-cash-ui.mjs").then(m=>{if(active())m.mountPettyCash({host:cashbook,call,active});}).catch(e=>{if(active())cashbook.textContent=e.message;});
+   void loadWorkspaceModule("./petty-cash-ui.mjs",()=>import("./petty-cash-ui.mjs")).then(m=>{if(active())m.mountPettyCash({host:cashbook,call,active});}).catch(e=>{if(active())cashbook.textContent=e.message;});
   }
   const department=root.querySelector("[data-department-staffing]");
   if(department&&(department.dataset.staffingEvent||state.eventId)){
    const weekly=!!department.dataset.staffingEvent,id=department.dataset.staffingEvent||state.eventId,mode=department.dataset.departmentStaffing,profile=getProfile();
    const active=()=>department.isConnected&&!root.hidden&&root===host()&&(weekly?state.kitchenStaffingWeek&&state.kitchenStaffingExpanded===id:state.eventId===id)&&state.mode===mode&&getProfile()===profile;
-   void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:department,eventId:id,mode,call,active,onSaved:weekly?async()=>{if(!active())return;const next=await call("/api/ops/kitchen/staffing-week?week="+encodeURIComponent(state.kitchenStaffingAll?"all":state.week));if(!active())return;state.kitchenStaffingData=next;const row=next.events.find(e=>e.id===id),button=department.closest(".ops-kitchen-staff-event")?.querySelector("button");if(row&&button){button.children[2].textContent="Chefs "+row.chefs+" · Porters "+row.porters;button.children[3].textContent=row.status;} }:undefined});}).catch(e=>{if(active())department.textContent=e.message;});
+   void loadWorkspaceModule("./department-staffing-ui.mjs",()=>import("./department-staffing-ui.mjs")).then(m=>{if(active())return m.mountDepartmentStaffing({host:department,eventId:id,mode,call,active,onSaved:weekly?async()=>{if(!active())return;const next=await call("/api/ops/kitchen/staffing-week?week="+encodeURIComponent(state.kitchenStaffingAll?"all":state.week));if(!active())return;state.kitchenStaffingData=next;const row=next.events.find(e=>e.id===id),button=department.closest(".ops-kitchen-staff-event")?.querySelector("button");if(row&&button){button.children[2].textContent="Chefs "+row.chefs+" · Porters "+row.porters;button.children[3].textContent=row.status;} }:undefined});}).catch(e=>{if(active())department.textContent=e.message;});
   }
   root.onclick=click;root.onchange=ev=>{
    if(ev.target?.hasAttribute("data-show-hidden-itinerary")){root.querySelector(".ops-itinerary-table")?.classList.toggle("show-hidden-itinerary",ev.target.checked);return;}
@@ -1991,6 +2083,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(row){syncMenuCourseGate(row);if(["session","course","time"].includes(target.name))syncMenuItinerary(root);}
    if(target?.name==="itinStart")delete target.dataset.menuAutoStart;
    const timingRow=target?.closest("[data-itinerary-row],[data-shared-timing-row],[data-amendment-row]");
+   if(timingRow?.dataset.requiredTiming==="bar"&&target.type==="time"){
+    for(const row of root.querySelectorAll("[data-bar-leader]"))if(row.dataset.barLeader===timingRow.dataset.timingLink){
+     for(const name of ["itinStart","itinEnd"])row.querySelector('[name="'+name+'"]').value=timingRow.querySelector('[name="'+name+'"]').value;
+     syncOvernightControls(row);
+    }
+   }
    if(timingRow&&target.type==="time"){syncOvernightControls(timingRow);if(timingRow.hasAttribute("data-itinerary-row"))refreshLiveChronology(root);}
    if(target?.name==="eventSessionName"||timingRow?.hasAttribute("data-itinerary-row"))refreshMealOrder(root);
    return change(ev);
@@ -2026,7 +2124,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
   state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen"){state.kitchenYellow=false;state.kitchenStaffingWeek=false;state.kitchenVan=false;state.kitchenMise=false;}
   if(requestedEventId){state.eventId=requestedEventId;if(mode==="finance"){state.financePeriodMode="plan";state.financePlanId="";state.financeTab="event";}}
-  if(mode==="dispatch"){state.zone=blueAllowed()?"BLUE":"YELLOW";state.kitchenYellow=false;state.view="event";state.page=0;revealHost();}
+  if(mode==="dispatch"){state.zone=blueAllowed()?"BLUE":"YELLOW";state.kitchenYellow=false;state.view="weekly";state.page=0;revealHost();}
   const root=host();if(!root)return;
   root.innerHTML='<p class="notice">Loading '+esc(mode)+'…</p>';
   try{
@@ -2158,7 +2256,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(t.matches("[data-ops-event]")&&yellowDraftInputs().length){t.value=state.eventId;showError(Error("Save Yellow Zone quantities before changing event."));return;}
    if(t.matches("[data-ops-week]")&&state.kitchenStaffingWeek){if(staffingDirty()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.week;return;}const week=monday(t.value);if(!week){t.value=state.week;return;}state.week=week;state.kitchenStaffingAll=false;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
-  if(t.matches("[data-ops-event]")){if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-event]")){if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;onEventContext?.(event());if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
   if(t.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(t.hasAttribute("data-ops-qty")){
@@ -2192,13 +2290,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const bars=meals.map(m=>{const row=find("bar",m.session),required=choices[m.session];return {session:m.session,required:required==="yes"?true:required==="no"?false:null,...(required==="yes"?{start:row?.start||"",end:row?.end||""}:{})};});
   return {access:find("access")?.start||"",meals,bars,lastOrders:bars.some(b=>b.required)?find("last")?.start||"":"",carriages:find("carriages")?.start||"",clearance:find("clearance")?.end||""};
  }
- function scheduleComplete(schedule){const valid=v=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v||"");return valid(schedule.access)&&valid(schedule.carriages)&&schedule.meals.length>0&&schedule.meals.every(x=>valid(x.start)&&valid(x.end)&&x.start!==x.end)&&schedule.bars.every(x=>x.required===false||x.required===true&&valid(x.start)&&valid(x.end)&&x.start!==x.end)&&(!schedule.bars.some(x=>x.required)||valid(schedule.lastOrders));}
+ function scheduleComplete(schedule){const valid=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||"");return valid(schedule.access)&&valid(schedule.carriages)&&schedule.meals.length>0&&schedule.meals.every(x=>valid(x.start)&&valid(x.end)&&x.start!==x.end)&&schedule.bars.every(x=>x.required===false||x.required===true&&valid(x.start)&&valid(x.end)&&x.start!==x.end)&&(!schedule.bars.some(x=>x.required)||valid(schedule.lastOrders));}
  function installOperationalSchedule(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const update=()=>{
    const warning=form.querySelector("[data-required-timing-warning]");if(!warning)return;
    const choices=currentBarChoices(form),issues=[];
    for(const row of form.querySelectorAll("[data-itinerary-row]")){
+    if(row.dataset.barLeader)continue;
     const read=name=>row.querySelector('[name="'+name+'"]'),start=read("itinStart"),end=read("itinEnd");
     const data={activity:read("itinActivity")?.value,session:read("itinSession")?.value,start:start?.value,end:end?.value,timingLink:row.dataset.timingLink};
     const kind=mandatoryTimelineKind(data);if(!kind||kind==="bar"&&choices[data.session]==="no")continue;
@@ -2241,6 +2340,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   for(const [name,key] of Object.entries(instructionFields)){const n=form.querySelector('textarea[name="'+name+'"]');if(n?.richNote||Object.hasOwn(previous,key))out[key]=n?.richNote||null;}
   return out;
  }
+ function refreshSavedRevision(root,sheet){
+  if(!Number.isSafeInteger(sheet?.revision)||sheet.revision<1)return;
+  const open=root.querySelector('[data-ops-action="open-local-renderer"]');
+  if(open)open.dataset.opsRevision=String(sheet.revision);
+  const title=root.querySelector('.ops-event-top-title');
+  let badge=title?.querySelector('.ops-version-id');
+  if(title&&!badge){badge=document.createElement('small');badge.className='ops-version-id';title.querySelector('h2')?.after(badge);}
+  const label='R'+sheet.revision+' · '+sheet.status;
+  const date=Number(sheet.updatedAt)>0?new Date(Number(sheet.updatedAt)*1000).toLocaleString('en-GB',{timeZone:'Europe/London'}):'';
+  if(badge)badge.textContent=label+(date?' · '+date:'');
+  const note=root.querySelector('[data-saved-sheet-version]');
+  if(note)note.textContent='Version '+label+(date?' · Last modified: '+date:'');
+ }
  function installDraftAutosave(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
   const editable=new Set(["information","sessions","itinerary","setup","drinks","staffing","suppliers","instructions"]);
@@ -2267,7 +2379,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(!active())return;
     const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
-    state.sheet=fresh;
+    state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);
     if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}
     if(saved.revision!==(sheet?.revision||0))state.menuApprovalReview=null;
     await loadSectionProgress(root);if(!active())return;
@@ -2550,7 +2662,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
-      state.sheet=fresh;if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
+      state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
       await loadSectionProgress(root);
       if(!active())return;
       if(section==="itinerary")void refreshInlineMenuSummary();
@@ -2705,7 +2817,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      if(["planner","client","venue","operations","staffing"].includes(kind)&&saved.sheet.status==="Final"&&saved.sheet.plannerApproved&&saved.sheet.clientApproved){
       const path="/api/ops/event-document-print/"+encodeURIComponent(id)+"/"+kind,doc=await call(path);
       if(getProfile()!==profile||doc.sheetRevision!==revision||state.eventId!==id||state.sheet?.sheet?.revision!==revision)throw Error("Saved revision changed. Reopen print preview.");
-      const {installDocumentToolbar}=await import("./document-export.mjs");
+      const {installDocumentToolbar}=await loadWorkspaceModule("./document-export.mjs",()=>import("./document-export.mjs"));
       installDocumentToolbar(popup,doc.markup);
       const bar=popup.document.querySelector(".document-toolbar"),status=bar.querySelector(".document-status"),confirmButton=popup.document.createElement("button");
       status.textContent="Document R"+doc.documentRevision+" · "+doc.printStatus;
@@ -2763,8 +2875,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    }
    if(a==="new-event"){
     state.creatingEvent=true;state.createDraft=null;state.lastPlanningSync="";state.duplicateMessage="";
-    if(!state.createOptions)await loadCreateOptions();
-    render();return;
+    await refresh();return;
    }
    if(a==="cancel-new-event"){
     state.creatingEvent=false;state.createDraft=null;
@@ -2858,7 +2969,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      }
      if(!["Prepared","Printed"].includes(selected.yellowDispatch))throw Error("Save preparation before printing the current Yellow packing sheet.");
      const printRoot=root.querySelector(".ops-print-root");if(!printRoot)throw Error("Print area unavailable.");
-     printRoot.innerHTML=yellowPrintMarkup({...latest,events:[selected]});window.print();
+     printRoot.innerHTML=yellowPrintMarkup({...latest,events:[selected]});if(!printRoot.querySelector("tbody td"))throw Error("No positive packing quantities to print.");window.print();
      if(active()&&window.confirm("Confirm the selected event sheet was printed or saved as PDF?")){
       await call(path,"POST",{action:"printed",eventId:id,fingerprint:selected.yellowFingerprint});dispatchUpdates?.postMessage("warehouse-requirements-saved");
       if(active())await refresh();
@@ -2896,15 +3007,15 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(a==="kitchen-staffing-week"){state.kitchenMise=false;state.kitchenVan=false;if(!kitchenAllowed()||!staffingPermission(getProfile(),"kitchenStaffing"))throw Error("Kitchen staffing unavailable.");state.mode="kitchen";state.kitchenYellow=false;state.kitchenStaffingWeek=true;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(a==="kitchen-staffing-expand"){if(!state.kitchenStaffingWeek||!state.kitchenStaffingData?.events.some(e=>e.id===b.dataset.eventId))return;state.kitchenStaffingExpanded=state.kitchenStaffingExpanded===b.dataset.eventId?"":b.dataset.eventId;render();return;}
    if(a==="kitchen-overview"){state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!kitchenAllowed())throw Error("Kitchen overview unavailable.");state.mode="kitchen";state.kitchenYellow=false;await refresh();return;}
-   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW"].includes(zone))throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="event";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);revealHost();await refresh();return;}
-   if(a.startsWith("zone:")){const zone=a.split(":")[1];if(!dispatchAllowed()||zone!=="BLUE"||!blueAllowed())throw Error("Dispatch zone unavailable.");state.zone=zone;state.kitchenYellow=false;state.view="event";state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;revealHost();await refresh();return;}
+   if(a.startsWith("kitchen-dispatch:")){const zone=a.split(":")[1];state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;if(!dispatchAllowed()||!["PURPLE","GREEN","YELLOW"].includes(zone))throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=zone;state.view="weekly";state.page=0;state.kitchenYellow=false;state.department="";if(event())state.week=monday(event().date);revealHost();await refresh();return;}
+   if(a.startsWith("zone:")){const zone=a.split(":")[1];if(!dispatchAllowed()||zone!=="BLUE"||!blueAllowed())throw Error("Dispatch zone unavailable.");state.zone=zone;state.kitchenYellow=false;state.view="weekly";state.page=0;state.department="";state.zoneSettingDepartment="";state.zoneGuidance=null;revealHost();await refresh();return;}
    if(a.startsWith("view:")){const view=a.split(":")[1];if(!["event","weekly"].includes(view))return;state.view=view;state.page=0;if(state.zone==="BLUE"){await refresh();}else render();return;}
    if(a==="prev-page"){state.page=Math.max(0,state.page-1);render();return;}
-   if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil(eventsThisWeek().length/6)-1),state.page+1);render();return;}
+   if(a==="next-page"){state.page=Math.min(Math.max(0,Math.ceil((state.zone==="YELLOW"?(state.yellowWeek?.events||[]):eventsThisWeek()).length/8)-1),state.page+1);render();return;}
    if(a==="blue-reset-quantity"||a==="blue-reset-overrides"){if(a==="blue-reset-overrides"&&!window.confirm("Reset all manual packing quantities for this event to their saved sources?"))return;await saveBlueQuantity(b,a==="blue-reset-overrides",true);return;}
    if(a.startsWith("blue-filter:")){state.blueAllocatedOnly=a==="blue-filter:allocated";render();return;}
    if(a==="prev-blue-page"){state.page=Math.max(0,state.page-1);render();return;}
-   if(a==="next-blue-page"){state.page=Math.min(Math.max(0,Math.ceil((state.blueData?.events||[]).length/6)-1),state.page+1);render();return;}
+   if(a==="next-blue-page"){state.page=Math.min(Math.max(0,Math.ceil((state.blueData?.events||[]).length/8)-1),state.page+1);render();return;}
    if(["blue-prepare","blue-printed","blue-print-event","blue-print-week"].includes(a)){
     if(blueBusy)return;
     if(!state.blueData?.ok)throw Error("Load Blue Zone allocations first.");
@@ -3117,7 +3228,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
        const result=await call(draftPath,"POST",{sourceRevision:revision,expectedRevision,draft,syncItinerary:true,...(canEditMealInstructions&&mealInstructionChanges!==undefined?{mealInstructionChanges}:{})});
        if(!result?.ok)throw Error(result?.error||"Draft save failed");
        if((result.itinerarySynced||result.mealInstructionsSynced)&&active()){
-        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;b.dataset.opsRevision=String(revision);
+        try{const updated=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(active()&&updated.sheet?.revision===result.sourceRevision){revision=result.sourceRevision;state.sheet=updated;refreshSavedRevision(root,updated.sheet);b.dataset.opsRevision=String(revision);
          if(result.itinerarySynced)syncMenuItinerary(root,draft.snapshot);
          if(result.mealInstructionsSynced){
           for(const item of mealInstructionChanges||[]){const n=[...root.querySelectorAll("[data-instruction-session]")].find(n=>n.dataset.instructionSession===item.session);const text=updated.sheet.data?.mealInstructions?.find(x=>x.session===item.session)?.note||"";if(n&&n.value!==text){if(n.applySavedRichNote)n.applySavedRichNote(text);else{n.value=text;n.richNote=null;}}}
@@ -3126,7 +3237,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
        }
        recoveryPending=false;if(warning?.isConnected&&active())warning.textContent="Current menu saved. The approved service snapshot remains separate.";
        void refreshInlineMenuSummary();void loadSectionProgress(root);
-       const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void import("./menu-change-controls.mjs").then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
+       const changeHost=root?.querySelector("[data-menu-change-notification]");if(changeHost)void loadWorkspaceModule("./menu-change-controls.mjs",()=>import("./menu-change-controls.mjs")).then(m=>{if(active()&&changeHost.isConnected)return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active:()=>active()&&changeHost.isConnected,onChange:()=>refresh()});}).catch(()=>{});
        return result;
       },Object.assign({mount,menuBuildOnly:true,mealInstructionEditing:canEditMealInstructions},{onTimingPreview:snapshot=>{if(active())syncMenuItinerary(root,snapshot);}}));
       if(active()&&mount?.firstElementChild){mount.dataset.nativeEditorReady="";placeMealNotes(root);if(repair){repair.open=false;repair.hidden=true;}if(region){region.replaceChildren();region.hidden=true;}if(review)review.hidden=true;}
@@ -3157,11 +3268,27 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      return;
     }
     if(a==="menu-studio"){navigate("menu");return;}
-   if(a==="kitchen-green"||a==="kitchen-purple"){if(!dispatchAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="event";state.department="";revealHost();await refresh();return;}
+   if(a==="kitchen-green"||a==="kitchen-purple"){if(!dispatchAllowed())throw Error("Dispatch zone unavailable.");state.mode="dispatch";state.zone=a==="kitchen-green"?"GREEN":"PURPLE";state.view="weekly";state.page=0;state.department="";revealHost();await refresh();return;}
    if((["zone-save","print-a3"].includes(a)||a.startsWith("kitchen-item-"))&&state.zone==="PURPLE"){
     if(busy)return;
     const incomplete=[...host().querySelectorAll("[data-ops-override]")].find(input=>input.value!==""&&!input.closest("td").querySelector("[data-pack-reason]")?.value.trim());
     if(incomplete)throw Error("Complete the Purple pack override reason before saving or printing.");
+   }
+   if(a==="temporary-create"||a==="temporary-update"){
+    if(busy||!["GREEN","PURPLE"].includes(state.zone))return;
+    const row=b.closest("tr"),create=a==="temporary-create",zone=state.zone,profile=getProfile();
+    const eventId=create?row.querySelector("[data-temp-event]").value:row.dataset.tempOwner;
+    const input=row.querySelector("[data-temp-qty]"),quantity=input.valueAsNumber;
+    if(!Number.isSafeInteger(quantity)||quantity<(create?1:0)||quantity>1000000)throw Error("Enter a valid whole quantity.");
+    const extra=create?{department:row.dataset.kitchenDepartment,name:row.querySelector("[data-kitchen-item-name]").value.trim(),unit:row.querySelector("[data-kitchen-item-unit]").value.trim()}:{id:row.dataset.tempId,previous:Number(row.dataset.tempPrevious)};
+    if(create&&(!extra.name||!extra.unit))throw Error("Enter an item name and unit.");
+    busy=true;b.disabled=true;
+    try{
+     await call("/api/ops/kitchen/event-item","POST",{action:create?"create":"quantity",eventId,zone,quantity,...extra});
+     dispatchUpdates?.postMessage("warehouse-requirements-saved");
+     if(profile===getProfile()&&state.zone===zone&&row.isConnected){await loadKitchen();render();say("Event quantity saved.",true);}
+    }finally{busy=false;b.disabled=false;}
+    return;
    }
    if(a.startsWith("kitchen-item-")){
     if(busy||state.kitchenCatalogueEditable!==true||!["GREEN","PURPLE"].includes(state.zone))return;
@@ -3211,7 +3338,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(existing)existing.insertAdjacentHTML("beforeend",hallInstructionRow(item));else table.insertAdjacentHTML("beforeend",hallInstructionGroup(location,[item]));
     const note=table.querySelector('[data-hall-row="'+item.index+'"] textarea');if(note){mountRichNote(note);note.richEditor?.focus();}return;
    }
-   if(a==="apply-event-template"||["add-itinerary","remove-itinerary","toggle-itinerary","add-hall","remove-hall","add-supplier","remove-supplier"].includes(a)){
+   if(a==="apply-event-template"||["add-itinerary-evening","add-itinerary","remove-itinerary","toggle-itinerary","add-hall","remove-hall","add-supplier","remove-supplier"].includes(a)){
     const form=host()?.querySelector('[data-ops-form="event"]');
     if(!form)return;
     const omitted=a==="remove-hall"?[...form.querySelectorAll("[data-hall-row]")].find(n=>n.dataset.hallRow===b.dataset.index):null;
@@ -3225,7 +3352,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }else{
      const list=a.includes("itinerary")?draft.itinerary:a.includes("hall")?draft.hallSetup:draft.supplierPlan;
      if(a.startsWith("add-")){
-      if(a==="add-itinerary")list.push({start:"",end:"",activity:"",session:"",hall:e?.hall||"",team:"Operations",notes:""});
+      if(a==="add-itinerary-evening"){
+       const entry=eveningArrival(draft.eventInfo?.sessions||source.sessions||e?.sessions||[],list);
+       if(entry)list.push(entry);
+      }
+      if(a==="add-itinerary")list.push({start:"",end:"",activity:"",session:"",hall:e?.hall||"",team:"",notes:""});
       if(a==="add-hall"){
        const session=b.dataset.hallSession??draft.eventInfo?.sessions?.[0]?.name??"";
        const meal=draft.eventInfo?.sessions?.find(x=>x.name===session);
@@ -3569,7 +3700,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   finally{alertBusy=false;}
  }
  const refreshVisibleBlue=()=>{
-  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy&&!busy&&!host().querySelector("input:focus,select:focus,textarea:focus"))refresh().catch(showError);
+  if(state.mode==="dispatch"&&state.zone==="BLUE"&&state.view!=="settings"&&getProfile()&&host()&&!host().hidden&&!blueBusy&&!busy&&!host().querySelector("details[open] [data-zone-filter],input:focus,select:focus,textarea:focus"))refresh().catch(showError);
  };
  if(dispatchUpdates)dispatchUpdates.onmessage=e=>{
   if(["po-saved","planning-updated","warehouse-requirements-saved"].includes(e.data)){refreshVisibleBlue();void checkDispatchAlert();}
@@ -3578,5 +3709,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   window.addEventListener("focus",()=>{refreshVisibleBlue();void checkDispatchAlert();});
   setInterval(()=>void checkDispatchAlert(),30000);
  }
- return {open};
+ return {open,hasPendingQuantities:()=>state.mode==="dispatch"&&!host()?.hidden&&yellowDraftInputs().length>0};
+}
+
+export function sheetFloorArrival(staffing,event){
+ // The queue only supplies event metadata. Use confirmed, assigned floor rows from the sheet.
+ if(!Array.isArray(staffing?.rows))return firstFloorArrival(event||{});
+ return firstFloorArrival({waiterShifts:staffing.rows.filter(row=>row.role==='Floor Staff'&&!row.suggestedTiming&&Number(row.count)>0)});
 }

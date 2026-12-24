@@ -49,10 +49,16 @@ const table=(rows,widths=cols)=>
  '<w:tblLayout w:type="fixed"/>'+borderless+'</w:tblPr><w:tblGrid>'+
  widths.map(w=>'<w:gridCol w:w="'+twip(w)+'"/>').join("")+'</w:tblGrid>'+rows.join("")+'</w:tbl>';
 
+// A mixed event may legitimately order the same product in a different
+// session. Use the saved exclusion list, not every external requirement.
+function procurementRows(snapshot){
+ const excluded=new Set((snapshot.excludedSupplyProductIds||[]).map(String));
+ return snapshot.order.filter(row=>!excluded.has(String(row.id))&&n(row.quantity)>0);
+}
 export function supplierItems(snapshot,source,ingredientsById={}){
  if(!snapshot||!Array.isArray(snapshot.order))throw Error("INVALID_SAVED_SNAPSHOT");
  if(!validPOSource(source))throw Error("INVALID_SUPPLIER_SOURCE");
- const filtered=snapshot.order.filter(row=>row.source===source&&n(row.quantity)>0);
+ const filtered=procurementRows(snapshot).filter(row=>row.source===source);
  const seen=new Set();
  const rows=filtered.map(row=>{
   const id=String(row.id??""),quantity=n(row.quantity);
@@ -118,7 +124,7 @@ export function supplierExportTable(snapshot,source,masters={},halls=snapshot?.m
 }
 export function exportSuppliers(snapshot){
  if(!snapshot||!Array.isArray(snapshot.order))throw Error("INVALID_SAVED_SNAPSHOT");
- return [...new Set(snapshot.order.filter(x=>n(x.quantity)>0).map(x=>String(x.source)))].filter(validPOSource).sort();
+ return [...new Set(procurementRows(snapshot).map(x=>String(x.source)))].filter(validPOSource).sort();
 }
 export function validExportFields(fields){
  if(!fields||typeof fields!=="object"||Array.isArray(fields))throw Error("INVALID_EXPORT_FIELDS");

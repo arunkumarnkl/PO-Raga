@@ -21,6 +21,40 @@ function entries(value,limit){
 
 const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||"")&&!Number.isNaN(Date.parse(value+"T12:00:00Z"));
 const validTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value||"");
+// All PO types share the same local service day and delivery ceiling.
+export function firstFloorArrival(event={}){
+ const times=(event.waiterShifts||[]).filter(row=>row.count==null||Number(row.count)>0).map(row=>row.start).filter(validTime);
+ return times.sort()[0]||(validTime(event.firstArrival)?event.firstArrival:"");
+}
+export function deliveryLimit(date,arrival){
+ if(!validDate(date)||!validTime(arrival))return null;
+ const day=new Date(date+"T00:00:00Z");
+ if(day.toISOString().slice(0,10)!==date)return null;
+ const minutes=Number(arrival.slice(0,2))*60+Number(arrival.slice(3));
+ day.setUTCMinutes(minutes-30);
+ return {date:day.toISOString().slice(0,10),time:day.toISOString().slice(11,16),crossesMidnight:minutes<30};
+}
+export function deliveryProblem(event,info,confirmed=false){
+ const arrival=firstFloorArrival(event)||info.floorArrival;
+ const limit=deliveryLimit(event.date,arrival);
+ if(!limit)return "Enter the first floor staff arrival time and event date before saving.";
+ if(!validDate(info.deliveryDate)||!validTime(info.deliveryTime))return "Enter the delivery date and time.";
+ if(info.deliveryDate+" "+info.deliveryTime>limit.date+" "+limit.time)return "Choose delivery by "+limit.date+" at "+limit.time+" (30 minutes before floor staff arrive).";
+ if(limit.crossesMidnight&&!confirmed)return "Confirm delivery on the evening before floor staff arrive.";
+ return "";
+}
+export function confirmPODelivery(event,info,ask){
+ const problem=deliveryProblem(event,info,true);
+ if(problem)return problem;
+ if(deliveryProblem(event,info)&&!ask("Floor staff arrive just after midnight. Confirm earlier delivery on "+info.deliveryDate+" at "+info.deliveryTime+"?"))return "Earlier delivery was not confirmed.";
+ return "";
+}
+export function deliveryHint(event,limit){
+ if(!limit)return "Enter the first floor staff arrival to calculate delivery.";
+ const access=event.calc?.accessTime;
+ return "Latest delivery "+limit.date+" at "+limit.time+" · 30 minutes before floor staff arrive."+
+ (validTime(access)&&limit.date===event.date&&limit.time<access?" Check venue access at "+access+" before booking.":"");
+}
 export function cleanCCLGLogistics(raw={}){
  const x=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
  const deliveryDate=cleanText(x.deliveryDate,10),pickupDate=cleanText(x.pickupDate,10);
@@ -29,16 +63,31 @@ export function cleanCCLGLogistics(raw={}){
  for(const t of [deliveryTime,pickupTime])if(t&&!validTime(t))throw Error("Enter delivery and pickup times in HH:MM format.");
  return {
   deliveryDate,deliveryTime,pickupDate,pickupTime,
+  ...(validTime(x.floorArrival)?{floorArrival:x.floorArrival}:{}),
   deliveryAddress:cleanText(x.deliveryAddress,350),
   contactName:cleanText(x.contactName,100),
   contactPhone:cleanText(x.contactPhone,40),
   instructions:cleanText(x.instructions,350)
  };
 }
+// The planning arrival is not a supplier booking; offer an explicit draft suggestion.
+export function cclgDeliverySuggestion(event={}){
+ const limit=deliveryLimit(event.date,firstFloorArrival(event));
+ if(limit)return {date:limit.date,time:limit.time};
+ if(!validDate(event.date)||!validTime(event.arrivalTime))return null;
+ const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+ const access=event.operationalTimingVersion===1&&validTime(event.calc?.accessTime)?minutes(event.calc.accessTime):null;
+ const suggested=Math.max(minutes(event.arrivalTime)-30,access??-30);
+ const day=new Date(event.date+"T12:00:00Z");
+ if(suggested<0)day.setUTCDate(day.getUTCDate()-1);
+ const t=(suggested+1440)%1440;
+ return {date:day.toISOString().slice(0,10),time:String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")};
+}
 export function defaultCCLGLogistics(event={},venue={},stored={}){
  // The saved order always wins. Defaults are suggestions, never invented times.
  const existing=cleanCCLGLogistics(stored);
  const day=validDate(event.date)?event.date:"";
+ const floorArrival=firstFloorArrival(event)||existing.floorArrival,limit=deliveryLimit(day,floorArrival);
  const finish=validTime(event.calc?.eventFinish)?event.calc.eventFinish:validTime(event.calc?.barClose)?event.calc.barClose:"";
  let pickupDate=day;
  if(finish&&validTime(event.arrivalTime)&&finish<=event.arrivalTime&&day){
@@ -46,8 +95,9 @@ export function defaultCCLGLogistics(event={},venue={},stored={}){
   pickupDate=next.toISOString().slice(0,10);
  }
  return {
-  deliveryDate:existing.deliveryDate||day,
-  deliveryTime:existing.deliveryTime|| (validTime(event.deliveryTime)?event.deliveryTime:""),
+  ...(floorArrival?{floorArrival}:{}),
+  deliveryDate:existing.deliveryDate||limit?.date||day,
+  deliveryTime:existing.deliveryTime||limit?.time|| (validTime(event.deliveryTime)?event.deliveryTime:""),
   pickupDate:existing.pickupDate||pickupDate,
   pickupTime:existing.pickupTime||finish,
   deliveryAddress:existing.deliveryAddress||event.deliveryAddress||venue.address||"",
@@ -187,6 +237,23 @@ export function serviceChoiceKeys(style,name){
 export function missingServiceChoices(settings,name){
  const choices=settings.choiceReview||{};
  return serviceChoiceKeys(settings.style,name).filter(key=>typeof choices[key]!=="boolean"||(choices[key]===true&&["white","colour","bowlFork"].includes(key)&&!(Number.isSafeInteger(settings[key])&&settings[key]>0)));
+}
+// Preserve unchanged legacy orders, but require explicit reviews for every
+// session when a CCLG order is finalised or amended.
+export function assertFinalCCLGServiceChoices(order,previous,sessions=[],previousSessions=[]){
+ if(!order?.finalised)return;
+ const names=sessions.map(s=>s.name),priorNames=previousSessions.map(s=>s.name);
+ if(previous?.finalised&&JSON.stringify(names)===JSON.stringify(priorNames)){
+  try{
+   if(JSON.stringify(cleanOrder(order,"CCLG"))===JSON.stringify(cleanOrder(previous,"CCLG")))return;
+  }catch{/* An invalid historical order must be reviewed before amendment. */}
+ }
+ if(!names.length||new Set(names).size!==names.length)throw Error("Confirm CCLG service choices for every meal session.");
+ for(const name of names){
+  const settings=order.sessions?.[name];
+  if(!settings||missingServiceChoices(settings,name).length)throw Error("Confirm all required service choices and quantities for "+name+".");
+ }
+ if(Object.keys(order.sessions||{}).some(name=>!names.includes(name)))throw Error("Review CCLG sessions against the current event.");
 }
 export function cleanOrder(raw,kind="CCLG"){
  if(!raw)return null;
@@ -361,6 +428,18 @@ export function formula(expr,g,t){
  if(!m[2])return base;
  if(m[4])return Math.ceil(base*(m[2]==="/"?n:m[2]==="+"?100+n:100-n)/100);
  return Math.ceil(m[2]==="/"?base/n:m[2]==="+"?base+n:base*n);
+}
+// Reference counts are advisory: never replace a saved manual table count.
+export function cclgTableReference(event,session){
+ const input=event.cclgInputs||{},floor=input.floorBasis?.find(x=>x.session===session.name);
+ const drinks=input.drinksTables?.[session.name];
+ const hasDrinks=Number.isSafeInteger(drinks)&&drinks>=0;
+ const complete=!!(floor?.complete&&floor.hasLayout);
+ return {drinks:hasDrinks?drinks:null,floor:complete?floor.tables:null,preferred:complete?floor.tables:hasDrinks?drinks:null,source:complete?"Floor plan":hasDrinks?"Drinks PO":""};
+}
+export function duplicateCCLGCategories(event,kind){
+ const contains=(order,category)=>(order?.deliveries||[]).some(d=>Number(d.qty)>0&&items[d.id]?.[0]===category);
+ return kind==="CCLG"?["Linen","Furniture"].filter(c=>contains(event[c.toLowerCase()],c)):["Linen","Furniture"].includes(kind)&&contains(event.cclg,kind)?[kind]:[];
 }
 // Shared session defaults for PO and independent venue preparation.
 export function cclgSessionSettings(event,session,saved){

@@ -144,7 +144,7 @@ nav button[aria-current=page],button.primary:hover:not(:disabled){background:var
 .staff-shifts li{margin-top:5px}
 .staff-shifts li+li{border-top:1px solid var(--line);padding-top:5px}
 .staff-shifts span{white-space:nowrap}
-/* Unified workspace theme: the Planning module inherits the PO shell theme inside its shadow root. */
+/* Inherit the PO shell theme inside the Planning shadow root. */
 :host([data-po-theme="plum"]){--navy:#31224f;--blue:#6245a6;--pale:#f3effc;--grid:#d9cce9;--line:#e6e0f2;background:#f8f5fc;color:var(--text)}
 :host([data-po-theme="sage"]){--navy:#244b38;--blue:#306148;--pale:#eef2f0;--grid:#cddcd2;--line:#dce5e0;background:#f3f7f4;color:var(--text)}
 :host([data-po-theme="gold"]){--navy:#553716;--blue:#7a4e19;--pale:#f4f0ec;--grid:#e0d3c5;--line:#e9e2d9;background:#F7F7F7;color:var(--text)}
@@ -170,15 +170,16 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
 .cclg-session-tabs span,.cclg-tools span{color:var(--muted);font-size:12px}
 #cclg-work label{display:inline-flex;align-items:center;gap:5px;margin:0;min-width:0}
 #cclg-work input,#cclg-work select{box-sizing:border-box;min-width:0;padding:3px 5px;margin:0;max-width:100%;font-size:12px}
-#cclg-work input[type="number"]{width:64px;text-align:right}
+#cclg-work input[type="number"]{width:64px;text-align:right;appearance:textfield}
+#cclg-work input[type=number]::-webkit-inner-spin-button,#cclg-work input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
 #cclg-work input[type="checkbox"]{width:15px;height:15px;flex:none;accent-color:var(--blue)}
-#cclg-work label input[type="text"]{width:135px}
+#cclg-work label input[type="text"]{width:135px}#cclg-work .cclg-logistics-grid label{display:grid}#cclg-work .cclg-logistics-grid :is(input[type=text],textarea){width:100%;min-width:0;box-sizing:border-box}
 .cclg-facilities{padding:6px 8px;background:var(--pale);border-radius:5px}
 .cclg-facility{padding:2px 5px;background:var(--paper);border:1px solid var(--line);border-radius:4px;font-size:12px}
 .cclg-reuse-settings{border-top:1px solid var(--line);padding-top:6px;margin-top:8px}
 .cclg-reuse-settings label{font-weight:650}
 .cclg-reuse-settings p{font-size:12px}
-#cclg-work .grid{border-radius:5px}
+#cclg-work .grid{border-radius:5px}.cclg-availability-summary summary{cursor:pointer;font-weight:650}.cclg-availability-summary ul{margin:4px 0;padding-left:20px}
 #cclg-work table{font-size:12px}
 #cclg-work td,#cclg-work th{padding:4px 6px;border-right:0}
 #cclg-work td strong{font-weight:650}
@@ -389,9 +390,7 @@ dialog.staff-planner-wide #drawer-content{padding:10px 13px 20px}
 .cclg-extra-row select[data-extra-base]{width:calc(100% - 32px);display:inline-block;font-size:11px;min-height:27px}
 .cclg-extra-row .cclg-extra-remove{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;border:1px solid var(--line);background:transparent;color:var(--danger,#853b3b);padding:0;min-height:23px;height:23px;width:23px;margin-left:4px;font-size:16px;font-weight:600}
 .cclg-extra-row :is(input[data-extra-line="variety"],select[data-extra-line="source"]){width:100%;min-width:0;font-size:11px;min-height:27px;height:27px;padding:3px 5px}
-/* Unified Operations contrast correction (shadow-root-local).
-Global dashboard CSS cannot select controls inside #planning-host.shadowRoot.
-Kept screen-only so printable Planning/Purchase Order documents remain white. */
+/* Shadow-root contrast; screen only, preserve printing. */
 @media screen {
 :host([data-ops-unified="true"]) {
 --navy:#13243a; --text:#edf3fc; --muted:#bdcadb; --blue:#eac577;
@@ -434,8 +433,7 @@ background:#8a6333!important;color:#fff!important;border-color:#d7ab63!important
 outline:2px solid var(--ops-planning-accent);outline-offset:2px
 }
 }
-/* Unified planning shadow-root palette. The main app cannot style inside this root.
-Match Admin Appearance across Planning, Staffing, CCLG, Linen, Furniture and Ice. */
+/* Share Admin Appearance across Planning and category POs. */
 @media screen {
 :host([data-ops-unified="true"]) {
 --plan-bg:#f3f7f3;--plan-surface:#ffffff;--plan-soft:#e8f0e9;
@@ -530,15 +528,15 @@ vertical-align:middle;font-size:11px;
 #cclg-work .cclg-meal-matrix tbody td:first-child,
 #cclg-work .cclg-meal-matrix thead th:first-child {
 position:sticky;left:0;z-index:3;background:var(--paper);
-min-width:165px;max-width:215px;white-space:normal;
+width:180px;min-width:180px;max-width:180px;white-space:normal;
 }
 #cclg-work .cclg-meal-matrix thead th:first-child{z-index:4;background:var(--pale)}
 #cclg-work .cclg-meal-matrix tr.cclg-category th {
 position:static;background:var(--pale);color:var(--text);
 font-weight:700;text-align:left;white-space:nowrap;
 }
-#cclg-work .cclg-meal-matrix tbody td:nth-child(2) {min-width:145px;max-width:210px}
-#cclg-work .cclg-meal-matrix tbody td:nth-child(3) {min-width:145px;max-width:205px}
+#cclg-work .cclg-meal-matrix tbody td:nth-child(2) {width:160px;min-width:160px;max-width:160px}
+#cclg-work .cclg-meal-matrix tbody td:nth-child(3) {width:160px;min-width:160px;max-width:160px}
 #cclg-work .cclg-meal-matrix td:nth-child(2) :is(input,select),
 #cclg-work .cclg-meal-matrix td:nth-child(3) select {width:100%;max-width:195px}
 #cclg-work .cclg-meal-matrix .cclg-meal-cell {min-width:75px;max-width:85px;text-align:center}
@@ -559,9 +557,7 @@ background:var(--pale);color:var(--text);
 outline:2px solid var(--blue);outline-offset:1px;
 }
 }
-/* Default integrated Planning/Staffing appearance.
-The Planning app is mounted in a Shadow DOM, so parent UI colour rules
-cannot be relied upon for labels, times, popovers and report tabs. */
+/* Shadow DOM needs explicit label, popover and report colours. */
 @media screen {
 :root {
 --navy:#000;--text:#000;--muted:#000;--blue:#000;
@@ -764,8 +760,7 @@ color:#f1f6f9!important;-webkit-text-fill-color:#f1f6f9!important;caret-color:#f
 .five-week-grid [hidden]{display:none!important}
 .five-week-range{font-size:.85rem;margin:5px 0}
 @media print{.five-week-grid thead th{position:static}.five-move{display:none!important}.grid:has(>.five-week-grid){max-height:none;overflow:visible}}
-/* Explicit surface/text pairs for the guided PO and milestone strip.
-Screen-only: preserve the existing print palette. */
+/* Guided PO and milestones: screen-only surface/text pairs. */
 @media screen {
 :host([data-ops-unified="true"]) :is(.cclg-event,.cclg-panel,.cclg-logistics,.cclg-facilities,.cclg-facility,.milestones){
 background:var(--plan-surface,#fff)!important;color:var(--plan-text,#222)!important;
@@ -904,18 +899,18 @@ color-scheme:light!important;
 .staff-person-actions{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}.staff-chef-editor{max-width:900px;margin:6px 0;padding:8px;border:1px solid var(--plan-border,#ccc);border-radius:6px}.staff-chef-editor table{width:100%;table-layout:auto}.staff-chef-editor select{max-width:220px}.staff-chef-editor input[type=number]{max-width:70px}.staff-chef-editor .ops-work-grid{overflow-x:auto}.staff-chef-editor h3{margin:4px 0}.staff-chef-editor p{margin:4px 0}
 /* Embedded planning must fit the available workspace, not the monitor width. */
 @media screen{
- :host([data-ops-unified=true]){display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;container-type:inline-size}
- :host([data-ops-unified=true]) :is(main,.panel,.planning-period-bar,.planning-period-toolbar,.compact-plan-filters,.report-controls,.grid,.staff-live-table-wrap){min-width:0;max-width:100%;box-sizing:border-box}
- :host([data-ops-unified=true]) .planning-period-bar>.planning-period-toolbar{flex-wrap:wrap;overflow-x:visible;gap:4px!important}
- :host([data-ops-unified=true]) .planning-period-toolbar>*{flex:0 1 auto;min-width:0;max-width:100%}
- :host([data-ops-unified=true]) .planning-period-toolbar :is(button,select,input){max-width:100%}
- :host([data-ops-unified=true]) :is(.grid,.staff-live-table-wrap){overflow-x:auto}
- :host([data-ops-unified=true]) :is(.compact-plan-filters,.report-controls) label{min-width:0;max-width:100%}
- @container (max-width:900px){
-  :host([data-ops-unified=true]) .planning-period-toolbar #active-plan{max-width:min(215px,100%)}
-  :host([data-ops-unified=true]) .compact-plan-filters{gap:4px}
-  :host([data-ops-unified=true]) .compact-weekly :is(th,td){padding-inline:4px}
- }
+:host([data-ops-unified=true]){display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;container-type:inline-size}
+:host([data-ops-unified=true]) :is(main,.panel,.planning-period-bar,.planning-period-toolbar,.compact-plan-filters,.report-controls,.grid,.staff-live-table-wrap){min-width:0;max-width:100%;box-sizing:border-box}
+:host([data-ops-unified=true]) .planning-period-bar>.planning-period-toolbar{flex-wrap:wrap;overflow-x:visible;gap:4px!important}
+:host([data-ops-unified=true]) .planning-period-toolbar>*{flex:0 1 auto;min-width:0;max-width:100%}
+:host([data-ops-unified=true]) .planning-period-toolbar :is(button,select,input){max-width:100%}
+:host([data-ops-unified=true]) :is(.grid,.staff-live-table-wrap){overflow-x:auto}
+:host([data-ops-unified=true]) :is(.compact-plan-filters,.report-controls) label{min-width:0;max-width:100%}
+@container (max-width:900px){
+:host([data-ops-unified=true]) .planning-period-toolbar #active-plan{max-width:min(215px,100%)}
+:host([data-ops-unified=true]) .compact-plan-filters{gap:4px}
+:host([data-ops-unified=true]) .compact-weekly :is(th,td){padding-inline:4px}
+}
 }
 @media screen{
 :host([data-po-theme=dark]),:host([data-theme=dark]){--quantity-suggested:#e5c65e;--quantity-accepted:#9bdfad}
@@ -924,12 +919,12 @@ color-scheme:light!important;
 }
 /* Restore vertical column dividers in the unified shadow-root workspaces. */
 @media screen {
- :host([data-po-theme][data-ops-unified=true]) #planning-shell table > :is(thead,tbody,tfoot) > tr > :is(th,td) {
-  border-inline-end:1px solid var(--plan-border,var(--grid,#b4b0b8))!important;
- }
- :host([data-po-theme][data-ops-unified=true]) #planning-shell table > :is(thead,tbody,tfoot) > tr > :is(th,td):last-child {
-  border-inline-end:0!important;
- }
+:host([data-po-theme][data-ops-unified=true]) #planning-shell table > :is(thead,tbody,tfoot) > tr > :is(th,td) {
+border-inline-end:1px solid var(--plan-border,var(--grid,#b4b0b8))!important;
+}
+:host([data-po-theme][data-ops-unified=true]) #planning-shell table > :is(thead,tbody,tfoot) > tr > :is(th,td):last-child {
+border-inline-end:0!important;
+}
 }
 /* Formula worksheet values follow the same calculated / edited colour convention. */
 [data-matrix-result],[data-staff-qty]{display:block;color:var(--quantity-suggested,#806000);font-weight:600}
@@ -950,46 +945,51 @@ color-scheme:light!important;
 @media(max-width:900px){.staffing-period-bar,.staffing-period-bar>.tools{flex-wrap:wrap}.staffing-period-bar>.tools{justify-content:flex-start}}
 /* CONSOLIDATED GOLD PLANNING GRID */
 @media screen {
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen table {
-  border-collapse:collapse;
-  border-spacing:0;
-  border:1px solid #9b7317!important;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen table :is(th,td) {
-  border:1px solid #9b7317!important;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen table th {
-  background-color:#f4e8c8!important;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge) {
-  --status-bg:#ffebba;
-  --status-ink:#634500;
-  background:var(--status-bg)!important;
-  color:var(--status-ink)!important;
-  box-shadow:none!important;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.green) {
-  --status-bg:#d8ead2;
-  --status-ink:#245532;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.blue) {
-  --status-bg:#deebf8;
-  --status-ink:#183f64;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.red) {
-  --status-bg:#f6dddd;
-  --status-ink:#722823;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.grey) {
-  --status-bg:#ece9e0;
-  --status-ink:#393633;
- }
- :host([data-po-theme="gold"][data-ops-unified="true"]) #screen .po-status-cell > .badge {
-  background:transparent!important;
-  color:var(--status-ink,inherit)!important;
-  border-color:transparent!important;
-  box-shadow:none!important;
-  text-shadow:none!important;
- }
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen table {
+border-collapse:collapse;
+border-spacing:0;
+border:1px solid #9b7317!important;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen table :is(th,td) {
+border:1px solid #9b7317!important;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen table th {
+background-color:#f4e8c8!important;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge) {
+--status-bg:#ffebba;
+--status-ink:#634500;
+background:var(--status-bg)!important;
+color:var(--status-ink)!important;
+box-shadow:none!important;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.green) {
+--status-bg:#d8ead2;
+--status-ink:#245532;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.blue) {
+--status-bg:#deebf8;
+--status-ink:#183f64;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.red) {
+--status-bg:#f6dddd;
+--status-ink:#722823;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen td:has(> .po-status-cell > .badge.grey) {
+--status-bg:#ece9e0;
+--status-ink:#393633;
+}
+:host([data-po-theme="gold"][data-ops-unified="true"]) #screen .po-status-cell > .badge {
+background:transparent!important;
+color:var(--status-ink,inherit)!important;
+border-color:transparent!important;
+box-shadow:none!important;
+text-shadow:none!important;
+}
 }
 .cclg-matrix-scroll[data-display=qty] :is(.matrix-rule-builder,.matrix-builder-fields){display:none}
+
+@media screen{
+ :host table{font-variant-numeric:tabular-nums}
+ :host tbody tr:focus-within{outline:2px solid #80590e;outline-offset:-2px}
+}

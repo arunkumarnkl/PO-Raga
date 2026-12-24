@@ -210,3 +210,27 @@ test("Event notes are integrated without a standalone special instructions tab",
  assert.ok(api.includes("INVALID_MEAL_INSTRUCTIONS"));
  assert.ok(api.includes("delete projected.plannerArrangeNote"));
 });
+
+test("Planner sync uses the displayed sheet revision even if creation options are stale or missing",async()=>{
+ const {fetchEventWorkspaceReads}=await import("../public/operations-workspaces.mjs");
+ for(const fallback of [null,3,5]){
+  const read=await fetchEventWorkspaceReads(async path=>{
+   if(path.endsWith("/create/options")){if(fallback===null)throw Error("options unavailable");return {revision:fallback,canCreate:true};}
+   if(path.endsWith("/event-sheet/test"))return {source:{sharedTiming:{planningRevision:4}}};
+   return {};
+  },"test");
+  assert.equal(read.options.revision,4);
+  assert.equal(read.options.canCreate,fallback!==null);
+ }
+});
+
+test('Horizontal Event Sheet ribbon covers both groups and preserves section names',()=>{
+ const js=text('../public/operations-workspaces.mjs'),css=text('../public/operations-theme.css');
+ const icons=JSON.parse(js.split('const eventIcons=')[1].split(';')[0]);
+ for(const key of ["sheet","management","details","menu","floor","itinerary","setup","drinks","staffing","orders","suppliers","arrangements","personalisation","client-portal","tasting","client","finance","approval-department-handover","prints","other"])assert.ok(icons[key]?.startsWith('M'),key);
+ assert.match(js,/ribbonCounts\[b.dataset.ribbonGroup\]/);
+ assert.ok(js.includes("b.setAttribute('aria-label',b.title)"));
+ assert.ok(css.includes('grid-area:1 / 1 / 2 / -1!important'));
+ assert.ok(css.includes('content:attr(data-step)'));
+ assert.ok(css.includes('overflow:auto hidden!important'));
+});

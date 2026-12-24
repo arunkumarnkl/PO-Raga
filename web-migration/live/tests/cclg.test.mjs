@@ -56,7 +56,7 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  let html="",saved;
  const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const quantities=(jugs,trays)=>({...Object.fromEntries(Object.keys(items).map(id=>[id,0])),SG10:jugs,SG11:trays});
- const event={no:"42",date:"2026-12-12",sessions:[{name:"Lunch",hall:"House",pax:120},{name:"Dinner",hall:"Pavilion",pax:150}],
+ const event={firstArrival:"07:00",no:"42",date:"2026-12-12",sessions:[{name:"Lunch",hall:"House",pax:120},{name:"Dinner",hall:"Pavilion",pax:150}],
   bookings:{CCG:{supplier:"Event Hire"}},cclg:{
    sessions:{Lunch:{style:"Buffet",choiceReview:reviewedBuffet("Lunch"),qty:quantities(3,2)},Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty:quantities(5,4)}},
    lines:{SG10:{source:"",autoRoute:true,reuse:true},SG11:{source:"Warehouse / Unit",autoRoute:false,reuse:true}}}};
@@ -106,7 +106,7 @@ test("Glass quantities auto-round by catalogue crate size separately for each de
  let markup="",saved;
  const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const allZero=()=>Object.fromEntries(Object.keys(items).map(id=>[id,0]));
- const event={no:"GL-32",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:120},{name:"Dinner",hall:"Terrace",pax:45}],
+ const event={firstArrival:"07:00",no:"GL-32",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:120},{name:"Dinner",hall:"Terrace",pax:45}],
   cclg:{sessions:{
    Reception:{style:"Buffet",choiceReview:reviewedBuffet("Reception"),qty:{...allZero(),G100:49}},
    Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty:{...allZero(),G100:1}}
@@ -127,7 +127,7 @@ test("Unknown glass crate size silently uses individual units rather than blocki
  let markup="",saved;
  const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G100=17;
- const event={no:"GL-33",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:20}],
+ const event={firstArrival:"07:00",no:"GL-33",date:"2026-11-19",sessions:[{name:"Reception",hall:"Main",pax:20}],
   cclg:{sessions:{Reception:{style:"Buffet",choiceReview:reviewedBuffet("Reception"),qty}},lines:{G100:{sku:"710",source:"Event Hire",autoRoute:false,variety:"Clear"}}}};
  openCCLG({event,venue:{name:"Addington Palace"},products:[{id:"710",name:"Highball Glass",pack:0,locations:["Event Hire"]}],
   suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
@@ -150,7 +150,7 @@ test("CCLG and Linen supplier-ready documents include address, contact, delivery
 
 test("Linen PO opens with every linen product even when no quantity was calculated",async()=>{
  let html="";const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
- const event={no:"LIN-001",date:"2026-11-21",sessions:[{name:"Breakfast",hall:"West",pax:80}],
+ const event={firstArrival:"07:00",no:"LIN-001",date:"2026-11-21",sessions:[{name:"Breakfast",hall:"West",pax:80}],
   bookings:{Linen:{supplier:"UKLinen"},CCG:{supplier:"Celebration"}}};
  openCCLG({event,venue:{name:"Sample Venue"},products:[],suppliers:[{name:"UKLinen",types:["LINEN"]},{name:"Celebration",types:["CCLG"]}],
   kind:"Linen",show:(_title,body)=>{html=body;},host:()=>root,save:async()=>true});
@@ -171,7 +171,7 @@ test("Linen PO opens with every linen product even when no quantity was calculat
 test("CCLG glass selection is mapped internally to the correct SKU and routes list suppliers plus Warehouse",async()=>{
  let html="",saved;const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const zero=Object.fromEntries(Object.keys(items).map(id=>[id,0]));zero.G100=41;
- const event={no:"CC-002",date:"2026-11-21",sessions:[{name:"Dinner",hall:"Main",pax:80}],
+ const event={firstArrival:"07:00",no:"CC-002",date:"2026-11-21",sessions:[{name:"Dinner",hall:"Main",pax:80}],
   bookings:{CCG:{supplier:"Celebration"}},
   cclg:{sessions:{Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty:zero}},
    lines:{G100:{sku:"wrong",source:"",autoRoute:true,variety:"Regular"}}}};
@@ -204,7 +204,7 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
  let html="",saved;
  const status={textContent:""},root={querySelectorAll:()=>[],querySelector:s=>s==='[role="status"]'?status:null};
  const qty=Object.fromEntries(Object.keys(items).map(id=>[id,0]));qty.G100=14;
- const event={no:"NO-SWAP",date:"2026-11-21",sessions:[{name:"Dinner",hall:"Main",pax:14}],
+ const event={firstArrival:"07:00",no:"NO-SWAP",date:"2026-11-21",sessions:[{name:"Dinner",hall:"Main",pax:14}],
   bookings:{CCG:{supplier:"Celebration"}},cclg:{sessions:{Dinner:{style:"Buffet",choiceReview:reviewedBuffet("Dinner"),qty}}}};
  openCCLG({event,venue:{name:"Example"},products:[
   {id:"glass-a",name:"Highball Glass Clear",pack:24,locations:["Celebration"]},
@@ -224,7 +224,7 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
 
 test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves supplier-ready delivery lines",async()=>{
  let markup="",saved;const status={textContent:""},root={querySelectorAll:()=>[],querySelector:q=>q==='[role="status"]'?status:null};
- const event={no:"ICE-42",date:"2026-11-21",sessions:[{name:"Dinner",pax:250,hall:"Ballroom"}],
+ const event={firstArrival:"07:00",no:"ICE-42",date:"2026-11-21",sessions:[{name:"Dinner",pax:250,hall:"Ballroom"}],
   bookings:{Ice:{supplier:"Warehouse / Unit",unitQty:18,status:"Supplier assigned"}}};
  const venue={name:"Example Hotel",hire:"Dry Hire",facilities:{Ice:{status:"Provided"},CCLG:{status:"Not provided"}}};
  openCCLG({kind:"Ice",event,venue,products:[],suppliers:[{name:"Chill Supplies",types:["ICE"]}],

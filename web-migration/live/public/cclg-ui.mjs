@@ -1,12 +1,12 @@
 import {saveNotice,errorPopup} from "./save-notice.mjs";
-import {cclgSessionSettings,serviceChoiceKeys,missingServiceChoices} from "./cclg-engine.mjs";
+import {deliveryHint,firstFloorArrival,deliveryLimit,confirmPODelivery,cclgTableReference,cclgSessionSettings,serviceChoiceKeys,missingServiceChoices} from "./cclg-engine.mjs";
 import {quantityCellState,paintQuantityCell} from "./quantity-cell.mjs";
 import {mountSupplierQuotes,reviewedDelivery,cclgDeliveryKey} from "./cclg-supplier-quote.mjs";
 import "./planning-engine.mjs";
 import {reusableItem,financeCustomDeliveries,cleanFinanceCustomLines,hallRouteDecision,routedHallDeliveries,cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,venueItemException,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
-import {cclgVariantLabel,defaultCCLGVariant,cclgRouteAvailable,cclgRouteLabel,resolveThaliProduct,thaliProductType,cclgAvailabilityWarnings} from "./cclg-variant-selection.mjs";
+import {cclgVariantLabel,defaultCCLGVariant,cclgRouteAvailable,cclgRouteLabel,resolveThaliProduct,typedCCLGItem,typedCCLGMaterial,explicitTypedCCLGProduct,thaliLineMaterialError,cclgAvailabilityWarnings} from "./cclg-variant-selection.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
 export {cclgVariantLabel} from "./cclg-variant-selection.mjs";
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
@@ -14,7 +14,7 @@ const stages=["Event setup","Service choices","Edit quantities","Review & save"]
 const categories=["Cutlery","Crockery","Linen","Glass Ware","Service Gears","Coffee/Tea","Furniture","Ice","Warehouse"];
 const categoryName={ "Glass Ware":"Glassware","Service Gears":"Service equipment","Coffee/Tea":"Tea & coffee" };
 const auto="__venue_profile__";
-export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,locations,unitInventory={},productLinks={},formulaRules={},supplierCatalogue=null,show,host,save,reviewEmail,close,standalone=false,kind="CCLG"}){
+export function openCCLG({event,venue,products,suppliers,locations,unitInventory={},productLinks={},formulaRules={},supplierCatalogue=null,show,host,save,reviewEmail,close,standalone=false,kind="CCLG"}){
  const linen=kind==="Linen",furniture=kind==="Furniture",ice=kind==="Ice",singleCategory=linen||furniture||ice,mealMatrix=kind==="CCLG",title="Build "+kind+" PO";
  const order=cleanOrder(event.cclg,kind)||{sessions:{},lines:{},extraLines:[],reuseService:true};
  let savedOrder=order.finalised?structuredClone(order):null,savedNumber=event.no||event.reference||"";
@@ -46,7 +46,15 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   order.lines[id]={source:ice?assignedSupplier||"":"",autoRoute:!ice,variety:"",sku:matches.length===1?matches[0].id:"",reuse:reusable&&reusableItem(id,order)};
  }
  const mapped=id=>productLinks[id]||null;
- const variantCandidates=id=>mapped(id)||(items[id]?.[0]==="Glass Ware"?products.filter(p=>patterns[Number(id.slice(1))-100]?.test(p.name)):id==="THALI"||id==="KATORI"?equipmentProducts.filter(p=>String(p.name||"").toLowerCase().includes(id==="THALI"?"thali":"katori")):[]);
+ const variantCandidates=id=>{
+  const candidates=mapped(id)||(items[id]?.[0]==="Glass Ware"?products.filter(p=>patterns[Number(id.slice(1))-100]?.test(p.name)):[]);
+  return typedCCLGItem(id)?candidates.filter(p=>typedCCLGMaterial(id,p)):candidates;
+ };
+ const typedChoices=id=>[["","Choose "+(id==="THALI"?"Thali plate":"Katori")+" product"],...variantCandidates(id).map(p=>[String(p.id),p.name+" · "+(p.variant||typedCCLGMaterial(id,p))+" · "+p.id])];
+ const setTypedProduct=(id,line,sku)=>{
+  const product=variantCandidates(id).find(p=>String(p.id)===String(sku));
+  line.sku=product?String(product.id):"";line.variety=typedCCLGMaterial(id,product);
+ };
  const iceTypes=[["","Choose ice type"],["Cubed","Cubed ice"],["Crushed","Crushed ice"]];
  const iceTypeOptions=value=>options([...iceTypes,...(value&&!iceTypes.some(([id])=>id===value)?[[value,value+" (legacy — review)"]]:[])],value||"");
  const variantHint=id=>items[id]?.[0]==="Linen"?"e.g. White, Damask":"e.g. Gold, Silver, Black";
@@ -55,6 +63,15 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  for(const [id,[category,name]] of rows){
   const line=order.lines[id];
   if(line.autoRoute===undefined&&!line.source)line.autoRoute=true;
+  if(typedCCLGItem(id)){
+   // No generic or single-candidate default for Katori. A prior explicit
+   // material may resolve uniquely, and Thali is matched to the session below.
+   const sku=explicitTypedCCLGProduct(id,variantCandidates(id),{savedSku:line.sku,savedVariety:line.variety});
+   const before=line.variety;
+   setTypedProduct(id,line,sku);
+   if(!sku)line.variety=before;
+   continue;
+  }
   if(mapped(id)){
    const candidates=mapped(id);
    if(!line.sku)line.sku=defaultCCLGVariant(candidates,name,{savedVariety:line.variety,allowSingle:!explicitReview.has(id)});
@@ -77,14 +94,16 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const quoteSelections=new Map();
  let receiptId="",filter="*",preview="",problems=[],deliverySnapshot=[],venueSnapshot=[],step=0,sessionIndex=0,busy=false;
  let availabilityNotices=[];
- const logisticsField=(name,label,type="text",hint="")=>type==="time"?`<label>${esc(label)}<select data-logistics="${name}">${options(halfHourChoices(order.logistics[name]),order.logistics[name]||"")}</select></label>`:`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
+ const logisticsField=(name,label,type="text",hint="")=>name==="deliveryAddress"?`<label>${esc(label)}<textarea rows="2" data-logistics="${name}" maxlength="350" placeholder="${esc(hint)}">${esc(order.logistics[name]||"")}</textarea></label>`:name==="floorArrival"||name==="deliveryTime"?`<label>${esc(label)}<input type="time" data-logistics="${name}" value="${esc(order.logistics[name]||"")}"></label>`:type==="time"?`<label>${esc(label)}<select data-logistics="${name}">${options(halfHourChoices(order.logistics[name]),order.logistics[name]||"")}</select></label>`:`<label>${esc(label)}<input data-logistics="${name}" type="${type}" value="${esc(order.logistics[name]||"")}" ${type==="text"?'maxlength="'+(name==="deliveryAddress"||name==="instructions"?350:name==="contactName"?100:40)+'"':""} ${hint?'placeholder="'+esc(hint)+'"':""}></label>`;
+ let proposedDelivery=deliveryLimit(event.date,order.logistics.floorArrival);
  const logisticsEditor=()=>`<section class="cclg-logistics"><h4>Delivery & pickup details</h4><div class="cclg-logistics-grid">
+ ${firstFloorArrival(event)?'<label>First floor staff arrival <strong>'+esc(firstFloorArrival(event))+'</strong></label>':logisticsField("floorArrival","First floor staff arrival","time")}
  ${logisticsField("deliveryDate","Delivery date","date")}${logisticsField("deliveryTime","Delivery time","time")}
  ${logisticsField("pickupDate","Pickup date","date")}${logisticsField("pickupTime","Pickup time · closing / carriages","time")}
  ${logisticsField("deliveryAddress","Venue delivery address","text","Venue address or delivery entrance")}
  ${logisticsField("contactName","Contact on the day")}${logisticsField("contactPhone","Contact telephone","tel")}
  ${logisticsField("instructions","Delivery / pickup instructions","text","Access, loading, collection notes")}
- </div><p class="muted">Editable. Pickup is suggested from Final Carriages or Bar Close when recorded; check actual collection arrangements with the venue and supplier.</p></section>`;
+ </div><p class="muted">${esc(deliveryHint(event,proposedDelivery))}</p>${proposedDelivery&&!order.logistics.deliveryTime?`<button type="button" data-apply-delivery>Use planning suggestion · ${esc(proposedDelivery.date)} ${esc(proposedDelivery.time)}</button>`:""}<p class="muted">Editable. Pickup is suggested from Final Carriages or Bar Close when recorded; check actual collection arrangements with the venue and supplier.</p></section>`;
  const supplierDocument=lines=>renderCCLGPrintDocument({kind,event,venue,order:{...order,deliveries:lines}});
 
  const col=(s)=>order.sessions[s.name];
@@ -134,8 +153,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const total=(id,s)=>col(s).qty[id]??recommended(id,s);
  function syncThaliSelection(){
   if(singleCategory||!order.lines.THALI)return [];
-  const types=[...new Set(sessions.filter(s=>total("THALI",s)>0&&col(s).thali).map(s=>col(s).thaliType||"Steel"))];
-  if(types.length===1){const line=order.lines.THALI;line.sku=resolveThaliProduct(variantCandidates("THALI"),types[0],line.sku);line.variety=types[0];}
+  const line=order.lines.THALI,types=[...new Set(sessions.filter(s=>total("THALI",s)>0&&col(s).thali&&sourceForHall("THALI",line,hall(s))!==venueRoute).map(s=>col(s).thaliType||"Steel"))];
+  if(types.length===1){setTypedProduct("THALI",line,resolveThaliProduct(variantCandidates("THALI"),types[0],line.sku));if(!line.sku)line.variety=types[0];}
   return types;
  }
  const extraLine=key=>order.extraLines.find(x=>x.key===key);
@@ -149,8 +168,9 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
  const externalSummary=(deliveries,glass,pack,active)=>{const external=deliveries.filter(d=>d.source!==venueRoute);if(external.some(d=>d.order===null))return "Confirm crate size";return !external.length?(active?"Venue provided":"—"):external.reduce((n,d)=>n+(d.order||0),0)+(glass?(pack>1?" crates":" each"):"")+(deliveries.some(d=>d.source===venueRoute)?" + venue":"");};
  function checkMapped(id,line,product,deliveries,name,issues){
   if(!deliveries.some(d=>d.qty>0&&d.source!==venueRoute))return;
+  if(typedCCLGItem(id)&&!typedCCLGMaterial(id,product)){issues.add("Choose a classified linked product for "+name+" in Products before finalising.");return;}
   if(id==="BOWLFORK"&&!product){issues.add("Map Small / Oyster Forks in Products to Raga-Unit before finalising.");return;}
-  if(!mapped(id))return;
+  if(!mapped(id)&&!typedCCLGItem(id))return;
   if(!product){issues.add("Choose a linked product variety for "+name);return;}
   if(product.requiresCrateConfirmation)
    issues.add("Confirm glassware crate size in Products: "+product.name);
@@ -176,13 +196,13 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     product?.requiresCrateConfirmation?0:pack,
     reuseWithinHall(id,line,order),h=>sourceForHall(id,line,h));
    checkMapped(id,line,product,deliveries,name,issues);
-   for(const d of deliveries)availabilityRows.push({...d,name:product?.name||name,sku:line.sku,locations:locations?availableFor(id,product,glass,typed):null});
+   for(const d of deliveries)availabilityRows.push({...d,name:product?.name||name,sku:line.sku,...(typed&&product?{variety:typedCCLGMaterial(id,product)}:{}),locations:locations?availableFor(id,product,glass,typed):null});
    if(deliveries.some(d=>!d.source))issues.add("Choose a route for "+name+".");
 
-   if(active&&id==="THALI"&&serviceThaliTypes.length===1&&!line.sku)issues.add("No unique "+serviceThaliTypes[0]+" Thali product linked. Add or classify the correct product in Products before finalising.");
+   if(deliveries.some(d=>d.qty>0&&d.source!==venueRoute)&&id==="THALI"&&serviceThaliTypes.length===1&&!line.sku)issues.add("No unique "+serviceThaliTypes[0]+" Thali product linked. Add or classify the correct product in Products before finalising.");
    if(ice&&active&&!["Cubed","Crushed"].includes(line.variety))issues.add("Select Cubed or Crushed ice for each positive quantity.");
    if(ice&&active&&(line.autoRoute||!line.source))issues.add("Select the ice supplier, Warehouse or venue explicitly.");
-   if(active&&typed&&!line.sku&&!String(line.variety||"").trim())issues.add("Choose or specify the "+(id==="THALI"?"Thali plate":"Katori")+" type before ordering.");
+   if(typed&&product)line.variety=typedCCLGMaterial(id,product);
    for(const d of deliveries){
     if(!d.hall)issues.add("Enter the delivery hall.");
     if(d.source===venueRoute){venueSnapshot.push({hall:d.hall,name:product?.name||name,qty:d.qty});continue;}
@@ -203,8 +223,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    // Registered suppliers remain selectable even without a product availability record.
    const routeOptions=routeChoices(line,route,available);
    const masterTypes=variantCandidates(id);
-   const link=masterTypes.length?`<select data-id="${esc(id)}" data-line="sku" aria-label="Link ${esc(name)} to product">${options([["","Choose linked product"],...masterTypes.map(p=>[String(p.id),p.name+" · "+p.id])],String(line.sku||""))}</select>`:"";
-   const detail=ice?`<select data-variety-choice data-id="${esc(id)}" aria-label="Ice type">${iceTypeOptions(line.variety)}</select>`:`<input data-variety-choice data-id="${esc(id)}" list="variant-${esc(id)}" maxlength="120" aria-label="${esc(name+" product or variety")}" value="${esc(line.variety|| (product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(id)}">${masterTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
+   const link=typed||masterTypes.length?`<select data-id="${esc(id)}" data-line="sku" aria-label="Link ${esc(name)} to product">${options(typed?typedChoices(id):[["","Choose linked product"],...masterTypes.map(p=>[String(p.id),p.name+" · "+p.id])],String(line.sku||""))}</select>`:"";
+   const detail=typed?(masterTypes.length?"":`<small class="muted">Add a classified ${esc(name)} product in Products.</small>`):ice?`<select data-variety-choice data-id="${esc(id)}" aria-label="Ice type">${iceTypeOptions(line.variety)}</select>`:`<input data-variety-choice data-id="${esc(id)}" list="variant-${esc(id)}" maxlength="120" aria-label="${esc(name+" product or variety")}" value="${esc(line.variety|| (product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(id)}">${masterTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
    if(!candidateRows.has(category))candidateRows.set(category,[]);
    const baseSessionInputs=(mealMatrix?sessions.map((meal,j)=>({meal,j})):[{meal:s,j:sessionIndex}]).map(({meal,j})=>{
     const quantity=quantityCellState(recommended(id,meal),col(meal).qty[id]);
@@ -215,11 +235,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
 
   if(!singleCategory&&order.lines.THALI){
    const types=serviceThaliTypes;
-   if(types.length>1)issues.add("Multiple Thali types across sessions: split into explicitly linked product variety rows before finalising the PO.");
    const chosen=variantCandidates("THALI").find(p=>String(p.id)===String(order.lines.THALI.sku));
-   if(types.length===1&&chosen){
-    if(thaliProductType(chosen)!==types[0])issues.add("Selected Thali variety does not match "+types[0]+".");
-   }
+   const mismatch=thaliLineMaterialError(chosen,types);if(mismatch)issues.add(mismatch);
   }
   // Additional varieties are separate saved lines, not overrides of the base
   // formula row. They never inherit an automatic quantity.
@@ -227,8 +244,9 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const {key,category,baseId:id}=extra;
    const selected=!!id&&items[id]?.[0]===category,name=selected?items[id][1]:"";
    const glass=category==="Glass Ware",typed=id==="THALI"||id==="KATORI";
-   const catalogSku=extra.sku||(!mapped(id)&&selected?order.lines[id]?.sku:"")||"";
-   const product=(mapped(id)||(glass?products:typed?equipmentProducts:[])).find(p=>p.id===catalogSku);
+   const catalogSku=extra.sku||(!typed&&!mapped(id)&&selected?order.lines[id]?.sku:"")||"";
+   const product=(typed?variantCandidates(id):mapped(id)||(glass?products:[])).find(p=>String(p.id)===String(catalogSku));
+   if(typed&&product)extra.variety=typedCCLGMaterial(id,product);
    const pack=glass&&Number.isSafeInteger(product?.pack)&&product.pack>1?product.pack:1;
    const counts=sessions.map(sess=>({hall:hall(sess),qty:Number(extra.qty?.[sess.name])||0}));
    const requiredTotal=counts.reduce((sum,c)=>sum+c.qty,0);
@@ -238,9 +256,13 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
     product?.requiresCrateConfirmation?0:pack,
     reuseWithinHall(id,extra,order),h=>sourceForHall(id,extra,h)):[];
    if(selected)checkMapped(id,extra,product,deliveries,name,issues);
-   for(const d of deliveries)availabilityRows.push({...d,name:product?.name||name,sku:catalogSku,locations:locations?availableFor(id,product,glass,typed):null});
+   for(const d of deliveries)availabilityRows.push({...d,name:product?.name||name,sku:catalogSku,...(typed&&product?{variety:typedCCLGMaterial(id,product)}:{}),locations:locations?availableFor(id,product,glass,typed):null});
    if(active&&!selected)issues.add("Choose an item for the added "+(categoryName[category]||category)+" row.");
-   if(active&&!extra.variety.trim())issues.add("Enter a separate variety for "+name+" (additional row).");
+   if(active&&!typed&&!extra.variety.trim())issues.add("Enter a separate variety for "+name+" (additional row).");
+   if(id==="THALI"){
+    const types=sessions.filter(s=>Number(extra.qty?.[s.name])>0&&col(s).thali&&sourceForHall(id,extra,hall(s))!==venueRoute).map(s=>col(s).thaliType||"Steel");
+    const mismatch=thaliLineMaterialError(product,types);if(mismatch)issues.add(mismatch);
+   }
    if(ice&&active&&!["Cubed","Crushed"].includes(extra.variety))issues.add("Choose a separate Cubed or Crushed ice type for the additional row.");
    if(ice&&active&&(extra.autoRoute||!extra.source))issues.add("Manually select the route for additional ice.");
    if(deliveries.some(d=>!d.source))issues.add("Choose a route for "+name+" (additional row).");
@@ -264,7 +286,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const itemCell=`<select data-extra-base="${esc(key)}" aria-label="Additional ${esc(categoryName[category]||category)} item">${options(itemChoices,id)}</select>
     <button type="button" class="cclg-extra-remove" data-remove-extra="${esc(key)}" aria-label="Remove additional variety" title="Remove this variety">×</button>`;
    const extraTypes=variantCandidates(id);
-   const variety=ice?`<select data-variety-choice data-extra-key="${esc(key)}" aria-label="Additional ice type">${iceTypeOptions(extra.variety)}</select>`:`<input data-variety-choice data-extra-key="${esc(key)}" list="variant-${esc(key)}" maxlength="120" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety||(product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(key)}">${extraTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
+   const variety=typed?`<select data-extra-key="${esc(key)}" data-extra-line="sku" aria-label="Additional ${esc(name)} product">${options(typedChoices(id),String(extra.sku||""))}</select>${extraTypes.length?"":`<small class="muted">Add a classified ${esc(name)} product in Products.</small>`}`:ice?`<select data-variety-choice data-extra-key="${esc(key)}" aria-label="Additional ice type">${iceTypeOptions(extra.variety)}</select>`:`<input data-variety-choice data-extra-key="${esc(key)}" list="variant-${esc(key)}" maxlength="120" aria-label="Additional ${esc(name||category)} variety" value="${esc(extra.variety||(product?cclgVariantLabel(product,name):""))}" placeholder="${esc(variantHint(id))}"><datalist id="variant-${esc(key)}">${extraTypes.map(p=>`<option value="${esc(cclgVariantLabel(p,name))}"></option>`).join("")}</datalist>`;
    const routeSelect=`<select data-extra-key="${esc(key)}" data-extra-line="source" aria-label="Additional ${esc(name||category)} route" ${selected?"":"disabled"}>${options([automaticChoice(route),...routeOptions],extra.autoRoute?auto:route)}</select>`;
    const extraSessionInputs=(mealMatrix?sessions:[sessions[sessionIndex]]).map(meal=>{
     const mealQty=extra.qty?.[meal.name];
@@ -308,7 +330,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    const f=venueFacility(venue,k);
    return `<span class="cclg-facility" title="${esc(f.note||"")}"><strong>${esc(k)}</strong> ${esc(f.status==="Unknown"?"Not recorded":f.status)}${f.amount?" · "+esc(f.amount):""}</span>`;
   }).join("")}</div></section>`;
-  const eventSetup=`<label>Default PO supplier <select data-default-supplier>${options([["","Use venue routing"],...supplierNames.map(n=>[n,n]),...(defaultSupplier&&!supplierNames.includes(defaultSupplier)?[[defaultSupplier,defaultSupplier+" (saved)"]]:[])],defaultSupplier)}</select></label>`+logisticsEditor()+table(["Session","Delivery hall","Guests","PO tables","Saved floor plan"],sessions.map((row,j)=>{const f=event.cclgInputs?.floorBasis?.find(x=>x.session===row.name);return `<tr><th scope="row">${esc(row.name)}</th><td>${esc(hall(row)||"Not set")}</td><td class="num">${esc(row.pax)}</td><td class="num">${esc(col(row).tables)}</td><td>${f?.complete&&f.hasLayout?`${esc(f.chairs)} seats · ${esc(f.roundTables)} round/cabaret · ${esc(f.rectangularTables)} rectangular${!ice&&Number(col(row).tables)!==f.tables?` <button type="button" data-apply-floor-basis="${j}">Apply ${esc(f.tables)} tables</button>`:""}`:f?.hasLayout?"Review guest/hall mismatch or incomplete seating":"No complete saved layout"}</td></tr>`;}).join(""))+`<p class="muted">Floor plan counts are references for equipment and linen. Confirm table dimensions, chair type and supplier availability before ordering. Existing manual quantities are retained.</p>`;
+  const eventSetup=`<label>Default PO supplier <select data-default-supplier>${options([["","Use venue routing"],...supplierNames.map(n=>[n,n]),...(defaultSupplier&&!supplierNames.includes(defaultSupplier)?[[defaultSupplier,defaultSupplier+" (saved)"]]:[])],defaultSupplier)}</select></label>`+logisticsEditor()+table(["Session","Delivery hall","Guests","PO tables","Drinks PO tables","Saved floor plan"],sessions.map((row,j)=>{const f=event.cclgInputs?.floorBasis?.find(x=>x.session===row.name),ref=cclgTableReference(event,row);return `<tr><th scope="row">${esc(row.name)}</th><td>${esc(hall(row)||"Not set")}</td><td class="num">${esc(row.pax)}</td><td class="num">${esc(col(row).tables)}</td><td>${ref.drinks===null?"—":esc(ref.drinks)}${!ice&&ref.source==="Drinks PO"&&ref.drinks!==Number(col(row).tables)?` <button type="button" data-apply-drinks-tables="${j}">Apply ${esc(ref.drinks)}</button>`:""}</td><td>${f?.complete&&f.hasLayout?`${esc(f.chairs)} seats · ${esc(f.roundTables)} round/cabaret · ${esc(f.rectangularTables)} rectangular${!ice&&Number(col(row).tables)!==f.tables?` <button type="button" data-apply-floor-basis="${j}">Apply ${esc(f.tables)} tables</button>`:""}`:f?.hasLayout?"Review guest/hall mismatch or incomplete seating":"No complete saved layout"}</td></tr>`;}).join(""))+`<p class="muted">Floor plan counts are references for equipment and linen. Confirm table dimensions, chair type and supplier availability before ordering. Existing manual quantities are retained.</p>`;
   const services=ice?facilities+switcher+`<div class="cclg-form"><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div>`:facilities+switcher+`<div class="cclg-form"><label>Service style<select data-i="${i}" data-p="style">${options(Object.keys(rules).map(k=>[k,k]),c.style)}</select></label><label>Tables${field(i,"tables",c.tables)}</label><label>Delivery hall${field(i,"hall",hall(s),"text")}</label></div><div class="cclg-toggles">${mealMatrix?choice(i,"coffee","Tea & coffee",c)+choice(i,"dessert","Dessert crockery & cutlery",c)+choice(i,"lassi","Lassi",c):check(i,"coffee","Tea & coffee",c.coffee)+check(i,"dessert","Dessert crockery & cutlery",c.dessert)+check(i,"lassi","Lassi",c.lassi)}${c.style==="Table service"?(mealMatrix?choice(i,"buffetDessert","Buffet dessert",c):check(i,"buffetDessert","Buffet dessert",c.buffetDessert)):""}${c.style==="Buffet"&&/lunch|dinner/i.test(s.name)?(mealMatrix?choice(i,"thali","Thali service",c):check(i,"thali","Thali service",c.thali))+(c.thali?`<label>Thali type<select data-i="${i}" data-p="thaliType">${options(thaliTypes.map(t=>[t,t]),c.thaliType||"Steel")}</select></label><label>Katoris per Thali (editable)${field(i,"katori",c.katori??defaultKatoriPerThali(c.thaliType||"Steel"))}</label>`:""):""}${c.style==="Bowl food"?(mealMatrix?qtyChoice(i,"white","White bowls",c)+qtyChoice(i,"colour","Coloured bowls",c)+qtyChoice(i,"bowlFork","Small / Oyster Forks · Unit",c):"<label>White bowls"+field(i,"white",c.white||0)+"</label><label>Coloured bowls"+field(i,"colour",c.colour||0)+"</label>"):""}</div><div class="cclg-reuse-settings"><label><input type="checkbox" data-reuse-service ${order.reuseService?"checked":""}> Allow reuse between sessions</label><label><input type="checkbox" data-washing ${order.washingConfirmed?"checked":""}> Venue can wash and return martini and whisky glasses before next service</label><p class="muted">Tick eligible lines only when sessions allow turnaround. Jugs, trays, ramekins, urns and flasks are eligible in the same hall. Different halls are ordered separately.</p></div>`;
   const quantities=step===2?calculate():null;
   if(!quantities)calculate(false);
@@ -323,22 +345,22 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const blueZoneReview=warehouseBlueLines.length?`<section class="cclg-blue-zone"><h4>Warehouse → Blue Zone Dispatch · ${warehouseBlueLines.length} item lines</h4><p>These quantities are saved with this order, stay visible for review, and appear on the internal Blue Zone sheet. No separate Warehouse PO or Word file is generated.</p>${table(["Item","Variety","Delivery hall","Quantity","Unit"],warehouseBlueLines.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.variety||"—")}</td><td>${esc(d.hall||"—")}</td><td class="num">${esc(d.order)}</td><td>${d.pack>1?"Crate × "+esc(d.pack):"Each"}</td></tr>`).join(""))}</section>`:"";
   const reroute=(event.cclg?.routingUpdates||[]).map(x=>esc(x.name)+" · "+esc(x.from.join(", "))+" → "+esc(x.to.join(", "))).join("<br>");
   const pendingLogistics=Object.entries({deliveryTime:"Delivery time",pickupTime:"Pickup time",deliveryAddress:"Delivery address",contactName:"Contact on the day"}).filter(([key])=>!order.logistics[key]).map(([,name])=>name);
-  const body=[eventSetup,services,step===2?(mealMatrix?"":switcher)+`<div class="cclg-tools"><label>Category <select data-filter>${options([["","Active items"],["*","All items"],...categories.filter(c=>singleCategory?c===kind:c!=="Ice").map(k=>[k,categoryName[k]||k])],filter)}</select></label><span>Routes apply to all sessions for each item. Choose a registered supplier or Raga-Unit.</span></div><p class="muted">${ice?"Enter ice bags by delivery hall and session. No warehouse stock count is required.":standalone?"Enter glassware quantities by session. ":glassInputs.drinksReady?"Linked Drinks PO glass counts included. ":"No current Drinks PO. Enter any cocktail or mocktail glassware you need. "}${ice?"":mealMatrix?"Dark yellow = calculated; dark green = edited. Clear to reset. Required total sums sessions; Order qty applies same-hall reuse and crate rounding.":"Dark yellow = calculated; dark green = edited. Clear to reset. Crates round up for each hall."}</p>`+receipt()+quantities:"",
-   (availabilityNotices.length?'<div class="notice warning" role="status"><strong>Availability review · does not prevent saving</strong><ul>'+availabilityNotices.map(w=>'<li>'+esc(w)+'</li>').join("")+'</ul></div>':"")+
+  const body=[eventSetup,services,step===2?(mealMatrix?"":switcher)+`<div class="cclg-tools"><label>Category <select data-filter>${options([["","Active items"],["*","All items"],...categories.filter(c=>singleCategory?c===kind:c!=="Ice").map(k=>[k,categoryName[k]||k])],filter)}</select></label><span>Routes apply to all sessions for each item. Choose a registered supplier or Raga-Unit.</span></div><p class="muted">${ice?"Enter ice bags by delivery hall and session. No warehouse stock count is required.":standalone?"Enter glassware quantities by session. ":glassInputs.drinksReady?(glassInputs.glassDemand?.length?"Linked Drinks PO glass counts included. ":"Current Drinks PO has no linked warehouse recipe glass demand. "):glassInputs.drinksStatus==="Needs review"?"Linked Drinks PO is out of date. Refresh its planning details before relying on glass quantities. ":glassInputs.drinksStatus==="Cancelled"?"Linked Drinks PO was cancelled. Confirm manual glass quantities. ":"No linked Drinks PO. Enter any cocktail or mocktail glassware you need. "}${ice?"":mealMatrix?"Dark yellow = calculated; dark green = edited. Clear to reset. Required total sums sessions; Order qty applies same-hall reuse and crate rounding.":"Dark yellow = calculated; dark green = edited. Clear to reset. Crates round up for each hall."}</p>`+receipt()+quantities:"",
+   (availabilityNotices.length?'<details class="notice warning cclg-availability-summary"><summary>⚠ '+availabilityNotices.length+' availability warnings · saving permitted</summary><ul>'+availabilityNotices.map(w=>'<li>'+esc(w)+'</li>').join("")+'</ul></details>':"")+
    (reroute?'<p class="notice warning">Routing changed after save. Notify Operations to replace affected lists and review revised supplier emails.<br>'+reroute+'</p>':"")+
    (pendingLogistics.length?'<p class="notice warning">Confirm before sending to supplier: '+esc(pendingLogistics.join(", "))+'. Return to Event setup to complete these details.</p>':"")+
    `<div class="cclg-preview">${blueZoneReview}${problems.some(p=>p.includes("Split-source finalisation is not enabled yet"))?'<p class="notice warning">DRAFT SPLIT-SOURCE PREVIEW · Not an issued order</p>':""}${supplierDocument(deliverySnapshot)}${venueSnapshot.length?`<details><summary>Venue-provided items · ${venueSnapshot.length} lines (excluded from PO)</summary>${table(["Item","Hall","Required"],venueSnapshot.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.hall)}</td><td class="num">${d.qty}</td></tr>`).join(""))}</details>`:""}</div>${low.length?"<p>Below three-course allowance: "+esc(low.join(", "))+"</p>":""}${problems.length?`<ul class="cclg-problems">${problems.map(p=>{
- const id=Object.keys(items).find(k=>p==="Choose a linked product variety for "+items[k][1]);
+ const id=Object.keys(items).find(k=>p==="Choose a linked product variety for "+items[k][1]||p==="Choose a classified linked product for "+items[k][1]+" in Products before finalising.");
  if(!id)return "<li>"+esc(p)+"</li>";
  return "<li>"+esc(p)+(variantCandidates(id).length?` <button type="button" data-link-product="${esc(id)}">Choose product →</button>`:' · Products → CCLG → link an available variety and confirm its supplier, then reopen the draft.')+"</li>";
 }).join("")}</ul>`:""}`][step];
-  const advisory=step===2&&availabilityNotices.length?'<div class="notice warning" role="status"><strong>Availability review · does not prevent saving</strong><ul>'+availabilityNotices.map(w=>'<li>'+esc(w)+'</li>').join("")+'</ul></div>':"";
+  const advisory=step===2&&availabilityNotices.length?'<details class="notice warning cclg-availability-summary"><summary>⚠ '+availabilityNotices.length+' availability warnings · saving permitted</summary><ul>'+availabilityNotices.map(w=>'<li>'+esc(w)+'</li>').join("")+'</ul></details>':"";
   const nav=stages.map((label,j)=>`<button type="button" data-step="${j}" ${j===step?'aria-current="step"':""}><span>0${j+1}</span> ${label}</button>`).join("");
   const printRoutes=[...new Set((savedOrder?.deliveries||[]).filter(x=>x.source!=="Venue provided"&&(kind!=="CCLG"||!isWarehouseBlueRoute(x.source))).map(x=>x.source))];
   const printChoice=printRoutes.length>1?`<label>Print location <select data-print-route>${options([["","All locations (internal copy)"],...printRoutes.map(x=>[x,x])],"")}</select></label>`:"";
   const canEmail=!!reviewEmail&&printRoutes.some(source=>!isWarehouseBlueRoute(source));
   const savedActions=savedOrder?'<p class="muted">Saved PO actions use the confirmed saved version, not unsaved changes.</p>':'';
-  const buttons=`<div class="cclg-actions"><button type="button" data-save>Save draft</button>${step>0?`<button type="button" data-step="${step-1}">Back</button>`:""}${step<3?`<button type="button" class="primary" data-step="${step+1}">${step===0?"Confirm event":step===2?"Review PO":"Continue"}</button>`:`${printRoutes.length?printChoice+'<button type="button" data-saved-print>Print saved PO</button>':""}${canEmail?'<button type="button" data-review-email>Review PO email</button>':""}<button type="button" class="primary" data-final>Save PO</button>`}</div>${step===3?savedActions:""}`;
+  const buttons=`<div class="cclg-actions"><button type="button" data-sheet-preview="${esc(event.id)}">Event Sheet preview</button><button type="button" data-save>Save draft</button>${step>0?`<button type="button" data-step="${step-1}">Back</button>`:""}${step<3?`<button type="button" class="primary" data-step="${step+1}">${step===0?"Confirm event":step===2?"Review PO":"Continue"}</button>`:`${printRoutes.length?printChoice+'<button type="button" data-saved-print>Print saved PO</button>':""}${canEmail?'<button type="button" data-review-email>Review PO email</button>':""}<button type="button" class="primary" data-final>Save PO</button>`}</div>${step===3?savedActions:""}`;
   const linkedExtras=(event.financeExtraDemand||[]).filter(x=>x.target===kind);
   const customEditor=linkedExtras.filter(x=>x.custom).map(x=>{
    const added=order.customLines.find(l=>l.extraId===x.extraId);
@@ -348,7 +370,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
   const orphaned=order.customLines.filter(l=>!linkedExtras.some(x=>x.extraId===l.extraId)).map(l=>'<tr><td>'+esc(l.name)+'</td><td>'+esc(l.category)+'</td><td>'+esc(l.qty)+" "+esc(l.unit)+'</td><td>'+esc(l.hall)+'</td><td>'+esc(l.source)+'</td><td>Source extra changed / unavailable'+(event.cclg?.finalised?"":' <button type="button" data-remove-finance="'+esc(l.extraId)+'">Remove</button>')+'</td></tr>').join("");
   const customPanel=customEditor||orphaned?'<details open><summary>Custom / combined products</summary>'+table(["Item","Category","Qty / unit","Hall","Supplier",""],customEditor+orphaned)+'</details>':"";
   const extraReview=linkedExtras.length?'<details open><summary>Post-contract additions · review</summary>'+table(["Item","Category","Qty","Status"],linkedExtras.map(x=>"<tr><td>"+esc(x.name)+"</td><td>"+esc(x.category||kind)+"</td><td>"+esc(x.quantity)+"</td><td>"+esc(x.status)+(x.custom?" · Custom item requires review":"")+"</td></tr>").join(""))+'</details>':"";
-  show(title,`<div id="cclg-work"><header class="cclg-event"><div><h3>${esc(venue?.name||"Venue not set")}</h3><p>${esc(event.date)}${event.title?" · "+esc(event.title):""}</p></div><span class="badge blue">${standalone?"Standalone order":"From Weekly Planning"}</span></header>${extraReview}${customPanel}<div class="cclg-layout"><nav aria-label="${esc(kind)} purchase order steps">${nav}</nav><section class="cclg-panel" aria-label="${stages[step]}"><h3>${stages[step]}</h3>${advisory}${body}<p role="status" class="cclg-status"></p>${buttons}</section></div></div>`);
+  show(title,`<div id="cclg-work"><header class="cclg-event"><div><p><strong>${esc(event.no||event.reference||"—")}</strong></p><h3 title="${esc(event.title||"")}">${esc(venue?.name||"Venue not set")}</h3><p>${esc(event.date)}</p></div><span class="badge blue">${standalone?"Standalone order":"From Weekly Planning"}</span></header>${extraReview}${customPanel}<div class="cclg-layout"><nav aria-label="${esc(kind)} purchase order steps">${nav}</nav><section class="cclg-panel" aria-label="${stages[step]}"><h3>${stages[step]}</h3>${advisory}${body}<p role="status" class="cclg-status"></p>${buttons}</section></div></div>`);
   const root=host("cclg-work");
   const status=root.querySelector('[role="status"]');
   // Comparative quote creation removed; existing saved offer details remain protected.
@@ -360,7 +382,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(t.hasAttribute("data-extra-base")){
     const extra=extraLine(t.dataset.extraBase),id=t.value;
     if(!extra||id&&items[id]?.[0]!==extra.category)return;
-    extra.baseId=id;extra.qty={};extra.sku=id?order.lines[id]?.sku||"":"";extra.source="";extra.autoRoute=true;
+    extra.baseId=id;extra.qty={};extra.sku=id&&!typedCCLGItem(id)?order.lines[id]?.sku||"":"";if(typedCCLGItem(id))extra.variety="";extra.source="";extra.autoRoute=true;
     extra.reuse=false;
    }else if(t.hasAttribute("data-extra-qty")){
     const extra=extraLine(t.dataset.extraKey),session=t.dataset.extraSession||sessions[sessionIndex]?.name;
@@ -369,6 +391,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    }else if(t.dataset.extraLine){
     const extra=extraLine(t.dataset.extraKey);if(!extra)return;
     if(t.dataset.extraLine==="source"){extra.autoRoute=t.value===auto;if(!extra.autoRoute)extra.source=t.value;}
+    else if(t.dataset.extraLine==="sku"&&typedCCLGItem(extra.baseId))setTypedProduct(extra.baseId,extra,t.value);
     else extra[t.dataset.extraLine]=t.type==="checkbox"?t.checked:t.value;
    }else if(t.hasAttribute("data-logistics"))order.logistics[t.dataset.logistics]=t.value;
    else if(t.hasAttribute("data-filter"))filter=t.value;
@@ -381,7 +404,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    else if(t.dataset.line){
     const line=order.lines[t.dataset.id];
     if(t.dataset.line==="sku"){
-     line.sku=t.value;line.variety=t.dataset.id==="THALI"?thaliProductType(variantCandidates("THALI").find(p=>String(p.id)===t.value))||"":"";
+     if(typedCCLGItem(t.dataset.id))setTypedProduct(t.dataset.id,line,t.value);else {line.sku=t.value;line.variety="";}
     }else if(t.dataset.line==="source"){
      line.autoRoute=t.value===auto;
      if(!line.autoRoute)line.source=t.value;
@@ -408,7 +431,7 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    if(!invalid)return true;
    invalid.reportValidity();return false;
   };
-  const isText=t=>t.tagName==="INPUT"&&t.type!=="checkbox";
+  const isText=t=>t.tagName==="TEXTAREA"||t.tagName==="INPUT"&&t.type!=="checkbox";
   // Update every visible subtotal without replacing focused inputs.
   // Preserve session-wise overrides, same-hall reuse and crate rounding.
   function updateLiveTotals(){
@@ -452,6 +475,17 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    t.value=String(q.value);paintQuantityCell(t,q.mode==="manual");
   };
   root.onchange=({target:t})=>{
+   if(!busy&&t.dataset.logistics==="floorArrival"){
+    update(t);
+    const next=deliveryLimit(event.date,t.value),l=order.logistics;
+    if(next&&(!l.deliveryTime||!proposedDelivery||l.deliveryDate===proposedDelivery.date&&l.deliveryTime===proposedDelivery.time)){
+     l.deliveryDate=next.date;l.deliveryTime=next.time;
+    }
+    if(!next&&proposedDelivery&&l.deliveryDate===proposedDelivery.date&&l.deliveryTime===proposedDelivery.time){
+     l.deliveryDate=event.date;l.deliveryTime="";
+    }
+    proposedDelivery=next;render();return;
+   }
    if(!busy&&t.hasAttribute("data-variety-choice")&&t.checkValidity()){
     const line=t.dataset.extraKey?extraLine(t.dataset.extraKey):order.lines[t.dataset.id];if(!line)return;
     const id=t.dataset.extraKey?line.baseId:t.dataset.id,name=items[id]?.[1],value=t.value.trim();
@@ -483,8 +517,10 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    }
    if(t.hasAttribute("data-remove-finance")){if(!event.cclg?.finalised){order.customLines=order.customLines.filter(l=>l.extraId!==t.dataset.removeFinance);render();}return;}
    if(!valid())return;
+   if(t.hasAttribute("data-apply-delivery")){if(proposedDelivery&&!order.logistics.deliveryTime){order.logistics.deliveryDate=proposedDelivery.date;order.logistics.deliveryTime=proposedDelivery.time;render();}return;}
+   if(t.hasAttribute("data-apply-drinks-tables")){const row=sessions[Number(t.dataset.applyDrinksTables)],ref=row&&cclgTableReference(event,row);if(ref?.source==="Drinks PO"&&confirm("Apply the current Drinks PO table count to this draft? Manual quantities are retained.")){col(row).tables=ref.drinks;render();}return;}
    if(t.hasAttribute("data-apply-floor-basis")){const row=sessions[Number(t.dataset.applyFloorBasis)],f=event.cclgInputs?.floorBasis?.find(x=>x.session===row?.name&&x.complete&&x.hasLayout);if(f&&confirm("Apply the saved floor plan table count to this draft? Review calculated quantities before saving. Manual quantities are retained.")){col(row).tables=f.tables;render();}return;}
-   if(t.hasAttribute("data-apply-category")){const category=t.dataset.applyCategory,v=t.parentElement.querySelector("[data-category-variety]").value.trim();for(const [id,row] of rows)if(row[0]===category)order.lines[id].variety=v;for(const line of order.extraLines)if(line.category===category)line.variety=v;render();return;}
+   if(t.hasAttribute("data-apply-category")){const category=t.dataset.applyCategory,v=t.parentElement.querySelector("[data-category-variety]").value.trim();for(const [id,row] of rows)if(row[0]===category&&!typedCCLGItem(id))order.lines[id].variety=v;for(const line of order.extraLines)if(line.category===category&&!typedCCLGItem(line.baseId))line.variety=v;render();return;}
    if(t.hasAttribute("data-add-category")){
     const category=t.dataset.addCategory;
     if(!categories.includes(category)||singleCategory&&category!==kind||!singleCategory&&category==="Ice")return;
@@ -511,6 +547,8 @@ export function openCCLG({event,venue,products,equipmentProducts=[],suppliers,lo
    }
    if(t.hasAttribute("data-review-email")){if(savedOrder&&reviewEmail)await reviewEmail();return;}
    if(!t.matches("[data-save],[data-final]"))return;
+   const issue=confirmPODelivery(event,order.logistics,msg=>window.confirm(msg));
+   if(issue){step=0;render();errorPopup(issue,host("cclg-work").querySelector('[role="status"]'));return;}
    if(t.hasAttribute("data-final")&&pendingChoices().length){const first=pendingChoices()[0];step=1;sessionIndex=first.i;render();const note=host("cclg-work")?.querySelector('[role="status"]');if(note)note.textContent="Confirm all service choices for "+first.name+" before saving the PO.";return;}
    calculate(false);
    if(problems.some(p=>p.includes("Split-source finalisation is not enabled yet"))){status.textContent="Split-source preview only. Existing saved order is unchanged. Resolve split routes before saving.";return;}

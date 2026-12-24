@@ -9,7 +9,7 @@ import {can,DATASET_FEATURE} from "./public/permissions.mjs";
 import {PHOTO_FIELDS,photoKey,fingerprint,validPhotoData} from "./recipe-photos.mjs";
 // Admin-only D1 master-data workspace. Never expose raw masters through public assets.
 // Edits use revision checks and write an audit record for automatic publishing.
-import {records,indexIngredients,mealDemand,effectiveMealRules,DEFAULT_GUESTS_PER_TABLE,packFactor,purchaseUnit,displayCategory,displayCategoryRank,interpolateGuide,evaluateFormula} from "./po-engine.mjs";
+import {spiritPackRow,records,indexIngredients,mealDemand,effectiveMealRules,DEFAULT_GUESTS_PER_TABLE,packFactor,purchaseUnit,displayCategory,displayCategoryRank,interpolateGuide,evaluateFormula} from "./po-engine.mjs";
 import {normalizeHybridGuide,HYBRID_METHODS,HYBRID_GUEST_BANDS,mergeHybridMealDetails} from "./hybrid-engine.mjs";
 export const SECTION_TITLES=["workspace","event","cocktails","drinks","halls","stored","recipes","admin","formulas","ingredients","recipeManagement","vendors","users"];
 const ALLOWED=new Set(["po_ui_titles","ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices","vendor_data","venue","contacts","po_recipe_notes","po_recipe_images"]);
@@ -137,6 +137,11 @@ export function applyMasterPatch(dataset,matrix,operation,input){
    const warehouse=locations?.some(x=>x==="warehouse"||x==="warehouse-alc");
    let next;
    if(warehouse&&category){next=10001;while(occupied.has(next))next++;}
+   else if(category==="unit list"&&same.length&&same.every(n=>n>=10001)){
+    // Legacy equipment spans several 50-ID bands. Never imply availability to obtain an ID.
+    next=Math.max(...[...occupied].filter(Number.isSafeInteger))+1;
+    if(!Number.isSafeInteger(next))throw Error("INGREDIENT_CATEGORY_IDS_FULL");
+   }
    else if(!same.length){
     // New category: choose an unused 50-ID block without altering existing product identities.
     const blocks=new Set([...occupied].filter(v=>Number.isSafeInteger(v)&&v>0&&v<10000).map(v=>Math.floor(v/50)));
@@ -165,6 +170,7 @@ export function applyMasterPatch(dataset,matrix,operation,input){
   if(dataset==="recipe"&&rows.some((r,i)=>i>1&&String(r[1]).toLowerCase()===String(after[1]).toLowerCase()))throw Error("DUPLICATE_RECIPE_NAME");
   if(["ingredients","po_supplier_prices"].includes(dataset)){const pi=header.indexOf(dataset==="ingredients"?"unit_price":"net_price");if(pi>=0)after[pi]=pennyPrice(after[pi]);}
   if(dataset!=="recipe"){
+   if(dataset==="ingredients")spiritPackRow(header,after);
    const product=checkRow(dataset,after,header,true);
    if(dataset==="ingredients"&&readProductLocations(product[PRODUCT_LOCATION_FIELD])?.some(x=>x==="warehouse"||x==="warehouse-alc")&&
       records(rows).some(existing=>sameWarehouseSku(existing,product)))throw Error("DUPLICATE_WAREHOUSE_PRODUCT");
@@ -198,12 +204,13 @@ export function applyMasterPatch(dataset,matrix,operation,input){
    }
   }
   if(changed===0||changed>20)throw Error("INVALID_EDIT_COUNT");
+  if(dataset==="ingredients")spiritPackRow(header,after);
   if(dataset!=="recipe")checkRow(dataset,after,header,true);
   rows[index]=after;
  }
  if(dataset==="ingredients"&&after&&header.includes("sku")){
-  const category=header.indexOf("category");
-  if(newRow||trimmed(before[category]).toLowerCase()!==trimmed(after[category]).toLowerCase())after[header.indexOf("sku")]="";
+  // SKU is the permanent supplier-offer identity; category is descriptive.
+  if(newRow)after[header.indexOf("sku")]="";
   numberProductRows(header,rows.slice(1));
  }
  if(dataset==="recipe"&&operation!=="delete"&&rows.length>2&&!trimmed(after?.[1]))throw Error("INVALID_RECIPE");
@@ -391,13 +398,14 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(!ALLOWED.has(dataset))return fail("INVALID_DATASET",404);
   const current=await snapshot(env.DB,dataset);
   if(method==="GET"){
+   if(dataset==="ingredients")for(const row of current.rows.slice(1))spiritPackRow(current.rows[0],row);
    let ingredientNames,ingredientSKUs,ingredientPriceDetails,productAvailability,priceSuppliers;
    if(dataset==="po_supplier_prices")priceSuppliers=priceSupplierOptions(records(await vendorRowsForProducts(env.DB)));
    if(dataset==="recipe"||dataset==="po_supplier_prices"){
     const ingredientMaster=await snapshot(env.DB,"ingredients");
     ingredientSKUs=Object.fromEntries(records(ingredientMaster.rows).filter(p=>p.sku).map(p=>[p.sku,id(p.id)]));
     ingredientNames=Object.fromEntries(Object.entries(indexIngredients(records(ingredientMaster.rows))).map(([id,item])=>[id,item.item]));
-    if(dataset==="po_supplier_prices")ingredientPriceDetails=Object.fromEntries(records(ingredientMaster.rows).map(p=>[id(p.id),{category:p.category||"",packSize:Number(p["case size"]),unit:p.unit||""}]));
+    if(dataset==="po_supplier_prices")ingredientPriceDetails=Object.fromEntries(Object.values(indexIngredients(records(ingredientMaster.rows))).map(p=>[id(p.id),{category:p.category||"",packSize:Number(p["case size"]),unit:p.unit||""}]));
    }
    if(dataset==="ingredients"&&url.searchParams.get("locations")==="1"){
     const [vendors,planning]=await Promise.all([vendorRowsForProducts(env.DB),

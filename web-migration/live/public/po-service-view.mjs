@@ -7,6 +7,22 @@ export function serviceDrinkSessions(event){
  const allowed=new Set([...(service.sharedSessions||[]),...(service.earlyExceptions||[])]);
  return SERVICE_DRINK_SESSIONS.filter(name=>allowed.has(name)&&event.sessions?.some(s=>s.name===name&&Number(s.pax)>0));
 }
+// Named soft recipes and mixed scopes need explicit meal servings even in one hall.
+export function packageDrinkSessions(event,standalone){
+ const service=serviceDrinkSessions(event);if(service)return service;
+ const approved=event?.approvedDrinksPackages,selection=standalone?.selection;
+ const soft=approved?.scopes?.filter(s=>s.type==="soft"&&s.packageId!=="no-drinks")||[];
+ const alcohol=approved?.scopes?.filter(s=>s.type==="alcohol")||[];
+ const early=(approved?.items||[]).filter(i=>i.kind==="recipe").flatMap(i=>i.sessions.filter(s=>["Breakfast","Lunch"].includes(s)));
+ const softRecipe=(approved?.items||[]).some(i=>i.kind==="recipe"&&soft.some(scope=>scope.packageId===i.packageId&&i.sessions.some(s=>scope.sessions.includes(s))));
+ if(approved&&(early.length||soft.length&&alcohol.length||softRecipe))return SERVICE_DRINK_SESSIONS.filter(s=>early.includes(s)||[...soft,...alcohol].some(scope=>scope.sessions.includes(s)&&["Reception","Dinner"].includes(s)));
+ // A named alcohol-only recipe retains its approved meal(s), not the legacy Reception default.
+ const alcoholRecipeSessions=(approved?.items||[]).filter(i=>i.kind==="recipe"&&alcohol.some(scope=>scope.packageId===i.packageId&&i.sessions.some(s=>scope.sessions.includes(s)))).flatMap(i=>i.sessions);
+ if(alcoholRecipeSessions.length)return SERVICE_DRINK_SESSIONS.filter(s=>alcoholRecipeSessions.includes(s));
+ const selectedSoftRecipe=selection?.soft.some(x=>x.packageId!=="no-drinks"&&Object.entries(x.selected||{}).some(([key,choices])=>/cocktail|mocktail/.test(key)&&Array.isArray(choices)&&choices.length>0));
+ if(selection?.alcohol&&selection.soft.some(x=>["Breakfast","Lunch"].includes(x.session)&&x.packageId!=="no-drinks")||selectedSoftRecipe)return SERVICE_DRINK_SESSIONS.filter(s=>standalone.sessions?.some(x=>x.name===s&&Number(x.pax)>0)&&(selection.alcohol||selection.soft.some(x=>x.session===s&&x.packageId!=="no-drinks")));
+ return null;
+}
 export function serviceRecipeOptions(event,recipes=[]){
  const approved=event?.approvedDrinksPackages,service=approved?.alcoholService;
  if(!service)return recipes;
@@ -33,4 +49,17 @@ export function isProcurementProduct(id,{service,excludedIds=[],alcoholic=false,
  if(!alcoholic)return true;
  if(!service)return alcoholEnabled;
  return (service.overrides||[]).find(r=>String(r.productId)===String(id))?.source=== "ragasaan"||(!(service.overrides||[]).some(r=>String(r.productId)===String(id))&&service.source==="ragasaan");
+}
+
+export function hasSessionDemand(row,meal){
+ // Explicit zero is authoritative. RecDrinks can include other meals.
+ const qty=row.sessionQuantities?.[meal];
+ if(qty!=null)return Number(qty)>0;
+ const parts=row.components||{};
+ return Number(parts[meal])>0||Number(meal==="Reception"?parts.RecDrinks:meal==="Dinner"?parts.Alcohol:0)>0;
+}
+export function usesTableJuice(plan,meal){
+ const scopes=plan?.scopes?.filter(s=>s.sessions?.includes(meal))||[];
+ if(!scopes.some(s=>!s.calculationMode&&!["no-drinks","table-only","standard-soft"].includes(s.packageId)))return true;
+ return (plan.items||[]).some(i=>i.kind==="product"&&i.groupId==="table-juice"&&i.sessions?.includes(meal));
 }

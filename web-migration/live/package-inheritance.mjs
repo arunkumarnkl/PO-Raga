@@ -16,7 +16,7 @@ export function inheritPackageChoices(input,options={}){
   Boolean(a.ref&&b.ref&&a.ref===b.ref);
 
  function append(target,choices,excluded=[]){
-  if(!target||target.fixed)return;
+  if(!target||target.fixed||target.ownChoices)return;
   for(const c of choices){
    if([...target.choices,...excluded].some(x=>equivalent(x,c)))continue;
    target.choices.push({label:c.label,ref:c.ref||""});

@@ -49,7 +49,7 @@ const server=http.createServer(async(req,res)=>{
    const {defaults}=await import("../public/permissions.mjs");
    return json({role,username:"tester",csrf:"local",...(legacyPackageFixture&&role==="Admin"?{permissions:{...defaults(role),eventSheets:["view"]}}:{})});
   }
-  if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true});
+  if(p==="/api/drinks-packages")return json({ok:true,revision:1,packages:fixturePackages,requests:[],canSelect:true,canEdit:true,options:{products:[{id:"product:54",label:"Example Water",size:"1000 ml",category:"Water"}],recipes:[{id:"recipe:Mocktail",label:"Mocktail",category:"Mocktails"}]}});
   if(p==="/api/ops/events")return json({ok:true,events:planningState.events.map(e=>({...e,venue:"Sample Hall"}))});
   // Master Settings opens Zone Instructions by default; mirror the read-only route.
   if(p==="/api/ops/zone-settings"){
@@ -296,7 +296,7 @@ const server=http.createServer(async(req,res)=>{
 
   if(p==="/api/menu/food-catalog")return json({ok:true,items:[],total:0,dishAccess:{canEdit:false,canDelete:false}});
   if(p==="/api/menu/food-collections")return json({ok:true,menus:[]});
-  if(p==="/api/catalog/recipes")return json({items:Array.from({length:8},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:i===7?"Vodka":"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
+  if(p==="/api/catalog/recipes")return json({items:Array.from({length:10},(_,i)=>({name:i?"Sample Recipe "+i:"Virgin Mojito",category:i===9?"Seasonal":i===8?"Indian Drink":i===7?"Vodka":"Mocktails",ingredients:[],glassware:[{name:"Highball glass",qty:1}],garnish:[{name:"Lime wedge",qty:1}],...(i===0&&photoSave?.data?{photo:{path:photoSave.data}}:{})}))});
   if(p==="/api/auth/logout")return json({ok:true});
   if(p!=="/" && (!/^[a-zA-Z0-9_-]+[.](mjs|css|html)$/.test(p.slice(1)) || !fs.existsSync(path.join(root,p)))){res.statusCode=404;return res.end();}
   const f=p==="/"?"/index.html":p;
@@ -352,14 +352,49 @@ async function verifyPlanningHandoff(page,base){
  await import("../public/planning-engine.mjs");
  const E=globalThis.WeeklyPlanning;
  const event={...E.blankEvent(plannedEventId,"period-test","2026-11-21"),no:"WP-21",title:"Planned reception",venueId:"test-venue",
-  plannerId:"11",drinkSupplier:"Example Drinks Ltd",arrivalTime:"00:20",hall:"Main Hall",
+  plannerId:"11",drinkSupplier:"Example Drinks Ltd",arrivalTime:"06:00",firstArrival:"00:20",hall:"Main Hall",calc:{lunchStart:"12:30",lunchEnd:"14:00"},
   sessions:[{name:"Breakfast",pax:75},{name:"Lunch",pax:90,hall:"Garden"},{name:"Reception",pax:110,hall:"Terrace"},{name:"Dinner",pax:130,hall:"Ballroom"}]};
  planningState={plans:[{id:"period-test",mode:"Mon–Sun",start:"2026-11-16",end:"2026-11-22"}],events:[event],
   venues:[{id:"test-venue",name:"Sample Hall",address:options.venues[0].address,hire:"",band:"",halls:[],facilities:{Ice:{status:"Provided"}}}],
   fields:["Ice","Linen"],people:[{id:"11",name:"Event Lead"}],staffRecords:[],teams:[],users:[],managers:[],suppliers:[],supplierProfiles:[],customItems:[],stock:{},venueProfiles:{}};
+ // Exercise shortcuts on a separate page so the PO fixture keeps its initial state.
+ const check=await page.context().newPage();
+ try{
+  await check.goto(base);
+  await check.locator("#ops-search-open").click();
+  await check.fill("#ops-search","Still Water");
+  await check.locator(".ops-search-result").filter({hasText:"Still Water"}).first().click();
+  const filter=check.locator('input[placeholder="Search product, category or location"]');
+  await filter.waitFor();assert.equal(await filter.inputValue(),"Still Water");
+  await check.locator("#ops-search-open").click();
+  await check.fill("#ops-search","WP-21");
+  await check.locator(".ops-search-result").filter({hasText:"WP-21"}).first().click();
+  await check.locator("#drawer[open]").getByRole("button",{name:"Close",exact:true}).click();
+  for(const width of [1280,390]){
+   await check.setViewportSize({width,height:850});
+   await check.locator("#event-context-trigger").click();
+   assert.match(await check.locator("#event-shortcuts-summary").innerText(),/WP-21.*Sample Hall.*130 peak guests/);
+   assert.equal(await check.locator("#event-shortcuts-list").getByRole("button",{name:"Drinks PO",exact:true}).count(),1);
+   assert.ok(await check.locator("#event-shortcuts").evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+   await check.keyboard.press("Escape");
+  }
+  console.log("Event context and product search passed on desktop and mobile");
+ }finally{await check.close();}
+ let planningFailures=0;
+ const transientPlanning=async route=>{
+  if(route.request().method()==="GET"&&planningFailures<2){
+   planningFailures++;return route.fulfill({status:503,contentType:"text/html",body:"Temporary upstream failure"});
+  }
+  await route.continue();
+ };
+ await page.route("**/api/planning",transientPlanning);
  const priorCreates=creates,priorUpdates=updates;
  await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
  await page.locator("#planning-workspace").waitFor({state:"visible"});
+ await page.locator("#planning-workspace").locator("#screen").locator("button").first().waitFor({state:"attached",timeout:15000});
+ assert.equal(planningFailures,2);
+ await page.unroute("**/api/planning",transientPlanning);
+ console.log("Planning recovered after two simulated 503 responses");
  assert.equal(await page.locator("#dashboard-home").isVisible(),false,"Planning never embeds the home dashboard");
  await page.locator('.ops-side-nav [data-ops-target="open-dashboard"]').click();
  await page.locator("#dashboard-home").waitFor({state:"visible"});
@@ -394,7 +429,7 @@ async function verifyPlanningHandoff(page,base){
   await nextCalculation;
   assert.equal(await page.locator("#po-delivery-date").inputValue(),"2026-11-20");
   assert.equal(await page.locator("#po-delivery-hour").inputValue(),"23");
-  assert.equal(await page.locator("#po-delivery-minute").inputValue(),"30","Suggested delivery rounds down to a half-hour, retaining previous date");
+  assert.equal(await page.locator("#po-delivery-minute").inputValue(),"50","Exact 30-minute lead is retained on the previous date");
   await page.locator("#po-ribbon").waitFor({state:"visible"});
   assert.equal(new URL(page.url()).searchParams.has("planningEvent"),false,"Planning opens the PO in-place without a route change");
   assert.equal(await page.locator("#planning-workspace").isVisible(),false,"PO workspace replaces Planning in the same shell");
@@ -546,11 +581,10 @@ async function verifyPlanningHandoff(page,base){
 
  legacyPackageFixture=false;
  await page.goto(base+"/?workspace=admin&section=staffing");
- const settings=page.locator("#admin-staffing-ops");
- await settings.getByRole("button",{name:"Open Staff Profiles",exact:true}).click();
+ await page.locator('#ops-workspace-tabs select[aria-label="Staff profiles"]').selectOption("open-staff-profiles");
  const directory=page.locator("#staff-profiles-workspace.staff-directory-inline");
  await directory.waitFor({state:"visible"});
- await page.locator("#ops-topbar").getByRole("heading",{name:"Staff Profiles",exact:true}).waitFor();
+ await page.locator("#ops-topbar").getByRole("heading",{name:"Resource",exact:true}).waitFor();
  assert.equal(await directory.locator(".ops-work-actions>h2").isVisible(),false,"Staff directory uses the single shared module title");
  await directory.getByLabel("New profile type",{exact:true}).selectOption("agency");
  await directory.getByRole("button",{name:"Add selected profile type",exact:true}).click();
@@ -586,6 +620,17 @@ async function verifyPlanningHandoff(page,base){
  assert.match(await page.locator("#drawer-title").innerText(),/Staffing Planner/);
  const barHint=agency.locator('[data-staff-suggestion="bar"]');
  await barHint.waitFor({state:"visible"});
+ assert.equal(await agency.getByRole("heading",{name:"Managers",exact:true}).count(),1);
+ assert.equal(await agency.locator("[data-coverage]").count(),1);
+ assert.equal(await agency.locator("[data-staff-metrics] b").count(),4);
+ assert.deepEqual(await agency.locator("table[data-combined] thead th").allTextContents().then(a=>a.slice(4,8)),["Break Hrs","Paid / person","Paid Total Hrs","Timeline"]);
+ const mileagePanel=agency.locator("[data-mileage]");
+ await mileagePanel.locator("summary").first().click();
+ await mileagePanel.getByText("+ Journey",{exact:true}).click();
+ for(const name of ["Mileage rate","Free miles","Minimum travel"])assert.equal(await mileagePanel.getByLabel(name,{exact:true}).isEditable(),false);
+ assert.equal(await mileagePanel.getByRole("button",{name:"Save rate"}).count(),0);
+ await mileagePanel.getByRole("button",{name:"Remove",exact:true}).click();
+ await mileagePanel.locator("summary").first().click();
  assert.equal(await barHint.innerText(),"2");
  assert.equal(await barHint.evaluate(n=>getComputedStyle(n).fontStyle),"italic");
  assert.equal(await barHint.evaluate(n=>getComputedStyle(n.closest("td")).backgroundColor),"rgb(244, 243, 241)");
@@ -593,6 +638,11 @@ async function verifyPlanningHandoff(page,base){
  const barRow=agency.locator("[data-staff-primary]").filter({has:page.getByLabel("Bar Staff required",{exact:true})});
  const barCount=agency.getByLabel("Bar Staff required",{exact:true});
  const barShiftCount=barRow.getByLabel("Bar Staff shift staff",{exact:true});
+ const targetToggle=barRow.locator("summary").filter({hasText:"Target"});
+ await targetToggle.waitFor({state:"visible"});
+ assert.equal(await barCount.isVisible(),false);
+ assert.equal(await barRow.locator('input[name="allocationCount"]:visible').count(),1);
+ await targetToggle.click();
  await barCount.waitFor({state:"visible"});
  assert.equal(await barCount.inputValue(),"","Advisory demand must not become a confirmed requirement");
  assert.equal(await barShiftCount.inputValue(),"2","Calculated count is visible in the editable primary shift");
@@ -610,14 +660,19 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await barHint.innerText(),"2","Target does not overwrite the calculated quantity");
  assert.match(await barHint.getAttribute("title"),/Target below calculation/);
  await barCount.fill("5");
+ assert.match(await agency.locator("[data-day-plan]").innerText(),/Bar Staff target 5 exceeds calculated 2/);
+ await targetToggle.click();
+ assert.equal((await targetToggle.innerText()).trim(),"Target 5");
+ await targetToggle.click();
  assert.equal(await barShiftCount.inputValue(),"5","Pending shift follows manually entered demand");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator("[data-staff-tab]").count(),0,"No separate staffing tabs");
  await agency.getByRole("button",{name:"+ Add bar shift",exact:true}).click();
  assert.equal(await barRow.getAttribute("data-staff-state"),"active","Accepted suggestion changes row state");
- assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"00:00","Suggested bar opening rounds down to the half-hour");
+ assert.equal(await agency.getByLabel("Bar Staff opening",{exact:true}).inputValue(),"11:00","Lunch package starts bar preparation 90 minutes before lunch");
  await agency.getByLabel("Bar Staff opening",{exact:true}).selectOption("20:00");
  await agency.getByLabel("Bar Staff closing",{exact:true}).selectOption("00:00");
+ assert.match(await agency.locator("[data-day-plan]").innerText(),/Bar lunch · 2 short at 11:00/,"Manual time edits refresh bar coverage immediately");
  await agency.getByLabel("Bar Staff agency",{exact:true}).selectOption({label:"Example Agency"});
  assert.equal(await agency.locator(".staff-live-table-wrap").first().locator(".staff-live-table").count(),1,"All staffing allocation rows use one table");
  assert.equal(await agency.locator(".staff-live-table th").filter({hasText:"Suggested B / L / D"}).count(),0);
@@ -657,7 +712,9 @@ async function verifyPlanningHandoff(page,base){
   await page.locator('[data-op="report-view"][data-id="'+id+'"]').click();
  };
  assert.deepEqual(await reportPicker.evaluateAll(nodes=>nodes.map(n=>n.dataset.id)),
-  ["packages","suppliers","planners","venues","event-types","staffing","managers","agency-labour"],"Only dedicated report views, no duplicate Planning Sheet report");
+  ["packages","suppliers","planners","venues","event-types","staffing","managers","agency-labour","event-list"],"Only dedicated report views, no duplicate Planning Sheet report");
+ await openReport("event-list");
+ assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21/);
  await openReport("staffing");
  await page.locator("#screen").getByRole("heading",{name:/Example Agency/}).waitFor();
  assert.match(await page.locator("#screen .planning-report").innerText(),/WP-21/);
@@ -700,7 +757,9 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Dinner guests",{exact:true}).fill("80");
  await agency.getByRole("button",{name:"Continue to calculation",exact:true}).click();
  await agency.getByText("Standalone order",{exact:true}).waitFor();
- await agency.getByText("Standalone browser order",{exact:false}).waitFor();
+ const standaloneVenue=agency.locator('.cclg-event h3[title="Standalone browser order"]');
+ await standaloneVenue.waitFor();
+ assert.equal(await standaloneVenue.innerText(),"Example Hall");
  await agency.getByRole("button",{name:"Confirm event",exact:true}).click();
  await agency.getByRole("heading",{name:"Service choices",exact:true}).waitFor();
  assert.equal(await agency.getByRole("checkbox",{name:"Allow reuse between sessions",exact:true}).isChecked(),true,"Reuse remains enabled by default for eligible equipment");
@@ -744,6 +803,7 @@ async function verifyPlanningHandoff(page,base){
  await floorRow.getByLabel("Floor Staff closing",{exact:true}).selectOption("02:00");
  assert.equal(await agency.getByLabel("Break start",{exact:true}).count(),0);
  assert.equal(await agency.getByLabel("Break end",{exact:true}).count(),0);
+ assert.deepEqual(await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).locator("option:not([hidden])").allTextContents(),["No break","0.5","1","1.5","2","2.5","3"]);
  await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).selectOption("30");
  assert.equal(await floorRow.getByLabel("Floor Staff break minutes",{exact:true}).inputValue(),"30");
  assert.match(await agency.locator("#staff-live-totals").innerText(),/^22 \/ /);
@@ -796,9 +856,9 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),"Provided");
 
  // Both legacy links resolve to the same Venue module; the sidebar must still permit Settings.
- await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).waitFor();
+ await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company profile",exact:true}).waitFor();
  await page.goto(base+"/?workspace=admin&section=venues"); await venueRow.waitFor();
- await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("button",{name:"Company & Email",exact:true}).click(); await page.locator('[data-admin-tab="appearance"]').click();
+ await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();  await page.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Appearance",exact:true}).click();
  await page.locator("#admin-grid-ops #grid-settings").waitFor();
  await page.getByLabel("Default column width",{exact:true}).selectOption("Wide");
  await page.getByLabel("Default row spacing",{exact:true}).selectOption("Compact");
@@ -929,6 +989,11 @@ async function verify(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.PO_TEST_CHROMIUM||undefined,args:["--no-sandbox"]});
  try{
+  if(process.env.PO_TEST_PLANNER_QA_ONLY==="1"){
+   const context=await browser.newContext({viewport:{width:1600,height:900}}),base="http://127.0.0.1:"+server.address().port;
+   try{await context.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(context,base);}finally{await context.close();}
+   return;
+  }
   const counterContext=await browser.newContext({viewport:{width:1600,height:900}});
   try{const base="http://127.0.0.1:"+server.address().port;await counterContext.addCookies([{name:"test-admin",value:"1",url:base}]);await verifyLiveAcceptance(counterContext,base,{counterOnly:true});}finally{await counterContext.close();}
   if(process.env.PO_TEST_EVENT_PREVIEW_ONLY==="1")return;
@@ -1044,6 +1109,10 @@ async function verify(){
   await $("#po-event-no").fill("EVT-24");
   await $("#po-venue").fill(order.venue);
   await $("#po-date").fill(order.eventDate);
+  await $("#po-floor-arrival").fill("19:00");
+  assert.equal(await $("#po-delivery-hour").inputValue(),"18");
+  assert.equal(await $("#po-delivery-minute").inputValue(),"30");
+  assert.equal(await $("#po-delivery-hour option[value=\"19\"]").isDisabled(),true);
   assert.deepEqual(await $("#po-delivery-minute option").evaluateAll(options=>options.map(o=>o.value)),["00","30"],"New delivery times must use half-hour slots");
   assert.equal(await $("#po-ribbon #po-delivery-hour").isVisible(),true);
   await $("#po-delivery-hour").selectOption("17");
@@ -1203,7 +1272,9 @@ async function verify(){
   await source.waitFor({state:"visible"});
   const qtyBeforeUnmapped=await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue();
   await source.selectOption("vendor:19");
-  await page.locator('[data-po-group="vendor:19"]').getByText("Availability not confirmed · quantity and route retained.",{exact:true}).waitFor();
+  const availabilityWarning=page.locator('[data-po-group="vendor:19"]').getByRole("img",{name:"Availability not confirmed · quantity and route retained.",exact:true});
+  await availabilityWarning.waitFor();
+  assert.equal(await availabilityWarning.getAttribute("title"),"Availability not confirmed · quantity and route retained.");
   await upToDate();
   assert.equal(await source.inputValue(),"vendor:19");
   assert.equal(await page.getByLabel("Order Qty quantity for Still Water",{exact:true}).inputValue(),qtyBeforeUnmapped);
@@ -1263,8 +1334,12 @@ async function verify(){
    "Calculation-first supplier tables remain full width at wide desktop sizes");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,
    "Full-width calculation tables must not introduce document horizontal overflow");
-  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=690)),
-   "Supplier calculation tables retain readable minimum width");
+  const compactGeometry=await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.map(t=>({
+   width:t.getBoundingClientRect().width,required:411+46*Number(t.dataset.mealColumns??4),
+   products:[...t.querySelectorAll(".po-product-col")].map(c=>c.getBoundingClientRect().width)
+  })));
+  assert.ok(compactGeometry.every(t=>t.width>=t.required-1&&t.products.every(w=>w>=239)),
+   "Supplier tables preserve the fixed product column and active meal widths: "+JSON.stringify(compactGeometry));
   await page.setViewportSize({width:1100,height:900});
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
   const still=page.getByRole("checkbox",{name:"Select Still Water to move supplier",exact:true});
@@ -1383,7 +1458,8 @@ async function verify(){
   assert.equal(await $("#recipe-results .catalogue-choice").count(),1,"Cocktail tab excludes mocktails");
   await page.locator('[data-workspace-target="open-mocktails"]').click();
   await $("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
-  assert.equal(await $("#recipe-results .catalogue-choice").count(),7,"Mocktail tab excludes cocktails");
+  assert.equal(await $("#recipe-results .catalogue-choice").count(),8,"Mocktails include Indian drinks");
+  await $("#recipe-results .catalogue-choice").filter({hasText:"Sample Recipe 8"}).waitFor();
   await $("#recipe-results .catalogue-choice").filter({hasText:"Sample Recipe 1"}).click();
   await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe 1"}).waitFor();
   assert.equal(await $("#recipe-results .recipe-card").count(),1,"Only the selected card is previewed");
@@ -1394,8 +1470,13 @@ async function verify(){
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results .catalogue-split").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,"Desktop catalogue has left selection and right preview");
   assert.equal(await $("#po-workspace").isVisible(),false);
-  await page.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"]').click();
-  assert.equal(await page.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"][aria-current="page"]').count(),1);
+  for(const [id,n] of [["indian",8],["other",9]]){
+   await page.locator('[data-workspace-target="'+id+'"]').click();
+   await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe "+n}).waitFor();
+   assert.equal(await $("#recipe-results .catalogue-choice").count(),1);
+  }
+  assert.equal(await page.locator('[data-workspace-target="open-recipe-book"]').count(),0);
+  await page.locator("#open-recipe-book").click();
   await $("#recipe-book-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
   assert.equal(await $("#recipe-book-results .recipe-card").getByText("Glassware",{exact:true}).count(),1);
   assert.equal(await $("#recipe-book-results .recipe-card").getByText("Garnish",{exact:true}).count(),1);
@@ -1441,10 +1522,15 @@ async function verify(){
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  const settingsSearch=adminPage.getByRole("searchbox",{name:"Search settings"});
+  await settingsSearch.fill("glassware");
+  await adminPage.getByRole("button",{name:"CCLG calculations",exact:true}).waitFor();
+  assert.equal(await adminPage.getByRole("button",{name:"Company profile",exact:true}).count(),0);
+  await settingsSearch.fill("");
   await adminPage.locator("#admin-zone-root").getByText("Instructions only. Change supplier availability in Products.",{exact:true}).waitFor();
   assert.equal(await adminPage.locator('dialog[open][aria-labelledby="raga-error-title"]').count(),0);
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="company"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Company profile",exact:true}).click();
   await adminPage.locator("#admin-company-logo-preview").waitFor();
   await adminPage.locator("#admin-company-name").fill("Ragasaan QA Company");
   await adminPage.getByRole("button",{name:"Save company details",exact:true}).click();
@@ -1456,7 +1542,7 @@ async function verify(){
   await adminPage.locator("#admin-company-logo-save + .raga-save-notice").getByText("✓ Saved",{exact:true}).waitFor();
   assert.match(companyLogo,/^data:image\/jpeg;base64,/);
   assert.equal(await adminPage.locator("#po-company-header-logo").getAttribute("src"),companyLogo);
-  await adminPage.getByRole("button",{name:/User Accounts & Access/}).click();
+  await adminPage.getByRole("button",{name:"Users & permissions",exact:true}).click();
   const deletePermission=adminPage.getByRole("checkbox",{name:"Purchase orders delete",exact:true});
   await deletePermission.waitFor();
   assert.equal(await deletePermission.isChecked(),true);
@@ -1467,7 +1553,7 @@ async function verify(){
   await adminPage.getByText("Permissions saved for Planner · Planning + PO.",{exact:true}).waitFor();
   assert.equal(roleSave.role,"Standard user");
   assert.ok(!roleSave.permissions.orders.includes("delete"));
-  await adminPage.locator('[data-admin-tab="users"]').click();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Users & permissions",exact:true}).click();
   assert.ok(await adminPage.getByRole("button",{name:"Delete user tester",exact:true}).isDisabled());
   await adminPage.getByRole("button",{name:"Edit account event.team",exact:true}).click();
   await adminPage.getByLabel("Access level for event.team",{exact:true}).selectOption("Director");
@@ -1500,7 +1586,9 @@ async function verify(){
    return false;
   });
   assert.deepEqual(await allergenOutcome.jsonValue(),{loaded:true},"Allergen Database must finish loading without a blocking application error");
-  await adminPage.locator("#ops-products-link").click();
+  await adminPage.locator("#ops-resource-link").click();
+  const resourceTab=id=>adminPage.locator('#ops-workspace-tabs [data-workspace-target="'+id+'"]');
+  for(const id of ["ops-products-link","ops-suppliers-link","open-staff-profiles","open-venues"])await resourceTab(id).waitFor();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
   await productEditor.getByRole("columnheader",{name:"Raga-Unit",exact:true}).waitFor();
@@ -1523,23 +1611,27 @@ async function verify(){
   const availability=productEditor.locator("fieldset.product-availability");
   assert.equal(await productEditor.getByLabel("PO source (separate)",{exact:true}).count(),0);
   assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),0,
-   "New products must explicitly choose one or more availability locations");
+   "New products start with no assumed availability");
   await productEditor.getByLabel("Product / variety name",{exact:true}).fill("Availability QA test");
   const categoryChoice=productEditor.locator('#admin-current-edit select:has(option[value="__new__"])');
   assert.equal(await categoryChoice.count(),1,"The new-product editor offers its category selector");
   await categoryChoice.selectOption("Water");
+  await availability.getByText(/Leave all unchecked if availability is unconfirmed/).waitFor();
   const revisionBeforeMissingAvailability=productRevision;
+  const added=adminPage.waitForResponse(r=>r.url().includes("/api/admin/studio/master/ingredients")&&r.request().method()==="POST");
   await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
-  const availabilityError=adminPage.getByRole("dialog",{name:"Unable to complete action"});
-  await availabilityError.getByText("Select at least one supplier or Raga-Unit in Availability.",{exact:true}).waitFor();
-  assert.equal(productRevision,revisionBeforeMissingAvailability,"Missing availability must prevent a product write");
-  await availabilityError.getByRole("button",{name:"OK",exact:true}).click();
+  assert.ok((await added).ok());
+  await productEditor.locator("#admin-current-edit").waitFor({state:"hidden"});
+  assert.equal(productRevision,revisionBeforeMissingAvailability+1);
+  assert.equal(lastProductEdit.values.available_locations,"[]");
+  assert.equal(lastProductEdit.values.Source,"Supplier");
+  await productEditor.getByRole("button",{name:"+ Add product",exact:true}).click();
   await availability.getByLabel("Example Drinks Ltd",{exact:true}).check();
   assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),1);
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="email"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Email configuration",exact:true}).click();
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
   assert.equal(await adminPage.getByLabel("Gmail sender",{exact:true}).inputValue(),"test.person@gmail.com");
   assert.equal(await adminPage.getByRole("button",{name:"Send Gmail test",exact:true}).isDisabled(),true);
@@ -1584,9 +1676,9 @@ async function verify(){
   await adminPage.getByRole("cell",{name:"ICE · DRINKS",exact:true}).waitFor();
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("planning_types")],"ICE|DRINKS");
   assert.equal(directory.vendor_data.rows[1][directory.vendor_data.rows[0].indexOf("mail_group")],"orders@example.test");
-  // Supplier Records is now a detached workspace. Reopen Master Settings for the team records.
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.locator(".admin-group-nav").getByRole("button",{name:"Ragasaan Team",exact:true}).click();
+  assert.equal(await resourceTab("open-resource-team").count(),0);
+  await resourceTab("open-staff-profiles").click();
+  await adminPage.locator('#ops-workspace-tabs select[aria-label="Staff profiles"]').selectOption("open-resource-team");
   await adminPage.locator("[data-admin-pane=staffing]").waitFor();
   await adminPage.getByRole("button",{name:"Edit Event Lead",exact:true}).click();
   const teamForm=adminPage.locator("#admin-team-editor [data-edit-index='0']");
@@ -1597,7 +1689,38 @@ async function verify(){
   assert.equal(await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).count(),0,"Duplicate master navigation must be removed");
   assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
-  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-recipe-book"]').click();
+  assert.equal(await adminPage.locator('[data-admin-tab="drinkpackages"]').count(),0);
+  for(const [tab,label] of [["open-soft-packages","Fixture Soft Package"],["open-drinks-packages","Gold"]]){
+   await adminPage.locator('[data-workspace-target="'+tab+'"]').click();
+   await adminPage.getByRole("button",{name:"Manage packages",exact:true}).click();
+   const cards=adminPage.locator(".raga-master-card");
+   await cards.first().waitFor();
+   assert.equal(await cards.count(),1);
+   assert.ok((await cards.first().innerText()).includes(label));
+   if(tab==="open-soft-packages"){
+    await cards.first().click();
+    await adminPage.getByRole("button",{name:"+ Add category",exact:true}).click();
+    const group=adminPage.getByRole("group",{name:"New category",exact:true});
+    await group.getByRole("button",{name:"+ Add from Products"}).click();
+    const picker=adminPage.getByRole("dialog",{name:"Choose from Products"});
+    await picker.getByRole("searchbox").fill("54 Water");
+    await picker.getByRole("button",{name:/Example Water.*1000 ml.*ID 54/}).click();
+    assert.equal(await group.getByLabel("Guest wording",{exact:true}).inputValue(),"Example Water");
+    await group.getByRole("button",{name:"+ Add from Products"}).click();
+    assert.ok(await picker.getByRole("button",{name:/Already added/}).isDisabled());
+    await picker.getByRole("button",{name:"Close",exact:true}).click();
+    await group.getByRole("button",{name:"Remove",exact:true}).click();
+    await group.getByLabel("Item source").selectOption("recipe");
+    await group.getByRole("button",{name:"+ Add from Recipe Book"}).click();
+    await adminPage.getByRole("dialog",{name:"Choose from Recipe Book"}).getByRole("button",{name:/Mocktail · Mocktails/}).click();
+    assert.equal(await group.getByLabel("Guest wording",{exact:true}).inputValue(),"Mocktail");
+    adminPage.once("dialog",d=>d.accept());
+   }
+   await adminPage.getByRole("button",{name:"Back to package preview"}).click();
+   await adminPage.locator(".raga-package-menu-main").waitFor();
+  }
+  await adminPage.locator('[data-workspace-target="open-recipes"]').click();
+  await adminPage.locator("#open-recipe-book").click();
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"visible"});
   await adminPage.locator("#recipe-book-edit").click();
   await adminPage.locator('[data-admin-pane="recipes"]').waitFor({state:"visible"});
@@ -1624,8 +1747,8 @@ async function verify(){
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="appearance"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Appearance",exact:true}).click();
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
   assert.equal(await adminPage.locator("#admin-po-theme").count(),0,"Theme picker is removed");
   await adminPage.getByRole("button",{name:"Save navigation",exact:true}).click();
@@ -1643,8 +1766,8 @@ async function verify(){
   await adminPage.locator("#po-back-event").click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
-  await adminPage.getByRole("button",{name:"Company & Email",exact:true}).click();
-  await adminPage.locator('[data-admin-tab="appearance"]').click();
+  await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
+  await adminPage.getByRole("navigation",{name:"Settings groups"}).getByRole("button",{name:"Appearance",exact:true}).click();
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
   assert.equal(await adminPage.locator("#admin-po-theme").count(),0,"Theme picker is removed");
   await adminPage.getByRole("button",{name:"Save navigation",exact:true}).click();
@@ -1660,7 +1783,8 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
   // Supplier records and their price list now have a dedicated workspace.
-  await adminPage.locator("#ops-suppliers-link").click();
+  await adminPage.locator("#ops-resource-link").click();
+  await resourceTab("ops-suppliers-link").click();
   await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
   const uploadPanel=adminPage.locator("#admin-price-import");
   await uploadPanel.waitFor({state:"visible"});
@@ -1763,7 +1887,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const call=async(path,method="GET")=>{
     if(method!=="GET")throw Error("Unexpected mutation in acceptance fixture: "+path);
     if(path==="/api/ops/events")return {ok:true,events:[e]};
-    if(path==="/api/drinks-packages")return {ok:true,canSelect:true,revision:1,requests:[],packages:[{id:"qa-soft",name:"QA soft package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-lemonade",label:"QA lemonade"}]}]},{id:"qa-alternate",name:"QA alternate package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-cola",label:"QA cola"}]}]}]};
+    if(path==="/api/drinks-packages")return {ok:true,canSelect:true,revision:1,requests:[],packages:[{id:"qa-soft",name:"QA soft package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-lemonade",label:"QA lemonade"}]},{id:"optional",name:"Optional choices",kind:"product",fixed:false,limit:1,choices:[{id:"water",label:"QA water"}]}]},{id:"qa-alternate",name:"QA alternate package",type:"soft",enabled:true,groups:[{id:"soft-drinks",name:"Soft drinks",kind:"product",fixed:true,limit:null,choices:[{id:"qa-cola",label:"QA cola"}]}]}]};
     if(path==="/api/drinks-packages/event/"+e.id)return {ok:true,revision:1,event:{sessions:["Lunch"]},draft:{selection:{soft:[{session:"Lunch",packageId:"qa-soft",selected:{},mixersRequired:false}],special:[]}},packageRows:[]};
     if(path==="/api/ops/event-sheet/create/options")return {canCreate:true,venues:[],revision:1};
     if(path==="/api/ops/event-sheet/"+e.id)return sheet;
@@ -1775,8 +1899,9 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path==="/api/ops/kitchen-requirements/"+e.id)return {ok:true,eventId:e.id,revision:1,rows:[],linked:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",unit:"Each",qty:4,source:"Yellow Zone"}],editable:true,catalogue:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",unit:"Each",category:"Accessories"}],sessions,hall:e.hall};
     if(path.startsWith("/api/ops/venue-prep/"))return {fullHire:false};
     if(path.startsWith("/api/ops/finance/extras?"))return {extras:[]};
+    if(path.startsWith("/api/ops/kitchen/mise-en-place?"))return {canEdit:true,planningRevision:1,items:[{id:"YEL-1",zone:"YELLOW",name:"Acceptance tray",department:"Accessories",unit:"Each"}],events:Array.from({length:9},(_,i)=>({id:"mise-"+i,no:"MISE-"+(i+1),date:e.date,venue:e.venue,sessions:["Lunch"],cells:{},completed:false,stale:false,revision:0}))};
     if(path.startsWith("/api/ops/blue-zone?"))return {ok:true,week:"2026-12-07",events:[e],rows:[],catalog:[],canEdit:true};
-    if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
+    if(path.startsWith("/api/ops/yellow/week?"))return {ok:true,canEdit:true,events:[e],categories:["Accessories"],rows:[{id:"YEL-1",name:"Acceptance tray",category:"Accessories",source:"Kitchen",unit:"Each",events:{[e.id]:{qty:4}}}]};
     if(path==="/api/ops/yellow/event/"+e.id)return yellow;
     if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
     throw Error("Optional fixture endpoint unavailable: "+path);
@@ -1788,6 +1913,15 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
   assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
   if(counterOnly){
+   const liveMode=page.locator('[data-event-preview-mode="live"]');
+   assert.equal(await liveMode.getAttribute('aria-pressed'),'true');
+   const headline=page.locator('.live-paper-heading h2'),liveName=page.locator('[name="eventTitle"]');
+   assert.ok(await headline.isVisible(),"Live document heading must be visible");
+   const originalTitle=await liveName.inputValue();
+   await liveName.fill("Inline event test");
+   assert.equal(await headline.innerText(),"Inline event test");
+   await liveName.fill(originalTitle);
+   assert.equal(await page.locator('.ops-event-live-preview').isVisible(),false);
    const split=page.locator('[data-event-preview-mode="split"]');
    await split.click();
    const preview=page.locator(".ops-event-live-preview");
@@ -1807,7 +1941,22 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const box=await separator.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+25);await page.mouse.down();await page.mouse.move(box.x-70,box.y+25,{steps:5});await page.mouse.up();
    assert.ok(Number(await separator.getAttribute("aria-valuenow"))>initial,"Pointer adjusts preview width");
    const enlarged=Number(await separator.getAttribute("aria-valuenow"));await separator.focus();await page.keyboard.press("ArrowRight");assert.ok(Number(await separator.getAttribute("aria-valuenow"))<enlarged,"Keyboard adjusts preview width");
-   assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4,"Four explicit columns");
+   assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),3,"Editor, divider and preview below the ribbon");
+   const ribbon=page.locator(".ops-event-fixed-nav");
+   const layout=await ribbon.evaluate(nav=>{
+    const panel=nav.parentElement.querySelector(".ops-event-fixed-content"),tabs=[...nav.querySelectorAll('button[data-ops-pro-tab]:not([hidden])')];
+    return {row:getComputedStyle(nav).gridRowStart,editorRow:getComputedStyle(panel).gridRowStart,
+     width:nav.offsetWidth,editorWidth:panel.offsetWidth,steps:tabs.map(b=>b.dataset.step),
+     icons:tabs.every(b=>b.querySelector('svg')&&b.getAttribute('aria-label')),rows:new Set(tabs.map(b=>b.offsetTop)).size,
+     active:getComputedStyle(nav.querySelector('[aria-current="location"]')).backgroundImage};
+   });
+   assert.equal(layout.row,'1','Ribbon in first grid row even when sticky after resizing');
+   assert.equal(layout.editorRow,'2','Editor follows the ribbon');
+   assert.ok(layout.width>layout.editorWidth,'Navigation spans both panes');
+   assert.ok(layout.steps.length>1&&layout.icons,'Named SVG controls');
+   assert.deepEqual(layout.steps,layout.steps.map((_,i)=>String(i+1).padStart(2,'0')));
+   assert.equal(layout.rows,1,'One row of section icons');
+   assert.match(layout.active,/gradient/,'Selected section is highlighted');
    const editor=page.locator(".ops-event-fixed-content").first();assert.ok((await editor.boundingBox()).width>=450,"Editor remains readable");
    const remove=page.locator(".ops-event-preview-tools [data-ops-action='event-workspace-task:remove-event']");
    await remove.click();assert.deepEqual(await page.evaluate(()=>window.lastPOTask),{task:"remove-event",id:"acceptance-event"},"Removal opens existing permission-gated review");
@@ -2013,12 +2162,32 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   assert.deepEqual(await kitchen.locator(".ops-mise-zone-nav button").allTextContents(),["All zones","Purple Zone","Green Zone","Yellow Zone"]);
   assert.equal(await kitchen.locator("[data-mise-en-place]").count(),1,"All zones shows the weekly Mise en Place overview");
    assert.equal(await kitchen.locator("[data-kitchen-requirements]").count(),0,"No duplicate requirements editor in the all-zones overview");
+  const mise=kitchen.locator("[data-mise-en-place]"),matrix=mise.locator(".mise-week-table");
+  await matrix.waitFor();
+  assert.equal(await matrix.locator("thead th").count(),10,"Eight fixed event slots plus Item / Unit");
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").last().innerText(),"MISE-8");
+  await mise.getByRole("button",{name:"Next",exact:true}).click();
+  assert.equal(await matrix.locator("thead th").count(),10);
+  assert.equal(await matrix.locator("thead th[aria-hidden=true]").count(),7);
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").innerText(),"MISE-9");
+  assert.equal(await matrix.locator("tfoot input[type=checkbox]").count(),1);
+  await mise.getByRole("button",{name:"Previous",exact:true}).click();
+  assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").count(),8);
+
   await kitchen.locator('[data-ops-action="kitchen-dispatch:YELLOW"]').click();
   await kitchen.locator(".ops-yellow-dispatch").waitFor();
    assert.equal(await kitchen.locator("[data-kitchen-requirements][data-zone-filter=YELLOW]").count(),1,"Yellow Zone retains its zone-filtered operational requests");
    assert.equal(await kitchen.locator("[data-office-requirements]").count(),0,"Kitchen must not expose the Office requirements editor");
   assert.equal(await page.locator("#ops-dispatch-workspace").isVisible(),false);
+  assert.equal(await kitchen.locator(".ops-yellow-table [data-zone-filter=YELLOW]").count(),1);
   assert.match(await kitchen.locator(".ops-yellow-dispatch").innerText(),/Acceptance tray/);
+  await kitchen.getByRole("button",{name:"Add item · Accessories",exact:true}).click();
+  const requirements=kitchen.locator(".ops-yellow-table [data-zone-filter=YELLOW]");
+  await requirements.getByLabel("Item",{exact:true}).waitFor();
+  assert.equal(await requirements.getByLabel("Item",{exact:true}).locator("option").filter({hasText:"Acceptance tray"}).count(),1);
+  assert.equal(await requirements.evaluate(n=>n.closest("tr").previousElementSibling.classList.contains("ops-dispatch-category")),true);
+  assert.equal(await kitchen.locator(".ops-yellow-table [data-zone-filter=YELLOW]").count(),1);
+
   await kitchen.locator('[data-ops-action="yellow-open-kitchen"]').click();
   await kitchen.locator(".ops-yellow-kitchen").waitFor();
   assert.equal(await kitchen.locator('[data-yellow-qty="YEL-1"]').inputValue(),"4");
@@ -2026,6 +2195,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   await page.locator("#ops-dispatch-workspace [data-dispatch-zone=BLUE]").waitFor();
    assert.equal(await page.locator("#ops-dispatch-workspace [data-kitchen-requirements][data-zone-filter=BLUE]").count(),1,"UNIT Prep retains its Blue Zone operational requests");
    assert.equal(await page.locator("#ops-dispatch-workspace [data-office-requirements]").count(),0);
+  assert.equal(await page.locator("#ops-dispatch-workspace .ops-blue-table [data-zone-filter=BLUE]").count(),1);
   assert.equal(await page.locator("#ops-kitchen-workspace").isVisible(),false);
   assert.equal(await page.locator("#ops-dispatch-workspace .ops-mise-zone-nav").count(),0);
   assert.equal(await popup.count(),0);

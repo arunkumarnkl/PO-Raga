@@ -84,3 +84,15 @@ test("client projection excludes procurement and supply fields; fixed custom rec
  const expanded=projectClientAlcoholService(policy,[...master,extra],custom);
  assert.throws(()=>normalizeClientAlcoholChoices({cocktails:["recipe:A","recipe:C"],mocktails:[]},expanded),/INVALID_CLIENT_ALCOHOL_CHOICES/);
 });
+
+test("Indian drinks are selectable as mocktails only in planner and client choices",()=>{
+ for(const category of ["Indian Drink","Indian Drinks"]){
+  const id="recipe:Chai Soda",catalogue=[...recipes,{id,category,label:"Chai Soda"}];
+  const context={...ctx,recipes:catalogue};
+  const policy=normalizeEventAlcoholService({...draft,mocktails:[id]},context);
+  const model=projectClientAlcoholService(policy,catalogue);
+  assert.deepEqual(model.mocktails.selected,[id]);
+  assert.ok(!model.cocktails.options.some(x=>x.id===id));
+  assert.throws(()=>normalizeEventAlcoholService({...draft,cocktails:[id]},context));
+ }
+});
