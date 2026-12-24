@@ -1,0 +1,326 @@
+import {settings,validate,clientConfig,localDay,completion} from './sales-studio.mjs';
+function reminders(x,d){
+ d.pause=x.pause===true;
+ d.muted=list(x.muted||[],6).filter(i=>Number.isInteger(i)&&i>=0&&i<6);
+ d.deadlines={};
+ for(const i of [3,4,5])if(x.deadlines?.[i]){
+  check(date(x.deadlines[i])<=d.date,'Selection deadlines must be on or before the event');d.deadlines[i]=x.deadlines[i];
+ }
+}
+import {clientCatalogue} from "./menu-client-selection.mjs";
+import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
+import {packageProjection} from "./public/drinks-package-master.mjs";
+export async function catalogue(db){
+ const [dishes,master,opts]=await Promise.all([clientCatalogue(db,true),packageMaster(db),packageOptions(db)]);
+ return {dishes:dishes.filter(d=>!d.pending),packages:packageProjection(addRecipeChoices(structuredClone(master.packages),opts),false),revision:master.revision};
+}
+import {salesPage} from './sales-page.mjs';
+const now=()=>new Date().toISOString(),uuid=()=>crypto.randomUUID();
+const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),n=>n.toString(16).padStart(2,'0')).join('');
+const res=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store, private'}});
+function check(ok,msg='Check the details',status=422){if(!ok)throw Object.assign(Error(msg),{status})}
+const str=(v,n=160)=>{check(!v||typeof v==='string'&&v.length<=n,'Check field length');return (v||'').trim()};
+const date=v=>{check(/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().startsWith(v),'Check dates');return v};
+const money=v=>{check(Number.isSafeInteger(v)&&v>=0&&v<1e9,'Check amount');return v};
+const list=(v,n=80)=>{check(Array.isArray(v)&&v.length<=n);return v};
+export const total=d=>d.lines.reduce((n,l)=>n+(l.extra?0:l.price*l.qty),0);
+export function clean(x,opts,profile){
+ const venue=opts.venues.find(v=>v.id===x.venueId);
+ const d={title:str(x.title,100),client:str(x.client),email:str(x.email),phone:str(x.phone),date:date(x.date),type:opts.eventTypes.includes(x.type)?x.type:'Other',venueId:venue?.id||'',venue:venue?.name||'',hall:str(x.hall,65),venueContact:str(x.venueContact,500),address:str(x.address,500),intro:str(x.intro,3000),terms:str(x.terms,18000),follow:str(x.follow,10),notes:str(x.notes,3000),profile,media:list(x.media,12).map(i=>str(i,40))};
+ check(d.title&&d.client,'Enter event title and client');
+ d.sessions=list(x.sessions,20).map(m=>({name:str(m.name,48),pax:money(m.pax),hall:str(m.hall,65),time:str(m.time,5)}));
+ d.lines=list(x.lines).map(l=>({title:str(l.title),category:str(l.category),description:str(l.description,4000),style:str(l.style),cuisine:str(l.cuisine),media:str(l.media,40),qty:money(l.qty),price:money(l.price),extra:l.extra===true}));
+ d.schedule=list(x.schedule,20).map(r=>({name:str(r.name),due:date(r.due),amount:money(r.amount)}));
+ money(total(d));reminders(x,d);
+ d.payment=str(x.payment,5000);d.welcome=str(x.welcome,40);
+ d.version=Number.isSafeInteger(x.version)?x.version:0;
+ return d;
+}
+export function ready(d){
+ check(d.venue&&d.terms&&d.profile?.display_name&&d.email&&d.sessions.length&&d.sessions.every(m=>m.name&&m.pax&&m.pax<=100000)&&new Set(d.sessions.map(m=>m.name.toLowerCase())).size===d.sessions.length,'Complete the venue, terms, email, Sales profile and sessions');
+ check(total(d)>0&&d.lines.every(l=>l.title&&l.qty),'Complete package and quantities');
+ check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
+}
+export function visible({notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+export function supplements(d){
+ return (d.requests||[]).flatMap(({quote:q})=>q?.status==='accepted'?[{name:q.description,due:q.due,amount:q.amount}]:[]);
+}
+export const payable=d=>total(d)+supplements(d).reduce((sum,r)=>sum+r.amount,0);
+const mediaIds=d=>[d.welcome,...d.media,...d.lines.map(l=>l.media)].filter(Boolean);
+const testKey=env=>/^(?:sk|rk|rkcs)_test_[a-zA-Z0-9]+$/.test(env.STRIPE_TEST_SECRET||'');
+function verifyCheckout(c,id,amount){
+ check(typeof c.id==='string'&&c.id.startsWith('cs_test_')&&c.currency==='gbp'&&c.client_reference_id===id&&c.amount_total===amount,'Payment does not match');
+}
+const hosted=c=>typeof c.url==='string'&&c.url.startsWith('https://checkout.stripe.com/');
+export async function stripe(env,path,body,key){
+ check(testKey(env),'Stripe test account not connected');
+ const headers={Authorization:'Bearer '+env.STRIPE_TEST_SECRET};
+ if(key)headers['Idempotency-Key']=key;
+ const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,{headers,method:body?'POST':'GET',body:body?new URLSearchParams(body):undefined});
+ check(r.ok,'Stripe test session unavailable');const c=await r.json();check(c.livemode===false);return c;
+}
+export async function salesRoute(request,env,{session,options,create,profileFor}={}){
+ const {DB:db,EVENT_LOGOS:bucket}=env,url=new URL(request.url),client=!session,actor=client?'Client':session.id;
+ const sql=(q,...args)=>db.prepare(q).bind(...args),all=async(q,...args)=>(await sql(q,...args).all()).results;
+ try{
+  if(client&&request.method==='GET')return salesPage(true);
+  const admin=session?.role==='Admin',finance=admin||!!session?.finance||session?.planningRole==='Finance';
+  const profile=client?null:profileFor?await profileFor(db,actor):await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
+  const sales=admin||!!profile;
+  check(client||sales||finance,'Sales access required',403);
+  if(request.method==='GET')return salesPage(false);
+  check(request.method==='POST'&&request.headers.get('Origin')===url.origin,'Invalid origin',403);
+  if(!client&&url.searchParams.has('upload')){
+   check(sales&&bucket,'Gallery unavailable',403);
+   const kind=request.headers.get('Content-Type'),id=uuid(),tag=k=>str(url.searchParams.get(k)),name=tag('description');
+   check(name&&Number(request.headers.get('Content-Length'))>0&&Number(request.headers.get('Content-Length'))<=40000000,'Use a labelled file up to 40 MB');
+   const bytes=await request.arrayBuffer(),a=new Uint8Array(bytes),prefix=(...seq)=>seq.every((n,i)=>a[i]===n);
+   check(bytes.byteLength<=40000000&&({'image/jpeg':prefix(255,216,255),'image/png':prefix(137,80,78,71),'image/webp':String.fromCharCode(...a.slice(8,12))==='WEBP','video/mp4':String.fromCharCode(...a.slice(4,8))==='ftyp','video/webm':prefix(26,69,223,163)})[kind],'File format mismatch');
+   const tags=['venue','cuisine','style','course'].map(tag);
+   await bucket.put('sales/staging/'+id,bytes,{httpMetadata:{contentType:kind}});
+   try{await sql('INSERT INTO sales_gallery VALUES(?,?,?,?,?,?,?)',id,name,...tags,actor).run()}
+   catch(err){await bucket.delete('sales/staging/'+id);throw err}
+   return res({ok:true,id});
+  }
+  check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<500000);
+  const x=await request.json(),action=x.action;
+  if(action==='settings'){
+   check(admin,'Admin only',403);
+   check(Number.isSafeInteger(x.version)&&x.version>=0);
+   const config=validate(x.config);
+   const result=await sql('INSERT OR IGNORE INTO sales_settings SELECT ?,?,?,? WHERE (SELECT coalesce(max(version),0) FROM sales_settings)=?',x.version+1,actor,now(),JSON.stringify(config),x.version).run();
+   check(result.meta.changes,'Settings changed. Reload before saving.',409);
+   return res({ok:true});
+  }
+  if(action==='caption'){
+   check(admin,'Admin only',403);
+   const name=str(x.description);check(name);
+   check((await sql('UPDATE sales_gallery SET description=? WHERE id=? AND description=?',name,str(x.media,40),str(x.previous)).run()).meta.changes,'Caption changed. Reload.',409);
+   return res({ok:true});
+  }
+  if(!client&&action==='list'){
+   const rows=await all("SELECT id,stage,rev,updated,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0);
+   const opts=sales?await options():{};
+   return res({ok:true,rows,profile,admin,finance,sales,studio:sales?await settings(db):null,mailReady:admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
+  }
+  const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
+  if(client){
+   const proof=await hash(id+':'+str(x.token,70)+':'+str(x.code,50));
+   check(row?.invitation===proof&&row.expires>now(),'Invitation unavailable. Check the full link and separate code.',403);
+  }else check(!row||admin||row.owner===actor||finance,'Not assigned',403);
+  const write=sales&&(!row||admin||row.owner===actor),d=row?JSON.parse(row.data):null;
+  if(action==='catalogue'&&(sales||client))return res({ok:true,...await catalogue(db)});
+  if(action==='media'){
+   check((client?mediaIds(d).includes(x.media):sales)&&/^[a-f0-9-]{36}$/.test(x.media),'Unavailable',403);
+   const obj=await bucket.get('sales/staging/'+x.media);check(obj,'Unavailable',404);
+   return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
+  }
+  if(!row){
+   check(write&&action==='save'&&!x.id,'Not found',404);
+   const data=clean(x.data,await options(),profile);
+   await sql('INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,?,1,?,?,?)',id,actor,'Enquiry',JSON.stringify(data),now()).run();
+   return res({ok:true,id});
+  }
+  const receipts=await all('SELECT amount,method,stamp,reference FROM sales_receipts WHERE case_id=? ORDER BY stamp',id);
+  const paid=receipts.reduce((a,r)=>a+r.amount,0);
+  if(action==='contract'){
+   check(d.signature,'No signed proposal',404);
+   const record=await sql("SELECT document FROM sales_records WHERE case_id=? AND action='sign' AND rev=?",id,d.signature.revision+1).first();
+   check(record,'Signed copy unavailable',404);
+   const snapshot=visible(JSON.parse(record.document));
+   check(snapshot.signature?.documentHash===d.signature.documentHash,'Signed copy mismatch',409);
+   return res({ok:true,snapshot});
+  }
+  if(action==='open'||action==='activity'){
+   const {config}=await settings(db);
+   if(client&&config.features.activity){
+    const kind=action==='open'?'Opened':str(x.kind,40);
+    check(['Opened','Terms','Comparison','Appointment','Documents','Gallery','Catalogue'].includes(kind));
+    await sql('INSERT OR IGNORE INTO sales_activity VALUES(?,?,?,?)',id,kind,localDay(new Date()),now()).run();
+   }
+   if(action==='activity')return res({ok:true});
+
+   if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
+   const gallery=d.media?.length?await all("SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(d.media)):[];
+   return res({ok:true,id,gallery,design:clientConfig(config),done:completion(d),expires:row.expires,
+    activity:client?[]:await all('SELECT kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60',id),
+    delivery:client?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
+    supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):{...d,inviteToken:undefined},stripe:testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
+  }
+  check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
+  const persist=async(stage,data,invite=row.invitation,expires=row.expires)=>{
+   const rev=row.rev+1,at=now(),json=JSON.stringify(data);check(json.length<450000,'Proposal too large');
+   const changes=await db.batch([
+    sql('UPDATE sales_cases SET stage=?,rev=?,data=?,updated=?,invitation=?,expires=? WHERE id=? AND rev=? AND stage=?',stage,rev,json,at,invite,expires,id,row.rev,row.stage),
+    sql('INSERT INTO sales_records SELECT ?,?,?,?,?,? WHERE changes()=1',id,rev,actor,action,at,json)
+   ]);
+   check(changes[0].meta.changes,'Proposal changed. Please reopen.',409);
+  };
+  if(write&&action==='reminders'){
+   reminders(x,d);await persist(row.stage,d);return res({ok:true,id});
+  }
+  if(client&&(action==='guests'||(action==='request'&&x.guestCounts!==undefined))){
+   const counts=x.guestCounts??(d.sessions.length===1?[{name:d.sessions[0].name,pax:x.guests}]:[]);
+   check(Array.isArray(counts)&&counts.length===d.sessions.length&&counts.length,'Enter a guest count for every meal');
+   const summary=d.sessions.map((m,i)=>{
+    const v=counts[i];
+    check(v?.name===m.name&&Number.isInteger(v.pax)&&v.pax>0&&v.pax<=100000,'Check guest count for '+m.name);
+    const delta=v.pax-m.pax;
+    return m.name+' · '+v.pax+' guests ('+(delta>0?'+':'')+delta+' vs '+m.pax+')';
+   });
+   const next=counts.map(({name,pax})=>({name,pax}));
+   check(JSON.stringify(next)!==JSON.stringify(d.guestCounts),'These guest numbers have already been submitted');
+   check((d.requests||[]).length<50,'Please contact Sales for further changes');
+   delete d.guests;
+   d.guestCounts=next;
+   d.requests=[...(d.requests||[]),{kind:'guests',text:summary.join('\n'),choices:[],selections:[],at:now(),afterSignature:!!d.signature}];
+   if(action==='guests'){
+    await persist(row.stage,d);return res({ok:true,id,message:'Guest numbers sent to Sales. Agreed quantities and prices are unchanged.'});
+   }
+  }
+  if(client&&action==='sign'){
+   check(['Shared','Viewed'].includes(row.stage)&&!d.signature&&x.accept===true&&str(x.name).length>=2&&x.email?.trim().toLowerCase()===d.email.toLowerCase(),'Check the signer, email and acceptance');
+   const signature={name:str(x.name),email:d.email,at:now(),revision:row.rev,agreement:'I accept this proposal, payment schedule and terms.',documentHash:await hash(JSON.stringify(visible(d)))};
+   await persist('Signed',{...d,signature});return res({ok:true,id});
+  }
+  if(client&&action==='request'){
+   check((d.requests||[]).length<50,'Please contact Sales for further changes');
+   const choices=list(x.choices).map(i=>{check(Number.isInteger(i)&&d.lines[i]?.extra);return i});
+   check(new Set(choices).size===choices.length,'Remove repeated extras');
+   const selections=[];
+   const sessionFor=pick=>{
+    check(d.sessions.some(m=>m.name===pick.session),'Select an event meal');
+    return pick.session;
+   };
+   if(x.food?.length||x.drinks?.length){
+    const menu=await catalogue(db);
+    for(const pick of list(x.food,100)){
+     const dish=menu.dishes.find(m=>m.id===pick.id&&m.revision===pick.revision&&m.recipeRevision===pick.recipeRevision);
+     check(dish,'Dish changed. Reload the menu.');
+     check(['Canapés','Starter','Main Course','Dessert','Live Station','Other'].includes(pick.course),'Select a course');
+     check(!selections.some(s=>s.id===dish.id&&s.session===pick.session&&s.course===pick.course),'Dish already selected');
+     selections.push({id:dish.id,name:dish.name,revision:dish.revision,recipeRevision:dish.recipeRevision,session:sessionFor(pick),course:str(pick.course,60)});
+    }
+    for(const pick of list(x.drinks,20)){
+     const pkg=menu.packages.find(m=>m.id===pick.id);
+     check(pkg&&pick.revision===menu.revision,'Package changed. Reload the menu.');
+     check(!selections.some(s=>s.items&&s.id===pkg.id&&s.session===pick.session),'Package already selected');
+     const items=packageItems(pkg,pick.groups);
+     selections.push({id:pkg.id,name:pkg.name,revision:menu.revision,session:sessionFor(pick),items});
+    }
+   }
+   const text=str(x.text,3000);
+   check(text||selections.length||choices.length,'Select an option or enter a change');
+   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
+   return res({ok:true,id});
+  }
+  if(action==='reply'&&write){
+   const request=Number.isInteger(x.index)&&d.requests?.[x.index];
+   check(request&&!request.reply,'Request unavailable or already answered',409);
+   const message=str(x.message,2000);
+   check(message,'Enter a reply for the client');
+   request.reply={message,at:now()};
+   await persist(row.stage,d);
+   return res({ok:true,id});
+  }
+  if(action==='save'&&write){
+   check(!d.signature,'Signed proposals are locked');
+   const data=clean(x.data,await options(),row.owner===actor?profile:d.profile);
+   data.requests=d.requests||[];
+   const sameMeals=data.date===d.date&&data.venueId===d.venueId&&data.sessions.length===d.sessions.length&&
+    data.sessions.every((m,i)=>m.name===d.sessions[i].name&&m.hall===d.sessions[i].hall&&m.pax===d.sessions[i].pax);
+   if(sameMeals&&d.guests)data.guests=d.guests;
+   if(sameMeals&&d.guestCounts)data.guestCounts=d.guestCounts;
+   await persist('Draft',data,null,null);return res({ok:true,id});
+  }
+  if(action==='share'&&write){
+   check(row.stage!=='Changes requested','Review and save the requested changes first');
+   ready(d);
+   for(const media of mediaIds(d))check(await sql('SELECT id FROM sales_gallery WHERE id=?',media).first(),'Choose a saved gallery item');
+   const {config}=await settings(db);
+   const token=uuid(),code=uuid().replaceAll('-',''),expires=new Date(Date.now()+config.validDays*86400000).toISOString();
+   d.inviteToken=token;d.sharedDay=localDay(new Date());
+   await persist(d.signature?row.stage:'Shared',d,await hash(id+':'+token+':'+code),expires);
+   return res({ok:true,id,link:url.origin+'/proposal#'+id+'/'+token,code,expires});
+  }
+  if(action==='revoke'&&write){delete d.inviteToken;await persist(d.signature?row.stage:'Draft',d,null,null);return res({ok:true,id})}
+  check(d.signature,'A signed contract is required');
+  if((write&&action==='quote')||(client&&action==='decide')){
+   const item=Number.isInteger(x.index)&&d.requests?.[x.index];
+   check(item?.afterSignature,'Select a post-contract request');
+   if(action==='quote'){
+    check(!item.quote,'Already quoted',409);
+    const description=str(x.description,1000),amount=money(x.amount),due=date(x.due);
+    check(description&&amount>0,'Enter the scope and price including VAT');
+    money(payable(d)+amount);
+    item.quote={description,amount,due,status:'offered',at:now(),revision:row.rev+1};
+    item.reply??={message:'Please review the add-on quote below.',at:now()};
+   }else{
+    const q=item.quote;
+    check(q?.status==='offered'&&q.revision===x.quoteRevision,'Reopen the latest quote',409);
+    check(typeof x.accept==='boolean','Choose accept or decline');
+    const name=str(x.name);
+    check(name.length>=2&&str(x.email).toLowerCase()===d.email.toLowerCase(),'Enter your full name and proposal email');
+    if(x.accept)money(payable(d)+q.amount);
+    Object.assign(q,{status:x.accept?'accepted':'declined',by:name,decidedAt:now()});
+   }
+   await persist(row.stage,d);
+   return res({ok:true,id});
+  }
+  if(action==='confirm'&&write){
+   check(row.stage==='Signed'&&!row.event_id,'Already released',409);
+   await persist('Releasing',d);
+   const result=await create({title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:d.sessions.map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall}))});
+   if(!result.ok){
+    await sql("UPDATE sales_cases SET stage='Signed' WHERE id=? AND stage='Releasing' AND rev=?",id,row.rev+1).run();
+    return res({error:result.message||result.error},result.status||409);
+   }
+   await sql("UPDATE sales_cases SET stage='Confirmed',event_id=?,updated=? WHERE id=? AND stage='Releasing'",result.id,now(),id).run();
+   return res({ok:true,id,event:result.id});
+  }
+  const pending=await sql('SELECT * FROM sales_checkout WHERE case_id=?',id).first();
+  if(action==='bank'&&finance){
+   check(!pending,'Reconcile the outstanding Stripe checkout first');
+   const ref=str(x.reference),n=money(x.amount);
+   check(ref&&n>0&&n<=payable(d)-paid,'Check reference and balance');
+   const result=await sql('INSERT OR IGNORE INTO sales_receipts SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM sales_checkout WHERE case_id=?) AND (SELECT COALESCE(SUM(amount),0) FROM sales_receipts WHERE case_id=?)=?','bank:'+ref,id,n,'Bank transfer',actor,now(),id,id,paid).run();
+   check(result.meta.changes,'Duplicate reference or balance changed');return res({ok:true,id});
+  }
+  if(client&&action==='pay'&&!pending){
+   let due=0;for(const r of [...d.schedule,...supplements(d)]){due+=r.amount;if(due>paid)break}
+   const n=due-paid;check(n>0,'No balance due');
+   const c=await stripe(env,'',{mode:'payment',client_reference_id:id,'line_items[0][quantity]':'1','line_items[0][price_data][currency]':'gbp','line_items[0][price_data][unit_amount]':String(n),'line_items[0][price_data][product_data][name]':'Event instalment '+id.slice(0,8),success_url:url.origin+'/proposal?return=success',cancel_url:url.origin+'/proposal?return=cancel'},'sale-'+id+'-'+row.rev+'-'+paid+'-'+Math.floor(Date.now()/3600000));
+   verifyCheckout(c,id,n);check(hosted(c),'Stripe test checkout unavailable');
+   const r=await sql('INSERT OR IGNORE INTO sales_checkout SELECT ?,?,? WHERE (SELECT COALESCE(SUM(amount),0) FROM sales_receipts WHERE case_id=?)=?',id,c.id,n,id,paid).run();
+   check(r.meta.changes,'Reopen to review Stripe status');
+   return res({ok:true,url:c.url});
+  }
+  if((action==='check'||client&&action==='pay')&&pending){
+   const c=await stripe(env,'/'+encodeURIComponent(pending.reference));
+   verifyCheckout(c,id,pending.amount);check(c.id===pending.reference,'Payment does not match');
+   if(c.payment_status==='paid'){
+    await db.batch([sql('INSERT OR IGNORE INTO sales_receipts VALUES(?,?,?,?,?,?)',c.id,id,pending.amount,'Stripe test',actor,now()),sql('DELETE FROM sales_checkout WHERE reference=?',c.id)]);
+   }else if(c.status==='expired')await sql('DELETE FROM sales_checkout WHERE reference=?',c.id).run();
+   else if(action==='pay'&&hosted(c))return res({ok:true,url:c.url});
+   else return res({ok:true,message:'Payment not yet received.'});
+   return res({ok:true,id});
+  }
+  return res({error:'No available action or pending checkout'},409);
+ }catch(err){return res({error:err.status?err.message:'Unable to complete this request. Check the current revision.'},err.status||500)}
+}
+
+export function packageItems(pkg,groups){
+ const result=[],seen=new Set();
+ for(const entry of list(groups,100)){
+  const group=pkg.groups.find(g=>g.id===entry.id);
+  check(group&&!group.fixed&&!seen.has(group.id),'Reload drinks options');
+  seen.add(group.id);
+  const labels=list(entry.labels,100);
+  check(new Set(labels).size===labels.length&&(!group.limit||labels.length<=group.limit),'Review '+group.name);
+  for(const label of labels){
+   check(group.choices.some(c=>c.label===label),'Invalid drinks choice');
+   result.push(group.name+' · '+str(label,220));
+  }
+ }
+ return list(result,100);
+}

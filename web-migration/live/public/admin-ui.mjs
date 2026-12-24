@@ -1,3 +1,4 @@
+import {teamDirectory,teamControls} from './team-login-ui.mjs';
 import {mountPackageMaster} from "./drinks-package-ui.mjs";
 import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
 import {normalizeWhatsApp,whatsappContact,whatsappAnchor} from "./whatsapp-contact.mjs";
@@ -186,7 +187,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group","whatsapp","communication_mode"],contacts:["name","phone","whatsapp","communication_mode","email","team_role","team_status"]};
  const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Supplier categories",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group",whatsapp:"WhatsApp",communication_mode:"Communication",whatsapp_opt_in:"WhatsApp permission recorded"};
- const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
+ const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Sales","Ops","Kitchen","Warehouse","Staffing","Director","Other","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
  const panes=["zones","alcoholpackages","softpackages","arrangements","vendors","ingredients","additional","recipes","formulas","menustudio","foodmenus","menuconfig","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
@@ -349,10 +350,18 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }
   status("Reading protected "+(codeLabel[dataset]||dataset)+" records...");
   try{
-   const [doc,planning]=await Promise.all([fetchMaster(dataset),dataset==="vendor_data"&&getProfile()?.role==="Admin"?call("/api/planning").catch(()=>null):null]);
+   const accountAdmin=dataset==="contacts"&&getProfile()?.role==="Admin";
+   const [doc,planning,accounts,links]=await Promise.all([fetchMaster(dataset),dataset==="vendor_data"&&getProfile()?.role==="Admin"?call("/api/planning").catch(()=>null):null,
+    accountAdmin?call("/api/admin/users").catch(()=>null):null,
+    accountAdmin&&getProfile().proposalsEnabled?call("/api/admin/team-logins").catch(()=>null):null]);
    if(dataset==="ingredients")productsUI??=await loadWorkspaceModule("./products-ui.mjs",()=>import("./products-ui.mjs"));
    const routing=new Map((planning?.state?.suppliers||[]).filter(x=>x.master).map(x=>[x.id,x.types||[x.type]]));
    currentEditor={...doc,dataset,container,routing,reviewIds:dataset==="ingredients"?reviewIds:[]};
+   if(accounts&&getProfile()?.role==="Admin"){
+    currentEditor.users=accounts.users;
+    currentEditor.lookup=teamDirectory(accounts.users,links?.links||[]);
+    currentEditor.linkable=!!links;
+   }
    if(dataset==="vendor_data"&&!currentEditor.headers.includes("planning_types"))currentEditor.headers=[...currentEditor.headers,"planning_types"];
    const extra=dataset==="vendor_data"?["mail_group","whatsapp","communication_mode","whatsapp_opt_in"]:dataset==="contacts"?["team_role","team_status","whatsapp","communication_mode","whatsapp_opt_in"]:[];
    currentEditor.headers=[...currentEditor.headers,...extra.filter(name=>!currentEditor.headers.includes(name))];
@@ -386,6 +395,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   return search.input;
  }
  function directoryValue(m,row,key){
+  if(m.lookup&&["login","access","proposal"].includes(key))return m.lookup(row[m.headers.indexOf("id")])[key];
   const raw=row[m.headers.indexOf(key)]??"";
   if(m.dataset==="po_supplier_prices"){if(key==="ingredient_id")return m.ingredientNames?.[String(raw).replace(/\.0+$/,"")]||raw;if(key==="Source")return m.priceSuppliers?.find(o=>o.value===raw)?.label||raw;if(key==="net_price")return raw===""?"":Number(raw).toFixed(2);}
   if(key==="planning_types"){
@@ -444,14 +454,14 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
 
  function renderDirectory(container,searchText){
   const m=currentEditor;if(m.dataset==="po_supplier_prices"&&legacyPriceView==="matrix")return renderLegacyPriceMatrix(container,searchText);
-  const cols=m.dataset==="po_supplier_prices"?["Source","ingredient_id","net_price","price_basis","updated_at"]:directoryFields[m.dataset];
+  const cols=m.dataset==="po_supplier_prices"?["Source","ingredient_id","net_price","price_basis","updated_at"]:m.lookup?[...directoryFields.contacts,"login","access",...(m.linkable?["proposal"]:[])]:directoryFields[m.dataset];
   if(!cols.length)cols.push(...m.headers.filter(k=>k!=="id").slice(0,6));
   container.replaceChildren();
   const search=makeToolbar(container);
   if(m.dataset==="po_supplier_prices"){const b=el("button","Unit price matrix");b.type="button";b.onclick=()=>{legacyPriceView="matrix";renderDirectory(container,search.value);};search.closest(".admin-edit-toolbar").append(b);}
   const wrap=el("div"),table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
   wrap.className="admin-directory directory-filter-table";wrap.append(table);container.append(wrap);
-  const filters=new Map(),labels={...directoryLabels,Source:"Supplier",ingredient_id:"Product",net_price:"Net price (£)",price_basis:"Price basis",updated_at:"Updated"};
+  const filters=new Map(),labels={...directoryLabels,login:"Login profile",access:"Access level",proposal:"Proposals",Source:"Supplier",ingredient_id:"Product",net_price:"Net price (£)",price_basis:"Price basis",updated_at:"Updated"};
   for(const col of cols){
    const label=labels[col]||col,th=el("th"),details=el("details");details.className="directory-header-filter";
    const title=el("summary",label+" ▾"),popup=el("div");popup.className="directory-filter-popup";
@@ -502,6 +512,26 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     editButton.setAttribute("aria-label","Edit "+values[0]);if(m.dataset==="vendor_data"){editButton.textContent="✎ Edit";editButton.classList.add("supplier-record-action");}
     editButton.addEventListener("click",()=>showEditForm(i,false));
     actions.append(editButton);
+    if(m.lookup){
+     const entry=m.lookup(row[m.headers.indexOf("id")]);
+     const settings=async u=>{
+      await showTab("users");
+      if(!u){const form=$("new-user-form");form.closest("details").open=true;form.scrollIntoView();form.elements.username.focus();return}
+      const button=Array.from($("users-body").querySelectorAll("button")).find(b=>b.getAttribute("aria-label")==="Edit account "+u.username);
+      if(button){button.scrollIntoView({block:"center"});button.click()}
+     };
+     const toggle=el("button","Access");toggle.type="button";toggle.className="secondary";
+     toggle.onclick=()=>{
+      if(!m.linkable)return settings(entry.user);
+      const old=actions.querySelector("div");if(old){old.remove();return}
+      const root=el("div");actions.append(root);
+      teamControls({root,entry,users:m.users,settings,el,report:status,save:async payload=>{
+       await call("/api/admin/team-logins","POST",payload);
+       await showDataset("contacts",container);status("Team login updated.");
+      }});
+     };
+     actions.append(toggle);
+    }
     if(m.dataset==="vendor_data"&&datasetAllowed("po_supplier_prices")){const price=el("button","£ Prices");price.type="button";price.className="secondary";price.setAttribute("aria-label","Price list for "+values[0]);price.onclick=()=>{legacyPriceView="matrix";priceVendorScope={id:String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""),label:values[0]};$("admin-vendor-dataset").value="po_supplier_prices";showVendorDataset("po_supplier_prices");};actions.append(price);}
     rowPanel(i,true);
    });

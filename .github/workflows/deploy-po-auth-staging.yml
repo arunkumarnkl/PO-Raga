@@ -29,7 +29,7 @@ jobs:
           RELEASE_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          [[ "$RELEASE_REF" == 'refs/heads/fix/ver6-food-cards-20261221' ]]
+          [[ "$RELEASE_REF" == 'refs/heads/qa/event-proposal-20261224' ]]
           [[ "$CONFIRM" == "UNIFIED_QA_ONLY:$REVIEWED_SHA" ]] || {
             echo 'Select the reviewed PR branch and enter UNIFIED_QA_ONLY:<its full commit SHA>. No deployment performed.'
             exit 1
@@ -91,6 +91,9 @@ jobs:
         run: |
           set -euo pipefail
           host="https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev"
+          curl --retry 5 --retry-all-errors -fsS "$host/proposal" -o "$RUNNER_TEMP/client-proposal.html"
+          grep -q "Your proposal" "$RUNNER_TEMP/client-proposal.html"
+          [[ "$(curl -sS -o /dev/null -w "%{http_code}" "$host/api/sales")" == 401 ]]
           html=$(curl --retry 8 --retry-all-errors --retry-delay 3 -fsS "$host/")
           grep -q 'id="ops-global-dispatch-alert"' <<< "$html"
           for path in /api/auth/me /api/ops/dispatch-alerts /api/ops/events /api/po/options /api/po/orders; do

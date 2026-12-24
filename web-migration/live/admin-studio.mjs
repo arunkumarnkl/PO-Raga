@@ -22,7 +22,7 @@ const EDITABLE={
 };
 const extraMasterFields={vendor_data:["planning_types","mail_group","whatsapp","communication_mode","whatsapp_opt_in"],contacts:["team_role","team_status","whatsapp","communication_mode","whatsapp_opt_in"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"];
-const teamRoles=["Planner","Admin","Management","Finance","Bar staff"];
+const teamRoles=["Planner","Sales","Ops","Kitchen","Warehouse","Staffing","Director","Other","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
  return [...header,...(extraMasterFields[dataset]||[]).filter(name=>!header.includes(name))];
 }
