@@ -254,7 +254,7 @@ async function restoreRemovedEvent(id){
 }
 function profileHTML(venue) {
   const p=E.facilityProfile(venue,state.fields),parent=p.facilities.find(x=>x.name==="CCLG");
-  // CCLG already includes service equipment.
+
   const recorded=p.facilities.filter(x=>x.status!=="Unknown"&&(
    !isCCLGCoveredFacility(x.name)||x.name==="CCLG"||
    !(isDryHire(venue)||parent?.status===x.status)));
@@ -372,7 +372,7 @@ function readExtraRows(f){
   return {itemId:kind&&selection!=="__other__"?selection:itemId,qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim(),variant:kind&&selection==="__other__"?String(other[i]).trim():""};
  }).filter(x=>x.itemId&&x.qty);
 }
-// Event Sheet uses the unified login and exact event ID.
+
 function sendEventToMenuStudio(e){
  if(!e?.id)return say("Select a Planning event first.");
  if(workspaceMode&&cfg.onEventTask){close();void cfg.onEventTask("menu",e).catch(error=>say(error.message));return;}
@@ -714,7 +714,7 @@ function printAlcoholStock(){
   $("print-area").innerHTML=pages.map((eventIds,i)=>`<section class="print-page"><h2>Alcohol inventory</h2><p>${html(range(p))}${pages.length>1?` · Event group ${i+1}/${pages.length} · totals are for the whole week`:""}</p>${stockTable(p,rows,{editable:false,eventIds,compact:true})}</section>`).join("");
   window.print();
 }
-// Venue initials and local day, e.g. AP 10/THU.
+
 const dispatchVenueCode=name=>{
  const words=String(name||"Venue").match(/[A-Za-z0-9]+/g)||[];
  return words.length>1?words.map(word=>word[0]).join("").slice(0,4).toUpperCase():
@@ -740,7 +740,7 @@ function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
   }
   return table(["Product name",...(printColumns?["Unit"]:[]),...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)+(printColumns?1:0)),"matrix blue-zone-matrix");
 }
-// Blue drinks and bar display only.
+
 const isYellowDispatchRow=r=>{
  const category=String(r.item?.category||"").toLowerCase(),name=String(r.item?.name||"").toLowerCase();
  if(/\b(accessor|equipment|cclg)\b/.test(category)&&/\b(wooden (?:katoris?|plates?|spoons?|cones?|cups?|shot cups?|cocktail sticks?)|bamboo boats?|hot towels?|silver spoons?|shot glasses?|cocktail sticks?|newspaper cones?|special trays?|rectangular trays?|round trays?|square trays?|serving slates?)\b/.test(name))return true;
@@ -1819,7 +1819,7 @@ function register(kind){
 function registerEdit(kind,id){
   if(!allowed("plan:manage"))return;
   if(["Contact","KitchenContact","ManagerContact","Staff","Manager","Agency"].includes(kind)){tab="Staff";close();render();return;}
-    // Preserve the existing supplier routing editor.
+
     const master=byId(state.suppliers,id),x=byId(state.supplierProfiles,id)||{id:master?.id||uid("record-"),name:master?.name||"",type:master?.type||"DRINKS"};
     form("Planning supplier",fields(field("name","Name",x.name,"text",'required maxlength="90"')+
       `<fieldset><legend>Supplier planning types</legend>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t)}</label>`).join("")}</fieldset>`),f=>{
@@ -2124,8 +2124,8 @@ function cclgFormulaSettings(){
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
 }
-// The builder lives inside the selected formula cell; all edits still use the
-// existing draft map, live quantity preview and revision-checked Save all.
+
+
 mountMatrixEditor(host,formulaScope,{plateCount:key=>matrixValue(key,effectiveMatrixRules()).quantity});
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
@@ -2424,7 +2424,7 @@ return {
  async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
  async openEventAction(id,task){
   close();await refreshPlanning();const e=event(id);if(!e)throw Error("Event is no longer accessible.");
-  // A refresh may have selected a different event behind the order dialog.
+
   if(tab==="Plan"&&eventView==="folder"){
    folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);
    chooseFolder(e);render();
