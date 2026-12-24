@@ -89,8 +89,7 @@ export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
   button.onclick=()=>{
    if(button.disabled)return;const dialog=el("dialog"),head=el("div"),title=el("strong","Course Select · "+row.querySelector('[name="eventSessionName"]').value),list=el("div"),actions=el("div");
    dialog.className="ops-course-dialog";head.className="ops-arrangement-head";head.append(title);list.className="ops-course-options";actions.className="ops-work-actions";const saved=readCourseSelection(row);
-   const controls=courseNames.map(name=>{const line=el("label"),check=el("input"),label=el("span",name),select=el("select");check.type="checkbox";const found=saved.find(c=>c.course===name);check.checked=!!found;check.setAttribute("aria-label","Include "+name);
-    for(const m of courseServiceModes){const option=el("option",m);option.value=m;select.append(option);}select.value=found?.style||(name==="Canapé"||name==="Live Station"?name:style.value==="Buffet Multi"?"Buffet":style.value==="Plated Service"?"Plated Service":"Other");select.disabled=!check.checked;select.setAttribute("aria-label",name+" service type");check.onchange=()=>{select.disabled=!check.checked;};line.append(check,label,select);list.append(line);return {name,check,select};});
+   const controls=courseControls(el,list,saved,style.value,courseNames,courseServiceModes);
    const apply=el("button","Apply"),cancel=el("button","Cancel");apply.type=cancel.type="button";actions.append(apply,cancel);dialog.append(head,list,actions);form.append(dialog);
    cancel.onclick=()=>dialog.close();apply.onclick=()=>{store.value=JSON.stringify(controls.filter(c=>c.check.checked).map(c=>({course:c.name,style:c.select.value})));dialog.close();previousKind=counterServiceKind(style.value,readCourseSelection(row));refresh();store.dispatchEvent(new doc.defaultView.Event("change",{bubbles:true}));};dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
   };refresh();
@@ -153,4 +152,9 @@ function mountSheetThali(row,style,editable,el){
  };
  plate.addEventListener("change",refresh);number.addEventListener("input",refresh);pax.addEventListener("input",refresh);
  return refresh;
+}
+
+export function courseControls(el,list,saved,style,names,services){
+ return names.map(name=>{const line=el("label"),check=el("input"),label=el("span",name),select=el("select");check.type="checkbox";const found=saved.find(c=>c.course===name);check.checked=!!found;check.setAttribute("aria-label","Include "+name);
+    for(const m of services){const option=el("option",m);option.value=m;select.append(option);}select.value=found?.style||(name==="Canapé"||name==="Live Station"?name:style==="Buffet Multi"?"Buffet":style==="Plated Service"?"Plated Service":"Other");select.disabled=!check.checked;select.setAttribute("aria-label",name+" service type");check.onchange=()=>{select.disabled=!check.checked;};line.append(check,label,select);list.append(line);return {name,check,select};});
 }

@@ -63,7 +63,10 @@ export async function accounts(db,session,role,selected='',sales=false){
   const line=(key,label,gross)=>lines.push({...vatLine(label,gross,b.rates[key]??null),key});
   if(c){
    (d.lines||[]).forEach((l,i)=>{if(!l.extra)line('base-'+i+'-'+l.qty+'-'+l.price,l.title,l.qty*l.price)});
-   for(const [i,f] of (d.functions||[]).entries())line('function-'+i+'-'+f.price,f.name,f.price);
+   for(const [i,f] of (d.functions||[]).entries()){
+    if(f.charges?.length)f.charges.forEach((l,j)=>line('function-'+i+'-'+j+'-'+l.qty+'-'+l.price,f.name+' · '+l.title,l.qty*l.price));
+    else line('function-'+i+'-'+f.price,f.name,f.price);
+   }
    for(const {quote:q} of d.requests||[]){
     if(q?.status==='accepted'){line('quote-'+q.revision,q.description,q.amount);schedule.push({due:q.due,amount:q.amount,name:q.description})}
     if(q?.status==='offered')pending.push({label:q.description,gross:q.amount,status:'Offered'})
@@ -135,7 +138,7 @@ export async function accounts(db,session,role,selected='',sales=false){
   const suggestions=(d.sessions||[]).flatMap(m=>{
    const now=sessions.find(s=>s.name===m.name)?.pax||0,reported=d.guestCounts?.find(g=>g.name===m.name)?.pax||0;
    const qty=Math.max(now,reported)-m.pax;
-   const matches=d.lines.filter(l=>!l.extra&&l.qty===m.pax);
+   const matches=d.lines.filter(l=>!l.extra&&l.qty===m.pax&&(!l.basis||l.basis==="Per guest"&&l.meal===m.name));
    return qty>0?[{label:m.name+' · additional guests',qty,rate:matches.length===1?matches[0].price:0}]:[]
   });
   for(const [i,f] of (d.functions||[]).entries()){

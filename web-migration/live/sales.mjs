@@ -1,3 +1,11 @@
+import {charges,bases,quantityFor} from './sales-costs.mjs';
+import {validServiceCatalogue,normalizeSessionService,requiresCourseSelection,courseNames} from './public/session-service.mjs';
+async function proposalServices(db){
+ const row=await db.prepare('SELECT options FROM ops_session_service_catalogue WHERE singleton=1').first();
+ const services=JSON.parse(row.options);
+ check(validServiceCatalogue(services),'Check Event Sheet services');
+ return services;
+}
 import {manageVideo} from './proposal-video.mjs';
 import {knownEventType} from './public/event-sheet-templates.mjs';
 import {PRODUCTION_ORIGIN} from './public/menu-staging-origin.mjs';
@@ -15,7 +23,7 @@ import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-ap
 import {packageProjection} from "./public/drinks-package-master.mjs";
 export async function catalogue(db){
  const [dishes,master,opts]=await Promise.all([clientCatalogue(db,true),packageMaster(db),packageOptions(db)]);
- return {dishes:dishes.filter(d=>!d.pending),packages:packageProjection(addRecipeChoices(structuredClone(master.packages),opts),false),revision:master.revision};
+ return {services:await proposalServices(db),dishes:dishes.filter(d=>!d.pending),packages:packageProjection(addRecipeChoices(structuredClone(master.packages),opts),false),revision:master.revision};
 }
 import {proposalCode} from './event-identity.mjs';
 import {readBook,publicBook,decide,append} from './account-book.mjs';
@@ -48,13 +56,25 @@ export function clean(x,opts,profile){
  }
  check(d.title&&d.client,'Enter event title and client');
  d.sessions=list(x.sessions,20).map(m=>({name:str(m.name,48),pax:money(m.pax),hall:str(m.hall,65),time:str(m.time,5)}));
- d.lines=list(x.lines).map(l=>({title:str(l.title),category:str(l.category),description:str(l.description,4000),style:str(l.style),cuisine:str(l.cuisine),media:str(l.media,40),qty:money(l.qty),price:money(l.price),extra:l.extra===true}));
+ function charge(l,sessions){
+  const basis=str(l.basis,40),kind=str(l.charge,60);
+  check(!basis||bases.includes(basis),'Select a valid calculation basis');
+  check(!kind||charges.some(c=>c[0]===kind),'Select a valid charge');
+  const meal=basis==='Per guest'?str(l.meal,48):'';
+  const qty=money(quantityFor({...l,meal},sessions)),price=money(l.price);
+  check(basis!=='Per guest'||meal&&qty,'Select a meal with guests for per-guest pricing');
+  money(qty*price);
+  return {title:str(l.title),category:str(l.category),description:str(l.description,4000),qty,price,...(basis?{basis}:{}),...(kind?{charge:kind}:{}),...(meal?{meal}:{})};
+ }
+ d.lines=list(x.lines).map(l=>({...charge(l,d.sessions),style:str(l.style),cuisine:str(l.cuisine),media:str(l.media,40),extra:l.extra===true}));
  if(x.functions?.length){
   d.firstFunction=str(x.firstFunction,48);
   d.functions=list(x.functions,19).map(f=>{
    const v=opts.venues.find(v=>v.id===f.venueId);
    check(!f.time||/^([01]\d|2[0-3]):[0-5]\d$/.test(f.time),'Check function time');
-   return {name:str(f.name,48),date:f.date?date(f.date):'',venueId:v?.id||'',venue:v?.name||'',address:v?.address||'',venueContact:v?.contact||'',hall:str(f.hall,65),time:f.time||'',meal:str(f.meal,48),pax:money(f.pax),description:str(f.description,4000),price:money(f.price)}
+   const items=list(f.charges??[],80).map(l=>charge(l,[{name:str(f.meal,48),pax:money(f.pax)}]));
+   const price=money(items.length?items.reduce((sum,l)=>sum+l.qty*l.price,0):f.price);
+   return {name:str(f.name,48),date:f.date?date(f.date):'',venueId:v?.id||'',venue:v?.name||'',address:v?.address||'',venueContact:v?.contact||'',hall:str(f.hall,65),time:f.time||'',meal:str(f.meal,48),pax:money(f.pax),description:str(f.description,4000),price,...(items.length?{charges:items}:{})}
   });
  }
  d.schedule=list(x.schedule,20).map(r=>({name:str(r.name),due:date(r.due),amount:money(r.amount)}));
@@ -68,7 +88,7 @@ export function ready(d){
  check(d.venue&&d.terms&&d.profile?.display_name&&d.email&&d.sessions.length&&d.sessions.every(m=>m.name&&m.pax&&m.pax<=100000)&&new Set(d.sessions.map(m=>m.name.toLowerCase())).size===d.sessions.length,'Complete the venue, terms, email, Sales profile and sessions');
  check(total(d)>0&&d.lines.every(l=>l.title&&l.qty),'Complete package and quantities');
  if(d.functions?.length){
-  check(d.firstFunction&&d.lines.some(l=>!l.extra&&l.price)&&d.functions.every((f,i)=>f.name&&f.date>(i?d.functions[i-1].date:d.date)&&f.venue&&f.meal&&f.pax&&f.pax<=100000&&f.price),'Name the first function and enter a price, venue, meal and guests for each function in ascending date order');
+  check(d.firstFunction&&d.lines.some(l=>!l.extra&&l.price)&&d.functions.every((f,i)=>f.name&&f.date>(i?d.functions[i-1].date:d.date)&&f.venue&&f.meal&&f.pax&&f.pax<=100000&&f.price&&(!f.charges||f.charges.every(l=>l.title&&l.qty))),'Name the first function and enter a price, venue, meal and guests for each function in ascending date order');
  }
  check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
@@ -360,8 +380,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(row.stage==='Signed'&&!row.event_id,'Already released',409);
    check(d.approval?.actor||(d.schedule[0]?.amount>0&&paid>=d.schedule[0].amount),'Record the full deposit or obtain Director approval before confirmation');
    await persist('Releasing',d);
-   const first={...eventMenu(d,0),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:d.sessions.map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall}))};
-   const group=d.functions?.length?[{...first,name:d.firstFunction},...d.functions.map(f=>({...f,eventType:knownEventType(f.name),sessions:[{name:f.meal,hall:f.hall,pax:f.pax}]}))]:null;
+   const first={...eventMenu(d,0),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:d.sessions.map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall,...mealService(d,m.name)}))};
+   const group=d.functions?.length?[{...first,name:d.firstFunction},...d.functions.map((f,i)=>({...f,eventType:knownEventType(f.name),sessions:[{name:f.meal,hall:f.hall,pax:f.pax,...mealService(d,functionMeal(f,i))}]}))]:null;
    const result=await create(group?group.map((f,i)=>({...f,...eventMenu(d,i),title:(proposalCode(d)+'-'+String(i+1).padStart(2,'0')+' · '+f.name+' · '+d.title).slice(0,100)})):first);
    if(!result.ok){
     await sql("UPDATE sales_cases SET stage='Signed' WHERE id=? AND stage='Releasing' AND rev=?",id,row.rev+1).run();
@@ -423,6 +443,29 @@ export function packageItems(pkg,groups){
 }
 
 const functionMeal=(f,i)=>String(i+2).padStart(2,'0')+' · '+f.name+' · '+f.meal;
+function mealService(d,session){
+ const plan=d.menu?.plans?.find(p=>p.session===session);
+ if(!plan)return {};
+ return {style:plan.style,courseSelection:requiresCourseSelection(plan.style)?plan.courses.map(({course,style})=>({course,style})):[]};
+}
+async function readPlans(db,d,plans){
+ if(!plans?.length)return [];
+ const options=await proposalServices(db),seen=new Set();
+ return list(plans,39).map(p=>{
+  const session=p.session,style=p.style;
+  check(!seen.has(session)&&session&&(d.sessions.some(m=>m.name===session)||d.functions?.some((f,i)=>functionMeal(f,i)===session)),'Check menu meal names');
+  seen.add(session);
+  check(options.some(o=>o.id===style),'Select a meal service');
+  const courses=list(p.courses,courseNames.length).map(c=>{
+   const limit=c.limit;
+   check(limit==null||Number.isSafeInteger(limit)&&limit>=1&&limit<=100,'Allow 1–100 dishes or leave the limit blank');
+   return {course:c.course,style:c.style,...(limit!=null?{limit}:{})};
+  });
+  check(courses.length&&normalizeSessionService({style,courseSelection:courses.map(({course,style})=>({course,style}))}),'Select valid courses and service types');
+  if(!requiresCourseSelection(style))check(courses.length===1&&courses[0].style===style&&courses[0].course===(['Canapé','Live Station'].includes(style)?style:'Single Menu'),'Check single service');
+  return {session,style,courses};
+ });
+}
 async function validatePicks(db,d,x){
    const selections=[];
    const sessionFor=pick=>{
@@ -431,12 +474,19 @@ async function validatePicks(db,d,x){
    };
    if(x.food?.length||x.drinks?.length){
     const menu=await catalogue(db);
+    const recipes=x.food?.length?new Map((await db.prepare("SELECT id,name FROM ms_dishes WHERE archived=0").all()).results.map(r=>[r.id,r.name])):new Map();
     for(const pick of list(x.food,100)){
      const dish=menu.dishes.find(m=>m.id===pick.id&&m.revision===pick.revision&&m.recipeRevision===pick.recipeRevision);
      check(dish,'Dish changed. Reload the menu.');
-     check(['Canapés','Starter','Main Course','Dessert','Live Station','Other'].includes(pick.course),'Select a course');
+     const plan=d.menu?.plans?.find(p=>p.session===pick.session);
+     const rule=plan?.courses.find(c=>c.course===pick.course);
+     check(plan?rule:[...courseNames,'Canapés','Other'].includes(pick.course),'Select an included course');
+     if(rule?.limit)check(selections.filter(s=>s.session===pick.session&&s.course===pick.course).length<rule.limit,pick.session+' · '+rule.course+' allows up to '+rule.limit+' dishes');
      check(!selections.some(s=>s.id===dish.id&&s.session===pick.session&&s.course===pick.course),'Dish already selected');
-     selections.push({id:dish.id,name:dish.name,cuisine:dish.cuisine,revision:dish.revision,recipeRevision:dish.recipeRevision,session:sessionFor(pick),course:str(pick.course,60)});
+     const recipe=recipes.get(dish.recipeId||dish.id);
+     check(recipe,'Dish changed. Reload the menu.');
+     check(!selections.some(s=>s.session===pick.session&&s.course===pick.course&&(s.recipe||s.name)===recipe),'Recipe already selected');
+     selections.push({id:dish.id,name:dish.name,...(recipe!==dish.name?{recipe}:{}),cuisine:dish.cuisine,declared:dish.declared,may:dish.may,dietary:dish.dietary,revision:dish.revision,recipeRevision:dish.recipeRevision,session:sessionFor(pick),course:str(pick.course,60)});
     }
     for(const pick of list(x.drinks,20)){
      const pkg=menu.packages.find(m=>m.id===pick.id);
@@ -451,9 +501,11 @@ async function validatePicks(db,d,x){
 }
 async function includeMenu(db,d,picks){
  if(!picks)return;
+ const plans=await readPlans(db,d,picks.plans);
+ if(plans.length)d.menu={plans};
  const selected=await validatePicks(db,d,picks);
- if(!selected.length)return;
- d.menu={food:selected.filter(x=>!x.items),drinks:selected.filter(x=>x.items)};
+ if(!selected.length&&!plans.length)return;
+ d.menu={...(plans.length?{plans}:{}),food:selected.filter(x=>!x.items),drinks:selected.filter(x=>x.items)};
  for(const p of d.menu.drinks){
   const same=d.menu.drinks.filter(x=>x.type===p.type&&(x.session===p.session||p.type==='alcohol'&&d.sessions.some(m=>m.name===x.session)&&d.sessions.some(m=>m.name===p.session)));
   check(same.length===1,'Choose one soft package per meal and one alcohol package per function.')
@@ -463,13 +515,18 @@ export function eventMenu(d,i){
  if(!d.menu)return {};
  const f=i?d.functions[i-1]:null;
  const meal=x=>f?(x.session===functionMeal(f,i-1)?f.meal:null):d.sessions.find(m=>m.name===x.session)?.name;
- const menus=[],drinks=[];
+ const menus=[],drinks=[],mealInstructions=[];
+ for(const plan of d.menu.plans||[]){
+  const session=meal(plan);if(!session)continue;
+  const limits=plan.courses.filter(c=>c.limit).map(c=>c.course+' up to '+c.limit);
+  if(limits.length)mealInstructions.push({session,note:'Proposal dish limits · '+limits.join(' · ')});
+ }
  for(const x of d.menu.food){
   const session=meal(x);if(!session)continue;
   let row=menus.find(m=>m.session===session&&m.course===x.course);
-  if(!row){row={session,course:x.course,time:f?.time||d.sessions.find(m=>m.name===session)?.time||'',servingType:'',dishes:[]};menus.push(row)}
-  row.dishes.push(x.name)
+  if(!row){row={session,course:x.course,time:f?.time||d.sessions.find(m=>m.name===session)?.time||'',servingType:d.menu.plans?.find(p=>p.session===x.session)?.courses.find(c=>c.course===x.course)?.style||'',dishes:[]};menus.push(row)}
+  row.dishes.push(x.recipe||x.name)
  }
  for(const x of d.menu.drinks)if(meal(x))drinks.push({...x,session:meal(x)});
- return {menus,drinks}
+ return {menus,drinks,...(mealInstructions.length?{mealInstructions}:{})}
 }

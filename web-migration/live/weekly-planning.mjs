@@ -1381,7 +1381,8 @@ export async function createPlanningEventFromSheet(db,session,access,request,fro
   if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
   let sheetReady=true;
   for(const {next,input} of created){
-  const initialSheet={...(fromProposal&&input.menus?.length?{menus:input.menus}:{}),
+  const initialSheet={...(fromProposal&&input.mealInstructions?.length?{mealInstructions:input.mealInstructions}:{}),
+   ...(fromProposal&&input.menus?.length?{menus:input.menus}:{}),
    ...(fromProposal&&input.drinks?.length?{packageNotes:input.drinks.map(x=>[x.session,x.name,...x.items].join(" · ")).join("\n").slice(0,1800)}:{}),eventType:next.eventType||"",eventInfo:{
    date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",
    hall:next.hall||"",arrivalTime:next.arrivalTime||"",dayName:next.dayName||"",

@@ -90,6 +90,10 @@ test('Three days · one signed contract, one deposit, atomic Planning and shared
  const staff={session,options:async()=>({venues,eventTypes:['Wedding']}),profileFor:async()=>({display_name:'Kumar'}),create};
  const call=async(body,client=false)=>(await salesRoute(new Request('https://example.test',{method:'POST',headers:{Origin:'https://example.test','Content-Type':'application/json'},body:JSON.stringify(body)}),env,{accountsEnabled:true,...(client?{}:staff)})).json();
  const data={title:'Test booking',client:'QA Patel',email:'qa@example.invalid',date:'2030-02-05',venueId:'a',type:'Wedding',firstFunction:'Sangeet',terms:'QA',media:[],lines:[{title:'Dinner',price:100,qty:1}],sessions:[{name:'Dinner',pax:100}],functions:['Wedding','Reception'].map((name,i)=>({name,venueId:venues[i+1].id,meal:'Dinner',date:'2030-02-0'+(6+i),pax:125+i,price:200})),schedule:[{name:'Deposit',amount:25,due:'2029-01-01'},{name:'Balance',amount:475,due:'2030-01-01'}]};
+ data.lines=[{title:'Menu cost',basis:'Per guest',meal:'Dinner',qty:999,price:1},{title:'Optional',qty:1,price:1000,extra:true}];
+ data.functions[0].charges=[{title:'Setup cost',basis:'Fixed',qty:20,price:100},{title:'Transportation cost',basis:'Per trip',qty:2,price:50}];
+ data.functions[0].price=999;
+ data.menu={plans:[{session:'Dinner',style:'Buffet',courses:[{course:'Single Menu',style:'Buffet',limit:8}]},{session:'02 · Wedding · Dinner',style:'Mixed',courses:[{course:'Starter',style:'Plated Service',limit:2},{course:'Main Course',style:'Buffet',limit:4}]}],food:[],drinks:[]};
  const save=await call({action:'save',data});success(save);
  db.prepare("UPDATE sales_cases SET id='sample' WHERE id=?").run(save.id);
  const id='sample',invite=await call({action:'share',id,rev:1});success(invite);
@@ -101,12 +105,20 @@ test('Three days · one signed contract, one deposit, atomic Planning and shared
  const result=await confirm();success(result);
  const state=JSON.parse(db.prepare('SELECT payload FROM weekly_planning_state').get().payload);
  assert.equal(state.events.length,3);
+ assert.equal(state.events[0].sessions[0].style,'Buffet');
+ assert.equal(state.events[1].sessions[0].style,'Mixed');
+ const sheet=JSON.parse(db.prepare('SELECT payload FROM ops_event_sheet WHERE event_id=?').get(state.events[1].id).payload);
+ assert.deepEqual(sheet.eventInfo.sessions[0].courseSelection,[{course:'Starter',style:'Plated Service'},{course:'Main Course',style:'Buffet'}]);
+ assert.match(sheet.mealInstructions[0].note,/Starter up to 2/);
+ assert.ok(!state.events[2].sessions[0].style);
  assert.equal(db.prepare('SELECT count(*) n FROM ops_event_sheet').get().n,3);
  const refs=await (await withReferences(Response.json({state,role:'OPM'}),DB)).json();
  assert.deepEqual(refs.state.events.map(e=>e.bookingCode),['300205-HSP-PATEL-01','300205-HSP-PATEL-02','300205-HSP-PATEL-03']);
  const copy=await call({...auth,action:'contract'},true);success(copy);assert.equal(copy.snapshot.functions.length,2);assert.ok(!copy.snapshot.planningIds);
  assert.equal((await api({action:'list'})).rows.length,1);
  const a=(await api({action:'open',key:'e:'+state.events[1].id})).account;
+ assert.equal(copy.snapshot.lines[0].qty,100);assert.equal(copy.snapshot.functions[0].price,200);
+ assert.equal(a.lines.length,4);assert.ok(a.lines.some(l=>l.label.includes('Transportation cost')&&l.gross===100));
  assert.equal(a.key,'s:sample');assert.equal(a.totals.gross,500);assert.equal(a.totals.balance,475);
  for(const [i,functionCode] of ['',a.functions[1].code].entries())success(await post('Cost',{date,phase:'actual',label:'QA cost',ref:'cost'+i,amount:10,functionCode}));
  const final=await open();assert.equal(final.totals.actual,20);assert.equal(final.functions[1].actual,10);
@@ -135,4 +147,34 @@ test('Venue code override and combined catalogue map only to the selected functi
  assert.equal((await proposalDrinks(env.DB,event,menu.revision)).soft[0].packageId,pkg.id);
  assert.equal(await proposalDrinks(env.DB,event,menu.revision+1),null);
  assert.equal(await proposalDrinks(env.DB,{...event,id:'a'},menu.revision),null)
+});
+
+import {buildDesignerDraft} from '../menu-designer-draft.mjs';
+test('Staff and portal share course limits, trusted allergens and the Event Sheet menu builder',async t=>{
+ const {db,env,api,data}=salesFixture();t.after(()=>db.close());
+ db.exec(`INSERT INTO ms_dishes VALUES('dish2','Chaat','Starter','','{"allergens":["Milk"],"mayContain":["Nuts"],"dietaryType":"vegetarian"}',1,0,'e')`);
+ const menu=await catalogue(env.DB);
+ const food=menu.dishes.map(x=>({...x,declared:[],course:'Starter',session:'Dinner'}));
+ const plan={session:'Dinner',style:'Mixed',courses:[{course:'Starter',style:'Plated Service',limit:1}]};
+ data.menu={plans:[plan],food,drinks:[]};
+ assert.match((await api({action:'save',data})).error,/up to 1/);
+ data.menu.food=food.slice(0,1);
+ plan.courses[0].limit=-1;
+ assert.ok((await api({action:'save',data})).error);
+ plan.courses[0].limit=1;
+ const {id}=await api({action:'save',data});
+ const saved=JSON.parse(db.prepare('SELECT data FROM sales_cases').get().data);
+ assert.deepEqual(saved.menu.food[0].declared,['Wheat']);
+ const mapped=eventMenu(saved,0);
+ const draft=buildDesignerDraft({menu:mapped,event:saved,source:{saved:true}},[{id:'dish',name:'Pea samosa',allergens:['Wheat'],mayContain:[],dietaryType:'vegan'}]);
+ assert.ok(draft.readyForDesignerDraft);
+ assert.equal(draft.snapshot.sessions[0].courseServices.Starter,'Plated Service');
+ const {link,code}=await api({action:'share',id,rev:1});
+ const request=food=>api({action:'request',id,rev:2,token:link.split('/').at(-1),code,choices:[],food,drinks:[],plans:[]},{});
+ assert.match((await request(food)).error,/up to 1/);
+ assert.match((await request([{...food[0],course:'Dessert'}])).error,/included course/);
+ success(await request(food.slice(1)));
+ const changed=JSON.parse(db.prepare('SELECT data FROM sales_cases').get().data);
+ assert.equal(changed.menu.food[0].name,'Pea samosa');
+ assert.deepEqual(changed.requests[0].selections[0].may,['Nuts']);
 });

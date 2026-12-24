@@ -4,6 +4,7 @@ import {salesRoute} from '../sales.mjs';
 
 export function fixture(){
  const db=new DatabaseSync(':memory:');
+ db.exec(readFileSync(new URL('../migrations/20261211b_session_service_catalogue.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../migrations/20261223c_sales_studio.sql',import.meta.url),'utf8'));
  db.exec(`

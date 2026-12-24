@@ -116,8 +116,7 @@ async function showSignedCopy(){
    functionSummary(a,s,bookingCode);menuSummary(a,s);
    for(const m of currentFilms.filter(m=>m.kind==='youtube'&&[s.welcome,...s.media,...s.lines.map(l=>l.media)].includes(m.id)))filmCard(a,m,false,true);
    for(const v of s.sessions)p(a,[v.time,v.name,v.hall,v.pax+' guests'].filter(Boolean).join(' · '));
-   for(const v of s.lines){el(a,'strong',(v.extra?'Optional · ':'')+v.title+' × '+v.qty+' · '+gbp(v.qty*v.price));p(a,v.description)}
-   el(a,'h2','Total incl. VAT · '+gbp(s.schedule.reduce((n,v)=>n+v.amount,0)));
+   costSummary(a,s);
    for(const v of s.schedule)p(a,v.name+' · '+date(v.due)+' · '+gbp(v.amount));
    p(a,s.payment);el(a,'h2','Terms & conditions');p(a,s.terms);
    for(const v of s.guestCounts||[])p(a,'Submitted for review · '+v.name+' · '+v.pax+' guests');
@@ -141,7 +140,7 @@ function documents(root,d,r,total){
  btn(centre,'Pro forma invoice',()=>documentPage('Ragasaan · Pro forma invoice',a=>{
   p(a,d.title+' · '+d.client+' · '+(r.bookingCode||id)+' · R'+r.rev);
   functionSummary(a,d,r.bookingCode);
-  for(const l of d.lines.filter(l=>!l.extra))p(a,l.title+' × '+l.qty+' · '+gbp(l.price*l.qty));
+  costSummary(a,d,false);
   for(const v of r.supplements)p(a,v.name+' · '+gbp(v.amount));
   p(a,'Total incl. VAT '+gbp(total)+' · Outstanding '+gbp(total-r.paid));p(a,liveProposal?'Not a VAT invoice':'Staging preview · Not a VAT invoice')
  }),'sub');
