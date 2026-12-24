@@ -3,7 +3,11 @@ import {setTeamLogin,teamProfile} from './team-logins.mjs';
 import {EVENT_TYPES as proposalTypes} from './public/event-sheet-templates.mjs';
 import {salesRoute} from "./sales.mjs";
 import {eventSheetCreationOptions,createPlanningEventFromSheet} from "./weekly-planning.mjs";
-import {stagingEnabled} from "./public/menu-staging-origin.mjs";
+import {stagingEnabled,productionMenuEnabled} from "./public/menu-staging-origin.mjs";
+export function proposalsAvailable(origin,env){
+ return !!env.DB?.prepare&&clientCollaborationEnabled(origin,env)&&
+  (stagingEnabled(origin,env)||(productionMenuEnabled(origin,env)&&!env.MENU_STAGING_DB&&!env.MENU_STAGING_ENABLED));
+}
 import {getManualTemplates,validateManualTemplates} from "./manual-whatsapp-status.mjs";
 import {readUserRestriction,validateUserRestrictions,restrictUserPermissions} from "./review22-user-restrictions.mjs";
 import {resolveAccountPolicy,reminderAccount} from "./account-policy.mjs";
@@ -305,8 +309,8 @@ async function route(request,env){
  if(path==="/api/auth/me"&&method==="GET"){
   if(!session)return anonymous();
   const access=await planningAccess(env.DB,session);
-  const proposalsEnabled=stagingEnabled(u.origin,env);
-  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||!!await teamProfile(env.DB,session.id).catch(()=>null));
+  const proposalsEnabled=proposalsAvailable(u.origin,env);
+  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||access.role==="Finance"||!!await teamProfile(env.DB,session.id).catch(()=>null));
   return json({...publicProfile(session),proposalsEnabled,proposalAccess,planningOnly:access.exclusive,planningRole:access.role});
  }
  if(path==="/api/auth/logout"&&method==="POST"){
@@ -325,7 +329,7 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   return emailAccountRoute(request,env,session,{json,body,audit});
  }
- if(path==="/api/sales"&&stagingEnabled(u.origin,env)){
+ if(path==="/api/sales"&&proposalsAvailable(u.origin,env)){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
@@ -447,7 +451,7 @@ async function route(request,env){
  // Future recipe, PO and database endpoints MUST require explicit role checks here, never static-file authorization.
  if(path.startsWith("/api/admin/studio/"))return adminStudioRoute(request,env,session,csrfOkay);
  if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
- if(path==='/api/admin/team-logins'&&stagingEnabled(u.origin,env)){
+ if(path==='/api/admin/team-logins'&&proposalsAvailable(u.origin,env)){
   if(method==='GET'){
    const links=await env.DB.prepare('SELECT contact_id,account,sales,changed_at FROM team_login_links').all();
    return json({ok:true,links:links.results});
@@ -486,7 +490,7 @@ export default {
  },
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
- if(path==="/proposal"&&stagingEnabled(url.origin,env)&&clientCollaborationEnabled(url.origin,env))return salesRoute(request,env);
+ if(path==="/proposal"&&proposalsAvailable(url.origin,env))return salesRoute(request,env);
  if(path==="/client-review"||path==="/api/client-review"){
   if(!clientCollaborationEnabled(url.origin,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   if(path==="/client-review"){

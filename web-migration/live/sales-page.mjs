@@ -1,7 +1,7 @@
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
-export function salesPage(client){
+export function salesPage(client,live=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+'</style><body><header><strong>ragasaan</strong> &nbsp; / &nbsp; '+(client?'Your event':'Event sales')+' <small>STAGING · TEST ONLY</small></header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const client='+client+';'+studioCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src blob:; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+'</style><body><header><strong>ragasaan</strong> &nbsp; / &nbsp; '+(client?'Your event':'Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const client='+client+',liveProposal='+live+';'+studioCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src blob:; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const style=`
 *{box-sizing:border-box}body{margin:0;background:#f5f2ea;color:#202e31;font:15px/1.55 system-ui}
@@ -26,7 +26,7 @@ if(client){
  window.addEventListener('hashchange',()=>{if(location.hash.includes('/'))location.reload()});
  [id,token]=location.hash.slice(1).split('/');
  const result=new URLSearchParams(location.search).get('return');
- if(!token&&['success','cancel'].includes(result)){
+ if(!liveProposal&&!token&&['success','cancel'].includes(result)){
   try{
    const saved=JSON.parse(sessionStorage.getItem(returnKey));
    sessionStorage.removeItem(returnKey);
@@ -377,7 +377,7 @@ async function openCase(key){
    field(sign,'I accept this proposal, payment schedule and terms.',s,'accept','checkbox');
    btn(sign,'Sign revision '+rev,()=>{if(request.choices.length||request.food.length||request.drinks.length||request.text)throw Error('Submit your changes for review before signing.');if(confirm('Sign this exact proposal?'))return act('sign',s)})
   }
-  if(d.signature&&r.paid<total){if(r.stripe)btn(payments,'Stripe test checkout · next instalment',()=>act('pay'));else p(payments,'Card checkout is not configured.');if(r.stripe)btn(payments,'Check payment status',()=>act('check'),'sub')}
+  if(d.signature&&r.paid<total){if(r.stripe)btn(payments,'Stripe test checkout · next instalment',()=>act('pay'));else if(!liveProposal)p(payments,'Card checkout is not configured.');if(r.stripe)btn(payments,'Check payment status',()=>act('check'),'sub')}
  }else{
   const area=panel(main,'Sales workspace','screen');p(area,d.notes);
   if(r.expires&&Date.parse(r.expires)<Date.now())p(area,'Link expired · Reminders stopped. Create a fresh invitation to resume.');
@@ -395,14 +395,14 @@ async function openCase(key){
    btn(area,'Revoke link',()=>{if(confirm('Close client access?'))return act('revoke')},'sub');
    if(r.stage==='Signed'&&meta.canCreate)btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
   }
-  if(meta.finance&&d.signature){const v={};field(area,'Bank reference',v,'reference');field(area,'Verified transfer £',v,'amount','money');btn(area,'Record verified bank transfer',()=>{if(confirm('Verified against the bank statement?'))return act('bank',v)});btn(area,'Check Stripe',()=>act('check'),'sub')}
+  if(meta.finance&&d.signature){const v={};field(area,'Bank reference',v,'reference');field(area,'Verified transfer £',v,'amount','money');btn(area,'Record verified bank transfer',()=>{if(confirm('Verified against the bank statement?'))return act('bank',v)});if(r.stripe)btn(area,'Check Stripe',()=>act('check'),'sub')}
   for(const a of r.history)line(area,'R'+a.rev+' · '+a.action,new Date(a.stamp).toLocaleString('en-GB'))
  }
 }
 async function start(){
  if(client){
   const box=panel(main,'Your private proposal');
-  if(!token){p(box,'Reopen the original link from Sales. After Stripe checkout use Check payment status.');return}
+  if(!token){p(box,'Please open the private invitation link from Sales.');return}
   if(checkoutReturn)p(box,checkoutReturn==='cancel'?'Checkout cancelled. Enter your code to return to your proposal.':'Enter your code to verify the payment with Stripe.');
   const v={},input=field(box,'Separate access code',v,'code','password');
   const b=btn(box,'View proposal',async()=>{

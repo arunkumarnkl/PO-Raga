@@ -1,3 +1,4 @@
+import {PRODUCTION_ORIGIN} from './public/menu-staging-origin.mjs';
 import {settings,validate,clientConfig,localDay,completion} from './sales-studio.mjs';
 function reminders(x,d){
  d.pause=x.pause===true;
@@ -61,14 +62,16 @@ export async function stripe(env,path,body,key){
 }
 export async function salesRoute(request,env,{session,options,create,profileFor}={}){
  const {DB:db,EVENT_LOGOS:bucket}=env,url=new URL(request.url),client=!session,actor=client?'Client':session.id;
+ const live=url.origin===PRODUCTION_ORIGIN;
+ const mediaPrefix=live?'sales/production/':'sales/staging/';
  const sql=(q,...args)=>db.prepare(q).bind(...args),all=async(q,...args)=>(await sql(q,...args).all()).results;
  try{
-  if(client&&request.method==='GET')return salesPage(true);
+  if(client&&request.method==='GET')return salesPage(true,live);
   const admin=session?.role==='Admin',finance=admin||!!session?.finance||session?.planningRole==='Finance';
   const profile=client?null:profileFor?await profileFor(db,actor):await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
   const sales=admin||!!profile;
   check(client||sales||finance,'Sales access required',403);
-  if(request.method==='GET')return salesPage(false);
+  if(request.method==='GET')return salesPage(false,live);
   check(request.method==='POST'&&request.headers.get('Origin')===url.origin,'Invalid origin',403);
   if(!client&&url.searchParams.has('upload')){
    check(sales&&bucket,'Gallery unavailable',403);
@@ -77,13 +80,14 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    const bytes=await request.arrayBuffer(),a=new Uint8Array(bytes),prefix=(...seq)=>seq.every((n,i)=>a[i]===n);
    check(bytes.byteLength<=40000000&&({'image/jpeg':prefix(255,216,255),'image/png':prefix(137,80,78,71),'image/webp':String.fromCharCode(...a.slice(8,12))==='WEBP','video/mp4':String.fromCharCode(...a.slice(4,8))==='ftyp','video/webm':prefix(26,69,223,163)})[kind],'File format mismatch');
    const tags=['venue','cuisine','style','course'].map(tag);
-   await bucket.put('sales/staging/'+id,bytes,{httpMetadata:{contentType:kind}});
+   await bucket.put(mediaPrefix+id,bytes,{httpMetadata:{contentType:kind}});
    try{await sql('INSERT INTO sales_gallery VALUES(?,?,?,?,?,?,?)',id,name,...tags,actor).run()}
-   catch(err){await bucket.delete('sales/staging/'+id);throw err}
+   catch(err){await bucket.delete(mediaPrefix+id);throw err}
    return res({ok:true,id});
   }
   check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<500000);
   const x=await request.json(),action=x.action;
+  if(live&&(action==='pay'||action==='check'))return res({error:'Card payments are unavailable'},403);
   if(action==='settings'){
    check(admin,'Admin only',403);
    check(Number.isSafeInteger(x.version)&&x.version>=0);
@@ -101,7 +105,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
   if(!client&&action==='list'){
    const rows=await all("SELECT id,stage,rev,updated,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0);
    const opts=sales?await options():{};
-   return res({ok:true,rows,profile,admin,finance,sales,studio:sales?await settings(db):null,mailReady:admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
+   return res({ok:true,rows,profile,admin,finance,sales,studio:sales?await settings(db):null,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery:sales?await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500'):[]});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
@@ -112,7 +116,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
   if(action==='catalogue'&&(sales||client))return res({ok:true,...await catalogue(db)});
   if(action==='media'){
    check((client?mediaIds(d).includes(x.media):sales)&&/^[a-f0-9-]{36}$/.test(x.media),'Unavailable',403);
-   const obj=await bucket.get('sales/staging/'+x.media);check(obj,'Unavailable',404);
+   const obj=await bucket.get(mediaPrefix+x.media);check(obj,'Unavailable',404);
    return new Response(obj.body,{headers:{'Content-Type':obj.httpMetadata.contentType,'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
   }
   if(!row){
@@ -147,7 +151,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    return res({ok:true,id,gallery,design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client?[]:await all('SELECT kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60',id),
     delivery:client?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
-    supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):{...d,inviteToken:undefined},stripe:testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
+    supplements:supplements(d),stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
   }
   check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
   const persist=async(stage,data,invite=row.invitation,expires=row.expires)=>{

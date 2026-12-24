@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture} from './sales-fixture.mjs';
+import {salesRoute} from '../sales.mjs';
+import {PRODUCTION_ORIGIN as origin} from '../public/menu-staging-origin.mjs';
+import worker,{proposalsAvailable} from '../worker.mjs';
+test('Production proposals require the exact live origin, live bindings and client review',async t=>{
+ const {db,env}=fixture();t.after(()=>db.close());
+ Object.assign(env,{MENU_PRODUCTION_ORIGIN:origin,MENU_PRODUCTION_ENABLED:'yes',MENU_CLIENT_REVIEW_ENABLED:'yes'});
+ assert.equal(proposalsAvailable(origin,env),true);
+ assert.equal(proposalsAvailable('https://example.test',env),false);
+ for(const patch of [{DB:null},{MENU_STAGING_DB:{}},{MENU_PRODUCTION_ENABLED:'no'},{MENU_CLIENT_REVIEW_ENABLED:'no'}])
+  assert.equal(proposalsAvailable(origin,{...env,...patch}),false);
+ const page=await worker.fetch(new Request(origin+'/proposal'),env);
+ assert.equal(page.status,200);
+ const html=await page.text();
+ assert.doesNotMatch(html,/STAGING · TEST ONLY/);
+ assert.match(html,/liveProposal=true/);
+ new Function(html.match(/<script[^>]*>([\s\S]*)<\/script>/)[1]);
+});
+test('Production allows signatures and verified bank receipts with Stripe disabled even if a test key is present',async t=>{
+ const {db,env,data,staff}=fixture(); t.after(()=>db.close());
+ env.STRIPE_TEST_SECRET='sk_test_fixture';
+ const network=t.mock.method(globalThis,'fetch',()=>{throw Error('Unexpected external call')});
+ const post=async (x,ctx=staff)=>(await salesRoute(new Request(origin+(ctx.session?'/api/sales':'/proposal'),{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(x)}),env,ctx)).json();
+ const {id}=await post({action:'save',data});
+ const {link,code}=await post({action:'share',id,rev:1});
+ assert.ok(link.startsWith(origin+'/proposal#'));
+ const guest=(action,x={})=>post({id,code,token:link.split('/').at(-1),action,rev:3,...x},{});
+ assert.ok((await guest('sign',{rev:2,email:data.email,name:'Test Example',accept:true})).ok);
+ assert.equal((await guest('open')).stripe,false);
+ for(const action of ['pay','check'])assert.equal((await guest(action)).error,'Card payments are unavailable');
+ assert.equal(network.mock.callCount(),0);
+ const bank={id,action:'bank',rev:3,reference:'QA-bank',amount:5000};
+ assert.ok((await post(bank)).error);
+ const finance={session:{id:'finance',finance:true}};
+ assert.ok((await post(bank,finance)).ok);
+ assert.ok((await post(bank,finance)).error);
+ const view=await guest('open');
+ assert.equal(view.paid,5000);assert.equal(view.receipts[0].reference,undefined);
+ assert.equal((await guest('contract')).snapshot.terms,data.terms);
+});

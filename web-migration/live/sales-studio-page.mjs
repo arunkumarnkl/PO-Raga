@@ -43,7 +43,7 @@ function settingsPage(){
  }
  redraw();btn(plan,'Add instalment',()=>{c.plan.push({name:'',percent:0,days:0,booking:false});redraw()});
  const mail=fold(main,'Automated reminder emails');
- p(mail,meta.mailReady?'Scheduled sending configured. Check mailbox and trigger before enabling.':'Sending unavailable until the staging Worker is configured.');
+ p(mail,meta.mailReady?'Scheduled sending configured. Check mailbox and trigger before enabling.':'Automatic reminders are disabled.');
  field(mail,'Enable reminder emails',c,'enabled','checkbox');field(mail,'Escalate overdue and final notices to Sales',c,'escalate','checkbox');
  field(mail,'Earliest hour · UK time (0–23)',c,'hour','number');
  p(mail,'Use comma-separated days. 0 means the deadline itself. Completed actions and expired invitations are skipped. Failed attempts are flagged to Sales.');
@@ -125,10 +125,10 @@ function documents(root,d,r,total){
   p(a,d.title+' · '+d.client+' · '+id+' · R'+r.rev);
   for(const l of d.lines.filter(l=>!l.extra))p(a,l.title+' × '+l.qty+' · '+gbp(l.price*l.qty));
   for(const v of r.supplements)p(a,v.name+' · '+gbp(v.amount));
-  p(a,'Total incl. VAT '+gbp(total)+' · Outstanding '+gbp(total-r.paid));p(a,'Staging preview · Not a VAT invoice')
+  p(a,'Total incl. VAT '+gbp(total)+' · Outstanding '+gbp(total-r.paid));p(a,liveProposal?'Not a VAT invoice':'Staging preview · Not a VAT invoice')
  }),'sub');
- r.receipts.forEach((v,i)=>btn(centre,'Receipt '+(i+1)+' · '+gbp(v.amount),()=>documentPage('Ragasaan · Receipt preview',a=>{
-  p(a,d.title+' · '+d.client+' · '+id);p(a,date(v.stamp)+' · '+v.method+' · '+gbp(v.amount));p(a,'Staging only')
+ r.receipts.forEach((v,i)=>btn(centre,'Receipt '+(i+1)+' · '+gbp(v.amount),()=>documentPage(liveProposal?'Ragasaan · Payment receipt':'Ragasaan · Receipt preview',a=>{
+  p(a,d.title+' · '+d.client+' · '+id);p(a,date(v.stamp)+' · '+v.method+' · '+gbp(v.amount));if(!liveProposal)p(a,'Staging only')
  }),'sub'))
 }
 function dashboard(hero,d,r){
