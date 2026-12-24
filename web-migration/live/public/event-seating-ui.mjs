@@ -465,7 +465,25 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  frame.addEventListener("load",()=>{const allowed=new Set(["width","min-height","white-space","vertical-align","background","color","background-color","font-family","font-size","font-weight","font-style","text-decoration","text-align"]);for(const node of frame.contentDocument?.querySelectorAll("[data-preview-style]")||[]){for(const rule of node.dataset.previewStyle.split(";")){const [name,value]=rule.split(":");if(allowed.has(name)&&/^[-#% .,a-z0-9]+$/i.test(value||""))node.style.setProperty(name,value);}}});
 
  const print=doc.createElement("button");print.type="button";print.dataset.opsAction="print-event-sheet:planner";print.textContent="Print saved Event Sheet";aside.append(heading,note,frameBox,print);
- const choices=[["split","Editor + preview"],["grid","Full-width editor"],["preview","Full preview"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
+ const brand=doc.createElement('strong');brand.className='live-brand';brand.textContent='RAGASAAN';tools.append(brand);
+ const summary=doc.createElement('header');summary.className='live-paper-heading';summary.hidden=true;
+ const intro=doc.createElement('div'),label=doc.createElement('small'),title=doc.createElement('h2'),meta=doc.createElement('p'),stats=doc.createElement('div'),peak=doc.createElement('strong'),sessions=doc.createElement('span');
+ label.textContent='EVENT SHEET';intro.append(label,title,meta);
+ const metric=doc.createElement('small');metric.textContent='PEAK GUESTS';stats.append(metric,peak,sessions);summary.append(intro,stats);
+ shell.querySelector('.ops-event-fixed-content')?.prepend(summary);
+ const display=(el,v)=>{if(el.textContent!==String(v))el.textContent=String(v);};
+ const liveHeader=()=>{
+  if(summary.hidden)return;
+  const field=name=>form.querySelector('[name="'+name+'"]'),value=name=>field(name)?.value?.trim()||'';
+  const venue=field('eventVenueId'),date=value('eventDate'),when=date?new Date(date+'T12:00:00'):null;
+  const rows=Array.from(form.querySelectorAll('[data-event-session-row]')).filter(row=>row.querySelector('[name="eventSessionName"]')?.value.trim());
+  display(label,'EVENT SHEET   /   '+(value('eventNumber')||'DRAFT'));
+  display(title,value('eventTitle')||'Untitled event');
+  display(meta,[value('eventType'),when&&Number.isFinite(+when)?when.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):date,venue?.value?venue.selectedOptions[0]?.textContent:value('eventVenueName')].filter(Boolean).join('  ·  '));
+  display(peak,Math.max(0,...rows.map(row=>Number(row.querySelector('[name="eventSessionPax"]')?.value)||0)).toLocaleString('en-GB'));
+  display(sessions,'across '+rows.length+(rows.length===1?' session':' sessions'));
+ };
+ const choices=[["live","Live Editor"],["grid","Advanced Editor"],["split","Editor + preview"],["preview","Print Preview"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
  if(canRemove){const b=doc.createElement("button");b.type="button";b.className="ops-event-remove-action";b.dataset.opsAction="event-workspace-task:remove-event";b.textContent="Remove event / sheet";b.title="Review event removal and choose linked drafts to archive";tools.append(b);}
  divider.className="ops-event-preview-divider";divider.tabIndex=0;divider.setAttribute("role","separator");divider.setAttribute("aria-orientation","vertical");divider.setAttribute("aria-label","Resize Event Sheet preview");divider.title="Drag to resize · arrow keys adjust · double-click resets";
  shell.before(tools);shell.append(divider,aside);let section="",timer=0,last="",ratio=Number.isFinite(previewFraction)?previewFraction:.43,available=0,min=340,max=340,width=340;
@@ -493,8 +511,8 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  const nav=shell.querySelector(":scope > .ops-event-fixed-nav");
  if(nav&&typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!aside.isConnected){observer.disconnect();return;}resize();});observer.observe(nav,{attributes:true,attributeFilter:["data-ribbon-pinned"]});}
  const refresh=()=>{if(!aside.isConnected||aside.hidden)return;try{const {event,saved,live,previewDrinks}=readModel();if(!event)return;const markup=eventSheetPreviewDocument(event,saved,live,doc.location.origin,previewDrinks);if(markup!==last){last=markup;frame.srcdoc=markup;}print.disabled=!saved?.revision;note.textContent=live?"Live draft · drinks selections are provisional; approvals and linked POs use saved records.":"Saved reference · use Print saved for the issued document.";}catch{note.textContent="Complete the current inputs to refresh the draft preview.";print.disabled=true;}};
- const update=()=>{const active=eligible();tools.hidden=!active&&!canRemove;aside.hidden=!active||mode==="grid";shell.toggleAttribute("data-live-preview",!aside.hidden);shell.toggleAttribute("data-event-preview-only",active&&mode==="preview");for(const [key,b] of choices){b.hidden=!active;b.setAttribute("aria-pressed",String(key===mode));}resize();if(!aside.hidden)requestAnimationFrame(refresh);};
- const schedule=()=>{clearTimeout(timer);timer=setTimeout(refresh,250);};
+ const update=()=>{const active=eligible();tools.hidden=!active&&!canRemove;const inline=active&&mode==='live';shell.toggleAttribute('data-live-editor',inline);tools.toggleAttribute('data-inline-mode',inline);summary.hidden=!inline;liveHeader();aside.hidden=!active||mode==="grid"||inline;shell.toggleAttribute("data-live-preview",!aside.hidden);shell.toggleAttribute("data-event-preview-only",active&&mode==="preview");for(const [key,b] of choices){b.hidden=!active;b.setAttribute("aria-pressed",String(key===mode));}resize();if(!aside.hidden)requestAnimationFrame(refresh);};
+ const schedule=()=>{clearTimeout(timer);if(!summary.hidden){liveHeader();return;}timer=setTimeout(refresh,250);};
  for(const name of ["input","change","event-package-preview"])form.addEventListener(name,schedule);
  if(typeof MutationObserver==="function"){const observer=new MutationObserver(()=>{if(!form.isConnected){observer.disconnect();return;}schedule();});observer.observe(form,{childList:true,subtree:true});}
  update();return {section:key=>{section=key;update();}};

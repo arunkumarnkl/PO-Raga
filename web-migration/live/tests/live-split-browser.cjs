@@ -1913,6 +1913,14 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
   assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
   if(counterOnly){
+   const liveMode=page.locator('[data-event-preview-mode="live"]');
+   assert.equal(await liveMode.getAttribute('aria-pressed'),'true');
+   const headline=page.locator('.live-paper-heading h2'),liveName=page.locator('[name="eventTitle"]');
+   const originalTitle=await liveName.inputValue();
+   await liveName.fill("Inline event test");
+   assert.equal(await headline.innerText(),"Inline event test");
+   await liveName.fill(originalTitle);
+   assert.equal(await page.locator('.ops-event-live-preview').isVisible(),false);
    const split=page.locator('[data-event-preview-mode="split"]');
    await split.click();
    const preview=page.locator(".ops-event-live-preview");
