@@ -133,3 +133,30 @@ test('Review-only invitation displays grouped dishes after a successful code che
  created.findLast(n=>n.textContent==='Undo').onclick();
  assert.equal(collect(),undefined);
 });
+
+test('Client acceptance succeeds when D1 counts triggered commercial writes, without accepting duplicates',async()=>{
+ const {db,sql}=fixture();
+ try{
+  const link=await invite(db);
+  sql.exec('CREATE TABLE audit(receipt TEXT); CREATE TRIGGER receipt_audit AFTER INSERT ON ms_design_submissions BEGIN INSERT INTO audit VALUES(NEW.id); END;');
+  const prepare=db.prepare.bind(db);
+  db.prepare=q=>{
+   const stmt=prepare(q);
+   if(!q.includes('INSERT OR IGNORE INTO ms_design_submissions'))return stmt;
+   return {bind(...args){
+    const bound=stmt.bind(...args);
+    return {...bound,run:async()=>{
+     const count=()=>sql.prepare('SELECT total_changes() AS n').get().n;
+     const before=count();
+     await bound.run();
+     return {meta:{changes:count()-before}};
+    }};
+   }};
+  };
+  const result=await api(db,link,answer);
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).receipt,sql.prepare('SELECT receipt FROM audit').get().receipt);
+  assert.equal((await api(db,link,answer)).status,409);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM audit').get().n,1);
+ }finally{sql.close();}
+});
