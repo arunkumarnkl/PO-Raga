@@ -15,3 +15,9 @@ Sending defaults to off. A staging Cron Trigger (for example, hourly at minute 5
 Share a fresh invitation for older cases. Existing links expire after their original validity period. Reminder links include the invitation token and never the separate access code. A revoked or expired invitation stops sends. Once daily per case and campaign, reminders use UK calendar dates. Payment notices require a signature and use the next unpaid instalment, including accepted add-ons. Menu and package reminders stop on the first corresponding submission. Guest count submission records a request for Sales review and does not change agreed quantities. Pause or suppress individual campaigns and edit deadlines in the Sales workspace.
 
 Engagement history records the first occurrence per action per UK day. Disabling activity stops new entries. Existing records are retained. Review retention and client-facing notices before any rollout.
+
+## Meal attendance
+
+Confirm each meal separately in Guest numbers. The same guest can attend multiple meals, so counts are never added into a headcount for the event. Each submission appears in Sales review with differences from the proposal. Sending choices and counts together creates two review entries in one revision. Sales can reply to each entry separately.
+
+The latest complete submission stops guest reminders. Changes to the event date, venue ID, meal names, order, meal halls or agreed quantities in an unsigned draft require fresh confirmation. Earlier submissions remain in the review history. Signed copies retain the counts submitted at signing. Planning continues to use agreed quantities until staff update them separately.

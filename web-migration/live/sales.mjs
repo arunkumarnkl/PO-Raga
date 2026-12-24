@@ -159,10 +159,24 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
   if(write&&action==='reminders'){
    reminders(x,d);await persist(row.stage,d);return res({ok:true,id});
   }
-  if(client&&action==='guests'){
-   check(Number.isInteger(x.guests)&&x.guests>0&&x.guests<=100000,'Check guest count');
-   d.guests=x.guests;
-   await persist(row.stage,d);return res({ok:true,id,message:'Guest count sent for review. Agreed prices are unchanged.'});
+  if(client&&(action==='guests'||(action==='request'&&x.guestCounts!==undefined))){
+   const counts=x.guestCounts??(d.sessions.length===1?[{name:d.sessions[0].name,pax:x.guests}]:[]);
+   check(Array.isArray(counts)&&counts.length===d.sessions.length&&counts.length,'Enter a guest count for every meal');
+   const summary=d.sessions.map((m,i)=>{
+    const v=counts[i];
+    check(v?.name===m.name&&Number.isInteger(v.pax)&&v.pax>0&&v.pax<=100000,'Check guest count for '+m.name);
+    const delta=v.pax-m.pax;
+    return m.name+' · '+v.pax+' guests ('+(delta>0?'+':'')+delta+' vs '+m.pax+')';
+   });
+   const next=counts.map(({name,pax})=>({name,pax}));
+   check(JSON.stringify(next)!==JSON.stringify(d.guestCounts),'These guest numbers have already been submitted');
+   check((d.requests||[]).length<50,'Please contact Sales for further changes');
+   delete d.guests;
+   d.guestCounts=next;
+   d.requests=[...(d.requests||[]),{kind:'guests',text:summary.join('\n'),choices:[],selections:[],at:now(),afterSignature:!!d.signature}];
+   if(action==='guests'){
+    await persist(row.stage,d);return res({ok:true,id,message:'Guest numbers sent to Sales. Agreed quantities and prices are unchanged.'});
+   }
   }
   if(client&&action==='sign'){
    check(['Shared','Viewed'].includes(row.stage)&&!d.signature&&x.accept===true&&str(x.name).length>=2&&x.email?.trim().toLowerCase()===d.email.toLowerCase(),'Check the signer, email and acceptance');
@@ -213,7 +227,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor}
    check(!d.signature,'Signed proposals are locked');
    const data=clean(x.data,await options(),row.owner===actor?profile:d.profile);
    data.requests=d.requests||[];
-   if(d.guests)data.guests=d.guests;
+   const sameMeals=data.date===d.date&&data.venueId===d.venueId&&data.sessions.length===d.sessions.length&&
+    data.sessions.every((m,i)=>m.name===d.sessions[i].name&&m.hall===d.sessions[i].hall&&m.pax===d.sessions[i].pax);
+   if(sameMeals&&d.guests)data.guests=d.guests;
+   if(sameMeals&&d.guestCounts)data.guestCounts=d.guestCounts;
    await persist('Draft',data,null,null);return res({ok:true,id});
   }
   if(action==='share'&&write){

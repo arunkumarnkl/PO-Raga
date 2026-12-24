@@ -70,3 +70,47 @@ test('Drinks choices stay within the selected group and its limit',()=>{
  }
 });
 
+
+test('Meal attendance is revision checked, reaches Sales and preserves the signed snapshot',async()=>{
+ const data={title:'Two meals',date:'2030-07-02',client:'Test',venueId:'v',type:'Wedding',email:'client@example.test',media:[],sessions:[{name:'Lunch',pax:100},{name:'Dinner',pax:180}],terms:'Sample terms',lines:[{title:'Day',qty:1,price:500000}],schedule:[{name:'Deposit',amount:500000,due:'2030-01-01'}]};
+ const {id}=await api({action:'save',data});
+ const {link,code}=await api({action:'share',id,rev:1});
+ const guest=(action,x={})=>api({id,code,token:link.split('/').at(-1),action,...x},{});
+ const guestCounts=[{name:'Lunch',pax:90},{name:'Dinner',pax:200}];
+ for(const counts of [[],guestCounts.slice(1),[...guestCounts].reverse(),...[0,-1,2.5,100001,'80'].map(pax=>[{name:'Lunch',pax},guestCounts[1]])]){
+  assert.ok((await guest('guests',{rev:2,guestCounts:counts})).error);
+ }
+ assert.ok((await guest('guests',{rev:2,guestCounts})).ok);
+ assert.ok((await guest('guests',{rev:3,guestCounts})).error);
+ const view=await guest('open');
+ assert.equal(view.done[5],true);
+ assert.match(view.data.requests[0].text,/Dinner · 200 guests \(\+20 vs 180\)/);
+ assert.ok((await guest('sign',{rev:3,name:'Client',email:data.email,accept:true})).ok);
+ const revised=[guestCounts[0],{name:'Dinner',pax:210}];
+ assert.ok((await guest('guests',{rev:3,guestCounts:revised})).error);
+ assert.ok((await guest('request',{rev:4,guestCounts:revised,choices:[0]})).error);
+ assert.deepEqual((await guest('open')).data.guestCounts,guestCounts);
+ assert.ok((await guest('request',{rev:4,guestCounts:revised,choices:[],text:'Add tea'})).ok);
+ const after=await guest('open');
+ assert.equal(after.stage,'Signed');
+ assert.deepEqual(after.data.guestCounts,revised);
+ assert.deepEqual(after.data.sessions,view.data.sessions);
+ assert.deepEqual(after.data.schedule,view.data.schedule);
+ assert.deepEqual((await guest('contract')).snapshot.guestCounts,guestCounts);
+ assert.equal((await api({action:'list'})).rows.find(r=>r.id===id).unanswered,3);
+});
+
+test('A single meal accepts the previous form and a changed meal requires reconfirmation',async()=>{
+ const data={title:'One meal',date:'2030-07-02',client:'Test',venueId:'v',type:'Wedding',email:'client@example.test',media:[],sessions:[{name:'Lunch',pax:100}],terms:'Sample terms',lines:[{title:'Day',qty:1,price:500000}],schedule:[{name:'Deposit',amount:500000,due:'2030-01-01'}]};
+ const {id}=await api({action:'save',data});
+ const {link,code}=await api({action:'share',id,rev:1});
+ assert.ok((await api({action:'guests',id,rev:2,code,token:link.split('/').at(-1),guests:95},{})).ok);
+ assert.ok((await api({action:'save',id,rev:3,data:{...data,notes:'Contact venue'}})).ok);
+ assert.equal((await api({action:'open',id})).done[5],true);
+ data.sessions[0].name='Dinner';
+ assert.ok((await api({action:'save',id,rev:4,data})).ok);
+ const reopened=await api({action:'open',id});
+ assert.equal(reopened.done[5],false);
+ assert.equal(reopened.data.guestCounts,undefined);
+ assert.match(reopened.data.requests[0].text,/Lunch · 95/);
+});

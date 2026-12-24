@@ -115,6 +115,7 @@ function documents(root,d,r,total){
    el(a,'h2','Total incl. VAT · '+gbp(s.schedule.reduce((n,v)=>n+v.amount,0)));
    for(const v of s.schedule)p(a,v.name+' · '+date(v.due)+' · '+gbp(v.amount));
    p(a,s.payment);el(a,'h2','Terms & conditions');p(a,s.terms);
+   for(const v of s.guestCounts||[])p(a,'Submitted for review · '+v.name+' · '+v.pax+' guests');
    if(s.guests)p(a,'Guest count submitted for review · '+s.guests);
    for(const q of s.requests||[])p(a,[q.text,...q.choices,...(q.selections||[]).map(v=>[v.session,v.name,...(v.items||[])].join(' · ')),q.reply?.message].filter(Boolean).join('\n'));
    p(a,s.signature.agreement);p(a,s.signature.name+' · '+s.signature.email);el(a,'small',s.signature.documentHash)

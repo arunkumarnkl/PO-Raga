@@ -36,7 +36,7 @@ export function clientConfig({features,social,theme,booking,translations}){
 }
 export function completion(d){
  const picks=(d.requests||[]).flatMap(q=>q.selections||[]);
- return [!!d.signature,false,false,picks.some(v=>!v.items),picks.some(v=>v.items),!!d.guests];
+ return [!!d.signature,false,false,picks.some(v=>!v.items),picks.some(v=>v.items),!!d.guests||!!d.guestCounts?.length];
 }
 export function dueJobs(row,c,today){
  const d=JSON.parse(row.data),done=completion(d),jobs=[];

@@ -257,12 +257,17 @@ async function openCase(key){
  line(payments,'Outstanding',gbp(total-r.paid));
  p(payments,d.payment);documents(controls,d,r,total);
 
+ if(d.guestCounts){
+  el(schedule,'h3','Latest guest numbers sent to Sales');
+  for(const v of d.guestCounts)line(schedule,v.name,v.pax+' guests');
+  p(schedule,'For review only. The event quantities above remain unchanged.');
+ }
  if(d.guests)p(schedule,'Guest count submitted for review · '+d.guests);
  const terms=panel(main,'Terms & cancellation');p(terms,d.terms||'Terms not entered');
  if(d.signature){el(terms,'h3','Accepted by '+d.signature.name);p(terms,d.signature.agreement);p(terms,'Revision '+d.signature.revision+' · '+new Date(d.signature.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK');el(terms,'small','Recorded by typed signature')}
  if(d.requests?.length){const a=panel(main,'Requests for Sales review');for(const [index,v] of d.requests.entries()){
   const card=el(a,"article");
-  el(card,'strong',date(v.at)+(v.afterSignature?' · Post-contract add-on':' · Requested changes'));p(card,[v.text,...v.choices,...(v.selections||[]).map(s=>[s.session,s.course,s.name,...(s.items||[])].filter(Boolean).join(' · '))].filter(Boolean).join('\n'));
+  el(card,'strong',date(v.at)+(v.kind==='guests'?' · Guest numbers':v.afterSignature?' · Post-contract add-on':' · Requested changes'));p(card,[v.text,...v.choices,...(v.selections||[]).map(s=>[s.session,s.course,s.name,...(s.items||[])].filter(Boolean).join(' · '))].filter(Boolean).join('\n'));
   if(v.reply){
    el(card,'strong','Sales reply · '+date(v.reply.at));p(card,v.reply.message);
   }else{
@@ -302,11 +307,43 @@ async function openCase(key){
    btn(form,'Offer add-on',()=>{if(confirm('Offer this add-on for '+gbp(offer.amount)+'?'))return act('quote',offer)})
   }
  }}
- async function act(action,data){const result=await api(action,data);if(result.url){location.assign(result.url);return}await openCase(id);if(result.message)alertUser(result.message);return result}
+ let guestEdits=false;
+ const guestCounts=[],inputs=[];
+ async function act(action,data){
+  if(client){
+   const pendingChoices=request.food.length||request.drinks.length||request.choices.length||request.text;
+   if((action==='guests'&&pendingChoices)||(action==='request'&&guestEdits)){
+    if(!inputs.every(x=>x.input.checkValidity()))throw Error('Check the numbers in Guest numbers before sending.');
+    if(!confirm('Send guest numbers and your menu or add-on choices together for Sales review?'))return;
+    action='request';data={...request,guestCounts};
+   }else if(action!=='request'&&action!=='guests'&&(guestEdits||pendingChoices)){
+    throw Error('Send or clear your pending choices and guest numbers first.');
+   }
+  }
+  const result=await api(action,data);if(result.url){location.assign(result.url);return}await openCase(id);if(result.message)alertUser(result.message);return result
+ }
  if(client){
-  const guests=fold(main,'Guest numbers'),v={guests:d.guests};
-  field(guests,'Final guest count',v,'guests','number');
-  btn(guests,'Confirm guest numbers',()=>act('guests',v));
+  const guests=fold(main,'Guest numbers');
+  p(guests,'Confirm attendance for each meal. Guests attending more than one meal should appear in each count. Sales will review any changes before updating your booking.');
+  const fields=grid(guests);
+  for(const [i,m] of d.sessions.entries()){
+   const v={name:m.name,pax:d.guestCounts?.[i]?.pax??(d.sessions.length===1?d.guests:null)??m.pax};
+   const box=el(fields,'div'),input=field(box,[m.name,m.time,m.hall].filter(Boolean).join(' · '),v,'pax','number');
+   input.min=1;input.max=100000;input.required=true;
+   const diff=el(box,'small'),initial=v.pax;
+   function update(){
+    const delta=v.pax-m.pax;
+    diff.textContent=input.validity.valid?'Proposal '+m.pax+' · '+(delta?(delta>0?'+':'')+delta+' guests':'No change'):'Enter a whole number from 1 to 100,000';
+    guestEdits=inputs.some(x=>x.changed());
+   }
+   guestCounts.push(v);
+   inputs.push({input,changed:()=>v.pax!==initial,reset:()=>{input.value=v.pax=initial;update()}});
+   input.addEventListener('input',update);update();
+  }
+  btn(guests,'Confirm guest numbers',()=>{
+   if(inputs.every(x=>x.input.reportValidity()))return act('guests',{guestCounts});
+  });
+  btn(guests,'Reset counts',()=>inputs.forEach(x=>x.reset()),'sub');
   if(design.features.social)queueMicrotask(()=>footer(main,design));
   const req=panel(main,d.signature?'Add to your booking':'Menu & package choices','screen');
   p(req,'Selections are sent to Sales for review. They do not change the signed price.');choices(req,d,request);
