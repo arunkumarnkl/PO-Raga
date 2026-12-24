@@ -319,7 +319,11 @@ async function route(request,env){
   return json({ok:true},200,{"Set-Cookie":expireCookie});
  }
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
- if(!session)return anonymous();
+ if(!session){
+  if(path==="/api/sales"&&method==="GET"&&proposalsAvailable(u.origin,env)&&request.headers.get("Accept")?.includes("text/html"))
+   return new Response(null,{status:303,headers:{Location:"/?workspace=proposals","Cache-Control":"no-store"}});
+  return anonymous();
+ }
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
  if(path==="/api/appearance"||path==="/api/appearance/defaults")return appearanceRoute(request,env.DB,session,{json,fault,body,csrfOkay,now});
  if(path==="/api/menu/admin"||path.startsWith("/api/menu/admin/"))return menuAdminRoute(request,env,session,csrfOkay);

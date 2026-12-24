@@ -11,6 +11,9 @@ test('Production proposals require the exact live origin, live bindings and clie
  assert.equal(proposalsAvailable('https://example.test',env),false);
  for(const patch of [{DB:null},{MENU_STAGING_DB:{}},{MENU_PRODUCTION_ENABLED:'no'},{MENU_CLIENT_REVIEW_ENABLED:'no'}])
   assert.equal(proposalsAvailable(origin,{...env,...patch}),false);
+ const redirect=await worker.fetch(new Request(origin+"/api/sales",{headers:{Accept:"text/html"}}),env);
+ assert.equal(redirect.status,303);assert.equal(redirect.headers.get("Location"),"/?workspace=proposals");
+ assert.equal((await worker.fetch(new Request(origin+"/api/sales"),env)).status,401);
  const page=await worker.fetch(new Request(origin+'/proposal'),env);
  assert.equal(page.status,200);
  const html=await page.text();

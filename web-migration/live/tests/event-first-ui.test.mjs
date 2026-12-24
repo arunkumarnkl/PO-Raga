@@ -7,8 +7,9 @@ test("Event-first navigation groups preserve each destination once",()=>{
  const nav=html.match(/<nav class="ops-side-nav".*?<\/nav>/s)[0];
  assert.deepEqual([...nav.matchAll(/class="ops-nav-heading">([^<]+)/g)].map(m=>m[1]),["Work","Delivery","Management"]);
  const keys=[...nav.matchAll(/data-ops-module="([^"]+)"/g)].map(m=>m[1]);
- assert.deepEqual(keys,["dashboard","tasks","planning","event","purchaseGroup","menuGroup","menu","staffing","kitchen","stock","resource","finance","reports","admin"]);
+ assert.deepEqual(keys,["dashboard","tasks","proposals","planning","event","purchaseGroup","menuGroup","menu","staffing","kitchen","stock","resource","finance","reports","admin"]);
  assert.match(nav,/data-ops-target="open-portfolio" data-ops-module="tasks" hidden/);
+ assert.match(nav,/data-ops-target="open-proposals" data-ops-module="proposals" hidden/);
 });
 test("Product search exposes just the item, category and searchable ID, independent of column order",()=>{
  const items=productSearchRows({headers:["unit_price","category","item","id"],rows:[[123,"Juice","Mango","72"],[999,"Juice","","73"]]});

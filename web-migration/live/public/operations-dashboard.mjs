@@ -62,6 +62,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(module==="resource")return ["products","suppliers","staffProfiles","venues"].some(accessible);
   if(!profile)return false;
   if(module==="dashboard")return true;
+  if(module==="proposals")return profile.proposalAccess===true&&!profile.mustReset;
   if(module==="tasks")return !!profile.portfolioRole;
   if(module==="portfolio")return false;
   if(module==="planning")return can(profile,"planning");
