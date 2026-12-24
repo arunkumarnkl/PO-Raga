@@ -470,7 +470,7 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
  const intro=doc.createElement('div'),label=doc.createElement('small'),title=doc.createElement('h2'),meta=doc.createElement('p'),stats=doc.createElement('div'),peak=doc.createElement('strong'),sessions=doc.createElement('span');
  label.textContent='EVENT SHEET';intro.append(label,title,meta);
  const metric=doc.createElement('small');metric.textContent='PEAK GUESTS';stats.append(metric,peak,sessions);summary.append(intro,stats);
- shell.querySelector('.ops-event-fixed-content')?.prepend(summary);
+ summary.id='ops-live-paper-heading';form.before(summary);
  const display=(el,v)=>{if(el.textContent!==String(v))el.textContent=String(v);};
  const liveHeader=()=>{
   if(summary.hidden)return;
@@ -479,7 +479,7 @@ export function mountEventDocumentPreview({shell,form,readModel,mode,onModeChang
   const rows=Array.from(form.querySelectorAll('[data-event-session-row]')).filter(row=>row.querySelector('[name="eventSessionName"]')?.value.trim());
   display(label,'EVENT SHEET   /   '+(value('eventNumber')||'DRAFT'));
   display(title,value('eventTitle')||'Untitled event');
-  display(meta,[value('eventType'),when&&Number.isFinite(+when)?when.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):date,venue?.value?venue.selectedOptions[0]?.textContent:value('eventVenueName')].filter(Boolean).join('  ·  '));
+  display(meta,[value('eventType'),when&&Number.isFinite(+when)?when.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):date,venue?.value?venue.selectedOptions[0]?.textContent?.replace(/ · [0-9]+$/,''):value('eventVenueName')].filter(Boolean).join('  ·  '));
   display(peak,Math.max(0,...rows.map(row=>Number(row.querySelector('[name="eventSessionPax"]')?.value)||0)).toLocaleString('en-GB'));
   display(sessions,'across '+rows.length+(rows.length===1?' session':' sessions'));
  };

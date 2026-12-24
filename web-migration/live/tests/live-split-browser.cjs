@@ -1916,6 +1916,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    const liveMode=page.locator('[data-event-preview-mode="live"]');
    assert.equal(await liveMode.getAttribute('aria-pressed'),'true');
    const headline=page.locator('.live-paper-heading h2'),liveName=page.locator('[name="eventTitle"]');
+   assert.ok(await headline.isVisible(),"Live document heading must be visible");
    const originalTitle=await liveName.inputValue();
    await liveName.fill("Inline event test");
    assert.equal(await headline.innerText(),"Inline event test");
