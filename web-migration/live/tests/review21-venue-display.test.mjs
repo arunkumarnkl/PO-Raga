@@ -24,7 +24,7 @@ test("Review 21 combined venue grid, hall settings and batch editor use the same
  const batch=ui.slice(ui.indexOf("function batchVenue(){"),ui.indexOf("function share(){"));
  assert.ok(backend.includes("displayFields:E.venueDisplayFields(activeVenueFields(data))"));
  assert.ok(combined.includes("draft&&!draft.id?data.fields:data.displayFields||data.fields"));
- assert.ok(combined.includes('["Venue","Hire type","Staff tier","Halls",...fields,"Actions"]'));
+ assert.ok(combined.includes('["Venue","Code","Hire type","Staff tier","Halls",...fields,"Actions"]'));
  assert.ok(combined.includes("for(const field of fields)"));
  assert.ok(combined.includes("for(const f of data.fields)facilities[f]"),"Preserve all fields on save");
  assert.ok(combined.includes("for(const field of data.fields){quantity("));

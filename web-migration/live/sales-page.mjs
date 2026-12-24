@@ -93,6 +93,7 @@ async function media(root,key,title){
 async function home(){
  id='';rev=0;meta=await api('list');clear();el(main,'h1','Event proposals');
  btn(main,'← Dashboard',()=>location.assign('/'),'sub');
+ if(location.search&&new URLSearchParams(location.search).get('case')){const key=new URLSearchParams(location.search).get('case');history.replaceState(null,'',location.pathname);return openCase(key)}
  sectionTabs('Enquiries');pipeline(main,draw);
  if(meta.admin){
 
@@ -118,9 +119,21 @@ async function home(){
  }}
  const search={},filter=field(main,'Find by event, owner, stage or client',search,'q','search'),rows=el(main,'div');
  function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>inQueue(r,queue)&&JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
- const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',[stageOf(r),r.stage,r.booking==='Provisional'?'Provisional':'',r.source].filter(Boolean).join(' · ')+(r.unanswered?' · '+r.unanswered+' awaiting reply':'')+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',r.title+' · '+r.client);p(text,date(r.date));btn(a,'Open',()=>openCase(r.id),'sub')}
+ const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',[stageOf(r),r.stage,r.booking==='Provisional'?'Provisional':'',r.source].filter(Boolean).join(' · ')+(r.unanswered?' · '+r.unanswered+' awaiting reply':'')+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',(r.bookingCode?r.bookingCode+' · ':'')+r.title+' · '+r.client);p(text,date(r.date));btn(a,'Open',()=>openCase(r.id),'sub')}
  if(!rows.children.length)p(rows,'No matching enquiries.')}
  filter.addEventListener('input',draw);draw()
+}
+const bookingTotal=d=>d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0)+(d.functions||[]).reduce((n,f)=>n+(f.price||0),0);
+function functionSummary(root,d,code){
+ if(!d.functions?.length)return;
+ el(root,'h2','Functions included in this booking');
+ const first={name:d.firstFunction,date:d.date,venue:d.venue,hall:d.hall,price:d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0)};
+ [first,...d.functions].forEach((f,i)=>{
+  el(root,'strong',(code||'Booking')+'-'+String(i+1).padStart(2,'0')+' · '+(f.name||'Function')+' · '+gbp(f.price));
+  p(root,[f.date&&date(f.date),f.time,f.venue,f.hall,f.address,f.venueContact,f.meal,f.pax&&f.pax+' guests'].filter(Boolean).join(' · '));
+  if(f.description)p(root,f.description)
+ });
+ p(root,'One signature and one deposit cover all listed functions. The payment schedule applies to the combined total.')
 }
 function edit(d,changed=false){
  clear();dirty=changed;
@@ -129,13 +142,16 @@ function edit(d,changed=false){
   const c=meta.studio.config;
   const copy=structuredClone(d);
   copy.venue=meta.venues.find(v=>v.id===copy.venueId)?.name||'';
+  for(const f of copy.functions||[]){const v=meta.venues.find(v=>v.id===f.venueId);f.venue=v?.name||'';f.address=v?.address;f.venueContact=v?.contact}
   copy.profile??=meta.profile;
   copy.client||=[copy.lead.first,copy.lead.last].filter(Boolean).join(' ')||copy.lead.company||'Client name';
   copy.title||=copy.client+' · '+copy.type;
   if(copy.sessions.length===1&&!copy.sessions[0].pax)copy.sessions[0].pax=copy.lead.approx||0;
   if(!copy.schedule.length&&copy.date&&copy.lines.some(l=>!l.extra&&l.qty*l.price))copy.schedule=defaultPlan();
   const wasDirty=dirty;
-  renderCase({data:copy,stage:'Unsaved draft',brand:meta.brand,gallery:meta.gallery,design:{...c,booking:c.features.appointments?c.booking:'',translations:c.features.languages?c.translations:[]},done:[],paid:0,supplements:[],receipts:[]},true,()=>edit(d,wasDirty))
+  const code=meta.venues.find(v=>v.id===copy.venueId)?.shortCode,last=(copy.lead.last||copy.client.split(/\s+/).at(-1)).normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
+  const bookingCode=copy.date&&code&&last?[copy.date.slice(2).replaceAll('-',''),code,last].join('-'):'';
+  renderCase({data:copy,bookingCode,stage:'Unsaved draft',brand:meta.brand,gallery:meta.gallery,design:{...c,booking:c.features.appointments?c.booking:'',translations:c.features.languages?c.translations:[]},done:[],paid:0,supplements:[],receipts:[]},true,()=>edit(d,wasDirty))
  }
  const mode=id?'Edit proposal':'Create proposal';
  navigation(mode,[['Enquiries',()=>leave(home)],[mode,()=>{}],['Client portal preview',previewDraft],['Review',id&&(()=>leave(()=>openCase(id)))],['Settings',meta.admin&&(()=>leave(settingsPage))]]);
@@ -147,6 +163,9 @@ function edit(d,changed=false){
  const venue=field(g,'Venue',d,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
  field(g,'Suite or hall',d,'hall');const address=field(g,'Venue address',d,'address'),contact=field(g,'Client-facing venue contact',d,'venueContact');
  address.id='venueAddress';
+ function profileInfo(v,n){n.textContent=v?['Venue profile · '+(v.shortCode||v.name),v.hire,...(v.halls||[]),...(v.facilities||[])].filter(Boolean).join(' / '):''}
+ const facilities=el(box,'small'),initial=meta.venues.find(v=>v.id===d.venueId);profileInfo(initial,facilities);
+ if(!id&&initial){address.value=d.address=initial.address||d.address||'';contact.value=d.venueContact=initial.contact||d.venueContact||''}
  btn(box,'Use venue directory details',()=>{
   const v=meta.venues.find(m=>m.id===d.venueId);
   if(!v?.address&&!v?.contact)throw Error('No directory details available. Enter the client-facing details manually.');
@@ -169,7 +188,8 @@ function edit(d,changed=false){
  });selected.querySelectorAll('label').forEach(n=>n.remove());for(const m of sorted({title:'Company intro'})){
  const n=field(selected,(rank(m,{title:'Company intro'})?'★ ':'')+m.description+' · '+m.venue,{use:d.media.includes(m.id)},'use','checkbox');n.onchange=()=>{d.media=n.checked?[...d.media,m.id]:d.media.filter(i=>i!==m.id);gallery()}}}
  venue.onchange=()=>{
-  address.value=d.address='';contact.value=d.venueContact='';
+  const chosen=meta.venues.find(v=>v.id===d.venueId);
+  address.value=d.address=chosen?.address||'';contact.value=d.venueContact=chosen?.contact||'';profileInfo(chosen,facilities);
   const venueName=meta.venues.find(m=>m.id===d.venueId)?.name;
   d.media=d.media.filter(id=>{const m=meta.gallery.find(x=>x.id===id);return !m?.venue||m.venue===venueName});
   pickMedia(venueName);
@@ -187,8 +207,8 @@ function edit(d,changed=false){
  gallery();
  function repeat(title,key,blank,paint){
  const section=panel(main,title),rows=el(section,'div');
- function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');paint(card,grid(card),row);btn(card,'Remove',()=>{d[key].splice(i,1);draw();summary()},'sub')})}
- btn(section,'+ Add line',()=>{d[key].push({...blank});draw();summary()},'sub');draw();return draw
+ function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');paint(card,grid(card),row);btn(card,'Remove',()=>{dirty=true;d[key].splice(i,1);draw();summary()},'sub')})}
+ btn(section,key==='functions'?'+ Add function':'+ Add line',()=>{dirty=true;d[key].push({...blank});draw();summary()},'sub');draw();return draw
  }
  repeat('Meal sessions','sessions',{pax:0},(card,g,m)=>{field(g,'Meal',m,'name');field(g,'Guests',m,'pax','number');field(g,'Hall',m,'hall');field(g,'Time',m,'time','time')});
  repeat('Event package & optional extras','lines',{category:'Food',qty:1,price:0},(card,g,l)=>{
@@ -200,16 +220,32 @@ function edit(d,changed=false){
  function suggest(){picker.replaceChildren(new Option('No media',''));for(const m of sorted(l))picker.add(new Option((rank(m,l)?'★ ':'')+m.description,m.id));picker.value=l.media||''}
  tags.forEach(n=>n.onchange=suggest);venue.addEventListener('change',suggest);suggest();
  });
+ d.functions??=[];
+ const multi=panel(main,'Multi-day booking');
+ p(multi,'Use the event details, meals and package above for function 01. Add each later date below, then recalculate instalments.');
+ field(multi,'First function name (multi-day only)',d,'firstFunction');
+ repeat('Additional functions','functions',{name:'',meal:'Dinner',pax:0,price:0},(card,g,f)=>{
+  field(g,'Function name',f,'name');field(g,'Function date',f,'date','date');
+  const vf=field(g,'Function venue',f,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
+  const detail=el(card,'small');vf.onchange=()=>profileInfo(meta.venues.find(v=>v.id===f.venueId),detail);vf.onchange();
+  field(g,'Hall or suite',f,'hall');field(g,'Meal or service',f,'meal');field(g,'Time',f,'time','time');field(g,'Function guests',f,'pax','number');
+  field(g,'Function price £ incl. VAT',f,'price','money');field(card,'Menu, services and inclusions',f,'description','area')
+ });
+ d.menu??={food:[],drinks:[]};
+ const menuPanel=panel(main,'Food menu & drinks packages');
+ p(menuPanel,'Set the function and meal names first. Include the agreed prices in your package above.');
+ menuSummary(menuPanel,d);
+ choices(menuPanel,d,d.menu,true);
  const redrawPlan=repeat('Payment schedule','schedule',{amount:0},(r,g,l)=>{field(g,'Instalment',l,'name');field(g,'Due',l,'due','date');field(g,'Amount £',l,'amount','money')});
  btn(main,'Calculate default instalments',calculate);
  function calculate(){
-  const total=d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0);
+  const total=bookingTotal(d);
   if(!total||!d.date)throw Error('Enter event date and package price first.');
   if(d.schedule.length&&!confirm('Replace existing instalments?'))return;
   d.schedule=defaultPlan();redrawPlan();summary();dirty=true
  }
  function defaultPlan(){
-  const today=todayUK(),total=d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0);
+  const today=todayUK(),total=bookingTotal(d);
   let left=total;
   return c.plan.map((v,i)=>{
    const amount=i===c.plan.length-1?left:Math.round(total*v.percent/100);left-=amount;
@@ -221,7 +257,7 @@ function edit(d,changed=false){
  field(main,'Payment terms',d,'payment','area');
  field(main,'Contract terms, cancellation policy and exclusions',d,'terms','area');
  const controls=el(main,'div',null,'actions'),sum=el(controls,'strong');
- function summary(){sum.textContent='Package '+gbp(d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0))+' · Scheduled '+gbp(d.schedule.reduce((n,l)=>n+l.amount,0))+'  '}
+ function summary(){sum.textContent='Package '+gbp(bookingTotal(d))+' · Scheduled '+gbp(d.schedule.reduce((n,l)=>n+l.amount,0))+'  '}
  summary();main.oninput=()=>{dirty=true;summary()};
  if(!id)btn(box,'Create enquiry',()=>save(true));
  btn(controls,'Preview draft',previewDraft,'sub');
@@ -236,19 +272,26 @@ function edit(d,changed=false){
  }
  btn(controls,'Cancel',()=>{if(!dirty||confirm('Discard unsaved changes?'))return home()},'sub')
 }
-function choices(root,d,request){
+function menuSummary(root,d){
+ if(!d.menu?.food?.length&&!d.menu?.drinks?.length)return;
+ el(root,'h3','Included food & drinks');
+ for(const x of [...d.menu.food,...d.menu.drinks])p(root,[x.session,x.course,x.name,...(x.items||[])].filter(Boolean).join(' · '))
+}
+function choices(root,d,request,editing=false){
  const box=fold(root,'Browse the food menu & drinks packages');
  const list=el(box,'div');
  btn(box,'Load available choices',async b=>{
  const c=await api('catalogue');track('Catalogue');b.remove();
- if(design.features.comparison){
+ const meals=[...d.sessions.map(m=>m.name),...(d.functions||[]).map((f,i)=>String(i+2).padStart(2,'0')+' · '+f.name+' · '+f.meal)].filter(Boolean);
+ const changed=()=>{if(editing)dirty=true};
+ if(design.features?.comparison){
   const compare=fold(list,'Compare packages'),cards=el(compare,'div',null,'ribbon');
   compare.ontoggle=()=>{if(compare.open)track('Comparison')};
   for(const m of c.packages){const card=el(cards,'article');el(card,'h3',m.name);el(card,'small',m.type);p(card,m.included);for(const g of m.groups)p(card,g.name+' · '+(g.fixed?'Included':g.limit?'Up to '+g.limit:'Options')+'\n'+g.choices.map(o=>o.label).join(', '))}
  }
  queueMicrotask(()=>translate(list));
- const filter={session:d.sessions[0]?.name,course:'Starter'},g=grid(list);
- field(g,'Meal',filter,'session','select',d.sessions.map(s=>s.name));
+ const filter={session:meals[0],course:'Starter'},g=grid(list);
+ field(g,'Meal',filter,'session','select',meals);
  field(g,'Course',filter,'course','select',['Canapés','Starter','Main Course','Dessert','Live Station','Other']);
  const query=field(g,'Search dish, cuisine or dietary type',filter,'q','search');
  const count=el(list,'small'),basket=el(list,'div'),results=el(list,'div',null,'scroll');
@@ -256,25 +299,26 @@ function choices(root,d,request){
   const found=c.dishes.filter(m=>[m.name,m.cuisine,m.category,m.subcategory,m.dietary].join(' ').toLowerCase().includes((filter.q||'').toLowerCase()));
   count.textContent=found.length+' dishes · '+request.food.length+' selected';
   results.replaceChildren();basket.replaceChildren();
-  for(const [i,x] of request.food.entries())btn(basket,x.session+' · '+x.course+' · '+x.name+' ×',()=>{request.food.splice(i,1);draw()},'sub');
+  for(const [i,x] of request.food.entries())btn(basket,x.session+' · '+x.course+' · '+x.name+' ×',()=>{changed();request.food.splice(i,1);draw()},'sub');
   let cursor=0;
   function more(){for(const m of found.slice(cursor,cursor+35)){
    const r=el(results,'div',null,'line'),a=el(r,'div');el(a,'strong',m.name);el(a,'small',[m.cuisine,m.category,m.dietary,m.declared?.join(', '),m.may?.length?'MC '+m.may.join(', '):''].filter(Boolean).join(' · '));
-   btn(r,'Choose',()=>{if(!request.food.some(x=>x.id===m.id&&x.session===filter.session&&x.course===filter.course))request.food.push({id:m.id,revision:m.revision,recipeRevision:m.recipeRevision,name:m.name,session:filter.session,course:filter.course});draw()},'sub')
+   btn(r,'Choose',()=>{changed();if(!request.food.some(x=>x.id===m.id&&x.session===filter.session&&x.course===filter.course))request.food.push({id:m.id,revision:m.revision,recipeRevision:m.recipeRevision,name:m.name,session:filter.session,course:filter.course});draw()},'sub')
   }cursor+=35;if(cursor<found.length)btn(results,'Show more',n=>{n.remove();more()})}more()
  }
  query.addEventListener('input',draw);draw();
  el(list,'h3','Drinks packages');p(list,'Choose the meal above before adding each package. Sales will confirm availability and price.');
  const picks=el(list,'div');
- function picked(){picks.replaceChildren();for(const [i,x] of request.drinks.entries())btn(picks,x.session+' · '+[x.name,...x.items].join(' · ')+' ×',()=>{request.drinks.splice(i,1);picked()},'sub')}
+ function picked(){picks.replaceChildren();for(const [i,x] of request.drinks.entries())btn(picks,x.session+' · '+[x.name,...x.items].join(' · ')+' ×',()=>{changed();request.drinks.splice(i,1);picked()},'sub')}
  for(const m of c.packages){
   const section=fold(list,m.name+' · '+m.type);p(section,[m.included,m.notes].filter(Boolean).join(' · '));
   const controls=[];
   for(const group of m.groups){const g=fold(section,group.name+(group.limit?' · choose up to '+group.limit:''));if(group.fixed)p(g,group.choices.map(o=>o.label).join(' · '));
    else {const inputs=group.choices.map(o=>[field(g,o.label,{},'selected','checkbox'),o.label]);controls.push({group,inputs})}}
   btn(section,'Choose package',()=>{const items=[],groups=[];for(const {inputs,group} of controls){const chosen=inputs.filter(([n])=>n.checked).map(([,v])=>v);if(group.limit&&chosen.length>group.limit)throw Error('Review '+group.name);if(chosen.length)groups.push({id:group.id,labels:chosen});items.push(...chosen)}
-  request.drinks=request.drinks.filter(x=>x.session!==filter.session||x.id!==m.id);request.drinks.push({id:m.id,name:m.name,session:filter.session,items,groups,revision:c.revision});picked()})
+  changed();request.drinks=request.drinks.filter(x=>x.session!==filter.session||x.id!==m.id);request.drinks.push({id:m.id,name:m.name,session:filter.session,items,groups,revision:c.revision});picked()})
  }
+ picked();
  })
 }
 async function openCase(key){
@@ -291,6 +335,7 @@ function renderCase(r,client,back){
   navigation('Review',[['Enquiries',home],['Review',()=>{}],['Edit proposal',r.write&&!d.signature&&(()=>edit(structuredClone(d)))],['Client portal preview',previewCase],['Signed copy',d.signature&&showSignedCopy],['Settings',meta.admin&&settingsPage]]);
   const status=el(main,'div',null,'screen toolbar');
   el(status,'strong',d.signature?'Signed · Revision '+d.signature.revision+' locked':r.stage+' · Revision '+rev);
+  btn(status,'Open Event Account',()=>location.assign('/api/event-accounts?key='+encodeURIComponent('s:'+id)));
   btn(status,'Sales actions',()=>document.getElementById('staffActions').scrollIntoView(),'sub');
   btn(status,'Refresh status',()=>openCase(id),'sub')
  }
@@ -303,7 +348,7 @@ function renderCase(r,client,back){
  const cover=design.features.gallery&&gallery.find(m=>m.course==='Cover photo');
  if(cover)media(el(hero,'div',null,'cover'),cover.id,cover.description);
  companyCard(hero,r.brand);
- el(hero,'small','EVENT PROPOSAL   ·   '+id.slice(0,8).toUpperCase()+'   /   R'+rev);
+ el(hero,'small','EVENT PROPOSAL   ·   '+(r.bookingCode||id.slice(0,8).toUpperCase()||'DRAFT')+'   /   R'+rev);
  el(hero,'h1',d.title);p(hero,d.client+'   ·   '+date(d.date));el(hero,'h3',d.venue);el(hero,'small',r.stage+(r.event?' · Planning event created':''));
  
  dashboard(hero,d,r);
@@ -325,10 +370,13 @@ function renderCase(r,client,back){
  const info=grid(main),venue=panel(info,'Venue & contact'),sales=panel(info,'Your sales executive');
  p(venue,[d.venue,d.hall,d.address,d.venueContact].filter(Boolean).join('\n'));p(sales,[d.profile?.display_name,d.profile?.email,d.profile?.phone].filter(Boolean).join('\n')||'Sales profile required before sharing');
  const line=(r,a,b)=>{const n=el(r,'div',null,'line');el(n,'span',a);el(n,'strong',b)};
- const schedule=panel(main,'Your event');for(const m of d.sessions)line(schedule,[m.time,m.name,m.hall].filter(Boolean).join(' · '),m.pax+' guests');
- const price=panel(main,'Event package'),request={choices:[],food:[],drinks:[],text:''};let total=0;
+ if(d.functions?.length)functionSummary(panel(main,'Booking schedule'),d,r.bookingCode);
+ const schedule=panel(main,d.functions?.length?d.firstFunction+' · Meals':'Your event');for(const m of d.sessions)line(schedule,[m.time,m.name,m.hall].filter(Boolean).join(' · '),m.pax+' guests');
+ const price=panel(main,d.functions?.length?d.firstFunction+' · Package breakdown':'Event package'),request={choices:[],food:[],drinks:[],text:''};let total=0;
  for(const l of d.lines.filter(l=>!l.extra)){total+=l.qty*l.price;line(price,l.title+' × '+l.qty,l.price?gbp(l.qty*l.price):'Included')}
+ for(const f of d.functions||[]){line(price,f.name,gbp(f.price));total+=f.price}
  line(price,'Total including VAT',gbp(total));
+ menuSummary(main,d);
  const content=el(main,'div');
  for(const [i,l] of d.lines.entries()){
   const item=el(content,'article');el(item,'small',[l.category,l.cuisine,l.style].filter(Boolean).join(' · '));el(item,'h2',l.title);
@@ -349,12 +397,29 @@ function renderCase(r,client,back){
   line(box,'Estimated total with extras',gbp(total+added));
   p(box,'Subject to Sales review. Menu requests are priced separately. Your payment schedule stays unchanged.');
  }
- for(const v of r.supplements){total+=v.amount;line(price,'Accepted add-on · '+v.name,gbp(v.amount))}
+ for(const v of r.supplements){total+=v.amount;line(price,(v.amount<0?'Adjustment · ':'Accepted add-on · ')+v.name,gbp(v.amount))}
  if(r.supplements.length)line(price,'Revised total including VAT',gbp(total));
  const payments=panel(main,'Payment schedule');
+ if(r.account){
+  btn(controls,'My Account',()=>payments.scrollIntoView(),'sub');
+  el(payments,'h3','My Account · '+r.account.status+(r.account.cancelled?' · Cancelled':''));
+  line(payments,'Original proposal',gbp(bookingTotal(d)));
+  line(payments,'Revised total',gbp(total));line(payments,'Received after refunds',gbp(r.paid));
+  for(const x of r.account.invoices)btn(payments,'Invoice '+x.ref,()=>documentPage('Invoice '+x.ref,a=>{companyCard(a,r.brand);p(a,d.title+' · '+d.client);p(a,date(x.date)+' · '+gbp(x.gross));p(a,'Account summary · not a VAT invoice')}),'sub');
+  for(const x of r.account.extras.filter(v=>v.status!=='Accepted')){
+   const box=el(payments,'article');line(box,x.label+' · '+x.status,gbp(x.gross));
+   if(x.status==='Offered'&&client&&!preview&&r.account.status==='Open'&&!r.account.cancelled){
+    const answer={accountRev:r.account.rev,extra:x.id};
+    field(box,'Full name for this extra',answer,'name');field(box,'Email on proposal for this extra',answer,'email','email');
+    for(const status of ['Accepted','Declined'])btn(box,status==='Accepted'?'Accept extra':'Decline extra',()=>{
+     if(confirm((status==='Accepted'?'Accept ':'Decline ')+x.label+' · '+gbp(x.gross)+'?'))return act('accountDecision',{...answer,status})
+    })
+   }
+  }
+ }
  for(const v of [...d.schedule,...r.supplements])line(payments,v.name+' · '+date(v.due),gbp(v.amount));
  for(const v of r.receipts)line(payments,v.method+' · '+date(v.stamp)+' '+(v.reference||''),gbp(v.amount));
- line(payments,'Outstanding',gbp(total-r.paid));
+ line(payments,total<r.paid?'Credit balance':'Outstanding',gbp(Math.abs(total-r.paid)));
  p(payments,d.payment);documents(controls,d,r,total);
 
  if(d.guestCounts){
@@ -399,7 +464,7 @@ function renderCase(r,client,back){
      },accept?'':'sub')
     }
    }
-  }else if(v.afterSignature&&!client&&r.write){
+  }else if(v.afterSignature&&!client&&r.write&&!r.account){
    const form=fold(card,'Quote this add-on'),offer={index};
    field(form,'What is included',offer,'description','area');
    field(form,'Total including VAT (£)',offer,'amount','money');
@@ -429,6 +494,7 @@ function renderCase(r,client,back){
   }
   await openCase(id);if(result.message)alertUser(result.message);return result
  }
+ if(client&&r.account&&(r.account.cancelled||r.account.status!=='Open')){p(main,'Account '+(r.account.cancelled?'cancelled':r.account.status.toLowerCase())+' · read only');return}
  if(client){
   const guests=fold(main,'Guest numbers');
   p(guests,'Confirm attendance for each meal. Guests attending more than one meal should appear in each count. Sales will review any changes before updating your booking.');
@@ -491,7 +557,7 @@ function renderCase(r,client,back){
    btn(area,'Revoke link',()=>{if(confirm('Close client access?'))return act('revoke')},'sub');
    if(r.stage==='Signed'&&meta.canCreate&&(d.approval||r.paid>=d.schedule[0].amount))btn(area,'Confirm & move to Planning',()=>{if(confirm('Create a Planning event from the signed details? Payments remain separate.'))return act('confirm')});
   }
-  if(meta.finance&&d.signature){const v={};field(area,'Bank reference',v,'reference');field(area,'Verified transfer £',v,'amount','money');btn(area,'Record verified bank transfer',()=>{if(confirm('Verified against the bank statement?'))return act('bank',v)});if(r.stripe)btn(area,'Check Stripe',()=>act('check'),'sub')}
+  if(!r.account&&meta.finance&&d.signature){const v={};field(area,'Bank reference',v,'reference');field(area,'Verified transfer £',v,'amount','money');btn(area,'Record verified bank transfer',()=>{if(confirm('Verified against the bank statement?'))return act('bank',v)});if(r.stripe)btn(area,'Check Stripe',()=>act('check'),'sub')}
   for(const a of r.history)line(area,'R'+a.rev+' · '+a.action,new Date(a.stamp).toLocaleString('en-GB'))
  }
  if(preview)for(const button of main.querySelectorAll('button')){

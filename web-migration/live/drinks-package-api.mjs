@@ -135,6 +135,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const current=await db.prepare("SELECT payload,revision FROM ops_drinks_package_requests WHERE event_id=?").bind(eventId).first();
   const savedDraft=current?JSON.parse(current.payload):null,customOffer=savedDraft?.eventCustomAlcohol,customSoftOffer=savedDraft?.eventCustomSoft;
   if(method==="GET"){
+   const proposal=!current&&!event.approvedDrinksPackages?await proposalDrinks(db,event,master.revision):null;
    const sales=await db.prepare("SELECT id,category,description,quantity,units,unit_sale_pence,revision FROM ops_finance_extras WHERE event_id=? AND client_status='Accepted' AND category IN ('Drinks','Package Upgrade') AND units=1 AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=ops_finance_extras.id) AND NOT EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft m WHERE m.finance_extra_id=ops_finance_extras.id) ORDER BY created_at DESC").bind(eventId).all();
    const eligibleSales=(sales.results||[]).filter(x=>!(event.appliedDrinksExtras||[]).some(a=>a.extraId===x.id));
    let commercialQuote=null;let commercialQuoteError="";if(current&&JSON.parse(current.payload).commercialWrite){try{commercialQuote=await clientCommercialQuote(db,eventId,current);}catch(e){commercialQuoteError=e.message;}}
@@ -142,7 +143,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    const amendmentRequests=event.approvedDrinksPackages&&access.role==="Planner"?await serviceApplications(db,eventId,await readDrinksAmendmentRequests(db,eventId)):[];
    const canConfigureCustomAlcohol=access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)&&!event.approvedDrinksPackages;
 
-   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,mixerUpgrade,amendmentRequests,canSyncAmendmentOrder:can(session,"orders","edit")&&access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),canConfigureCustomAlcohol,canConfigureAlcoholService:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
+   return json({ok:true,eligibleSales,commercialQuote,commercialQuoteError,mixerUpgrade,amendmentRequests,canSyncAmendmentOrder:can(session,"orders","edit")&&access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),canConfigureCustomAlcohol,canConfigureAlcoholService:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event),event:{id:event.id,no:event.no,title:event.title,sessions:(event.sessions||[]).map(s=>s.name)},draft:current?JSON.parse(current.payload):null,approved:event.approvedDrinksPackages||null,legacySelection:!current&&!event.approvedDrinksPackages?proposal||legacyPackageDraft(event):null,packageRows:eventPackageRows(event),revision:current?.revision||0});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const input=await request.json();if(input.expectedRevision!==(current?.revision||0)||input.masterRevision!==master.revision)return fail("REVISION_CONFLICT",409);
@@ -486,4 +487,23 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
   return json({ok:true,revision:(current?.revision||0)+1,status:"Draft",commercialSaved:!!commercialWrite,classificationPending});
  }catch(e){const guard=String(e.message||"").match(/(?:SERVICE_[A-Z_]+|DRINKS_(?:COMMERCIAL_[A-Z_]+|BILLED_AMENDMENT_REQUIRES_FINANCE|MANAGED_EXTRA)|MIXER_[A-Z_]+|ALCOHOL_SERVICE_[A-Z_]+)/)?.[0];return fail(guard||(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED"),guard?.includes("CONFLICT")||guard?.includes("STALE")?409:422);}
+}
+
+// A signed selection pre-fills the editor only. Saved drafts and approvals take priority.
+export async function proposalDrinks(db,event,revision){
+ const row=await db.prepare("SELECT json_extract(data,'$.menu.drinks') drinks,json_extract(data,'$.planningIds') ids,json_extract(data,'$.functions') functions FROM sales_cases WHERE stage='Confirmed' AND (event_id=? OR EXISTS (SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 1").bind(event.id,event.id).first();
+ if(!row?.drinks)return null;
+ const i=row.ids?JSON.parse(row.ids).indexOf(event.id):0;
+ const f=i>0?JSON.parse(row.functions)[i-1]:null;
+ const result={soft:[],special:[],alcohol:null};
+ for(const x of JSON.parse(row.drinks)){
+  if(x.revision!==revision)continue;
+  if(f&&x.session!==String(i+1).padStart(2,'0')+' · '+f.name+' · '+f.meal)continue;
+  const session=f?f.meal:x.session;
+  if(!event.sessions.some(s=>s.name===session))continue;
+  const pick={packageId:x.id,selected:Object.fromEntries(x.groups.map(g=>[g.id,g.labels]))};
+  if(x.type==='alcohol')result.alcohol=pick;
+  if(x.type==='soft')result.soft.push({...pick,session})
+ }
+ return result.alcohol||result.soft.length?result:null
 }

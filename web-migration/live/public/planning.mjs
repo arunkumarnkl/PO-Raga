@@ -71,6 +71,7 @@ let savedMailOutcomes=[];
 function load(j,selected) {
   savedMailOutcomes=Array.isArray(j.mailOutcomes)?j.mailOutcomes:[];
   if(role!==j.role){eventView=defaultEventPlanningView(j.role);folderEventId="";folderSearch="";folderYear="";folderMonth="";}
+  for(const e of j.state.events||[])e.bookingCode??=state?.events?.find(x=>x.id===e.id)?.bookingCode;
   state=j.state;role=j.role;rights=j.rights||{};revision=j.revision;csrf=j.csrf;
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   state.selected=state.plans.some(p=>p.id===selected)?selected:E.planForDate(state.plans,date)?.id||[...state.plans].sort((a,b)=>b.end.localeCompare(a.end))[0].id;
@@ -148,7 +149,7 @@ function workflowFlag(group,status,op="",id=""){
 const flag = (label, op = "", e = "") => op
   ? button(label,op,e,"badge button " + E.taskTone(label))
   : `<span class="badge ${E.taskTone(label)}">${html(label)}</span>`;
-const eventLabel = e => `${E.venueFor(state,e)?.name || "Venue not set"} · Event ${e.no}`;
+const eventLabel = e => `${E.venueFor(state,e)?.name || "Venue not set"} · Event ${e.bookingCode||e.no}`;
 const today = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const dateText = (d, withYear = false) => new Intl.DateTimeFormat("en-GB",{weekday:"short", day:"numeric", month:"short", ...(withYear?{year:"numeric"}:{}), timeZone:"UTC"}).format(E.parseDay(d));
 const range = p => `${dateText(p.start)} – ${dateText(p.end,true)}`;
@@ -168,7 +169,7 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false,
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
   const selected=state.selected;
-  const clean={plans:state.plans,events:state.events.map(({po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
+  const clean={plans:state.plans,events:state.events.map(({bookingCode,po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...ev})=>ev),stock:state.stock,fields:state.fields,venueProfiles:state.venueProfiles,staffRecords:state.staffRecords,teams:state.teams,suppliers:state.supplierProfiles,staffMatrix:state.staffMatrix,cclgRules:state.cclgRules,gridDefaults:state.gridDefaults,temporaryVenues:state.venues.filter(v=>v.temporary),workflow:state.workflow,warehouseMatches:state.warehouseMatches};
   try{
     if(creation)load(await api("/api/planning/event",{revision,...creation}),selected);
     else if(role==="Planner"){
@@ -387,7 +388,7 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <h3>Event actions</h3><div class="actions event-task-actions">${(tasks.event||!workspaceMode)?button("Pro Menu Studio","menu-studio",e.id)+button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Floor Plan","event-task",e.id+"|floor"):""}${tasks.packages&&canEditEvent(e)?button("Drinks Packages","event-task",e.id+"|packages"):""}${rights.staffView!==false?button("Staffing Planner","staffing",e.id):""}${tasks.finance?button("Finance","event-task",e.id+"|finance"):""}${tasks.kitchen?button("Kitchen","event-task",e.id+"|kitchen"):""}${tasks.dispatch?button("Warehouse Dispatch","event-task",e.id+"|dispatch"):""}${tasks.print?button("Menu / Label Print Studio","event-task",e.id+"|print"):""}${canEditEvent(e)?button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${(role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <h3>Event actions</h3><div class="actions event-task-actions">${(tasks.event||!workspaceMode)?button("Pro Menu Studio","menu-studio",e.id)+button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Floor Plan","event-task",e.id+"|floor"):""}${tasks.packages&&canEditEvent(e)?button("Drinks Packages","event-task",e.id+"|packages"):""}${rights.staffView!==false?button("Staffing Planner","staffing",e.id):""}${tasks.finance?button("Open Event Account","event-task",e.id+"|finance"):""}${tasks.kitchen?button("Kitchen","event-task",e.id+"|kitchen"):""}${tasks.dispatch?button("Warehouse Dispatch","event-task",e.id+"|dispatch"):""}${tasks.print?button("Menu / Label Print Studio","event-task",e.id+"|print"):""}${canEditEvent(e)?button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${(role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (existing?!canEditEvent(existing):!rights.add) return;
@@ -1163,8 +1164,8 @@ function planViewV2() {
     const eventBadge=cfg.eventTasks?.().event?(menuWarning?flag(menuWarning,"open-event-sheet",e.id):eventWarning?flag(eventWarning,"open-event-sheet",e.id):""):"";
     const dispatchLabel=e.dispatch==="Needs reprint"?"Reprint Unit":e.dispatch==="Needs review"?"Review Unit":E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)});
     const drag=PMode==="five"&&allowed("plan:manage")&&canEditEvent(e)?'<button type="button" draggable="true" data-five-move="'+html(e.id)+'" data-op="move-five-event" data-id="'+html(e.id)+'" class="five-move" aria-label="Move event to another planning week" title="Drag or choose a planning week">↕</button>':"";
-    return `<tr data-plan-row="${html(e.planId)}">${td(drag+html(dateText(e.date))+button(e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
-      ${td(button(e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
+    return `<tr data-plan-row="${html(e.planId)}">${td(drag+html(dateText(e.date))+button(e.bookingCode||e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
+      ${td(button(e.bookingCode||e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
       ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(sessionPax(e))}
       ${td(sessionStaff(e)+flag([floorReview,barReview].includes("stale")?"Review staffing":e.mailStatus?.Staffing==="Submitted"?"PE":e.mailStatus?.Staffing||E.staffingCompletion(e),"staffing",e.id)+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}

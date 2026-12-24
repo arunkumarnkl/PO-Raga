@@ -47,7 +47,7 @@ export async function mountVenueProfiles({root,call,active}){
  function start(v){
   if(busy||!data||!active()||v&&!data.canEdit||!v&&!data.canAdd)return;
   if(draft&&!window.confirm("Discard unsaved venue edits?"))return;
-  draft={id:v?.id||"",name:v?.name||"",address:v?.address||"",contactDetails:structuredClone(v?.contactDetails||{}),hire:v?.hire||"",band:v?.band||"",halls:(v?.halls||[]).join(", "),hallProfiles:structuredClone(v?.hallProfiles||[]),facilities:structuredClone(v?.facilities||{}),itemExceptions:structuredClone(v?.itemExceptions||{})};
+  draft={shortCode:v?.shortCode||"",id:v?.id||"",name:v?.name||"",address:v?.address||"",contactDetails:structuredClone(v?.contactDetails||{}),hire:v?.hire||"",band:v?.band||"",halls:(v?.halls||[]).join(", "),hallProfiles:structuredClone(v?.hallProfiles||[]),facilities:structuredClone(v?.facilities||{}),itemExceptions:structuredClone(v?.itemExceptions||{})};
   notice.textContent="Edit the highlighted row. Save & Sync applies all changes together.";render();
   grid.querySelector("tr[data-editing] input")?.focus();
  }
@@ -149,7 +149,7 @@ export async function mountVenueProfiles({root,call,active}){
   const facilities={...v.facilities};for(const f of data.fields)facilities[f]={status:v.facilities[f]?.status||"Unknown",amount:v.facilities[f]?.amount??""};
   if(!v.id&&data.requireCompleteAdd&&(!v.hire||!v.band||!v.halls.trim()||data.fields.some(f=>facilities[f]?.status==="Unknown"))){notice.textContent="Complete hire type, staffing tier, halls and every availability field before registering a shared venue.";return;}
   busy=true;render();
-  try{data=await call(endpoint,"POST",{action:v.id?"edit":"add",venueId:v.id,name:v.name.trim(),revision:data.revision,profile:{address:v.address,...(data.canEditContacts?{contactDetails:v.contactDetails}:{}),hire:v.hire,band:v.band,halls:v.halls.split(",").map(x=>x.trim()).filter(Boolean),facilities,hallProfiles:v.hallProfiles,itemExceptions:v.itemExceptions}});if(!active())return;draft=null;notice.textContent="Venue profile saved & synced. "+legend;}
+  try{data=await call(endpoint,"POST",{action:v.id?"edit":"add",venueId:v.id,name:v.name.trim(),revision:data.revision,profile:{shortCode:v.shortCode.trim().toUpperCase(),address:v.address,...(data.canEditContacts?{contactDetails:v.contactDetails}:{}),hire:v.hire,band:v.band,halls:v.halls.split(",").map(x=>x.trim()).filter(Boolean),facilities,hallProfiles:v.hallProfiles,itemExceptions:v.itemExceptions}});if(!active())return;draft=null;notice.textContent="Venue profile saved & synced. "+legend;}
   catch(e){if(active())notice.textContent=e.message;}finally{busy=false;if(active())render();}
  }
  async function archiveVenue(venue){
@@ -171,13 +171,13 @@ export async function mountVenueProfiles({root,call,active}){
   if(!data||!active())return;
   add.hidden=!data.canAdd;add.disabled=busy;fieldsButton.hidden=!data.canManageFields;fieldsButton.disabled=busy||!!draft;batchButton.hidden=!data.canBatch;batchButton.disabled=busy||!!draft;refresh.disabled=busy;
   const table=el("table");table.className="venue-inline-table";
-  const cols=el("colgroup"),fields=(draft&&!draft.id?data.fields:data.displayFields||data.fields)||[],widths=[200,100,85,125,...fields.map(()=>66),155];
+  const cols=el("colgroup"),fields=(draft&&!draft.id?data.fields:data.displayFields||data.fields)||[],widths=[200,72,100,85,125,...fields.map(()=>66),155];
   table.style.setProperty("--venue-table-width",widths.reduce((a,b)=>a+b,0)+"px");
   for(const width of widths){const col=el("col");col.style.width=width+"px";cols.append(col);}table.append(cols);
-  const head=table.createTHead().insertRow(),body=table.createTBody(),columns=["Venue","Hire type","Staff tier","Halls",...fields,"Actions"];
+  const head=table.createTHead().insertRow(),body=table.createTBody(),columns=["Venue","Code","Hire type","Staff tier","Halls",...fields,"Actions"];
   columns.forEach(label=>{const th=el("th",label);th.title=label;head.append(th);});
   const q=norm(search.value);
-  const visible=data.venues.filter(v=>v.id===draft?.id||(archiveFilter.value==="all"||v.archived===(archiveFilter.value==="archived")||!v.archived&&archiveFilter.value==="active")&&(!hireFilter.value||v.hire===hireFilter.value)&&(!tierFilter.value||v.band===tierFilter.value)&&norm([v.name,v.address,...(v.halls||[])].join(" ")).includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const visible=data.venues.filter(v=>v.id===draft?.id||(archiveFilter.value==="all"||v.archived===(archiveFilter.value==="archived")||!v.archived&&archiveFilter.value==="active")&&(!hireFilter.value||v.hire===hireFilter.value)&&(!tierFilter.value||v.band===tierFilter.value)&&norm([v.name,v.shortCode,v.address,...(v.halls||[])].join(" ")).includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
   if(draft&&!draft.id)visible.unshift({id:""});
   for(const v of visible){
    const editing=draft&&draft.id===v.id,p=editing?draft:v,tr=body.insertRow();tr.dataset.venue=String(v.id||"");if(editing)tr.dataset.editing="";
@@ -191,6 +191,7 @@ export async function mountVenueProfiles({root,call,active}){
    else if(p.address){const address=el("small",p.address);address.className="venue-address";address.title=p.address;address.hidden=!addressToggle.checked;nameCell.append(address);}
    if(!editing&&p.archived)nameCell.append(el("small"," · Archived"));
    if(v.venueIdentityConflict){nameCell.append(el("small"," · Shared ID — review"));nameCell.title="Venue identity requires reconciliation before staffing assignment.";}
+   const code=input("text",p.shortCode||"");code.maxLength=3;code.size=3;code.placeholder="ABC";code.style.textTransform="uppercase";valueCell("Code","shortCode",code);
    valueCell("Hire type","hire",select(data.hireTypes,p.hire));
    valueCell("Staff tier","band",select(["","Regular","Premium"],p.band));
    const halls=el("textarea");halls.value=editing?p.halls:(p.halls||[]).join(", ");halls.rows=1;halls.title="Halls, separated by commas";valueCell("Halls","halls",halls);

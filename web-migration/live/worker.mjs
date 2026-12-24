@@ -5,6 +5,8 @@ async function proposalBrand(db){
  const profile=await db.prepare("SELECT company_name AS name,address,phone,email,website,registration_number AS registration,vat_number AS vat FROM po_company_profile WHERE singleton=1").first();
  return {...profile,logo:await loadCompanyLogo(db)};
 }
+import {withReferences} from './event-identity.mjs';
+import {accountRoute} from './event-accounts.mjs';
 import {salesRoute} from "./sales.mjs";
 import {eventSheetCreationOptions,createPlanningEventFromSheet} from "./weekly-planning.mjs";
 import {stagingEnabled,productionMenuEnabled} from "./public/menu-staging-origin.mjs";
@@ -337,26 +339,35 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   return emailAccountRoute(request,env,session,{json,body,audit});
  }
+ if(path==="/api/event-accounts"&&proposalsAvailable(u.origin,env)){
+  if(method!=="GET"&&(method!=="POST"||!csrfOkay(request,session)))return fault(403,"CSRF_CHECK_FAILED");
+  const rights=await planningAccess(env.DB,session);
+  return accountRoute(request,env,session,rights.role,!!await teamProfile(env.DB,session.id))
+ }
  if(path==="/api/sales"&&proposalsAvailable(u.origin,env)){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
-  return salesRoute(request,env,{brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async()=>{
-   const options=await eventSheetCreationOptions(env.DB,session,access);
+  return salesRoute(request,env,{accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async()=>{
+   const options=await eventSheetCreationOptions(env.DB,session,access,true);
    const {venues}=await loadLookupMasters(env.DB);
    const choices=options.ok?options.venues:venues;
-   return {canCreate:!!options.ok,eventTypes:options.eventTypes||proposalTypes,venues:choices.map(({id,name})=>{
+   return {canCreate:!!options.ok,eventTypes:options.eventTypes||proposalTypes,venues:choices.map(({id,name,shortCode,address,contact,facilities,hire,halls})=>{
     const matches=venues.filter(v=>v.id===id&&v.name===name);
     const v=matches.length===1?matches[0]:{};
-    return {id,name,address:v.address||"",contact:[v.contactName,v.contactPhone].filter(Boolean).join(" · ")};
+    return {id,name,shortCode,facilities,hire,halls,address:address??v.address??"",contact:contact??[v.contactName,v.contactPhone].filter(Boolean).join(" · ")};
    })};
-  },create:data=>createPlanningEventFromSheet(env.DB,session,access,data)});
+  },create:data=>createPlanningEventFromSheet(env.DB,session,access,data,true)});
  }
  if(path.startsWith("/api/portfolio/"))return portfolioRoute(request,env,session,csrfOkay);
  if(path==="/api/admin/extra-records"||path.startsWith("/api/admin/extra-records/"))return adminExtraRecordsRoute(request,env,session,csrfOkay);
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
  if(path==="/api/drinks-packages"||path.startsWith("/api/drinks-packages/"))return drinksPackageRoute(request,env,session,csrfOkay,access);
+ if(path==="/api/planning"&&method==="GET"&&proposalsAvailable(u.origin,env)){
+  const result=await planningRoute(request,env,session,csrfOkay,access);
+  return withReferences(result,env.DB)
+ }
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
  if(path.startsWith("/api/ops/"))return operationsRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
@@ -498,7 +509,7 @@ export default {
  },
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
- if(path==="/proposal"&&proposalsAvailable(url.origin,env))return salesRoute(request,env,{brand:()=>proposalBrand(env.DB)});
+ if(path==="/proposal"&&proposalsAvailable(url.origin,env))return salesRoute(request,env,{accountsEnabled:true,brand:()=>proposalBrand(env.DB)});
  if(path==="/client-review"||path==="/api/client-review"){
   if(!clientCollaborationEnabled(url.origin,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   if(path==="/client-review"){

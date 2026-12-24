@@ -109,10 +109,11 @@ function documentPage(title,render){
  el(box,'h1',title);render(box);box.showModal()
 }
 async function showSignedCopy(){
-  const {snapshot:s}=await api('contract');
+  const {snapshot:s,bookingCode}=await api('contract');
   documentPage('Ragasaan · Signed proposal',a=>{
    el(a,'small','R'+s.signature.revision+' · '+s.signature.at);
    el(a,'h2',s.title);p(a,[s.client,s.email,date(s.date),s.venue,s.hall,s.address,s.venueContact].filter(Boolean).join(' · '));p(a,s.intro);
+   functionSummary(a,s,bookingCode);menuSummary(a,s);
    for(const v of s.sessions)p(a,[v.time,v.name,v.hall,v.pax+' guests'].filter(Boolean).join(' · '));
    for(const v of s.lines){el(a,'strong',(v.extra?'Optional · ':'')+v.title+' × '+v.qty+' · '+gbp(v.qty*v.price));p(a,v.description)}
    el(a,'h2','Total incl. VAT · '+gbp(s.schedule.reduce((n,v)=>n+v.amount,0)));
@@ -137,13 +138,14 @@ function documents(root,d,r,total){
  btn(centre,'Terms & conditions',terms,'sub');if(!d.signature)btn(centre,'Print draft',()=>print(),'sub');
  else btn(centre,'Signed proposal',showSignedCopy,'sub');
  btn(centre,'Pro forma invoice',()=>documentPage('Ragasaan · Pro forma invoice',a=>{
-  p(a,d.title+' · '+d.client+' · '+id+' · R'+r.rev);
+  p(a,d.title+' · '+d.client+' · '+(r.bookingCode||id)+' · R'+r.rev);
+  functionSummary(a,d,r.bookingCode);
   for(const l of d.lines.filter(l=>!l.extra))p(a,l.title+' × '+l.qty+' · '+gbp(l.price*l.qty));
   for(const v of r.supplements)p(a,v.name+' · '+gbp(v.amount));
   p(a,'Total incl. VAT '+gbp(total)+' · Outstanding '+gbp(total-r.paid));p(a,liveProposal?'Not a VAT invoice':'Staging preview · Not a VAT invoice')
  }),'sub');
- r.receipts.forEach((v,i)=>btn(centre,'Receipt '+(i+1)+' · '+gbp(v.amount),()=>documentPage(liveProposal?'Ragasaan · Payment receipt':'Ragasaan · Receipt preview',a=>{
-  p(a,d.title+' · '+d.client+' · '+id);p(a,date(v.stamp)+' · '+v.method+' · '+gbp(v.amount));if(!liveProposal)p(a,'Staging only')
+ r.receipts.forEach((v,i)=>btn(centre,'Receipt '+(i+1)+' · '+gbp(v.amount),()=>documentPage(v.amount<0?'Ragasaan · Refund receipt':liveProposal?'Ragasaan · Payment receipt':'Ragasaan · Receipt preview',a=>{
+  p(a,d.title+' · '+d.client+' · '+(r.bookingCode||id));p(a,date(v.stamp)+' · '+v.method+' · '+gbp(v.amount));if(!liveProposal)p(a,'Staging only')
  }),'sub'))
 }
 function dashboard(hero,d,r){

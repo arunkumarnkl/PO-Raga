@@ -15,7 +15,7 @@ const headings={resource:["Resource","Directories"],
  reports:["Reports","Event · Supplier · Staffing reports"],
  kitchen:["Kitchen Dept","Mise en Place · Staffing · Menu · Van Schedule"],
  event:["Event Sheet","Event details · Menu entry · Event management"],
- finance:["Finance","Contracts · Extra charges · Event ledger"],
+ finance:["Event Accounts","Revenue · Costs · Payments"],
  suppliers:["Supplier Records","Contacts · Categories · Price lists"],
  products:["Products","Product master · Supplier mappings · Prices"],
  admin:["Master Settings","Users · Permissions · Master data · Appearance"],
@@ -84,7 +84,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   // the login view also sets these links, but this filter previously hid them again.
   if(module==="event")return can(profile,"eventSheets");
   if(module==="kitchen")return profile.role==="Admin"||can(profile,"kitchenDashboard")||can(profile,"kitchenPacking");
-  if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance";
+  if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM";
   if(module==="routing")return profile.role==="Admin";
   if(module==="stock")return profile.role==="Admin"&&can(profile,"planning");
   if(module==="suppliers")return can(profile,"vendors","view");
