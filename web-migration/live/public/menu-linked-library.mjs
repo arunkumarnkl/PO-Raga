@@ -327,7 +327,8 @@ export function beveragePrintPlan(plan){
  if(tags.length&&!['whole-day','reception'].includes(mode))throw Error('Choose Whole day or Reception only in Bev Select, then save and approve the alcohol package.');
  const sections=groups.flatMap((rows,i)=>rows.size&&(i>=2||mode==='whole-day')?[{name:categories[i],items:[...rows],note:i===6?'Available for two hours after dinner only':''}]:[]);
  if(!sections.length&&!tags.length)throw Error('No printable drinks in this approved package.');
- return {sections,tags};
+ const reception=mode==='reception'?groups.slice(0,2).flatMap((rows,i)=>rows.size?[{name:categories[i],items:[...rows]}]:[]):[];
+ return {sections,reception,tags};
 }
 export function showBeverageMenu(d,result,call){
  const plan=beveragePrintPlan(result.approved),dialog=d.createElement('dialog'),frame=d.createElement('iframe');
@@ -346,17 +347,17 @@ export function showBeverageMenu(d,result,call){
  article div:first-child{transform:rotate(180deg)}article small{font:9pt Arial;letter-spacing:1px;margin-bottom:2mm}
  @media print{body{background:white}section{margin:0}}`,doc.head);
  let ready=false;
- function render(fold){
+ function render(view){
   ready=false;doc.body.replaceChildren();status.textContent='';
   let page;
-  if(fold)plan.tags.forEach(({kind,label},i)=>{
+  if(view==='fold')plan.tags.forEach(({kind,label},i)=>{
    if(i%8===0){page=node('section','',doc.body);page.className='fold';}
    const tag=node('article','',page);
    for(let side=0;side<2;side++){const face=node('div','',tag);node('small',kind,face);face.append(label);}
   });
   else{
-   const start=()=>{page=node('section','',doc.body);node('small','RAGASAAN',page);node('h1','Drinks Menu',page);};start();
-   for(const {name,items,note} of plan.sections){
+   const start=()=>{page=node('section','',doc.body);node('small','RAGASAAN',page);node('h1',view==='reception'?'Reception Drinks':'Drinks Menu',page);};start();
+   for(const {name,items,note} of plan[view]){
     const block=node('div','',page);node('h2',name,block);if(note)node('em',note,block);node('p',items.join('   ·   '),block);
     if(block.getBoundingClientRect().bottom>page.getBoundingClientRect().bottom-54&&page.children.length>3){start();page.append(block);}
    }
@@ -365,8 +366,9 @@ export function showBeverageMenu(d,result,call){
   if(!ready)status.textContent='Text exceeds the printable area. Review the selected drinks before printing.';
  }
  function action(label,fn){const b=d.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;toolbar.append(b);}
- if(plan.sections.length)action('A4 drinks menu',()=>render(false));
- if(plan.tags.length)action('Fold labels · '+plan.tags.length,()=>render(true));
+ if(plan.sections.length)action('A4 drinks menu',()=>render('sections'));
+ if(plan.reception.length)action('Reception A4',()=>render('reception'));
+ if(plan.tags.length)action('Fold labels · '+plan.tags.length,()=>render('fold'));
  action('Print / Save PDF',async()=>{
   if(!ready)return;
   try{
@@ -375,5 +377,5 @@ export function showBeverageMenu(d,result,call){
    if(dialog.open&&ready)frame.contentWindow.print();
   }catch(e){status.textContent=e.message;}
  });
- action('Close',()=>dialog.close());render(!plan.sections.length);
+ action('Close',()=>dialog.close());render(plan.sections.length?'sections':'reception');
 }

@@ -81,7 +81,7 @@ export function renderPackagePicker(root,model,initial={}){
   const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
   entry.recipeService=old.recipeService?{value:old.recipeService}:null;
   if(type==="alcohol"&&model.beverages){
-   entry.recipeService=select(content,"Cocktails & mocktails · print service",[["","Choose service…"],["whole-day","Whole day · A4 + two fold labels each"],["reception","Reception only · two fold labels each"]],old.recipeService||"");
+   entry.recipeService=select(content,"Cocktails & mocktails · print service",[["","Choose service…"],["whole-day","Whole day · A4 + two fold labels each"],["reception","Reception only · dedicated A4 + two fold labels each"]],old.recipeService||"");
    entry.recipeService.disabled=!!model.readOnly;
   }
   const customSoft=type==="soft"&&p.id.startsWith("event-soft-");

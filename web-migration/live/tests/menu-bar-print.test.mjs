@@ -14,8 +14,17 @@ test('Print service survives save and validation',()=>{
  assert.equal(save().alcohol.recipeService,'reception');raw.alcohol.recipeService='unknown';assert.throws(save,/INVALID_RECIPE_SERVICE/);
 });
 for(const mode of ['reception','whole-day'])test(mode+' alcohol menu excludes soft drinks and prints two labels per recipe',()=>{
- const {sections,tags}=beveragePrintPlan(plan(mode));
+ const {sections,reception,tags}=beveragePrintPlan(plan(mode));
  assert.deepEqual(sections.flatMap(s=>s.items),[...(mode==='whole-day'?['Bellini','Virgin Mojito']:[]),'Prosecco','Lager','Merlot','Vodka','Tequila']);
+ assert.deepEqual(reception.flatMap(s=>s.items),mode==='reception'?['Bellini','Virgin Mojito']:[]);
  assert.deepEqual(tags.map(t=>t.label),['Bellini','Bellini','Virgin Mojito','Virgin Mojito']);
  assert.match(sections.at(-1).note,/two hours after dinner only/);
+});
+
+test('Reception-only package without other bar selections has its own page and no empty main menu',()=>{
+ const p=plan('reception');p.items=[];p.customRecipes=[{type:'Mocktail',name:'Mango cooler'}];
+ const out=beveragePrintPlan(p);
+ assert.deepEqual(out.sections,[]);
+ assert.deepEqual(out.reception,[{name:'Mocktails',items:['Mango cooler']}]);
+ assert.equal(out.tags.length,2);
 });
