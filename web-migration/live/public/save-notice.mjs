@@ -95,3 +95,143 @@ export function loadWorkspaceModule(path,first,retry=url=>import(url),pause=ms=>
  task.catch(()=>pendingModules.delete(path));
  return task;
 }
+
+// Self-contained so the separately served Sales page can use the same controls.
+export function installFieldGuide(){
+ const guides=new WeakMap(),marks=new WeakMap();
+ let active=null;
+ const button=(text,run)=>{
+  const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=run;return b;
+ };
+ function guide(slot,scope=slot.closest("form")||slot.parentElement){
+  if(guides.has(slot))return guides.get(slot);
+  let items=[],current=null,index=0,marked=[];
+  const dock=document.createElement("div"),label=document.createElement("span");
+  dock.className="raga-field-guide";dock.hidden=true;label.setAttribute("aria-live","polite");
+  const close=()=>{dock.hidden=true;if(active===api)active=null;};
+  const key=x=>x.key??x.field;
+  function describe(){
+   const i=items.findIndex(x=>key(x)===current);
+   label.textContent=(i<0?items.length+" remaining":(i+1)+" / "+items.length+" · "+items[i].message);
+  }
+  function go(step=1){
+   if(!items.length)return;
+   const i=items.findIndex(x=>key(x)===current);
+   const pos=i<0?index+(step<0?-1:0):i+step;
+   index=(pos+items.length)%items.length;
+   const item=items[index];current=key(item);
+   if(active!==api)active?.close();
+   active=api;
+   const n=item.reveal?.()||item.field;
+   if(!n?.isConnected)return close();
+   const section=n.closest("[data-doc-section]");
+   if(section?.hasAttribute("data-event-inactive")){
+    const k=section.dataset.docSection;
+    const tab=({information:"details",sessions:"details",food:"menu"})[k]||k;
+    n.closest("#ops-event-workspace")?.querySelector('[data-ops-pro-tab="'+tab+'"]')?.click();
+   }
+   for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+   const row=n.closest('tr[data-timing-hidden="yes"]');
+   if(row){row.closest("table").classList.add("show-hidden-itinerary");const toggle=scope.querySelector("[data-show-hidden-itinerary]");if(toggle)toggle.checked=true;}
+   if(!dock.isConnected)scope.append(dock);
+   dock.hidden=false;describe();
+   requestAnimationFrame(()=>{if(active===api&&n.isConnected){n.focus({preventScroll:true});n.scrollIntoView({block:"center",inline:"center"});}});
+  }
+  dock.append(label,button("‹ Previous",()=>go(-1)),button("Next ›",()=>go()),button("×",close));
+  dock.lastChild.setAttribute("aria-label","Close field navigation");
+  const launch=button("",()=>{current=null;index=0;go();});launch.className="raga-field-start";
+  slot.replaceChildren(launch);
+  const api={go,close,update(next){
+   for(const n of marked){
+    const m=marks.get(n);if(m?.owner!==api)continue;
+    for(const [k,v] of Object.entries(m.attrs))if(v===null)n.removeAttribute(k);else n.setAttribute(k,v);
+    n.removeAttribute("data-raga-missing");marks.delete(n);
+   }
+   marked=[];
+   items=next.filter(x=>x.reveal||x.field?.isConnected&&!x.field.matches(":disabled,[readonly],input[type=hidden]"));
+   for(const {field:n,message} of items){
+    if(!n||marks.has(n))continue;
+    const attrs={};for(const k of ["aria-invalid","aria-description","title"])attrs[k]=n.getAttribute(k);
+    marks.set(n,{owner:api,attrs});marked.push(n);
+    n.dataset.ragaMissing="";n.setAttribute("aria-invalid","true");n.setAttribute("aria-description",message);n.title=message;
+   }
+   slot.hidden=!items.length;launch.textContent=items.length+" to review ›";
+   if(!items.length){current=null;index=0;close();}
+   else if(active===api){const i=items.findIndex(x=>key(x)===current);if(i>=0)index=i;describe();}
+   return items.length;
+  }};
+  guides.set(slot,api);return api;
+ }
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.defaultPrevented)active?.close();});
+ const forms=new WeakMap();
+ document.addEventListener("invalid",e=>{
+  const form=e.target.form;if(!form||!e.target.willValidate||e.target.closest("[hidden]"))return;
+  let entry=forms.get(form);
+  if(!entry){
+   const slot=document.createElement("div");form.prepend(slot);
+   const nav=guide(slot,form);
+   const refresh=()=>nav.update([...form.elements].filter(n=>n.willValidate&&!n.validity.valid&&!n.closest("[hidden]")).map(field=>({
+    field,message:field.validationMessage,
+    reveal:()=>{if(form.id==="po-form"){
+     const page=field.closest("[role=tabpanel]");
+     if(page?.hidden)document.getElementById(page.getAttribute("aria-labelledby"))?.click();
+    }return field;}
+   })));
+   entry={refresh,nav};forms.set(form,entry);
+   form.addEventListener("input",refresh);form.addEventListener("change",refresh);
+  }
+  if(!entry.queued){
+   entry.queued=true;queueMicrotask(()=>{entry.queued=false;if(entry.refresh())entry.nav.go(0);});
+  }
+  e.preventDefault();
+ },true);
+ // Native segmented date/time controls consume Tab internally. Redirect only
+ // after focus actually leaves the control, preserving those intermediate stops.
+ const editable='input:not([type=hidden],[type=button],[type=submit],[type=reset]),select,textarea,[contenteditable=true]';
+ let pending=null;
+ document.addEventListener("keydown",event=>{
+  pending=null;
+  const from=event.target;
+  if(event.key!=="Tab"||event.ctrlKey||event.metaKey||event.altKey||event.defaultPrevented||!from.matches?.(editable))return;
+  const area=from.closest('dialog,form,[role=dialog],main,[id$="-workspace"]');
+  if(!area||from.closest('[role=grid], [role=listbox]'))return;
+  const controls=[...area.querySelectorAll(editable)].filter(n=>!n.matches(':disabled,[readonly],[tabindex="-1"]')&&
+   !n.closest('[inert],[hidden],[data-event-inactive],[aria-hidden=true]')&&n.getClientRects().length&&getComputedStyle(n).visibility==="visible");
+  // Treat a radio group as a single keyboard stop.
+  const groups=new Map();
+  for(const n of controls)if(n.type==="radio"&&n.name&&(n.checked||!groups.has(n.name)))groups.set(n.name,n);
+  const fields=controls.filter(n=>n.type!=="radio"||!n.name||groups.get(n.name)===n)
+   .map(n=>({n,rect:n.getBoundingClientRect()})).sort((a,b)=>a.rect.top-b.rect.top);
+  const rows=[];
+  for(const f of fields){
+   const last=rows.at(-1);
+   if(!last||f.rect.top>=last.bottom-3)rows.push({bottom:f.rect.bottom,items:[f]});
+   else{last.items.push(f);last.bottom=Math.min(last.bottom,f.rect.bottom);}
+  }
+  const ordered=rows.flatMap(r=>r.items.sort((a,b)=>a.rect.left-b.rect.left).map(f=>f.n));
+  const i=ordered.indexOf(from);
+  if(i<0)return;
+  let next=ordered[i+(event.shiftKey?-1:1)];
+  if(!next){
+   // A CSS-reordered first/last field may sit in the middle of DOM order.
+   // Exit the field group instead of looping back through its inputs.
+   const stops=[...area.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex],[contenteditable=true]')]
+    .filter(n=>n.tabIndex>=0&&!n.matches(':disabled')&&n.getClientRects().length&&getComputedStyle(n).visibility==="visible");
+   if(event.shiftKey)stops.reverse();
+   const last=stops.findLastIndex(n=>ordered.includes(n));
+   if(last<0||stops[last]===from)return;
+   next=stops[last+1];
+   if(!next)return;
+  }
+  const move=()=>{if(next.isConnected&&next.getClientRects().length&&!next.disabled)next.focus();};
+  if(["time","date","datetime-local","month","week"].includes(from.type)){
+   pending={from,move};setTimeout(()=>{pending=null;},0);
+  }else{event.preventDefault();move();}
+ });
+ document.addEventListener("focusin",e=>{
+  if(!pending||e.target===pending.from)return;
+  const {move}=pending;pending=null;move();
+ },true);
+ return guide;
+}
+export const fieldGuide=typeof document==="undefined"?null:installFieldGuide();

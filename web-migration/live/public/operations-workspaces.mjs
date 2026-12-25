@@ -6,7 +6,7 @@ import {mountRichNote,renderRichNote} from "./rich-instructions.mjs";
 import {arrangementDefaults,mountArrangementEditor} from "./event-arrangements.mjs";
 import {manualRecipientReviewControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
-import {saveNotice,errorPopup,focusCorrectionField,loadWorkspaceModule} from "./save-notice.mjs";
+import {fieldGuide,saveNotice,errorPopup,focusCorrectionField,loadWorkspaceModule} from "./save-notice.mjs";
 import {sectionProgress,combinedProgress} from "./document-navigator.mjs";
 import {documentIcon} from "./document-export.mjs";
 import {can as staffingPermission} from "./permissions.mjs";
@@ -255,8 +255,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const routes=[
    [/Approve the accepted drinks quote/,"drinks",'[data-dp-approve]'],
    [/DRINKS_CLASSIFICATION_REQUIRED|Review & classify the saved drinks selection/,"drinks",'[data-dp-review-pricing]'],
-   [/OPERATIONAL_TIMINGS_REQUIRED/,"itinerary",'[data-required-timing-warning] .raga-correction-link'],
-   [/MEAL_SERVICE_REQUIRED/,"details",'[data-session-service-warnings] .raga-correction-link'],
+   [/OPERATIONAL_TIMINGS_REQUIRED/,"itinerary",'[data-required-timing-warning] .raga-field-start'],
+   [/MEAL_SERVICE_REQUIRED/,"details",'[data-session-service-warnings] .raga-field-start'],
    [/SAVE_SEATING_BEFORE_APPROVAL|Save seating changes before/,"floor",'[aria-label="Create / Edit Plan"]'],
    [/PRO_MENU_REVIEW_REQUIRED/,"menu",'[data-ops-pro-tab="menu"]'],
    [/CLIENT_REVIEW_STALE|EVENT_REVIEW_EXPIRED/,"client-portal",'[data-ops-pro-tab="client-portal"]']
@@ -266,7 +266,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(!nav||nav.disabled)return false;
   nav.click();if(state.eventSectionView!==tab)return false;
   const target=root.querySelector(selector)||nav;
-  if(target.classList.contains("raga-correction-link"))target.click();
+  if(target.classList.contains("raga-field-start")&&!target.parentElement.hidden){target.click();return true;}
   else if(!focusCorrectionField(target,message))return false;
   // Place the full reason next to the relevant control without hiding the original warning links.
   const section=target.closest("[data-doc-section],[data-event-floor-only]")||root.querySelector('[data-doc-section="'+tab+'"]');
@@ -845,7 +845,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    timingNotices+
    '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
-   '<p data-required-timing-warning class="ops-timing-warning" role="status">'+esc(requiredTimelineWarnings(itinerary.filter(x=>!x.barLeader)).join(" · "))+'</p>'+
+   '<p data-required-timing-warning class="ops-timing-warning" role="status" hidden></p>'+
    '<datalist id="ops-itinerary-teams">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other",...itinerary.map(r=>r.team)],"")+'</datalist><datalist id="ops-itinerary-options"><option value="Evening arrival"></option></datalist>'+table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
    '<div class="ops-work-actions">'+buttons([["add-itinerary","+ Add itinerary entry",false],...(eveningArrival(origin,itinerary)?[["add-itinerary-evening","+ Evening arrival",false]]:[])])+'<label class="ops-show-hidden"><input type="checkbox" data-show-hidden-itinerary> Show hidden linked activities</label></div></details></section>'+
    '<section class="ops-work-panel ops-event-logistics"><details open><summary>Hall Setup &amp; Venue Instructions</summary>'+
@@ -2145,7 +2145,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      syncOvernightControls(row);
     }
    }
-   if(timingRow&&target.type==="time"){syncOvernightControls(timingRow);if(timingRow.hasAttribute("data-itinerary-row"))refreshLiveChronology(root);}
+   if(timingRow&&target.type==="time"){syncOvernightControls(timingRow);if(timingRow.hasAttribute("data-itinerary-row")&&!root.querySelector(".ops-itinerary-table")?.contains(document.activeElement))refreshLiveChronology(root);}
    if(target?.name==="eventSessionName"||timingRow?.hasAttribute("data-itinerary-row"))refreshMealOrder(root);
    return change(ev);
   };root.onsubmit=submit;
@@ -2358,17 +2358,27 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const data={activity:read("itinActivity")?.value,session:read("itinSession")?.value,start:start?.value,end:end?.value,timingLink:row.dataset.timingLink};
     const kind=mandatoryTimelineKind(data);if(!kind||kind==="bar"&&choices[data.session]==="no")continue;
     for(const message of requiredTimelineWarnings([data])){
-     const field=start?.value||kind==="clearance"?end:start;
-     issues.push({message,field:field||start});
+     if(kind!=="clearance"&&!data.start)issues.push({message:message+" · Start",field:start});
+     if(kind==="clearance"||["bar","meal"].includes(kind)&&(!data.end||data.end===data.start))
+      issues.push({message:message+" · End",field:end});
     }
    }
    for(const control of form.querySelectorAll("[data-schedule-bar-required]"))if(!control.value)issues.push({message:"Confirm bar applicability · "+control.dataset.scheduleBar,field:control,tab:"drinks"});
-   warning.replaceChildren(...issues.map(({message,field,tab})=>{
-    const link=document.createElement("button");link.type="button";link.className="raga-correction-link";link.textContent=message+" →";link.disabled=!field||field.disabled;
-    link.onclick=()=>{if(tab)root.querySelector('[data-ops-pro-tab="'+tab+'"]')?.click();focusCorrectionField(field,message);};return link;
-   }));warning.hidden=!issues.length;
+   fieldGuide(warning,form).update(issues);
   };
-
+  form.refreshTimingChecks=update;
+  // Moving a focused row detaches the time input and interrupts Tab navigation.
+  form.addEventListener("focusout",e=>{
+   const session=e.target.closest("[data-event-session-row]");
+   if(session&&!session.parentNode.contains(e.relatedTarget))requestAnimationFrame(()=>{if(session.isConnected)refreshMealOrder(root);});
+   const row=e.target.closest("[data-itinerary-row]");
+   if(row&&!row.contains(e.relatedTarget))requestAnimationFrame(()=>{
+    if(row.isConnected&&!form.querySelector(".ops-itinerary-table")?.contains(document.activeElement)){
+     refreshLiveChronology(root);update();
+    }
+   });
+  });
+  form.addEventListener("input",ev=>{if(ev.target.closest("[data-itinerary-row]"))update();});
   form.addEventListener("change",ev=>{
    if(ev.target.hasAttribute("data-schedule-bar-required")){
     const control=ev.target,previous=control.dataset.previousBarChoice;
@@ -3501,12 +3511,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const body=form.querySelector(".ops-itinerary-table tbody");if(!body)return;
   const temp=document.createElement("template");temp.innerHTML=eventSheetLogistics(e,{...data,itinerary:next},{...source,barChoices:currentBarChoices(form)});
   const halls=temp.content.querySelector("#ops-event-hall-list");if(halls)form.querySelector("#ops-event-hall-list")?.replaceWith(halls);
-  const newBody=temp.content.querySelector(".ops-itinerary-table tbody");if(newBody){body.replaceChildren(...newBody.children);refreshMealOrder(root);}
+  const newBody=temp.content.querySelector(".ops-itinerary-table tbody");if(newBody){body.replaceChildren(...newBody.children);refreshMealOrder(root);form.refreshTimingChecks?.();}
  }
  function refreshMealOrder(root){
   const rows=[...(root?.querySelectorAll("[data-event-session-row]")||[])];if(!rows.length)return;
   const form=rows[0].closest("form"),values=rows.map(row=>({row,name:row.querySelector('[name="eventSessionName"]').value}));
   const itinerary=readEventSheetLogistics(form).itinerary;
+  if(rows[0].parentNode.contains(document.activeElement))return;
   for(const [i,x] of orderMealSessions(values,itinerary).entries()){x.row.parentNode.append(x.row);x.row.dataset.eventSessionRow=String(i);const remove=x.row.querySelector('[data-ops-action="remove-event-session"]');if(remove)remove.dataset.index=String(i);}
  }
  function refreshLiveChronology(root){

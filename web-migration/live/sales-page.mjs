@@ -1,3 +1,4 @@
+import {installFieldGuide} from './public/save-notice.mjs';
 import {openTasting} from './tasting-page.mjs';
 import {journeyPlusStyle,journeyPlus,staffJourney} from './sales-journey.mjs';
 import {experienceStyle,experienceCode} from './sales-experience.mjs';
@@ -15,6 +16,16 @@ export function salesPage(client,live=false,draftFrame=false){
  return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame?'self':'none')+"'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const style=`
+@media screen {
+html body [data-raga-missing][aria-invalid=true]{outline:2px solid #bc3824!important;outline-offset:-2px!important;background-color:#fff2eb!important;color:#672114!important;scroll-margin:95px 12px}
+html body [data-raga-missing]:focus{outline:3px solid #a12712!important;box-shadow:0 0 0 4px #ffcf76!important}
+html body .raga-field-guide:not([hidden]){position:fixed!important;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:100000;display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:max-content;max-width:94vw;padding:8px 12px;border-radius:12px;background:#003f37;color:white;box-shadow:0 3px 20px #0003;font:600 14px/1.35 system-ui;box-sizing:border-box}
+html body .raga-field-guide span{max-width:min(82vw,420px);color:white!important;overflow-wrap:anywhere}
+html body :is(.raga-field-guide button,.raga-field-start){background:#ffe6ae!important;color:#003f37!important;border:1px solid #ba914a!important;border-radius:6px!important;padding:5px 10px!important;min-height:32px;width:auto!important;cursor:pointer;font:600 13px system-ui!important}
+}
+.raga-field-guide[hidden]{display:none!important}
+@media print{.raga-field-guide,.raga-field-start{display:none!important}}
+
 .youtubeFilm{min-width:0;text-align:center;break-inside:avoid}.youtubeFilm a{color:inherit}.filmDemo{max-width:600px;margin:auto}.filmStage{min-height:200px;position:relative;aspect-ratio:16/9;background:#122f32;border-radius:9px;overflow:hidden}.filmStage :is(a,img,iframe){display:block;position:absolute;inset:0;width:100%;height:100%;max-height:none;border:0;object-fit:cover}.playing .filmStage a,.playing .playVideo,.filmQR,.filmPrint{display:none}.proposalPhotos .ribbon .youtubeFilm{flex-basis:min(96%,440px)}.story video{width:100%;aspect-ratio:16/9}
 @media print{.youtubeFilm iframe{display:none!important}.playing .filmStage a,.filmPrint,.filmQR{display:block!important}.filmQR{width:26mm;height:26mm;margin:auto}.filmStage{width:70mm;min-height:0;margin:auto}.proposalPhotos .ribbon .youtubeFilm{grid-column:1/-1}}
 
@@ -43,6 +54,67 @@ const script=String.raw`
 // The browser needs the function itself, without Worker debug metadata.
 function __name(fn){return fn}
 ${openTasting}
+const proposalGuide=(${installFieldGuide.toString()})();
+const proposalFields=new WeakMap();
+function proposalRequirements(d,sharing){
+ const issues=[];
+ const need=(row,key,message)=>issues.push({row,key,message});
+ const clientName=d.client?.trim()||[d.lead?.first,d.lead?.last,d.lead?.company].some(v=>v?.trim());
+ if(!clientName)need(d,'client','Enter the client name');
+ if(!d.title?.trim()&&!clientName)need(d,'title','Enter the event title or provide a client name');
+ for(const pay of d.schedule)if(!pay.due)need(pay,'due','Choose the instalment due date');
+ function charges(lines,sessions){
+  for(const l of lines||[]){
+   if(l.basis==='Per guest'&&!sessions.some(m=>m.name&&m.name===l.meal&&m.pax>0))need(l,'meal','Choose a meal with guests');
+   if(sharing&&!l.title?.trim())need(l,'title','Enter a charge name');
+   if(sharing&&!l.qty&&l.basis!=='Per guest')need(l,'qty','Enter the quantity');
+  }
+ }
+ charges(d.lines,d.sessions);
+ for(const f of d.functions||[])charges(f.charges,[{name:f.meal,pax:f.pax}]);
+ if(!sharing)return issues;
+ if(d.lead?.status==='Cancelled')need(d.lead,'status','Reopen the enquiry before sharing');
+ if(!d.date)need(d,'date','Choose the event date');
+ if(!d.email?.trim())need(d,'email','Enter the client email');
+ if(!d.venueId)need(d,'venueId','Choose the venue');
+ if(!d.terms?.trim())need(d,'terms','Enter the contract terms');
+ if(!d.sessions.length)need(d,'sessions','Add a meal session');
+ const names=new Set();
+ for(const m of d.sessions){
+  if(!meta.planningMeals.includes(m.name)||names.has(m.name))need(m,'name','Choose a distinct meal session');
+  names.add(m.name);
+  if(!m.pax||m.pax>100000)need(m,'pax','Enter the guest count');
+ }
+ if(d.functions?.length&&!d.firstFunction?.trim())need(d,'firstFunction','Name the first function');
+ let previous=d.date;
+ for(const f of d.functions||[]){
+  if(!f.name?.trim())need(f,'name','Enter a function name');
+  if(!f.date||f.date<=previous)need(f,'date','Choose a later function date');
+  previous=f.date;
+  if(!f.venueId)need(f,'venueId','Choose the function venue');
+  if(!meta.planningMeals.includes(f.meal))need(f,'meal','Choose a meal');
+  if(!f.pax||f.pax>100000)need(f,'pax','Enter the guest count');
+  if(!f.price)need(f.charges?.[0]||f,'price','Enter a function price');
+ }
+ const total=bookingTotal(d);
+ if(!total||d.functions?.length&&!d.lines.some(l=>!l.extra&&l.price)){
+  const line=d.lines.find(l=>!l.extra);need(line||d,line?'price':'lines','Add a priced package');
+ }
+ let due='';
+ for(const pay of d.schedule){
+  if(!pay.name?.trim())need(pay,'name','Name the instalment');
+  if(!pay.amount)need(pay,'amount','Enter the instalment amount');
+  if(pay.due&&pay.due<due)need(pay,'due','Check instalment date order');
+  due=pay.due;
+ }
+ if(total&&total!==d.schedule.reduce((a,l)=>a+l.amount,0))need(d.schedule[0]||d,d.schedule.length?'amount':'schedule','Match instalments to the package total');
+ return issues;
+}
+function registerField(row,key,n){
+ if(!proposalFields.has(row))proposalFields.set(row,new Map());
+ proposalFields.get(row).set(key,n);
+}
+
 const main=document.querySelector('main'),notice=document.querySelector('#notice');
 let token,code,id='',rev=0,meta={},csrf='',urls=[],dirty=false;
 const returnKey='proposal.checkout.v1';
@@ -71,6 +143,7 @@ function clear(){clearInterval(alertTimer);closeSplit();delete window.reviewEven
 function btn(r,t,fn,cls=''){const n=el(r,'button',t,cls);n.type='button';n.onclick=async()=>{n.disabled=true;notice.textContent='';try{await fn(n)}catch(e){alertUser(e)}finally{n.disabled=false}};return n}
 function field(root,name,obj,k,kind='text',choices=[]){
  const label=el(root,'label',name),n=el(label,kind==='area'?'textarea':kind==='select'?'select':'input');
+ registerField(obj,k,n);
  if(kind==='select')for(const c of choices)n.add(Array.isArray(c)?new Option(c[1],c[0]):new Option(c,c));
  else if(kind!=='area')n.type=kind==='money'?'number':kind;
  if(kind==='checkbox'){label.prepend(n);n.checked=!!obj[k]}
@@ -272,7 +345,7 @@ function functionSummary(root,d,code){
  });
  p(root,'One signature and one deposit cover all listed functions. The payment schedule applies to the combined total.')
 }
-function edit(d,changed=false,focusMeal=null){
+function edit(d,changed=false,focusMeal=null,sharing=false){
  clear();dirty=changed;
  function leave(fn){if(!dirty||confirm('Discard unsaved changes?'))return fn()}
  function draftSnapshot(){
@@ -298,6 +371,18 @@ function edit(d,changed=false,focusMeal=null){
  const mode=id?'Edit proposal':'Create proposal';
  navigation(mode,[['Enquiries',()=>leave(home)],[mode,()=>{}],['Client portal preview',previewDraft],['Save & open client portal',()=>save(false,true)],['Review',id&&(()=>leave(()=>openCase(id)))],['Settings',meta.admin&&(()=>leave(settingsPage))]]);
  el(main,'h1',id?'Edit proposal':'New enquiry');
+ const guideSlot=el(main,'div',null,'screen'),review=proposalGuide(guideSlot,main);
+ let checking=sharing;
+ function refreshRequired(){
+  const seen=new Set(),items=[];
+  for(const {row,key,message} of proposalRequirements(d,sharing)){
+   const field=proposalFields.get(row)?.get(key);
+   if(!field?.isConnected||seen.has(field))continue;
+   seen.add(field);items.push({field,message});
+  }
+  items.sort((a,b)=>a.field.compareDocumentPosition(b.field)&4?-1:1);
+  return review.update(items);
+ }
  leadForm(d);
  const box=panel(main,'Event details'),g=grid(box);
  for(const [key,t] of Object.entries({title:'Event title',client:'Client name',email:'Client email',phone:'Telephone',date:'Event date',follow:'Follow up (internal)'}))field(g,t,d,key,['date','follow'].includes(key)?'date':'text').id=key==='client'?'clientName':'event-'+key;
@@ -405,14 +490,14 @@ function edit(d,changed=false,focusMeal=null){
    if(['plans','food','drinks'].some(k=>d.menu[k]?.some(x=>x.session===session))&&!confirm('Remove this meal and its menu choices?'))return;
   }
   dirty=true;d[key].splice(i,1);if(['sessions','functions'].includes(key))syncMeals();draw();summary();if(key==='lines')refreshMenu();if(key!=='schedule'){pickMedia();gallery()}},'sub')});if(key==='sessions')availableMeals()}
- btn(section,key==='functions'?'+ Add function':'+ Add line',()=>{
+ registerField(d,key,btn(section,key==='functions'?'+ Add function':'+ Add line',()=>{
  const next={...blank};
  if(key==='sessions'){
   if(d.sessions.some(m=>!m.name))throw Error('Choose the previous meal first.');
   if(d.sessions.length>=meta.planningMeals.length)throw Error('All meal sessions are in use. Add another function for a separate date.');
   next.name='';
  }
- dirty=true;d[key].push(next);if(key==='functions')syncMeals();draw();summary()},'sub');draw();return draw
+ dirty=true;d[key].push(next);if(key==='functions')syncMeals();draw();summary()},'sub'));draw();return draw
  }
  function mealActions(card,m){
   const bar=el(card,'div',null,'mealActions');
@@ -542,11 +627,18 @@ function edit(d,changed=false,focusMeal=null){
   difference.textContent=d.schedule.length&&scheduled!==total?'Schedule is '+gbp(Math.abs(total-scheduled))+(scheduled<total?' short':' over')+'. Adjust instalments or recalculate before sharing.':'';
   sum.textContent='Package '+gbp(total)+' · Scheduled '+gbp(scheduled)+'  ';
  }
- summary();main.oninput=e=>{dirty=true;if(!e.target.closest('.courseRules'))summary()};
+ summary();
+ if(sharing&&refreshRequired())review.go();
+ main.onclick=()=>queueMicrotask(()=>{if(checking&&guideSlot.isConnected)refreshRequired()});
+ main.oninput=e=>{dirty=true;if(checking)queueMicrotask(refreshRequired);if(!e.target.closest('.courseRules'))summary()};
  if(!id)btn(box,'Create enquiry',()=>save(true));
  btn(controls,'Preview draft',previewDraft,'sub');
  btn(controls,'Save & preview',()=>save(false));
- async function save(quick,portal=false){if(id&&!confirm('Save a new draft and close any current invitation?'))return;if(!d.schedule.length&&d.date&&d.lines.some(l=>!l.extra&&l.qty*l.price))calculate();
+ async function save(quick,portal=false){
+ checking=true;
+ const mode=sharing;sharing=false;const blocked=refreshRequired();sharing=mode;
+ if(blocked){review.go();return}
+ if(id&&!confirm('Save a new draft and close any current invitation?'))return;if(!d.schedule.length&&d.date&&d.lines.some(l=>!l.extra&&l.qty*l.price))calculate();
  if(!d.client)d.client=[d.lead.first,d.lead.last].filter(Boolean).join(' ')||d.lead.company;
  if(d.sessions.length===1&&!d.sessions[0].pax&&d.lead.approx)d.sessions[0].pax=d.lead.approx;
  if(!d.title&&d.client)d.title=[d.client,d.type].filter(Boolean).join(' · ');
@@ -1102,6 +1194,9 @@ function renderCase(r,client,back){
    
    if(!d.profile?.display_name)p(portal,'Sharing unavailable. Link the owner’s Sales profile in Ragasaan Team, then edit and save this draft.');
    else btn(portal,'Create private link',async()=>{
+    if(!d.signature&&proposalRequirements(d,true).length){
+     edit(structuredClone({...d,staffBudget:r.staffBudget}),false,null,true);return
+    }
     if(!confirm(r.expires?'Replace this invitation? The previous link will stop working. Re-release linked Event Sheets for the new invitation.':'Create the client invitation and send the release email if configured?'))return;
     const v=await act('share');
     const block=panel(document.getElementById('salesPortal'),'Private invitation','screen');

@@ -3008,3 +3008,12 @@ html body.ops-unified #workspace #dashboard-portfolio-root :is(.workFilter,#port
  #workspace .eventFlow small{display:block;margin-top:5px;font-weight:400}
  #workspace #workflow-queue,#workspace #workflow-planner{display:block;max-width:100%;min-width:0}
 }
+@media screen {
+html body [data-raga-missing][aria-invalid=true]{outline:2px solid #bc3824!important;outline-offset:-2px!important;background-color:#fff2eb!important;color:#672114!important;scroll-margin:95px 12px}
+html body [data-raga-missing]:focus{outline:3px solid #a12712!important;box-shadow:0 0 0 4px #ffcf76!important}
+html body .raga-field-guide:not([hidden]){position:fixed!important;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:100000;display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:max-content;max-width:94vw;padding:8px 12px;border-radius:12px;background:#003f37;color:white;box-shadow:0 3px 20px #0003;font:600 14px/1.35 system-ui;box-sizing:border-box}
+html body .raga-field-guide span{max-width:min(82vw,420px);color:white!important;overflow-wrap:anywhere}
+html body :is(.raga-field-guide button,.raga-field-start){background:#ffe6ae!important;color:#003f37!important;border:1px solid #ba914a!important;border-radius:6px!important;padding:5px 10px!important;min-height:32px;width:auto!important;cursor:pointer;font:600 13px system-ui!important}
+}
+.raga-field-guide[hidden]{display:none!important}
+@media print{.raga-field-guide,.raga-field-start{display:none!important}}

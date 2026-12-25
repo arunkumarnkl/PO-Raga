@@ -1,4 +1,4 @@
-import {focusCorrectionField} from "./save-notice.mjs";
+import {fieldGuide} from "./save-notice.mjs";
 // Shared contract for operational service selections. Display names and enabled
 // options come from the database; supported renderer mappings remain explicit.
 const modes=["Buffet","Buffet Multi","Plated Service","Thali","Bowl Food","Canapé","Live Station","Mixed","Other"];
@@ -74,10 +74,7 @@ export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
     issues.push({message,field});
    }
   }
-  target.replaceChildren(...issues.map(({message,field})=>{
-   const button=el("button",message+" →");button.type="button";button.className="raga-correction-link";button.disabled=!editable||!field||field.disabled;
-   button.onclick=()=>focusCorrectionField(field,message);return button;
-  }));target.hidden=!issues.length;
+  fieldGuide(target,form).update(editable?issues:[]);
  };
 
  for(const row of form.querySelectorAll("[data-event-session-row]")){
