@@ -26,6 +26,9 @@ test('Production allows signatures and verified bank receipts with Stripe disabl
  env.STRIPE_TEST_SECRET='sk_test_fixture';
  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('Unexpected external call')});
  const post=async (x,ctx=staff)=>(await salesRoute(new Request(origin+(ctx.session?'/api/sales':'/proposal'),{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(x)}),env,ctx)).json();
+ const incomplete=await post({action:'save',data});
+ assert.match((await post({action:'share',id:incomplete.id,rev:1})).error,/dish allowances/);
+ data.menu={plans:[{session:'Dinner',style:'Buffet',courses:[{course:'Single Menu',style:'Buffet',limit:6}]}],food:[],drinks:[]};
  const {id}=await post({action:'save',data});
  const {link,code}=await post({action:'share',id,rev:1});
  assert.ok(link.startsWith(origin+'/proposal#'));
