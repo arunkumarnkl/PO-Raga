@@ -3,8 +3,8 @@ import {approvedPrintReview} from './menu-approved-print-review.mjs';
 import {eventMenuSummary,menuCourseGroups} from './public/menu-event-summary.mjs';
 const encoder=new TextEncoder();
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'');
-const decl=a=>a.length?a.join(', '):'No entries recorded — verify';
-const summaryLegend='Declared allergens first · MC = may contain. Blank MC or a dash means no entries recorded. Verify before service.';
+const decl=a=>a.length?a.join(', '):'⚠';
+const summaryLegend='Declared allergens first · MC = may contain. Blank MC or a dash means no entries recorded. ⚠ = missing declaration. Check before service.';
 const mayTotal=(m,values)=>!values.length?'-':decl(values);
 const title='Event Menu & Allergen Summary — approved handover';
 const documentTitle=m=>m.current?'Event Menu & Allergen Summary — current menu':title;
@@ -23,7 +23,7 @@ export function approvedExportModel(sheet,sheetRevision,menuRevision){
 }
 const metadata=m=>[m.eventNo&&'Event No: '+m.eventNo,m.date&&'Date: '+m.date,m.venue&&'Venue: '+m.venue,m.event&&'Event: '+m.event].filter(Boolean);
 const stamp=m=>'Event Sheet revision '+m.sourceRevision+' · Menu revision '+m.revision+(m.current?' · Current menu — not a handover approval':' · Reviewed source revision '+m.approvedSourceRevision);
-const dishAllergenHtml=d=>'<div class="allergen-line"><span class="declared" title="Declared allergens">'+esc(decl(d.declared))+'</span>'+(d.may.length?' · <span class="may" title="May contain">MC: '+esc(decl(d.may))+'</span>':'')+'</div>';
+const dishAllergenHtml=d=>'<div class="allergen-line"><span class="declared" title="Declared allergens">'+(d.declared.length?esc(decl(d.declared)):'<small role="img" aria-label="Missing allergen declaration">⚠</small>')+'</span>'+(d.may.length?' · <span class="may" title="May contain">MC: '+esc(decl(d.may))+'</span>':'')+'</div>';
 export function approvedSummaryHtml(m){
  const meals=m.meals.map(meal=>`<section><h2>${esc([meal.name,meal.service,meal.time].filter(Boolean).join(' · '))}</h2>${menuCourseGroups(meal).map(group=>`<h3 class="course"><span>${esc(group.heading)}</span></h3>${group.dishes.map(d=>`<article><h3>${esc(d.name)}</h3><small>${esc(d.dietary)}</small>${dishAllergenHtml(d)}</article>`).join('')}`).join('')}<article class="total"><strong>Meal-wise consolidated declarations</strong><div class="declared">Declared: ${esc(decl(meal.declared))}</div><div class="may">May contain: ${esc(mayTotal(m,meal.may))}</div></article></section>`).join('');
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(documentTitle(m))}</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font:11px/1.35 Arial,sans-serif;color:#111;background:#fff;margin:12px auto;max-width:190mm}header{border-bottom:1px solid #333;margin-bottom:8px;padding-bottom:6px}h1{font-size:16px;margin:0 0 4px}h2{font-size:12px;margin:0 0 5px;border-bottom:1px solid #666;padding-bottom:3px;break-after:avoid}h3{font-size:11px;margin:0}.course{background:#e9dec4;padding:3px 5px;margin-top:5px;break-after:avoid}small{font-size:10px}p{margin:4px 0}.meta{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;overflow-wrap:anywhere}.columns{columns:2;column-gap:7mm;column-rule:1px solid #ddd}section{margin:0 0 10px}article{break-inside:avoid;padding:3px 0;border-bottom:1px solid #ddd;overflow-wrap:anywhere}.declared{color:#a00000}.may{color:#805500}.total{border:1px solid #888;padding:4px;margin-top:4px}aside{border:1px solid #333;padding:6px;margin-bottom:8px} .columns h2{border:1px solid #997638;background:#f6edda;color:#473212;padding:4px 6px}.columns .course{text-align:center;background:none}.columns .course span{background:#e9dec4;padding:2px 5px}.columns article h3{font-size:13px} @media print{body{margin:0;max-width:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}.screen{display:none}header{break-inside:avoid} } @media screen and (max-width:600px){.columns{columns:1}body{padding:8px}}</style></head><body><p class="screen">Use your browser’s Print command (Ctrl+P) to print or save as PDF. This summary is not a service label or table menu card.</p><header><h1>${esc(documentTitle(m))}</h1><div class="meta">${metadata(m).map(v=>`<span>${esc(v)}</span>`).join('')}</div><p>${esc(stamp(m))}</p></header><aside>${esc(summaryLegend)}</aside><main class="columns">${meals}</main></body></html>`;
@@ -49,7 +49,7 @@ function p(value,{bold=false,color='111111',size=20,keep=false,before=0,after=40
  return `<w:p><w:pPr>${keep?'<w:keepNext/>':''}<w:keepLines/>${frame}<w:spacing w:before="${before}" w:after="${after}"/>${course?'<w:jc w:val="center"/>':''}</w:pPr><w:r><w:rPr>${bold?'<w:b/>':''}<w:color w:val="${color}"/><w:sz w:val="${size}"/>${course?'<w:shd w:val="clear" w:fill="E9DEC4"/>':''}</w:rPr><w:t xml:space="preserve">${esc(value)}</w:t></w:r></w:p>`;
 }
 function dishAllergenParagraph(d){
- const run=(value,color)=>`<w:r><w:rPr><w:color w:val="${color}"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${esc(value)}</w:t></w:r>`;
+ const run=(value,color)=>`<w:r><w:rPr><w:color w:val="${color}"/><w:sz w:val="${value==="⚠"?16:20}"/></w:rPr><w:t xml:space="preserve">${esc(value)}</w:t></w:r>`;
  return '<w:p><w:pPr><w:keepLines/><w:spacing w:after="80"/></w:pPr>'+run(decl(d.declared),'A00000')+(d.may.length?run(' · ','111111')+run('MC: '+decl(d.may),'805500'):'')+'</w:p>';
 }
 export function approvedSummaryDocx(m){

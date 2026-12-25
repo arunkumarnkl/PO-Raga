@@ -16,8 +16,8 @@ export function designerReviewMarkup(result){
  if(!ready)return html;
  const meals=Array.isArray(snapshot.sessions)?snapshot.sessions:[],items=Array.isArray(snapshot.items)?snapshot.items:[];
  const names=new Map(meals.map(x=>[x.id,x.name]));
- const labels=v=>Array.isArray(v)&&v.length?v.map(esc).join(', '):'No entries recorded — verify';
+ const labels=v=>Array.isArray(v)&&v.length?v.map(esc).join(', '):'⚠';
  html+='<p>'+esc(snapshot.title||snapshot.name)+' · '+esc(snapshot.date)+' · '+esc(snapshot.venue)+' · '+items.length+' dishes</p><div class="ops-work-grid"><table><thead><tr><th>Meal</th><th>Course</th><th>Dish</th><th>Declared allergens</th><th>May contain</th><th>Dietary</th></tr></thead><tbody>';
- html+=items.map(x=>'<tr><td>'+esc(names.get(x.sessionId)||x.sessionId)+'</td><td>'+esc(x.menuCourse)+'</td><td>'+esc(x.name)+'</td><td>'+labels(x.allergens)+'</td><td>'+labels(x.mayContain)+'</td><td>'+esc(({vegan:'Vegan',vegetarian:'Vegetarian',none:'Not specified',not_specified:'Not specified'})[x.dietaryType]||'Not specified')+'</td></tr>').join('');
+ html+=items.map(x=>'<tr><td>'+esc(names.get(x.sessionId)||x.sessionId)+'</td><td>'+esc(x.menuCourse)+'</td><td>'+esc(x.name)+'</td><td>'+labels(x.allergens)+'</td><td>'+(x.mayContain?.length?labels(x.mayContain):'-')+'</td><td>'+esc(({vegan:'Vegan',vegetarian:'Vegetarian',none:'Not specified',not_specified:'Not specified'})[x.dietaryType]||'Not specified')+'</td></tr>').join('');
  return html+'</tbody></table></div><div class="ops-work-actions">'+(menuOriginAllowed(globalThis.location?.origin)?'<button type="button" class="primary" data-ops-action="open-local-renderer" data-ops-revision="'+esc(result.source.revision)+'">Open Menu Builder</button>':'')+'</div>';
 }

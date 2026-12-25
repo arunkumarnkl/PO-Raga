@@ -419,7 +419,7 @@ function renderCompactMenu(){
     label.append(note);card.append(label);
    }
    const declarations=eventRecords.filter(i=>i.sessionId===meal.id);
-   const total=cEl('div');total.className='lab-card-declarations';total.append(cEl('strong','Meal allergen summary'),cEl('span','Declared: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.allergens||[])).join(', ')||'No entries recorded — verify')),cEl('span','May contain: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.mayContain||[])).join(', ')||'No entries recorded — verify')));card.append(total);const stack=!two?left:day.includes(meal)?(!evening.length&&meal!==day[0]?right:left):evening.includes(meal)?right:other;stack.append(card);
+   const total=cEl('div');total.className='lab-card-declarations';total.append(cEl('strong','Meal allergen summary'),cEl('span','Declared: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.allergens||[])).join(', ')||'⚠')),cEl('span','May contain: '+(window.RagaAllergens.list(declarations.flatMap(i=>i.mayContain||[])).join(', ')||'-')));card.append(total);const stack=!two?left:day.includes(meal)?(!evening.length&&meal!==day[0]?right:left):evening.includes(meal)?right:other;stack.append(card);
   }
  all.append(page);
  compactMenu.append(all);const note=cEl('p','Allergens must be checked against the ingredients, recipes and cross-contact risks for this event. Empty declarations do not confirm allergen-free status.');note.className='lab-card-warning';compactMenu.append(note);
@@ -817,7 +817,7 @@ const liveTotals=document.createElement('section');liveTotals.id='lab-live-total
 function refreshLiveTotals(){
  liveTotals.replaceChildren();const heading=document.createElement('h3');heading.textContent='Meal-wise consolidated declarations';liveTotals.append(heading);
  const labels=values=>[...new Map(values.filter(v=>typeof v==='string'&&v.trim()&&!/^[-–—]+$/.test(v.trim())).map(v=>[v.trim().toLowerCase(),v.trim()])).values()].sort((a,b)=>a.localeCompare(b));
- for(const meal of eventSessions){const rows=eventRecords.filter(i=>i.sessionId===meal.id);if(!rows.length)continue;const p=document.createElement('p'),name=document.createElement('strong');name.textContent=meal.name+': ';p.append(name,document.createTextNode('Declared: '+(labels(rows.flatMap(i=>i.allergens||[])).join(', ')||'No entries recorded — verify')+' · May contain: '+(labels(rows.flatMap(i=>i.mayContain||[])).join(', ')||'No entries recorded — verify')));liveTotals.append(p);}
+ for(const meal of eventSessions){const rows=eventRecords.filter(i=>i.sessionId===meal.id);if(!rows.length)continue;const p=document.createElement('p'),name=document.createElement('strong');name.textContent=meal.name+': ';p.append(name,document.createTextNode('Declared: '+(labels(rows.flatMap(i=>i.allergens||[])).join(', ')||'⚠')+' · May contain: '+(labels(rows.flatMap(i=>i.mayContain||[])).join(', ')||'-')));liveTotals.append(p);}
  const note=document.createElement('p');note.textContent='Draft only. Empty or missing declarations must be verified; not confirmation of absence.';liveTotals.append(note);
 }
 function fitWorkingSummary(){if(selector.value!=='summary'||!active||!output.clientWidth)return;try{ragaSummaryZoomMode='manual';ragaSummaryZoomScale=Math.max(.2,Math.min(1,(output.clientWidth-20)/794));fitSummaryScreen();}catch{}}

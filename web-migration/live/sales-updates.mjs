@@ -1,17 +1,23 @@
+import {planningSessions} from './sales-menu-extras.mjs';
 import {counterServiceKind,normalizeSessionService} from './public/session-service.mjs';
 const assert=(ok,message)=>{if(!ok)throw Object.assign(Error(message),{status:409})};
-export function mealRows(d){return [...d.sessions.map(m=>({name:m.name,pax:m.pax})),...(d.functions||[]).map((f,i)=>({name:String(i+2).padStart(2,'0')+' · '+f.name+' · '+f.meal,pax:f.pax}))]}
+export function mealRows(d){return [...d.sessions.map(m=>({name:m.name,pax:m.pax})),...(d.functions||[]).map((f,i)=>({name:String(i+2).padStart(2,'0')+' · '+f.name+' · '+f.meal,pax:f.pax})),...(d.additional||[]).map(m=>({name:m.name,pax:m.pax}))]}
 export function estimate(d,rows){
  const current=mealRows(d),minimum=d.minimumPax||current.map(m=>m.pax);
  return rows.reduce((sum,m,i)=>{
-  const j=i-d.sessions.length,lines=j<0?d.lines:d.functions[j].charges||[];
+  const j=i-d.sessions.length,lines=j<0?d.lines:d.functions?.[j]?.charges||[];
   const rate=lines.filter(l=>!l.extra&&l.basis==='Per guest'&&l.meal===(j<0?m.name:d.functions[j].meal)).reduce((s,l)=>s+l.price,0);
   return sum+rate*(Math.max(minimum[i],m.pax)-Math.max(minimum[i],current[i].pax))
  },0)
 }
 export function applyUpdate(d,change){
  d.minimumPax??=mealRows(d).map(m=>m.pax);
- change.rows.forEach((m,i)=>{d.minimumPax[i]=Math.max(d.minimumPax[i],m.pax);(d.sessions[i]||d.functions[i-d.sessions.length]).pax=m.pax});
+ change.rows.forEach((m,i)=>{d.minimumPax[i]=Math.max(d.minimumPax[i],m.pax);[...d.sessions,...d.functions||[],...d.additional||[]][i].pax=m.pax});
+ for(const x of change.setups||[])d.lines[x.index].menuSetup.confirmed=true;
+ if(change.additional?.length){
+  d.additional=[...d.additional||[],...change.additional];
+  d.minimumPax.push(...change.additional.map(m=>m.pax))
+ }
  d.menu=change.menu;delete d.guestCounts;delete d.guests;
 }
 export async function planWrites({sql,d,change,row,actor,eventMenu,mealService}){
@@ -23,19 +29,27 @@ export async function planWrites({sql,d,change,row,actor,eventMenu,mealService})
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  for(const [i,id] of ids.entries()){
   const e=plan.events.find(v=>v.id===id),f=i?next.functions[i-1]:null;
-  const rows=f?[{name:f.meal,pax:f.pax}]:next.sessions;
+  const rows=planningSessions(next,i);
   const key=m=>f?String(i+1).padStart(2,'0')+' · '+f.name+' · '+m.name:m.name;
   const before=eventMenu(d,i),after=eventMenu(next,i);
-  const prior=i?[d.functions[i-1]]:d.sessions;
-  if(same(before,after)&&rows.every((m,j)=>prior[j].pax===m.pax&&same(mealService(d,key(m)),mealService(next,key(m)))))continue;
-  assert(e&&e.date===(f||d).date&&e.venueId===(f||d).venueId&&e.sessions.length===rows.length&&!e.approvedDrinksPackages,message);
+  const prior=planningSessions(d,i);
+  if(prior.length===rows.length&&same(before,after)&&rows.every((m,j)=>prior[j].pax===m.pax&&same(mealService(d,key(m)),mealService(next,key(m)))))continue;
+  assert(e&&e.date===(f||d).date&&e.venueId===(f||d).venueId&&e.sessions.length===prior.length&&!e.approvedDrinksPackages,message);
   const sheet=await sql('SELECT revision,payload FROM ops_event_sheet WHERE event_id=?',id).first();
   assert(sheet,message);
   const payload=JSON.parse(sheet.payload);
   assert(payload.eventInfo&&same(payload.menus||[],before.menus||[])&&same(payload.mealInstructions||[],before.mealInstructions||[]),message);
   const drinkNotes=x=>(x.drinks||[]).map(v=>[v.session,v.name,...v.items].join(' · ')).join('\n').slice(0,1800);
   assert((payload.packageNotes||'')===drinkNotes(before),message);
+  assert(payload.eventInfo.sessions?.length===prior.length,message);
   rows.forEach((m,j)=>{
+   if(!prior[j]){
+    assert(m.name==='Late Night Snack'&&!e.sessions.some(t=>t.name===m.name),message);
+    const service=normalizeSessionService(mealService(next,key(m)));assert(service?.style,message);
+    const added={...m,pack:'No drinks',...service};
+    if(counterServiceKind(added.style,added.courseSelection))added.counters=1;
+    e.sessions.push(added);payload.eventInfo.sessions.push({...added});return
+   }
    const v=e.sessions[j],s=payload.eventInfo.sessions[j];
    assert(v.name===m.name&&v.pax===prior[j].pax&&s?.name===v.name&&s.pax===v.pax,message);
    const prev=normalizeSessionService(mealService(d,key(m))),service=normalizeSessionService(mealService(next,key(m)));

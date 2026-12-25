@@ -387,6 +387,12 @@ function edit(d,changed=false,focusMeal=null){
     item.session=name;return true;
    });
   }
+  for(const l of d.lines)if(l.menuSetup&&map.has(l.menuSetup.session)){
+   const key=map.get(l.menuSetup.session);
+   if(!key){delete l.menuSetup;continue}
+   if(l.title.startsWith(l.menuSetup.session+' · '))l.title=key+l.title.slice(l.menuSetup.session.length);
+   l.menuSetup.session=key
+  }
   for(const l of d.lines)if(l.meal&&map.has(l.meal)&&map.get(l.meal))l.meal=map.get(l.meal);
   linked=next;syncPicker(map);refreshMenu();summary();
  }
@@ -396,7 +402,7 @@ function edit(d,changed=false,focusMeal=null){
    const session=linked.get(row);
    if(['plans','food','drinks'].some(k=>d.menu[k]?.some(x=>x.session===session))&&!confirm('Remove this meal and its menu choices?'))return;
   }
-  dirty=true;d[key].splice(i,1);if(['sessions','functions'].includes(key))syncMeals();draw();summary();if(key!=='schedule'){pickMedia();gallery()}},'sub')});if(key==='sessions')availableMeals()}
+  dirty=true;d[key].splice(i,1);if(['sessions','functions'].includes(key))syncMeals();draw();summary();if(key==='lines')refreshMenu();if(key!=='schedule'){pickMedia();gallery()}},'sub')});if(key==='sessions')availableMeals()}
  btn(section,key==='functions'?'+ Add function':'+ Add line',()=>{
  const next={...blank};
  if(key==='sessions'){
@@ -444,7 +450,19 @@ function edit(d,changed=false,focusMeal=null){
  field(options,'Category',l,'category','select',['Food','Drinks','Service','Equipment','Venue','Other']).dataset.chargeCategory='';
  if(!id)details.open=true;
  const tags=[name,field(options,'Cuisine',l,'cuisine'),field(options,'Serving style',l,'style')];
- field(card,'Optional add-on',l,'extra','checkbox');
+ const optional=field(card,'Optional add-on',l,'extra','checkbox');
+ const routing=el(card,'div',null,'grid');
+ const mapping={kind:l.menuSetup?.kind||'',session:l.menuSetup?.session||d.sessions[0]?.name||''};
+ const kind=field(routing,'Menu setup',mapping,'kind','select',[['','No menu setup'],['Live Station','Live station'],['Dessert','Dessert station · Buffet'],['Late Night Snack','Late Night Snack']]);
+ const target=field(routing,'Add-on meal',mapping,'session','select',[...mealKeys(d).values()]);
+ target.onfocus=()=>{target.replaceChildren(...[...mealKeys(d).values()].map(v=>new Option(v,v)));target.value=l.menuSetup?.session||mapping.session};
+ function route(){
+  if(mapping.kind){mapping.session=target.value||mapping.session;l.menuSetup={...mapping}}
+  else delete l.menuSetup;
+  target.parentElement.hidden=!mapping.kind;refreshMenu()
+ }
+ target.parentElement.hidden=!mapping.kind;kind.onchange=target.onchange=route;
+ optional.onchange=()=>refreshMenu();
  const picker=field(details,'Gallery suggestions',l,'media','select');
  function suggest(){picker.replaceChildren(new Option('No media',''));for(const m of sorted(l))picker.add(new Option((rank(m,l)?'★ ':'')+m.description,m.id));picker.value=l.media||''}
  tags[1].placeholder='Select or enter cuisine';tags[2].placeholder='Select or enter service';tags[1].setAttribute('list','cuisineHints');tags[2].setAttribute('list','serviceHints');
@@ -483,9 +501,9 @@ function edit(d,changed=false,focusMeal=null){
    edit(d,true);
   },'sub')
  }
- syncPicker=choices(menuPanel,d,d.menu,true,()=>{pickMedia();gallery();refreshMenu()},(title,category,price)=>{
+ syncPicker=choices(menuPanel,d,d.menu,true,()=>{pickMedia();gallery();refreshMenu()},(title,category,price,menuSetup)=>{
   if(d.lines.some(l=>l.title===title))throw Error('Already in the package list');
-  d.lines.push({title,category,price,qty:1,extra:true});dirty=true;redrawLines();summary();
+  d.lines.push({title,category,price,qty:1,extra:true,...(menuSetup?{menuSetup}:{})});dirty=true;redrawLines();summary();refreshMenu();previewMenu.parentElement.open=true;
   alertUser('Optional extra added · '+title+' · '+gbp(price));
  });
  menuPanel.append(previewMenu.parentElement);
@@ -540,7 +558,7 @@ function edit(d,changed=false,focusMeal=null){
  if(focusMeal)syncPicker.open(focusMeal.row,focusMeal.part).catch(alertUser)
 }
 function mealKeys(d){
- return new Map([...d.sessions.map(m=>[m,(m.name||'').trim()]),...(d.functions||[]).map((f,i)=>[f,String(i+2).padStart(2,'0')+' · '+(f.name||'').trim()+' · '+(f.meal||'').trim()])])
+ return new Map([...d.sessions.map(m=>[m,(m.name||'').trim()]),...(d.functions||[]).map((f,i)=>[f,String(i+2).padStart(2,'0')+' · '+(f.name||'').trim()+' · '+(f.meal||'').trim()]),...(d.additional||[]).map(m=>[m,m.name])])
 }
 function choices(root,d,request,editing=false,match=()=>{},extra){
  const box=editing?el(root,'div',null,'sessionBuilder'):fold(root,'Browse the food menu & drinks packages');
@@ -758,14 +776,15 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
  }
  if(editing&&extra){
   const suggestions=panel(list,'Suggest an optional add-on');
-  const opts=[['Live chaat station','Food'],['Dessert counter','Food'],['Late-night snacks','Food'],['Welcome mocktails','Drinks'],...c.packages.map(p=>[p.name,'Drinks'])];
+  const opts=[['Live chaat station','Food'],['Dessert station · Buffet','Food'],['Late-night snacks','Food'],['Welcome mocktails','Drinks'],...c.packages.map(p=>[p.name,'Drinks'])];
   const values={option:'0',price:0},row=grid(suggestions);
   field(row,'Optional extra',values,'option','select',opts.map(([name],i)=>[String(i),name]));
   field(row,'Optional price £ incl. VAT',values,'price','money');
   btn(suggestions,'Offer as optional extra',()=>{
    if(!(values.price>0))throw Error('Enter the optional price');
    const [name,category]=opts[Number(values.option)];
-   extra(filter.session+' · '+name,category,values.price)
+   const kind=['Live Station','Dessert','Late Night Snack'][Number(values.option)];
+   extra(filter.session+' · '+name,category,values.price,kind?{kind,session:filter.session}:null)
   },'sub')
  }
  start.remove()
@@ -856,7 +875,7 @@ function renderCase(r,client,back){
   if(!l.extra&&!l.media&&!l.style&&!l.cuisine)continue;
   const item=el(content,'article');el(item,'small',[l.category,l.cuisine,l.style].filter(Boolean).join(' · '));el(item,'h2',l.title);
   if(l.media)media(item,l.media,l.title);
-  if(l.extra){el(item,'strong','Optional · '+gbp(l.qty*l.price));if(client){const n=field(item,'Request this add-on',{},'check','checkbox');n.onchange=()=>{request.choices=n.checked?[...request.choices,i]:request.choices.filter(v=>v!==i);refreshExtras()}}}
+  if(l.extra&&!l.menuSetup?.confirmed){el(item,'strong','Optional · '+gbp(l.qty*l.price));if(client){const n=field(item,'Request this add-on',{},'check','checkbox');n.onchange=()=>{request.choices=n.checked?[...request.choices,i]:request.choices.filter(v=>v!==i);refreshExtras()}}}
  }
  const extras=el(content,'div',null,'screen');
  function refreshExtras(){
@@ -935,6 +954,7 @@ function renderCase(r,client,back){
     card.id='change-'+q.revision;
     el(card,'h3','Amendment R'+q.revision+' · '+q.status);
     for(const m of v.change.rows)line(card,m.name,m.pax+' guests');
+    for(const x of v.change.setups||[])line(card,x.session+' · '+x.kind,[x.style|| (x.kind==='Dessert'?'Buffet':'Live Station'),x.pax&&x.pax+' guests',x.limit+' dishes per course'].filter(Boolean).join(' · '));
     menuSummary(card,v.change);
     if(q.directorAt)p(card,(q.status==='returned'?'Returned':'Director approved')+' · '+date(q.directorAt));
     if(!client&&meta.director&&q.status==='reviewed')for(const accept of [true,false])btn(card,accept?'Approve for client release':'Return to planner',()=>act('approveChange',{index,accept}));

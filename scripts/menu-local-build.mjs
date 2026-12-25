@@ -54,6 +54,17 @@ export function buildLocalMenuAssets(){
  const read=p=>readFileSync(resolve(root,p),'utf8');
  const map={'index.html':integratedHtml(read('integrations/menu-studio-original/index.html'),logo),'lab-bridge.mjs':integratedBridge(read('scripts/menu-renderer-lab-bridge.mjs')),'assets/company-logo.png':logo};
  for(const name of [...allowedScripts,'master-batch.css','meal-workspace.css','basic-mode.css','workspace-mode.css','security.css'])map[name]=read('integrations/menu-studio-original/'+name);
+ map['index.html']=markMissingDeclarations(map['index.html']);
+ map['meal-workspace.js']=once(map['meal-workspace.js'],"!row.allergens.length&&!row.mayContain.length?'<div>Allergens not declared</div>'","!row.allergens.length?'<small title=\"Missing allergen declaration\">⚠</small>'");
  for(const name of ['save-notice.mjs','menu-renderer-preview-package.mjs','menu-renderer-direct.mjs','menu-saved-draft.mjs','menu-staging-origin.mjs','menu-master-defaults.mjs'])map[name]=read('web-migration/live/public/'+name);
  writeFileSync(resolve(root,'scripts/menu-local-assets.generated.mjs'),'// Generated locally; never commit or deploy.\nexport const MENU_LOCAL_ASSETS='+JSON.stringify(map)+';\n');
+}
+function markMissingDeclarations(h){
+ const warning="<span class=\"raga-missing-declaration\" contenteditable=\"false\" role=\"img\" aria-label=\"Missing allergen declaration\" title=\"Check allergens before service\" style=\"color:#8B1E20;font-size:0.8em\">⚠</span>";
+ h=once(h,"if(!a&&!m&&!dietary)return '';","");
+ h=once(h,"${escText(a)}</span>`:'';","${escText(a)}</span>`:'"+warning+"';");
+ h=once(h,"${a?'· '+esc(a):''}","${a?'· '+esc(a):'"+warning+"'}");
+ h=once(h,"return dietary+declared+(a&&m?","return dietary+declared+(m?");
+
+ return h;
 }

@@ -1441,8 +1441,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const legacyNote=field('specialRequests')?.closest('label');if(legacyNote){legacyNote.firstChild.textContent='Unallocated / previous special instructions';}
    const mealNotes=document.createElement('div');mealNotes.className='ops-meal-instructions';mealNotes.dataset.mealInstructions='';const heading=document.createElement('h4');heading.textContent='Meal-wise special instructions';mealNotes.append(heading);
    const existing=state.sheet?.sheet?.data?.mealInstructions||[],names=[...new Set([...(state.sheet?.sheet?.data?.eventInfo?.sessions||event()?.sessions||[]).map(x=>x.name),...existing.map(x=>x.session)].filter(Boolean))];
-   if(existing.some(n=>n.note?.includes('Package only · select items in Planning'))&&event()?.id){
-    const a=document.createElement('a');a.href='/api/sales?planningEvent='+encodeURIComponent(event().id);a.target='_blank';a.rel='noopener';a.textContent='Complete contracted menu & drinks';a.className='screen';mealNotes.append(a)
+   if(existing.some(n=>n.note?.includes('Package only · select items in Planning')||n.note?.includes('Pending add-on · '))&&event()?.id){
+    const a=document.createElement('a');a.href='/api/sales?planningEvent='+encodeURIComponent(event().id);a.target='_blank';a.rel='noopener';a.textContent='Review menu, drinks & pending add-ons';a.className='screen';mealNotes.append(a)
    }
    for(const name of names){const label=document.createElement('label');label.dataset.mealNoteControl=name;label.textContent=name+' · Special Instructions';const note=document.createElement('textarea');note.name='mealInstruction';note.dataset.instructionSession=name;note.rows=2;note.maxLength=4000;note.value=existing.find(x=>x.session===name)?.note||'';label.append(note);mealNotes.append(label);}
    if(legacyNote){legacyNote.dataset.mealNoteControl="";move(mealNotes,legacyNote);}food.append(mealNotes);

@@ -178,11 +178,30 @@ function reviewUpdate(root,d,r,act){
    draft.menu[k]=draft.menu[k].filter(x=>!match(x)).concat(v.selections.filter(x=>!!x.items===!!item.items&&match(x)));
   }setup()
  },'sub');
+ const setups=[];
+ for(const [index,line] of d.lines.entries()){
+  const link=line.menuSetup;if(!link||link.confirmed)continue;
+  const pending=panel(box,link.session+' · '+link.kind);
+  const opt={index};setups.push(opt);
+  const selected=field(pending,'Include in this amendment',opt,'include','checkbox');
+  const fields=grid(pending);fields.hidden=true;
+  selected.onchange=()=>{fields.hidden=!selected.checked};
+  p(pending,'Review pricing below. Existing included charges must not be added twice.');
+  if(link.kind==='Late Night Snack'){
+   const guests=field(fields,'Late Night Snack guests',opt,'pax','number');guests.min=1;
+   const service=field(fields,'Late Night Snack service',opt,'style','select',[['','Choose service']]);
+   selected.addEventListener('change',async()=>{
+    if(!selected.checked||service.options.length>1)return;
+    try{const c=await api('catalogue');for(const v of c.services)service.add(new Option(v.label,v.id))}catch(e){alertUser(e)}
+   });
+  }
+  const count=field(fields,'Maximum dishes per course',opt,'limit','number');count.min=1;count.max=100;
+ }
  setup();g.oninput=refresh;
  field(box,'Scope, package changes and any add-ons',offer,'description','area');
  field(box,'Additional charge including VAT (£) · zero if included',offer,'amount','money');
  field(box,'Payment due',offer,'due','date');
- btn(box,'Submit for Director approval',()=>act('reviewChange',{...offer,rows,menu:draft.menu}));
+ btn(box,'Submit for Director approval',()=>act('reviewChange',{...offer,rows,menu:draft.menu,setups:setups.filter(x=>x.include)}));
 }
 function resumeChoices(submit,request,d,counts,inputs,total){
  const key='choices:'+id+':'+rev,summary=el(submit,'p'),note=el(submit,'small');

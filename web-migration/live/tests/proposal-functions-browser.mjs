@@ -118,7 +118,7 @@ try{
  assert.ok(await page.getByRole('button',{name:'Choose',exact:true}).isDisabled());
  await page.getByLabel('Optional price £ incl. VAT').fill('90');
  await click('Offer as optional extra');
- await click('Review all meal selections');
+ await page.getByText('02 · Wedding · Dinner · Live Station · Pending · awaiting agreement',{exact:true}).first().waitFor();
  await page.locator('.reference-menu-dish').filter({hasText:'Wheat'}).first().waitFor();
  await page.locator('.sessionBuilder').getByRole('button',{name:'Drinks',exact:true}).click();
  await page.getByText('Choose package',{exact:true}).first().evaluate(b=>{b.closest('details').open=true;b.click()});
@@ -140,7 +140,7 @@ try{
  assert.equal(d.menu.plans[0].session,'02 · Wedding breakfast · Dinner');
  assert.equal(d.menu.plans[0].courses.length,2);
  assert.deepEqual(d.menu.plans[0].courses[0],{course:'Starter',style:'Plated Service',limit:1});
- assert.ok(d.lines.some(l=>l.extra&&l.price===9000));
+ assert.ok(d.lines.some(l=>l.extra&&l.price===9000&&l.menuSetup?.session==='02 · Wedding breakfast · Dinner'&&l.menuSetup.kind==='Live Station'&&!l.menuSetup.confirmed));
  assert.equal(d.schedule[0].amount,52500);
  assert.equal(d.lines[1].qty,12);
  assert.equal(d.functions[0].price,80000);
