@@ -24,3 +24,32 @@
 #cclg-work [aria-invalid=true]{outline:2px solid #c13825!important;outline-offset:-2px;background:#fff0e8!important}
 #cclg-work .reuse-note{font-weight:600;color:#006152;font-size:12px;display:block}
 #cclg-work details>summary{cursor:pointer;font-weight:600;padding:5px}
+
+/* Keep the same compact grid in each Drinks supplier panel. */
+@media screen {
+ body.ops-unified #workspace #po-live-main #po-order-table .po-category-table{min-width:0;overflow-x:auto}
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table {
+  --meal-count:4;table-layout:fixed;border-collapse:collapse!important;
+  width:100%!important;min-width:calc(360px + 56px * var(--meal-count))!important
+ }
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table :is(th,td){
+  border:1px solid #b79a56!important;vertical-align:middle!important
+ }
+ body.ops-unified #workspace #po-live-main #po-order-table .po-category-tools{
+  display:grid!important;grid-template-columns:142px 34px minmax(0,1fr);gap:0;padding:0;align-items:stretch
+ }
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-tools > :is(.po-category-toggle,.po-category-add,.po-category-picker){
+  box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0!important;
+  height:auto!important;min-height:32px!important;margin:0!important;border-radius:0!important;
+  border:0!important;text-align:left
+ }
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-tools > :is(.po-category-add,.po-category-picker){
+  border-left:1px solid #b79a56!important
+ }
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table .po-category-tools > .po-category-add{text-align:center}
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table th.po-product-col{width:auto!important;min-width:0!important}
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table th.po-num{width:56px!important}
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table th.po-order-qty{width:74px!important}
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table th.po-unit-col{width:60px!important}
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table th.po-row-action{width:84px!important}
+}

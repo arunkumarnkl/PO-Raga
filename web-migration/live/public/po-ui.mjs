@@ -711,7 +711,11 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const groups=CATEGORY_SEQUENCE.filter(name=>!category||name===category);
    const table=$("po-supplier-table-template").content.firstElementChild.cloneNode(true);
    table.dataset.mealColumns=String(displayed.length);
-   for(const th of table.querySelectorAll("thead th.po-num"))if(!displayed.includes(th.title))th.remove();
+   table.style.setProperty("--meal-count",String(displayed.length));
+   const headers=new Map([...table.querySelectorAll("thead th.po-num")].map(th=>[th.title,th]));
+   for(const th of headers.values())th.remove();
+   const orderHeader=table.querySelector("thead .po-order-qty");
+   for(const name of displayed)orderHeader.before(headers.get(name));
    const productOptions=name=>[...catalog.values()].filter(item=>
     (sourceOverrides[item.id]||item.source)===group&&categoryOf({id:item.id,category:item.category,source:group})===name&&
     (!search||cleanName(item.id+" "+item.name+" "+categoryText(name)).includes(search)))
