@@ -3017,3 +3017,16 @@ html body :is(.raga-field-guide button,.raga-field-start){background:#ffe6ae!imp
 }
 .raga-field-guide[hidden]{display:none!important}
 @media print{.raga-field-guide,.raga-field-start{display:none!important}}
+
+#po-form[data-meal-page] :is(.other-meal,#po-session-filters,#po-wizard-progress,#po-build-tabs,.po-event-next){display:none!important}
+#po-form[data-meal-page] :is(.meal-review,.meal-track) [hidden],#po-form[data-meal-page] .po-final-action[hidden]{display:none!important}
+#po-form[data-meal-page="combined"] .po-calculation-sidebar{display:none!important}
+#po-form[data-meal-page="combined"] .po-calculation-layout{display:block!important}
+#po-form[data-meal-page] .po-calculation-results{min-width:0}
+#po-form[data-meal-page] #po-review-banner:not([hidden]){display:inline-flex;padding:1px;background:transparent;border:0}
+#po-form[data-meal-page] .po-review-card:has(.other-meal):not(:has(label:not(.other-meal):not([hidden]))){display:none!important}
+#po-form.po-expanded-review .po-calculation-sidebar{display:block!important}
+#po-form.po-expanded-review .po-calculation-layout{display:grid!important;grid-template-columns:minmax(165px,23%) minmax(0,1fr)}
+#po-form[data-meal-page] #po-session-summary [hidden]{display:none!important}
+#po-form[data-meal-page] .meal-review span:empty{display:none}
+@media(max-width:700px){#po-form.po-expanded-review .po-calculation-layout{display:block!important}}

@@ -440,20 +440,31 @@ async function route(request,env){
    let rows=[];try{rows=(await env.DB.prepare("SELECT scope,theme FROM po_workspace_appearance").all()).results||[];}
    catch(e){if(!/no such table/i.test(e.message))throw e;}
    const sectionThemes=Object.fromEntries(rows.filter(r=>scopes.includes(r.scope)&&themes.includes(r.theme)).map(r=>[r.scope,r.theme]));
-   return {ok:true,navigation:legacy?.navigation||"tabs",theme:sectionThemes.workspace||legacy?.theme||"sage",...(rows.some(r=>r.scope!=="workspace")?{sectionThemes:Object.fromEntries(Object.entries(sectionThemes).filter(([key])=>key!=="workspace"))}:{})};
+   let wizardDefaults=null;
+   try{
+    const row=await env.DB.prepare("SELECT advisory,reuse_ids FROM po_wizard_defaults WHERE singleton=1").first();
+    wizardDefaults={advisory:row?.advisory!==0,reuseIds:row?JSON.parse(row.reuse_ids):["SG10","SG22","SG11","SG19","SG20"]};
+   }catch(e){if(!/no such table.*po_wizard_defaults/i.test(e.message))throw e;}
+   return {ok:true,...(wizardDefaults?{wizardDefaults}:{}),navigation:legacy?.navigation||"tabs",theme:sectionThemes.workspace||legacy?.theme||"sage",...(rows.some(r=>r.scope!=="workspace")?{sectionThemes:Object.fromEntries(Object.entries(sectionThemes).filter(([key])=>key!=="workspace"))}:{})};
   };
   if(method==="GET")return json(await preferences());
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
   if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
-  const {navigation,theme,scope="workspace"}=await body(request);
+  const {navigation,theme,scope="workspace",wizardDefaults}=await body(request);
+  const wizardWrites=[];
+  if(wizardDefaults!==undefined){
+   const allowed=["SG10","SG22","SG11","C100b","SG19","SG20","SG21"];
+   if(scope!=="workspace"||typeof wizardDefaults?.advisory!=="boolean"||!Array.isArray(wizardDefaults.reuseIds)||wizardDefaults.reuseIds.some(id=>!allowed.includes(id)))return fault(422,"INVALID_PO_WIZARD_DEFAULTS");
+   wizardWrites.push(env.DB.prepare("INSERT INTO po_wizard_defaults(singleton,advisory,reuse_ids) VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET advisory=excluded.advisory,reuse_ids=excluded.reuse_ids").bind(Number(wizardDefaults.advisory),JSON.stringify([...new Set(wizardDefaults.reuseIds)])));
+  }
   if(!["tabs","wizard","workbench"].includes(navigation)||!scopes.includes(scope)||!(themes.includes(theme)||scope!=="workspace"&&theme==="inherit"))return fault(422,"INVALID_WORKSPACE_SETTINGS");
   const stamp=now(),legacyTheme=["plum","sage","gold"].includes(theme)?theme:"plum";
   const appearance=theme==="inherit"?env.DB.prepare("DELETE FROM po_workspace_appearance WHERE scope=?").bind(scope):
    env.DB.prepare("INSERT INTO po_workspace_appearance(scope,theme) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET theme=excluded.theme").bind(scope,theme);
   await env.DB.batch([
    ...(scope==="workspace"?[env.DB.prepare("INSERT INTO po_workspace_settings (singleton,navigation,theme,updated_by,updated_at) VALUES (1,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET navigation=excluded.navigation,theme=excluded.theme,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(navigation,legacyTheme,session.id,stamp)]:[]),
-   appearance,env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_workspace_settings_updated:"+scope,stamp)
+   ...wizardWrites,appearance,env.DB.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"po_workspace_settings_updated:"+scope,stamp)
   ]);
   return json(await preferences());
  }

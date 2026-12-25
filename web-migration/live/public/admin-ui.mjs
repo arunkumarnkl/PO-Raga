@@ -1096,22 +1096,29 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   finally{logoFile.disabled=false;}
  });
  const navChoice=$("admin-po-navigation"),appearanceSave=$("admin-po-save-appearance"),appearanceStatus=$("admin-po-appearance-status");
- const navDescriptions={tabs:"Jump directly to any step. Tabs stay visible as you scroll.",wizard:"Follow three screens in order using Next and Back.",workbench:"Keep the calculation table visible with fold-away event details and an inline preview."};
+ const navDescriptions={tabs:"Compact meal buttons",wizard:"Numbered meal pages",workbench:"Keep the full order review expanded"};
+ const defaultsPanel=$("po-defaults");
  const showNavDescription=()=>$("admin-po-nav-description").textContent=navDescriptions[navChoice.value]||"";
  navChoice.addEventListener("change",showNavDescription);
- function lockAppearance(locked){for(const field of [navChoice,appearanceSave])field.disabled=locked;}
+ function lockAppearance(locked){for(const field of [navChoice,appearanceSave,defaultsPanel])field.disabled=locked;}
  async function showAppearanceSettings(){
   lockAppearance(true);appearanceStatus.textContent="Loading navigation…";
   try{
    const state=await call("/api/po/workspace-settings");
    navChoice.value=state.navigation;
+   defaultsPanel.hidden=!state.wizardDefaults;
+   if(state.wizardDefaults){
+    $("po-advisory").checked=state.wizardDefaults.advisory;
+    for(const n of defaultsPanel.querySelectorAll("[data-po-reuse]"))n.checked=state.wizardDefaults.reuseIds.includes(n.dataset.poReuse);
+   }
    showNavDescription();appearanceStatus.textContent="";lockAppearance(false);
   }catch(e){appearanceStatus.textContent=e.message;}
  }
  appearanceSave.addEventListener("click",async()=>{
   if(!paneAllowed("appearance"))return;
   const request={navigation:navChoice.value,theme:"gold",scope:"workspace"};
-  lockAppearance(true);appearanceStatus.textContent="Saving navigation…";
+  if(!defaultsPanel.hidden)request.wizardDefaults={advisory:$("po-advisory").checked,reuseIds:[...defaultsPanel.querySelectorAll("[data-po-reuse]:checked")].map(n=>n.dataset.poReuse)};
+  lockAppearance(true);appearanceStatus.textContent="Saving PO settings…";
   try{const appearanceData=await call("/api/po/workspace-settings","POST",request);onWorkspaceAppearance(appearanceData);saveNotice(appearanceStatus);}
   catch(e){appearanceStatus.textContent=e.message;}
   finally{lockAppearance(false);}

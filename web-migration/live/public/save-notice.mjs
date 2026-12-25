@@ -191,7 +191,7 @@ export function installFieldGuide(){
  let pending=null;
  document.addEventListener("keydown",event=>{
   pending=null;
-  const from=event.target;
+  const from=event.composedPath?.()[0]||event.target;
   if(event.key!=="Tab"||event.ctrlKey||event.metaKey||event.altKey||event.defaultPrevented||!from.matches?.(editable))return;
   const area=from.closest('dialog,form,[role=dialog],main,[id$="-workspace"]');
   if(!area||from.closest('[role=grid], [role=listbox]'))return;
@@ -229,9 +229,39 @@ export function installFieldGuide(){
   }else{event.preventDefault();move();}
  });
  document.addEventListener("focusin",e=>{
-  if(!pending||e.target===pending.from)return;
+  if(!pending||e.composedPath?.()[0]===pending.from)return;
   const {move}=pending;pending=null;move();
  },true);
  return guide;
 }
 export const fieldGuide=typeof document==="undefined"?null:installFieldGuide();
+
+// Shared by the Drinks workspace and the four Planning PO drawers.
+export function poClock(session,calc={}){
+ const key=session.name.toLowerCase().replace(/\s+/g,"");
+ const start=session.start||session.time||calc[key+"Start"];
+ const end=session.end||calc[key+"End"]||calc[key+"Finish"]||(key==="reception"&&calc.dinnerStart);
+ const minutes=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
+ const a=minutes(start),b=minutes(end);
+ return [a,b!==null&&a!==null&&b<a?b+1440:b];
+}
+export function orderedPOMeals(sessions,calc){
+ // Retain the planning sequence when only some service times are known.
+ const result=sessions.slice();
+ if(result.every(s=>poClock(s,calc)[0]!==null))result.sort((a,b)=>poClock(a,calc)[0]-poClock(b,calc)[0]);
+ return result;
+}
+export function poProgress(button,state){
+ if(!button)return;
+ const text={todo:"Not started",check:"Review",missing:"Missing details",done:"Complete"}[state];
+ button.dataset.progress=state;
+ button.title=button.textContent.trim()+" · "+text;
+ button.setAttribute("aria-label",button.title);
+}
+
+export const poDefaults={advisory:true,reuseIds:["SG10","SG22","SG11","SG19","SG20"]};
+export function applyPODefaults(value,navigation){
+ poDefaults.navigation=navigation;
+ poDefaults.advisory=value?.advisory!==false;
+ poDefaults.reuseIds=Array.isArray(value?.reuseIds)?value.reuseIds:["SG10","SG22","SG11","SG19","SG20"];
+}

@@ -314,7 +314,8 @@ export function cleanOrder(raw,kind="CCLG"){
  if(deliveries.length>2000||new Set(deliveries.filter(d=>d.financeExtraId).map(d=>d.id)).size!==deliveries.filter(d=>d.financeExtraId).length)throw Error("Too many or duplicate CCLG deliveries.");
  if(raw.finalised===true&&customDeliveries.some(d=>!deliveries.some(r=>r.id===d.id)))throw Error("Review all custom deliveries before finalising.");
  const linkedGlassSkus=Array.isArray(raw.linkedGlassSkus)?[...new Set(raw.linkedGlassSkus.filter(x=>typeof x==="string"&&/^\d{1,24}$/.test(x)))].slice(0,100):[];
- return {sessions,lines,extraLines,...(raw.defaultSupplier?{defaultSupplier:cleanText(raw.defaultSupplier,160)}:{}),...(customLines.length?{customLines}:{}),deliveries,reuseService:raw.reuseService!==false,...(raw.washingConfirmed===true?{washingConfirmed:true}:{}),logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
+ const reviewedMeals=Array.isArray(raw.reviewedMeals)?Object.keys(sessions).filter(name=>raw.reviewedMeals.includes(name)):null;
+ return {sessions,lines,extraLines,...(reviewedMeals?{reviewedMeals}:{}),...(raw.defaultSupplier?{defaultSupplier:cleanText(raw.defaultSupplier,160)}:{}),...(customLines.length?{customLines}:{}),deliveries,reuseService:raw.reuseService!==false,...(raw.washingConfirmed===true?{washingConfirmed:true}:{}),logistics:cleanCCLGLogistics(raw.logistics),...(raw.finalised===true?{finalised:true,linkedGlassSkus}:{})};
 }
 export const unitRoute="Warehouse / Unit",venueRoute="Venue provided";
 // CCLG is the parent venue facility for all hired tableware, service equipment

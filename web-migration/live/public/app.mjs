@@ -1,6 +1,6 @@
 import {installEventClock} from "./staffing-summary.mjs";
 installEventClock(document);
-import {routineSaveMessage,saveNotice,errorPopup,errorMessage,loadWorkspaceModule} from "./save-notice.mjs";
+import {applyPODefaults,routineSaveMessage,saveNotice,errorPopup,errorMessage,loadWorkspaceModule} from "./save-notice.mjs";
 import {clearGuideCheckpoints} from "./guided-event-input.mjs";
 import {can,canManage,ROLE_DESCRIPTIONS} from "./permissions.mjs";
 import {resolvedAppearance,logoGold} from "./appearance-preferences.mjs";
@@ -437,6 +437,7 @@ function setThemeScope(scope=themeScope){
 }
 function applyWorkspaceAppearance(settings){
  appearanceSettings=settings;
+ applyPODefaults(settings?.wizardDefaults,settings?.navigation);
  poUI.setNavigation(settings?.navigation);
  setThemeScope();
 }
@@ -474,6 +475,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      host.dataset.opsUnified="true";
      if(!shadow.querySelector("link[data-planning-style]")){
       const link=document.createElement("link");link.rel="stylesheet";link.href="/planning.css";link.dataset.planningStyle="true";shadow.append(link);
+      const wizard=document.createElement("link");wizard.rel="stylesheet";wizard.href="/po-wizard.css";shadow.append(wizard);
      }
      if(!shadow.querySelector("#planning-shell")){
       const shell=document.createElement("div");shell.id="planning-shell";

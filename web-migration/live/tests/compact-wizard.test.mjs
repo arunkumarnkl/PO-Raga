@@ -58,12 +58,12 @@ test("Override inputs enforce ingredient IDs and allowed component names",()=>{
  assert.throws(()=>validatePlan({componentOverrides:{"54":{Alcohol:-1}}}));
  assert.throws(()=>validatePlan({componentOverrides:{"54":{Alcohol:"NaN"}}}));
 });
-test("The metadata and live calculation are separate tabs without Event name",()=>{
+test("Meal wizard separates setup and calculation and keeps inline review",()=>{
  const html=fs.readFileSync("live/public/index.html","utf8");
  const ui=fs.readFileSync("live/public/po-ui.mjs","utf8");
  assert.equal((html.match(/id="po-supplier-table-template"/g)||[]).length,1);
  assert.doesNotMatch(html,/data-po-step=|data-po-panel=/);
- for(const id of ["po-ribbon","po-tab-event","po-tab-calc","po-recipe-inputs","po-live-main","po-toggle-export","po-live-status","po-review-popout"])assert.ok(html.includes('id="'+id+'"'),id);
+ for(const id of ["po-ribbon","po-tab-event","po-tab-calc","po-recipe-inputs","po-live-main","po-toggle-export","po-live-status","po-review-banner"])assert.ok(html.includes('id="'+id+'"'),id);
  assert.ok(html.indexOf('id="po-recipe-inputs"')>html.indexOf('id="po-live-main"'));
  assert.doesNotMatch(html,/id="po-name"|id="po-alcohol-panel"/);
  assert.equal(html.includes('id="po-meal-body"'),false);
@@ -71,6 +71,7 @@ test("The metadata and live calculation are separate tabs without Event name",()
  assert.equal(html.includes('id="po-supplier-preview"'),false);
  for(const name of ["Reception","Alcohol","po-filter-supplier","po-filter-category","po-filter-search","po-save-draft"])assert.ok(html.includes(name),name);
  assert.ok(ui.includes("componentOverrides"));
+ assert.ok(ui.includes("Combined PO"));assert.ok(ui.includes("meal-track"));assert.doesNotMatch(html,/id="po-review-popout"/);
  assert.ok(ui.includes("Math.ceil"));
  assert.ok(ui.includes("renderTable"));
 });

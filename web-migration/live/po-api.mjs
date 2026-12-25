@@ -99,6 +99,7 @@ function validateReview(raw={}){
   if(typeof juice==="string"&&/^\d{1,8}$/.test(juice))review.juices[meal]=juice;
   if(typeof stamp==="string"&&/^\d{1,6}:\d{1,4}$/.test(stamp))review.tables[meal]=stamp;
  }
+ if(Array.isArray(raw?.reviewedMeals))review.reviewedMeals=["Breakfast","Lunch","Reception","Dinner"].filter(name=>raw.reviewedMeals.includes(name));
  return review;
 }
 function validateMealPackages(value){

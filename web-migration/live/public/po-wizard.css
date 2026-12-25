@@ -1,0 +1,26 @@
+/* Meal wizard. Status is also announced through the button's accessible name. */
+@media screen{
+:is(#po-form,#cclg-work) .meal-track{display:flex!important;gap:5px;overflow-x:auto;padding:4px 1px 6px;align-items:center;scrollbar-width:thin;max-width:100%;min-width:0}
+:is(#po-form,#cclg-work) .meal-track button{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:1 0 auto;font-size:13px!important;line-height:1.2!important;padding:7px 11px!important;border:1px solid #d1b97f!important;border-radius:7px!important;background:#fffaf0!important;color:#12483e!important;min-height:34px}
+:is(#po-form,#cclg-work) .meal-track button[aria-current=step]{background:#00483d!important;color:white!important;box-shadow:inset 0 -3px #dbb666}
+:is(#po-form,#cclg-work) .meal-track button[data-progress]::before{content:"";display:inline-block;flex:0 0 8px;height:8px;background:#a3abad;border-radius:50%;box-shadow:0 0 0 1px #fff9}
+:is(#po-form,#cclg-work) .meal-track button[data-progress=missing]::before{background:#df3d32}
+:is(#po-form,#cclg-work) .meal-track button[data-progress=check]::before{background:#eaa21a}
+:is(#po-form,#cclg-work) .meal-track button[data-progress=done]::before{background:#24ad70}
+:is(#po-form,#cclg-work) .meal-review{display:flex;gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:6px 0;font-size:13px}
+:is(#po-form,#cclg-work) .meal-review strong{margin-right:auto}
+:is(#po-form,#cclg-work) .meal-review button{font-size:13px!important;padding:6px 10px!important;min-height:32px}
+}
+@media print{.meal-track,.meal-review{display:none!important}}
+#cclg-work .cclg-layout{display:block!important;min-width:0}
+#cclg-work .cclg-panel{padding:8px;min-width:0}
+#cclg-work .cclg-panel h3{margin:4px 0;font-size:16px}
+#cclg-work .cclg-items{max-height:48vh;overflow:auto}
+#cclg-work .cclg-items th{white-space:normal}
+#cclg-work .cclg-items thead th{position:sticky;top:0;z-index:2;background:#f3e8cf;color:#173d35}
+#cclg-work .cclg-items td{padding:3px 5px}
+#cclg-work .cclg-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0}
+#cclg-work .cclg-actions button{min-height:32px;padding:5px 9px;font-size:13px}
+#cclg-work [aria-invalid=true]{outline:2px solid #c13825!important;outline-offset:-2px;background:#fff0e8!important}
+#cclg-work .reuse-note{font-weight:600;color:#006152;font-size:12px;display:block}
+#cclg-work details>summary{cursor:pointer;font-weight:600;padding:5px}

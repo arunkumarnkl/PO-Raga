@@ -1,3 +1,10 @@
+async function visitMeal(root,meal="0"){
+ await root.onclick({target:{closest:()=>({dataset:{meal},hasAttribute:k=>k==="data-meal",matches:()=>false})}});
+}
+async function reviewMeals(root,event){
+ await visitMeal(root);
+ for(const s of event.sessions)await root.onclick({target:{closest:()=>({dataset:{},hasAttribute:k=>k==="data-meal-confirm",matches:()=>false})}});
+}
 import test from "node:test";
 import assert from "node:assert/strict";
 import {deliveryRows,suggestion,items,cleanOrder,glassCrateSize,suggestedRoute,venueFacility,unavailableVenueRoutes,reuseWithinHall,unitRoute,venueRoute} from "../public/cclg-engine.mjs";
@@ -64,11 +71,11 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
   show:(_title,body)=>{html=body;},host:()=>root,save:async order=>{saved=order;}});
  const click=(attrs,dataset={})=>root.onclick({target:{closest:()=>({dataset,hasAttribute:k=>attrs.includes(k),matches:()=>true})}});
  const setRoute=(id,value)=>root.onchange({target:{tagName:"SELECT",dataset:{line:"source",id},value,hasAttribute:()=>false}});
- assert.match(html,/aria-label="Event setup"/);
- await click(["data-step"],{step:"1"});
+ assert.match(html,/aria-label="Event &amp; delivery"/);
+
  assert.match(html,/Jugs<\/strong> Provided/);
  assert.match(html,/data-reuse-service checked/);
- await click(["data-step"],{step:"2"});
+ await visitMeal(root);
  assert.match(html,/class="cclg-category"><th scope="rowgroup" colspan="\d+"><span>Service equipment<\/span><input[^>]*data-category-variety[^>]*><button[^>]*data-apply-category="Service Gears"[^>]*>Apply all<\/button><button[^>]*data-add-category="Service Gears"/);
  assert.match(html,/data-variety-choice data-id="SG10"/);
  assert.match(html,/Water Jugs route/);
@@ -84,7 +91,7 @@ test("Guided CCLG keeps compact category groups, editable routes and venue-suppl
  assert.equal(saved.lines.SG11.source,"Event Hire");
  assert.equal(saved.lines.SG11.autoRoute,false);
  assert.equal(saved.lines.SG10.source,venueRoute);
- await click(["data-final"]);
+ await reviewMeals(root,event);await click(["data-final"]);
  assert.deepEqual(saved.deliveries.map(d=>[d.id,d.hall,d.source,d.qty]),[
   ["SG11","House","Event Hire",2],["SG11","Pavilion","Event Hire",4]
  ]);
@@ -114,11 +121,11 @@ test("Glass quantities auto-round by catalogue crate size separately for each de
  const clicks=attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  openCCLG({event,venue:{name:"Addington Palace",address:"Example Street"},products:[{id:"709",name:"Highball Glass",pack:24,locations:["Event Hire"]}],
   suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
- await clicks({step:"2"});
+ await visitMeal(root);
  assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
  await clicks({step:"3"});
  assert.match(markup,/Crate × 24/);
- await clicks({final:true});
+ await reviewMeals(root,event);await clicks({final:true});
  assert.deepEqual(saved.deliveries.filter(x=>x.id==="G100").map(x=>[x.hall,x.qty,x.order,x.pack]),[
   ["Main",49,3,24],["Terrace",1,1,24]
  ]);
@@ -133,7 +140,7 @@ test("Unknown glass crate size silently uses individual units rather than blocki
   suppliers:[{name:"Event Hire",types:["CCLG"]},{name:"Drinks Only",types:["DRINKS"]},{name:"Unclassified"}],show:(_title,body)=>{markup=body;},host:()=>root,save:async data=>{saved=data;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
  await click({step:"3"});assert.doesNotMatch(markup,/Set crate size|Choose a Products SKU with a whole glasses-per-crate size/);
- await click({final:true});
+ await reviewMeals(root,event);await click({final:true});
  assert.deepEqual(saved.deliveries.filter(x=>x.id==="G100").map(x=>[x.qty,x.order,x.pack]),[[17,17,1]]);
 });
 test("CCLG and Linen supplier-ready documents include address, contact, delivery and collection",async()=>{
@@ -154,7 +161,7 @@ test("Linen PO opens with every linen product even when no quantity was calculat
   bookings:{Linen:{supplier:"UKLinen"},CCG:{supplier:"Celebration"}}};
  openCCLG({event,venue:{name:"Sample Venue"},products:[],suppliers:[{name:"UKLinen",types:["LINEN"]},{name:"Celebration",types:["CCLG"]}],
   kind:"Linen",show:(_title,body)=>{html=body;},host:()=>root,save:async()=>true});
- await root.onclick({target:{closest:()=>({dataset:{step:"2"},hasAttribute:k=>k==="data-step",matches:()=>false})}});
+ await visitMeal(root);
  assert.doesNotMatch(html,/Choose supplier|Choose glass SKU/);
  assert.match(html,/<th scope="col">Item<\/th><th scope="col">Product \/ variety<\/th><th scope="col">Route<\/th>/);
  for(const id of Object.keys(items).filter(id=>items[id][0]==="Linen"))
@@ -182,7 +189,7 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
  openCCLG({event,venue:{name:"Sample Venue"},products,locations:{},suppliers:[{name:"Celebration",types:["CCLG"]},{name:"Second Hire",types:["CCLG"]}],
   show:(_title,body)=>{html=body;},host:()=>root,save:async o=>{saved=o;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:k=>k==="data-step"&&attrs.step!==undefined||k==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
- await click({step:"2"});
+ await visitMeal(root);
  assert.match(html,/<th scope="col">Product \/ variety<\/th>/);
  assert.doesNotMatch(html,/Choose supplier|Choose glass SKU|Glass product and crate size/);
  assert.match(html,/value="Warehouse \/ Unit"(?: disabled)?>Raga-Unit<\/option>/);
@@ -194,7 +201,7 @@ test("CCLG glass selection is mapped internally to the correct SKU and routes li
  root.oninput({target:finish});root.onchange({target:finish});
  await click({step:"3"});
  assert.match(html,/Crate × 40/);
- await click({final:true});
+ await reviewMeals(root,event);await click({final:true});
  assert.equal(saved.lines.G100.sku,"slim");
  assert.equal(saved.lines.G100.variety,"Gold","Variety is a free-text finish and must not change the product SKU");
  assert.deepEqual(saved.deliveries.filter(x=>x.id==="G100").map(x=>[x.hall,x.qty,x.order,x.pack]),[["Main",41,2,40]]);
@@ -213,10 +220,10 @@ test("Unmatched glass products are not substituted into other SKU rows",async()=
  ],suppliers:[{name:"Celebration",types:["CCLG"]}],show:(_title,body)=>html=body,host:()=>root,save:async order=>{saved=order;}});
  assert.equal(event.cclg?.sessions?.Dinner?.qty?.G100,14);
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
- await click({step:"2"});
+ await visitMeal(root);
  assert.match(html,/placeholder="e.g. Gold, Silver, Black"/);
  assert.match(html,/id="variant-G100"/);assert.match(html,/Highball Glass Clear/);assert.match(html,/Slim Jim Glass Black/);assert.doesNotMatch(html,/JaggerBomb Glass/);
- await click({final:true});
+ await reviewMeals(root,event);await click({final:true});
  assert.equal(saved.lines.G100.sku,"","Multiple candidate SKUs must not be guessed or substituted");
  assert.equal(saved.lines.G100.variety,"");
  assert.deepEqual(saved.deliveries.filter(d=>d.id==="G100").map(d=>[d.order,d.pack]),[[14,1]]);
@@ -230,23 +237,23 @@ test("Dedicated Ice PO opens from a Planning event, prefills Unit bags and saves
  openCCLG({kind:"Ice",event,venue,products:[],suppliers:[{name:"Chill Supplies",types:["ICE"]}],
   show:(_title,body)=>{markup=body;},host:()=>root,save:async order=>{saved=order;}});
  const click=async attrs=>root.onclick({target:{closest:()=>({dataset:attrs,hasAttribute:key=>key==="data-step"&&attrs.step!==undefined||key==="data-final"&&attrs.final===true,matches:()=>attrs.final===true})}});
- await click({step:"1"});
+
  assert.match(markup,/Ice availability is managed separately from CCLG and Dry Hire/);
  assert.match(markup,/Ice<\/strong> Provided/);
- await click({step:"2"});
+ await visitMeal(root);
  assert.match(markup,/data-qty="IC10"/);
  assert.doesNotMatch(markup,/data-qty="LN10"|data-qty="FR14"/);
  assert.match(markup,/value="__venue_profile__">Auto · Raga-Unit<\/option>/);
  assert.match(markup,/value="Warehouse \/ Unit" selected>Raga-Unit<\/option>/);
  await click({step:"3"});
  assert.match(markup,/Supplier \/ dispatch source/);
- await click({final:true});
+ await reviewMeals(root,event);await click({final:true});
  assert.equal(saved,undefined);
  assert.match(status.textContent,/Select Cubed or Crushed ice/);
- await click({step:"2"});
+ await visitMeal(root);
  root.onchange({target:{dataset:{id:"IC10"},value:"Cubed",hasAttribute:key=>key==="data-variety-choice",checkValidity:()=>true}});
  await click({step:"3"});
- await click({final:true});
+ await reviewMeals(root,event);await click({final:true});
  assert.equal(saved.lines.IC10.source,"Warehouse / Unit");
  assert.equal(saved.lines.IC10.variety,"Cubed");
  assert.equal(saved.lines.IC10.autoRoute,false);

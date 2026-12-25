@@ -42,21 +42,21 @@ function fixture(kind="CCLG",reviewed=true){
  return {get html(){return html},get saved(){return saved},root,cells,press,input,extraInput};
 }
 
-test("Unreviewed CCLG choices must be confirmed before quantity editing",async()=>{
- const ui=fixture("CCLG",false);await ui.press("data-step",{step:"2"});
- assert.match(ui.html,/aria-label="Service choices"/);assert.doesNotMatch(ui.html,/cclg-meal-matrix/);
+test("Meal pages show service choices beside their own quantity inputs",async()=>{
+ const ui=fixture("CCLG",false);await ui.press("data-meal",{meal:"0"});
+ assert.match(ui.html,/data-choice="coffee"/);assert.match(ui.html,/Breakfast qty/);assert.doesNotMatch(ui.html,/Dinner qty/);assert.doesNotMatch(ui.html,/cclg-meal-matrix/);
 });
 
 test("CCLG quantity table has a separate editable column for every event meal and live totals",async()=>{
  const ui=fixture();
- await ui.press("data-step",{step:"2"});
+ await ui.press("data-step",{step:"3"});
  assert.match(ui.html,/cclg-meal-matrix/);
  for(const [i,meal] of sessions.entries()){
   assert.ok(ui.html.includes(meal.name+" · "+meal.pax+" pax"));
   assert.ok(ui.html.includes('data-i="'+i+'" data-qty="SG14"'));
  }
- assert.match(ui.html,/Required total/);
- assert.match(ui.html,/Order qty/);
+ assert.match(ui.html,/Total use/);
+ assert.match(ui.html,/PO qty/);
  const required={textContent:""},order={textContent:""};
  ui.cells.set('[data-required="SG14"]',required);
  ui.cells.set('[data-summary="SG14"]',order);
@@ -71,7 +71,7 @@ test("CCLG quantity table has a separate editable column for every event meal an
 });
 
 test("CCLG glass order quantities keep per-hall crate rounding during live edits",async()=>{
- const ui=fixture();await ui.press("data-step",{step:"2"});
+ const ui=fixture();await ui.press("data-step",{step:"3"});
  const required={textContent:""},order={textContent:""};
  ui.cells.set('[data-required="G100"]',required);
  ui.cells.set('[data-summary="G100"]',order);
@@ -84,7 +84,7 @@ test("CCLG glass order quantities keep per-hall crate rounding during live edits
 });
 
 test("Additional variety quantities are editable independently in every CCLG session",async()=>{
- const ui=fixture();await ui.press("data-step",{step:"2"});
+ const ui=fixture();await ui.press("data-step",{step:"3"});
  await ui.press("data-add-category",{addCategory:"Service Gears"});
  const select={tagName:"SELECT",type:"select-one",dataset:{extraBase:"v1"},value:"SG14",
   hasAttribute(k){return k==="data-extra-base"},checkValidity(){return true}};
@@ -103,15 +103,50 @@ test("Additional variety quantities are editable independently in every CCLG ses
 });
 
 test("Linen PO retains its existing single-session quantity editor",async()=>{
- const ui=fixture("Linen");await ui.press("data-step",{step:"2"});
+ const ui=fixture("Linen");await ui.press("data-meal",{meal:"0"});
  assert.doesNotMatch(ui.html,/cclg-meal-matrix/);
- assert.match(ui.html,/Session qty/);
+ assert.match(ui.html,/Breakfast qty/);
  assert.doesNotMatch(ui.html,/Required total/);
 });
 
 test("Calculated quantities are visible in the editable field and zero is retained as a manual override",async()=>{
- const ui=fixture();await ui.press("data-step",{step:"2"});
+ const ui=fixture();await ui.press("data-meal",{meal:"0"});
  assert.match(ui.html,/data-quantity-mode="suggested"[^>]*data-i="0" data-qty="SG14" value="[0-9]+"/);
  ui.input("SG14",0,0);await ui.press("data-save");assert.equal(ui.saved.sessions.Breakfast.qty.SG14,0);
  ui.input("SG14",0,"");await ui.press("data-save");assert.equal(Object.hasOwn(ui.saved.sessions.Breakfast.qty,"SG14"),false);
+});
+
+test("Reusable jugs first appear at first positive demand and return in combined review",async()=>{
+ const ui=fixture();
+ [0,6,8,10].forEach((qty,i)=>ui.input("SG10",i,qty));
+ for(const i of [0,1,2,3]){
+  await ui.press("data-meal",{meal:String(i)});
+  assert.equal(ui.html.includes('data-qty="SG10"'),i===1);
+ }
+ await ui.press("data-step",{step:"3"});
+ assert.equal(ui.html.match(/data-qty="SG10"/g).length,4);
+ assert.match(ui.html,/data-summary="SG10">16</);
+});
+for(const [kind,id] of [["Ice","IC10"],["Furniture","FR14"],["Linen","LN13"]]){
+ test(kind+" separates meal entry and combines the quantities",async()=>{
+  const ui=fixture(kind);
+  for(let i=0;i<4;i++){
+   await ui.press("data-meal",{meal:String(i)});
+   assert.ok(ui.html.includes('data-i="'+i+'" data-qty="'+id+'"'));
+   ui.input(id,i,i+1);
+  }
+  await ui.press("data-step",{step:"3"});
+  assert.ok(ui.html.includes('data-summary="'+id+'">10<'));
+ });
+}
+test("A changed quantity reopens only the affected meal after a draft save",async()=>{
+ const ui=fixture("Linen");
+ await ui.press("data-meal",{meal:"0"});
+ await ui.press("data-meal-confirm");
+ await ui.press("data-meal-confirm");
+ await ui.press("data-save");
+ assert.deepEqual(ui.saved.reviewedMeals,["Breakfast","Lunch"]);
+ ui.input("LN13",1,425);
+ await ui.press("data-save");
+ assert.deepEqual(ui.saved.reviewedMeals,["Breakfast"]);
 });
