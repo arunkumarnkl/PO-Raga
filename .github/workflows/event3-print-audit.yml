@@ -1,0 +1,21 @@
+name: Event 3 menu mapping audit
+on:
+  push:
+    branches: ['qa/event3-print-audit-1225']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect only sample record and revision counts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          const {CLOUDFLARE_ACCOUNT_ID:a,CLOUDFLARE_API_TOKEN:t}=process.env;
+          const sql="SELECT c.event_id id,json_extract(e.value,'$.sessions') sessions, length(json_extract(e.value,'$.plannerId')) planner, (SELECT revision FROM ops_event_sheet WHERE event_id=c.event_id) sheet,(SELECT revision FROM ms_events WHERE id='unified-draft:'||c.event_id) menu,(SELECT revision FROM ops_drinks_package_requests WHERE event_id=c.event_id) drinks FROM weekly_planning_state p,json_each(p.payload,'$.events') e JOIN sales_cases c ON c.event_id=json_extract(e.value,'$.id') WHERE p.singleton=1 AND c.stage='Confirmed' AND json_extract(e.value,'$.title')=? AND CAST(json_extract(e.value,'$.no') AS TEXT)='3' AND json_extract(e.value,'$.date')='2030-02-05' AND json_extract(c.data,'$.client')='QA Sample Client' AND NOT EXISTS(SELECT 1 FROM sales_receipts r WHERE r.case_id=c.id)";
+          const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+a+'/d1/database/ba8051c4-259d-4c0c-aacd-cfc596653bef/query',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({sql,params:['QA TEST 2412 · Proposal workflow · DO NOT BOOK']})});
+          const d=await r.json();if(!d.success)throw Error('Sample lookup failed');console.log('Sample audit',JSON.stringify(d.result[0].results));
+          NODE
