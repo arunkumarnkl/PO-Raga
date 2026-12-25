@@ -1,0 +1,26 @@
+name: Check Event 3 proof layouts
+on:
+  push:
+    branches: ['qa/event3-studio-a']
+permissions:
+  contents: read
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          mkdir proofs
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/event3-proof.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Sample-proofs
+          path: proofs/*.pdf
+          retention-days: 1
