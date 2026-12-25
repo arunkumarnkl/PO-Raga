@@ -1057,6 +1057,27 @@ document.addEventListener("click",async ev=>{
   if(popup.closed)return;
   if(account!==signedIn||saved.event?.id!==id)throw Error("Event or account changed. Reopen the preview.");
   if(!saved.sheet?.revision)throw Error("Save the Event Sheet before previewing it.");
+  const picker=trigger.closest("#po-linked-meals")&&document.getElementById("po-linked-picker");
+  const choices=picker&&trigger.isConnected&&picker.readPackagePreview?.();
+  if(choices?.length&&saved.sheet.status!=="Final"&&!saved.sheet.plannerApproved&&!saved.sheet.clientApproved){
+   // Preserve the preliminary Operations view. Draft choices are reference only.
+   const doc=popup.document,frame=doc.createElement("iframe");
+   frame.title="Event Sheet reference";frame.setAttribute("sandbox","");
+   frame.srcdoc=ui.eventSheetPrintDocument("operations",saved.event,saved.sheet,{preview:true,previewOrigin:location.origin});
+   frame.style.cssText="width:100%;height:75vh;border:0";
+   const title=doc.createElement("h3");title.textContent="Drink package preview · reference only";
+   doc.body.replaceChildren(title);
+   for(const row of choices){
+    const line=doc.createElement("details"),heading=doc.createElement("summary");
+    heading.textContent=[row.session,row.name,row.status].join(" · ");
+    line.append(heading);
+    for(const item of [...row.labels,...row.tableItems]){
+     const entry=doc.createElement("div");entry.textContent=(item.name||item.kind)+" · "+(item.value||item.label);line.append(entry);
+    }
+    doc.body.append(line);
+   }
+   doc.body.append(frame);return;
+  }
   ui.openEventSheetPrint("operations",saved.event,saved.sheet,popup);
  }catch(err){popup.close();say(err.message);}
 },true);

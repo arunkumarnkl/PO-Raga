@@ -75,3 +75,31 @@
  :is(#po-order-table,#cclg-work) td input[type=number]{font-weight:650!important;text-align:right!important;font-variant-numeric:tabular-nums}
  #cclg-work .cclg-category th>span{display:inline-block;width:155px}
 }
+
+@media screen {
+ body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table {
+  min-width:calc(440px + 56px * var(--meal-count))!important;
+  & .po-product-line{display:grid!important;width:100%;grid-template-columns:96px minmax(0,1fr)!important;align-items:center}
+  & .po-product-text{display:grid!important;grid-template-columns:minmax(0,1fr) auto;min-width:0;align-items:center}
+  & .po-product-name{white-space:normal!important;overflow-wrap:anywhere!important;min-width:0;line-height:1.25}
+  & .po-row-allocation{grid-column:1/-1;white-space:normal}
+  & .po-inline-calc-note{grid-column:2;grid-row:1}
+ }
+ #po-form .po-session-line[hidden]{display:none!important}
+ #po-form #po-event-inputs .po-event-settings-grid:has(#po-linked-editor[open]){grid-template-columns:minmax(0,1fr)!important}
+ #po-form #po-linked-meals .po-package-card{display:grid!important;grid-template-columns:minmax(122px,1fr) minmax(0,2fr)!important;gap:6px;align-items:center}
+ #po-linked-meals .po-package-card small{grid-column:1/-1}
+ #po-linked-picker{container-type:inline-size;width:100%;min-width:0}
+ #po-form #po-linked-picker .dp-premium-layout{display:grid!important;grid-template-columns:minmax(0,1fr) 240px!important;gap:12px}
+ #po-form #po-linked-picker :is(.dp-premium-main,.dp-premium-side,.dp-category-layout,.dp-category-layout>*,.dp-meal-row){min-width:0!important;max-width:100%}
+ #po-form #po-linked-picker .dp-meal-row select{width:100%!important;max-width:100%!important;min-width:0!important}
+ @container (max-width:800px){
+  #po-form #po-linked-picker .dp-premium-layout{grid-template-columns:minmax(0,1fr)!important}
+  #po-form #po-linked-picker .dp-premium-side{grid-row:1;position:static!important}
+ }
+ @container (max-width:570px){
+  #po-form #po-linked-picker .dp-category-layout{display:block!important}
+  #po-form #po-linked-picker .dp-category-nav{display:flex!important;overflow:auto;position:static!important}
+  #po-form #po-linked-picker .dp-category-nav button{flex:0 0 138px}
+ }
+}
