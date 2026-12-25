@@ -265,3 +265,12 @@ export function applyPODefaults(value,navigation){
  poDefaults.advisory=value?.advisory!==false;
  poDefaults.reuseIds=Array.isArray(value?.reuseIds)?value.reuseIds:["SG10","SG22","SG11","SG19","SG20"];
 }
+
+export function mealConfirmation(button,done,hasItems){
+ const label=done?"Meal reviewed":hasItems?"Confirm meal":"Nothing required";
+ button.textContent=done?"✓✓":hasItems?"✓":"∅";
+ button.title=label;
+ button.setAttribute("aria-label",label);
+ button.setAttribute("aria-pressed",String(done));
+ button.dataset.poConfirm="true";
+}

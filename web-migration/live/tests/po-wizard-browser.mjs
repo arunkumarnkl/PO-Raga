@@ -33,7 +33,7 @@ try{
  assert.equal(await page.locator("#po-juice-Lunch").isVisible(),true);
  await page.selectOption("#po-juice-Lunch","7");
  await page.waitForSelector('#po-output:not([aria-busy=true])',{state:'attached'});
- await page.locator('.meal-review').getByText('Confirm meal').click();
+ await page.locator('.meal-review').getByRole('button',{name:'Confirm meal'}).click();
  await page.waitForSelector('[data-page="Dinner"][aria-current=step]');
  assert.equal(await page.locator('#po-juice-Lunch').isVisible(),false);
  assert.equal(await page.locator('[data-po-cell="7|Lunch"]').count(),0);

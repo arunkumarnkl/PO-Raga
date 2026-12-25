@@ -1,4 +1,4 @@
-import {poDefaults,orderedPOMeals,poClock,poProgress,saveNotice,errorPopup} from "./save-notice.mjs";
+import {mealConfirmation,poDefaults,orderedPOMeals,poClock,poProgress,saveNotice,errorPopup} from "./save-notice.mjs";
 import {deliveryHint,firstFloorArrival,deliveryLimit,confirmPODelivery,cclgTableReference,cclgSessionSettings,serviceChoiceKeys,missingServiceChoices} from "./cclg-engine.mjs";
 import {quantityCellState,paintQuantityCell} from "./quantity-cell.mjs";
 import {mountSupplierQuotes,reviewedDelivery,cclgDeliveryKey} from "./cclg-supplier-quote.mjs";
@@ -182,8 +182,7 @@ export function openCCLG({event,venue,products,suppliers,locations,unitInventory
   const confirm=root.querySelector("[data-meal-confirm]");
   if(confirm){
    const s=sessions[sessionIndex],done=statusFor(s)==="done";
-   confirm.textContent=done?"Reviewed ✓":mealValues(s).some(n=>n>0)?"Confirm meal":"Nothing required";
-   confirm.setAttribute("aria-pressed",String(done));
+   mealConfirmation(confirm,done,mealValues(s).some(n=>n>0));
   }
   for(const n of root.querySelectorAll("[data-variety-choice],[data-extra-line=variety],[data-line=source],[data-extra-line=source]")){
    const line=n.dataset.extraKey?extraLine(n.dataset.extraKey):order.lines[n.dataset.id];
@@ -354,7 +353,7 @@ export function openCCLG({event,venue,products,suppliers,locations,unitInventory
   const head=["Item","Product / variety","Route",...(step===3?sessions.map(meal=>meal.name+" · "+meal.pax+" pax"):[sessions[sessionIndex].name+" qty"]),...(step===3?["Total use"]:[]),"PO qty","Reuse"];
   const colCount=head.length;
   for(const [category,list] of candidateRows)output.push(`<tbody><tr class="cclg-category"><th scope="rowgroup" colspan="${colCount}"><span>${esc(categoryName[category]||category)}</span><input data-category-variety maxlength="120" placeholder="Category variety" aria-label="Category variety"><button type="button" data-apply-category="${esc(category)}">Apply all</button><button type="button" class="cclg-category-add" data-add-category="${esc(category)}" aria-label="Add item in ${esc(categoryName[category]||category)}" title="Add another item / variety">+</button></th></tr>${list.join("")}</tbody>`);
-  return `<div class="grid cclg-items${step===3?" cclg-meal-matrix":""}"><table><thead><tr>${head.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>${output.join("")||`<tbody><tr><td colspan="${colCount}">No active quantities. Select a category to add an item.</td></tr></tbody>`}</table></div>`;
+  return `<div class="grid cclg-items${step===3?" cclg-meal-matrix":""}"><table style="--po-min:${470+95*(head.length-3)}px"><thead><tr>${head.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>${output.join("")||`<tbody><tr><td colspan="${colCount}">No active quantities. Select a category to add an item.</td></tr></tbody>`}</table></div>`;
  }
 
  function receipt(){

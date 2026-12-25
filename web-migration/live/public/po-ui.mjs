@@ -1,7 +1,7 @@
 import {deliveryLimit,firstFloorArrival,deliveryHint,confirmPODelivery} from "./cclg-engine.mjs";
 import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices,roundShiftClock} from "./staffing-summary.mjs";
-import {poDefaults,orderedPOMeals,poProgress,fieldGuide,saveNotice,errorPopup} from "./save-notice.mjs";
+import {mealConfirmation,poDefaults,orderedPOMeals,poProgress,fieldGuide,saveNotice,errorPopup} from "./save-notice.mjs";
 import {renderPackagePicker,mountEventPackagePicker} from "./drinks-package-ui.mjs";
 import {mountEventBeverages} from "./event-beverages.mjs";
 import {paintQuantityCell} from "./quantity-cell.mjs";
@@ -420,7 +420,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   confirmMeal.hidden=!meal||readOnlyOrder;
   draftButton.hidden=!canSave()||!dirty||activeTab==="preview";
   draftButton.disabled=savingVersion===workspaceSerial;
-  if(meal)confirmMeal.textContent=completed(page)?"Reviewed ✓":mealRows(page).some(r=>hasSessionDemand(r,page))?"Confirm meal":"Nothing required";
+  if(meal)mealConfirmation(confirmMeal,completed(page),mealRows(page).some(r=>hasSessionDemand(r,page)));
   caption.textContent=combined?(left.length?left.length+" meals to review":"Combined PO"):meal?page+" · "+(planningContext?.event?.sessions?.find(s=>s.name===page)?.pax??number(reviewMealIds[page]?.[0]||"po-alcohol-guests"))+" guests":page==="shared"?"Shared drinks & manual items":"Event & delivery";
   const form=$("po-form");form.dataset.mealPage=page;
   form.classList.toggle("po-expanded-review",navigation==="workbench"&&combined);

@@ -53,3 +53,25 @@
  body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table th.po-unit-col{width:60px!important}
  body.ops-unified #workspace #po-live-main #po-order-table .po-unified-table th.po-row-action{width:84px!important}
 }
+
+@media screen {
+ :is(#po-form,#cclg-work) button[data-po-confirm]:not([hidden]){
+  min-width:40px!important;min-height:36px!important;font-size:19px!important;
+  font-weight:700!important;color:white!important;background:#005445!important
+ }
+ #cclg-work .grid{overflow-x:auto;min-width:0}
+ #cclg-work .grid table{border-collapse:collapse!important;width:100%;font-variant-numeric:tabular-nums}
+ #cclg-work .grid table :is(th,td){
+  border:1px solid #b79a56!important;vertical-align:middle!important;padding:4px 6px!important
+ }
+ #cclg-work .cclg-items table{table-layout:fixed;min-width:var(--po-min,800px)}
+ #cclg-work .cclg-items thead th:nth-child(1){width:155px}
+ #cclg-work .cclg-items thead th:nth-child(2){width:180px}
+ #cclg-work .cclg-items thead th:nth-child(3){width:135px}
+ #cclg-work .cclg-items td{overflow-wrap:anywhere}
+ #cclg-work .cclg-items td :is(select,input:not([type=checkbox])){width:100%!important;min-width:0!important;box-sizing:border-box}
+ #cclg-work .cclg-items td:first-child,#po-order-table .po-product-text{font-weight:650;color:#153932}
+ #cclg-work .cclg-items td:nth-last-child(2),#po-order-table td.po-order-qty{background:#f9f1dc!important;font-weight:700}
+ :is(#po-order-table,#cclg-work) td input[type=number]{font-weight:650!important;text-align:right!important;font-variant-numeric:tabular-nums}
+ #cclg-work .cclg-category th>span{display:inline-block;width:155px}
+}
