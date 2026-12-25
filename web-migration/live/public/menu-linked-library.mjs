@@ -359,13 +359,17 @@ export function showBeverageMenu(d,result,call){
  dialog.append(toolbar,status,frame);d.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
  const doc=frame.contentDocument;
  function node(tag,text,parent){const n=doc.createElement(tag);n.textContent=text;parent.append(n);return n;}
- node('style',`@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#edeae4;text-align:center;color:#312b24;font:14pt Georgia}
+ const drinksCSS=`@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#edeae4;text-align:center;color:#312b24;font:14pt Georgia}
  section{background:white;margin:8px auto;width:210mm;height:296mm;padding:15mm;break-after:page;outline:1pt solid #b69653;outline-offset:-9mm}
  section:last-child{break-after:auto}h1{font:32pt Georgia;margin:8mm auto}h2{font:small-caps 18pt Georgia;color:#876526;margin:7mm auto 2mm}p{margin:2mm;overflow-wrap:anywhere}
  small{letter-spacing:3px;color:#846020}.fold{outline:0;display:grid;grid-template-columns:repeat(2,85mm);grid-auto-rows:60mm;gap:4mm;padding:20mm 18mm}
  article{border:1px dashed #aaa;display:grid;grid-template-rows:1fr 1fr}article div{display:grid;align-content:center;border:1px solid #b69653;margin:2mm;overflow-wrap:anywhere;font-size:15pt}
  article div:first-child{transform:rotate(180deg)}article small{font:9pt Arial;letter-spacing:1px;margin-bottom:2mm}
- @media print{body{background:white}section{margin:0}}`,doc.head);
+ @media print{body{background:white}section{margin:0}}`;
+ // Use the preview document's own stylesheet and leave the host CSP unchanged.
+ const sheet=new doc.defaultView.CSSStyleSheet();
+ sheet.replaceSync(drinksCSS);
+ doc.adoptedStyleSheets=[sheet];
  let ready=false;
  function render(view){
   ready=false;doc.body.replaceChildren();status.textContent='';
@@ -383,7 +387,7 @@ export function showBeverageMenu(d,result,call){
    }
   }
   if(result.sample)for(const sheet of doc.querySelectorAll('section')){sheet.style.position='relative';const mark=node('small','EVENT 3 · SAMPLE ONLY',sheet);mark.style.cssText='position:absolute;top:3mm;left:0;width:100%;font:8pt Arial;color:#933';}
-  ready=![...doc.querySelectorAll('section,article,article div')].some(n=>n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1);
+  ready=doc.querySelector('section')?.clientHeight>1100&&![...doc.querySelectorAll('section,article,article div')].some(n=>n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1);
   if(!ready)status.textContent='Text exceeds the printable area. Review the selected drinks before printing.';
  }
  function action(label,fn){const b=d.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;toolbar.append(b);}
