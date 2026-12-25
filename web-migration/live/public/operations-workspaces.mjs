@@ -93,12 +93,17 @@ export async function fetchEventWorkspaceReads(call,eventId,creating=false){
   call("/api/ops/menu/dishes?eventId="+id).catch(e=>({ok:false,available:false,items:[],message:e.message})),
   call("/api/ops/menu/linked?eventId="+id).catch(e=>({ok:false,linked:false,menus:[],message:e.message})),
   call("/api/ops/venue-prep/"+id),
-  call("/api/ops/finance/extras?eventId="+id)
+  call("/api/ops/finance/extras?eventId="+id).catch(error=>{
+   if(error?.message!=="EVENT_NOT_FOUND")throw error;
+   return {restrictedError:error};
+  })
  ]);
+ // Only a successful read-only Event Sheet can proceed without finance data.
+ if(extras.restrictedError&&sheet?.source!==null)throw extras.restrictedError;
  // Bind edits to the same Planning snapshot as the displayed sheet. The parallel
  // venue/options read can precede creation or fail. Never rebase an edit at save time.
  const revision=sheet?.source?.sharedTiming?.planningRevision;
- return {options:Number.isSafeInteger(revision)?{...create,revision}:create,sheet,dishes,linked,venuePrep,extras:extras.extras||[],extraCatalog:extras.catalog||[],customCategories:extras.customCategories||{},extraRelease:extras.release||null};
+ return {options:Number.isSafeInteger(revision)?{...create,revision}:create,sheet,dishes,linked,venuePrep,extrasRestricted:!!extras.restrictedError,extras:extras.extras||[],extraCatalog:extras.catalog||[],customCategories:extras.customCategories||{},extraRelease:extras.release||null};
 }
 
 const blueQty=q=>q==null?"—":String(q);
@@ -474,7 +479,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     state.linkedMenu=data.linked;
     state.menuLookupStatus=id&&!data.dishes.available?"Menu Studio dish master unavailable in this database. Course names can still be entered manually.":"";
     state.venuePrep=data.venuePrep;
-    state.extras=data.extras;state.extraCatalog=data.extraCatalog||[];state.customCategories=data.customCategories||{};state.extraRelease=data.extraRelease||null;
+    state.extrasRestricted=data.extrasRestricted;state.extras=data.extras;state.extraCatalog=data.extraCatalog||[];state.customCategories=data.customCategories||{};state.extraRelease=data.extraRelease||null;
     state.eventFinance=null;state.ledger=[];state.contract=null;
     if(id&&canEventTask("finance",event())){
      try{const l=await call("/api/ops/finance/ledger?eventId="+encodeURIComponent(id));if(!active())return;state.ledger=l.entries||[];state.contract=l.contract||null;state.eventFinance={id,ok:true};}
@@ -1127,6 +1132,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<td>'+esc(v.client_status)+'</td><td>'+esc(v.billing_status)+'</td><td>'+(existing?(guestExtraControl(x)+(x.operational_target?'<small>'+esc(x.operational_target+" · "+(x.operational_key||""))+'</small>':"")+(x.drinksApplication?'<small>Linked · '+esc(x.drinksApplication.packageName+" · "+x.drinksApplication.sessions.join(", "))+'</small>':"")):'<button type="button" data-ops-action="remove-extra-row">Remove</button>')+'</td></tr>';
  }
  function extraChargePanel(){
+  if(state.extrasRestricted)return '<p role="status">Extra charges are unavailable for this read-only view.</p>';
   const editable=!!state.sheet?.source;
   const header='<header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>';
   if(!editable)return '<section class="ops-work-panel" data-extra-charge-panel>'+header+extrasTable()+'</section>';

@@ -233,3 +233,13 @@ test('Horizontal Event Sheet ribbon covers both groups and preserves section nam
  assert.ok(css.includes('content:attr(data-step)'));
  assert.ok(css.includes('overflow:auto hidden!important'));
 });
+
+test('Event 3 read-only sheet opens independently of restricted extras, while editable reads fail closed',async()=>{
+ const {fetchEventWorkspaceReads}=await import('../public/operations-workspaces.mjs');
+ const read=source=>fetchEventWorkspaceReads(async path=>{
+   if(path.includes('/extras?'))throw Error('EVENT_NOT_FOUND');
+   return {source,ok:true};
+ },'sample');
+ assert.equal((await read(null)).extrasRestricted,true);
+ await assert.rejects(read({}),/EVENT_NOT_FOUND/);
+});
