@@ -20,7 +20,8 @@ import {mixerAmendmentQuote,saveMixerAmendmentQuote,acceptMixerAmendmentQuote,re
 
 import {loadMasters} from "./po-api.mjs";
 import {previewLinkedMixerAmendment,releaseLinkedMixerAmendment} from "./drinks-amendment-po-preview.mjs";
-import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,softPackageInclusions,isAlcoholProduct,packFactor,purchaseUnit} from "./po-engine.mjs";
+import {validateBeverages} from "./public/drinks-package-master.mjs";
+import {records,indexIngredients,recipeMatrix,categoryLabel,isSoftPackageProduct,beverageCatalogue,softPackageInclusions,isAlcoholProduct,packFactor,purchaseUnit} from "./po-engine.mjs";
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(error,status=422)=>json({ok:false,error},status);
@@ -39,7 +40,7 @@ export async function packageOptions(db){
   const alcoholic=isAlcoholProduct(x,alcoholMatrix);
   return {id,label:String(x.item||""),unit:String(x.unit||"").trim(),category,role,alcoholic};
  }).filter(x=>x.unit&&x.label);
- return {products:productOptions,recipes:recipeOptions,recipeProducts,softPackageInclusions:softPackageInclusions(data)};
+ return {products:productOptions,recipes:recipeOptions,recipeProducts,beverages:beverageCatalogue(data),softPackageInclusions:softPackageInclusions(data)};
 }
 export function addRecipeChoices(packages,options){
  for(const p of packages)for(const g of p.groups)if(g.kind==="recipe"&&!g.ownChoices&&!g.choices.length)g.choices=options.recipes.filter(r=>{
@@ -430,6 +431,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(input.sessionSave!==undefined){if(input.receiptId)return fail("INVALID_SESSION");const previous=current?JSON.parse(current.payload):null;if(previous&&previous.masterRevision!==master.revision)return fail("DRINKS_MASTER_CHANGED",409);raw=mergePackageSession(previous?.selection,raw,input.sessionSave,event.sessions.map(s=>s.name));}
   if(input.receiptId){const receipt=await db.prepare("SELECT design_json FROM ms_design_submissions WHERE id=? AND menu_event_id=?").bind(input.receiptId,"unified-draft:"+eventId).first();if(!receipt)return fail("CLIENT_RECEIPT_NOT_FOUND",404);const evidence=JSON.parse(receipt.design_json);if(!evidence.proposals?.drinks||evidence.proposals.drinksRevision!==(current?.revision||0)||evidence.proposals.drinksMasterRevision!==master.revision)return fail("CLIENT_DRINKS_REQUEST_STALE",409);raw=evidence.proposals.drinks;}
   const selection=normalizePackageRequest(raw,packages,event.sessions.map(s=>s.name),requestItems(options));
+  for(const choice of selection.soft)validateBeverages(choice,options.beverages);
   if(typeof input.shareWithClient!=="boolean"||typeof input.showPrices!=="boolean")return fail("INVALID_CLIENT_OPTIONS");
   const previous=savedDraft;
   if((customAlcoholSelected(selection,customOffer)||customSoftSelected(selection,customSoftOffer))&&input.commercial===undefined&&(input.shareWithClient||!previous?.classificationPending||input.receiptId))return fail(customAlcoholSelected(selection,customOffer)?"CUSTOM_ALCOHOL_REVIEW_PRICING_FIRST":"CUSTOM_SOFT_REVIEW_PRICING_FIRST",409);
