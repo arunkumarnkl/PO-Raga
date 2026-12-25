@@ -345,6 +345,8 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 .lab-individual-format button:disabled{opacity:.45}
 .lab-batch-row{grid-template-columns:auto minmax(0,1fr) 45px}
 .lab-batch-row input[type=number]{width:45px}
+#po-raga-lab .lab-tag-count{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px 18px;font-size:12px}
+#po-raga-lab .lab-tag-count select{margin:0;padding:4px;font-size:12px;max-width:60%}
 .lab-print-block p{font-size:11px;margin:4px 0}
 #lab-workspace[data-studio-view="print"] #paper-render-target>.print-sheet[data-lab-page-inactive]{display:none!important}
 @media screen{
