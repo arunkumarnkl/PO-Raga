@@ -295,6 +295,13 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
      const group=[...root.querySelectorAll(".workGroups details")].find(d=>d.querySelector("strong")?.textContent==="Orders");
      if(group){group.open=true;group.scrollIntoView({block:"center"})}
     });
+    if(flow.completionKey)html+=button("Complete Event",async()=>{
+     if(!window.confirm("Complete event "+e.no+" · "+e.venue+" · "+date(e.date)+"? This records your sign-off."))return;
+     const token=epoch;
+     await call("/api/portfolio/event/"+encodeURIComponent(e.id)+"/complete","POST",{completionKey:flow.completionKey});
+     if(token===epoch&&getProfile()===profile)await open(profile,"overview",e.id)
+    });
+    else if(flow.ready&&next===6)html+='<span>Awaiting Admin or Director sign-off</span>';
     if(next>=5&&["Finance","Admin","Management"].includes(role))html+=button("Event Accounts",()=>jump(e,"finance"));
     html+='</div>';
    }

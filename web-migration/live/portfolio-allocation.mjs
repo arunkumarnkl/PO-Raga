@@ -1,6 +1,6 @@
 // Independent accountability assignment; does not grant PO/Staffing data permissions.
 // Existing API permission checks continue to control actual document creation.
-import {workflowFor} from "./event-workflow.mjs";
+import {workflowFor,completeEvent} from "./event-workflow.mjs";
 import {can} from "./public/permissions.mjs";
 import {taskView,evidenceFor} from './portfolio-readiness.mjs';
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
@@ -210,8 +210,9 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   }catch{issues.push("Proposal approvals")}
   return response({ok:true,role,events:out,issues,approvals});
  }
- const found=p.match(/^\/api\/portfolio\/event\/([a-z0-9-]{1,64})$/i);
- if(found&&method==="GET"){
+ const found=p.match(/^\/api\/portfolio\/event\/([a-z0-9-]{1,64})(\/complete)?$/i);
+ if(found&&(found[2]?method==="POST":method==="GET")){
+  if(found[2]&&!admin&&session.policyRole!=="GM")return error("MANAGEMENT_REQUIRED",403);
   const data=await planning(db),e=eventList(data).find(e=>e.id===found[1]);
   if(!(await visible(db,session,role,data,e)))return error("EVENT_NOT_FOUND",404);
   const rules=(await allRules(db)).filter(x=>x.enabled&&
@@ -225,6 +226,11 @@ export async function portfolioRoute(request,env,session,csrfOkay){
      return {...t,routing,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}});
   const linked=automaticOwner(accounts,e,"Planner");
   const workflow=["Admin","Management","Planner","Finance"].includes(role)?await workflowFor(db,session,e,items,proof,linked):null;
+  if(found[2]){
+   let input;try{input=await request.json()}catch{return error("INVALID_JSON")}
+   if(!workflow?.guard||input?.completionKey!==workflow.completionKey||!await completeEvent(db,session,e.id,workflow.guard))return error("REFRESH_EVENT_CHECKS",409);
+   return response({ok:true,completed:true})
+  }
   if(workflow){
    const {contacts}=await loadLookupMasters(db);
    workflow.plannerName=contacts.find(c=>String(c.id)===String(e.plannerId))?.name||"";

@@ -1,3 +1,4 @@
+import {reconciledEvent} from './workflow-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -44,8 +45,8 @@ test('Completion follows approval, required orders, actual payment and Director 
  const orders=['Completed','Not required'].map(status=>({category:'Orders',record:{status}}));
  const verified=new Set(['event_sheet','menu_client']);
  const check=()=>eventProgress(event,orders,verified,true,account);
- assert.equal(check().next,-1);
- account.status='Reconciled';assert.equal(check().next,6);
+ assert.equal(check().next,6);assert.equal(check().ready,true);
+ account.status='Reconciled';assert.equal(check().next,6);assert.equal(check().ready,false);
  account.status='Closed';account.totals.balance=10;assert.equal(check().next,5);
  orders[0].record.status='Blocked';assert.equal(check().next,4);
  verified.delete('menu_client');assert.equal(check().next,3);
@@ -67,4 +68,23 @@ test('Single Add Event assigns the creating planner and leaves an unallocated Ad
   assert.ok(result.ok,result.error);
   assert.equal(result.state.events.find(e=>e.id===event.id).plannerId,expected);
  }
+});
+test('Only explicit management sign-off completes a closed event, once per verified snapshot',async()=>{
+ const {env,go}=await reconciledEvent();
+ const admin={id:'qa',role:'Admin'};
+ const route=(token,user=admin)=>portfolioRoute(new Request('https://qa.test/api/portfolio/event/event3'+(token?'/complete':''),token?{method:'POST',body:JSON.stringify({completionKey:token})}:{}),env,user,()=>true);
+ const detail=async()=>(await (await route()).json()).workflow;
+ assert.equal((await route('early')).status,409);
+ await go('Close',{reason:'Reviewed'},'GM');
+ const flow=await detail();
+ assert.equal(flow.next,6,JSON.stringify(flow));
+ assert.ok(flow.completionKey);
+ assert.equal((await route(flow.completionKey,{id:'one',role:'Standard user',planner_contact_id:'p1'})).status,403);
+ assert.equal((await route('stale')).status,409);
+ assert.equal((await route(flow.completionKey,{id:'dir',role:'Standard user',policyRole:'GM'})).status,200);
+ assert.equal((await detail()).next,-1);
+ assert.equal((await route(flow.completionKey)).status,409);
+ await go('Reopen',{reason:'Correction'},'GM');
+ assert.equal((await detail()).ready,false);
+ assert.equal((await detail()).next,6);
 });

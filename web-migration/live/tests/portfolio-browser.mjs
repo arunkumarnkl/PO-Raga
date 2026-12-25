@@ -1,10 +1,11 @@
+import {reconciledEvent} from './workflow-fixture.mjs';
 import chromium from '@sparticuz/chromium';
 import {chromium as pw} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fixture} from './account-fixture.mjs';
 import {portfolioRoute} from '../portfolio-allocation.mjs';
-const {env,db}=fixture({event:{extras:[],ccgUnit:[],bookings:{},staffing:{status:'Confirmed'}},proposal:{schedule:[{name:'Deposit',amount:25,due:'2020-01-01'}],signature:{at:'2026-12-24'}}});
+let {env,db}=fixture({event:{extras:[],ccgUnit:[],bookings:{},staffing:{status:'Confirmed'}},proposal:{schedule:[{name:'Deposit',amount:25,due:'2020-01-01'}],signature:{at:'2026-12-24'}}});
 db.exec("INSERT INTO auth_users(id,username,password_hash,role,created_at) VALUES('qa','QA Manager','unused','Admin',0)");
 db.exec("UPDATE weekly_planning_state SET payload=json_set(payload,'$.suppliers',json_array(),'$.plans',json_array(),'$.fields',json_array())");
 import {planningRoute} from '../weekly-planning.mjs';
@@ -81,6 +82,19 @@ try{
  assert.equal(await page.getByLabel('Operations lead',{exact:true}).inputValue(),'qa');
  await page.evaluate(()=>window.qaUI.open(undefined,'overview','event3'));
  assert.equal(await root.locator('[data-portfolio-assignee="drinks_po"] option:checked').textContent(),'Auto · QA Manager');
+ const closed=await reconciledEvent();
+ await closed.go('Close',{reason:'Reviewed'},'GM');
+ env=closed.env;
+ await page.evaluate(()=>window.qaUI.open(undefined,'overview','event3'));
+ const finish=root.getByRole('button',{name:'Complete Event',exact:true});
+ await finish.waitFor({timeout:3500});
+ page.once('dialog',d=>d.dismiss());
+ await finish.click();
+ assert.equal(closed.db.prepare("SELECT count(*) AS n FROM ops_operations_audit WHERE record_type='event-completion'").get().n,0);
+ page.once('dialog',d=>d.accept());
+ await finish.click();
+ await root.locator('.eventFlow li.checked').filter({hasText:'Completed '}).waitFor({timeout:3500});
+ assert.equal(await finish.count(),0);
  assert.deepEqual(errors,[]);
  console.log('Sample Event 3 overview, compact queues, details and notifications passed');
 }finally{await browser.close()}
