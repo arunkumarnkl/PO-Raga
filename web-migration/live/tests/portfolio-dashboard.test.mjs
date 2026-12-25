@@ -45,3 +45,34 @@ test("Supplier settings use the new heading and normalise only old saved labels"
  assert.match(html,/<h3 data-section-title="vendors">Suppliers &amp; Prices<\/h3>/);
  assert.match(app,/key==="vendors"&&\/\^\(\?:Venues & Suppliers\|Vendors, Venues, Contacts & Prices\)\$\/i\.test\(title\.trim\(\)\)/);
 });
+
+import {fixture} from './account-fixture.mjs';
+import {taskView,verifiedTasks} from '../portfolio-readiness.mjs';
+test('Assignment, shared queue, reviewer and administrator are separate',()=>{
+ const rule={ownerRole:'Kitchen',reviewerRole:'Planner',taskKey:'staffing'};
+ const lane=(role,r={})=>taskView(rule,r,role,'me',new Map()).lane;
+ assert.equal(lane('Admin'),'other');
+ assert.equal(lane('Kitchen'),'team');
+ assert.equal(lane('Kitchen',{assignedUserId:'me'}),'assigned');
+ assert.equal(lane('Planner'),'other');
+ assert.equal(lane('Planner',{status:'Ready for review'}),'review');
+ const proof=verifiedTasks({staffing:{status:'Confirmed'},linen:{finalised:true}},null,{supplierTasks:{orders:[{kind:'Linen',status:'revoked',mailState:'submitted'}]}});
+ assert.equal(proof.has('linen_po'),false);
+ assert.equal(taskView(rule,{status:'Blocked'},'Kitchen','me',proof).record.status,'Blocked');
+ assert.equal(taskView(rule,undefined,'Kitchen','me',proof).record.status,'Completed');
+});
+test('Sample Event 3 checks current deposit, contract and staffing without changing task history',async()=>{
+ const {db,env}=fixture({proposal:{signature:{revision:3,at:'2026-12-24'}},event:{staffing:{status:'Confirmed'}}});
+ const read=async path=>(await portfolioRoute(new Request('https://qa.test/api/portfolio/'+path),env,{role:'Admin',id:'test'},true)).json();
+ const list=await read('events?work=1');
+ assert.deepEqual(list.issues,[]);
+ assert.equal(list.events[0].pending,0);
+ assert.equal(list.events[0].booking.signed,true);
+ assert.equal(list.events[0].booking.deposit,false);
+ assert.ok(list.events[0].actions.length>0);
+ db.exec("INSERT INTO sales_receipts VALUES('qa','sample',25,'bank','qa','2026-12-25')");
+ const result=await read('event/event3');
+ assert.equal(result.booking.deposit,true);
+ assert.equal(result.tasks.find(x=>x.taskKey==='staffing').canEdit,false);
+ assert.equal(db.prepare('SELECT count(*) n FROM ops_portfolio_event_tasks').get().n,0);
+});
