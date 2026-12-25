@@ -90,3 +90,121 @@ export function binList(events,{html,td,dateText,button}){
  const day=t=>html(new Date(t*1000).toLocaleDateString("en-GB",{timeZone:"Europe/London",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}));
  return '<p>Restore selected items together before expiry. Times are shown in UK time.</p>'+(events.length?'<div class="table-scroll"><table><thead><tr><th>Event</th><th>Contents</th><th>Removed</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+events.map(e=>'<tr>'+td(html(e.no||"—")+" · "+html(dateText(e.date)))+td(html([...(e.partial?[]:["Event"]),...e.selected.map(k=>binNames[k])].join(", ")))+td(day(e.removedAt))+td(e.expires?day(e.expires):"Legacy entry")+td(e.canRestore?button("Restore","restore-event",e.id):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>Recycle Bin is empty.</p>')+button("Close","close");
 }
+
+export function allocationOptions(state,M,key){
+ const role=key==="floorAgency"?"Floor waiter":"Bar staff";
+ const active=r=>r.active!==false;
+ if(key==="barLead")return (state.staffRecords||[]).filter(r=>active(r)&&M.roleFits(role,r.role)).map(r=>[r.id,r.name]);
+ if(["floorAgency","barAgency"].includes(key))return state.teams.filter(t=>active(t)&&M.agencySupportsRole(t,role)).map(t=>[t.id,t.name]);
+}
+
+export function eventRegister(root,filters,ctx){
+ const {state,E,rights,html,button,td,table,dateText,roleAgency,month,canEditEvent,batchAssign,render}=ctx;
+ if(!rights.eventView)return;
+ filters.period??=month;
+ const year=filters.period.slice(0,4),all=filters.period.length===4;
+ const years=[...new Set([year,...state.events.map(e=>e.date.slice(0,4))])].sort();
+ const opt=(v,label,current)=>'<option value="'+html(v)+'"'+(v===current?' selected':'')+'>'+html(label)+'</option>';
+ const monthName=i=>new Date(Date.UTC(2020,i,1)).toLocaleString("en-GB",{month:"long",timeZone:"UTC"});
+ const months=Array.from({length:12},(_,i)=>opt(String(i+1).padStart(2,"0"),monthName(i),filters.period.slice(5))).join("");
+ const canChange=!!rights.batchFields?.length||rights.delete;
+ root.innerHTML='<div class="tools"><select aria-label="Event year" data-year>'+years.map(y=>opt(y,y,year)).join("")+'</select><select aria-label="Event month" data-month>'+opt("","Full year",all?"":"month")+months+'</select><input type="search" aria-label="Filter events" placeholder="Event, venue, person or supplier" value="'+html(filters.term||"")+'"><strong data-total></strong>'+
+ (rights.batchFields?.length?'<button type="button" data-edit disabled>Batch edit</button>':'')+
+ (rights.delete?'<button type="button" data-delete disabled>Move to bin</button>':'')+'</div><div data-rows></div>';
+ const q=s=>root.querySelector(s),change=()=>{filters.period=q("[data-year]").value+(q("[data-month]").value?"-"+q("[data-month]").value:"");render();};
+ q("[data-year]").onchange=q("[data-month]").onchange=change;
+ const byId=(list,id)=>list?.find(x=>x.id===id)?.name||"";
+ const events=state.events.filter(e=>e.date.startsWith(filters.period)).sort((a,b)=>a.date.localeCompare(b.date));
+ const records=events.map(e=>{
+  const s=e.staffing||{},b=e.bookings||{};
+  const fields=[E.venueFor(state,e)?.name,byId(state.people,e.plannerId),byId(state.managers,s.managerId),
+   ...["Floor waiter","Bar staff"].map(role=>byId(state.teams,roleAgency(s,role))),byId(state.staffRecords,E.staffAssignment(s,"Bar staff")),
+   e.drinkSupplier,b.CCG?.supplier,b.Linen?.supplierOverridden?b.Linen.supplier:b.CCG?.supplier||b.Linen?.supplier,b.Ice?.supplier,b.Furniture?.supplier];
+  return {e,fields,search:[e.no,e.bookingCode,e.title,e.date,...fields].join(" ").toLowerCase()};
+ });
+ const selected=new Set();
+ const picked=()=>events.filter(e=>selected.has(e.id));
+ const update=()=>{
+  const boxes=[...root.querySelectorAll("[data-check]")],master=q("[data-all]");
+  if(master){master.checked=boxes.length>0&&selected.size===boxes.length;master.indeterminate=!!selected.size&&!master.checked;}
+  q("[data-total]").textContent=selected.size?selected.size+" selected":root.querySelectorAll("[data-record]").length+" events";
+  for(const b of root.querySelectorAll("[data-edit],[data-delete]"))b.disabled=!selected.size;
+ };
+ const draw=()=>{
+  selected.clear();
+  const rows=records.filter(x=>x.search.includes((filters.term||"").trim().toLowerCase()));
+  const heads=["Date","Event","Venue","Planner","Event manager","Floor agency","Bar agency","Bar lead","Drinks","CCLG","Linen","Ice","Furniture","Actions"];
+  if(canChange)heads.unshift("Select");
+  let prior="",body="";
+  for(const {e,fields} of rows){
+   const m=e.date.slice(5,7);
+   if(all&&prior!==m)body+='<tr><th scope="rowgroup" colspan="'+heads.length+'">'+monthName(+m-1)+'</th></tr>';
+   prior=m;
+   const editable=canEditEvent(e),name=e.bookingCode||e.no||e.id;
+   body+='<tr data-record>'+(canChange?td(editable?'<input type="checkbox" data-check="'+html(e.id)+'" aria-label="Select event '+html(name)+'">':""):"")+
+    td(html(dateText(e.date)))+td(button(name,"event",e.id,"row-title")+(e.title?'<small class="sub">'+html(e.title)+'</small>':""))+
+    fields.map(x=>td(html(x||"—"))).join("")+
+    td((editable&&rights.batchFields?.length?'<button type="button" data-single="'+html(e.id)+'">Edit</button>':"")+(editable&&rights.delete?binButton(e,html):""))+'</tr>';
+  }
+  q("[data-rows]").innerHTML=body?table(heads,body,"event-allocations"):"<p>No events match this period and filter.</p>";
+  if(body&&canChange)q("thead th").innerHTML='<input type="checkbox" data-all aria-label="Select all visible events">';
+  update();
+ };
+ q("input[type=search]").oninput=ev=>{filters.term=ev.target.value;draw();};
+ root.onchange=ev=>{
+  const b=ev.target;
+  if(b.hasAttribute("data-all"))for(const c of root.querySelectorAll("[data-check]")){c.checked=b.checked;if(c.checked)selected.add(c.dataset.check);else selected.delete(c.dataset.check);}
+  else if(b.hasAttribute("data-check")){if(b.checked)selected.add(b.dataset.check);else selected.delete(b.dataset.check);}
+  update();
+ };
+ root.onclick=ev=>{
+  const b=ev.target.closest("button");if(!b)return;
+  if(b.dataset.single)batchAssign(events.filter(e=>e.id===b.dataset.single));
+  if(b.hasAttribute("data-edit"))batchAssign(picked());
+  if(b.hasAttribute("data-delete"))reviewRegisterRemoval(picked(),ctx);
+ };
+ draw();
+}
+
+function reviewRegisterRemoval(events,ctx){
+ const {api,removalURL,html,form,show,button,table,td,setBusy,done,rights}=ctx;
+ if(!rights.eventView||!rights.delete||!events.length)return;
+ const url=e=>removalURL+"/"+encodeURIComponent(e.id);
+ const label=e=>html(e.date+" · "+(e.bookingCode||e.no||e.id));
+ form("Select records · "+events.length+" events",'<p>Choose what to remove from the selected events. Protected events are skipped. You can review each event before moving anything.</p>'+
+ [["event","Planning event and embedded equipment POs"],["docs","Event Sheet and working menu"],["orders","All eligible POs"],["finance","Unbilled finance drafts"]].map(([k,v])=>'<label><input type="checkbox" name="group" value="'+k+'"> '+v+'</label>').join(""),async f=>{
+  const keys=f.getAll("group"),keepEvent=!keys.includes("event");
+  if(!keys.length)throw Error("Select at least one group.");
+  const entries=[];
+  setBusy(true);
+  try{
+   for(const e of events){
+    const p=await api(url(e));
+    const selected=p.choices.filter(c=>keys.includes(c.key==="finance"?"finance":c.key==="po"||equipmentKeys.includes(c.key)?"orders":"docs")&&c.key!=="files").map(c=>c.key);
+    const reason=p.blockers.join(" · ")||(keepEvent&&!selected.length?"No matching drafts":"");
+    entries.push({e,p,selected,reason});
+   }
+  }finally{setBusy(false);}
+  const eligible=entries.filter(x=>!x.reason);
+  const summary=table(["Event","Move to bin","Skip reason"],entries.map(({e,p,selected,reason})=>"<tr>"+td(label(e))+td(reason?"—":html([...(keepEvent?[]:["Event and embedded POs"]),...p.choices.filter(c=>selected.includes(c.key)).map(c=>c.label)].join(", ")))+td(html(reason))+"</tr>").join(""));
+  if(!eligible.length)return show("No eligible events",summary+button("Close","close"));
+  form("Review removal",summary+'<label><input type="checkbox" required name="confirm"> Confirm '+eligible.length+' events · restore within 30 days</label>',async confirmation=>{
+   if(!confirmation.has("confirm"))return;
+   let saved,count=0;
+   const issues=[];
+   setBusy(true);
+   try{
+    for(const {e,p,selected} of eligible){
+     try{
+      const fresh=await api(url(e));
+      if(!fresh.fingerprint||fresh.fingerprint!==p.fingerprint||fresh.blockers.length){issues.push(label(e)+" · changed, skipped");continue;}
+      saved=await api(url(e),{eventView:true,token:fresh.token,revision:fresh.revision,keepEvent,selected,confirm:true});
+      count++;
+     }catch(err){issues.push(label(e)+" · "+html(err.message)+". Stopped. Refresh before retrying.");break;}
+    }
+   }finally{setBusy(false);}
+   if(saved)await done(saved);
+   show("Recycle Bin",'<p>'+count+' of '+events.length+' events processed.</p>'+issues.map(x=>'<p>'+x+'</p>').join("")+button("Close","close"));
+  },{save:"Move to bin"});
+ },{save:"Preview removal"});
+}

@@ -103,3 +103,22 @@
   #po-form #po-linked-picker .dp-category-nav button{flex:0 0 138px}
  }
 }
+
+/* Weekly Planning and Event View share the planning shadow root. */
+@media screen {
+ .compact-weekly .bin-cell,.compact-weekly thead th:nth-child(16){width:54px;min-width:54px;text-align:center}
+ .bin-cell [data-op=remove],#event-register [data-op=remove]{display:inline-grid;place-items:center;min-width:34px;min-height:34px;padding:4px}
+ #event-register .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0}
+ #event-register .tools :is(select,input,button){width:auto;min-height:34px;margin:0}
+ #event-register .tools input{flex:1 1 220px}
+ #event-register .grid{max-height:65vh;overflow:auto}
+ #event-register .event-allocations{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+ #event-register :is(td,th){padding:5px 7px;border-right:1px solid #cbb481;border-bottom:1px solid #cbb481;vertical-align:middle}
+ #event-register thead th{position:sticky;top:0;z-index:2;white-space:nowrap;background:#f4ead5;color:#153932}
+ #event-register tbody th{background:#e7f2ed;text-align:left}
+ #event-register td{min-width:96px;max-width:200px;overflow-wrap:anywhere}
+ #event-register td:first-child{min-width:34px}
+ #event-register input[type=checkbox]{width:17px;height:17px;accent-color:#005445}
+ #event-register tr:has([data-check]:checked) td{background:#e8f6ed}
+ #event-register [data-delete]{color:#8a2b19}
+}

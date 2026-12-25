@@ -103,10 +103,11 @@ export async function inspectEventRemoval(db,rec,event,finance=false){
  if(po?.status==="Draft")choices.push({key:"po",label:"Linked Drinks PO "+po.po_number});
  for(const key of equipment)if(event[key])choices.push({key,label:({cclg:"CCLG",linen:"Linen",furniture:"Furniture",ice:"Ice"})[key]+" PO draft"});
  if(extras.length&&!blockers.length)choices.push({key:"finance",label:"Unbilled finance drafts ("+extras.length+")"});
- const token=await digest([rec.revision,extras,event,sheet,menus,po,related.map(r=>r.linked_table).sort()]);
- return {extras,finance,revision:rec.revision,token,choices,blockers,sheet,menu,menus,po,dependencies,args};
+ const fingerprint=await digest([extras,event,sheet,menus,po,related.map(r=>r.linked_table).sort()]);
+ const token=await digest([rec.revision,fingerprint]);
+ return {fingerprint,extras,finance,revision:rec.revision,token,choices,blockers,sheet,menu,menus,po,dependencies,args};
 }
-export function publicRemovalPreview(info){return {revision:info.revision,token:info.token,choices:info.choices,blockers:info.blockers};}
+export function publicRemovalPreview(info){return {fingerprint:info.fingerprint,revision:info.revision,token:info.token,choices:info.choices,blockers:info.blockers};}
 const validSelection=(info,selected)=>Array.isArray(selected)&&new Set(selected).size===selected.length&&selected.every(k=>info.choices.some(c=>c.key===k))&&!(selected.includes("sheet")&&selected.includes("files"));
 const activeArchive="EXISTS(SELECT 1 FROM ops_event_removal_archive WHERE id=? AND restored_at IS NULL)";
 function guards(info,event){

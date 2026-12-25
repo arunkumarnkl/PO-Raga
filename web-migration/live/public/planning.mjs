@@ -3,7 +3,7 @@ import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
-import {binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
+import {eventRegister,allocationOptions,binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
@@ -1071,15 +1071,15 @@ function orderSummary(e,kind){
 }
 
 
-function batchAssign(){
- const names={plannerId:"Planner",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
+function batchAssign(picked){
+ const names={floorAgency:"Floor agency",barAgency:"Bar agency",barLead:"Bar team lead",plannerId:"Planner",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
  const fields=rights.batchFields||[];
  if(!fields.length)return;
- const events=visiblePlanEvents(filteredPeriodEvents(viewPeriod())).filter(canEditEvent);
+ const events=picked||visiblePlanEvents(filteredPeriodEvents(viewPeriod())).filter(canEditEvent);
  if(!events.length){say("No editable events in this planning view.");return;}
- const choices=k=>k==="plannerId"?lookup(state.people):k==="managerId"?lookup(state.managers||[]):k==="teamId"?lookup(state.teams):M.contactsFor(state,M.supplierType(k==="drinkSupplier"?"Drinks":k)).map(x=>[x.name,x.name]);
+ const choices=k=>allocationOptions(state,M,k)??(k==="plannerId"?lookup(state.people):k==="managerId"?lookup(state.managers||[]):k==="teamId"?lookup(state.teams):M.contactsFor(state,M.supplierType(k==="drinkSupplier"?"Drinks":k)).map(x=>[x.name,x.name]));
  const initialRevision=revision;
- const eventRows=events.map(e=>'<tr>'+td('<input type="checkbox" name="batchEvent" value="'+html(e.id)+'" aria-label="Select event '+html(e.no)+'">')+td(html(dateText(e.date)))+td(html(e.no))+td(html(E.venueFor(state,e)?.name||""))+td(html(byId(state.people,e.plannerId)?.name||"Unassigned"))+'</tr>').join("");
+ const eventRows=events.map(e=>'<tr>'+td('<input type="checkbox" name="batchEvent" '+(picked?'checked ':'')+'value="'+html(e.id)+'" aria-label="Select event '+html(e.no)+'">')+td(html(dateText(e.date)))+td(html(e.no))+td(html(E.venueFor(state,e)?.name||""))+td(html(byId(state.people,e.plannerId)?.name||"Unassigned"))+'</tr>').join("");
  const markup='<p>Select events in the current filtered planning view (up to 200), then choose one or more allocations. Blank allocation controls leave the field unchanged.</p><div class="tools"><label><input type="checkbox" id="batch-select-all"> Select all visible events</label></div>'+
  table(["Select","Date","Event No","Venue","Planner"],eventRows,"compact-weekly")+
  '<h3>Allocation fields</h3>'+fields.map(k=>select("batch_"+k,names[k],[["","No change"],...choices(k)],"")).join("")+
@@ -1088,7 +1088,7 @@ function batchAssign(){
  form("Batch Assign · Event Planning",markup,async f=>{
   const eventIds=f.getAll("batchEvent"),allocations=Object.fromEntries(fields.map(k=>[k,val(f,"batch_"+k)]).filter(([,v])=>v));
   if(!eventIds.length||eventIds.length>200||!Object.keys(allocations).length)throw Error("Select 1–200 events and at least one allocation.");
-  const input={revision:initialRevision,eventIds,allocations,overwrite:f.has("batchOverwrite")};
+  const input={eventView:!!picked,revision:initialRevision,eventIds,allocations,overwrite:f.has("batchOverwrite")};
   busy=true;
   let result;
   try{result=await api("/api/planning/batch-assign",{...input,action:"preview"});}
@@ -1137,8 +1137,10 @@ function staffingWorkspace(){
  (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article class="ops-queue-row"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(canNotifyStaff()&&!notRequired?button("Email","email-staffing",e.id)+button("WhatsApp","whatsapp-staffing",e.id):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
  '</div>';
 }
+const eventFilters={};
 function eventViewSwitch(){
- return '<div class="event-view-toggle" role="group" aria-label="Event Planning view">'+[["planning","▦ Planning View"],["folder","▱ Folder View"]].map(([id,label])=>button(label,"event-view",id,eventView===id?"primary":"secondary").replace('data-op=','aria-pressed="'+(eventView===id)+'" data-op=')).join("")+(rights.delete?button("Recycle Bin","removed-events"):"")+'</div>';
+ if(!rights.eventView&&eventView==="register")eventView="planning";
+ return '<div class="event-view-toggle" role="group" aria-label="Event Planning view">'+[["planning","▦ Planning View"],...(rights.eventView?[["register","Event View"]]:[]),["folder","▱ Folder View"]].map(([id,label])=>button(label,"event-view",id,eventView===id?"primary":"secondary").replace('data-op=','aria-pressed="'+(eventView===id)+'" data-op=')).join("")+(rights.delete?button("Recycle Bin","removed-events"):"")+'</div>';
 }
 function chooseFolder(e){
  if(!e)return;
@@ -2175,7 +2177,8 @@ function render() {
   if(!embedded&&!menus.some(x=>x[0]===tab))tab="Plan";
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
-  $("screen").innerHTML=tab==="Plan"?eventViewSwitch()+(eventView==="folder"?folderView():planViewV2()):tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  $("screen").innerHTML=tab==="Plan"?eventViewSwitch()+(eventView==="folder"?folderView():eventView==="register"?'<section id="event-register"></section>':planViewV2()):tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  if(tab==="Plan"&&rights.eventView&&eventView==="register")eventRegister($("event-register"),eventFilters,{state,E,M,rights,html,button,td,table,form,show,say,dateText,api,removalURL,batchAssign,canEditEvent,roleAgency,month,render,setBusy:v=>busy=v,done:async saved=>{load(saved,state.selected);close();await renderSelected();changes?.postMessage("planning-updated");}});
   cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
    if(tab==="Plan"&&eventView==="planning")resizePlanningColumns();
 
@@ -2195,7 +2198,7 @@ host.addEventListener("click",ev=>{
   switch(op){
    case "po-document-mode":if(DOCUMENT_VIEWS.includes(id)){poDocumentMode=id;writeDocumentView(cfg.getProfile?.(),"po",id);render();}break;
    case "po-document-step":{const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+Number(id)];if(next){poSlideKind=next;render();}break;}
-   case "event-view":if(["planning","folder"].includes(id)){setEventView(id);render();}break;
+   case "event-view":if(["planning","folder"].includes(id)||id==="register"&&rights.eventView){setEventView(id);render();}break;
    case "event-folder-open":if(e){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);setEventView("folder");render();}break;
    case "event-folder-select":if(e){chooseFolder(e);render();}break;
    case "event-folder-reset":folderYear="";folderMonth="";folderSearch="";folderEventId="";render();break;

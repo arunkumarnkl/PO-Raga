@@ -44,3 +44,23 @@ test("permissions default to Admin and require Planning edit, overwrite separate
  assert.equal(can({role:"Planner",permissions:normalized},"batchAssignOverwrite","edit"),false);
  assert.throws(()=>normalizePermissions({...p,planning:["view"]},"Planner"));
 });
+
+import {eventViewAccess} from "../weekly-planning.mjs";
+test("Event View requires planning access and a Director, admin or operations identity",()=>{
+ for(const [role,policyRole,expected] of [["GM","GM",true],["OPM","Admin",true],["OPM","Standard user",true],["Finance","Finance",false],["Planner","Planner",false]]){
+  assert.equal(eventViewAccess({policyRole,permissions:defaults(policyRole)},role),expected);
+ }
+ assert.equal(eventViewAccess({policyRole:"GM",permissions:{...defaults("GM"),planning:[]}},"GM"),false);
+});
+test("role agencies and named bar lead stay separate from general staffing",()=>{
+ const original=event("e");
+ const context={view:{...view,staffRecords:[{id:"lead",agencyId:"bar"}]}};
+ const changes={floorAgency:"floor",barAgency:"bar",barLead:"lead"};
+ const updated=buildBatchAssignments([original],changes,context).updates.get("e");
+ assert.equal(updated.staffing.teamId,"");
+ assert.deepEqual(updated.staffing.roleAgencies,{"Floor waiter":"floor","Bar staff":"bar"});
+ assert.equal(updated.staffing.assignments["Bar staff"],"lead");
+ assert.equal(buildBatchAssignments([updated],{barAgency:"other"},{...context,overwrite:true}).updates.size,0);
+ assert.equal(buildBatchAssignments([{...original,barShifts:[{}]}],{barLead:"lead"},context).updates.size,0);
+ assert.equal(buildBatchAssignments([original],changes,{...context,locked:new Set(["e"])}).updates.size,0);
+});

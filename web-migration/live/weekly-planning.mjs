@@ -1412,18 +1412,22 @@ export async function createPlanningEventFromSheet(db,session,access,request,fro
 }
 
 
-const BATCH_FIELDS={plannerId:"Planner",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
+const allocationRoles={floorAgency:"Floor waiter",barAgency:"Bar staff",barLead:"Bar staff"};
+export const eventViewAccess=(session,role)=>["OPM","GM"].includes(role)&&can(session,"planning");
+const BATCH_FIELDS={floorAgency:"Floor agency",barAgency:"Bar agency",barLead:"Bar team lead",plannerId:"Planner",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
 function batchFieldRights(session,role){
  if(!["OPM","GM","Planner"].includes(role)||!can(session,"planning","edit")||!can(session,"batchAssign","edit"))return [];
- return Object.keys(BATCH_FIELDS).filter(k=>k==="plannerId"?role!=="Planner":
+ return Object.keys(BATCH_FIELDS).filter(k=>Object.hasOwn(allocationRoles,k)?eventViewAccess(session,role)&&can(session,"staffTiming","edit"):k==="plannerId"?role!=="Planner":
   ["managerId","teamId"].includes(k)?can(session,"staffTiming","edit"):
   k==="drinkSupplier"?role==="OPM"&&can(session,"orders","edit"):can(session,"orders","edit"));
 }
 function batchRights(session,role){
  const batchFields=batchFieldRights(session,role);
- return {batchFields,batchOverwrite:batchFields.length>0&&can(session,"batchAssignOverwrite","edit")};
+ return {eventView:eventViewAccess(session,role),batchFields,batchOverwrite:batchFields.length>0&&can(session,"batchAssignOverwrite","edit")};
 }
 function batchChoices(view,k){
+ if(k==="barLead")return (view.staffRecords||[]).filter(r=>r.active!==false&&M.roleFits("Bar staff",r.role)).map(x=>[x.id,x.name]);
+ if(Object.hasOwn(allocationRoles,k))return view.teams.filter(t=>t.active!==false&&M.agencySupportsRole(t,allocationRoles[k])).map(x=>[x.id,x.name]);
  if(k==="plannerId")return view.people.map(x=>[x.id,x.name]);
  if(k==="managerId")return view.managers.map(x=>[x.id,x.name]);
  if(k==="teamId")return view.teams.map(x=>[x.id,x.name]);
@@ -1455,6 +1459,18 @@ export function buildBatchAssignments(events,allocations,{view,overwrite=false,l
    const value=allocations[k];
    if(k==="plannerId"){
     changed=consider(k,e.plannerId,value,general,()=>{e.plannerId=value;})||changed;
+   }else if(Object.hasOwn(allocationRoles,k)){
+    const staff=e.staffing||{},role=allocationRoles[k],lead=k==="barLead",floor=k==="floorAgency";
+    const prior=lead?E.staffAssignment(staff,role):staff.roleAgencies?.[role]||(!floor&&staff.roleAgencies?.Bartender)||"";
+    const shifts=floor?e.waiterShifts:e.barShifts;
+    const person=view.staffRecords?.find(r=>r.id===(lead?value:E.staffAssignment(staff,role)));
+    const agency=lead?staff.roleAgencies?.[role]||staff.roleAgencies?.Bartender:value;
+    const reason=general||(!staffingEditable.has(staff.status)?"Staffing confirmed":shifts?.length?"Review existing shifts individually":
+      person?.agencyId&&agency&&person.agencyId!==agency?"Staff and agency do not match":"");
+    changed=consider(k,prior,value,reason,()=>{
+     const field=lead?"assignments":"roleAgencies";
+     e.staffing={...staff,[field]:{...staff[field],[role]:value}};
+    })||changed;
    }else if(k==="teamId"||k==="managerId"){
     const s=e.staffing||{};
     const reason=general||(!staffingEditable.has(s.status)?"Staffing already confirmed, awaiting confirmation or not editable":"");
@@ -1503,6 +1519,7 @@ async function batchAssignRoute(request,db,session,access){
  if(!input||!["preview","apply"].includes(input.action)||!Array.isArray(input.eventIds)||!input.eventIds.length||input.eventIds.length>200||
   new Set(input.eventIds).size!==input.eventIds.length||input.eventIds.some(id=>typeof id!=="string"||!idPattern.test(id))||
   !input.allocations||typeof input.allocations!=="object"||Array.isArray(input.allocations))return fail("INVALID_BATCH");
+ if(input.eventView&&!eventViewAccess(session,access.role))return fail("ROLE_FORBIDDEN",403);
  const allocations=Object.fromEntries(Object.entries(input.allocations));
  if(!Object.keys(allocations).length||Object.keys(allocations).some(k=>!fields.includes(k))||
   Object.values(allocations).some(v=>typeof v!=="string"||!v.trim()||v.length>160))return fail("INVALID_BATCH_ALLOCATION");
@@ -1593,6 +1610,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    info.choices=info.choices.filter(c=>permitted(c.key));
    if(method==="GET")return json({ok:true,...publicRemovalPreview(info)});
    const input=await request.json();
+   if(input?.eventView&&!eventViewAccess(session,access.role))return fail("ROLE_FORBIDDEN",403);
    if(Array.isArray(input?.selected)&&input.selected.some(k=>!permitted(k)))return fail("ROLE_FORBIDDEN",403);
    return response(await archiveEventRemoval(db,rec,event,info,input,session.id));
   }catch(e){return fail(/^EVENT_|^INVALID_EVENT_REMOVAL/.test(e.message)?e.message:"EVENT_REMOVAL_SCHEMA_REVIEW",409);}
