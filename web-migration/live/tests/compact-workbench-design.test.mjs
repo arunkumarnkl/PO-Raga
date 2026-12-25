@@ -20,7 +20,7 @@ test("PO layout retains editable quantity, supplier routing, and calculation tot
  assert.match(ui,/label\.colSpan=4\+displayed\.length/);
  assert.match(template,/class="po-product-col">Supplier \/ product<\/th>/);
  assert.doesNotMatch(template,/class="po-source-col"/);
- assert.match(ui,/tr\.append\(makeInput\(row,"Order Qty",row\.quantity\)\)/);
+ assert.match(ui,/const orderCell=makeInput\(row,"Order Qty",row\.quantity\);[\s\S]*?if\(sessionFilter\)[\s\S]*?input\.readOnly=true[\s\S]*?tr\.append\(orderCell\)/);
  assert.match(ui,/line\.append\(select,text\)/);
  assert.doesNotMatch(ui,/sourceCell\.append\(select\)/);
  assert.match(ui,/sourceOverrides\[row\.id\]=select\.value/);

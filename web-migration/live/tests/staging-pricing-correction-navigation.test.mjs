@@ -67,6 +67,6 @@ test("known Event Sheet errors and validation warnings route only through existi
  assert.match(ops,/MEAL_SERVICE_REQUIRED\/,"details"/);
  assert.match(ops,/nav.click\(\);if\(state.eventSectionView!==tab\)return false/);
  assert.match(ops,/if\(!routeEventCorrection\(e\)\)errorPopup/);
- assert.match(ops,/link.onclick=\(\)=>\{if\(tab\)root.querySelector/);
- assert.match(session,/button.onclick=\(\)=>focusCorrectionField\(field,message\)/);
+ assert.match(ops,/field:start[\s\S]*?field:end[\s\S]*?fieldGuide\(warning,form\)\.update\(issues\)/);
+ assert.match(session,/issues\.push\(\{message,field\}\)[\s\S]*?fieldGuide\(target,form\)\.update\(editable\?issues:\[\]\)/);
 });
