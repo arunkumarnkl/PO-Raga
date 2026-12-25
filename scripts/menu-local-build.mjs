@@ -51,6 +51,19 @@ const integratedWorkspaceStyle=`<style id="raga-integrated-workspace-layout">
  #lab-workspace[data-combined=yes] #lab-original-theme-gallery h2{font:600 16px Georgia;color:#614619}
  #lab-workspace[data-combined=yes] #lab-original-theme-gallery p{line-height:1.45;color:#5e574a;margin:6px 0 12px}
 }
+#lab-workspace[data-combined=yes] .lab-format-tiles{display:flex!important;gap:5px!important}
+#lab-workspace[data-combined=yes] .lab-format-tiles button{flex:1;min-width:0;padding:6px 1px!important;line-height:0;border-radius:6px}
+#lab-workspace[data-combined=yes] .lab-format-tiles button[aria-pressed=true]{background:#513b18!important;color:white!important}
+#lab-workspace[data-combined=yes] #lab-design-formats{padding:10px;border-color:#ddcfae}
+#lab-workspace[data-combined=yes] #lab-design-formats h3{margin:6px 0;font-size:14px}
+#lab-workspace[data-combined=yes] #lab-design-formats .tag-quick:not([hidden]){display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:13px}
+#lab-workspace[data-combined=yes] #lab-design-formats .tag-quick select{margin:0!important;width:auto!important}
+#lab-workspace[data-combined=yes] #studio-jobs{padding:9px;margin:6px 0}
+#studio-jobs .lab-batch-row{grid-template-columns:18px 1fr 48px 81px;gap:4px;min-height:36px;font-size:12px}
+#studio-jobs .lab-batch-row select{width:100%;padding:4px;font-size:11px}
+#studio-jobs .lab-batch-row input{margin:0}
+#studio-jobs .batch-head{font-weight:bold;color:#695127}
+#studio-jobs button{padding:6px 10px;background:#f2dfa6;border-radius:5px}
 </style>`;
 export function integratedHtml(original,logo){
  let h=makePreviewHtml(original);
@@ -61,6 +74,27 @@ export function integratedHtml(original,logo){
  h=once(h,'async function loadGitHubCompanyLogo() {',`async function loadGitHubCompanyLogo() { state.sharedCompanyLogo='data:image/png;base64,${logo}';applySharedLogos();renderPreview();return true;`);
  // Suppress the unsupported original file picker in linked-only workspace.
  h=once(h,'<label>Open saved-menu preview file','<label hidden>Open saved-menu preview file');
+ h=once(h,'for(const record of group.rows){',`for(const record of group.rows.flatMap(row=>{
+   if(!target.dataset.tagPreview)return [row];
+   const count=Number(target.dataset.tagPreview==='saved'?row.item.tagCopies?.[fmt]??1:target.dataset.tagPreview);
+   return Array.from({length:Number.isInteger(count)&&count>=1&&count<=4?count:1},()=>row);
+ })){ `);
+ h=once(h,'used<=height+2-reserve','used<=height+(fmt==="foldtags-grid"?-1:2)-reserve');
+ // Retry a crowded fold panel with a smaller brand mark before refusing to print.
+ h=once(h,'if(!fitTagLabel(label)){',`let fits=fitTagLabel(label);
+ if(!fits&&fmt==='foldtags-grid'){
+   const body=label.querySelector('[data-label-body]');
+   const logo=body.previousElementSibling;
+   logo.style.marginBottom='1px';
+   body.querySelector('[data-label-text]').style.gap='1px';
+   for(const height of [32,24,18]){
+     for(const img of logo.querySelectorAll('img')){
+       img.style.maxHeight=height+'px';img.style.width='auto';img.style.maxWidth='100%';img.style.display='block';
+     }
+     if(fitTagLabel(label)){fits=true;break;}
+   }
+ }
+ if(!fits){`);
  h=once(h,'</head>',integratedWorkspaceStyle+'</head>');
  return h;
 }

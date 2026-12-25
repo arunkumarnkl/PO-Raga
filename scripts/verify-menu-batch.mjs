@@ -4,8 +4,21 @@ import {buildLocalMenuAssets} from './menu-local-build.mjs';
 import {PRODUCTION_ORIGIN as origin} from '../web-migration/live/public/menu-staging-origin.mjs';
 buildLocalMenuAssets();
 const {MENU_LOCAL_ASSETS:files}=await import('./menu-local-assets.generated.mjs');
-const {chromium}=createRequire(import.meta.url)('playwright');
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true});
+const require=createRequire(import.meta.url);
+if(process.env.CHECK_DEPLOYED_STUDIO==='1'){
+ for(const key of ['index.html','lab-bridge.mjs']){
+  const res=await fetch(origin+'/__menu-local/'+key,{redirect:'error',signal:AbortSignal.timeout(20000)});
+  assert.equal(res.status,200);
+  const source=await res.text();
+  assert.ok(source===files[key],'Production renderer mismatch: '+key);
+  files[key]=source;
+ }
+ console.log('Production HTML and bridge matched. Running isolated print checks.');
+}
+const bundled=process.env.STUDIO_CI_BROWSER==='1';
+const {chromium}=require(bundled?'playwright-core':'playwright');
+const runtime=bundled?require('@sparticuz/chromium'):null;
+const browser=await chromium.launch({args:runtime?.args,executablePath:runtime?await runtime.executablePath():process.env.CHROMIUM_PATH||undefined,headless:true});
 try{
 const ctx=await browser.newContext();
 await ctx.route('**/*',async route=>{
@@ -27,15 +40,33 @@ await page.evaluate(async formats=>{
  const {openIntegratedRenderer}=await import('/menu-renderer-direct.mjs');
  const sessions=[{id:'lunch',name:'Lunch',serviceMode:'Buffet'},{id:'live',name:'Live Station',serviceMode:'Live Station'},{id:'dinner',name:'Dinner',serviceMode:'Plated Service'}];
  const items=formats.map((f,i)=>({id:'qa'+i,name:'Saffron Rice '+(i+1),sessionId:i===1?'live':i===2?'dinner':'lunch',menuCourse:i===1?'Live Station':i===2?'Main Course':'Other',category:'Rice',dietaryType:'vegetarian',allergens:['Milk'],mayContain:['Nuts'],draftPrintFormats:[f],draftTagCopies:i>2?{[f]:2}:{}}));
+ items[4].name='Char Grilled Broccoli, Asparagus and Carrots with Lemon Gravy and Toasted Sesame Seeds';
+ items[4].allergens=['Sesame'];items[4].mayContain=[];
  const savedDraft={format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot:{format:'ragasaan-event-v2',title:'Synthetic QA',name:'Synthetic QA',venue:'Test hall',date:'2026-12-23',sessions,items},designs:{}};
  window.fixture=savedDraft;
  await openIntegratedRenderer(async()=>{return {savedDraft,draftRevision:1,workingPrintReady:true}},window,async()=>({revision:2}),{mount:document.body.appendChild(document.createElement('div')),printStudio:true,workspaceMode:'combined'});
 },formats);
 const frame=page.frames().find(f=>f.url().includes('__menu-local'));
 assert.ok(frame);
+for(const [i,f] of formats.entries()){
+ const icon=frame.locator('[data-print-format="'+f+'"]');
+ await icon.click();
+ assert.equal(await icon.locator('svg').count(),1);
+ if(i>2){
+  await frame.locator('.tag-quick select').selectOption('2');
+  assert.equal(await frame.locator('.paper-a8-single,.paper-foldtags-single,.paper-a6-single,.paper-canape-single').count(),2);
+ }
+ await frame.locator('#lab-print-selected').click();
+ const proof=await frame.evaluate(()=>window.qaResult);
+ assert.ok(proof,f);
+ assert.equal(proof.cards,i>2?2:0);
+ assert.equal(proof.sheets,i===2?2:1);
+ if(i===4){assert.match(proof.text,/Toasted Sesame Seeds/i);assert.match(proof.text,/VSesame/);}
+ console.log('Individual print passed',f);
+ await frame.evaluate(()=>{window.qaResult=null;window.dispatchEvent(new Event('afterprint'));});
+}
 await frame.locator('#studio-jobs > summary').click();
-const batch=frame.locator('details.lab-print-block');
-await batch.locator('summary').click();
+const batch=frame.locator('#studio-jobs');
 const qty=batch.locator('input[type=number]');
 const prepare=batch.getByText('Prepare print jobs',{exact:true}),next=batch.getByText('Print next job / PDF');
 await qty.nth(3).fill('3');

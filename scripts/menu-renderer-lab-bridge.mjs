@@ -676,7 +676,7 @@ function showEditors(){
  if(!isSummary&&editing&&designMode==='basic')syncQuickDesign();
  if(workspaceMode==='combined'){
   workspace.dataset.combined='yes';workTabs.hidden=true;
-  if(studioPrint.parentNode!==styleSlot){formatPickers.prepend(sessionPick);formatPickers.after(studioPrint);studioPrint.append(printRail,printBox);canvasTools.append(galleryToggle);}
+  if(studioPrint.parentNode!==styleSlot){setupCompactPrint();formatPickers.prepend(sessionPick);formatPickers.after(studioPrint);studioPrint.append(batchNote,batchRows,batchStart,batchNext,batchStatus);studioPrint.after(printBox);canvasTools.append(galleryToggle);}
   positionGallery();printRail.hidden=printBox.hidden=false;
   if(sessionPick.options.length===1)for(const m of eventSessions)sessionPick.add(new Option(m.name,m.id));
  }
@@ -881,7 +881,7 @@ const matchesSession=i=>workspaceMode!=='combined'||printReviewOnly||!sessionPic
 const formatUI=new Map();let printJobs=[];
 function selectFormat(f){selector.value=f;selector.dispatchEvent(new Event('change'));}
 function invalidateBatch(){
- printJobs=[];batchNext.hidden=true;batchStatus.textContent='Select Prepare print jobs to use these quantities.';
+ printJobs=[];batchNext.hidden=true;batchStatus.textContent='';
 }
 function syncQuantity(f,value,include){
  formatCopies.set(f,value);
@@ -895,6 +895,37 @@ function startFormatPrint(f){
  if(!draftProofEnabled()||proofButton.disabled||selector.value!==f)throw Error('Select a printable format with assigned dishes.');
  printDraftProof();
  proofNote.textContent=workingPrintReady?'Print dialogue opened.':'Watermarked draft proof only.';
+}
+let compactPrint=false;
+const symbols={
+ 'a4':'M5 2H15L19 6V22H5Z M14 2V7H19 M8 11H16 M8 15H16 M8 19H13',
+ 'a4-live':'M3 16H21 M5 16A7 7 0 0 1 19 16 M12 9V6 M10 6H14 M2 19H22 M6 5L5 3 M18 5L19 3',
+ 'half-a4':'M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20 M5 9H9 M15 9H19 M5 13H9 M15 13H19',
+ 'foldtags-grid':'M2 19L7 5H18L22 19Z M7 5L11 19 M12 11H17 M13 14H18',
+ 'a8-grid':'M3 6H21V18H3Z','a6-grid':'M5 3H19V21H5Z',
+ 'canape-grid':'M5 22V2L21 6L5 12 M2 22H8'
+};
+const tagQuick=document.createElement('label'),quickCount=document.createElement('select');
+function setupCompactPrint(){
+ compactPrint=true;
+ studioHeading.textContent='Batch print';printTitle.textContent='Dish formats & saved copies';
+ tagQuick.className='tag-quick';tagQuick.append('Tags per dish',quickCount);formatPickers.append(tagQuick);
+ for(const v of ['','1','2','3','4'])quickCount.add(new Option(v||'Saved counts',v));
+ quickCount.onchange=()=>{const input=formatUI.get(selector.value).perDish;input.value=quickCount.value;input.dispatchEvent(new Event('change'));};
+ batchNote.textContent='One print dialogue per selected format.';
+ const head=document.createElement('div');head.className='lab-batch-row batch-head';
+ for(const title of ['','Format','Sets','Per dish']){const span=document.createElement('span');span.textContent=title;head.append(span);}
+ batchRows.prepend(head);
+ for(const [f,{tile,perDish,check}] of formatUI){
+  const label=formatLabels[f];
+  if(perDish){const field=perDish.parentNode;perDish.options[0].text='Saved';check.parentNode.append(perDish);field.remove();perDish.addEventListener('change',()=>{if(selector.value===f){quickCount.value=perDish.value;draw();}});}
+  tile.title=label;tile.setAttribute('aria-label',label);
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  for(const [key,val] of Object.entries({viewBox:'0 0 24 24',width:25,height:25,fill:'none',stroke:'currentColor','stroke-width':1.5,'stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,val);
+  path.setAttribute('d',symbols[f]);svg.append(path);
+  if(f==='a8-grid'||f==='a6-grid'){const t=document.createElementNS(ns,'text');t.setAttribute('x','12');t.setAttribute('y','15');t.setAttribute('text-anchor','middle');t.setAttribute('style','font:bold 8px Arial;fill:currentColor;stroke:none');t.textContent=label.slice(0,2);svg.append(t);}
+  tile.replaceChildren(svg);
+ }
 }
 for(const [f,label] of Object.entries(formatLabels)){
  const tile=button(label);tile.dataset.printFormat=f;tile.addEventListener('click',()=>selectFormat(f));tileGrid.append(tile);
@@ -943,6 +974,12 @@ batchNext.addEventListener('click',()=>{
 function showFormatActions(){
  formatActions.hidden=true;formatPickers.hidden=!printStudio||workView!=='style'||printReviewOnly;printRail.hidden=!printStudio||(workspaceMode!=='combined'&&workView!=='print')||printReviewOnly;
  previewSelect.value=selector.value;
+ if(compactPrint){
+  formatHeading.textContent=formatLabels[selector.value]||'Format';
+  const current=formatUI.get(selector.value)?.perDish;
+  tagQuick.hidden=!current;quickCount.value=current?.value||'';
+  for(const [f,u] of formatUI)u.check.parentNode.hidden=!formatHasDishes(f);
+ }
  for(const [f,u] of formatUI){u.tile.hidden=workspaceMode==='combined'&&!formatHasDishes(f);u.tile.setAttribute('aria-pressed',String(f===selector.value));const okay=draftProofEnabled()&&formatHasDishes(f);u.pdf.disabled=u.print.disabled=u.check.disabled=u.qty.disabled=!okay;if(u.perDish)u.perDish.disabled=!okay;if(!okay)u.check.checked=false;}
 }
 const servicePrint=()=>productionPrintAllowed(new URL(location.href).origin,printReviewOnly)&&proofReview?.productionPrintReady===true&&new URLSearchParams(location.search).get('production-print')==='1';
@@ -981,7 +1018,11 @@ function printDraftProof(){
  try{
   renderPrintCopies(root);
   const sheets=[...root.querySelectorAll(':scope > .print-sheet')];
-  if(!sheets.length||hasMenuPrintOverflow(root))throw Error('Original layout is empty or overflows. Correct the design before printing a proof.');
+  if(!sheets.length)throw Error('No pages to print for this selection.');
+  if(hasMenuPrintOverflow(root)){
+   const dish=root.querySelector('[data-overflow-warning][data-label-dish-uid] [data-print-dish-field="name"]');
+   throw Error(dish?'Text does not fit. Shorten the print name for '+dish.textContent:'Text exceeds the page. Adjust the layout before printing.');
+  }
   const cards=[...root.querySelectorAll('.paper-a8-single,.paper-foldtags-single,.paper-a6-single,.paper-canape-single')];
   if(!workingPrintReady)for(const node of [...sheets,...cards]){
    const stamp=document.createElement('span');stamp.className='lab-proof-stamp';stamp.textContent='DRAFT — NOT FOR SERVICE';node.style.position='relative';node.append(stamp);
@@ -1082,7 +1123,10 @@ function draw(){
  }
  // Only render dishes eligible for the selected format according to original rules.
  for(const item of eventRecords){const meal=eventSessions.find(s=>s.id===item.sessionId);item.printFormats=matchesSession(item)&&meal&&ragaAllowedFormats(meal,item.menuCourse).includes(fmt)&&(printReviewOnly?Array.isArray(item.draftPrintFormats)&&item.draftPrintFormats.includes(fmt):!Array.isArray(item.draftPrintFormats)||item.draftPrintFormats.includes(fmt))?[fmt]:[];item.tagCopies={...(item.draftTagCopies||{})};}
- normalizeEventFormatRecords();if(paper.parentNode!==output)output.replaceChildren(paper);applyLogoPreview();setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)schedulePrintFit();
+ normalizeEventFormatRecords();if(paper.parentNode!==output)output.replaceChildren(paper);applyLogoPreview();
+ if(workspaceMode==='combined'&&draftProofEnabled()&&tagFormatsForPrint.has(fmt))paper.dataset.tagPreview=formatUI.get(fmt)?.perDish?.value||'saved';
+ else delete paper.dataset.tagPreview;
+ setLayout(fmt);if(canEditCanvas())enableDraftCanvas();else readOnly(paper);showEditors();syncLogoPanel();if(printStudio)schedulePrintFit();
  const n=eventRecords.filter(x=>x.printFormats.includes(fmt)).length;
  status.textContent=n?('Original '+selector.selectedOptions[0].text+' · '+n+' selected / eligible dishes'+(printReviewOnly?' · READ-ONLY REVIEW':' · DRAFT')):'No dishes in this saved menu are eligible for this format. Choose another menu or format.';
  if(n&&workspaceMode==='combined'&&!printReviewOnly)status.textContent='';
