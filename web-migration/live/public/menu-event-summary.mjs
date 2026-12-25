@@ -39,7 +39,7 @@ export async function resolveEventMenuSummary(call,id,revision,saved,{allowSourc
 }
 const messages={unsaved:'Save the Event Sheet first.',empty:'No linked Pro menu has been saved for this Event Sheet revision. Open Menu Entry and save the draft.',stale:'The saved Pro menu belongs to an older Event Sheet revision. Review and save the current menu before using its allergen summary.',unavailable:'Menu summary unavailable. Review the saved menu and its declarations.'};
 const display=a=>a.length?a.map(esc).join(', '):'⚠';
-export const menuAllergenLegend="Declared allergens first · MC = may contain. ⚠ = missing declaration. Check with the catering team before service.";
+export const menuAllergenLegend="Declared allergens first · MC = may contain. Blank MC = no entries recorded. ⚠ = missing declaration. Check with the catering team before service.";
 const allergenLegend='<p class="ops-allergen-legend">'+esc(menuAllergenLegend)+'</p>';
 const allergenLine=d=>'<div class="ops-allergen-line"><span class="ops-menu-declared" title="Declared allergens">'+display(d.declared||[])+'</span>'+(d.may?.length?' · <span class="ops-menu-may" title="May contain">MC: '+display(d.may)+'</span>':'')+'</div>';
 

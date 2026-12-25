@@ -80,7 +80,7 @@ test('Course headings show the correct serving style once, dishes keep one expli
   assert.match(html,/title="Declared allergens">Milk<\/span> · <span[^>]*>MC: Nuts/);
   assert.match(html,/title="Declared allergens">⚠<\/span><\/div>/);
   assert.doesNotMatch(html,/MC: No entries recorded|>D: /);
-  assert.match(html,/MC = may contain. ⚠ = missing declaration/);
+  assert.match(html,/MC = may contain. Blank MC = no entries recorded. ⚠ = missing declaration/);
   assert.match(html,/An empty declaration is not confirmation/);
  }
 });
