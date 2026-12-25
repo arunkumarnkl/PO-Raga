@@ -1,4 +1,4 @@
-import {combineTaskAlerts,sameSummaryScope} from "./task-overview-summary.mjs";
+import {portfolioAlert,deadlineSeverity,combineTaskAlerts,sameSummaryScope} from "./task-overview-summary.mjs";
 import {errorPopup} from "./save-notice.mjs";
 const CATEGORY_ORDER=["Event Sheet","Menu","Venue","Staffing","Orders","Warehouse","Finance"];
 export function groupPortfolioTasks(tasks){
@@ -96,7 +96,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    const pages=[];let first;
    try{
     for(let i=0;i<5;i++){
-     const result=await call("/api/ops/tasks?view="+v+"&notifications=1&page="+i+(first?"&from="+encodeURIComponent(first.range.from)+"&to="+encodeURIComponent(first.range.to):""));
+     const result=await call("/api/ops/tasks?view="+v+"&notifications=1&upcoming=1&page="+i+(first?"&from="+encodeURIComponent(first.range.from)+"&to="+encodeURIComponent(first.range.to):""));
      if(next!==getProfile())return [];
      if(first&&!sameSummaryScope(first,result,i))throw Error();
      first??=result;pages.push(result.alerts);if(!result.hasMore)break;
@@ -109,18 +109,16 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   })]);
   const list=x.events||[],alerts=lists.flat();
   if(next.proposalAccess)for(const a of x.approvals||[])alerts.push({proposal:a.id,label:(a.stage==="Signed"?"Signed proposal":"Contract change")+" · "+a.title,severity:"Review",date:a.date});
+  const clock=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"}).format(new Date()),day=today();
   for(const e of list){
    const a=e.actions||[];
    for(const t of a){
-    if(t.status==="Blocked"||t.lane==="review"||t.lane==="assigned"||t.lane==="team"&&e.date<=today()){
-     alerts.push({...t,eventId:e.id,severity:t.status==="Blocked"?"Blocked":t.lane==="review"?"Review":t.lane==="team"?"Team":"Assigned"})
-    }
+    const alert=portfolioAlert(e,t,day,clock);if(alert)alerts.push(alert);
    }
-   if(x.role==="Admin"&&a.some(t=>t.unassigned&&t.status==="Not started"))alerts.push({label:a.filter(t=>t.unassigned&&t.status==="Not started").length+" unassigned tasks",eventId:e.id,severity:"Allocate",allocate:true});
-   if(e.booking?.deposit===false&&e.booking.due&&e.booking.due<=today())alerts.push({label:"Deposit outstanding",eventId:e.id,severity:e.booking.due===today()?"today":"overdue",workspace:"finance",dueDate:e.booking.due});
-   if(["Needs review","Needs reprint"].includes(e.dispatch))alerts.push({label:"Warehouse · "+e.dispatch,eventId:e.id,severity:"Review",workspace:"dispatch"});
+   const severity=deadlineSeverity(e.booking?.due,today());
+   if(e.booking?.deposit===false&&severity)alerts.push({label:"Deposit outstanding",eventId:e.id,severity,workspace:"finance",dueDate:e.booking.due});
   }
-  const priority=["Blocked","overdue","today","Review","Assigned","Team","Allocate"];
+  const priority=["overdue","today","Review","upcoming"];
   alerts.sort((a,b)=>priority.indexOf(a.severity)-priority.indexOf(b.severity));
   return {events:list,role:x.role,alerts,warnings:[...x.issues||[],...warnings]};
  }
@@ -155,7 +153,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   const root=$("dashboard-portfolio-root");root.textContent="Loading event…";
   try{const result=await call("/api/portfolio/event/"+encodeURIComponent(id));if(token!==epoch||current!==getProfile()||id!==eventId)return;view=result;renderTasks()}catch(e){if(token===epoch&&current===getProfile())root.textContent=e.message}
  }
- const route={event_sheet:"event",menu_client:"menu",allergen_review:"menu",venue_miseenplace:"event",staffing:"staffing",drinks_po:"drinks-po",cclg_po:"cclg",linen_po:"linen",ice_po:"ice",furniture_po:"furniture",blue_dispatch:"dispatch",green_packing:"kitchen",purple_packing:"kitchen",finance_extras:"finance",finance_billing:"finance"};
+ const route={event_sheet:"event",menu_client:"menu",allergen_review:"menu",venue_miseenplace:"event",staffing:"staffing",drinks_po:"drinks-po",cclg_po:"cclg",linen_po:"linen",ice_po:"ice",furniture_po:"furniture",blue_dispatch:"dispatch",blue_kitchen_accessories:"kitchen",green_packing:"kitchen",purple_packing:"kitchen",finance_extras:"finance",finance_billing:"finance"};
  function renderTasks(){
   const root=$("dashboard-portfolio-root");if(!root)return;
   const tasks=view?.tasks||[],links=[];
@@ -174,7 +172,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   };
   const taskRow=(t,e)=>{
    const level=t.severity||t.status,kind=level==="overdue"||level==="Blocked"?"urgent":level==="today"||level==="Review"?"attention":"";
-   return '<div class="workRow"><span class="workState '+kind+'">'+esc(({today:"Due today",overdue:"Overdue"})[level]||level)+'</span><div><strong>'+esc(t.label)+'</strong><small>'+esc([e.no,e.venue,date(e.date),t.owner,t.dueDate?"Due "+date(t.dueDate):t.due].filter(Boolean).join(" · "))+'</small></div><div>'+(t.proposal?button("Review proposal",()=>location.assign("/api/sales?case="+encodeURIComponent(t.proposal))):(!t.allocate?button("Open",()=>jump(e,t.workspace||t.key)):"")+button(t.allocate?"Assign":"Details",async()=>{
+   return '<div class="workRow"><span class="workState '+kind+'">'+esc(({today:"Due today",overdue:"Overdue",upcoming:"Due soon",Review:"Approval"})[level]||level)+'</span><div><strong>'+esc(t.label)+'</strong><small>'+esc([e.no,e.venue,date(e.date),t.owner,t.dueDate?"Due "+date(t.dueDate)+(t.dueTime?" "+t.dueTime:""):t.due].filter(Boolean).join(" · "))+'</small></div><div>'+(t.proposal?button("Review proposal",()=>location.assign("/api/sales?case="+encodeURIComponent(t.proposal))):(!t.allocate?button("Open",()=>jump(e,t.workspace||t.key)):"")+button(t.allocate?"Assign":"Details",async()=>{
     await openWork("overview",e.id);
     if(mode!=="overview"||e.id!==eventId)return;
     if(!t.key&&!t.allocate){
@@ -189,6 +187,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   if(mode!=="overview"){
    const byId=new Map(events.map(e=>[e.id,e]));
    let list=deadlines;
+   if(mode==="notifications")html+="<p>Pending approvals, deadlines in the next 7 days and overdue work.</p>";
    if(mode==="tasks"){
     if(!byId.has(taskEvent))taskEvent="";
     html+='<select class="workFilter" aria-label="Filter tasks by event"><option value="">All events</option>'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===taskEvent?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select>';
@@ -201,7 +200,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
     list=items(scope);
    }
    const sorted=list.map(t=>taskRow(t,byId.get(t.eventId)||{id:t.eventId,no:t.eventNo,date:t.date||t.dueDate}));
-   html+='<section class="workList">'+(sorted.slice(0,6).join("")||'<p>No open items here. Check the other queues for shared work.</p>')+(sorted.length>6?'<details><summary>Show '+(sorted.length-6)+' more</summary>'+sorted.slice(6).join("")+'</details>':'')+'</section>';
+   html+='<section class="workList">'+(sorted.slice(0,6).join("")||'<p>'+(mode==="notifications"?"No pending approvals or deadlines due soon or overdue.":"No open items here. Check the other queues for shared work.")+'</p>')+(sorted.length>6?'<details><summary>Show '+(sorted.length-6)+' more</summary>'+sorted.slice(6).join("")+'</details>':'')+'</section>';
    mount();
    root.querySelector(".workFilter")?.addEventListener("change",ev=>{taskEvent=ev.target.value;renderTasks()});
    return
@@ -225,7 +224,8 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    const readOnly=t.canEdit!==true||rec.status==="Completed"&&!review;
    const allowed=statuses.filter(v=>v!=="Completed"||review||rec.status==="Completed").filter(v=>v!=="Not required"||owns||review);
    const people=role==="Admin"?(config?.accounts||[]).filter(u=>u.portfolioRole===t.ownerRole):[];
-   const assignedTo=role==="Admin"?'<select '+(readOnly?'disabled ':'')+'data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Role queue (unassigned)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':rec.assignedUserId?"Assigned team member":"Role queue";
+   const automaticName=people.find(u=>u.id===t.defaultOwner)?.username;
+   const assignedTo=role==="Admin"?'<select '+(readOnly?'disabled ':'')+'data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Auto · '+esc(automaticName||t.ownerRole+" queue")+'</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(!t.automatic&&u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':t.automatic?"Automatically assigned":rec.assignedUserId?"Assigned team member":"Role queue";
    return `<tr data-portfolio-task="${esc(t.taskKey)}">
     <td><strong>${esc(t.label)}</strong><small>${esc(t.evidence)}</small></td><td><span>${esc(t.ownerRole)}</span><small>Review: ${esc(t.reviewerRole||"Admin")}</small></td><td>${esc(t.dueLabel)}</td>
     <td><select data-portfolio-status="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
@@ -234,7 +234,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   };
 
   const rows=groups.map(g=>'<tbody data-portfolio-category="'+esc(g.category)+'"><tr class="ops-portfolio-category"><th colspan="7" scope="rowgroup">'+esc(g.category)+' <small>'+g.resolved+'/'+g.items.length+' resolved</small></th></tr>'+g.items.map(renderRow).join("")+'</tbody>').join("");
-  html+='<details class="workAdvanced"><summary>Advanced · Task Management</summary><p>Verified tasks follow the current source record. Review physical dispatch separately from printing.</p><div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>'+rows+'</table></div></details>';
+  html+='<details class="workAdvanced"><summary>Advanced · Task Management</summary><p>Auto uses the linked planner or the only eligible department member. Choose a name to override. Shared queues need a staff mapping. Verified tasks follow the current source record. Review physical dispatch separately from printing.</p><div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>'+rows+'</table></div></details>';
   mount();
   $("portfolio-event-select")?.addEventListener("change",e=>{eventId=e.target.value;openEvent();});
   root.querySelectorAll("[data-portfolio-update]").forEach(b=>b.addEventListener("click",async()=>{

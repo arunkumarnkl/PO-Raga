@@ -47,7 +47,8 @@ try{
   assert.ok(await root.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Overview width '+width);
  }
  await root.getByText('Notifications',{exact:true}).click();
- await root.getByText('unassigned tasks',{exact:false}).waitFor();
+ await root.getByText('Deposit outstanding',{exact:true}).waitFor();
+ assert.doesNotMatch(await root.innerText(),/unassigned tasks|Allocate/);
  assert.ok(Number(await page.locator('#notice-count').textContent())>0);
  await root.locator('.workRow').filter({hasText:'Deposit outstanding'}).getByText('Details').click();
  await root.locator('.workHero').waitFor();

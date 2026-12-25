@@ -301,7 +301,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
     const pages=[];let first=null,last=null;
     for(let page=0;page<5;page++){
      if(!active())return null;
-     const result=await call("/api/ops/tasks?view="+view+"&notifications=1&page="+page+(first?"&from="+encodeURIComponent(first.range.from)+"&to="+encodeURIComponent(first.range.to):""));
+     const result=await call("/api/ops/tasks?view="+view+"&notifications=1&upcoming=1&page="+page+(first?"&from="+encodeURIComponent(first.range.from)+"&to="+encodeURIComponent(first.range.to):""));
      if(!active())return null;
      if(first&&!sameSummaryScope(first,result,page))throw Error("Task scope changed; refresh alerts.");
      first??=result;last=result;pages.push(result.alerts);if(!result.hasMore)break;
@@ -311,10 +311,10 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
    if(!active())return;
    const success=results.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
    const failed=views.length-success.length,totals=combineTaskAlerts(success),partial=failed>0||success.some(x=>!x.complete);
-   message.textContent=success.length?(partial?"Partial results · ":"")+totals.overdue+" overdue · "+totals.dueToday+" due today":"Task alerts unavailable. Refresh to retry.";
+   message.textContent=success.length?(partial?"Partial results · ":"")+totals.overdue+" overdue · "+totals.dueToday+" due today · "+totals.upcoming+" due soon":"Task alerts unavailable. Refresh to retry.";
    for(const v of success){const caption=el("small",(v.view==="finance"?"Finance":"Planner")+" · "+v.range.from+" to "+v.range.to+" · "+v.scanned+"/"+v.totalEvents+" events checked");box.append(caption);}
    if(partial)box.append(el("p","Some task records were not checked. Open Event Planning or Finance for the full overview."));
-   for(const task of totals.rows.slice(0,3)){const row=el("div"),button=el("button",task.label+" · "+task.eventNo);button.type="button";button.className="secondary";button.addEventListener("click",()=>{if(active())void selectTask?.(task.workspace,events.find(e=>e.id===task.eventId)||{id:task.eventId,no:task.eventNo});});row.className="ops-panel-row";row.append(el("span",task.severity==="overdue"?"!":"•"),button,el("small",(task.severity==="overdue"?"Overdue":"Due today")+" · "+dateFormat(task.dueDate)));box.append(row);}
+   for(const task of totals.rows.slice(0,3)){const row=el("div"),button=el("button",task.label+" · "+task.eventNo);button.type="button";button.className="secondary";button.addEventListener("click",()=>{if(active())void selectTask?.(task.workspace,events.find(e=>e.id===task.eventId)||{id:task.eventId,no:task.eventNo});});row.className="ops-panel-row";row.append(el("span",task.severity==="overdue"?"!":"•"),button,el("small",(task.severity==="overdue"?"Overdue":task.severity==="today"?"Due today":"Due soon")+" · "+dateFormat(task.dueDate)));box.append(row);}
    if(totals.total>3){const more=el("button","All notifications");more.type="button";more.onclick=()=>openWork?.("notifications");box.append(more)}
   }catch(e){if(active())message.textContent="Task alerts unavailable. Refresh to retry.";}
   finally{if(active())retry.disabled=false;}

@@ -10,10 +10,10 @@ test("Finance notifications include own, unassigned and unresolved tasks, never 
  for(const row of alerts.rows){assert.equal(row.workspace,"finance");assert.ok(!Object.hasOwn(row,"evidence"));assert.ok(!Object.hasOwn(row,"assigneeUserId"));}
  assert.equal(taskAlertPage([task],{...ctx,role:"OPM",userId:"other"}).total,1);
 });
-test("notifications derive only from due or overdue tasks and refresh removes completed source tasks",()=>{
+test("notifications include imminent, due and overdue tasks and refresh removes completed source tasks",()=>{
  const due={...task,id:"today",overdue:false,dueToday:true,dueDate:"2026-11-28"};
  const result=taskAlertPage([task,due,{...task,id:"future",overdue:false,dueToday:false,dueDate:"2026-11-30"},{...task,id:"blank",dueDate:null}],ctx);
- assert.equal(result.total,2);assert.equal(result.overdue,1);assert.equal(result.dueToday,1);
+ assert.equal(result.total,3);assert.equal(result.upcoming,1);assert.equal(result.overdue,1);assert.equal(result.dueToday,1);
  assert.equal(taskAlertPage([due],ctx).overdue,0);
  assert.equal(taskAlertPage([],{...ctx,view:"planner",role:"Planner"}).total,0);
 });

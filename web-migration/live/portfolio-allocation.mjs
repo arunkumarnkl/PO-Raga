@@ -23,6 +23,21 @@ async function me(db,s){
  }
  return "";
 }
+async function directory(db){
+ return (await db.prepare("SELECT u.id,u.username,a.planner_contact_id,u.role,CASE WHEN u.role='Admin' THEN 'Admin' WHEN COALESCE(a.finance,0)=1 THEN 'Finance' WHEN k.user_id IS NOT NULL THEN 'Kitchen' WHEN o.user_id IS NOT NULL THEN 'Operations' WHEN p.role='GM' THEN 'Management' WHEN u.role='Standard user' THEN 'Planner' ELSE '' END AS portfolioRole FROM auth_users u LEFT JOIN auth_staff_access a ON a.user_id=u.id LEFT JOIN ops_team_access k ON k.user_id=u.id LEFT JOIN ops_portfolio_members o ON o.user_id=u.id LEFT JOIN weekly_planning_members p ON p.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username").all()).results||[]
+}
+// Only explicit staff links are eligible. Missing and ambiguous mappings remain shared.
+export function automaticOwner(accounts,event,role){
+ const candidates=accounts.filter(u=>u.portfolioRole===role&&(role!=="Planner"||plannerOwnsEvent(u,event)));
+ return candidates.length===1?candidates[0].id:null
+}
+function effective(rule,raw,accounts,event,role,id,proof){
+ const auto=automaticOwner(accounts,event,rule.ownerRole);
+ const manual=raw?.assignedUserId;
+ const assignedUserId=manual||(["Completed","Not required"].includes(raw?.status)?null:auto);
+ const t=taskView(rule,{status:"Not started",revision:0,note:"",...raw,assignedUserId},role,id,proof);
+ return {...t,automatic:!!assignedUserId&&!manual,...(role==="Admin"?{defaultOwner:auto}:{})}
+}
 async function planning(db){
  const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
  return row?JSON.parse(row.payload):{events:[],venues:[]};
@@ -93,7 +108,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
  if(!role)return error("PORTFOLIO_ROLE_NOT_ASSIGNED",403);
  if(p==="/api/portfolio/config"&&method==="GET"){
   if(!admin)return error("ADMIN_REQUIRED",403);
-  const accounts=(await db.prepare("SELECT u.id,u.username,u.role,CASE WHEN u.role='Admin' THEN 'Admin' WHEN COALESCE(a.finance,0)=1 THEN 'Finance' WHEN k.user_id IS NOT NULL THEN 'Kitchen' WHEN o.user_id IS NOT NULL THEN 'Operations' WHEN p.role='GM' THEN 'Management' WHEN u.role='Standard user' THEN 'Planner' ELSE '' END AS portfolioRole FROM auth_users u LEFT JOIN auth_staff_access a ON a.user_id=u.id LEFT JOIN ops_team_access k ON k.user_id=u.id LEFT JOIN ops_portfolio_members o ON o.user_id=u.id LEFT JOIN weekly_planning_members p ON p.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username LIMIT 500").all()).results||[];
+  const accounts=(await directory(db)).map(({planner_contact_id,...user})=>user);
   const members=(await db.prepare("SELECT user_id AS userId,role FROM ops_portfolio_members").all()).results||[];
   return response({ok:true,rules:await allRules(db),members,accounts});
  }
@@ -137,18 +152,20 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    if(canSee)allowed.push(e);
   }
   const work=new URL(request.url).searchParams.has("work");
+  const accounts=active.length?await directory(db):[];
   const {map:proofs,issues}=work?await evidenceFor(db,data,allowed,role):{map:new Map(),issues:[]};
+  const weeks=new Map((data.plans||[]).map(p=>[p.id,p.start]));
   for(const e of allowed){
    const assignments=byEvent.get(e.id)||[];
    const map=new Map(assignments.map(x=>[x.task_key,x]));
    const proof=proofs.get(e.id);
-   const items=active.map(r=>taskView(r,map.get(r.taskKey),role,session.id,proof?.verified||new Map()));
+   const items=active.map(r=>effective(r,map.get(r.taskKey),accounts,e,role,session.id,proof?.verified||new Map()));
    const mine=items.filter(t=>t.isMine);
    const done=mine.filter(t=>["Completed","Not required"].includes(t.record.status)).length;
    const actions=items.filter(t=>!["Completed","Not required"].includes(t.record.status)&&
-    (t.lane!=="other"||admin||role==="Management"&&t.record.status==="Blocked"||role===t.reviewerRole&&t.record.status==="Blocked"))
-    .map(t=>({key:t.taskKey,label:t.label,owner:t.ownerRole,lane:t.lane,status:t.record.status,due:t.dueLabel,unassigned:!t.record.assignedUserId}));
-   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length,...(work?{actions,booking:proof?.booking,dispatch:proof?.dispatch}:{})});
+    (t.lane!=="other"||admin||role===t.reviewerRole&&t.record.status==="Ready for review"||role==="Management"&&t.record.status==="Blocked"||role===t.reviewerRole&&t.record.status==="Blocked"))
+    .map(t=>({key:t.taskKey,label:t.label,owner:t.ownerRole,lane:t.lane,approval:t.record.status==="Ready for review"&&(t.reviewerRole===role||!t.reviewerRole&&admin),status:t.record.status,due:t.dueLabel,unassigned:!t.record.assignedUserId}));
+   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length,...(work?{actions,weekStart:weeks.get(e.planId),booking:proof?.booking,dispatch:proof?.dispatch}:{})});
   }
   let approvals=[];
   if(work&&session.planningRole==="GM")try{
@@ -168,10 +185,11 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    (role==="Admin"||x.ownerRole===role||x.reviewerRole===role||
     role==="Planner"||role==="Management"||role==="Finance"));
   const tasks=await taskRows(db,e.id),map=new Map(tasks.map(x=>[x.taskKey,x]));
+  const accounts=rules.length?await directory(db):[];
   const evidence=rules.length?await evidenceFor(db,data,[e],role):null,proof=evidence?.map.get(e.id);
   return response({ok:true,event:eventInfo(e,await portfolioVenueNames(db,data)),role,issues:evidence?.issues||[],
     booking:proof?.booking,dispatch:proof?.dispatch,
-    tasks:rules.map(x=>{const t=taskView(x,map.get(x.taskKey),role,session.id,proof.verified);return {...t,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}})});
+    tasks:rules.map(x=>{const t=effective(x,map.get(x.taskKey),accounts,e,role,session.id,proof.verified);return {...t,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}})});
  }
  if(p==="/api/portfolio/task"&&method==="POST"){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
@@ -191,12 +209,17 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   if(x.status==="Completed"&&old?.status==="Completed"&&x.assignedUserId!==undefined&&x.assignedUserId!==old.assigned_user_id)return error("REOPEN_BEFORE_REASSIGN",409);
   if(!admin&&old?.assigned_user_id&&old.assigned_user_id!==session.id&&owns&&!reviewer)return error("TASK_ASSIGNED_TO_ANOTHER_USER",403);
   if(x.assignedUserId!==undefined&&!admin)return error("ADMIN_ASSIGNMENT_REQUIRED",403);
+  if(!admin&&owns&&!old?.assigned_user_id){
+   const target=automaticOwner(await directory(db),e,rule.owner_role);
+   if(target&&target!==session.id&&!(reviewer&&old?.status==="Ready for review"))return error("TASK_ASSIGNED_TO_ANOTHER_USER",403);
+  }
   const assigned=x.assignedUserId===undefined?old?.assigned_user_id||null:x.assignedUserId;
   if(assigned!==null){
    if(!key(assigned))return error("UNKNOWN_ASSIGNEE");
    const assignedRole=await actor(db,assigned);
    if(assignedRole!==rule.owner_role)return error("ASSIGNEE_ROLE_MISMATCH",409);
   }
+  const routed=assigned||automaticOwner(await directory(db),e,rule.owner_role);
   const changedAt=Math.floor(Date.now()/1000),rev=x.expectedRevision+1;
   const completed=x.status==="Completed"?session.id:null;
   if(!old){
@@ -209,7 +232,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
     .bind(x.status,assigned,x.note||"",completed,completed?changedAt:null,completed,completed?changedAt:null,session.id,x.eventId,x.taskKey,x.expectedRevision).run();
    if(!result.meta?.changes)return error("REVISION_CONFLICT",409);
   }
-  await audit(db,x.eventId,"portfolio-task",x.taskKey,"status",session.id,{status:x.status,assignee:assigned,revision:rev});
+  await audit(db,x.eventId,"portfolio-task",x.taskKey,"status",session.id,{status:x.status,assignee:routed,automatic:!assigned&&!!routed,revision:rev});
   return response({ok:true,revision:rev});
  }
  return error("NOT_FOUND",404);
