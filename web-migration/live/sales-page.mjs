@@ -1085,6 +1085,7 @@ function renderCase(r,client,back){
    for(const [i,key] of ids.entries()){
     const name=i?d.functions[i-1].name:d.firstFunction||d.title;
     p(portal,name+' · '+(r.released?.includes(i)?'Event Sheet released':'Event Sheet pending release'));
+    if(r.write||r.canReview)btn(portal,'Event workflow · '+name,()=>location.assign('/?workspace=overview&planningEvent='+encodeURIComponent(key)),'sub');
     if(r.write||r.canReview)btn(portal,'Event Sheet portal · '+name,()=>location.assign('/?workspace=event-sheet&section=client-portal&planningEvent='+encodeURIComponent(key)),'sub')
    }
    p(portal,'The same invitation opens released sections. Event Sheet permissions apply.')

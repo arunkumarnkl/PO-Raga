@@ -1,5 +1,7 @@
 // Independent accountability assignment; does not grant PO/Staffing data permissions.
 // Existing API permission checks continue to control actual document creation.
+import {workflowFor} from "./event-workflow.mjs";
+import {can} from "./public/permissions.mjs";
 import {taskView,evidenceFor} from './portfolio-readiness.mjs';
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
@@ -196,10 +198,10 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    const actions=items.filter(t=>!["Completed","Not required"].includes(t.record.status)&&
     (t.lane!=="other"||admin||role===t.reviewerRole&&t.record.status==="Ready for review"||role==="Management"&&t.record.status==="Blocked"||role===t.reviewerRole&&t.record.status==="Blocked"))
     .map(t=>({key:t.taskKey,label:t.label,owner:t.ownerRole,lane:t.lane,approval:t.record.status==="Ready for review"&&(t.reviewerRole===role||!t.reviewerRole&&admin),status:t.record.status,due:t.dueLabel,unassigned:!t.record.assignedUserId}));
-   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length,...(work?{actions,weekStart:weeks.get(e.planId),booking:proof?.booking,dispatch:proof?.dispatch}:{})});
+   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length,...(work?{actions,...(["Admin","Management"].includes(role)?{needsPlanner:!automaticOwner(accounts,e,"Planner")} :{}),weekStart:weeks.get(e.planId),booking:proof?.booking,dispatch:proof?.dispatch}:{})});
   }
   let approvals=[];
-  if(work&&session.planningRole==="GM")try{
+  if(work&&role==="Management"&&session.policyRole==="GM")try{
    approvals=(await db.prepare(`SELECT id,json_extract(data,'$.title') title,json_extract(data,'$.date') date,stage
     FROM sales_cases WHERE (stage='Signed' AND json_extract(data,'$.approval.at') IS NULL)
     OR (stage IN ('Signed','Confirmed') AND EXISTS (SELECT 1 FROM json_each(data,'$.requests') q
@@ -218,11 +220,20 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   const tasks=await taskRows(db,e.id),map=new Map(tasks.map(x=>[x.taskKey,x]));
   const accounts=rules.length?await directory(db):[];
   const evidence=rules.length?await evidenceFor(db,data,[e],role):null,proof=evidence?.map.get(e.id);
-  return response({ok:true,event:eventInfo(e,await portfolioVenueNames(db,data)),role,issues:evidence?.issues||[],
-    booking:proof?.booking,dispatch:proof?.dispatch,
-    tasks:rules.map(x=>{const t=effective(x,map.get(x.taskKey),accounts,e,role,session.id,proof.verified);
+  const items=rules.map(x=>{const t=effective(x,map.get(x.taskKey),accounts,e,role,session.id,proof.verified);
      const routing=t.record.assignedUserId?"":x.ownerRole==="Planner"?e.plannerId?"No unique eligible planner login":"Planner not set in Event Planning":x.ownerRole==="Operations"?"No eligible Operations lead":"Department queue";
-     return {...t,routing,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}})});
+     return {...t,routing,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}});
+  const linked=automaticOwner(accounts,e,"Planner");
+  const workflow=["Admin","Management","Planner","Finance"].includes(role)?await workflowFor(db,session,e,items,proof,linked):null;
+  if(workflow){
+   const {contacts}=await loadLookupMasters(db);
+   workflow.plannerName=contacts.find(c=>String(c.id)===String(e.plannerId))?.name||"";
+   if(["Admin","Management"].includes(role)&&can(session,"planning","edit")&&can(session,"batchAssign","edit")&&!e.plannerId){
+    workflow.planners=contacts.filter(c=>automaticOwner(accounts,{plannerId:String(c.id)},"Planner")).map(c=>({id:String(c.id),name:c.name}));
+   }
+  }
+  return response({ok:true,event:eventInfo(e,await portfolioVenueNames(db,data)),role,issues:evidence?.issues||[],
+    booking:proof?.booking,dispatch:proof?.dispatch,tasks:items,workflow});
  }
  if(p==="/api/portfolio/task"&&method==="POST"){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}

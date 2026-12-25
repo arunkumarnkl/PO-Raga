@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fixture} from './account-fixture.mjs';
+import {portfolioRoute} from '../portfolio-allocation.mjs';
+import {eventProgress} from '../event-workflow.mjs';
+import '../public/planning-import.mjs';
+const sample=process.env.ACCOUNT_SAMPLE?JSON.parse(readFileSync(process.env.ACCOUNT_SAMPLE,'utf8')):{};
+test('Event 3 copy moves from confirmed proposal queue to linked Planning owner without changing the source',async()=>{
+ const {db,env,event}=fixture({...sample,event:{...sample.event,plannerId:''}});
+ assert.equal(event.no,'3');
+ db.exec("INSERT INTO auth_users(id,username,password_hash,role,created_at) VALUES('qa','qa','unused','Admin',0),('one','one','unused','Standard user',0); INSERT INTO auth_staff_access(user_id,planner_contact_id,finance) VALUES('one','p1',0)");
+ db.prepare("INSERT OR REPLACE INTO po_master_snapshots(dataset,payload,row_count,imported_at) VALUES('contacts',?,2,'2026-12-25')").run(JSON.stringify([['id','name'],['p1','QA Planner'],['p2','No login']]));
+ const get=async path=>(await portfolioRoute(new Request('https://qa.test/api/portfolio/'+path),env,{id:'qa',role:'Admin'},()=>true)).json();
+ const detail=()=>get('event/'+event.id);
+ assert.equal((await get('events?work=1')).events[0].needsPlanner,true);
+ const {workflow,tasks}=await detail();
+ assert.equal(workflow.source,'Confirmed proposal');
+ assert.equal(workflow.next,0);
+ assert.equal(tasks.filter(x=>x.category==='Orders').length,5);
+ assert.deepEqual(workflow.planners,[{id:'p1',name:'QA Planner'}]);
+ db.exec("UPDATE weekly_planning_state SET payload=json_set(payload,'$.events[0].plannerId','p1')");
+ assert.equal((await get('events?work=1')).events[0].needsPlanner,false);
+ const linked=await detail();
+ assert.equal(linked.workflow.plannerName,'QA Planner');
+ assert.ok(linked.workflow.next>0);
+ assert.ok(linked.tasks.filter(x=>x.ownerRole==='Planner').every(x=>x.record.assignedUserId==='one'));
+ db.exec('DELETE FROM sales_cases');
+ assert.equal((await detail()).workflow.source,'Event Planning');
+ assert.equal(event.plannerId,'');
+});
+test('Batch imports preserve the chosen contact and put blank rows into assignment',()=>{
+ const M=globalThis.WeeklyMethod;
+ const state={plans:[{id:"week",start:"2026-11-16",end:"2026-11-22",mode:"Mon–Sun"}],events:[],venues:[{id:"v1",name:"Test Venue"}],people:[{id:"p1",name:"Alice Planner"}],suppliers:[]};
+ const rows=M.importRows(state,{rows:[["Event Date","Venue","Booking Reference","Dinner Guests","Planner"],["21/11/2026","Test Venue","A",120,"Alice Planner"],["22/11/2026","Test Venue","B",120,""]]});
+ let i=0;
+ const events=M.applyImport(state,rows.map(r=>({...r,action:'add'})),'week',p=>p+(++i)).state.events;
+ assert.deepEqual(events.map(e=>e.plannerId||''),['p1','']);
+ assert.deepEqual(events.map(e=>eventProgress(e,[],new Map(),e.plannerId,null).next),[2,0]);
+});
+test('Completion follows approval, required orders, actual payment and Director closure, and reverses on reopening',()=>{
+ const event={planId:'plan',date:'2030-02-05',venueId:'qa',plannerId:'p1',sessions:[{name:'Dinner',pax:1}]};
+ const account={status:'Closed',lines:[{}],totals:{balance:0}};
+ const orders=['Completed','Not required'].map(status=>({category:'Orders',record:{status}}));
+ const verified=new Set(['event_sheet','menu_client']);
+ const check=()=>eventProgress(event,orders,verified,true,account);
+ assert.equal(check().next,-1);
+ account.status='Reconciled';assert.equal(check().next,6);
+ account.status='Closed';account.totals.balance=10;assert.equal(check().next,5);
+ orders[0].record.status='Blocked';assert.equal(check().next,4);
+ verified.delete('menu_client');assert.equal(check().next,3);
+ verified.clear();assert.equal(check().next,2);
+ account.stage='Cancelled';assert.equal(check().cancelled,true);
+});
+import {planningRoute} from '../weekly-planning.mjs';
+test('Single Add Event assigns the creating planner and leaves an unallocated Admin booking in the queue',async()=>{
+ const {db,env}=fixture();
+ db.exec('DELETE FROM weekly_planning_state');
+ for(const [key,id] of [['venue','qa'],['contacts','p1']])db.prepare("INSERT INTO po_master_snapshots(dataset,payload,row_count,imported_at) VALUES(?,?,1,'2026-12-25')").run(key,JSON.stringify([['id','name'],[id,'QA Test']]));
+ const call=async(session,role,data)=>(await planningRoute(new Request('https://qa.test/api/planning'+(data?'/event':''),{method:data?'POST':'GET',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),env,session,()=>true,{role})).json();
+ const admin={role:'Admin',id:'qa'};
+ const plan=await call(admin,'OPM');
+ const week=plan.state.plans[0];
+ for(const [user,role,expected] of [[admin,'OPM',''],[{id:'one',role:'Standard user',permissions:{planning:['view','edit','add']},planner_contact_id:'p1'},'Planner','p1']]){
+  const event={...globalThis.WeeklyPlanning.blankEvent('test-'+role,week.id,week.start),venueId:'qa',sessions:[{name:'Dinner',pax:12}]};
+  const result=await call(user,role,{revision:(await call(admin,'OPM')).revision,event});
+  assert.ok(result.ok,result.error);
+  assert.equal(result.state.events.find(e=>e.id===event.id).plannerId,expected);
+ }
+});

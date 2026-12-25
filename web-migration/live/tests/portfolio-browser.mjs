@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fixture} from './account-fixture.mjs';
 import {portfolioRoute} from '../portfolio-allocation.mjs';
-const {env,db}=fixture({event:{staffing:{status:'Confirmed'}},proposal:{schedule:[{name:'Deposit',amount:25,due:'2020-01-01'}],signature:{at:'2026-12-24'}}});
+const {env,db}=fixture({event:{extras:[],ccgUnit:[],bookings:{},staffing:{status:'Confirmed'}},proposal:{schedule:[{name:'Deposit',amount:25,due:'2020-01-01'}],signature:{at:'2026-12-24'}}});
 db.exec("INSERT INTO auth_users(id,username,password_hash,role,created_at) VALUES('qa','QA Manager','unused','Admin',0)");
+db.exec("UPDATE weekly_planning_state SET payload=json_set(payload,'$.suppliers',json_array(),'$.plans',json_array(),'$.fields',json_array())");
+import {planningRoute} from '../weekly-planning.mjs';
+db.exec("INSERT INTO auth_users(id,username,password_hash,role,created_at) VALUES('one','one','unused','Standard user',0); INSERT INTO auth_staff_access(user_id,planner_contact_id,finance) VALUES('one','p1',0)");
+db.prepare("INSERT INTO po_master_snapshots(dataset,payload,row_count,imported_at) VALUES('contacts',?,1,'2026-12-25')").run(JSON.stringify([['id','name'],['p1','QA Planner']]));
 const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
 try{
  const page=await browser.newPage();
@@ -13,6 +17,10 @@ try{
  page.on('pageerror',e=>errors.push(String(e)));
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url()),path=url.pathname;
+  if(path.startsWith('/api/planning')){
+   const r=await planningRoute(new Request(url,{method:route.request().method(),headers:{'Content-Type':'application/json'},body:route.request().postData()||undefined}),env,{role:'Admin',id:'qa'},()=>true,{role:'OPM'});
+   return route.fulfill({status:r.status,contentType:'application/json',body:await r.text()})
+  }
   if(path.startsWith('/api/portfolio/')){
    const r=await portfolioRoute(new Request(url,{method:route.request().method(),body:route.request().postData()||undefined}),env,{role:'Admin',id:'qa'},()=>true);
    return route.fulfill({status:r.status,contentType:'application/json',body:await r.text()})
@@ -55,6 +63,15 @@ try{
  await root.locator('.workHero').waitFor();
  assert.equal(await root.locator('.workAdvanced[open]').count(),0);
  assert.equal(await root.locator('#portfolio-event-select').inputValue(),'event3');
+ assert.match(await root.innerText(),/Assign planner/);
+ await root.locator('#workflow-planner').selectOption('p1');
+ await root.locator('#workflow-preview').click();
+ await root.locator('#workflow-preview:enabled').waitFor({timeout:3500});
+ assert.match(await root.locator('#workflow-review').innerText(),/QA Planner/);
+ assert.equal(db.prepare("SELECT revision FROM weekly_planning_state").get().revision,1);
+ await root.getByText('Confirm assignment',{exact:true}).click();
+ await root.locator('.eventFlow li.checked').filter({hasText:'QA Planner'}).waitFor({timeout:3500});
+ assert.equal(await root.locator('#workflow-queue').count(),0);
  await page.evaluate(()=>window.qaUI.adminOpen());
  assert.equal(await page.locator('#operations-lead').count(),1,(await page.locator('#admin-portfolio-root').innerText()).slice(0,120));
  await page.locator('#operations-lead').selectOption('qa');

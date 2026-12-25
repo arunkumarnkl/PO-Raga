@@ -94,7 +94,17 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
  const date=x=>/^\d{4}-\d\d-\d\d$/.test(x||"")?new Date(x+"T12:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"Date pending";
  const done=t=>["Completed","Not required"].includes(t.record.status);
  const names={overview:"Event Overview",tasks:"My Tasks",notifications:"Notifications"};
+ function queue(data){
+  $("planner-queue")?.remove();
+  const missing=data?.events.filter(e=>e.needsPlanner);
+  const heading=document.querySelector("#dashboard-home .ops-events .ops-panel-heading");
+  if(!missing?.length||!heading)return;
+  const b=document.createElement("button");
+  b.id="planner-queue";b.type="button";b.textContent="Assign planner · "+missing.length+" across all dates";
+  b.onclick=()=>openWork("overview",missing[0].id);heading.after(b)
+ }
  function clear(){
+  queue();
   epoch++;ticket++;taskEvent="";scope="assigned";profile=null;events=[];eventId="";view=null;role="";config=null;deadlines=[];issues=[];
   const root=$("dashboard-portfolio-root");if(root){root.replaceChildren();root.hidden=true}
   const count=$("notice-count");if(count)count.hidden=true;$("ops-priorities-toggle")?.setAttribute("aria-label","Notifications");
@@ -144,7 +154,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
  async function badge(){
   const who=getProfile(),n=++ticket;
   if(!who?.portfolioRole)return;
-  try{const data=await load(who);if(n===ticket&&getProfile()===who)updateCount(data.alerts.length)}
+  try{const data=await load(who);if(n===ticket&&getProfile()===who){updateCount(data.alerts.length);queue(data)}}
   catch{if(n===ticket)updateCount(0)}
  }
  async function open(next=getProfile(),page=mode,selected=""){
@@ -156,7 +166,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   root.hidden=false;root.textContent="Checking event records…";
   try{
    const data=await load(next);if(!active())return;
-   events=data.events;role=data.role;deadlines=data.alerts;issues=data.warnings;updateCount(deadlines.length);
+   queue(data);events=data.events;role=data.role;deadlines=data.alerts;issues=data.warnings;updateCount(deadlines.length);
    if(selected&&!events.some(e=>e.id===selected)){root.textContent="This event is unavailable for your account.";return}
    eventId=selected||events.find(e=>e.id===eventId)?.id||events.find(e=>e.date>=today())?.id||events.at(-1)?.id||"";
    if(mode==="overview"){
@@ -173,6 +183,38 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   try{const result=await call("/api/portfolio/event/"+encodeURIComponent(id));if(token!==epoch||current!==getProfile()||id!==eventId)return;view=result;renderTasks()}catch(e){if(token===epoch&&current===getProfile())root.textContent=e.message}
  }
  const route={event_sheet:"event",menu_client:"menu",allergen_review:"menu",venue_miseenplace:"event",staffing:"staffing",drinks_po:"drinks-po",cclg_po:"cclg",linen_po:"linen",ice_po:"ice",furniture_po:"furniture",blue_dispatch:"dispatch",blue_kitchen_accessories:"kitchen",green_packing:"kitchen",purple_packing:"kitchen",finance_extras:"finance",finance_billing:"finance"};
+ function bindAssignment(preview,event){
+  const select=$("workflow-planner"),review=$("workflow-review"),token=epoch;
+  const active=()=>epoch===token&&profile===getProfile()&&preview.isConnected;
+  select.onchange=()=>review.replaceChildren();
+  preview.onclick=async()=>{
+   const plannerId=select.value;
+   if(!plannerId){review.textContent="Choose a planner first.";return}
+   preview.disabled=select.disabled=true;review.textContent="Checking…";
+   try{
+    const plan=await call("/api/planning");
+    if(!active())return;
+    const current=plan.state.events.find(x=>x.id===event.id);
+    if(!current||current.plannerId||!plan.rights.batchFields?.includes("plannerId"))throw Error("Check the current assignment in Event Planning.");
+    const payload={revision:plan.revision,eventIds:[event.id],allocations:{plannerId},overwrite:false};
+    const assign=body=>call("/api/planning/batch-assign","POST",{...payload,...body});
+    const checked=await assign({action:"preview"});
+    if(!active())return;
+    if(checked.changedFields!==1||!checked.reviewKey)throw Error(checked.rows?.[0]?.reason||"Review in Event Planning.");
+    const confirm=document.createElement("button");
+    confirm.className="workBtn";confirm.type="button";confirm.textContent="Confirm assignment";
+    review.textContent="Event "+checked.rows[0].eventNo+" → "+checked.rows[0].after+" ";
+    confirm.onclick=async()=>{
+     if(!active()||select.value!==plannerId||!confirm.isConnected)return;
+     preview.disabled=select.disabled=confirm.disabled=true;
+     try{await assign({action:"apply",reviewKey:checked.reviewKey});if(active())await open(profile,"overview",event.id)}
+     catch(err){review.textContent=err.message;preview.disabled=select.disabled=false}
+    };
+    review.append(confirm)
+   }catch(err){review.textContent=err.message}
+   finally{preview.disabled=select.disabled=false}
+  }
+ }
  function renderTasks(){
   const root=$("dashboard-portfolio-root");if(!root)return;
   const tasks=view?.tasks||[],links=[];
@@ -187,6 +229,9 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   let html='<div class="workHead"><h2>'+names[mode]+'</h2><nav>'+Object.keys(names).map(k=>button(names[k],()=>openWork(k,k==="overview"?eventId:""),mode===k)).join("")+button("Refresh",()=>open())+'</nav></div><p id="portfolio-live-status" role="status">'+(warning.length?'Incomplete checks · '+esc(warning.join(", ")):'')+'</p>';
   const mount=()=>{
    root.innerHTML=html;
+   $("workflow-queue")?.addEventListener("change",ev=>{if(ev.target.value)openWork("overview",ev.target.value)});
+   const preview=$("workflow-preview");
+   if(preview)bindAssignment(preview,view.event);
    root.querySelectorAll("[data-jump]").forEach(b=>b.onclick=async()=>{try{await links[+b.dataset.jump]()}catch(e){say(e.message)}});
   };
   const taskRow=(t,e)=>{
@@ -233,6 +278,28 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   const total=tasks.length+steps.length,count=tasks.filter(done).length+steps.filter(x=>x[1]).length;
   const percent=total?Math.round(100*count/total):0;
   html+='<section class="workHero"><div><small>EVENT · '+esc(e.no)+'</small><h3>'+esc(e.venue)+'</h3><span>'+esc(date(e.date))+' · '+count+' of '+total+' checks resolved</span></div><div><strong>'+percent+'%</strong><progress max="100" value="'+percent+'"></progress></div><label>Choose event<select id="portfolio-event-select">'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===eventId?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select></label></section>';
+  const flow=view.workflow,missing=events.filter(x=>x.needsPlanner);
+  if(missing.length)html+='<div class="workTabs"><label>Assign planner queue · '+missing.length+'<select id="workflow-queue"><option value="">Choose event across all dates</option>'+missing.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===e.id?' selected':'')+'>'+esc([x.no,date(x.date),x.venue].join(" · "))+'</option>').join("")+'</select></label></div>';
+  if(flow){
+   const next=flow.next;
+   const title=flow.cancelled?"Cancelled":next<0?"Complete":next===0?"Assign planner":"Next · "+flow.stages[next][0];
+   html+='<section class="eventFlow" aria-label="Event workflow"><strong>'+esc(flow.source+" · "+title)+'</strong><ol>'+flow.stages.map(([label,ok,note],i)=>'<li class="'+(ok?'checked':i===next&&!flow.cancelled?'current':'')+'">'+(ok?'✓ ':i+1+'. ')+esc(label)+'<small>'+esc(i===0&&flow.plannerName?flow.plannerName+(ok?'':' · '+note):note)+'</small></li>').join("")+'</ol>';
+   if(!flow.cancelled){
+    html+='<div class="workTabs">';
+    if(flow.planners?.length)html+='<label>Event planner<select id="workflow-planner"><option value="">Select a linked planner</option>'+flow.planners.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("")+'</select></label><button class="workBtn" id="workflow-preview" type="button">Preview assignment</button><span role="status" id="workflow-review"></span>';
+    else if(flow.planners)html+='<span>No eligible login linked. Check planner contacts.</span>';
+    if([0,1].includes(next)&&can(profile,"planning","edit"))html+=button("Edit event",()=>eventWorkspaceTask("edit-event",e));
+    if(next===2&&can(profile,"eventSheets"))html+=button("Open Event Sheet",()=>jump(e,"event"));
+    if(next===3&&can(profile,"eventSheets"))html+=button("Open menu",()=>jump(e,"menu"));
+    if(next===4)html+=button("Review purchase orders",()=>{
+     const group=[...root.querySelectorAll(".workGroups details")].find(d=>d.querySelector("strong")?.textContent==="Orders");
+     if(group){group.open=true;group.scrollIntoView({block:"center"})}
+    });
+    if(next>=5&&["Finance","Admin","Management"].includes(role))html+=button("Event Accounts",()=>jump(e,"finance"));
+    html+='</div>';
+   }
+   html+='</section>'
+  }
   if(steps.length)html+='<div class="workTabs">'+steps.map(([label,yes])=>'<span class="workState '+(yes?"good":"attention")+'">'+(yes?"✓ ":label==="Deposit outstanding"?"":"Pending · ")+esc(label)+'</span>').join("")+'</div>';
   html+='<div class="workGroups">'+groups.map(g=>{
    const blocked=g.items.some(t=>t.record.status==="Blocked"),complete=g.resolved===g.items.length;

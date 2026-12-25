@@ -2997,3 +2997,14 @@ html body.ops-unified #workspace #dashboard-portfolio-root .workBtn:not(:disable
 }
 html body.ops-unified #workspace #dashboard-portfolio-root :is(.workFilter,#portfolio-event-select){display:block;max-width:100%;min-width:0;border:1px solid #c5a665!important;background-color:white!important;color:#103e3e!important;padding:7px!important;margin:5px 0 12px!important}
 }
+
+@media screen {
+ #workspace #planner-queue{margin:6px 12px;color:#16534f;background:#fff7e2;border:1px solid #b19358;border-radius:8px;padding:7px 12px}
+ #workspace .eventFlow{margin:12px 0;padding:14px;border:1px solid #d9c59c;border-radius:12px;background:#fffdf7;color:#164b48}
+ #workspace .eventFlow ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:6px;padding:0;margin:12px 0;list-style:none}
+ #workspace .eventFlow li{padding:9px;background:white;border-top:3px solid #dedcd4;font-weight:600;font-size:13px;overflow-wrap:anywhere}
+ #workspace .eventFlow li.checked{border-color:#187168;background:#eaf5f1}
+ #workspace .eventFlow li.current{border-color:#af8336;background:#fff1cc}
+ #workspace .eventFlow small{display:block;margin-top:5px;font-weight:400}
+ #workspace #workflow-queue,#workspace #workflow-planner{display:block;max-width:100%;min-width:0}
+}
