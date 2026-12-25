@@ -451,6 +451,9 @@ function loadDraft(value,designs={}){
  active=structuredClone(value);editing=false;toggle.disabled=false;selector.disabled=false;selector.value=printStudio?'a4':'summary';draw();
 }
 const nonce=new URLSearchParams(location.hash.slice(1)).get('handoff');
+// Compare the same fields the editor submits, including defaults applied on load.
+const currentDraft=()=>prepareRendererDraft(active,eventSnapshot(),state.designs);
+let closeBaseline=null,pendingBaseline=null;
 const peer=window.opener;
 if(peer&&validNonce(nonce)){
  const reply=(type,message)=>peer.postMessage({protocol:PROTOCOL,nonce,type,message},MAIN);
@@ -528,6 +531,7 @@ if(peer&&validNonce(nonce)){
      workSelect('style');proofControls();
     }
    }
+   try{closeBaseline=currentDraft();}catch{closeBaseline=null;}
    reply('rendered');
   }
   catch(error){status.textContent='Preview unavailable: '+error.message;reply('error',error.message);}
@@ -548,9 +552,27 @@ if(peer&&validNonce(nonce)){
   if(match(e,MAIN,peer,nonce,'proof-error')){resetProof();proofNote.textContent=String(e.data.message||'Proof verification failed');}
  });
  window.addEventListener('message',e=>{
+  if(match(e,MAIN,peer,nonce,'check-close')){
+   let clean=clientPreview||printReviewOnly;
+   if(!clean&&closeBaseline&&!pendingDraft&&!logoChange){
+    try{clean=JSON.stringify(currentDraft())===JSON.stringify(closeBaseline);}
+    catch{ /* An invalid edit must still trigger the discard warning. */ }
+   }
+   reply('close-status',clean?'clean':'dirty');return;
+  }
   if(match(e,MAIN,peer,nonce,'saved')){
-   linkedRevision=e.data.result.revision;if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent=(pendingMeal?pendingMeal+' saved · other meal edits remain unsaved. ':'All meals saved. ')+'Draft revision '+linkedRevision+' · not approved.';pendingMeal='';
-  }else if(match(e,MAIN,peer,nonce,'save-error')){pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent='Save failed: '+e.data.message;}
+   if(pendingBaseline){
+    for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs||{})){
+     const design=pendingBaseline.designs[fmt];
+     if(design&&ref){delete design.aiBorderImage;design.aiBorderRef=ref;}
+    }
+    if(Object.hasOwn(e.data.result,'coupleLogoRef')){
+     for(const design of Object.values(pendingBaseline.designs))design.coupleLogoRef=e.data.result.coupleLogoRef;
+    }
+    closeBaseline=normalizeSavedDraft(pendingBaseline);pendingBaseline=null;
+   }
+   linkedRevision=e.data.result.revision;if(pendingDraft){savedBaseline=normalizeSavedDraft(pendingDraft);pendingDraft=null;}if(e.data.result.artworkRefs){for(const [fmt,ref] of Object.entries(e.data.result.artworkRefs)){const d=state.designs[fmt];if(d){d.aiBorderRef=ref;if(ref&&d.aiBorderImage)artworkImages[ref]=d.aiBorderImage;}}}if(Object.hasOwn(e.data.result,'coupleLogoRef')){for(const d of Object.values(state.designs))d.coupleLogoRef=e.data.result.coupleLogoRef;logoChange=null;}saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent=(pendingMeal?pendingMeal+' saved. ':'All meals saved. ')+'Draft revision '+linkedRevision+' · not approved.';pendingMeal='';
+  }else if(match(e,MAIN,peer,nonce,'save-error')){pendingBaseline=null;pendingDraft=null;pendingMeal='';saveButton.disabled=false;saveMealButton.disabled=false;saveStatus.textContent='Save failed: '+e.data.message;}
  });
  aiGenerate.addEventListener('click',()=>{if(!stagingProofAllowed(new URL(location.href).origin,true)&&!productionPrintAllowed(new URL(location.href).origin,true)){artMessage.textContent='AI generation requires an enabled HTTPS deployment.';return;}if(!canEditCanvas()||!AI_ART_FORMATS.includes(selector.value)||aiPending||saveButton.disabled)return;const prompt=aiPrompt.value.trim();if(prompt.length<3){artMessage.textContent='Describe your theme first.';return;}aiPending=true;aiGenerate.disabled=true;saveButton.disabled=true;aiChoices.replaceChildren();artMessage.textContent='Generating artwork…';peer.postMessage({protocol:PROTOCOL,nonce,type:'ai-generate',prompt,format:selector.value,expectedRevision:linkedRevision},MAIN);});
  window.addEventListener('message',async e=>{
@@ -563,15 +585,16 @@ if(peer&&validNonce(nonce)){
  const saveDraft=(onlyMeal=false)=>{
   if(printReviewOnly||!active||linkedRevision===null||peer.closed||aiPending||saveButton.disabled)return;
   try{
-   let draft=prepareRendererDraft(active,eventSnapshot(),state.designs);
+   let draft=currentDraft();
    if(onlyMeal){
     if(!menuBuildOnly||!savedBaseline||!mealPick.value)throw Error('Select an existing meal in the menu builder');
     const name=active.snapshot.sessions.find(m=>m.id===mealPick.value)?.name;
+    pendingBaseline=mergeSavedMenuMeal(closeBaseline,draft,mealPick.value);
     draft=mergeSavedMenuMeal(savedBaseline,draft,mealPick.value);pendingMeal=name||'Selected meal';
-   }else{pendingMeal='';if(printStudio&&logoChange)draft.logoChange=logoChange;}
+   }else{pendingBaseline=structuredClone(draft);pendingMeal='';if(printStudio&&logoChange)draft.logoChange=logoChange;}
    pendingDraft=structuredClone(draft);saveButton.disabled=true;saveMealButton.disabled=true;saveStatus.textContent='Saving through the authenticated Operations Studio…';
    peer.postMessage({protocol:PROTOCOL,nonce,type:'save',draft,expectedRevision:linkedRevision},MAIN);
-  }catch(error){pendingDraft=null;pendingMeal='';saveStatus.textContent='Cannot save (v3): '+error.message;}
+  }catch(error){pendingBaseline=null;pendingDraft=null;pendingMeal='';saveStatus.textContent='Cannot save (v3): '+error.message;}
  };
  saveButton.addEventListener('click',()=>saveDraft());
  saveMealButton.addEventListener('click',()=>saveDraft(true));

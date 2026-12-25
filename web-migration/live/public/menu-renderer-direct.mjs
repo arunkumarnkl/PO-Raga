@@ -85,8 +85,12 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const loaded=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
  const send=(type,payload={})=>{if(!disposed)peer.postMessage({protocol:PROTOCOL,nonce,type,...payload},'*');};
  const cleanup=()=>{if(disposed)return;disposed=true;w.clearTimeout(timer);w.removeEventListener('message',receive);observer?.disconnect();dialog.remove();};
+ let checkingClose=false;
  const receive=async e=>{
   if(disposed||!peer||!dialog.isConnected||(mount&&mount.closest('#ops-event-workspace,#ops-event-print-workspace')?.hidden))return;
+  if(checkingClose&&integratedMatch(e,peer,nonce,'close-status')){
+   finishClose(e.data.message!=='clean');return;
+  }
   if(stage==='ready'&&integratedMatch(e,peer,nonce,'ready')){
    stage='loading';try{const draft=await load();if(!disposed){if(proof)initialReview=structuredClone(draft);stage='rendering';send('draft',{draft:options.summaryOnly===true?{...draft,summaryOnly:true}:options.printStudio===true?{...draft,printStudio:true,draftProof}:options.menuBuildOnly===true?{...draft,menuBuildOnly:true}:draft});}}catch(error){rejectReady(error);}return;
   }
@@ -109,7 +113,20 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
   catch(error){send('save-error',{message:String(error.message||error).slice(0,300)});}
   finally{busy=false;close.disabled=false;}
  };
- const closeEditor=()=>{if(busy)return;if(stage==='active'&&options.printReviewOnly!==true&&!w.confirm(options.standalone===true?'Close this standalone preview? Preview styling changes will be lost.':'Close Menu Studio? Any changes not saved to the linked draft will be lost.'))return;if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));if(fullscreen)dialog.close();cleanup();};
+ const finishClose=warn=>{
+  checkingClose=false;w.clearTimeout(timer);close.disabled=busy;
+  if(disposed||busy)return;
+  if(warn&&!w.confirm(options.standalone===true?'Close this standalone preview? Preview styling changes will be lost.':'Close Menu Studio? Any changes not saved to the linked draft will be lost.'))return;
+  if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));
+  if(fullscreen)dialog.close();cleanup();
+ };
+ const closeEditor=()=>{
+  if(busy||checkingClose||disposed)return;
+  if(stage!=='active'||options.printReviewOnly===true||options.summaryOnly===true)return finishClose(false);
+  checkingClose=true;close.disabled=true;
+  timer=w.setTimeout(()=>finishClose(true),2000);
+  send('check-close');
+ };
  close.addEventListener('click',closeEditor);dialog.addEventListener('cancel',e=>{e.preventDefault();closeEditor();});dialog.addEventListener('close',cleanup,{once:true});
  w.addEventListener('message',receive);timer=w.setTimeout(()=>rejectReady(Error('Integrated renderer did not load. Restart the local application and retry.')),90000);
  try{frame.src=proof?integratedURL(nonce).replace('#',productionPrint?'?production-print=1#':'?staging-proof=1#'):draftProof?integratedURL(nonce).replace('#','?draft-proof=1#'):integratedURL(nonce);(mount||d.body).append(dialog);peer=frame.contentWindow;if(fullscreen)dialog.showModal();if(mount&&w.MutationObserver){observer=new w.MutationObserver(()=>{if(!dialog.isConnected||mount.closest('#ops-event-workspace,#ops-event-print-workspace')?.hidden){if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));cleanup();}});observer.observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});}await loaded;}
