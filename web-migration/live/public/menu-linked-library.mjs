@@ -226,15 +226,28 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const d=w.document,host=$('ops-menu-design-workspace'),tempPath='/api/ops/menu/temporary';
  const el=(tag,label)=>{const n=d.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
  const button=label=>{const b=el('button',label);b.type='button';return b;};
- const hint=el('p','Select a saved menu.');hint.className='po-hint';
+
  const source=el('select');source.setAttribute('aria-label','Menu source');
  const search=el('input');search.type='search';search.placeholder='Search event or saved menu';search.setAttribute('aria-label','Search saved menus');
  const select=el('select');select.setAttribute('aria-label','Select saved menu');
- const reload=button('Refresh'),open=button('Design & Print Studio'),print=button('Beverage menu');
- open.className='primary';print.className='secondary';
- const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,search,select,reload,open,print);
+ const reload=button('Refresh'),print=button('Beverage menu');
+ print.className='secondary';
+ const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,search,select,reload,print);
  const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
- host.append(hint,bar,status,mount);
+ host.append(bar,status,mount);
+ const tools=el('details'),panel=el('div');
+ tools.className='studio-more';tools.append(el('summary','More ▾'),panel);bar.append(tools);
+ const master=$('ops-menu-master-open'),archive=$('ops-menu-status')?.closest('details');
+ if(master)panel.append(master);
+ if(archive){archive.querySelector('summary').textContent='Historical menus';panel.append(archive);}
+ tools.addEventListener('keydown',e=>{if(e.key==='Escape')tools.open=false;});
+ tools.addEventListener('focusout',()=>w.setTimeout(()=>{if(!tools.contains(d.activeElement))tools.open=false;},0));
+ let currentId='',currentSource='',currentSearch='';
+ function switchMenu(){
+  if(!close()){select.value=currentId;source.value=currentSource;search.value=currentSearch;return false;}
+  currentId='';epoch++;return true;
+ }
+
  let events=[],temporary=[],epoch=0,busy=false,owner=null;
  const eventAccess=()=>linkedMenuAccess(getProfile(),can,w.location.origin);
  const tempAccess=()=>basicMenuAccess(getProfile(),can,w.location.origin);
@@ -245,7 +258,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
   const q=search.value.trim().toLowerCase();
   const rows=source.value==='temporary'?temporary.filter(x=>String(x.title||'').toLowerCase().includes(q)).map(x=>[x.id,x.title+' · r'+x.revision]):filterMenuEvents(events,q).map(e=>[e.id,[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · ')]);
   select.replaceChildren(option('','Choose saved menu…'),...rows.map(([key,label])=>option(key,label)));if(rows.some(x=>x[0]===id))select.value=id;
-  open.disabled=print.disabled=busy||!select.value;print.hidden=true;reload.disabled=busy;
+  print.disabled=busy||!select.value;print.hidden=true;reload.disabled=busy;
   if(!busy&&source.value==='event'&&select.value){
    const selected=select.value,token=epoch;
    Promise.resolve().then(()=>call('/api/drinks-packages/event/'+encodeURIComponent(selected))).then(data=>{
@@ -253,9 +266,9 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
    }).catch(()=>{ /* Package access remains separate from food printing. */ });
   }
  }
- async function launch(workspaceMode='style'){
+ async function launch(workspaceMode='combined'){
   if(busy||!active()||!select.value||!close())return;
-  const id=select.value,kind=source.value,token=++epoch;busy=true;options(id);for(const n of [source,search,select])n.disabled=true;
+  const id=select.value,kind=source.value,token=++epoch;currentId=id;currentSource=kind;currentSearch=search.value;busy=true;options(id);for(const n of [source,search,select])n.disabled=true;
   const allowed=()=>active()&&epoch===token&&source.value===kind&&select.value===id;
   status.textContent='Loading saved menu…';
   try{
@@ -271,7 +284,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
      base=draft;expected=result.revision;status.textContent='Basic design saved · revision '+expected;return result;
     },{mount,printStudio:true,temporaryMenu:true,workspaceMode});
    }
-   if(allowed())status.textContent=workspaceMode==='print'?'Saved menu loaded for printing. No design or dish changes are saved here.':'Saved menu loaded. Design changes do not alter the dish master or allergen declarations.';
+   if(allowed())status.textContent='';
   }catch(e){if(allowed())status.textContent=e.message;}
   finally{busy=false;for(const n of [source,search,select])n.disabled=false;options(id);}
  }
@@ -287,11 +300,18 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
    if(result[1].status==='fulfilled')temporary=result[1].value.menus||[];
    const id=source.value==='temporary'?requestedTemporaryId:requestedId;options(id);
    const error=result[source.value==='temporary'?1:0];status.textContent=error.status==='rejected'?error.reason.message:id&&!select.value?'Requested menu unavailable or not assigned.':'Select a saved menu for design and printing.';
+   if(select.value)await launch();else if(!id&&error.status==='fulfilled')firstMenu();
   }catch(e){if(token===epoch&&active())status.textContent=e.message;}
  }
- source.onchange=()=>{if(close()){epoch++;search.value='';options('');status.textContent='Select a saved menu.';}};
- search.oninput=()=>{if(close()){epoch++;options();}};select.onchange=()=>{if(close()){epoch++;options();}};
- reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');open.onclick=()=>void launch('combined');
+ source.onchange=()=>{if(switchMenu()){search.value='';options('');firstMenu();}};
+ function firstMenu(){
+  if(select.options.length>1){select.selectedIndex=1;void launch();}
+  else status.textContent='No saved menus available.';
+ }
+ search.oninput=()=>{if(switchMenu()){options('');status.textContent=select.options.length>1?'':'No matching menus.';}};
+ search.onkeydown=e=>{if(e.key==='Enter'&&!busy&&select.options.length>1){e.preventDefault();firstMenu();}};
+ select.onchange=()=>{if(switchMenu()){options();if(select.value)void launch();}};
+ reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');
  print.onclick=async()=>{
   const id=select.value;
   try{

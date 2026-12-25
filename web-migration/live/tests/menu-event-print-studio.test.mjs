@@ -23,7 +23,9 @@ test('Print Studio excludes summary and Event Sheet uses the shared read-only re
 
 test('Combined studio opens one editable renderer while dedicated print remains read only',async()=>{
  const ui=readFileSync(new URL('../public/menu-linked-library.mjs',import.meta.url),'utf8');
- assert.ok(ui.includes("open.onclick=()=>void launch('combined');"));
+ assert.ok(ui.includes("async function launch(workspaceMode='combined')"));
+ assert.ok(ui.includes("if(select.value)void launch()"));
+ assert.ok(!ui.includes("button('Design & Print Studio')"));
  for(const mode of ['combined','style','print']){
   await launchEventPrint({call:async()=>saved,id:'e1',w:{},workspaceMode:mode,open:async(load,w,save,opts)=>{
    assert.equal(opts.workspaceMode,mode);

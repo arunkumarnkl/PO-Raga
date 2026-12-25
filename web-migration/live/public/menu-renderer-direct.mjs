@@ -88,18 +88,29 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const close=d.createElement('button');close.type='button';close.textContent=options.returnLabel==='Return to Menu Studio'?'Return to Menu Studio':'Return to Event Sheet';
  if(mount){close.dataset.opsCloseEditor='';close.textContent=options.temporaryMenu===true?'Back to saved Basic menus':options.printStudio===true?'Back to menu selection':'Back to saved summary';}
  const frame=d.createElement('iframe');frame.title='Isolated Menu Studio draft editor';frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
- if(combined){dialog.style.cssText="display:block;width:100%;min-width:0";frame.style.cssText="display:block;width:100%;height:max(680px,82vh);border:1px solid #d6c295;border-radius:10px";}
+ if(combined){dialog.style.cssText="display:block;width:100%;min-width:0";frame.style.cssText="display:block;width:100%;height:100%;box-sizing:border-box;border:1px solid #d6c295;border-radius:10px";}
  const productionPrint=productionPrintAllowed(w.location.origin,options.printReviewOnly===true);
  const proof=options.summaryOnly!==true&&(productionPrint||stagingProofAllowed(w.location.origin,options.printReviewOnly===true));
  const draftProof=options.workspaceMode!=='style'&&options.printStudio===true&&options.printReviewOnly!==true&&options.summaryOnly!==true&&(productionPrintAllowed(w.location.origin,true)||stagingProofAllowed(w.location.origin,true));
  if(proof||draftProof)frame.setAttribute('sandbox','allow-scripts allow-modals');
  let initialReview=null;
  bar.append(title,close);dialog.append(bar,frame);if(options.menuBuildOnly===true){dialog.classList.add('ops-menu-live-editor');title.hidden=true;close.textContent='← Saved summary';}if(options.summaryOnly===true){dialog.classList.add('ops-original-event-summary');bar.hidden=true;frame.title='Original Event Menu & Allergen Summary';frame.style.height='850px';}
+ let sizeObserver;
+ const fitStudio=()=>{
+  if(!combined||!dialog.isConnected||!dialog.clientWidth)return;
+  const h=Math.max(280,Math.floor(w.innerHeight-dialog.getBoundingClientRect().top-8));
+  if(dialog.style.height!==h+'px')dialog.style.height=h+'px';
+ };
+ if(combined){
+  bar.style.display='none';frame.style.display='block';
+  w.addEventListener('resize',fitStudio);
+  if(w.ResizeObserver){sizeObserver=new w.ResizeObserver(fitStudio);sizeObserver.observe(d.body);if(mount.previousElementSibling)sizeObserver.observe(mount.previousElementSibling);}
+ }
  let peer,stage='ready',busy=false,disposed=false,timer,resolveReady,rejectReady,observer,dirty=false,live=false;
  const loaded=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
  const send=(type,payload={})=>{if(!disposed)peer.postMessage({protocol:PROTOCOL,nonce,type,...payload},'*');};
  const beforeUnload=e=>{if(busy||dirty){e.preventDefault();e.returnValue='';}};
- const cleanup=()=>{if(disposed)return;disposed=true;w.removeEventListener('beforeunload',beforeUnload);w.clearTimeout(timer);w.removeEventListener('message',receive);observer?.disconnect();dialog.remove();};
+ const cleanup=()=>{if(disposed)return;disposed=true;sizeObserver?.disconnect();w.removeEventListener('resize',fitStudio);w.removeEventListener('beforeunload',beforeUnload);w.clearTimeout(timer);w.removeEventListener('message',receive);observer?.disconnect();dialog.remove();};
  const receive=async e=>{
   if(disposed||!peer||!dialog.isConnected||(mount&&mount.closest('#ops-event-workspace,#ops-basic-menu-workspace,#menu-workspace')?.hidden))return;
   if(stage==='ready'&&integratedMatch(e,peer,nonce,'ready')){
@@ -134,6 +145,6 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const closeEditor=()=>{if(busy)return;if(stage==='active'&&(!live||dirty)&&options.printReviewOnly!==true&&options.workspaceMode!=='print'&&!w.confirm(options.standalone===true?'Close this standalone preview? Preview styling changes will be lost.':'Close Menu Studio? Any changes not saved to the linked draft will be lost.'))return;if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));if(fullscreen)dialog.close();cleanup();};
  close.addEventListener('click',closeEditor);dialog.addEventListener('cancel',e=>{e.preventDefault();closeEditor();});dialog.addEventListener('close',cleanup,{once:true});
  w.addEventListener('message',receive);w.addEventListener('beforeunload',beforeUnload);timer=w.setTimeout(()=>rejectReady(Error('Integrated renderer did not load. Restart the local application and retry.')),90000);
- try{frame.src=proof?integratedURL(nonce).replace('#',productionPrint?'?production-print=1#':'?staging-proof=1#'):draftProof?integratedURL(nonce).replace('#','?draft-proof=1#'):integratedURL(nonce);(mount||d.body).append(dialog);peer=frame.contentWindow;if(fullscreen)dialog.showModal();if(mount&&w.MutationObserver){observer=new w.MutationObserver(()=>{if(!dialog.isConnected||mount.closest('#ops-event-workspace,#ops-basic-menu-workspace,#menu-workspace')?.hidden){if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));cleanup();}});observer.observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});}await loaded;}
+ try{frame.src=proof?integratedURL(nonce).replace('#',productionPrint?'?production-print=1#':'?staging-proof=1#'):draftProof?integratedURL(nonce).replace('#','?draft-proof=1#'):integratedURL(nonce);(mount||d.body).append(dialog);fitStudio();peer=frame.contentWindow;if(fullscreen)dialog.showModal();if(mount&&w.MutationObserver){observer=new w.MutationObserver(()=>{if(!dialog.isConnected||mount.closest('#ops-event-workspace,#ops-basic-menu-workspace,#menu-workspace')?.hidden){if(stage!=='active')rejectReady(Error('Menu Studio opening cancelled'));cleanup();}});observer.observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});}await loaded;}
  catch(error){cleanup();throw error;}
 }

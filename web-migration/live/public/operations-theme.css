@@ -2928,3 +2928,21 @@ body.ops-unified #workspace #dashboard-home .ops-kpi{border-radius:14px;border-t
  body.ops-unified #workspace #ops-mobile-nav button{background:#103e3e!important;color:#fff9e8!important;-webkit-text-fill-color:currentColor!important}
  body.ops-unified #workspace #ops-mobile-nav button[aria-current=page]{color:#f5d692!important;box-shadow:inset 0 3px #d7b46e!important}
 }
+
+/* Compact studio shell, scoped to the saved menu editor. */
+body.ops-unified:has(#menu-workspace:not([hidden])) #ops-topbar{min-height:42px!important;padding:4px 14px!important}
+body.ops-unified:has(#menu-workspace:not([hidden])) #ops-topbar h1{font:23px Georgia!important;margin:0!important}
+body.ops-unified:has(#menu-workspace:not([hidden])) #ops-topbar p,#menu-workspace:has(.ops-studio-picker)>.workspace-head,#ops-menu-design-workspace>p:empty{display:none!important}
+body.ops-unified:has(#menu-workspace:not([hidden])) #ops-related-settings:not([hidden]){position:absolute;right:9px;z-index:4;margin:5px!important;padding:0!important;background:none!important;border:0!important}
+body.ops-unified #menu-workspace:not([hidden]){padding:0 10px!important;margin:0!important;border:0!important}
+#menu-workspace #ops-menu-design-workspace{margin:0!important;padding:0!important;min-width:0}
+#menu-workspace .ops-studio-picker{display:flex!important;gap:7px!important;align-items:center!important;flex-wrap:nowrap!important;margin:0!important;padding:5px 100px 5px 0!important}
+#menu-workspace .ops-studio-picker>:is(select,input,button),#menu-workspace .studio-more>summary{box-sizing:border-box;min-width:0!important;width:auto!important;margin:0!important;height:33px!important;min-height:0!important;padding:6px 10px!important;border:1px solid #d8c594!important;background:white!important;border-radius:6px;font:13px Arial!important;line-height:19px!important;color:#302a20!important;cursor:pointer}
+#menu-workspace .ops-studio-picker>select:last-of-type{flex:1 1 340px!important}
+#menu-workspace .ops-studio-picker>input{flex:0 1 230px!important}
+#menu-workspace .studio-more{position:relative;padding:0!important;margin:0!important;border:0!important}
+#menu-workspace .studio-more>summary{list-style:none;white-space:nowrap}
+#menu-workspace .studio-more>div{position:absolute;z-index:60;right:0;top:36px;width:min(65vw,550px);max-height:65vh;overflow:auto;padding:12px;background:white;border:1px solid #cbb67e;border-radius:8px;box-shadow:0 8px 30px #0002}
+#ops-menu-design-workspace [data-ops-print-editor]>.ops-menu-inline-frame{padding:0!important;margin:0!important;border:none!important;max-height:none!important}
+#ops-menu-design-workspace iframe{max-height:none!important;margin:0!important;min-height:0!important}
+@media(max-width:900px){#menu-workspace .ops-studio-picker{flex-wrap:wrap!important}}
