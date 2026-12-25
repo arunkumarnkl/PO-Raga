@@ -143,6 +143,11 @@ function reviewUpdate(root,d,r,act){
  function setup(){
   refresh();picker.replaceChildren();choices(picker,draft,draft.menu,true,refresh,null)
  }
+ for(const v of d.requests||[])if(v.ratings?.length){
+  const feedback=fold(box,'Tasting · '+date(v.at));
+  for(const item of v.ratings)p(feedback,(item.favourite?'♥ ':'')+item.name+' · '+(item.score?'★'.repeat(item.score):'Favourite'));
+  p(feedback,'Only requested course selections are applied. Review the ratings before submitting any change.')
+ }
  for(const v of d.requests||[])if(v.afterSignature&&(v.selections?.length||v.services?.length))btn(box,'Apply selections · '+date(v.at),()=>{
   useServices(draft,v.services);
   for(const item of v.selections){
@@ -170,13 +175,13 @@ function resumeChoices(submit,request,d,counts,inputs,total){
  function save(){
   if(!submit.isConnected)return;
   price();
-  try{sessionStorage.setItem(key,JSON.stringify({food:request.food,drinks:request.drinks,counts}));note.textContent='Menu and attendance drafts saved in this tab · comments and add-ons excluded.'}catch{}
+  try{sessionStorage.setItem(key,JSON.stringify({food:request.food,drinks:request.drinks,ratings:request.ratings,counts}));note.textContent='Menu and attendance drafts saved in this tab · comments and add-ons excluded.'}catch{}
  }
  price();
  if(saved?.counts?.length===counts.length){
   const resume=btn(submit,'Resume menu and attendance draft',()=>{
    if(document.getElementById('menu-builder'))throw Error('Reload and resume before opening the menu.');
-   for(const k of ['food','drinks'])request[k]=saved[k]||[];
+   for(const k of ['food','drinks','ratings'])request[k]=saved[k]||[];
    saved.counts.forEach((m,i)=>{const n=inputs[i].input;n.value=m.pax;n.dispatchEvent(new Event('input',{bubbles:true}))});
    resume.remove();save();
    const load=[...main.querySelectorAll('button')].find(b=>b.textContent==='Load available choices');

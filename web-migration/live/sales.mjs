@@ -1,3 +1,4 @@
+import {notifyRelease} from './sales-release-mail.mjs';
 import {applyUpdate,estimate,mealRows,planWrites} from './sales-updates.mjs';
 import {staffCharge,roles,snapshotHospitality,operationalNotes} from './sales-hospitality.mjs';
 import {proposalReview,clientReviewPage} from './menu-client-review.mjs';
@@ -97,7 +98,37 @@ export function ready(d){
  }
  check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
-export function visible({planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+export function visible({staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+function cleanDates(v,end){
+ const out={};
+ for(const key of ['tasting','menu','final']){
+  if(!v?.[key])continue;
+  out[key]=date(v[key]);check(!end||out[key]<=end,'Set milestones on or before the event');
+ }
+ check(!out.tasting||!out.menu||out.tasting<=out.menu,'Tasting should precede menu sign-off');
+ check(!out.final||[out.tasting,out.menu].every(t=>!t||t<=out.final),'Check final confirmation date');
+ return out;
+}
+function budget(v){
+ const out={};
+ for(const k of ['variable','fixed','vat']){
+  if(v[k]===undefined||v[k]===null)continue;
+  out[k]=money(v[k])
+ }
+ check((out.vat||0)<=10000,'Check VAT percentage');
+ return out
+}
+async function tasting(db,d,input){
+ if(!input?.length)return [];
+ const seen=new Set(),menu=await catalogue(db);
+ return list(input,40).map(v=>{
+  const dish=menu.dishes.find(m=>m.id===v.id&&m.revision===v.revision&&m.recipeRevision===v.recipeRevision);
+  check(dish&&!seen.has(v.id),'Refresh tasting choices');
+  seen.add(v.id);
+  check(Number.isInteger(v.score)&&v.score>=0&&v.score<=5&&typeof v.favourite==='boolean'&&(v.favourite||v.score),'Check tasting rating');
+  return {id:dish.id,name:dish.name,score:v.score,favourite:v.favourite,revision:dish.revision,recipeRevision:dish.recipeRevision}
+ })
+}
 export function supplements(d){
  return (d.requests||[]).flatMap(({quote:q})=>q?.status==='accepted'?[{name:q.description,due:q.due,amount:q.amount}]:[]);
 }
@@ -132,6 +163,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const sales=admin||!!profile,director=session?.planningRole==='GM';
   const manager=session?.planningRole==='OPM',planner=session?.planningRole==='Planner'&&!!session.planner_contact_id;
   const reviewer=manager||planner||admin;
+  const costing=!client&&(finance||director);
   check(client||sales||finance||director||reviewer,'Sales access required',403);
   if(request.method==='GET'&&url.searchParams.has('draftPreview')){
    check(sales,'Sales access required',403);return salesPage(true,live,true)
@@ -221,6 +253,14 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   }
   const assigned=planner?new Set((await all("SELECT json_extract(j.value,'$.id') id FROM weekly_planning_state w,json_each(w.payload,'$.events') j WHERE json_extract(j.value,'$.plannerId')=?",session.planner_contact_id)).map(v=>v.id)):new Set();
   if(!client&&action==='list'){
+   const inbox=director?await all(`SELECT s.id,s.rev,s.updated,json_extract(s.data,'$.title') title,json_extract(s.data,'$.date') date,
+    json_extract(q.value,'$.quote.revision') proposalRev,json_extract(q.value,'$.quote.description') description,
+    json_extract(q.value,'$.quote.amount') amount,json_extract(q.value,'$.quote.due') due,json_extract(q.value,'$.quote.at') submitted,
+    coalesce((SELECT sum(json_extract(l.value,'$.qty')*json_extract(l.value,'$.price')) FROM json_each(s.data,'$.lines') l WHERE NOT coalesce(json_extract(l.value,'$.extra'),0)),0)
+    +coalesce((SELECT sum(json_extract(f.value,'$.price')) FROM json_each(s.data,'$.functions') f),0)
+    +coalesce((SELECT sum(json_extract(a.value,'$.quote.amount')) FROM json_each(s.data,'$.requests') a WHERE json_extract(a.value,'$.quote.status')='accepted'),0) agreed
+    FROM sales_cases s,json_each(s.data,'$.requests') q WHERE s.stage IN ('Confirmed','Signed') AND json_type(q.value,'$.change')='object' AND json_extract(q.value,'$.quote.status')='reviewed'
+    ORDER BY date,submitted`):[];
    const rows=await all("SELECT id,stage,rev,updated,json_extract(data,'$.lead.last') last,json_extract(data,'$.shortCode') shortCode,json_extract(data,'$.venue') venue,json_extract(data,'$.lead.status') booking,json_extract(data,'$.lead.source') source,json_extract(data,'$.schedule[0].amount') deposit,json_extract(data,'$.approval.at') approvedAt,(SELECT coalesce(sum(amount),0) FROM sales_receipts WHERE case_id=sales_cases.id) paid,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 OR (?=1 AND stage IN ('Signed','Confirmed')) OR (stage='Confirmed' AND (event_id IN (SELECT value FROM json_each(?)) OR ?=1)) ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0,director?1:0,JSON.stringify([...assigned]),manager?1:0);
    for(const row of rows){row.bookingCode=proposalCode({...row,lead:{last:row.last}});delete row.last}
    if(accountsEnabled&&rows.length){
@@ -232,7 +272,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(studio&&!admin)delete studio.config.bundles;
    const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,(SELECT count(*) FROM sales_activity WHERE kind='Film:'||g.id) AS opens,EXISTS(SELECT 1 FROM proposal_video_defaults WHERE media=g.id) AS preferred,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
    for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
-   return res({ok:true,rows,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery});
+   return res({ok:true,rows,inbox,costing,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
@@ -246,7 +286,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const bundles=(await settings(db)).config.bundles||[];
    return res({ok:true,...await catalogue(db),bundles:client?bundles.filter(v=>v.published).map(({name,price})=>({name,price})):admin?bundles:bundles.filter(v=>v.published)});
   }
-  if(limited)check(['open','reviewChange','catalogue','media'].includes(action)&&canReview,'Review access only',403);
+  if(limited)check(['milestones','open','reviewChange','catalogue','media'].includes(action)&&canReview,'Review access only',403);
   if(action==='media'){
    check((client?mediaIds(d).includes(x.media):sales||((director||finance||canReview)&&row&&mediaIds(d).includes(x.media)))&&/^[a-f0-9-]{36}$/.test(x.media),'Unavailable',403);
    if(accountsEnabled&&x.media.startsWith('ba6aa000-0000-4000-8000-')){
@@ -267,6 +307,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(!row){
    check(write&&action==='save'&&!x.id,'Not found',404);
    const data=clean(x.data,await options(),profile);
+   if(costing&&x.budget)data.staffBudget=budget(x.budget);
+   if(x.data.milestones)data.milestones=cleanDates(x.data.milestones,data.date);
    const {paymentLink:link,layout}=(await settings(db)).config;
    if(layout)data.layout=layout;
    if(live&&data.sessions.length)data.catering=true;
@@ -276,7 +318,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,id});
   }
   const accountKey='s:'+id;
-  const book=accountsEnabled&&['reviewChange','approveChange','extendPortal','eventReview','open','confirm','accountDecision','bank','decide','quote','sign','save','share','request','guests'].includes(action)?await readBook(db,accountKey):null;
+  const book=accountsEnabled&&['milestones','reviewChange','approveChange','extendPortal','eventReview','open','confirm','accountDecision','bank','decide','quote','sign','save','share','request','guests'].includes(action)?await readBook(db,accountKey):null;
   const account=book?publicBook(book):null;
   if(book&&action!=='open'){
    check(book.status==='Open'&&!book.cancelled,'Event Account locked or cancelled',409);
@@ -299,9 +341,9 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     await hash(JSON.stringify(unsigned))===signature.documentHash,'Signed copy mismatch',409);
    return res({ok:true,snapshot,bookingCode:proposalCode(d)});
   }
-  if(action==='open'||action==='activity'){
+  if(action==='open'||action==='activity'||client&&action==='updates'){
    const {config}=await settings(db);
-   if(client&&config.features.activity){
+   if(client&&action!=='updates'&&config.features.activity){
     const kind=action==='open'?'Opened':str(x.kind,50);
     if(kind.startsWith('Film:')&&accountsEnabled){
      check(mediaIds(d).includes(kind.slice(5))&&await sql("SELECT id FROM proposal_media_info WHERE id=? AND kind IN ('video','youtube')",kind.slice(5)).first(),'Unavailable',403);
@@ -311,20 +353,27 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    }
    if(action==='activity')return res({ok:true});
 
-   if(client&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
-   const gallery=mediaIds(d).length?await all(accountsEnabled?"SELECT g.id,g.description,g.course,g.venue,i.focus,i.kind,CASE WHEN i.kind='youtube' THEN i.source END source,CASE WHEN i.source='AI' THEN 1 ELSE 0 END ai FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id WHERE g.id IN (SELECT value FROM json_each(?))":"SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(mediaIds(d))):[];
-   const released=[];
+   if(client&&action==='open'&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
+   const gallery=action!=='updates'&&mediaIds(d).length?await all(accountsEnabled?"SELECT g.id,g.description,g.course,g.venue,i.focus,i.kind,CASE WHEN i.kind='youtube' THEN i.source END source,CASE WHEN i.source='AI' THEN 1 ELSE 0 END ai FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id WHERE g.id IN (SELECT value FROM json_each(?))":"SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(mediaIds(d))):[];
+   const released=[],bulletins=[...d.alerts||[]];
    if(linkedPortal&&row.stage==='Confirmed'&&d.signature){
     const ids=d.planningIds?.length?d.planningIds:[row.event_id];
     const targets=await Promise.all(ids.map(async(eventId,i)=>({menu:'unified-draft:'+eventId,binding:await hash(JSON.stringify([id,eventId,row.invitation])),i})));
-    const available=await all(`SELECT DISTINCT json_extract(t.value,'$.i') AS idx FROM json_each(?) t JOIN ms_client_links l ON l.menu_event_id=json_extract(t.value,'$.menu')
+    const available=await all(`SELECT DISTINCT json_extract(t.value,'$.i') AS idx,l.id releaseKey FROM json_each(?) t JOIN ms_client_links l ON l.menu_event_id=json_extract(t.value,'$.menu')
      WHERE l.revoked_at IS NULL AND julianday(l.expires_at)>julianday('now') AND json_extract(l.label,'$.proposalBinding')=json_extract(t.value,'$.binding') ORDER BY idx`,JSON.stringify(targets));
-    released.push(...available.map(x=>x.idx));
+    for(const v of available){
+     if(!released.includes(v.idx))released.push(v.idx);
+     const name=v.idx?d.functions?.[v.idx-1]?.name:d.firstFunction||d.title;
+     bulletins.push({key:await hash('release:'+v.releaseKey),text:'Event Sheet and menu update available · '+(name||'Event'),target:'planning'});
+    }
    }
+   if(action==='updates')return res({ok:true,bulletins});
+   const staffBudget=costing?d.staffBudget:undefined;
+   delete d.staffBudget;
    if(client)for(const item of d.requests||[])if(item.change&&['reviewed','returned'].includes(item.quote.status)){
     item.text='Booking update under internal review';delete item.change;delete item.quote;delete item.reply;
    }
-   return res({ok:true,id,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
+   return res({ok:true,id,bulletins,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client||limited?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client||limited?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
     account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client||limited?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):!sales&&!director&&!finance?{...visible(d),planningIds:d.planningIds}:{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
@@ -332,7 +381,12 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
   let writes=[];
   const persist=async(stage,data,invite=row.invitation,expires=row.expires)=>{
-   const rev=row.rev+1,at=now(),json=JSON.stringify(data);check(json.length<450000,'Proposal too large');
+   const rev=row.rev+1,at=now();
+   const message=action==='share'?(data.signature?'Your booking portal has been reissued':'Proposal ready for review'):
+    action==='approveChange'&&x.accept?'Revised booking ready for your decision':
+    action==='reply'?'Your event team has replied':action==='milestones'?'Your event timeline has changed':'';
+   if(message)data.alerts=[...(data.alerts||[]).slice(-14),{key:'r'+rev,text:message,at,target:action}];
+   const json=JSON.stringify(data);check(json.length<450000,'Proposal too large');
    if(action==='decide'&&x.accept&&book&&d.requests?.[x.index]?.change)writes.unshift(sql("UPDATE sales_cases SET updated=updated WHERE id=? AND (SELECT coalesce(max(revision),0) FROM event_account_entries WHERE account=?)=?",id,accountKey,book.rev));
    const changes=await Promise.resolve(db.batch([
     sql('UPDATE sales_cases SET stage=?,rev=?,data=?,updated=?,invitation=?,expires=? WHERE id=? AND rev=? AND stage=?',stage,rev,json,at,invite,expires,id,row.rev,row.stage),
@@ -342,6 +396,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    ])).catch(err=>{if(writes.length)check(false,'Planning is locked, published or has newer edits. Reconcile with Operations and retry.',409);throw err});
    check(changes[0].meta.changes,'Proposal changed. Please reopen.',409);
   };
+  if(action==='milestones'&&(write||canReview)){
+   d.milestones=cleanDates(x.milestones,d.date);
+   await persist(row.stage,d);return res({ok:true,id})
+  }
   if(write&&action==='extendPortal'){
    const end=(d.functions?.at(-1)?.date||d.date)+'T23:59:59.999Z';
    check(row.stage==='Confirmed'&&d.signature&&row.invitation&&row.expires>now()&&end>row.expires,'Only an active confirmed portal can be extended');
@@ -400,9 +458,11 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
      seen.add(m.session);details.push(m.session+' · Requested service · '+m.style);
     }
    }
+   const ratings=await tasting(db,d,x.ratings);
+   for(const v of ratings)details.push('Tasting · '+v.name+(v.score?' · '+v.score+'/5':'')+(v.favourite?' · Favourite':''));
    const text=[...details,x.section&&x.section!=='General'?'Regarding '+str(x.section,40):'',str(x.text,3000)].filter(Boolean).join('\n');
    check(text||selections.length||choices.length,'Select an option or enter a change');
-   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
+   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(ratings.length?{ratings}:{}),...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
    return res({ok:true,id});
   }
   if(action==='reply'&&write){
@@ -423,6 +483,9 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(link)data.paymentLink=link;
    await includeMenu(db,data,x.data.menu);
    data.requests=d.requests||[];
+   if(costing&&x.budget)data.staffBudget=budget(x.budget);else if(d.staffBudget)data.staffBudget=d.staffBudget;
+   if(x.data.milestones||d.milestones)data.milestones=cleanDates(x.data.milestones||d.milestones,data.date);
+   if(d.alerts)data.alerts=d.alerts;
    const sameMeals=data.date===d.date&&data.venueId===d.venueId&&data.sessions.length===d.sessions.length&&
     data.sessions.every((m,i)=>m.name===d.sessions[i].name&&m.hall===d.sessions[i].hall&&m.pax===d.sessions[i].pax);
    if(sameMeals&&d.guests)data.guests=d.guests;
@@ -441,7 +504,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const token=uuid(),code=uuid().replaceAll('-',''),expires=new Date(Date.now()+config.validDays*86400000).toISOString();
    d.inviteToken=token;d.sharedDay=localDay(new Date());
    await persist(d.signature?row.stage:'Shared',d,await hash(id+':'+token+':'+code),expires);
-   return res({ok:true,id,link:url.origin+'/proposal#'+id+'/'+token,code,expires});
+   const delivery=await notifyRelease(env,url.origin,{kind:action,id,rev:row.rev+1});
+   return res({ok:true,id,delivery,link:url.origin+'/proposal#'+id+'/'+token,code,expires});
   }
   if(action==='revoke'&&write){delete d.inviteToken;await persist(d.signature?row.stage:'Draft',d,null,null);return res({ok:true,id})}
   check(d.signature,'A signed contract is required');
@@ -507,7 +571,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(action==='approveChange'&&director){
    const item=Number.isInteger(x.index)&&d.requests?.[x.index];check(item?.change&&item.quote.status==='reviewed'&&typeof x.accept==='boolean','Review the current amendment',409);
    item.quote.status=x.accept?'offered':'returned';item.quote.directorAt=now();
-   await persist(row.stage,d);return res({ok:true,id})
+   check(!x.accept||row.invitation&&row.expires>now(),'Renew the client invitation before release',409);
+   await persist(row.stage,d);
+   const delivery=x.accept?await notifyRelease(env,url.origin,{kind:action,id,rev:row.rev+1}):undefined;
+   return res({ok:true,id,delivery})
   }
   if(action==='approve'&&director){
    check(row.stage==='Signed'&&!d.approval&&!row.event_id,'Approval unavailable',409);

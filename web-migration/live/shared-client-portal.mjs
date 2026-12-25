@@ -13,7 +13,7 @@ export const menuCollection=String.raw` const box=add($('content'),'section','',
  for(const [v,label] of [['','All dishes'],['vegetarian','Vegetarian'],['vegan','Vegan']])option(diet,v,label);
  const layout=add(box,'div','','mb-layout'),list=add(layout,'div',''),aside=add(layout,'aside','', 'mb-aside');
  const button=(p,title,fn)=>{const b=add(p,'button',title);b.type='button';b.onclick=fn;return b;};
- const stars=new Set(),fav=model.proposal&&button(list,'♡ Favourites',()=>{fav.only=!fav.only;fav.textContent=fav.only?'Show all dishes':'♡ Favourites';reset()});
+ const stars=new Set(model.favourites||[]),fav=model.proposal&&button(list,'♡ Favourites',()=>{fav.only=!fav.only;fav.textContent=fav.only?'Show all dishes':'♡ Favourites';reset()});
  const summary=add(list,'p','');summary.setAttribute('aria-live','polite');
  const grid=add(list,'div','','mb-grid'),more=button(list,'Show more dishes',()=>{limit+=12;draw();});
  const tally=add(aside,'h3','');tally.setAttribute('aria-live','polite');
@@ -56,7 +56,10 @@ export const menuCollection=String.raw` const box=add($('content'),'section','',
     add(card,'strong',({vegan:'Vegan',vegetarian:'Vegetarian'})[d.dietary]||'Dietary status unconfirmed');
     add(card,'p','Declared: '+declarations(d.declared));add(card,'p','May contain: '+declarations(d.may));
    }
-   if(model.proposal)button(card,stars.has(d.id)?'♥ Saved':'♡ Save',()=>{if(stars.has(d.id))stars.delete(d.id);else stars.add(d.id);draw()});
+   if(model.proposal){
+    const sync=model.taste(card,d,stars);
+    button(card,stars.has(d.id)?'♥ Saved':'♡ Save',()=>{if(stars.has(d.id))stars.delete(d.id);else stars.add(d.id);sync();draw()})
+   }
    const selected=selectionAdd.some(x=>x.mealIndex===mi&&x.course===target&&key(byId.get(x.dishId))===key(d));
    const current=m?.dishes.some(v=>v.course===target&&v.name.trim().toLowerCase()===d.name.trim().toLowerCase());
    const b=button(card,current?'On your menu':selected?'✓ Added':cap&&used>=cap?'Course full':count()>=40?'Limit reached':'+ Add to '+target,()=>{selectionAdd.push({mealIndex:mi,course:target,dishId:d.id,dishRevision:d.revision});draw();});
@@ -89,7 +92,7 @@ function proposalCollection(root,c,d,meals,request,filter){
  const $=()=>root,add=el,selectionAdd=[],selectionRemove=[];
  const declarations=a=>a?.length?a.join(', '):'No entries recorded — verify with catering team';
  for(const v of request.food)if(meals.includes(v.session)&&c.dishes.some(x=>x.id===v.id&&x.revision===v.revision))selectionAdd.push({mealIndex:meals.indexOf(v.session),course:v.course,dishId:v.id});
- const model={proposal:true,catalogue:c.dishes,menu:meals.map(name=>({name,dishes:[],rules:d.menu?.plans?.find(p=>p.session===name)?.courses||['Starter','Main Course','Dessert','Canapés','Live Station','Other'].map(course=>({course}))})),
+ const model={proposal:true,taste:(card,dish,stars)=>tastingPanel(card,dish,request,stars),favourites:request.ratings.filter(x=>x.favourite).map(x=>x.id),catalogue:c.dishes,menu:meals.map(name=>({name,dishes:[],rules:d.menu?.plans?.find(p=>p.session===name)?.courses||['Starter','Main Course','Dessert','Canapés','Live Station','Other'].map(course=>({course}))})),
  changed(rows,index){
   filter.session=meals[index];
   request.food=rows.map(row=>{
@@ -151,6 +154,7 @@ function eventJourney(hero,r,d,preview){
   const section=planning();section.hidden=true;
   const titles=Array.from(main.querySelectorAll('section,details'));
   const byName=name=>titles.find(n=>n.firstElementChild?.textContent===name);
+  link('Timeline',document.getElementById('event-agenda'));
   link('Event details',byName('Booking schedule')||byName('Your event')||hero);
 
   link('Menu & drinks',document.getElementById('agreed-menu')||document.getElementById('menu-choices'));

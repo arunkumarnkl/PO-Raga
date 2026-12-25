@@ -44,10 +44,17 @@ test('Event 3 · reviewed amendment, Director release, client consent, locked Pl
  const review={rows,amount:1200,due:'2030-01-01',description:'Menu upgrade',menu:{plans:[{...plan,session:rows[0].name,packageName:'Gold'}],food:[],drinks:[]}};
  assert.ok((await post('GM','reviewChange',7,review)).error);
  const r=await post('OPM','reviewChange',7,review);assert.ok(r.ok,r.error);
+ const queue=await post('GM','list',8);assert.ok(queue.ok,queue.error);
+ assert.equal(queue.inbox.length,1);assert.equal(queue.inbox[0].amount,1200);
+ assert.equal(queue.inbox[0].agreed,data.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0));
+ assert.deepEqual((await post('OPM','list',8)).inbox,[]);
+ const pending=await post(null,'updates',8);assert.deepEqual(pending.bulletins,[]);
  const index=data.requests?.length||0,accept={index,quoteRevision:8,name:'QA Sample',email:data.email,accept:true};
  assert.ok((await post(null,'decide',8,accept)).error);
  assert.ok((await post('OPM','approveChange',8,{index,accept:true})).error);
  const approval=await post('GM','approveChange',8,{index,accept:true});assert.ok(approval.ok,approval.error);
+ assert.deepEqual((await post('GM','list',9)).inbox,[]);
+ assert.equal((await post(null,'updates',9)).bulletins.at(-1).target,'approveChange');
  const before=await open();
  db.exec('UPDATE ops_event_sheet SET planner_approved_at=123');
  assert.ok((await post(null,'decide',9,accept)).error);

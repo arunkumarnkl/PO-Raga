@@ -69,6 +69,15 @@ try{
  if(desktop)assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('main').offsetWidth/innerWidth-0.3)<0.002));
  if(!desktop)await page.getByRole('button',{name:'Edit',exact:true}).click();
  await page.getByLabel('Sales notes · private').fill('INTERNAL-CHECK');
+ await click('Timeline · tasting & deadlines');
+ await page.getByLabel('Menu tasting',{exact:true}).fill('2030-05-01');
+ await page.getByLabel('Menu decision deadline').fill('2030-06-01');
+ await page.getByLabel('Final confirmation deadline').fill('2030-06-25');
+ await click('Staff only · Package profitability');
+ await page.getByLabel('Cost per meal guest £').fill('10');
+ await page.getByLabel('Fixed costs £').fill('100');
+ await page.getByLabel('Effective VAT %').fill('20');
+ await page.getByText(/estimated profit/).first().waitFor();
  await click('Venue hire, team, transport, CCLG & insurance');
  await page.getByLabel('Venue hire confirmed and included by Ragasaan').first().check();
  await page.getByText('Chargeable additional staff',{exact:true}).first().click();
@@ -92,7 +101,7 @@ try{
  await page.getByLabel('Function name',{exact:true}).blur();
  if(desktop){
   await draft.locator('.reference-menu-dish').filter({hasText:'Wheat'}).first().waitFor();
-  assert.doesNotMatch(await draft.locator('body').innerText(),/INTERNAL-CHECK/);
+  assert.doesNotMatch(await draft.locator('body').innerText(),/INTERNAL-CHECK|estimated profit|profitability/);
   if(process.env.QA_SHOT)await page.screenshot({path:process.env.QA_SHOT});
  }
  await fit();await click('Save & preview');
@@ -115,7 +124,14 @@ try{
  await page.locator('.chargeSummary').getByText('£2,100.00',{exact:true}).waitFor();
  await page.locator('.reference-menu-dish').filter({hasText:'Wheat'}).first().waitFor();
  await click('Browse the food menu & drinks packages');await click('Load available choices');
+ await page.locator('#event-agenda').getByText('Menu tasting',{exact:true}).waitFor();
+ assert.doesNotMatch(await page.locator('body').innerText(),/estimated profit|profitability|INTERNAL-CHECK/);
+ await click('Mark as read');
  await page.getByLabel('Find a dish').fill('Pea');
+ const score=page.getByLabel('Tasting rating · Pea samosa');
+ await score.selectOption('5');await click('♡ Save');
+ await click('♡ Favourites');assert.equal(await score.inputValue(),'5');
+ await click('Show all dishes');await click('♥ Saved');await score.selectOption('0');
  await click('+ Add to Starter');await click('Undo');
  await page.getByLabel('Extra wine waiter count').first().fill('2');
  await page.getByText('Estimated additional staff · £200.00 incl. VAT',{exact:true}).waitFor();

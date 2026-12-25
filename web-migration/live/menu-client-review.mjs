@@ -1,3 +1,4 @@
+import {notifyRelease} from './sales-release-mail.mjs';
 import {portalTheme,menuCollection} from './shared-client-portal.mjs';
 // Environment-gated collaboration: one event + saved menu revision, no legacy tokens.
 // A response is evidence for staff review, never a direct approval or handover.
@@ -168,7 +169,7 @@ export async function proposalReview(db,booking,index,x,artworkBucket){
  if(label.sharePortal!==true||label.revisionReview||label.proposalBinding!==binding)return unavailable();
  return respondToReview(db,row,x,artworkBucket);
 }
-export async function manageClientReview(request,db,eventId,actor,{canEditPlanning=false,authorizedPlanningRevision,artworkBucket=null}={}){
+export async function manageClientReview(request,db,eventId,actor,{releaseEnv,canEditPlanning=false,authorizedPlanningRevision,artworkBucket=null}={}){
  if(request.method!=='POST'||!idPattern.test(eventId))return error('INVALID_CLIENT_REQUEST',400);
  let x;try{x=await boundedBody(request);}catch{return error('INVALID_CLIENT_REQUEST',400);}
  const menuId='unified-draft:'+eventId;
@@ -182,6 +183,7 @@ export async function manageClientReview(request,db,eventId,actor,{canEditPlanni
   if(!label.sharePortal||label.revisionReview||label.proposalBinding||label.clientDraft||label.sectionProgress||label.clientLogoRefs?.length||label.sheetRevision!==row.sheet_revision||label.menuRevision!==row.menu_revision)return error('CLIENT_REVIEW_STALE');
   const result=await db.prepare(`UPDATE ms_client_links SET label=? WHERE id=? AND label=? AND legacy_created_by=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND NOT EXISTS(SELECT 1 FROM ms_design_submissions WHERE id=?) AND ${CURRENT_GUARD}`)
    .bind(JSON.stringify({...label,proposalBinding:target.binding}),row.link_id,row.label,actor,row.link_id,...guardArgs(row,menuId)).run();
+  if(result.meta?.changes===1&&releaseEnv)await notifyRelease(releaseEnv,new URL(request.url).origin,{eventId,link:row.link_id,binding:target.binding});
   return result.meta?.changes===1?json({ok:true}):error('CLIENT_REVIEW_STALE');
  }
  if(['save-permissions','save-branding'].includes(x?.action)){

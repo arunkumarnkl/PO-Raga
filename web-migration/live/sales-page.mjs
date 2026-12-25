@@ -1,3 +1,4 @@
+import {journeyPlusStyle,journeyPlus,staffJourney} from './sales-journey.mjs';
 import {experienceStyle,experienceCode} from './sales-experience.mjs';
 import {hospitalityStyle,hospitalityCode} from './sales-hospitality.mjs';
 import {splitStyle,splitCode} from './sales-split.mjs';
@@ -10,7 +11,7 @@ import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
 export function salesPage(client,live=false,draftFrame=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame?'self':'none')+"'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame?'self':'none')+"'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const style=`
 .youtubeFilm{min-width:0;text-align:center;break-inside:avoid}.youtubeFilm a{color:inherit}.filmDemo{max-width:600px;margin:auto}.filmStage{min-height:200px;position:relative;aspect-ratio:16/9;background:#122f32;border-radius:9px;overflow:hidden}.filmStage :is(a,img,iframe){display:block;position:absolute;inset:0;width:100%;height:100%;max-height:none;border:0;object-fit:cover}.playing .filmStage a,.playing .playVideo,.filmQR,.filmPrint{display:none}.proposalPhotos .ribbon .youtubeFilm{flex-basis:min(96%,440px)}.story video{width:100%;aspect-ratio:16/9}
@@ -61,7 +62,7 @@ const panel=(root,title,cls)=>{const n=el(root,'section',null,cls);if(title)el(n
 const fold=(root,title)=>{const n=el(root,'details',null,'screen');el(n,'summary',title);return n};
 const grid=r=>el(r,'div',null,'grid'),p=(r,t)=>el(r,'p',t),gbp=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'}),date=v=>!v?'Date to be agreed':new Date(v).toLocaleDateString('en-GB',{dateStyle:'long'});
 const alertUser=e=>notice.textContent=e.message||String(e);
-function clear(){closeSplit();delete window.reviewEventSheet;urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.oninput=null;main.onchange=null;main.onclick=null;delete main.dataset.draft;main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
+function clear(){clearInterval(alertTimer);closeSplit();delete window.reviewEventSheet;urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.oninput=null;main.onchange=null;main.onclick=null;delete main.dataset.draft;main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
 function btn(r,t,fn,cls=''){const n=el(r,'button',t,cls);n.type='button';n.onclick=async()=>{n.disabled=true;notice.textContent='';try{await fn(n)}catch(e){alertUser(e)}finally{n.disabled=false}};return n}
 function field(root,name,obj,k,kind='text',choices=[]){
  const label=el(root,'label',name),n=el(label,kind==='area'?'textarea':kind==='select'?'select':'input');
@@ -118,7 +119,7 @@ async function media(root,key,title,item={},playIntro=false){
  if(v){node.controls=true;node.playsInline=true;node.preload='metadata';if(item.id)node.onplay=()=>track('Film:'+item.id);if(playIntro){node.muted=true;node.autoplay=true;node.loop=false}}else {node.alt=title;node.className='focus'+(item.focus||'Centre')}
  if(!v){node.tabIndex=0;node.onkeydown=e=>{if(e.key==='Enter')node.click()}}node.src=URL.createObjectURL(blob);urls.push(node.src);wrap.replaceChildren(node);el(wrap,'figcaption',title)}
  if(playIntro){show().catch(alertUser);return}
- if(root.classList.contains('cover')){show().catch(alertUser);return}
+ if(root.classList.contains('cover')||root.classList.contains('tastingPhoto')){show().catch(alertUser);return}
  if(root.closest('.photoGrid')&&item.kind!=='video'&&item.kind){show().catch(()=>{wrap.textContent='Photo unavailable · replace or retry'});return}
  if(root.classList.contains('ribbon')){
   if(item.kind==='image')show().catch(alertUser);else{
@@ -236,7 +237,7 @@ async function home(){
  id='';rev=0;meta=await api('list');clear();el(main,'h1','Event proposals');
  btn(main,'← Dashboard',()=>location.assign('/'),'sub');
  if(location.search&&new URLSearchParams(location.search).get('case')){const key=new URLSearchParams(location.search).get('case');history.replaceState(null,'',location.pathname);return openCase(key)}
- sectionTabs('Enquiries');if(meta.sales||meta.reviewer)resourceLinks(main);pipeline(main,draw);
+ sectionTabs('Enquiries');approvals();if(meta.sales||meta.reviewer)resourceLinks(main);pipeline(main,draw);
  if(meta.admin){
 
   if(location.hash==='#settings'){history.replaceState(null,'',location.pathname);settingsPage();return}
@@ -278,7 +279,7 @@ function edit(d,changed=false){
 
   const code=meta.venues.find(v=>v.id===copy.venueId)?.shortCode,last=(copy.lead.last||copy.client.split(/\s+/).at(-1)).normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
   const bookingCode=copy.date&&code&&last?[copy.date.slice(2).replaceAll('-',''),code,last].join('-'):'';
-  delete copy.notes;delete copy.lead;delete copy.follow;delete copy.inviteToken;delete copy.approval;
+  delete copy.staffBudget;delete copy.notes;delete copy.lead;delete copy.follow;delete copy.inviteToken;delete copy.approval;
   return {data:copy,bookingCode,stage:'Unsaved draft',brand:meta.brand,gallery:meta.gallery,design:{...c,booking:c.features.appointments?c.booking:'',translations:c.features.languages?c.translations:[]},done:[],paid:0,supplements:[],receipts:[]}
  }
  function previewDraft(){
@@ -309,6 +310,7 @@ function edit(d,changed=false){
  const c=meta.studio.config;
  field(box,'Personal welcome clip',d,'welcome','select',[['','None'],...meta.gallery.filter(m=>!m.archived&&m.course==='Personal welcome').map(m=>[m.id,m.description])]);
  const selected=fold(box,'Choose company and venue photos or clips');
+ p(selected,'For tasting cards, select a gallery photograph whose caption exactly matches the dish name.');
  const norm=v=>(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-_ ]+/g,' ');
  const rank=(m,l)=>[[m.venue,meta.venues.find(v=>v.id===d.venueId)?.name,8],[m.course,l.title,5],[m.style,l.style,2],[m.cuisine,l.cuisine,3]].reduce((n,[a,b,w])=>n+(norm(a)&&norm(a)===norm(b)?w:0),0);
  const sorted=l=>meta.gallery.filter(m=>!m.archived||d.media.includes(m.id)).sort((a,b)=>rank(b,l)-rank(a,l));
@@ -456,6 +458,8 @@ function edit(d,changed=false){
    return {name:v.name,amount,due:v.booking||due<today?today:due}
   });
  }
+ const dates=fold(main,'Timeline · tasting & deadlines');dateFields(dates,d.milestones??={});
+ const recost=privateEstimate(main,d,true);
  reminderControls(main,d);
  field(main,'Payment terms',d,'payment','area');
  field(main,'Contract terms, cancellation policy and exclusions',d,'terms','area');
@@ -465,7 +469,7 @@ function edit(d,changed=false){
   main.querySelectorAll('[data-charge-row]').forEach(node=>node.refreshCharge());
   main.querySelectorAll('[data-function-price]').forEach(node=>node.updatePrice());
   const total=bookingTotal(d),scheduled=d.schedule.reduce((n,l)=>n+l.amount,0);
-  costs.replaceChildren();costSummary(costs,d);
+  costs.replaceChildren();costSummary(costs,d);recost();
   difference.textContent=d.schedule.length&&scheduled!==total?'Schedule is '+gbp(Math.abs(total-scheduled))+(scheduled<total?' short':' over')+'. Adjust instalments or recalculate before sharing.':'';
   sum.textContent='Package '+gbp(total)+' · Scheduled '+gbp(scheduled)+'  ';
  }
@@ -477,7 +481,7 @@ function edit(d,changed=false){
  if(!d.client)d.client=[d.lead.first,d.lead.last].filter(Boolean).join(' ')||d.lead.company;
  if(d.sessions.length===1&&!d.sessions[0].pax&&d.lead.approx)d.sessions[0].pax=d.lead.approx;
  if(!d.title&&d.client)d.title=[d.client,d.type].filter(Boolean).join(' · ');
- summary();const r=await api('save',{data:d});
+ summary();const {staffBudget:budget,...data}=d;const r=await api('save',{data,budget});
  if(quick){queue='Enquiry';if(d.lead.status==='Cancelled')queue='Cancelled';await home();alertUser('Saved · '+d.title);return}
  await openCase(r.id)
  }
@@ -522,6 +526,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
   input.onchange=()=>{request.services=request.services.filter(m=>m.session!==session);if(input.value)request.services.push({session,style:input.value})};
  }
  p(list,'Choose the full replacement for each course you want to change. Sales will review your request before updating the proposal.');
+ p(list,'Tasting · rate up to 40 dishes and save favourites. Use Add for final choices. Send choices to Sales to share your feedback with the planner.');
  proposalCollection(list,c,d,meals,request,filter);
  }else{
  meal=field(g,'Meal',filter,'session','select',meals);
@@ -618,7 +623,7 @@ function renderCase(r,client,back){
   p(main,'Client preview · Signing, replies and payments are disabled here.').className='screen previewNote';
  }else if(!client){
   const previewCase=()=>renderCase({...r,receipts:r.receipts.map(({amount,method,stamp})=>({amount,method,stamp})),stripe:false},true,()=>renderCase(r,false));
-  navigation('Review',[['Enquiries',home],['Review',()=>{}],['Edit proposal',r.write&&!d.signature&&(()=>edit(structuredClone(d)))],['Client portal preview',previewCase],['Signed copy',d.signature&&showSignedCopy],['Settings',meta.admin&&settingsPage]]);
+  navigation('Review',[['Enquiries',home],['Review',()=>{}],['Edit proposal',r.write&&!d.signature&&(()=>edit(structuredClone({...d,staffBudget:r.staffBudget})))],['Client portal preview',previewCase],['Signed copy',d.signature&&showSignedCopy],['Settings',meta.admin&&settingsPage]]);
   const status=el(main,'div',null,'screen toolbar');
   el(status,'strong',d.signature?'Signed · Revision '+d.signature.revision+' locked':r.stage+' · Revision '+rev);
   btn(status,'Open Event Account',()=>location.assign('/api/event-accounts?key='+encodeURIComponent('s:'+id)));
@@ -626,7 +631,10 @@ function renderCase(r,client,back){
   btn(status,'Refresh status',()=>openCase(id),'sub')
  }
  const controls=el(main,'div',null,'screen toolbar');
- if(!client)resourceLinks(main,r);
+ if(!client){
+  resourceLinks(main,r);
+  privateEstimate(main,{...d,staffBudget:r.staffBudget},false,r.supplements.reduce((n,v)=>n+v.amount,0))
+ }
  
  btn(controls,'Print / save PDF',()=>print(),'sub');
  languages(controls,preview);
@@ -661,7 +669,7 @@ function renderCase(r,client,back){
  const line=(r,a,b)=>{const n=el(r,'div',null,'line');el(n,'span',a);el(n,'strong',b)};
  const itinerary=d.functions?.length?panel(main,'Booking schedule'):null;if(itinerary)functionSummary(itinerary,d,r.bookingCode);
  const schedule=panel(main,d.functions?.length?d.firstFunction+' · Meals':'Your event');for(const m of d.sessions)line(schedule,[m.time,m.name,m.hall].filter(Boolean).join(' · '),m.pax+' guests');
- const request={choices:[],food:[],drinks:[],staff:[],services:[],arrangements:[],text:''};let total=bookingTotal(d);
+ const request={ratings:[],choices:[],food:[],drinks:[],staff:[],services:[],arrangements:[],text:''};let total=bookingTotal(d);
  const agreedMenu=el(main,'div');menuSummary(agreedMenu,d);if(agreedMenu.childNodes.length)agreedMenu.id='agreed-menu';
  const arrangements=d.facilitySummary?hospitality(main,d,client&&(!r.account||r.account.status==='Open'&&!r.account.cancelled)?request:null):null;
  const price=costSummary(main,d);
@@ -720,11 +728,16 @@ function renderCase(r,client,back){
  const terms=panel(main,'Terms & cancellation');p(terms,d.terms||'Terms not entered');privacy(terms,d);
  price.before(terms);
  experience(d,r,hero,{Schedule:[info,itinerary,schedule],Gallery:[...main.querySelectorAll('.proposalPhotos')],Menu:[agreedMenu],Services:[arrangements]},controls);
+ eventAgenda(hero,d,r,client,preview,act);
  if(!client&&r.canReview&&d.signature&&!(d.requests||[]).some(v=>v.change&&['reviewed','offered'].includes(v.quote.status)))reviewUpdate(main,d,r,act);
  if(d.signature){el(terms,'h3','Accepted by '+d.signature.name);p(terms,d.signature.agreement);p(terms,'Revision '+d.signature.revision+' · '+new Date(d.signature.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK');el(terms,'small','Recorded by typed signature')}
  if(d.requests?.length){const a=panel(main,'Requests for Sales review');for(const [index,v] of d.requests.entries()){
   const card=el(a,"article");
   el(card,'strong',date(v.at)+(v.kind==='guests'?' · Guest numbers':v.afterSignature?' · Post-contract add-on':' · Requested changes'));p(card,[v.text,...v.choices,...(v.selections||[]).map(s=>[s.session,s.course,s.name,...(s.items||[])].filter(Boolean).join(' · '))].filter(Boolean).join('\n'));
+  if(v.ratings?.length&&!client){
+   const ratings=fold(card,'Tasting feedback · '+v.ratings.length+' dishes');
+   for(const dish of v.ratings)line(ratings,dish.name,(dish.favourite?'♥ ':'')+(dish.score?'★'.repeat(dish.score):'Unrated'));
+  }
   if(v.reply){
    el(card,'strong','Sales reply · '+date(v.reply.at));p(card,v.reply.message);
   }else{
@@ -741,6 +754,7 @@ function renderCase(r,client,back){
   if(v.quote){
    const q=v.quote;
    if(v.change){
+    card.id='change-'+q.revision;
     el(card,'h3','Amendment R'+q.revision+' · '+q.status);
     for(const m of v.change.rows)line(card,m.name,m.pax+' guests');
     menuSummary(card,v.change);
@@ -758,7 +772,7 @@ function renderCase(r,client,back){
     for(const accept of [true,false]){
      const label=v.change?(accept?'Accept final amendment · '+gbp(q.amount):'Decline amendment'):accept?'Accept add-on for '+gbp(q.amount):'Decline add-on';
      btn(form,label,()=>{
-      if(request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.text)throw Error('Send or clear your other choices first.');
+      if(request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.text)throw Error('Send or clear your other choices first.');
       if(confirm(label+'?'))return act('decide',{...answer,accept})
      },accept?'':'sub')
     }
@@ -776,7 +790,7 @@ function renderCase(r,client,back){
  async function act(action,data){
   if(preview)throw Error('Preview only. Open the private invitation to respond.');
   if(client){
-   const pendingChoices=request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.text;
+   const pendingChoices=request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.text;
    if((action==='guests'&&pendingChoices)||(action==='request'&&guestEdits)){
     if(!inputs.every(x=>x.input.checkValidity()))throw Error('Check the numbers in Guest numbers before sending.');
     if(!confirm('Send guest numbers and your menu or add-on choices together for Sales review?'))return;
@@ -791,7 +805,7 @@ function renderCase(r,client,back){
    try{sessionStorage.setItem(returnKey,JSON.stringify({id,token,until:Date.now()+30*60000}))}catch{}
    location.assign(result.url);return
   }
-  await openCase(id);if(result.message)alertUser(result.message);return result
+  await openCase(id);if(result.delivery&&result.delivery!=='Disabled')alertUser('Release email · '+result.delivery);if(result.message)alertUser(result.message);return result
  }
  if(client&&d.signature&&!preview){
   const final=panel(main,'Final documents','screen');
@@ -837,7 +851,7 @@ function renderCase(r,client,back){
   if(!d.signature&&r.stage!=='Changes requested'){
    const sign=panel(main,'Sign this proposal','screen'),s={};field(sign,'Full name as signature',s,'name');field(sign,'Email on proposal',s,'email','email');
    field(sign,'I accept this proposal, payment schedule and terms.',s,'accept','checkbox');
-   btn(sign,'Sign revision '+rev,()=>{if(request.choices.length||request.food.length||request.drinks.length||request.staff.length||request.services.length||request.arrangements.length||request.text)throw Error('Submit your changes for review before signing.');if(confirm('Sign this exact proposal?'))return act('sign',s)})
+   btn(sign,'Sign revision '+rev,()=>{if(request.choices.length||request.food.length||request.drinks.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.text)throw Error('Submit your changes for review before signing.');if(confirm('Sign this exact proposal?'))return act('sign',s)})
   }
   if(d.signature&&r.paid<total){if(r.stripe)btn(payments,'Stripe test checkout · next instalment',()=>act('pay'));else if(!liveProposal)p(payments,'Card checkout is not configured.');if(r.stripe)btn(payments,'Check payment status',()=>act('check'),'sub')}
  }else{
@@ -856,6 +870,7 @@ function renderCase(r,client,back){
   }
   if(r.expires&&Date.parse(r.expires)<Date.now())p(area,'Link expired · Reminders stopped. Create a fresh invitation to resume.');
   if(r.expires&&(d.functions?.at(-1)?.date||d.date)>r.expires.slice(0,10))p(area,'This link expires before the final function. Check access before sending reminders.');
+  if(r.delivery.some(v=>v.state==='Sender unavailable'))p(area,'Release email unavailable. Check the connected Gmail sender and delivery history.');
   if(r.delivery.some(v=>v.state==='Failed'))p(area,'Email delivery failed. Check reminder history.');
   if(r.expires)p(area,'Invitation expires '+date(r.expires));
   const log=fold(area,'Engagement & reminder history');
@@ -865,7 +880,7 @@ function renderCase(r,client,back){
    btn(rules,'Save reminder overrides',()=>act('reminders',{pause:d.pause,muted:d.muted,deadlines:d.deadlines}));
    
    if(!d.profile?.display_name)p(area,'Sharing unavailable. Link the owner’s Sales profile in Ragasaan Team, then edit and save this draft.');
-   else btn(area,'Create private link',async()=>{if(!confirm('Replace any previous invitation?'))return;const v=await act('share');const block=panel(main,'Private invitation','screen');p(block,'Send the code separately. Expires '+date(v.expires)+'.');for(const k of ['link','code'])field(block,k,v,k).readOnly=true;block.scrollIntoView()});
+   else btn(area,'Create private link',async()=>{if(!confirm('Replace any previous invitation?'))return;const v=await act('share');const block=panel(main,'Private invitation','screen');p(block,'Email · '+v.delivery+'. Send the code separately. Expires '+date(v.expires)+'.');for(const k of ['link','code'])field(block,k,v,k).readOnly=true;block.scrollIntoView()});
    const lastDay=d.functions?.at(-1)?.date||d.date;
    if(r.stage==='Confirmed'&&r.expires&&Date.parse(r.expires)>Date.now()&&r.expires.slice(0,10)<lastDay)
     btn(area,'Keep portal through final function',()=>{if(confirm('Keep the current invitation and code active through '+date(lastDay)+'? Event Sheet release deadlines stay unchanged.'))return act('extendPortal')},'sub');

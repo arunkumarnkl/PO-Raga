@@ -1670,7 +1670,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const found=await eventContext(db,session,access,clientReviewPath[1],false);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("EVENT_NOT_FOUND",404);
-  return manageClientReview(request,db,clientReviewPath[1],session.id,{canEditPlanning:permitted(session,"planning","edit"),authorizedPlanningRevision:found.planningRevision,artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
+  return manageClientReview(request,db,clientReviewPath[1],session.id,{releaseEnv:env,canEditPlanning:permitted(session,"planning","edit"),authorizedPlanningRevision:found.planningRevision,artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
  }
  // A final menu change is a revision-scoped proposal; only existing assigned editors may record approval or verified client acceptance.
  const menuChangePath=path.match(/^\/api\/ops\/menu-change\/([a-z0-9][a-z0-9-]{0,63})$/i);
