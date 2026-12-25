@@ -1,3 +1,4 @@
+import {planningMeals} from './planning-meals.mjs';
 import {notifyRelease} from './sales-release-mail.mjs';
 import {applyUpdate,estimate,mealRows,planWrites} from './sales-updates.mjs';
 import {staffCharge,roles,snapshotHospitality,operationalNotes} from './sales-hospitality.mjs';
@@ -90,6 +91,7 @@ export function clean(x,opts,profile){
  return d;
 }
 export function ready(d){
+ if(!d.signature)check(d.sessions.every(m=>planningMeals.includes(m.name))&&(d.functions||[]).every(f=>planningMeals.includes(f.meal)),'Choose a Planning meal session from the list for every function before sharing');
  check(d.date&&d.lead?.status!=='Cancelled','Set the event date and reopen cancelled enquiries before sharing');
  check(d.venue&&d.terms&&d.profile?.display_name&&d.email&&d.sessions.length&&d.sessions.every(m=>m.name&&m.pax&&m.pax<=100000)&&new Set(d.sessions.map(m=>m.name.toLowerCase())).size===d.sessions.length,'Complete the venue, terms, email, Sales profile and sessions');
  check(total(d)>0&&d.lines.every(l=>l.title&&l.qty),'Complete package and quantities');
@@ -279,7 +281,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(studio&&!admin)delete studio.config.bundles;
    const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,(SELECT count(*) FROM sales_activity WHERE kind='Film:'||g.id) AS opens,EXISTS(SELECT 1 FROM proposal_video_defaults WHERE media=g.id) AS preferred,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
    for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
-   return res({ok:true,rows,inbox,costing,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],gallery});
+   return res({ok:true,rows,inbox,costing,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){

@@ -38,6 +38,9 @@ body{overflow-wrap:anywhere}.line>*{min-width:0}figure{min-width:0}
 @media print{.proposalPhotos .ribbon{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.proposalPhotos .ribbon figure{padding:4px}.proposalPhotos figure:not(:has(img)){display:none}.cover figure img{max-height:100mm}.hero:has(.cover){padding:0 14px 12px}@page{size:A4;margin:14mm}header small,button,.screen,#notice,video,.actions{display:none!important}body{background:white;font-size:11pt}section,article{border:0;padding:5px}article,figure,.line{break-inside:avoid}h2{background:#efe4cb;padding:6px;break-after:avoid}.hero{padding:90px 0}main{padding:0}img{max-height:250px}}
 `;
 const script=String.raw`
+// Wrangler annotates nested functions in the shared helpers embedded above.
+// The browser needs the function itself, without Worker debug metadata.
+function __name(fn){return fn}
 const main=document.querySelector('main'),notice=document.querySelector('#notice');
 let token,code,id='',rev=0,meta={},csrf='',urls=[],dirty=false;
 const returnKey='proposal.checkout.v1';
@@ -298,7 +301,21 @@ function edit(d,changed=false,focusMeal=null){
  for(const [key,t] of Object.entries({title:'Event title',client:'Client name',email:'Client email',phone:'Telephone',date:'Event date',follow:'Follow up (internal)'}))field(g,t,d,key,['date','follow'].includes(key)?'date':'text').id=key==='client'?'clientName':'event-'+key;
  const eventType=field(g,'Event type',d,'type','select',meta.types);
  const venue=field(g,'Venue',d,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
- field(g,'Suite or hall',d,'hall');const address=field(g,'Venue address',d,'address'),contact=field(g,'Client-facing venue contact',d,'venueContact');
+ const halls=new Set();
+ function hallField(root,title,row,owner){
+  const input=field(root,title,row,'hall');
+  const list=el(root,'datalist');list.id='venue-halls-'+crypto.randomUUID();input.setAttribute('list',list.id);
+  const populate=()=>{
+   const v=meta.venues.find(x=>x.id===owner.venueId);
+   const values=new Set([...(v?.hallProfiles||[]).map(h=>h.name),...(v?.halls||[]).map(h=>typeof h==='string'?h:h.name)]);
+   list.replaceChildren(...[...values].filter(Boolean).map(h=>new Option(h,h)))
+  };
+  halls.add({owner,input,populate});populate()
+ }
+ function refreshHalls(owner){
+  for(const item of halls)if(!item.input.isConnected)halls.delete(item);else if(item.owner===owner)item.populate()
+ }
+ hallField(g,'Suite or hall',d,d);const address=field(g,'Venue address',d,'address'),contact=field(g,'Client-facing venue contact',d,'venueContact');
  address.id='venueAddress';
  function profileInfo(v,n){n.textContent=v?['Venue profile · '+(v.shortCode||v.name),v.hire,...(v.halls||[]),...(v.facilities||[])].filter(Boolean).join(' / '):''}
  const facilities=el(box,'small'),initial=meta.venues.find(v=>v.id===d.venueId);profileInfo(initial,facilities);
@@ -330,7 +347,7 @@ function edit(d,changed=false,focusMeal=null){
  if(m.venue&&!d.media.includes(m.id)&&![d,...d.functions||[]].some(f=>meta.venues.find(v=>v.id===f.venueId)?.name===m.venue))continue;
  const n=field(selected,(rank(m,{title:'Company intro'})?'★ ':'')+m.description+' · '+m.venue,{use:d.media.includes(m.id)},'use','checkbox');n.onchange=()=>{if(n.checked)hiddenMedia.delete(m.id);else hiddenMedia.add(m.id);d.media=n.checked?[...d.media,m.id]:d.media.filter(i=>i!==m.id);gallery()}}}
  venue.onchange=()=>{
-  const chosen=meta.venues.find(v=>v.id===d.venueId);
+  refreshHalls(d);const chosen=meta.venues.find(v=>v.id===d.venueId);
   address.value=d.address=chosen?.address||'';contact.value=d.venueContact=chosen?.contact||'';profileInfo(chosen,facilities);
   const venueName=meta.venues.find(m=>m.id===d.venueId)?.name;
   d.media=d.media.filter(id=>{const m=meta.gallery.find(x=>x.id===id);return !m?.venue||m.venue===venueName});
@@ -360,17 +377,17 @@ function edit(d,changed=false,focusMeal=null){
  let linked=mealKeys(d),syncPicker=()=>{};
  function syncMeals(){
   const next=mealKeys(d),map=new Map([...linked].map(([row,old])=>[old,next.get(row)]));
-  if(new Set(next.values()).size!==next.size||[...next.values()].some(v=>!v))return;
+  if(new Set(next.values()).size!==next.size)return;
   for(const key of ['plans','food','drinks']){
    if(!d.menu[key])continue;
    d.menu[key]=d.menu[key].filter(item=>{
     if(!map.has(item.session))return true;
     const name=map.get(item.session);
-    if(!name)return false;
+    if(name===undefined)return false;
     item.session=name;return true;
    });
   }
-  for(const l of d.lines)if(l.meal&&map.get(l.meal))l.meal=map.get(l.meal);
+  for(const l of d.lines)if(l.meal&&map.has(l.meal)&&map.get(l.meal))l.meal=map.get(l.meal);
   linked=next;syncPicker(map);refreshMenu();summary();
  }
  function repeat(title,key,blank,paint){
@@ -379,15 +396,37 @@ function edit(d,changed=false,focusMeal=null){
    const session=linked.get(row);
    if(['plans','food','drinks'].some(k=>d.menu[k]?.some(x=>x.session===session))&&!confirm('Remove this meal and its menu choices?'))return;
   }
-  dirty=true;d[key].splice(i,1);if(['sessions','functions'].includes(key))syncMeals();draw();summary();if(key!=='schedule'){pickMedia();gallery()}},'sub')})}
- btn(section,key==='functions'?'+ Add function':'+ Add line',()=>{dirty=true;d[key].push({...blank});if(key==='functions')syncMeals();draw();summary()},'sub');draw();return draw
+  dirty=true;d[key].splice(i,1);if(['sessions','functions'].includes(key))syncMeals();draw();summary();if(key!=='schedule'){pickMedia();gallery()}},'sub')});if(key==='sessions')availableMeals()}
+ btn(section,key==='functions'?'+ Add function':'+ Add line',()=>{
+ const next={...blank};
+ if(key==='sessions'){
+  if(d.sessions.some(m=>!m.name))throw Error('Choose the previous meal first.');
+  if(d.sessions.length>=meta.planningMeals.length)throw Error('All meal sessions are in use. Add another function for a separate date.');
+  next.name='';
+ }
+ dirty=true;d[key].push(next);if(key==='functions')syncMeals();draw();summary()},'sub');draw();return draw
  }
  function mealActions(card,m){
   const bar=el(card,'div',null,'mealActions');
   for(const [part,title] of [['food','Build food menu'],['drinks','Choose drinks'],['library','Apply package']])
    btn(bar,title,()=>syncPicker.open(m,part),part==='food'?'':'sub');
  }
- repeat('Meal sessions','sessions',{pax:0},(card,g,m)=>{field(g,'Meal',m,'name').onchange=syncMeals;field(g,'Guests',m,'pax','number');field(g,'Hall',m,'hall');field(g,'Time',m,'time','time');mealActions(card,m)});
+ function mealSelect(root,title,row,key){
+  const choices=[['','Choose meal'],...meta.planningMeals];
+  if(row[key]&&!meta.planningMeals.includes(row[key]))choices.push([row[key],row[key]+' · choose a Planning meal']);
+  const node=field(root,title,row,key,'select',choices);
+  if(key==='name'){
+   node.dataset.sessionName='yes';node.options[0].disabled=true;
+   node.onchange=()=>{syncMeals();availableMeals()};
+  }
+  return node
+ }
+ function availableMeals(){
+  const used=new Set(d.sessions.map(m=>m.name));
+  for(const node of main.querySelectorAll('[data-session-name]'))for(const option of node.options)
+   option.disabled=!!option.value&&option.value!==node.value&&used.has(option.value);
+ }
+ repeat('Meal sessions','sessions',{pax:0},(card,g,m)=>{mealSelect(g,'Meal session',m,'name');field(g,'Guests',m,'pax','number');hallField(g,'Hall',m,d);field(g,'Time',m,'time','time');mealActions(card,m)});
  const chargePanel=panel(main,'Proposal charges');
  el(chargePanel,'small','Choose a charge for the first function. Enter selling rates including VAT. Itemise later dates under Additional functions.');
  const addRow=grid(chargePanel),selectedCharge={kind:'Menu cost'};
@@ -420,8 +459,8 @@ function edit(d,changed=false,focusMeal=null){
  repeat('Additional functions','functions',{name:'',meal:'Dinner',pax:0,price:0},(card,g,f)=>{
   field(g,'Function name',f,'name').onchange=()=>{syncMeals();pickMedia();gallery()};field(g,'Function date',f,'date','date');
   const vf=field(g,'Function venue',f,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
-  const detail=el(card,'small');const showVenue=()=>profileInfo(meta.venues.find(v=>v.id===f.venueId),detail);showVenue();vf.onchange=()=>{showVenue();pickMedia();gallery()};
-  field(g,'Hall or suite',f,'hall');field(g,'Meal or service',f,'meal').onchange=()=>{for(const l of f.charges||[])if(l.basis==='Per guest')l.meal=f.meal;syncMeals()};field(g,'Time',f,'time','time');field(g,'Function guests',f,'pax','number');
+  const detail=el(card,'small');const showVenue=()=>profileInfo(meta.venues.find(v=>v.id===f.venueId),detail);showVenue();vf.onchange=()=>{refreshHalls(f);showVenue();pickMedia();gallery()};
+  hallField(g,'Hall or suite',f,f);mealSelect(g,'Meal or service',f,'meal').onchange=()=>{for(const l of f.charges||[])if(l.basis==='Per guest')l.meal=f.meal;syncMeals()};field(g,'Time',f,'time','time');field(g,'Function guests',f,'pax','number');
   const price=field(g,'Function price £ incl. VAT',f,'price','money');mealActions(card,f);functionCharges(card,f,price,summary);field(card,'Menu, services and inclusions',f,'description','area');editArrangements(card,f,'Function arrangements & insurance')
  });
  d.menu??={food:[],drinks:[]};
@@ -510,6 +549,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
  const start=btn(box,editing?'Build menu & drinks for a meal':'Load available choices',()=>open());
  function namesForMenu(){
   const keys=mealKeys(d),names=[...keys.values()];
+  if(editing&&[...keys.keys()].some(row=>!meta.planningMeals.includes(d.sessions.includes(row)?row.name:row.meal)))throw Error('Choose a Planning meal for each session and function.');
   if(!names.length||names.includes('')||new Set(names).size!==names.length||[...d.functions||[]].some(f=>!f.name?.trim()||!f.meal?.trim()))throw Error('Enter a distinct name for each meal and fill in every function name and meal first.');
   return keys
  }

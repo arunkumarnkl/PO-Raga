@@ -1,3 +1,4 @@
+import {planningMeals} from './planning-meals.mjs';
 import {venueCode} from './event-identity.mjs';
 import {sheetClocks} from "./sheet-clocks.mjs";
 import {travelRates,travelRows} from "./public/vehicle-travel.mjs";
@@ -72,7 +73,7 @@ const dispatchStates=["To prepare","Prepared","Printed","Needs review","Needs re
 const unitItems=[["thali","Thali"],["katori","Katori"],["ramekins","Ramekins"],["bowls","Bowls"],["glasses","Cocktail glasses"],["mocktail-glasses","Mocktail glasses"],["jugs","Water jugs"],["trays","Trays"],["trolleys","Trolleys"],["dinner-plates","Dinner plates"],["dessert-plates","Dessert plates"],["dinner-forks","Dinner forks"],["dinner-knives","Dinner knives"],["water-glasses","Water glasses"],["table-numbers","Table numbers"],["flasks","Tea / coffee flasks"],["hot-water-urn","Hot water urn"]].map(([id,name])=>({id:"unit-"+id,name,category:E.ACCESSORIES,unit:"each",pack:1}));
 const period=()=>[{id:"current",mode:"Auto",...E.autoRange(E.periodRange("Mon–Sun",activeDay()).start)}];
 const cleanDate=x=>E.parseDay(x)?x:bad("Enter a valid date.");
-const sessions=["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"];
+const sessions=planningMeals;
 function makeEmpty(){return {plans:period(),events:[],fields:baseFields,stock:{},venueProfiles:{},staffRecords:[],teams:[],suppliers:[]};}
 async function stored(db){
  const row=await db.prepare("SELECT revision,payload FROM weekly_planning_state WHERE singleton=1").first();
@@ -1173,7 +1174,7 @@ async function standaloneCCLG(request,env,session,access,path){
   const body=await request.text();
   if(body.length>320000)return fail("CCLG_ORDER_TOO_LARGE",413);
   const input=JSON.parse(body),title=txt(input.title,100)||bad(),venue=txt(input.venue,150)||bad(),eventDate=cleanDate(input.date);
-  const sessions=unique(array(input.sessions,6).map(s=>({name:select(s.name,["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"]),pax:q(s.pax,100000),hall:txt(s.hall,65)})),s=>s.name);
+  const sessions=unique(array(input.sessions,6).map(s=>({name:select(s.name,planningMeals),pax:q(s.pax,100000),hall:txt(s.hall,65)})),s=>s.name);
   if(!sessions.length)return fail("CCLG_SESSION_REQUIRED");
   const kind=select(input.kind,["CCLG","Linen","Furniture","Ice"],"CCLG"),prior=row?JSON.parse(row.payload):null;
   if(prior&&(prior.kind||"CCLG")!==kind)return fail("INVALID_CCLG_ORDER_TYPE");

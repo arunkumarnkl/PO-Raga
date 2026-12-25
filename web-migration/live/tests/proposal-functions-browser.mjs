@@ -6,6 +6,8 @@ import {salesRoute} from '../sales.mjs';
 import {fixture} from './sales-fixture.mjs';
 import {readFileSync} from 'node:fs';
 const {env,staff,db}=fixture();
+const built=process.env.QA_BUNDLE?await import(process.env.QA_BUNDLE):null;
+const browserErrors=[];
 staff.session.role='Admin';
 staff.brand=async()=>({name:'Example Catering',email:'team@example.test'});
 const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
@@ -15,19 +17,24 @@ try{
  const page=await browser.newPage({viewport:{width:Number(process.env.QA_WIDTH||390),height:844}});
  page.setDefaultTimeout(4000);
  page.on('dialog',d=>d.accept());
- page.on('pageerror',e=>console.error(e.message));
+ page.on('pageerror',e=>{browserErrors.push(e.message);console.error(e.message)});
  await page.route('**/*',async route=>{
   const r=route.request(),url=new URL(r.url());
   if(url.pathname==='/api/auth/me')return route.fulfill({json:{csrf:'test'}});
   if(url.pathname==='/planning-import.mjs')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../public/planning-import.mjs',import.meta.url))});
   const req=new Request(r.url(),{method:r.method(),headers:{...r.headers(),Origin:url.origin},body:r.postData()||undefined});
-  const res=await salesRoute(req,env,url.pathname==='/proposal'?{}:ctx);
+  let res=await salesRoute(req,env,url.pathname==='/proposal'?{}:ctx);
+  if(built&&res.ok&&r.method()==='GET'&&res.headers.get('content-type')?.includes('text/html')){
+   const frame=url.searchParams.has('draftPreview');
+   res=built.salesPage(frame||url.pathname==='/proposal',false,frame);
+  }
   if(!res.ok)console.log(await res.clone().text());
   await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
  });
  await page.goto('https://example.test/api/sales');
  const click=name=>page.getByText(name,{exact:true}).click();
  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ if(page.viewportSize().width>=820)assert.ok(await page.locator('.workspaceTabs').evaluate(n=>n.getBoundingClientRect().right<innerWidth*.3));
  await click('Settings');
  await page.getByText('Example Catering').waitFor();await click('Cancel');
  if(process.env.QA_LEADS){
@@ -47,9 +54,14 @@ try{
  await page.getByRole('button',{name:'+ Add line'}).nth(1).click();
  await page.getByLabel('Course or item').fill('Dinner');
  await page.getByLabel('Unit price £ incl. VAT').fill('1000');
+ const session=page.getByRole('combobox',{name:'Meal session',exact:true});
+ assert.deepEqual(await session.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean)),['Breakfast','Lunch','Reception','Dinner','Hi Tea','Late Night Snack']);
+ await session.selectOption('Lunch');
+ await session.selectOption('Dinner');
  await page.getByLabel('First function name (multi-day only)').fill('Sangeet');
  await click('+ Add function');
  await page.getByLabel('Function name',{exact:true}).fill('Wedding');
+ await page.getByRole('combobox',{name:'Meal or service',exact:true}).selectOption('Dinner');
  await page.getByLabel('Function guests').fill('50');
  await page.getByLabel('Function date').fill('2030-07-04');
  await page.getByLabel('Function venue').selectOption('v');
@@ -66,6 +78,12 @@ try{
  if(!desktop)await page.getByRole('button',{name:'Preview',exact:true}).click();
  const draft=page.frameLocator('iframe[title="Live client preview"]');
  await draft.locator('.chargeSummary').getByText('£2,100.00',{exact:true}).waitFor();
+ if(desktop){
+  const progress=draft.locator('.progressTasks');
+  await progress.waitFor();
+  assert.equal(await progress.evaluate(n=>new Set([...n.children].map(x=>x.offsetTop)).size),1);
+  assert.ok(await draft.locator('body').evaluate(n=>n.scrollWidth<=n.clientWidth));
+ }
  if(desktop)assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('main').offsetWidth/innerWidth-0.3)<0.002));
  if(!desktop)await page.getByRole('button',{name:'Edit',exact:true}).click();
  await page.getByLabel('Sales notes · private').fill('INTERNAL-CHECK');
@@ -165,5 +183,7 @@ try{
  assert.match(await signed.innerText(),/12 × £25.00 per guest/);
  assert.match(await signed.innerText(),/2 × £50.00 per trip/);
  await fit();
+ assert.deepEqual(browserErrors,[]);
+ if(built)console.log('Bundled proposal editor, client preview and review passed',page.viewportSize().width);
  console.log('Combined catalogue and multi-day booking passed')
 }finally{await browser.close()}

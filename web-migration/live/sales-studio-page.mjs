@@ -158,9 +158,9 @@ function dashboard(hero,d,r){
   if(days>=0){el(hero,'strong',String(days)+' ');el(hero,'span','Days to go')}
  }
  if(f.progress){
-  const tasks=['Signature','Payments','Food menu','Drinks package','Guest numbers'],done=[r.done[0],r.paid>=d.schedule.reduce((a,v)=>a+v.amount,0)+r.supplements.reduce((a,v)=>a+v.amount,0),...r.done.slice(3)];
+  const tasks=['Signature','Payments','Food menu','Drinks package','Guest numbers'],done=[r.done[0],r.paid>0&&r.paid>=d.schedule.reduce((a,v)=>a+v.amount,0)+r.supplements.reduce((a,v)=>a+v.amount,0),...r.done.slice(3)];
   const bar=el(hero,'progress');bar.max=5;bar.value=done.filter(Boolean).length;bar.ariaLabel='Progress';
-  const g=grid(hero);tasks.forEach((name,i)=>{const a=el(g,'div');el(a,'strong',done[i]?'✓ ':'○ ');el(a,'span',name)})
+  const g=el(hero,'div',null,'progressTasks');tasks.forEach((name,i)=>{const a=el(g,'div');el(a,'strong',done[i]?'✓ ':'○ ');el(a,'span',name)})
  }
  if(f.appointments&&design.booking){const a=link(el(hero,'div',null,'screen'),'Book an appointment',design.booking);if(a)a.onclick=()=>track('Appointment')}
 }

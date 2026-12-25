@@ -50,6 +50,23 @@ body.splitProposal{height:100dvh;display:grid;grid-template-columns:minmax(0,3fr
 .sessionBuilder [hidden]{display:none!important}
 .sessionBuilder .scroll .line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px}
 .sessionBuilder .grid{grid-template-columns:minmax(0,1fr)}
+.progressTasks{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0 auto}
+.progressTasks>div{flex:1 1 120px;max-width:210px;background:#fffdf8;color:#154349;border:1px solid #dfd3b8;border-radius:8px;padding:8px 4px;font-size:14px;text-align:center}
+.hero :is(h1,h2,h3,small),.reviewRail h1{overflow-wrap:anywhere}
+.hero progress{max-width:100%;margin:16px auto}
+main nav.portal-nav a{justify-content:center;text-align:center}
+@media screen and (min-width:820px){
+ body:not(.clientJourney,.splitProposal,.savedLayout):has(main>.workspaceTabs):not(:has(.previewNote))>main{margin:0 0 0 214px;max-width:none;padding:24px}
+ body:not(.clientJourney,.splitProposal,.savedLayout):not(:has(.previewNote)) main>.workspaceTabs{position:fixed;inset:0 auto 0 0;width:214px;z-index:4;background:#123e40;border-right:2px solid #c9a66b;padding:24px 14px;overflow:auto;display:flex;flex-direction:column;flex-wrap:nowrap;margin:0}
+ body:not(.clientJourney,.splitProposal,.savedLayout):not(:has(.previewNote)) main>.workspaceTabs:before{content:'ragasaan';font:32px Georgia;color:#e9d7b4;margin-bottom:20px}
+ body:not(.clientJourney,.splitProposal,.savedLayout):has(main>.workspaceTabs):not(:has(.previewNote))>header{margin-left:214px;padding-left:24px}
+ body:not(.clientJourney,.splitProposal,.savedLayout):has(main>.workspaceTabs):not(:has(.previewNote))>header strong{display:none}
+ .workspaceTabs button{text-align:left;overflow-wrap:anywhere}
+ .splitProposal main>.workspaceTabs,.reviewRail .workspaceTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .workspaceTabs button[aria-current]{background:#e9d7b4;color:#163c3c}
+ .reviewRail .sectionTitles,.splitProposal .sectionTitles{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .splitProposal>main{scroll-padding-top:174px}
+}
 .reviewRail{min-width:0;padding:10px;overflow-wrap:anywhere}
 .reviewRail .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
 .reviewRail :is(article,details,section){padding:10px}
