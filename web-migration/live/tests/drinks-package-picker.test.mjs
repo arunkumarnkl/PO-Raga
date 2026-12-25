@@ -153,3 +153,17 @@ for(const categoryNavigation of [true,false])test("Sprite releases the Lemonade 
  }
  assert.deepEqual(collect("Lunch").soft[0].selected.fizzy,["Sprite"]);
 });
+
+
+test("Guest preview follows package choices and excludes supply lists and prices",async()=>{
+ const source=await clientReviewPage(new Request("https://example.test/client-review")).text();
+ const script=source.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ const render=new Function(script.slice(script.indexOf("const isTableJuiceGroup="),script.indexOf("const add=(parent,tag,value,cls)=>"))+";return renderPackagePicker;")();
+ const root=doc.createElement("div"),pkg=makePackage("diamond","alcohol","Diamond",2,99);
+ pkg.included=["Bottle openers"];pkg.groups[0].servicePeriod="day";pkg.groups[0].choices[0].servicePeriod="reception";
+ const collect=render(root,{packages:[pkg],sessions:["Dinner"],categoryNavigation:true},{alcohol:{packageId:"diamond",selected:{beer:["A"]}}});
+ const text=()=>walk(walk(root).find(e=>e.className==="raga-guest-card")).map(n=>n.textContent).join(" ");
+ assert.match(text(),/Whole day/);assert.match(text(),/A \(Reception only\)/);assert.doesNotMatch(text(),/Bottle openers|99|£/);
+ const choice=walk(root).find(n=>n.className==="dp-choice-grid").children[1].children[0];
+ choice.checked=true;choice.onchange();assert.deepEqual(collect().alcohol.selected.beer,["A","B"]);assert.match(text(),/ · B/);
+});

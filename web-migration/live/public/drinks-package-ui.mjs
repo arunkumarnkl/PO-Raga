@@ -1,4 +1,4 @@
-function packageTerms(p){
+export function packageTerms(p){
  const notes=p.notes||"";
  if(!p.groups.some(g=>g.serviceMinutes))return notes;
  return notes.replace("Cocktails/mocktails 3 hours.",()=>p.groups.filter(timedDrinks).filter(g=>!g.serviceMinutes).map(g=>g.name+" 3 hours.").join(" "));
@@ -9,6 +9,84 @@ import {timedDrinks,serviceLabel,beverageGroups,catalogueKey,catalogueMatches,se
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
+export function drinksCard(doc,p,selected,session="",mixers=true){
+ const card=doc.createElement("article");card.className="raga-guest-card";
+ const add=(parent,tag,text)=>{const el=doc.createElement(tag);el.textContent=text;parent.append(el);return el;};
+ add(card,"small","RAGASAAN   ·   DRINKS");
+ add(card,"h3",p.name);
+ add(card,"small",[session,p.duration?p.duration/60+" hours":""].filter(Boolean).join(" · "));
+ const sprite=selected["fizzy-extra"]?.includes("Sprite");
+ let count=0;
+ for(const g of p.groups){
+  if(!mixers&&(g.mixerGroup??g.id==="mixers"))continue;
+  const labels=(selected[g.id]??(g.fixed?g.choices.map(c=>c.label):[])).filter(s=>!(sprite&&s==="Lemonade"));
+  if(!labels.length)continue;
+  count++;
+  const row=add(card,"section","");
+  add(row,"h4",g.name);
+  if(serviceLabel(g))add(row,"small",serviceLabel(g));
+  add(row,"p",labels.map(name=>{
+   const item=g.choices.find(c=>c.label===name);
+   return name+(item?.servicePeriod?" ("+serviceLabel(item)+")":"");
+  }).join(" · "));
+ }
+
+ if(!count)add(card,"p",p.id==="no-drinks"?"No drinks selected":"Your drinks will appear here as you choose them.");
+ const print=add(card,"button","Print / Save PDF");
+ print.type="button";print.dataset.menuViewOnly="yes";
+ print.onclick=()=>{
+  const copy=card.cloneNode(true);copy.classList.add("raga-card-print");
+  copy.querySelector("button").remove();doc.body.append(copy);
+  try{doc.defaultView.print();}finally{copy.remove();}
+ };
+ return card;
+}
+
+export const drinksCardStyle=`.raga-guest-card,.raga-package-menu-layout .raga-package-menu-main{box-sizing:border-box;min-width:0;overflow-wrap:anywhere;text-align:center;padding:26px 19px!important;background:radial-gradient(ellipse at 85% 0%,#22584d,#073d34 65%,#052d29)!important;color:#fff7de!important;border-radius:13px;outline:1px solid #c4a265;outline-offset:-8px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.raga-guest-card small,.raga-package-menu-main .raga-package-menu-brand{display:block;color:#eed197!important;letter-spacing:.045em;font:12px/1.5 Arial,sans-serif}
+.raga-guest-card small:first-child{letter-spacing:3px;font-size:10px}
+.raga-guest-card h3,.raga-package-menu-layout .raga-package-menu-main h3{font:normal 29px/1.2 Georgia,serif!important;color:#fffaeb!important;margin:8px 0!important}
+.raga-guest-card section,.raga-package-menu-main .raga-menu-category{background:transparent!important;border:0!important;margin:12px 0 0;padding:0;break-inside:avoid}
+.raga-guest-card section:first-of-type:before{content:"──── ✧ ────";color:#debe7e}
+.raga-guest-card h4,.raga-package-menu-main .raga-menu-category h4{font:italic 19px/1.2 Georgia,serif!important;color:#f4d595!important;margin:9px 0 3px!important;text-align:center}
+.raga-guest-card p,.raga-package-menu-main p,.raga-package-menu-main section strong{font:16px/1.42 Georgia,serif!important;color:#fff7e6!important;margin:4px 0!important}
+.drinks-picker .dp-premium-layout,.raga-sales-drinks{container-type:inline-size;background:#f8f5ee;border:1px solid #e4dac3;border-radius:12px;padding:10px;gap:12px;min-width:0}
+.drinks-picker .dp-premium-layout .dp-premium-main,.drinks-picker .dp-premium-layout .dp-premium-side{min-width:0;background:#fffefa;border:1px solid #e4dac3;border-radius:10px;padding:10px}
+.drinks-picker .dp-premium-main .dp-menu-brand,.raga-sales-drinks>h3{display:block;text-align:center;color:#ffdea0!important;background:linear-gradient(110deg,#07392f,#20594c);padding:16px;border-radius:8px;letter-spacing:.15em;font:16px Georgia,serif;margin:0 0 10px}
+.drinks-picker .dp-premium-layout .dp-tier,.raga-sales-drinks details.screen>summary,.drinks-picker .dp-category-nav button{background:#fffdf8!important;border:1px solid #d9c9a8!important;color:#16453c!important;border-radius:8px;padding:10px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.drinks-picker .dp-tier strong{font:20px Georgia,serif}
+.drinks-picker .dp-tier-grid .dp-tier[aria-pressed=true],.drinks-picker .dp-category-nav button[aria-pressed=true],.raga-sales-drinks details.screen[open]>summary{color:#fff9e8!important;background:#10483e!important;border-color:#b69250!important}
+.drinks-picker .dp-tier[aria-pressed=true] *{color:inherit!important}
+.drinks-picker .dp-choice-grid,.raga-sales-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:6px}
+.drinks-picker .dp-choice-grid label:not([hidden]),.raga-sales-options label{box-sizing:border-box;display:flex;gap:8px;align-items:center;margin:0;padding:10px;border:1px solid #ddd3bf;border-radius:8px;background:#fff;color:#173e36;cursor:pointer;overflow-wrap:anywhere}
+.drinks-picker .dp-choice-grid label:has(:checked),.raga-sales-options label:has(:checked){background:#e7f2ea;border-color:#176052}
+.drinks-picker input[type=checkbox],.raga-sales-options input{accent-color:#105245;flex:none;width:17px;height:17px}
+.drinks-picker .dp-category-nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.drinks-picker .dp-category-nav button{padding:7px;font-size:12px}
+.raga-sales-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:start;margin:10px 0}
+.raga-sales-grid>div{min-width:0}
+.drinks-picker .dp-guest-wrap{margin-top:10px}
+.drinks-picker .dp-guest-wrap>summary{cursor:pointer;padding:10px;background:#10483e;color:#ffedbf;border-radius:7px;text-align:center}
+.drinks-picker [hidden]{display:none!important}
+@container(max-width:700px){.raga-sales-grid{grid-template-columns:1fr}.drinks-picker .dp-premium-layout .dp-category-layout{display:block!important}.drinks-picker .dp-premium-layout .dp-category-nav{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important}.drinks-picker .dp-premium-layout .dp-category-nav button{width:auto!important}}
+@media(max-width:740px){.raga-sales-grid{grid-template-columns:1fr}.drinks-picker .dp-premium-layout{grid-template-columns:1fr!important;padding:4px}.drinks-picker .dp-premium-side{grid-row:1}}
+.drinks-picker.dp-client-cards>h3{color:#fff5d9!important;background:radial-gradient(ellipse at 85% 0%,#22584d,#073d34);padding:22px 16px!important;border-radius:12px;text-align:center;font:normal 32px/1.2 Georgia,serif!important;margin:0 0 12px}
+.dp-client-cards>h3:before{content:"R A G A S A A N   ✧   D R I N K S";display:block;color:#ecc985;font:11px Arial;letter-spacing:2px;margin-bottom:8px}
+.drinks-picker.dp-client-cards .dp-tier-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))!important;gap:8px}
+.drinks-picker.dp-client-cards .dp-tier-grid .dp-tier{border:1px solid #d9c9a8;border-radius:9px;background:#fffdf7;color:#16453c;text-align:left;padding:12px}
+.drinks-picker.dp-client-cards .dp-tier-grid .dp-tier[aria-pressed=true]{background:#10483e;color:white}
+.drinks-picker.dp-client-cards .dp-premium-layout{grid-template-columns:minmax(0,1.55fr) minmax(250px,1fr)}
+.drinks-picker.dp-client-cards .dp-premium-main .dp-menu-brand{display:none}
+.drinks-picker.dp-client-cards .dp-guest-wrap[open]>summary{margin-bottom:6px}
+.drinks-picker .dp-next{background:#10483e!important;color:#fff8df!important;padding:10px 16px;border-radius:7px;margin:10px 0}
+@media(max-width:740px){.drinks-picker.dp-client-cards .dp-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.drinks-picker.dp-client-cards .dp-tier-grid .dp-tier strong{font-size:16px}.drinks-picker.dp-client-cards .dp-tier-grid .dp-tier small{display:none}.drinks-picker.dp-client-cards .dp-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.raga-guest-card>button{background:transparent!important;color:#fff2ca!important;border:1px solid #cfac67!important;padding:8px 16px;border-radius:8px;margin-top:14px;cursor:pointer}
+.raga-card-print{display:none!important}
+@media print{body:has(>.raga-card-print)>:not(.raga-card-print){display:none!important}body>.raga-card-print{display:block!important;width:100%;max-width:155mm;margin:auto}body:has(>.raga-card-print){overflow:visible!important;height:auto!important}}
+.dp-client-cards>h3{position:relative}.dp-emblem{position:absolute;right:3%;top:50%;transform:translateY(-50%);line-height:0}
+@media(max-width:730px){.dp-emblem{display:none}.drinks-picker.dp-client-cards>h3{font-size:25px!important;padding:14px!important}}
+`;
 const PREMIUM_PACKAGE_CSS="\n.drinks-picker .dp-dropdown-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:4px;padding:3px 0}.drinks-picker .dp-dropdown-grid select{width:100%;min-width:0;max-width:100%;margin:0!important;font-size:12px;min-height:26px}\n.drinks-picker .dp-dropdown-grid .dp-choice-slot{display:flex;align-items:center;gap:3px;min-width:0}.drinks-picker .dp-choice-slot select{flex:1 1 0;min-width:0!important}.drinks-picker .dp-choice-slot button.dp-choice-remove{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 26px;width:26px!important;min-width:26px!important;max-width:26px!important;height:26px!important;min-height:26px!important;padding:0!important;margin:0!important;border:1px solid #b64b4b!important;border-radius:4px!important;background:#fff!important;color:#9c2727!important;font-size:19px!important;line-height:1!important;box-shadow:none!important}.drinks-picker .dp-choice-slot button.dp-choice-remove[hidden]{display:none!important}\n\n.dp-premium-layout,.raga-package-menu-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,26%);gap:12px;align-items:start;container-type:inline-size}\n.dp-premium-main,.raga-package-menu-main{min-width:0;background:#fff;color:#222;border:1px solid #e7dece;border-radius:8px;padding:clamp(10px,2vw,25px)}\n.dp-premium-side,.raga-package-menu-list{min-width:0;display:grid;gap:8px;align-content:start;background:#faf7f1;color:#222;border:1px solid #e7dece;border-radius:8px;padding:10px}\n.dp-premium-side .dp-tier-grid{grid-template-columns:1fr!important}\n.dp-premium-side .dp-meal-row{grid-template-columns:1fr!important}\n.dp-premium-side .dp-section{margin:0;background:#fff}\n.dp-premium-main .dp-section,.dp-premium-main .dp-meal-details{border:0;padding:4px;margin:0}\n.dp-premium-main [data-menu-focused=\"no\"]{display:none!important}\n.dp-premium-main .dp-group{border:0;border-bottom:1px solid #e7dece;padding:10px 0}\n.dp-premium-main .dp-group summary{font-size:15px;color:#72562e}\n.dp-premium-main .dp-choice-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px 10px}\n.dp-premium-main .dp-choice-grid label{font-size:14px!important}\n.dp-premium-main h4,.raga-package-menu-main h3{font-family:Georgia,serif;color:#72562e!important;font-size:clamp(18px,2.2vw,26px)!important;text-align:center}\n.dp-menu-brand,.raga-package-menu-brand{display:block;text-align:center;color:#92733d;letter-spacing:.22em;font-weight:600;margin:8px 0}\n.dp-premium-main .dp-meal-details>summary{font-size:14px;text-align:center;color:#72562e}\n.raga-package-menu-list button{display:block;width:100%;text-align:left;padding:10px!important;white-space:normal}\n.raga-package-menu-list button[aria-pressed=true]{outline:2px solid #92733d;outline-offset:-2px}\n.raga-package-menu-main .raga-menu-category{text-align:center;padding:10px 0;border-bottom:1px solid #e7dece}\n.raga-package-menu-main .raga-menu-category h4{font:600 17px Georgia,serif;color:#72562e!important;margin:0 0 6px}\n.raga-package-menu-main .raga-menu-category p{margin:0;line-height:1.65;color:#222!important}\n@media(max-width:740px){.dp-premium-layout,.raga-package-menu-layout{grid-template-columns:minmax(0,1fr)}.dp-premium-side,.raga-package-menu-list{grid-row:1}.dp-premium-side .dp-tier-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important}}\n";
 export const DRINKS_PICKER_CSS="\n.drinks-picker{color:#111;background:#fff;font:13px/1.4 Arial,sans-serif}\n.drinks-picker h3{font-size:15px;margin:8px 0}.drinks-picker h4{font-size:13px;margin:5px 0}\n.drinks-picker p{margin:5px 0}.drinks-picker small{font-size:11px}\n.drinks-picker .dp-tier-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px;margin:5px 0}\n.drinks-picker button.dp-tier{background:#fff!important;color:#111!important;border:1px solid #b9ab95!important;border-radius:4px!important;padding:8px!important;margin:0!important;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center;font-size:12px;box-shadow:none!important}\n.drinks-picker button.dp-tier[aria-pressed=true]{border:2px solid #88672f!important;padding:7px!important;font-weight:700}\n.drinks-picker .dp-tier strong{font-family:Georgia,serif;font-size:15px}.drinks-picker .dp-tier-status{font-size:10px;color:#555}\n.drinks-picker .dp-section{border:1px solid #d1c9bc;border-radius:4px;padding:7px;margin:7px 0}\n.drinks-picker .dp-meal-row{display:grid;grid-template-columns:minmax(90px,1fr) minmax(120px,1fr) minmax(110px,2fr);align-items:center;gap:6px;border-bottom:1px solid #ddd;padding:4px 0}\n.drinks-picker .dp-meal-row label{margin:0!important;display:block}.drinks-picker .dp-meal-row select{max-width:100%!important;margin:0!important;width:100%;min-width:0!important}\n.drinks-picker .dp-meal-details{grid-column:1/-1}.drinks-picker .dp-meal-details[hidden]{display:none!important}\n.drinks-picker .dp-group{border:0;border-bottom:1px solid #ddd;padding:5px 0;margin:0}\n.drinks-picker .dp-group summary,.drinks-picker .dp-meal-details summary{cursor:pointer;font-size:12px;font-weight:600;display:flex;gap:6px;justify-content:space-between;align-items:center;padding:4px 2px}\n.drinks-picker .dp-group summary::before,.drinks-picker .dp-meal-details summary::before{content:'+';font-weight:bold}\n.drinks-picker .dp-group[open]>summary::before,.drinks-picker .dp-meal-details[open]>summary::before{content:'−'}\n.drinks-picker .dp-group-name{flex:1}.drinks-picker .dp-count{font-size:11px;font-weight:400;color:#555}.drinks-picker .dp-count[data-complete=yes]{color:#176438}\n.drinks-picker .dp-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:2px 8px;padding:3px 5px}\n.drinks-picker .dp-choice-grid label,.drinks-picker .dp-table-wine{display:flex!important;align-items:center;gap:5px;margin:2px 0!important;font-size:12px;overflow-wrap:anywhere}\n.drinks-picker .dp-choice-grid input{flex:none}.drinks-picker .dp-coverage{font-size:11px;color:#555}\n.drinks-picker .dp-progress{font-size:11px;color:#333;border-bottom:1px solid #ddd;padding:3px 0}\n.drinks-picker .dp-fixed{font-size:12px;margin:3px 0 5px!important}.drinks-picker .dp-request-list{display:grid;gap:4px}\n.drinks-picker .drinks-package-request{display:flex;flex-wrap:wrap;gap:5px;align-items:end;border-bottom:1px solid #ddd;padding:4px 0}\n.drinks-picker .drinks-package-request label{font-size:11px;margin:0!important;flex:1 1 120px}\n.drinks-picker .drinks-package-request :is(select,input){width:100%;max-width:100%!important;min-width:0!important;margin:0!important}\n.drinks-picker :is(select,input:not([type=checkbox]),button:not(.dp-tier)){background:#fff!important;color:#111!important;border:1px solid #c6c6c6!important;border-radius:3px!important;min-height:25px;padding:3px 5px;font-size:12px;box-sizing:border-box}\n.drinks-picker :is(button,select,input,summary):focus-visible{outline:2px solid #805b2a;outline-offset:2px}\n.drinks-picker [hidden]{display:none!important}\n@media(max-width:550px){.drinks-picker .dp-meal-row{grid-template-columns:1fr 1fr}.drinks-picker .dp-coverage{grid-column:1/-1}.drinks-picker .dp-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}\n"+PREMIUM_PACKAGE_CSS+"\n.drinks-picker.dp-event-compact-picker .dp-premium-main{padding:4px;border:0}\n.drinks-picker.dp-event-compact-picker .dp-premium-main h4{font:600 14px/1.4 Arial,sans-serif!important;text-align:left}\n.drinks-picker .dp-compact-category-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:6px;align-items:start}\n.drinks-picker .dp-compact-category-grid .dp-group{border:1px solid #d4c3a3;border-radius:5px;padding:0 5px 5px;margin:0;min-width:0}\n.drinks-picker .dp-compact-category-grid .dp-group>summary{background:#faf7f1;color:#72562e;padding:4px;font-size:12px}\n.drinks-picker .dp-compact-category-grid .dp-choice-grid{grid-template-columns:minmax(0,1fr);padding:2px;gap:1px}\n.drinks-picker .dp-compact-category-grid .dp-choice-grid label{font-size:12px!important}\n.drinks-picker .dp-compact-category-grid .dp-checklist>input{width:100%;min-width:0;box-sizing:border-box}\n";
 function beverageSummary(choice,catalogue){
@@ -48,9 +126,37 @@ export function renderPackagePicker(root,model,initial={}){
  const note=make("p","Choose one alcohol package per event and soft-drinks packages by meal. Reception and Dinner are covered by a selected alcohol package under the current approval rules.");root.append(note);
  const available=type=>packages.filter(p=>p.type===type&&p.enabled!==false);
  const layout=make("div"),main=make("section"),sidebar=make("aside"),brand=make("small","RAGASAAN · DRINKS MENU");layout.className="dp-premium-layout";main.className="dp-premium-main";sidebar.className="dp-premium-side";brand.className="dp-menu-brand";main.append(brand);layout.append(main,sidebar);root.append(layout);
+ const menuWrap=make("details"),menuBody=make("div");
+ menuWrap.className="dp-guest-wrap";menuWrap.append(make("summary","View guest menu"),menuBody);
+ menuWrap.open=!!model.clientCards&&!!doc.defaultView?.matchMedia?.("(min-width: 850px)").matches;
+ function previewMenu(){
+  const entry=focused;
+  const pkg=entry&&available(entry.type).find(x=>x.id===entry.select.value);
+  menuWrap.hidden=!pkg;
+  if(!pkg){menuBody.replaceChildren();return;}
+  const selected=Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()]));
+  const card=drinksCard(doc,pkg,selected,entry.session,entry.mixersRequired);
+  for(const read of entry.beverageValues||[]){
+   const pair=read();if(!pair)continue;
+   const [name,rows]=pair,items=rows.map(row=>model.beverages?.products?.find(c=>c.ref===row.ref)?.label).filter(Boolean);
+   if(items.length){const print=card.lastElementChild;card.append(make("h4",name),make("p",items.join(" · ")));if(print)card.append(print);}
+  }
+  menuBody.replaceChildren(card);
+ }
  const alcoholArea=make("section");alcoholArea.className="dp-section";alcoholArea.append(make("h4","Alcohol package · event-wide"));
  const tierGrid=make("div");tierGrid.className="dp-tier-grid";tierGrid.setAttribute("role","group");tierGrid.setAttribute("aria-label","Alcohol package tier");alcoholArea.append(tierGrid);sidebar.append(alcoholArea);
- const mealArea=make("section");mealArea.className="dp-section";mealArea.append(make("h4","Soft drinks · session-wise"));sidebar.append(mealArea);
+ const mealArea=make("section");mealArea.className="dp-section";mealArea.append(make("h4","Soft drinks · session-wise"));sidebar.append(mealArea);(model.compactAlcohol?main:sidebar).append(menuWrap);
+ if(model.clientCards){
+  root.classList.add("dp-client-cards");
+  const title=root.querySelector("h3");
+  title.textContent="The drinks collection";
+  const emblem=make("span");emblem.className="dp-emblem";emblem.innerHTML='<svg viewBox="0 0 300 190" aria-hidden="true" width="106" height="68" fill="none" stroke="#dfbc78" stroke-width="1.2">\n<g opacity=".35"><circle cx="160" cy="95" r="88"/><circle cx="160" cy="95" r="83"/><path d="M0 95H75M245 95H300"/></g>\n<g transform="translate(198 54)"><circle r="31" fill="#9f5c26"/><circle r="27"/><path transform="rotate(0)" d="M0 0V26"/><path transform="rotate(36)" d="M0 0V26"/><path transform="rotate(72)" d="M0 0V26"/><path transform="rotate(108)" d="M0 0V26"/><path transform="rotate(144)" d="M0 0V26"/><path transform="rotate(180)" d="M0 0V26"/><path transform="rotate(216)" d="M0 0V26"/><path transform="rotate(252)" d="M0 0V26"/><path transform="rotate(288)" d="M0 0V26"/><path transform="rotate(324)" d="M0 0V26"/></g>\n<path d="M79 62 Q150 52 221 62 Q211 101 158 110 Q151 111 152 126 L153 151 Q155 158 180 160 Q151 167 120 160 Q145 158 147 151 L148 126 Q149 111 142 110 Q89 101 79 62Z" fill="#093a32"/>\n<path d="M85 72 Q151 80 215 72 Q201 102 150 105 Q98 100 85 72" fill="#bb7545"/><ellipse cx="150" cy="62" rx="71" ry="6"/><path d="M105 73L87 22M93 38Q65 34 69 15Q87 20 93 38M96 46Q92 25 109 18Q110 36 96 46M101 58Q77 59 70 41Q91 41 101 58M113 84Q128 96 147 97" />\n<g fill="#f3d690"><path d="M53 66l3 10 8 3-8 2-3 11-3-11-8-2 8-3zM243 100l2 8 7 2-7 2-2 8-2-8-7-2 7-2z"/><circle cx="175" cy="84" r="2"/><circle cx="169" cy="92" r="1"/><circle cx="165" cy="80" r="1"/></g></svg>';title.append(emblem);
+  root.insertBefore(alcoholArea,layout);sidebar.prepend(menuWrap);
+  const meals=make("details");meals.className="dp-guest-wrap";
+  meals.open=menuWrap.open||!initial.alcohol?.packageId;
+  meals.append(make("summary","Soft drinks by meal"),mealArea);sidebar.append(meals);
+  note.textContent="Choose one alcohol package for reception and dinner. Select soft drinks by meal.";
+ }
  const alcoholChoices=make("section");alcoholChoices.className="dp-section";main.append(alcoholChoices);
  const customFallback=make("div");customFallback.className="dp-custom-fallback";
  const fallbackSlots={};
@@ -103,7 +209,7 @@ export function renderPackagePicker(root,model,initial={}){
     const sprite=entry.groups.some(g=>g.id==="fizzy-extra"&&g.selected().includes("Sprite"));
     fixedFizz.node.textContent=fixedFizz.labels.filter(label=>!sprite||label!=="Lemonade").join(", ");
    }
-   const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":entry.beverageValues.length?"Add or remove drinks for this session.":"No fixed selection limits stated";refreshCategories();};
+   const required=updates.filter(x=>x.limit!==null&&!x.optional&&(!x.enabled||x.enabled()));const done=required.filter(x=>x.count()===x.limit).length;progress.textContent=required.length?done+" / "+required.length+" required choice categories complete":entry.beverageValues.length?"Add or remove drinks for this session.":"No fixed selection limits stated";refreshCategories();if(focused===entry)previewMenu();};
   for(const group of model.beverages?beverageGroups(p.id,entry.session,model.beverages):[]){
    const {name,products,guides,defaults,mixer}=group;
    const enabled=()=>!mixer||entry.mixersRequired;
@@ -179,7 +285,7 @@ export function renderPackagePicker(root,model,initial={}){
    if(previous.length>limit)box.append(make("p","Previous selection exceeds the current limit. Review the choices before saving; the approved record is unchanged."));
    if(model.categoryNavigation){
     choices.className="dp-checklist";const chosen=new Set(previous.slice(0,limit)),search=make("input"),list=make("div");search.type="search";search.placeholder="Search "+g.name.toLowerCase();search.setAttribute("aria-label","Search "+g.name);list.className="dp-choice-grid";choices.append(search,list);
-    const controls=labels.map(label=>{const line=make("label"),input=make("input");input.type="checkbox";input.checked=chosen.has(label);line.append(input,doc.createTextNode(label));list.append(line);return {label,line,input};});
+    const controls=labels.map(label=>{const line=make("label"),input=make("input");input.type="checkbox";input.checked=chosen.has(label);line.append(input,doc.createTextNode(label));const period=g.choices.find(c=>c.label===label)?.servicePeriod;if(period)line.append(make("small",serviceLabel({servicePeriod:period})));list.append(line);return {label,line,input};});
     const enabled=()=>!mixer||entry.mixersRequired,count=()=>chosen.size,selected=()=>labels.filter(label=>chosen.has(label));
     const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=model.readOnly===true||!c.input.checked&&(chosen.size>=limit&&!(fizz&&c.label==="Sprite"&&chosen.has("Lemonade"))||fizz&&c.label==="Lemonade"&&chosen.has("Sprite"));c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
     search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(fizz&&c.input.checked&&c.label==="Sprite")chosen.delete("Lemonade");if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
@@ -238,6 +344,15 @@ export function renderPackagePicker(root,model,initial={}){
    let activeGroup=categoryRows.find(r=>r.enabled()&&r.counter.dataset.complete!=="yes")||categoryRows.find(r=>r.enabled());
    for(const r of categoryRows){r.button=make("button");r.button.type="button";r.button.dataset.menuViewOnly="yes";r.button.onclick=()=>{activeGroup=r;refreshCategories();};nav.append(r.button);body.append(r.box);}
    refreshCategories=()=>{if(!activeGroup?.enabled())activeGroup=categoryRows.find(r=>r.enabled());for(const r of categoryRows){r.button.hidden=!r.enabled();r.button.textContent=r.name+" · "+r.counter.textContent;r.button.setAttribute("aria-pressed",String(r===activeGroup));r.box.open=true;r.box.hidden=!r.enabled()||r!==activeGroup;}};
+   const next=make("button","Next category →");next.className="dp-next";next.type="button";next.dataset.menuViewOnly="yes";
+   next.onclick=()=>{
+    const visible=categoryRows.filter(r=>r.enabled()),i=visible.indexOf(activeGroup);
+    const other=[...visible.slice(i+1),...visible.slice(0,i)];
+    const dest=other.find(r=>r.counter.dataset.complete!=="yes")||visible[i+1];
+    if(dest){dest.button.click();dest.button.focus();dest.button.scrollIntoView({block:"nearest"});}
+    else{previewMenu();menuWrap.open=true;menuWrap.scrollIntoView({block:"center"});}
+   };
+   content.append(next);
    refreshCategories();
   }
   updateProgress();
@@ -246,7 +361,7 @@ export function renderPackagePicker(root,model,initial={}){
  }
  // Remember unsaved choices per tier for this view only. Changing cards never
  // writes to the server, and restoring a tier restores the user's local choices.
- function focusEntry(entry){focused=entry;for(const p of picks){const panel=p.type==="alcohol"?p.content:p.detail;if(panel)panel.dataset.menuFocused=p===entry?"yes":"no";}if(entry?.detail)entry.detail.open=true;placeCustom(entry);}
+ function focusEntry(entry){focused=entry;for(const p of picks){const panel=p.type==="alcohol"?p.content:p.detail;if(panel)panel.dataset.menuFocused=p===entry?"yes":"no";}if(entry?.detail)entry.detail.open=true;placeCustom(entry);previewMenu();}
  function change(entry,value){
   if(entry.select.value===value){focusEntry(entry);return;}
   if(typeof root.dispatchEvent==="function")root.dispatchEvent(new Event("change",{bubbles:true}));
@@ -263,7 +378,13 @@ export function renderPackagePicker(root,model,initial={}){
   const b=make("button");b.type="button";b.className="dp-tier";b.append(make("strong",p.name));
   if(p.id){const highlights=p.groups.filter(g=>!g.fixed&&g.limit!==null).slice(0,4).map(g=>g.limit+" "+g.name).join(" · ");if(highlights)b.append(make("small",highlights));}
   const selected=make("span");selected.className="dp-tier-status";b.append(selected);tierGrid.append(b);tierButtons.push({id:p.id,b,selected});
-  b.onclick=()=>{change(alcohol,p.id);};
+  b.onclick=()=>{change(alcohol,p.id);
+   if(model.clientCards&&doc.defaultView.matchMedia("(max-width:740px)").matches){
+    sidebar.lastElementChild.open=!alcohol.select.value;
+    menuWrap.open=false;
+    (alcohol.select.value?main:sidebar).scrollIntoView({block:"nearest"});
+   }
+  };
  }
  for(const session of sessions){
   const prior=(initial.soft||[]).find(x=>x.session===session);
@@ -273,7 +394,7 @@ export function renderPackagePicker(root,model,initial={}){
   if(model.compactAlcohol){if(["Reception","Dinner"].includes(session)){const a=select(row,session+" alcohol package",tierOptions.map(p=>[p.id,p.name]),alcohol.select.value);alcoholDropdowns.push(a);a.onchange=()=>change(alcohol,a.value);}else row.append(make("small","Alcohol: not applicable"));}
   const coverage=make("span");coverage.className="dp-coverage";row.append(coverage);
   const detail=make("details");detail.className="dp-meal-details";const summary=make("summary","Choose drinks for "+session),content=make("div");detail.append(summary,content);main.append(detail);mealArea.append(row);
-  const entry={type:"soft",session,select:s,groups:[],tableWine:null,content,cache:new Map(),coverage,detail,lastValue:s.value};picks.push(entry);const view=make("button","View menu");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{if(isCovered(entry))focusEntry(alcohol);else if(entry.select.value||model.customHosts)focusEntry(entry);};row.append(view);entry.view=view;
+  const entry={type:"soft",session,select:s,groups:[],tableWine:null,content,cache:new Map(),coverage,detail,lastValue:s.value};picks.push(entry);const view=make("button","View menu");view.type="button";view.dataset.menuViewOnly="yes";view.onclick=()=>{if(isCovered(entry))focusEntry(alcohol);else if(entry.select.value||model.customHosts)focusEntry(entry);if(model.clientCards&&!menuWrap.hidden){menuWrap.open=true;menuWrap.scrollIntoView({block:"nearest"});}};row.append(view);entry.view=view;
   s.onchange=()=>{const value=s.value;s.value=entry.lastValue;change(entry,value);entry.lastValue=s.value;detail.open=!!s.value&&!isCovered(entry);};render(entry,prior);
  }
  function isCovered(entry){return !!alcohol.select.value&&["Reception","Dinner"].includes(entry.session);}
@@ -308,6 +429,7 @@ export function renderPackagePicker(root,model,initial={}){
    if(typeof root.dispatchEvent==="function")root.dispatchEvent(new Event("change",{bubbles:true}));
   };row.append(remove);return item;
  };
+ previewMenu();
  for(const x of initial.special||[])addRequest(x);
  placeRequests();
  return (onlySession,{choicesOnly=false}={})=>{const result={alcohol:null,soft:[],special:[]};
@@ -411,7 +533,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      }
      if(p.included?.length){const section=make("section");section.className="raga-menu-category";section.append(make("h4","Included extras"),make("p",p.included.join(" · ")));main.append(section);}
      if(p.notes){const note=make("p",packageTerms(p));note.style.textAlign="center";main.append(note);}
-     button(main,"Print / Save PDF",()=>{const popup=window.open("","_blank");if(!popup){say("Allow pop-ups to print the package.");return;}popup.opener=null;const d=popup.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Drinks package</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}h3,small{display:block;text-align:center}section{break-inside:avoid}h4{margin-bottom:4px}@media print{button{display:none}}</style></head><body></body></html>');d.close();const copy=d.importNode(main,true);copy.querySelectorAll("button").forEach(n=>n.remove());d.body.append(copy);const print=d.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();d.body.append(print);});
+     button(main,"Print / Save PDF",()=>{const popup=window.open("","_blank");if(!popup){say("Allow pop-ups to print the package.");return;}popup.opener=null;const d=popup.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Drinks package</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}h3,small{display:block;text-align:center}section{break-inside:avoid}h4{margin-bottom:4px}article{padding:12mm;background:#083e35;color:#fff6dd;text-align:center;border:4px double #cca760;print-color-adjust:exact;-webkit-print-color-adjust:exact}h3{font:28pt Georgia}h4{font:italic 16pt Georgia;color:#f4d595}@media print{button{display:none}}</style></head><body></body></html>');d.close();const copy=d.importNode(main,true);copy.querySelectorAll("button").forEach(n=>n.remove());d.body.append(copy);const print=d.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();d.body.append(print);});
     }
     for(const type of ["alcohol","soft"]){
      if(browseType&&browseType!==type)continue;

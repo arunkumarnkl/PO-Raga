@@ -1,3 +1,5 @@
+import {drinksCard,drinksCardStyle,packageTerms} from './public/drinks-package-ui.mjs';
+import {serviceLabel,timedDrinks} from './public/drinks-package-master.mjs';
 import {installFieldGuide} from './public/save-notice.mjs';
 import {openTasting} from './tasting-page.mjs';
 import {journeyPlusStyle,journeyPlus,staffJourney} from './sales-journey.mjs';
@@ -13,7 +15,7 @@ import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
 export function salesPage(client,live=false,draftFrame=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame?'self':'none')+"'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame?'self':'none')+"'; img-src data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const style=`
 @media screen {
@@ -54,6 +56,10 @@ const script=String.raw`
 // The browser needs the function itself, without Worker debug metadata.
 function __name(fn){return fn}
 ${openTasting}
+const timedDrinks=${timedDrinks.toString()};
+const serviceLabel=${serviceLabel.toString()};
+const packageTerms=${packageTerms.toString()};
+const drinksCard=${drinksCard.toString()};
 const proposalGuide=(${installFieldGuide.toString()})();
 const proposalFields=new WeakMap();
 function proposalRequirements(d,sharing){
@@ -791,7 +797,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
  }
  course.onchange=draw;query.addEventListener('input',draw);draw();
  }
- const drinks=el(list,'div');
+ const drinks=el(list,'div',null,'raga-sales-drinks');
  const drinkTitle=el(drinks,'h3','Drinks packages');
  p(drinks,editing?'Choose a package for this meal. Select items now or leave them for the planner.':'Choose the meal above before adding each package. Sales will confirm availability and price.');
  const picks=el(drinks,'div'),packages=el(drinks,'div');
@@ -807,15 +813,19 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
   if(!c.packages.length)p(packages,'No published drinks packages are available.');
   for(const m of c.packages){
    const selected=()=>request.drinks.find(x=>x.id===m.id&&x.session===filter.session);
-   const section=fold(packages,m.name+' · '+m.type);p(section,[m.included,m.notes].filter(Boolean).join(' · '));
+   const section=fold(packages,m.name+' · '+m.type);
+   section.open=!!selected();
+   p(section,[m.duration?m.duration/60+' hours':'',m.minGuests?'Minimum '+m.minGuests+' guests':'',packageTerms(m)].filter(Boolean).join(' · '));
+   const layout=el(section,'div',null,'raga-sales-grid'),chooser=el(layout,'div'),card=el(layout,'div');
    const controls=[];
    if(editing&&later.checked)p(section,'Package only · individual drinks will be selected during Planning.');
    for(const group of m.groups){
     if(editing&&later.checked&&!group.fixed)continue;
-    const g=fold(section,group.name+(group.limit?' · choose up to '+group.limit:''));
+    const g=fold(chooser,[group.name,serviceLabel(group),group.limit?'Choose up to '+group.limit:''].filter(Boolean).join(' · '));
     if(group.fixed)p(g,group.choices.map(o=>o.label).join(' · '));
     else {
-     const inputs=group.choices.map(o=>[field(g,o.label,{},'selected','checkbox'),o.label]);
+     const options=el(g,'div',null,'raga-sales-options');
+     const inputs=group.choices.map(o=>[field(options,[o.label,serviceLabel(o)].filter(Boolean).join(' · '),{},'selected','checkbox'),o.label]);
      controls.push({group,inputs})
     }
    }
@@ -823,7 +833,12 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
     const prior=selected();
     for(const {inputs,group} of controls)for(const [node,label] of inputs)node.checked=!!prior?.groups?.find(g=>g.id===group.id)?.labels.includes(label);
    }
-   restore();
+   function refreshCard(){
+    const selections=Object.fromEntries(controls.map(({group,inputs})=>[group.id,inputs.filter(([n])=>n.checked).map(([,label])=>label)]));
+    card.replaceChildren(drinksCard(document,m,selections,filter.session));
+   }
+   restore();refreshCard();
+   chooser.addEventListener('change',refreshCard);
    p(section,'For a package only, leave items blank. Your planner can complete them later.');
    btn(section,'Choose package',()=>{
     const groups=[],items=[];
@@ -840,7 +855,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
     changed();request.drinks=request.drinks.filter(x=>!replaces(x));request.drinks.push({id:m.id,type:m.type,name:m.name,session:filter.session,items,groups,revision:c.revision});
     picked();showPackages();match()
    });
-   if(controls.length)btn(section,'Clear item choices',()=>{for(const {inputs} of controls)for(const [n] of inputs)n.checked=false},'sub')
+   if(controls.length)btn(section,'Clear item choices',()=>{for(const {inputs} of controls)for(const [n] of inputs)n.checked=false;refreshCard()},'sub')
   }
  }
  if(editing){
