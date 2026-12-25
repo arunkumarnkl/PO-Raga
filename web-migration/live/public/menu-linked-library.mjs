@@ -359,13 +359,17 @@ export function showBeverageMenu(d,result,call){
  dialog.append(toolbar,status,frame);d.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
  const doc=frame.contentDocument;
  function node(tag,text,parent){const n=doc.createElement(tag);n.textContent=text;parent.append(n);return n;}
- node('style',`@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#edeae4;text-align:center;color:#312b24;font:14pt Georgia}
+ const drinksCSS=`@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#edeae4;text-align:center;color:#312b24;font:14pt Georgia}
  section{background:white;margin:8px auto;width:210mm;height:296mm;padding:15mm;break-after:page;outline:1pt solid #b69653;outline-offset:-9mm}
  section:last-child{break-after:auto}h1{font:32pt Georgia;margin:8mm auto}h2{font:small-caps 18pt Georgia;color:#876526;margin:7mm auto 2mm}p{margin:2mm;overflow-wrap:anywhere}
  small{letter-spacing:3px;color:#846020}.fold{outline:0;display:grid;grid-template-columns:repeat(2,85mm);grid-auto-rows:60mm;gap:4mm;padding:20mm 18mm}
  article{border:1px dashed #aaa;display:grid;grid-template-rows:1fr 1fr}article div{display:grid;align-content:center;border:1px solid #b69653;margin:2mm;overflow-wrap:anywhere;font-size:15pt}
  article div:first-child{transform:rotate(180deg)}article small{font:9pt Arial;letter-spacing:1px;margin-bottom:2mm}
- @media print{body{background:white}section{margin:0}}`,doc.head);
+ @media print{body{background:white}section{margin:0}}`;
+ // Use the preview document's own stylesheet and leave the host CSP unchanged.
+ const sheet=new doc.defaultView.CSSStyleSheet();
+ sheet.replaceSync(drinksCSS);
+ doc.adoptedStyleSheets=[sheet];
  let ready=false;
  function render(view){
   ready=false;doc.body.replaceChildren();status.textContent='';
@@ -382,7 +386,8 @@ export function showBeverageMenu(d,result,call){
     if(block.getBoundingClientRect().bottom>page.getBoundingClientRect().bottom-54&&page.children.length>3){start();page.append(block);}
    }
   }
-  ready=![...doc.querySelectorAll('section,article,article div')].some(n=>n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1);
+  if(result.sample)for(const sheet of doc.querySelectorAll('section')){sheet.style.position='relative';const mark=node('small','EVENT 3 · SAMPLE ONLY',sheet);mark.style.cssText='position:absolute;top:3mm;left:0;width:100%;font:8pt Arial;color:#933';}
+  ready=doc.querySelector('section')?.clientHeight>1100&&![...doc.querySelectorAll('section,article,article div')].some(n=>n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1);
   if(!ready)status.textContent='Text exceeds the printable area. Review the selected drinks before printing.';
  }
  function action(label,fn){const b=d.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;toolbar.append(b);}
@@ -398,4 +403,41 @@ export function showBeverageMenu(d,result,call){
   }catch(e){status.textContent=e.message;}
  });
  action('Close',()=>dialog.close());render(plan.sections.length?'sections':'reception');
+}
+
+export function eventThreeSample(e){
+ if(e?.id!=='62e635a0-27ec-4410-879d-b458f17ccde4'||String(e.no)!=='3'||e.date!=='2030-02-05'||e.title!=='QA TEST 2412 · Proposal workflow · DO NOT BOOK')throw Error('Sample event only');
+ const sessions=[{id:'lunch',name:'Lunch',serviceMode:'Buffet'},{id:'live',name:'Live Station',serviceMode:'Live Station'},{id:'dinner',name:'Dinner',serviceMode:'Plated Service'}];
+ const items=[];
+ function add(sessionId,name,allergens,formats,menuCourse='Other',dietaryType='vegetarian'){
+  items.push({id:'sample'+items.length,sessionId,name,menuCourse,category:'Sample',allergens,mayContain:[],dietaryType,draftPrintFormats:formats,draftTagCopies:Object.fromEntries(formats.filter(f=>f.endsWith('-grid')).map(f=>[f,2]))});
+ }
+ const buffet=['a4','foldtags-grid','a6-grid','a8-grid'];
+ add('lunch','Char Grilled Broccoli, Asparagus and Carrots with Lemon Gravy and Toasted Sesame Seeds',['Sesame'],buffet);
+ add('lunch','Paneer Tikka',['Milk'],buffet);
+ add('lunch','Vegetable Biryani',['Milk'],buffet);
+ add('lunch','Pistachio Kulfi',['Milk','Nuts'],buffet);
+ add('live','Masala Dosa',['Mustard'],['a4-live'],'Live Station');
+ add('live','Coconut Chutney',['Mustard'],['a4-live'],'Live Station');
+ add('dinner','Dahi Puri',['Gluten','Milk'],['half-a4'],'Starter');
+ add('dinner','Paneer Makhani',['Milk','Nuts'],['half-a4'],'Main Course');
+ add('dinner','Gulab Jamun',['Milk','Gluten'],['half-a4'],'Dessert');
+ for(const [name,a] of [['Mini Samosa',['Gluten']],['Chilli Paneer',['Milk']],['Sesame Toast',['Sesame','Gluten']]])add('lunch',name,a,['canape-grid']);
+ const title='Event 3 · Sample Menu';
+ const savedDraft={format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot:{format:'ragasaan-event-v2',title,name:title,venue:'Addington Palace',date:e.date,sessions,items},designs:{}};
+ const packageId='sample-only';
+ const plan={scopes:[{type:'alcohol',packageId}],selection:{alcohol:{recipeService:'reception'}},items:Object.entries({cocktails:'Passion Fruit Martini',mocktails:'Mango & Mint Cooler',sparkling:'Prosecco',beer:'Kingfisher','wine-red':'Merlot','wine-white':'Sauvignon Blanc',spirits:'London Dry Gin',shots:'Limoncello'}).map(([groupId,label])=>({groupId,label,packageId}))};
+ return {savedDraft,plan};
+}
+export async function openEventThreeSample(e){
+ const {savedDraft,plan}=eventThreeSample(e);
+ const d=document,box=d.createElement('dialog'),mount=d.createElement('div'),note=d.createElement('strong');
+ box.style.cssText='width:98vw;max-width:98vw;height:97vh;max-height:97vh;padding:8px;border:1px solid #b69653';
+ note.textContent='Event 3 · Test only · Sample dishes and drinks · No booking changes ';
+ box.append(note);
+ const action=(title,fn)=>{const b=d.createElement('button');b.type='button';b.textContent=title;b.onclick=fn;box.append(b);};
+ action('Sample beverage menu',()=>showBeverageMenu(d,{event:e,approved:plan,sample:true},async()=>({approved:plan})));
+ action('Close sample',()=>box.close());box.append(mount);box.onclose=()=>box.remove();d.body.append(box);box.showModal();
+ try{await openIntegratedRenderer(async()=>({savedDraft,draftRevision:1,workingPrintReady:false}),window,null,{mount,printStudio:true,workspaceMode:'combined'});}
+ catch(err){box.close();throw err;}
 }
