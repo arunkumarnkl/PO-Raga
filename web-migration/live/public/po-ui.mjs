@@ -597,7 +597,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    if(!remoteChanged&&fresh.stamp===context.stamp)return;
    planningContext={...fresh,apply:false,needsRefresh:true,remoteOrderChanged:remoteChanged};
    cancelCalculation();$("po-word-export").hidden=true;renderPlanningContext();
-   if(!remoteChanged&&!dirty&&(hasPlanningPackage(fresh)||fresh.order?.status==="Draft"))refreshPlanningDraft();
+   if(!remoteChanged&&!dirty&&hasPlanningPackage(fresh))refreshPlanningDraft();
    else liveStatus(remoteChanged?"Linked PO changed — reopen the saved order.":"Package changed — apply latest details before saving.","warning");
   }catch(e){if(version===workspaceSerial&&context===planningContext&&!$("po-workspace").hidden)liveStatus("Could not verify current Planning details · "+e.message,"warning");}finally{checkingPlanning=false;}
  }
