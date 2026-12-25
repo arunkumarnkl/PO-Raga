@@ -19,7 +19,7 @@ export function verifiedTasks(e,sheet,source){
  return verified
 }
 export function responsibility(rule,record,role,id){
- if(id&&record.assignedUserId===id&&rule.ownerRole===role)return 'assigned';
+ if(id&&record.assignedUserId===id&&(rule.ownerRole===role||role==="Admin"))return 'assigned';
  if(record.status==='Ready for review'&&(rule.reviewerRole===role||!rule.reviewerRole&&role==='Admin'))return 'review';
  if(!record.assignedUserId&&rule.ownerRole===role)return 'team';
  return 'other'

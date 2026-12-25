@@ -23,12 +23,29 @@ async function me(db,s){
  }
  return "";
 }
+// Each setting revision is itself an immutable audit entry, scoped to the department.
+const latestLead="SELECT id,payload FROM ops_operations_audit WHERE event_id='' AND record_type='portfolio-lead' AND record_id='Operations' ORDER BY rowid DESC LIMIT 1";
+const eligibleLead=u=>u&&["Operations","Admin"].includes(u.portfolioRole);
 async function directory(db){
- return (await db.prepare("SELECT u.id,u.username,a.planner_contact_id,u.role,CASE WHEN u.role='Admin' THEN 'Admin' WHEN COALESCE(a.finance,0)=1 THEN 'Finance' WHEN k.user_id IS NOT NULL THEN 'Kitchen' WHEN o.user_id IS NOT NULL THEN 'Operations' WHEN p.role='GM' THEN 'Management' WHEN u.role='Standard user' THEN 'Planner' ELSE '' END AS portfolioRole FROM auth_users u LEFT JOIN auth_staff_access a ON a.user_id=u.id LEFT JOIN ops_team_access k ON k.user_id=u.id LEFT JOIN ops_portfolio_members o ON o.user_id=u.id LEFT JOIN weekly_planning_members p ON p.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username").all()).results||[]
+ const accounts=(await db.prepare("SELECT u.id,u.username,a.planner_contact_id,l.contact_id AS teamContact,u.role,CASE WHEN u.role='Admin' THEN 'Admin' WHEN COALESCE(a.finance,0)=1 THEN 'Finance' WHEN k.user_id IS NOT NULL THEN 'Kitchen' WHEN o.user_id IS NOT NULL THEN 'Operations' WHEN p.role='GM' THEN 'Management' WHEN u.role='Standard user' THEN 'Planner' ELSE '' END AS portfolioRole FROM auth_users u LEFT JOIN team_login_links l ON l.account=u.id LEFT JOIN auth_staff_access a ON a.user_id=u.id LEFT JOIN ops_team_access k ON k.user_id=u.id LEFT JOIN ops_portfolio_members o ON o.user_id=u.id LEFT JOIN weekly_planning_members p ON p.user_id=u.id WHERE NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username").all()).results||[];
+ const saved=await db.prepare(latestLead).first();
+ if(saved)accounts.lead={id:JSON.parse(saved.payload).userId,revision:saved.id};
+ return accounts
 }
 // Only explicit staff links are eligible. Missing and ambiguous mappings remain shared.
 export function automaticOwner(accounts,event,role){
- const candidates=accounts.filter(u=>u.portfolioRole===role&&(role!=="Planner"||plannerOwnsEvent(u,event)));
+ if(role==="Operations"&&accounts.lead){
+  return accounts.find(u=>u.id===accounts.lead.id&&eligibleLead(u))?.id||null
+ }
+ if(role==="Planner"&&!event.plannerId)return null;
+ const candidates=accounts.filter(u=>{
+  if(role!=="Planner")return u.portfolioRole===role;
+  if(u.portfolioRole==="Planner")return plannerOwnsEvent(u,event);
+  if(u.portfolioRole!=="Admin")return false;
+  const contact=u.teamContact||u.planner_contact_id;
+  if(!contact||u.teamContact&&u.planner_contact_id&&u.teamContact!==u.planner_contact_id)return false;
+  return String(contact).replace(/\.0+$/,"")===String(event.plannerId).replace(/\.0+$/,"");
+ });
  return candidates.length===1?candidates[0].id:null
 }
 function effective(rule,raw,accounts,event,role,id,proof){
@@ -108,9 +125,23 @@ export async function portfolioRoute(request,env,session,csrfOkay){
  if(!role)return error("PORTFOLIO_ROLE_NOT_ASSIGNED",403);
  if(p==="/api/portfolio/config"&&method==="GET"){
   if(!admin)return error("ADMIN_REQUIRED",403);
-  const accounts=(await directory(db)).map(({planner_contact_id,...user})=>user);
+  const roster=await directory(db);
+  const accounts=roster.map(({planner_contact_id,teamContact,...user})=>user);
+  const lead=roster.lead||{id:null,revision:""};
   const members=(await db.prepare("SELECT user_id AS userId,role FROM ops_portfolio_members").all()).results||[];
-  return response({ok:true,rules:await allRules(db),members,accounts});
+  return response({ok:true,rules:await allRules(db),members,accounts,lead});
+ }
+ if(p==="/api/portfolio/operations-lead"&&method==="POST"){
+  if(!admin)return error("ADMIN_REQUIRED",403);
+  let x;try{x=await request.json()}catch{return error("INVALID_JSON")}
+  if(!short(x?.expectedRevision,64)||x.userId!==null&&!key(x.userId))return error("INVALID_LEAD");
+  const accounts=await directory(db);
+  if(x.userId&&!eligibleLead(accounts.find(u=>u.id===x.userId)))return error("INELIGIBLE_OPERATIONS_LEAD",409);
+  const revision=crypto.randomUUID();
+  const result=await db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,'','portfolio-lead','Operations','set',?,? WHERE COALESCE((SELECT id FROM ("+latestLead+")),'')=?")
+   .bind(revision,JSON.stringify({userId:x.userId}),session.id,x.expectedRevision).run();
+  if(!result.meta?.changes)return error("REVISION_CONFLICT",409);
+  return response({ok:true,lead:{id:x.userId,revision}});
  }
  if(p==="/api/portfolio/config"&&method==="POST"){
   if(!admin)return error("ADMIN_REQUIRED",403);
@@ -189,7 +220,9 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   const evidence=rules.length?await evidenceFor(db,data,[e],role):null,proof=evidence?.map.get(e.id);
   return response({ok:true,event:eventInfo(e,await portfolioVenueNames(db,data)),role,issues:evidence?.issues||[],
     booking:proof?.booking,dispatch:proof?.dispatch,
-    tasks:rules.map(x=>{const t=effective(x,map.get(x.taskKey),accounts,e,role,session.id,proof.verified);return {...t,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}})});
+    tasks:rules.map(x=>{const t=effective(x,map.get(x.taskKey),accounts,e,role,session.id,proof.verified);
+     const routing=t.record.assignedUserId?"":x.ownerRole==="Planner"?e.plannerId?"No unique eligible planner login":"Planner not set in Event Planning":x.ownerRole==="Operations"?"No eligible Operations lead":"Department queue";
+     return {...t,routing,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}})});
  }
  if(p==="/api/portfolio/task"&&method==="POST"){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}
