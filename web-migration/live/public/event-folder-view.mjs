@@ -80,11 +80,13 @@ export function binForm(preview,html,form){
   });
   return;
  }
- const group=(label,keys)=>'<fieldset><legend>'+label+'</legend>'+(
-  preview.choices.filter(c=>keys.includes(c.key)).map(c=>'<label><input type="checkbox" name="selection" value="'+html(c.key)+'"> '+html(c.label)+'</label>').join("")||'<small>No eligible drafts</small>')+'</fieldset>';
- return '<label><input type="checkbox" name="event"> Remove planning event and its embedded equipment POs</label><p>Leave unchecked to keep the event. Selected records can be restored together for 30 days. Only one open bin entry per event.</p>'+
- group("Event documents",["sheet","files","menu"])+group("Purchase orders",["po",...equipmentKeys])+group("Finance",["finance"])+
- '<p>Private files and audit history are retained. Issued orders and posted finance are protected.</p><label><input type="checkbox" required name="confirm"> Confirm removal of the selected items</label>';
+ const group=(label,keys)=>{
+  const items=preview.choices.filter(c=>keys.includes(c.key));
+  return items.length?'<fieldset><legend>'+label+'</legend>'+items.map(c=>'<label title="'+html(c.label)+'"><input type="checkbox" name="selection" value="'+html(c.key)+'"> '+html(c.key==="finance"?c.label:binNames[c.key].replace(/ PO$/,""))+'</label>').join("")+'</fieldset>':"";
+ };
+ return '<div class="bin-options"><label><input type="checkbox" name="event"> Event + equipment POs</label>'+
+ group("Documents",["sheet","files","menu"])+group("POs",["po",...equipmentKeys])+group("Finance",["finance"])+
+ '<label><input type="checkbox" required name="confirm"> Confirm selection · 30-day recovery</label></div>';
 }
 export function binList(events,{html,td,dateText,button}){
  const day=t=>html(new Date(t*1000).toLocaleDateString("en-GB",{timeZone:"Europe/London",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}));
@@ -133,7 +135,7 @@ export function eventRegister(root,filters,ctx){
  const draw=()=>{
   selected.clear();
   const rows=records.filter(x=>x.search.includes((filters.term||"").trim().toLowerCase()));
-  const heads=["Date","Event","Venue","Planner","Event manager","Floor agency","Bar agency","Bar lead","Drinks","CCLG","Linen","Ice","Furniture","Actions"];
+  const heads=["Date","Event","Venue","BF/L/D","Planner","Event manager","Floor agency","Bar agency","Bar lead","Drinks","CCLG","Linen","Ice","Furniture","Actions"];
   if(canChange)heads.unshift("Select");
   let prior="",body="";
   for(const {e,fields} of rows){
@@ -143,7 +145,10 @@ export function eventRegister(root,filters,ctx){
    const editable=canEditEvent(e),name=e.bookingCode||e.no||e.id;
    body+='<tr data-record>'+(canChange?td(editable?'<input type="checkbox" data-check="'+html(e.id)+'" aria-label="Select event '+html(name)+'">':""):"")+
     td(html(dateText(e.date)))+td(button(name,"event",e.id,"row-title")+(e.title?'<small class="sub">'+html(e.title)+'</small>':""))+
-    fields.map(x=>td(html(x||"—"))).join("")+
+    td(html(fields[0]||"—"))+td('<strong title="Breakfast / Lunch / Dinner">'+["Breakfast","Lunch","Dinner"].map(meal=>{
+     const sessions=(e.sessions||[]).filter(s=>s.name===meal);
+     return sessions.length?sessions.reduce((n,s)=>n+(Number(s.pax)||0),0):"—";
+    }).join("/")+'</strong>',"meal-pax")+fields.slice(1).map(x=>td(html(x||"—"))).join("")+
     td((editable&&rights.batchFields?.length?'<button type="button" data-single="'+html(e.id)+'">Edit</button>':"")+(editable&&rights.delete?binButton(e,html):""))+'</tr>';
   }
   q("[data-rows]").innerHTML=body?table(heads,body,"event-allocations"):"<p>No events match this period and filter.</p>";
@@ -171,8 +176,8 @@ function reviewRegisterRemoval(events,ctx){
  if(!rights.eventView||!rights.delete||!events.length)return;
  const url=e=>removalURL+"/"+encodeURIComponent(e.id);
  const label=e=>html(e.date+" · "+(e.bookingCode||e.no||e.id));
- form("Select records · "+events.length+" events",'<p>Choose what to remove from the selected events. Protected events are skipped. You can review each event before moving anything.</p>'+
- [["event","Planning event and embedded equipment POs"],["docs","Event Sheet and working menu"],["orders","All eligible POs"],["finance","Unbilled finance drafts"]].map(([k,v])=>'<label><input type="checkbox" name="group" value="'+k+'"> '+v+'</label>').join(""),async f=>{
+ form("Select records · "+events.length+" events",'<p>Review before removal · protected events skipped.</p>'+
+ [["event","Event + equipment POs"],["docs","Event Sheet and working menu"],["orders","All eligible POs"],["finance","Unbilled finance drafts"]].map(([k,v])=>'<label><input type="checkbox" name="group" value="'+k+'"> '+v+'</label>').join(""),async f=>{
   const keys=f.getAll("group"),keepEvent=!keys.includes("event");
   if(!keys.length)throw Error("Select at least one group.");
   const entries=[];

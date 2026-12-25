@@ -18,7 +18,7 @@ try{
  await page.evaluate(async()=>{
   const {mountPlanning}=await import("/planning.mjs");
   const state={plans:[{id:"p",start:"2026-12-21",end:"2026-12-27"}],events:[],people:[],venues:[],teams:[],suppliers:[],config:{},staff:[],temporaryVenues:[],items:[],stock:[],catalog:[]};
-  state.events=["a","b"].map(id=>({...WeeklyPlanning.blankEvent(id,"p","2026-12-23",{}),no:id,calc:{},sessions:[{name:"Lunch",pax:100}]}));
+  state.events=["a","b"].map(id=>({...WeeklyPlanning.blankEvent(id,"p","2026-12-23",{}),no:id,calc:{},sessions:id==="a"?[{name:"Lunch",pax:120}]:[{name:"Dinner",pax:150},{name:"Breakfast",pax:100},{name:"Lunch",pax:120}]}));
   window.fetch=async(path,request)=>{if(request?.method==="POST")window.sent=JSON.parse(request.body);
    return Response.json(path==="/api/planning"||request?.method==="POST"?{state,revision:1,role:"OPM",rights:{edit:true,delete:true,eventView:true,batchFields:["floorAgency","barAgency","barLead","plannerId"]}}:{revision:1,token:"t",fingerprint:"test",blockers:path.endsWith("/a")?["Issued order"]:[],choices:["sheet","files","linen","finance"].map(key=>({key,label:key}))})};
   await mountPlanning({host:document,workspace:true,initialPlan:"p"});
@@ -35,6 +35,7 @@ try{
  await page.click('[data-op=event-view][data-id=register]');
  await page.selectOption("[data-month]","");
  assert.equal(await page.locator("[data-record]").count(),2);
+ assert.deepEqual(await page.locator(".meal-pax").allTextContents(),["—/120/—","100/120/150"]);
  await page.check("[data-all]");
  await page.click("[data-edit]");
  assert.equal(await page.locator('[name=batchEvent]:checked').count(),2);

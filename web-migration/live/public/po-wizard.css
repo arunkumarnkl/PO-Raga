@@ -122,3 +122,19 @@
  #event-register tr:has([data-check]:checked) td{background:#e8f6ed}
  #event-register [data-delete]{color:#8a2b19}
 }
+
+#event-register td.meal-pax{white-space:nowrap;font-variant-numeric:tabular-nums;color:#00483d;text-align:center}
+#drawer:has(.bin-options),#drawer:has(input[name=group][value=finance]){
+ width:min(440px,96vw)!important;height:fit-content!important;max-height:92dvh!important;
+ min-height:0!important;margin:auto!important;overflow:auto!important;border-radius:10px
+}
+#drawer:has(.bin-options) #drawer-content{height:auto!important;padding:10px 14px!important}
+#drawer:has(.bin-options) #drawer-header{padding:10px 14px;background:#00483d;color:white}
+#drawer:has(.bin-options) #drawer-title{margin:0;font-size:16px;color:inherit}
+#drawer:has(.bin-options) p{margin:3px 0}
+#drawer .bin-options{display:grid;gap:4px;font-size:14px}
+#drawer .bin-options fieldset{display:flex;flex-wrap:wrap;gap:0 12px;padding:2px 9px 6px;margin:0;border:1px solid #ccb17a;border-radius:6px}
+#drawer .bin-options legend{font-weight:700;color:#00483d}
+#drawer .bin-options label{display:inline-flex;align-items:center;min-height:30px;gap:5px;margin:0}
+#drawer .bin-options input{width:16px;height:16px;margin:0;accent-color:#005445}
+#drawer:has(.bin-options) .actions{display:flex;justify-content:flex-end;gap:6px;margin:6px 0 0}
