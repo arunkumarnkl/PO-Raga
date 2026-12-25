@@ -1,6 +1,11 @@
+function packageTerms(p){
+ const notes=p.notes||"";
+ if(!p.groups.some(g=>g.serviceMinutes))return notes;
+ return notes.replace("Cocktails/mocktails 3 hours.",()=>p.groups.filter(timedDrinks).filter(g=>!g.serviceMinutes).map(g=>g.name+" 3 hours.").join(" "));
+}
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {beverageGroups,catalogueKey,catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {timedDrinks,serviceLabel,beverageGroups,catalogueKey,catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {saveNotice,errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
@@ -76,7 +81,7 @@ export function renderPackagePicker(root,model,initial={}){
   content.append(make("h4",packageDisplayName(p)+" · category selections"));
   const terms=[...(p.duration?[p.duration/60+" hours"]:[]),...(p.minGuests?["Minimum "+p.minGuests+" guests"]:[])];
   if(typeof p.mealAddOn==="number"&&p.mealAddOn)terms.push("Breakfast/lunch add-on £"+p.mealAddOn.toFixed(2)+" + VAT");
-  content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",p.notes));
+  content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",packageTerms(p)));
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
   const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
   entry.recipeService=old.recipeService?{value:old.recipeService}:null;
@@ -139,7 +144,7 @@ export function renderPackagePicker(root,model,initial={}){
    const g=effectivePackageGroup(rawGroup);
    const mixer=(g.mixerGroup??g.id==="mixers")&&g.kind==="product";
    const box=make("details");box.className="dp-group";if(mixer){mixerBoxes.push(box);box.hidden=!entry.mixersRequired;}
-   const summary=make("summary"),name=make("span",g.name);name.className="dp-group-name";const counter=make("span");counter.className="dp-count";summary.append(name,counter);box.append(summary);content.append(box);
+   const summary=make("summary"),name=make("span",[g.name,serviceLabel(g)].filter(Boolean).join(" · "));name.className="dp-group-name";const counter=make("span");counter.className="dp-count";summary.append(name,counter);box.append(summary);content.append(box);
    categoryRows.push({name:g.name,box,counter,enabled:()=>!mixer||entry.mixersRequired});
    if(!model.readOnly){
     const host=make("div"),add=make("button","+ Non Menu Item Request"),feedback=make("small");
@@ -395,9 +400,17 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       if(!items.length)section.append(make("p","No items listed. Confirm package details with the planner."));
       main.append(section);
      }
-     for(const g of p.groups){const section=make("section");section.className="raga-menu-category";section.append(make("h4",g.name+(g.fixed?" · Included":g.limit===null?"":g.optional?" · Choose up to "+g.limit+" (optional)":" · Choose "+g.limit)),...(/cocktail|mocktail/i.test(g.name)?[]:[make("p",g.choices.map(x=>x.label).join(" · ")||"Recipe Book selection")]));main.append(section);}
+     for(const g of p.groups){
+      const section=make("section");section.className="raga-menu-category";
+      section.append(make("h4",g.name+(g.fixed?" · Included":g.limit===null?"":g.optional?" · Choose up to "+g.limit+" (optional)":" · Choose "+g.limit)));
+      if(serviceLabel(g))section.append(make("strong",serviceLabel(g)));
+      const recipe=/cocktail|mocktail/i.test(g.name);
+      const labels=g.choices.filter(c=>!recipe||c.servicePeriod).map(c=>c.label+(c.servicePeriod?" ("+serviceLabel(c)+")":""));
+      if(labels.length||!recipe)section.append(make("p",labels.join(" · ")||"Recipe Book selection"));
+      main.append(section);
+     }
      if(p.included?.length){const section=make("section");section.className="raga-menu-category";section.append(make("h4","Included extras"),make("p",p.included.join(" · ")));main.append(section);}
-     if(p.notes){const note=make("p",p.notes);note.style.textAlign="center";main.append(note);}
+     if(p.notes){const note=make("p",packageTerms(p));note.style.textAlign="center";main.append(note);}
      button(main,"Print / Save PDF",()=>{const popup=window.open("","_blank");if(!popup){say("Allow pop-ups to print the package.");return;}popup.opener=null;const d=popup.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Drinks package</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}h3,small{display:block;text-align:center}section{break-inside:avoid}h4{margin-bottom:4px}@media print{button{display:none}}</style></head><body></body></html>');d.close();const copy=d.importNode(main,true);copy.querySelectorAll("button").forEach(n=>n.remove());d.body.append(copy);const print=d.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();d.body.append(print);});
     }
     for(const type of ["alcohol","soft"]){
@@ -1294,6 +1307,23 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
     section.append(settings,detail);detail.append(summary,extra);detail.open=expanded.has(g.id);
     detail.ontoggle=()=>{if(detail.open)expanded.add(g.id);else expanded.delete(g.id);};
     const own=()=>{g.ownChoices=true;changed();};
+    function period(parent,row,individual=false){
+     select(parent,individual?"Item service":"Service period",[["",individual?"Use category":"Not specified"],["day","Whole day"],["reception","Reception only"]],row.servicePeriod,v=>{
+      if(v)row.servicePeriod=v;else delete row.servicePeriod;
+      changed();
+     });
+    }
+    if(p.type==="alcohol"){
+     period(settings,g);
+     if(timedDrinks(g)){
+      const mins=input(settings,"Serving time (minutes)",g.serviceMinutes,v=>{
+       if(v===null)delete g.serviceMinutes;else g.serviceMinutes=v;
+       changed();
+      },"number",true);
+      mins.min="1";mins.max="1440";mins.step="1";
+      if(p.notes?.includes("Cocktails/mocktails 3 hours."))mins.placeholder="180 (brochure)";
+     }
+    }
     input(extra,"Category name",g.name,v=>{g.name=v;own();});
     input(extra,"Mixer category",g.mixerGroup??g.id==="mixers",update(g,"mixerGroup"),"checkbox");
     const kind=select(extra,"Item source",[["product","Product Master"],["recipe","Recipe Book"]],g.kind,v=>{g.kind=v;g.choices=[];g.formula={method:"existing-po",servingsPerGuest:null};own();drawGroups();});kind.disabled=g.choices.length>0;
@@ -1392,6 +1422,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
       const tr=make("tr"),a=make("td"),b=make("td"),d=make("td"),e=make("td");tr.append(a,b,d,e);tbody.append(tr);
       const wording=input(a,"Item",c.label,update(c,"label"));wording.setAttribute("aria-label","Guest wording");
       wording.maxLength=120;
+      if(p.type==="alcohol")period(a,c,true);
       const linked=options.find(x=>x.id===c.ref);
       if(linked)b.append(make("span",describe(linked)));
       else b.append(make("small",c.ref?"⚠ Review category":"⚠ Choose an item"));

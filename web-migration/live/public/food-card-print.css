@@ -29,3 +29,6 @@ html[data-drink-recipe-print] .recipe-card-head h3{font:26px Georgia,serif;margi
 
 html[data-food-card-theme] main p small,html[data-food-card-theme] main header small:last-child{font:10pt/1.4 Arial,sans-serif;letter-spacing:normal;color:inherit;text-transform:none}
 html[data-food-card-theme] main p{break-inside:avoid}
+
+html[data-food-card-theme] main p{font-size:20pt;line-height:1.24}
+html[data-food-card-theme] main p small{font-size:.5em;font-weight:700;line-height:1.4}
