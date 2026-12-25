@@ -13,7 +13,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
  let config=null,events=[],eventId="",view=null,role="",profile=null,epoch=0;
  const targetPresets=["Before handover","Before venue handover","Before event approval","Before printing","1 week before event","3 days before event","48 hours before event","Event week","Event day","Monday 09:00","Tuesday 09:00","Friday 10:00","As changes arise","Per agreement"];
  const options=(values,selected,emptyLabel="")=>(emptyLabel?`<option value="">${esc(emptyLabel)}</option>`:"")+values.map(v=>`<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
- const fail=e=>errorPopup(e,$("portfolio-live-status")||$("portfolio-admin-status"));
+ const fail=e=>errorPopup(e,$("dashboard-portfolio-root")?.hidden?$("portfolio-admin-status"):$("portfolio-live-status"));
  const targetControl=r=>{
   const known=targetPresets.includes(r.dueLabel);
   return `<div class="portfolio-target-control"><select data-portfolio-target-select aria-label="Target preset for ${esc(r.label)}">${options(targetPresets,known?r.dueLabel:"")}<option value="__custom__"${known?"":" selected"}>Custom target…</option></select><input data-portfolio-field="dueLabel" value="${esc(r.dueLabel)}" maxlength="80" aria-label="Custom target for ${esc(r.label)}"${known?" hidden":""}></div>`;
@@ -33,15 +33,34 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
     <td><select data-portfolio-field="requirement">${options(["Required","When required","Full Hire"],r.requirement)}</select></td>
     <td><input type="checkbox" data-portfolio-field="enabled"${r.enabled?" checked":""}></td>
     <td><button type="button" data-portfolio-save="${esc(r.taskKey)}">Save</button></td></tr>`).join("");
+  const leads=config.accounts.filter(u=>["Operations","Admin"].includes(u.portfolioRole));
+  const selected=config.lead?.id||"";
+  const missing=selected&&!leads.some(u=>u.id===selected);
   const assigned=new Set(config.members.map(x=>x.userId));
   const eligible=config.accounts.filter(x=>x.role==="Bartenders"&&["","Operations"].includes(x.portfolioRole||""));
   const people=eligible.map(u=>`<label class="ops-portfolio-person"><input type="checkbox" data-portfolio-member="${esc(u.id)}"${assigned.has(u.id)?" checked":""}><span>${esc(u.username)}</span><small>Operations assignment</small></label>`).join("");
   root.innerHTML=`<div class="ops-work-header"><div><h3>Portfolio Allocation · Admin Control</h3><p>Choose the accountable Owner role, Reviewer role and target for each deliverable.</p></div></div>
+    <section class="ops-work-panel"><h4>Department leads</h4>
+    <div class="ops-work-tools"><label for="operations-lead">Operations lead</label><select id="operations-lead" aria-label="Operations lead"><option value="">Operations queue</option>
+    ${leads.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u.id?' selected':'')+'>'+esc(u.username)+' · '+(u.portfolioRole==="Admin"?"Operations Manager":"Operations")+'</option>').join("")}</select>
+    <button type="button" id="save-operations-lead">Save lead</button></div>
+    <p>Applies to Operations tasks across events. Manual assignments take priority. Planner tasks follow the Planner in Event Planning. This setting changes no permissions.</p>
+    <p role="status" id="operations-lead-status">${missing?"The previous lead is unavailable. Tasks are in the Operations queue.":!config.lead?.revision?"Until you save a choice, a sole Operations team member is selected automatically.":""}</p></section>
     <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Applies when</th><th>On</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <p id="portfolio-admin-status" class="ops-work-note" role="status"></p>
     <section class="ops-work-panel"><h4>Operations Team · Login Assignments</h4><p>Allocate Operations responsibilities to eligible existing Bar Staff-type logins. This does not grant PO/Staffing edit permissions; those remain controlled separately in Roles &amp; Permissions.</p>
     <div class="ops-portfolio-people">${people||"<p>No eligible account. Create a separate Operations login using the existing Bar Staff account type, then assign it here.</p>"}</div></section>
     <p class="ops-work-note">Completion is manually reviewed. A saved purchase order is not automatically marked completed.</p>`;
+  $("save-operations-lead").onclick=async ev=>{
+   const b=ev.currentTarget,field=$("operations-lead"),notice=$("operations-lead-status"),current=config;
+   b.disabled=field.disabled=true;
+   try{
+    const result=await call("/api/portfolio/operations-lead","POST",{userId:field.value||null,expectedRevision:current.lead?.revision||""});
+    current.lead=result.lead;
+    notice.textContent=field.value?"Operations lead saved.":"Operations tasks will use the department queue.";
+   }catch(e){notice.textContent="Unable to save. Reload settings and try again. "+e.message}
+   finally{b.disabled=field.disabled=false}
+  };
   root.querySelectorAll("[data-portfolio-target-select]").forEach(select=>select.addEventListener("change",()=>{
    const custom=select.closest("td").querySelector('[data-portfolio-field="dueLabel"]');
    custom.hidden=select.value!=="__custom__";
@@ -66,7 +85,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
     await call("/api/portfolio/members","POST",{userId:c.dataset.portfolioMember,enabled});
     config.members=config.members.filter(x=>x.userId!==c.dataset.portfolioMember);
     if(enabled)config.members.push({userId:c.dataset.portfolioMember,role:"Operations"});
-    $("portfolio-admin-status").textContent="Operations assignment updated; user should sign out and back in.";
+    await adminOpen();
    }catch(e){c.checked=!enabled;fail(e);}finally{c.disabled=false;}
   }));
  }
@@ -141,7 +160,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    if(selected&&!events.some(e=>e.id===selected)){root.textContent="This event is unavailable for your account.";return}
    eventId=selected||events.find(e=>e.id===eventId)?.id||events.find(e=>e.date>=today())?.id||events.at(-1)?.id||"";
    if(mode==="overview"){
-    if(role==="Admin"&&!config){const fresh=await call("/api/portfolio/config");if(!active())return;config=fresh}
+    if(role==="Admin"){const fresh=await call("/api/portfolio/config");if(!active())return;config=fresh}
     await openEvent();
    }else renderTasks()
   }catch(e){if(active()){root.textContent="Unable to load work · "+e.message;const retry=document.createElement("button");retry.textContent="Retry";retry.onclick=()=>open(next,page,selected);root.append(retry)}}
@@ -217,15 +236,15 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   if(steps.length)html+='<div class="workTabs">'+steps.map(([label,yes])=>'<span class="workState '+(yes?"good":"attention")+'">'+(yes?"✓ ":label==="Deposit outstanding"?"":"Pending · ")+esc(label)+'</span>').join("")+'</div>';
   html+='<div class="workGroups">'+groups.map(g=>{
    const blocked=g.items.some(t=>t.record.status==="Blocked"),complete=g.resolved===g.items.length;
-   return '<details><summary><strong>'+esc(g.category)+'</strong><span class="workState '+(complete?"good":blocked?"urgent":"attention")+'">'+(blocked?"Blocked · ":"")+g.resolved+' / '+g.items.length+'</span></summary><progress value="'+g.resolved+'" max="'+g.items.length+'"></progress>'+g.items.map(t=>'<div class="workStep"><div>'+esc(t.label)+'<small>'+esc(t.evidence||t.record.status)+' · '+esc(t.ownerRole)+'</small></div>'+(route[t.taskKey]?button("Open",()=>jump(e,t.taskKey)):"")+'</div>').join("")+'</details>'
+   return '<details><summary><strong>'+esc(g.category)+'</strong><span class="workState '+(complete?"good":blocked?"urgent":"attention")+'">'+(blocked?"Blocked · ":"")+g.resolved+' / '+g.items.length+'</span></summary><progress value="'+g.resolved+'" max="'+g.items.length+'"></progress>'+g.items.map(t=>'<div class="workStep"><div>'+esc(t.label)+'<small>'+esc(t.evidence||t.routing||t.record.status)+' · '+esc(t.ownerRole)+'</small></div>'+(route[t.taskKey]?button("Open",()=>jump(e,t.taskKey)):"")+'</div>').join("")+'</details>'
   }).join("")+'</div>';
   const renderRow=t=>{
    const rec=t.record,owns=role==="Admin"||role===t.ownerRole,review=role==="Admin"||!!t.reviewerRole&&role===t.reviewerRole;
    const readOnly=t.canEdit!==true||rec.status==="Completed"&&!review;
    const allowed=statuses.filter(v=>v!=="Completed"||review||rec.status==="Completed").filter(v=>v!=="Not required"||owns||review);
    const people=role==="Admin"?(config?.accounts||[]).filter(u=>u.portfolioRole===t.ownerRole):[];
-   const automaticName=people.find(u=>u.id===t.defaultOwner)?.username;
-   const assignedTo=role==="Admin"?'<select '+(readOnly?'disabled ':'')+'data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Auto · '+esc(automaticName||t.ownerRole+" queue")+'</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(!t.automatic&&u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':t.automatic?"Automatically assigned":rec.assignedUserId?"Assigned team member":"Role queue";
+   const automaticName=(config?.accounts||[]).find(u=>u.id===t.defaultOwner)?.username;
+   const assignedTo=role==="Admin"?'<select '+(readOnly?'disabled ':'')+'data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Auto · '+esc(automaticName||t.ownerRole+" queue")+'</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(!t.automatic&&u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':t.automatic?"Automatically assigned":rec.assignedUserId?"Assigned team member":esc(t.routing||"Role queue");
    return `<tr data-portfolio-task="${esc(t.taskKey)}">
     <td><strong>${esc(t.label)}</strong><small>${esc(t.evidence)}</small></td><td><span>${esc(t.ownerRole)}</span><small>Review: ${esc(t.reviewerRole||"Admin")}</small></td><td>${esc(t.dueLabel)}</td>
     <td><select data-portfolio-status="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
@@ -234,7 +253,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   };
 
   const rows=groups.map(g=>'<tbody data-portfolio-category="'+esc(g.category)+'"><tr class="ops-portfolio-category"><th colspan="7" scope="rowgroup">'+esc(g.category)+' <small>'+g.resolved+'/'+g.items.length+' resolved</small></th></tr>'+g.items.map(renderRow).join("")+'</tbody>').join("");
-  html+='<details class="workAdvanced"><summary>Advanced · Task Management</summary><p>Auto uses the linked planner or the only eligible department member. Choose a name to override. Shared queues need a staff mapping. Verified tasks follow the current source record. Review physical dispatch separately from printing.</p><div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>'+rows+'</table></div></details>';
+  html+='<details class="workAdvanced"><summary>Advanced · Task Management</summary><p>Auto follows Event Planning, the Operations lead and eligible department members. Choose a name to override. Shared queues need a staff mapping. Verified tasks follow the current source record. Review physical dispatch separately from printing.</p><div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>'+rows+'</table></div></details>';
   mount();
   $("portfolio-event-select")?.addEventListener("change",e=>{eventId=e.target.value;openEvent();});
   root.querySelectorAll("[data-portfolio-update]").forEach(b=>b.addEventListener("click",async()=>{

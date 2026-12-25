@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fixture} from './account-fixture.mjs';
 import {portfolioRoute} from '../portfolio-allocation.mjs';
-const {env}=fixture({event:{staffing:{status:'Confirmed'}},proposal:{schedule:[{name:'Deposit',amount:25,due:'2020-01-01'}],signature:{at:'2026-12-24'}}});
+const {env,db}=fixture({event:{staffing:{status:'Confirmed'}},proposal:{schedule:[{name:'Deposit',amount:25,due:'2020-01-01'}],signature:{at:'2026-12-24'}}});
+db.exec("INSERT INTO auth_users(id,username,password_hash,role,created_at) VALUES('qa','QA Manager','unused','Admin',0)");
 const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
 try{
  const page=await browser.newPage();
@@ -13,10 +14,10 @@ try{
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url()),path=url.pathname;
   if(path.startsWith('/api/portfolio/')){
-   const r=await portfolioRoute(new Request(url),env,{role:'Admin',id:'qa'},true);
+   const r=await portfolioRoute(new Request(url,{method:route.request().method(),body:route.request().postData()||undefined}),env,{role:'Admin',id:'qa'},()=>true);
    return route.fulfill({status:r.status,contentType:'application/json',body:await r.text()})
   }
-  if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html data-po-theme="gold"><head><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operations-workspaces.css"><link rel="stylesheet" href="/operations-theme.css"></head><body class="ops-unified"><main><section id="workspace"><button id="ops-priorities-toggle"><span id="notice-count" hidden></span></button><section id="dashboard-portfolio-root" hidden></section></section></main></body></html>'});
+  if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html data-po-theme="gold"><head><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operations-workspaces.css"><link rel="stylesheet" href="/operations-theme.css"></head><body class="ops-unified"><main><section id="workspace"><button id="ops-priorities-toggle"><span id="notice-count" hidden></span></button><section id="admin-portfolio-root"></section><section id="dashboard-portfolio-root" hidden></section></section></main></body></html>'});
   if(!/^\/[\w-]+\.(mjs|css)$/.test(path))return route.abort();
   return route.fulfill({contentType:path.endsWith('css')?'text/css':'application/javascript',body:readFileSync('public'+path)});
  });
@@ -24,8 +25,8 @@ try{
  await page.evaluate(async()=>{
   const {mountPortfolioUI}=await import('/portfolio-ui.mjs');
   const profile={role:'Admin',portfolioRole:'Admin'};
-  const ui=mountPortfolioUI({$:id=>document.getElementById(id),can:()=>false,say:console.error,call:async path=>(await fetch(path)).json(),getProfile:()=>profile,openWork:(mode,id)=>ui.open(profile,mode,id)});
-  await ui.open(profile,'tasks');
+  const ui=mountPortfolioUI({$:id=>document.getElementById(id),can:()=>false,say:console.error,call:async(path,method,data)=>(await fetch(path,{method,body:JSON.stringify(data)})).json(),getProfile:()=>profile,openWork:(mode,id)=>ui.open(profile,mode,id)});
+  await ui.open(profile,'tasks');window.qaUI=ui;
  });
  const root=page.locator('#dashboard-portfolio-root');
  assert.match(await root.innerText(),/Assigned to me.*0/);
@@ -54,6 +55,15 @@ try{
  await root.locator('.workHero').waitFor();
  assert.equal(await root.locator('.workAdvanced[open]').count(),0);
  assert.equal(await root.locator('#portfolio-event-select').inputValue(),'event3');
+ await page.evaluate(()=>window.qaUI.adminOpen());
+ assert.equal(await page.locator('#operations-lead').count(),1,(await page.locator('#admin-portfolio-root').innerText()).slice(0,120));
+ await page.locator('#operations-lead').selectOption('qa');
+ await page.getByText('Save lead',{exact:true}).click();
+ await page.getByText('Operations lead saved.',{exact:true}).waitFor();
+ await page.evaluate(()=>window.qaUI.adminOpen());
+ assert.equal(await page.getByLabel('Operations lead',{exact:true}).inputValue(),'qa');
+ await page.evaluate(()=>window.qaUI.open(undefined,'overview','event3'));
+ assert.equal(await root.locator('[data-portfolio-assignee="drinks_po"] option:checked').textContent(),'Auto · QA Manager');
  assert.deepEqual(errors,[]);
  console.log('Sample Event 3 overview, compact queues, details and notifications passed');
 }finally{await browser.close()}
