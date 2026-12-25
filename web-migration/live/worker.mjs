@@ -1,3 +1,4 @@
+import {expireEventBin} from "./event-removal.mjs";
 import {tastingVisible} from './tasting-access.mjs';
 import {tastingPage} from './tasting-page.mjs';
 import {tastings} from './tastings.mjs';
@@ -544,6 +545,7 @@ async function route(request,env){
 }
 export default {
  async scheduled(controller,env,ctx){
+  ctx.waitUntil(expireEventBin(env.DB));
   if(stagingEnabled(env.MENU_STAGING_ORIGIN,env)&&env.SALES_REMINDERS==='yes')ctx.waitUntil(runSalesReminders(env));
   // Missing opt-in/domain or a staging binding keeps this inert.
   return runTaskEmailReminders(env,{resolveAccount:(userId,view)=>reminderAccount(env.DB,userId,view),getPage:(account,view,page,range)=>reminderTaskPage(env,account,view,page,range)});

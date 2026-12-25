@@ -3,7 +3,7 @@ import {planningMeals} from './planning-meals.mjs';
 import {venueCode} from './event-identity.mjs';
 import {sheetClocks} from "./sheet-clocks.mjs";
 import {travelRates,travelRows} from "./public/vehicle-travel.mjs";
-import {restoreNumberStatus,inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
+import {currentBin,expireEventBin,restoreNumberStatus,inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officeEquipmentStockDemand} from "./office-warehouse-demand.mjs";
 import {normalizeSessionService,counterServiceKind} from "./public/session-service.mjs";
@@ -1565,18 +1565,20 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const [_,id,restore]=removalPath,rec=await stored(db);
   const owned=e=>access.role!=="Planner"||plannerOwnsEvent(session,e);
   const response=async saved=>json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:saved.revision,csrf:session.csrf_token,state:await projected(db,saved,access,await masterData(db))});
-  const permitted=key=>key==="po"?can(session,"orders","delete"):can(session,"eventSheets","edit");
+  const equipment=["cclg","linen","furniture","ice"];
+  const permitted=key=>key==="finance"?admin:equipment.includes(key)?admin&&can(session,"orders","delete"):key==="po"?can(session,"orders","delete"):can(session,"eventSheets","edit");
   try{
    if(!id&&method==="GET"){
     const scope=access.role==="Planner"?" AND ((COALESCE(json_extract(event_json,'$.plannerId'),'')<>'' AND json_extract(event_json,'$.plannerId')=?) OR (COALESCE(json_extract(event_json,'$.plannerId'),'')='' AND json_extract(event_json,'$.ownerAccountId')=?))":"";
-    const query=db.prepare("SELECT id,event_json,removed_at,sheet_action,menu_archived,po_archived FROM ops_event_removal_archive WHERE restored_at IS NULL"+scope+" ORDER BY removed_at DESC LIMIT 200");
+    const query=db.prepare("SELECT id,event_json,removed_at,sheet_action,menu_archived,po_archived,json_extract(venue_json,'$.bin.partial') partial,json_extract(venue_json,'$.bin.selected') selections FROM ops_event_removal_archive WHERE restored_at IS NULL AND "+currentBin+scope+" ORDER BY removed_at DESC");
     const rows=(await (scope?query.bind(session.planner_contact_id||"",session.id):query).all()).results||[];
-    return json({ok:true,revision:rec.revision,events:rows.filter(r=>owned(JSON.parse(r.event_json))).map(r=>{const e=JSON.parse(r.event_json);return {id:r.id,no:e.no,date:e.date,removedAt:r.removed_at,...(admin&&can(session,"planning","edit")&&restoreNumberStatus(rec.data.events,e)==="different-date"?{differentDateNumber:true}:{}),canRestore:(r.sheet_action==="keep"||permitted("sheet"))&&(!r.menu_archived||permitted("menu"))&&(!r.po_archived||permitted("po"))};})});
+    return json({ok:true,revision:rec.revision,events:rows.filter(r=>owned(JSON.parse(r.event_json))).map(r=>{const e=JSON.parse(r.event_json);return {id:r.id,no:e.no,date:e.date,removedAt:r.removed_at,partial:!!r.partial,expires:r.selections?r.removed_at+2592000:null,selected:JSON.parse(r.selections||"[]").filter(permitted),...(admin&&can(session,"planning","edit")&&restoreNumberStatus(rec.data.events,e)==="different-date"?{differentDateNumber:true}:{}),canRestore:JSON.parse(r.selections||"[]").every(permitted)&&(r.sheet_action==="keep"||permitted("sheet"))&&(!r.menu_archived||permitted("menu"))&&(!r.po_archived||permitted("po"))};})});
    }
    if(!id||method!=="GET"&&method!=="POST"||restore&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
    if(restore){
     const row=await db.prepare("SELECT * FROM ops_event_removal_archive WHERE id=? AND restored_at IS NULL").bind(id).first();
     if(!row||!owned(JSON.parse(row.event_json)))return fail("PLANNING_EVENT_NOT_FOUND",404);
+    if(JSON.parse(row.venue_json||"{}").bin?.selected.some(k=>!permitted(k)))return fail("ROLE_FORBIDDEN",403);
     if(row.sheet_action!=="keep"&&!permitted("sheet")||row.menu_archived&&!permitted("menu")||row.po_archived&&!permitted("po"))return fail("ROLE_FORBIDDEN",403);
     const input=await request.json();
     if(input?.revision!==rec.revision||input?.confirm!==true)return fail("EVENT_RESTORE_CONFLICT",409);
@@ -1584,7 +1586,10 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    }
    const event=rec.data.events.find(e=>e.id===id);
    if(!event||!owned(event))return fail("PLANNING_EVENT_NOT_FOUND",404);
-   const info=await inspectEventRemoval(db,rec,event);
+   if(method==="POST")await expireEventBin(db);
+   const info=await inspectEventRemoval(db,rec,event,admin);
+   if(await db.prepare("SELECT 1 FROM ops_event_removal_archive WHERE event_id=? AND restored_at IS NULL AND "+currentBin).bind(id).first())info.blockers.push("Restore the existing Recycle Bin entry before removing more items from this event.");
+   if(equipment.some(k=>event[k]&&!permitted(k)))info.blockers.push("An administrator with PO delete permission must review equipment drafts.");
    info.choices=info.choices.filter(c=>permitted(c.key));
    if(method==="GET")return json({ok:true,...publicRemovalPreview(info)});
    const input=await request.json();

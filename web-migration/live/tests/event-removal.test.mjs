@@ -163,3 +163,63 @@ test("different-day confirmation cannot override ID, date or invalid date confli
   assert.ok(f.archive());
  }
 });
+
+import {expireEventBin,currentBin} from "../event-removal.mjs";
+function binFixture(){
+ const f=fixture();
+ f.sqlite.exec(`CREATE TABLE ops_finance_extras(id TEXT PRIMARY KEY,event_id TEXT,client_status TEXT,billing_status TEXT,operational_key TEXT,revision INTEGER,amount INTEGER,description TEXT);
+ INSERT INTO ops_finance_extras VALUES ('ex','e1','Draft','Unbilled','',1,3300,'Sample'),('ey','e1','Draft','Unbilled','',1,7900,'Another');`);
+ f.event.linen={lines:{cloth:10}};
+ f.event.ice={lines:{bag:1}};
+ f.sqlite.prepare("UPDATE weekly_planning_state SET payload=?").run(JSON.stringify(f.rec.data));
+ f.inspect=()=>inspectEventRemoval(f.db,f.rec,f.event,true);
+ f.move=async(selected,preview)=>{preview??=await f.inspect();return archiveEventRemoval(f.db,f.rec,f.event,preview,{revision:2,token:preview.token,selected,keepEvent:true,confirm:true},"actor");};
+ return f;
+}
+test("selective removal and restoration preserve the planning row, unrelated equipment and later edits",async()=>{
+ const f=binFixture(),p=await f.inspect();
+ assert.deepEqual(p.blockers,[]);
+ assert.ok(p.choices.some(c=>c.key==="finance"));
+ await f.move(["linen","finance","sheet","po"]);
+ const live=f.state();
+ assert.equal(live.data.events[0].linen,undefined);
+ assert.equal(live.data.events[0].ice.lines.bag,1);
+ assert.equal(f.row("ops_finance_extras"),undefined);
+ assert.equal(f.row("ops_event_sheet"),undefined);
+ assert.equal(f.row("po_orders").status,"Cancelled");
+ assert.equal(f.row("ms_events").status,"draft");
+ live.data.events[0].notes="later";
+ const restored=await restoreEventRemoval(f.db,live,f.archive(),"actor");
+ assert.equal(restored.data.events[0].notes,"later");
+ assert.equal(restored.data.events[0].linen.lines.cloth,10);
+ assert.equal(f.row("po_orders").status,"Draft");
+ assert.equal(f.row("ops_event_sheet").payload,JSON.stringify(f.payload));
+ assert.equal(f.sqlite.prepare("SELECT sum(amount) n FROM ops_finance_extras").get().n,11200);
+});
+test("protected and changed finance rows cannot be moved",async()=>{
+ for(const set of ["client_status='Sent'","billing_status='Invoiced'","operational_key='stock'","revision=2"]){
+  const f=binFixture(),preview=await f.inspect();
+  f.sqlite.exec("UPDATE ops_finance_extras SET "+set);
+  await assert.rejects(f.move(["finance"],preview));
+  assert.equal(f.archive(),undefined);
+  assert.equal(f.state().revision,2);
+  if(set!=="revision=2")assert.ok((await f.inspect()).blockers.length);
+ }
+});
+test("thirty day boundary rejects restoration and clears expired recovery data only",async()=>{
+ const f=binFixture();await f.move(["linen"]);
+ const count=()=>f.sqlite.prepare("SELECT count(*) n FROM ops_event_removal_archive WHERE "+currentBin).get().n;
+ assert.equal(count(),1);
+ f.sqlite.exec("UPDATE ops_event_removal_archive SET removed_at=unixepoch()-2592000");
+ assert.equal(count(),0);
+ await assert.rejects(restoreEventRemoval(f.db,f.state(),f.archive(),"actor"),/EXPIRED/);
+ await expireEventBin(f.db);assert.equal(f.archive(),undefined);
+ assert.equal(f.row("ops_finance_extras").amount,3300);
+ assert.ok(f.row("ops_operations_audit"));
+});
+test("partial restoration never overwrites replacement equipment",async()=>{
+ const f=binFixture();await f.move(["ice"]);
+ const live=f.state();live.data.events[0].ice={lines:{bag:12}};
+ await assert.rejects(restoreEventRemoval(f.db,live,f.archive(),"actor"),/CONFLICT/);
+ assert.ok(f.archive());
+});

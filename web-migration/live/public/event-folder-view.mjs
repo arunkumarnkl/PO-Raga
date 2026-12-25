@@ -56,3 +56,37 @@ export function renderEventFolder({folderSearch,folderEventId,folderYear="",fold
  return '<div class="bar event-folder-title"><h1>Event Planning · Folder View</h1></div><div class="event-folder-layout">'+left+right+'</div>';
 }
 
+
+const equipmentKeys=["cclg","linen","furniture","ice"];
+const binNames={sheet:"Event Sheet",files:"Floor plans",menu:"Menu",po:"Drinks PO",cclg:"CCLG PO",linen:"Linen PO",furniture:"Furniture PO",ice:"Ice PO",finance:"Finance drafts"};
+export function binButton(e,html){
+ const title="Delete event or drafts · "+html(e.no||e.id);
+ return '<button type="button" class="quiet" data-op="remove" data-id="'+html(e.id)+'" title="'+title+'" aria-label="'+title+'"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#9c261c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>';
+}
+export function binForm(preview,html,form){
+ if(form){
+  const event=form.elements.namedItem("event"),items=[...form.querySelectorAll('[name="selection"]')];
+  form.addEventListener("change",()=>{
+   for(const item of items){
+    if(equipmentKeys.includes(item.value)){
+     if(event.checked)item.checked=true;
+     item.disabled=event.checked;
+    }
+    if(item.value==="files"){
+     item.disabled=items.some(x=>x.value==="sheet"&&x.checked);
+     if(item.disabled)item.checked=false;
+    }
+   }
+  });
+  return;
+ }
+ const group=(label,keys)=>'<fieldset><legend>'+label+'</legend>'+(
+  preview.choices.filter(c=>keys.includes(c.key)).map(c=>'<label><input type="checkbox" name="selection" value="'+html(c.key)+'"> '+html(c.label)+'</label>').join("")||'<small>No eligible drafts</small>')+'</fieldset>';
+ return '<label><input type="checkbox" name="event"> Remove planning event and its embedded equipment POs</label><p>Leave unchecked to keep the event. Selected records can be restored together for 30 days. Only one open bin entry per event.</p>'+
+ group("Event documents",["sheet","files","menu"])+group("Purchase orders",["po",...equipmentKeys])+group("Finance",["finance"])+
+ '<p>Private files and audit history are retained. Issued orders and posted finance are protected.</p><label><input type="checkbox" required name="confirm"> Confirm removal of the selected items</label>';
+}
+export function binList(events,{html,td,dateText,button}){
+ const day=t=>html(new Date(t*1000).toLocaleDateString("en-GB",{timeZone:"Europe/London",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}));
+ return '<p>Restore selected items together before expiry. Times are shown in UK time.</p>'+(events.length?'<div class="table-scroll"><table><thead><tr><th>Event</th><th>Contents</th><th>Removed</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+events.map(e=>'<tr>'+td(html(e.no||"—")+" · "+html(dateText(e.date)))+td(html([...(e.partial?[]:["Event"]),...e.selected.map(k=>binNames[k])].join(", ")))+td(day(e.removedAt))+td(e.expires?day(e.expires):"Legacy entry")+td(e.canRestore?button("Restore","restore-event",e.id):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>Recycle Bin is empty.</p>')+button("Close","close");
+}

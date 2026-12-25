@@ -3,7 +3,7 @@ import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
-import {renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
+import {binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
@@ -226,14 +226,15 @@ async function reviewEventRemoval(e){
   const preview=await api(removalURL+"/"+encodeURIComponent(e.id));
   const intro='<p><strong>'+html(eventLabel(e))+'</strong></p>';
   if(preview.blockers.length){show("Event removal blocked",intro+'<p>Resolve these linked records before removing the event:</p><ul>'+preview.blockers.map(b=>'<li>'+html(b)+'</li>').join("")+'</ul>'+button("Close","close"));return;}
-  const options=preview.choices.map(c=>'<label><input type="checkbox" name="selection" value="'+html(c.key)+'"> '+html(c.label)+'</label>').join("");
-  form("Review event removal",intro+'<p>The Planning event will be archived. Select any additional drafts to remove from active use; unselected records are retained. Private attachment files and audit history are preserved.</p>'+(options?'<div class="entry">'+options+'</div>':'<p>No additional drafts can be selected with your current permissions.</p>')+'<p><label><input type="checkbox" name="confirm" required> Confirm removal (recoverable in Removed events)</label></p>',async f=>{
-   const selected=f.getAll("selection");
-   if(selected.includes("sheet")&&selected.includes("files"))return failure("Choose the entire Event Sheet or only its attachment references, not both.");
+  form("Move to Recycle Bin",intro+binForm(preview,html),async f=>{
+   const selected=f.getAll("selection"),keepEvent=!f.has("event");
+   if(keepEvent&&!selected.length)return failure("Select at least one draft or the event.");
+   if(selected.includes("sheet")&&selected.includes("files"))return failure("Choose the Event Sheet or only its attachment references.");
    busy=true;
-   try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,selected,confirm:f.has("confirm")});load(saved,state.selected);close();await renderSelected();say("Event removed. Recover from Removed events.");changes?.postMessage("planning-updated");}
+   try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,selected,keepEvent,confirm:f.has("confirm")});load(saved,state.selected);close();await renderSelected();say("Moved to Recycle Bin for 30 days.");changes?.postMessage("planning-updated");}
    catch(error){failure(removalError(error));}finally{busy=false;}
-  },{save:"Remove selected"});
+  },{save:"Move to bin"});
+  binForm(null,null,$("active-form"));
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
 let removedRevision,removedNumberReviews=new Map();
@@ -242,7 +243,7 @@ async function removedEvents(){
  try{
   const list=await api(removalURL);removedRevision=list.revision;
   removedNumberReviews=new Map(list.events.filter(e=>e.differentDateNumber).map(e=>[e.id,e]));
-  show("Removed events",'<p>Restore an event and its selected drafts together. Retained linked records become available again when the event is restored.</p>'+(list.events.length?'<div class="table-scroll"><table><thead><tr><th>Event no.</th><th>Date</th><th>Removed</th><th>Action</th></tr></thead><tbody>'+list.events.map(e=>'<tr>'+td(html(e.no||"—"))+td(html(dateText(e.date)))+td(html(new Date(e.removedAt*1000).toLocaleDateString("en-GB")))+td(e.canRestore?button("Restore","restore-event",e.id):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>No removed events.</p>')+button("Close","close"));
+  show("Recycle Bin",binList(list.events,{html,td,dateText,button}));
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
 async function restoreRemovedEvent(id){
@@ -1028,6 +1029,7 @@ function printPlanning(){
   const grid=$("screen").querySelector("table.weekly")?.cloneNode(true);
   if(!grid)return;
   if(PMode==="five"){if(!fiveVisiblePlans().some(p=>p.id===state.selected))return say("Select a planning period first.");for(const row of grid.querySelectorAll("tbody tr")){if(row.dataset.planRow!==state.selected)row.remove();else row.hidden=false;}if(!grid.querySelector("tbody tr"))grid.querySelector("tbody").innerHTML=empty("No events match this planning period.",15);for(const el of grid.querySelectorAll("[data-five-move]"))el.remove();}
+  for(const x of grid.querySelectorAll(".bin-cell,th:nth-child(16)"))x.remove();
   for(const button of grid.querySelectorAll("button"))button.replaceWith(document.createTextNode(button.classList.contains("column-grip")?"":button.textContent.trim()));
   grid.classList.add("print-weekly-clean");
   for(const elem of grid.querySelectorAll("[title]"))elem.removeAttribute("title");
@@ -1136,7 +1138,7 @@ function staffingWorkspace(){
  '</div>';
 }
 function eventViewSwitch(){
- return '<div class="event-view-toggle" role="group" aria-label="Event Planning view">'+[["planning","▦ Planning View"],["folder","▱ Folder View"]].map(([id,label])=>button(label,"event-view",id,eventView===id?"primary":"secondary").replace('data-op=','aria-pressed="'+(eventView===id)+'" data-op=')).join("")+(rights.delete?button("Removed events","removed-events"):"")+'</div>';
+ return '<div class="event-view-toggle" role="group" aria-label="Event Planning view">'+[["planning","▦ Planning View"],["folder","▱ Folder View"]].map(([id,label])=>button(label,"event-view",id,eventView===id?"primary":"secondary").replace('data-op=','aria-pressed="'+(eventView===id)+'" data-op=')).join("")+(rights.delete?button("Recycle Bin","removed-events"):"")+'</div>';
 }
 function chooseFolder(e){
  if(!e)return;
@@ -1152,6 +1154,7 @@ function planViewV2() {
   const monthTotals=new Map();
   if(PMode==="year")for(const e of periodEvents){const key=e.date.slice(0,7),total=monthTotals.get(key)||{count:0,pax:0};total.count++;total.pax+=e.sessions.reduce((a,x)=>a+Number(x.pax||0),0);monthTotals.set(key,total);}
   const heads=["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"];
+  if(rights.delete)heads.push("Delete");
   const row=e=>{
     const s=statusRow(e,planById.get(e.planId)||p),v=E.venueFor(state,e),other=PMode==="five"?!E.contains(planById.get(e.planId)||p,e.date):e.planId!==p.id,plannerName=peopleById.get(e.plannerId)||"—";
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
@@ -1171,10 +1174,10 @@ function planViewV2() {
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
       ${td(orderSummary(e,"Drinks")+(e.drinksCommercialStatus?'<span class="sub">'+html(e.drinksCommercialStatus.approval+" · "+e.drinksCommercialStatus.payment)+'</span>':""))}${td(orderSummary(e,"CCLG"))}${td(flag(dispatchLabel,"event-dispatch",e.id))}
-       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}</tr>`;
+       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}${rights.delete?td(canEditEvent(e)?binButton(e,html):"","bin-cell"):""}</tr>`;
   };
   const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
-  const visibleColumnCount=planDetailView==="overview"?10:8;
+  const visibleColumnCount=(planDetailView==="overview"?10:8)+Number(!!rights.delete);
   const weekRows=groups.map(w=>{
    const visible=w.plans.map(q=>({q,events:visiblePlanEvents(E.eventList(state,q).filter(filter))}));
    const count=visible.reduce((n,x)=>n+x.events.length,0),closed=collapsedWeeks.has(w.start)||(!count&&!expandedEmptyWeeks.has(w.start)),label=range(w);
