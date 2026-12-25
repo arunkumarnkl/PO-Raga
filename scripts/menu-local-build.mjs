@@ -19,6 +19,14 @@ const integratedWorkspaceStyle=`<style id="raga-integrated-workspace-layout">
 @media(max-width:960px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]){grid-template-columns:minmax(205px,38fr) minmax(0,62fr)!important;grid-template-areas:"editor canvas"!important}#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]) #lab-original-theme-gallery{display:none!important}}
 @media(max-width:640px){#lab-workspace[data-studio-view="style"]:not([data-expanded=yes]),#lab-workspace[data-studio-view="print"]:not([data-expanded=yes]){grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(160px,43%) minmax(0,57%);grid-template-areas:"editor" "canvas"!important}}
 }
+#lab-workspace[data-combined=yes] #studio-jobs{border:1px solid #c3a758;background:#fffaf0;border-radius:8px;padding:12px;margin:12px 0}
+#studio-jobs>summary{cursor:pointer;font-weight:700;color:#604416}
+#lab-workspace[data-combined=yes] #lab-design-formats select{width:100%;margin:0 0 10px;padding:10px}
+#lab-workspace[data-combined=yes] #lab-editor{padding:15px!important;line-height:1.5;overflow:auto;min-width:0}
+#lab-workspace[data-combined=yes] #lab-original-theme-gallery{display:block!important;max-height:340px;overflow:auto}
+#lab-workspace[data-combined=yes] .lab-format-tiles{gap:7px}
+#lab-workspace[data-combined=yes] .lab-format-tiles button{min-height:38px}
+@media screen and (min-width:761px){#lab-workspace[data-combined=yes][data-studio-view=style]:not([data-expanded=yes]){grid-template-columns:minmax(310px,30fr) minmax(0,70fr)!important;grid-template-areas:"editor canvas"!important;gap:16px!important}}
 </style>`;
 export function integratedHtml(original,logo){
  let h=makePreviewHtml(original);

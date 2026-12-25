@@ -1696,6 +1696,43 @@ export function packageProjection(packages,showPrices=false){
 }
 // Master-configured mixer category; existing packages retain their stable mixer group ID.
 export const isMixerGroup=g=>g?.mixerGroup??g?.id==="mixers";
+export function beverageGroups(packageId,session,catalogue){
+ const mode=SERVICE_PACKAGE_MODES[packageId];
+ if(!["Full","TableOnly"].includes(mode)||!catalogue)return [];
+ return ["Juices","Water","Soft Drinks","Mixers","Juice Mixers"].flatMap(name=>{
+  if(mode==="TableOnly"&&!["Juices","Water"].includes(name))return [];
+  const guides=(catalogue.guides[session]||[]).filter(g=>g.category===name);
+  if(!guides.length)return [];
+  const products=catalogue.products.filter(p=>p.category===(name==="Juice Mixers"?"Juices":name));
+  const defaults=guides.filter(g=>g.defaultOn).map(g=>({ref:g.ref,guide:g.key}));
+  return [{name,guides,products,defaults,mixer:name.includes("Mixers")}];
+ });
+}
+function normalizeBeverages(x,mixersRequired){
+ if(x.beverages===undefined)return {};
+ if(!obj(x.beverages)||!["Full","TableOnly"].includes(SERVICE_PACKAGE_MODES[x.packageId]))throw Error("INVALID_BEVERAGE_PACKAGE");
+ const beverages={};
+ for(const [name,rows] of Object.entries(x.beverages)){
+  if(!["Juices","Water","Soft Drinks","Mixers","Juice Mixers"].includes(name)||!Array.isArray(rows)||rows.length>100||
+     x.packageId==="table-only"&&!["Juices","Water"].includes(name)||name.includes("Mixers")&&!mixersRequired)throw Error("INVALID_BEVERAGE_CATEGORY");
+  beverages[name]=unique(rows.map(row=>{
+   if(!obj(row)||typeof row.ref!=="string"||!/^product:.{1,100}$/.test(row.ref)||typeof row.guide!=="string"||!row.guide||row.guide.length>150)throw Error("INVALID_BEVERAGE_RULE");
+   return {ref:row.ref,guide:row.guide};
+  }),row=>row.ref);
+ }
+ return Object.keys(beverages).length?{beverages}:{};
+}
+export function validateBeverages(choice,catalogue){
+ const groups=beverageGroups(choice.packageId,choice.session,catalogue);
+ for(const [name,rows] of Object.entries(choice.beverages||{})){
+  const group=groups.find(g=>g.name===name);
+  if(!group)throw Error("INVALID_BEVERAGE_CATEGORY");
+  for(const row of rows){
+   const own=group.guides.filter(g=>g.ref===row.ref);
+   if(!group.products.some(p=>p.ref===row.ref)||!(own.length?own:group.guides).some(g=>g.key===row.guide))throw Error("INVALID_BEVERAGE_RULE");
+  }
+ }
+}
 // A custom request is descriptive evidence, never a Product ID or quantity.
 export function normalizePackageRequest(raw,packages,sessions,requests=[]){
  if(!obj(raw)||!Array.isArray(raw.soft)||raw.soft.length>20||!Array.isArray(raw.special)||raw.special.length>30)throw Error("INVALID_PACKAGE_REQUEST");
@@ -1722,9 +1759,10 @@ export function normalizePackageRequest(raw,packages,sessions,requests=[]){
    for(const id of ["fizzy","fizzy-extra"])if(selected[id])selected[id]=selected[id].filter(label=>label!=="Lemonade");
   }
   if(type==="alcohol"||customSoft&&mixersRequired)for(const g of p.groups.filter(g=>isMixerGroup(g)&&g.kind==="product"))selected[g.id]=g.choices.map(c=>c.label);
-  return {packageId:p.id,selected,...(mixersRequired!==undefined?{mixersRequired}:{})};
+  return {packageId:p.id,selected,...normalizeBeverages(x,mixersRequired),...(mixersRequired!==undefined?{mixersRequired}:{})};
  };
- const alcohol=raw.alcohol==null?null:{...pick(raw.alcohol,"alcohol"),tableWine:raw.alcohol.tableWine===true};
+ if(raw.alcohol?.recipeService!==undefined&&!["whole-day","reception"].includes(raw.alcohol.recipeService))throw Error("INVALID_RECIPE_SERVICE");
+ const alcohol=raw.alcohol==null?null:{...pick(raw.alcohol,"alcohol"),...(raw.alcohol.recipeService?{recipeService:raw.alcohol.recipeService}:{}),tableWine:raw.alcohol.tableWine===true};
  const soft=unique(raw.soft.map(x=>{if(!allowedSessions.has(x.session))throw Error("INVALID_SESSION");return {session:x.session,...pick(x,"soft")};}),x=>x.session);
  const special=raw.special.map(x=>{
   if(!obj(x)||!allowedSessions.has(x.session)||!["catalogue","custom"].includes(x.kind))throw Error("INVALID_SPECIAL_REQUEST");
@@ -1776,6 +1814,15 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
   const p=packages.find(x=>x.id===choice.packageId);
   if(!p||!sessionList.length)throw Error("PACKAGE_SESSION_REQUIRED");
   scopes.push({packageId:p.id,name:packageDisplayName(p),type,sessions:sessionList,price:p.price,tableWine:choice.tableWine===true,...(choice.mixersRequired!==undefined?{mixersRequired:choice.mixersRequired}:{}),...(Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?{calculationMode:SERVICE_PACKAGE_MODES[p.id]}:{})});
+  if(choice.beverages){
+   validateBeverages(choice,options.beverages);
+   scopes.at(-1).beverages=choice.beverages;
+   for(const [group,rows] of Object.entries(choice.beverages))for(const {ref} of rows){
+    const product=options.beverages.products.find(p=>p.ref===ref);
+    items.push({packageId:p.id,groupId:group==="Juices"?"table-juice":"service-"+group.toLowerCase().replaceAll(" ","-"),
+     group,kind:"product",label:product.label,productName:product.label,category:product.category,ref,sessions:sessionList,formula:{method:"existing-po"}});
+   }
+  }
   for(const rawGroup of p.groups){
    const g=effectivePackageGroup(rawGroup),mixer=isMixerGroup(g);if(mixer&&choice.mixersRequired===false)continue;
    const includedMixer=type==="alcohol"&&mixer&&g.kind==="product";

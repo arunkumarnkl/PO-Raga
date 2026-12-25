@@ -200,7 +200,7 @@ export async function launchEventPrint({call,id,open=openIntegratedRenderer,w=wi
   const [logos,art]=await Promise.all([loadLogoImages(call,id,r.savedDraft),loadArtworkImages(call,id,r.savedDraft)]);
   if(!active())throw Error('Event selection changed.');
   return Object.keys(logos).length||Object.keys(art).length||Object.keys(printSelection).length?{...r,...logos,...art,...printSelection}:r;
- },w,null,{mount,printReviewOnly:true,printStudio:true,inlinePrint});
+ },w,null,{mount,printReviewOnly:true,printStudio:true,inlinePrint,workspaceMode});
  let expected=menuRevision;
  return open(async()=>{
   const next=await loadPrintEvent(call,id);assertCurrent(next);current=next;
@@ -230,7 +230,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const source=el('select');source.setAttribute('aria-label','Menu source');
  const search=el('input');search.type='search';search.placeholder='Search event or saved menu';search.setAttribute('aria-label','Search saved menus');
  const select=el('select');select.setAttribute('aria-label','Select saved menu');
- const reload=button('Refresh'),open=button('Styling & Graphics'),print=button('Print & Format Studio');
+ const reload=button('Refresh'),open=button('Design & Print Studio'),print=button('Beverage menu');
  open.className='primary';print.className='secondary';
  const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,search,select,reload,open,print);
  const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
@@ -245,7 +245,13 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
   const q=search.value.trim().toLowerCase();
   const rows=source.value==='temporary'?temporary.filter(x=>String(x.title||'').toLowerCase().includes(q)).map(x=>[x.id,x.title+' · r'+x.revision]):filterMenuEvents(events,q).map(e=>[e.id,[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · ')]);
   select.replaceChildren(option('','Choose saved menu…'),...rows.map(([key,label])=>option(key,label)));if(rows.some(x=>x[0]===id))select.value=id;
-  open.disabled=print.disabled=busy||!select.value;reload.disabled=busy;
+  open.disabled=print.disabled=busy||!select.value;print.hidden=true;reload.disabled=busy;
+  if(!busy&&source.value==='event'&&select.value){
+   const selected=select.value,token=epoch;
+   Promise.resolve().then(()=>call('/api/drinks-packages/event/'+encodeURIComponent(selected))).then(data=>{
+    if(token===epoch&&active()&&select.value===selected&&source.value==='event')print.hidden=!data?.approved?.scopes?.some(x=>x.type==='alcohol');
+   }).catch(()=>{ /* Package access remains separate from food printing. */ });
+  }
  }
  async function launch(workspaceMode='style'){
   if(busy||!active()||!select.value||!close())return;
@@ -285,6 +291,89 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  }
  source.onchange=()=>{if(close()){epoch++;search.value='';options('');status.textContent='Select a saved menu.';}};
  search.oninput=()=>{if(close()){epoch++;options();}};select.onchange=()=>{if(close()){epoch++;options();}};
- reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');open.onclick=()=>void launch('style');print.onclick=()=>void launch('print');
+ reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');open.onclick=()=>void launch('combined');
+ print.onclick=async()=>{
+  const id=select.value;
+  try{
+   const result=await call('/api/drinks-packages/event/'+encodeURIComponent(id));
+   if(!active()||select.value!==id)return;
+   showBeverageMenu(d,result,call);
+  }catch(e){status.textContent=e.message;}
+ };
  return {open:refresh,close};
+}
+
+// Only approved package items belong on guest-facing bar stationery.
+export function beveragePrintPlan(plan){
+ const scope=plan?.scopes?.find(s=>s.type==='alcohol');
+ if(!scope)throw Error('Select and approve an alcohol package in the Event Sheet first.');
+ const mode=plan.selection?.alcohol?.recipeService;
+ const categories=['Cocktails','Mocktails','Sparkling wine','Beer','Wine','Spirits','Liqueurs & shots'];
+ const groups=categories.map(()=>new Set());
+ for(const item of plan.items||[]){
+  if(item.packageId!==scope.packageId)continue;
+  const g=item.groupId,label=String(item.label||item.productName||'').trim();
+  if(!label)continue;
+  const sparkling=/sparkling|champagne|prosecco|cava|crémant|franciacorta/i.test(label+' '+item.category);
+  const i=g==='cocktails'?0:g==='mocktails'?1:
+   (g==='sparkling'||sparkling&&/^(welcome|wine-)/.test(g))?2:
+   g==='beer'?3:/^wine-(red|white|rose)$/.test(g)?4:
+   /^(shots(-\d+)?|shooters|liqueurs?)$/.test(g)||g==='spirits'&&/liqueur/i.test(item.category)?6:
+   g==='spirits'?5:-1;
+  if(i>=0)groups[i].add(label);
+ }
+ for(const r of plan.customRecipes||[])if(['Cocktail','Mocktail'].includes(r.type)&&r.name)groups[r.type==='Cocktail'?0:1].add(r.name);
+ const tags=groups.slice(0,2).flatMap((rows,i)=>[...rows].flatMap(label=>Array(2).fill({label,kind:categories[i]})));
+ if(tags.length&&!['whole-day','reception'].includes(mode))throw Error('Choose Whole day or Reception only in Bev Select, then save and approve the alcohol package.');
+ const sections=groups.flatMap((rows,i)=>rows.size&&(i>=2||mode==='whole-day')?[{name:categories[i],items:[...rows],note:i===6?'Available for two hours after dinner only':''}]:[]);
+ if(!sections.length&&!tags.length)throw Error('No printable drinks in this approved package.');
+ return {sections,tags};
+}
+export function showBeverageMenu(d,result,call){
+ const plan=beveragePrintPlan(result.approved),dialog=d.createElement('dialog'),frame=d.createElement('iframe');
+ dialog.style.cssText='width:min(960px,96vw);padding:14px;border:1px solid #bf9b54;border-radius:12px;background:#faf8f1';
+ const toolbar=d.createElement('div');toolbar.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-bottom:12px';
+ const status=d.createElement('span');status.setAttribute('role','status');
+ frame.title='Approved drinks print preview';frame.style.cssText='display:block;width:100%;height:70vh;border:0';
+ dialog.append(toolbar,status,frame);d.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+ const doc=frame.contentDocument;
+ function node(tag,text,parent){const n=doc.createElement(tag);n.textContent=text;parent.append(n);return n;}
+ node('style',`@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#edeae4;text-align:center;color:#312b24;font:14pt Georgia}
+ section{background:white;margin:8px auto;width:210mm;height:296mm;padding:15mm;break-after:page;outline:1pt solid #b69653;outline-offset:-9mm}
+ section:last-child{break-after:auto}h1{font:32pt Georgia;margin:8mm auto}h2{font:small-caps 18pt Georgia;color:#876526;margin:7mm auto 2mm}p{margin:2mm;overflow-wrap:anywhere}
+ small{letter-spacing:3px;color:#846020}.fold{outline:0;display:grid;grid-template-columns:repeat(2,85mm);grid-auto-rows:60mm;gap:4mm;padding:20mm 18mm}
+ article{border:1px dashed #aaa;display:grid;grid-template-rows:1fr 1fr}article div{display:grid;align-content:center;border:1px solid #b69653;margin:2mm;overflow-wrap:anywhere;font-size:15pt}
+ article div:first-child{transform:rotate(180deg)}article small{font:9pt Arial;letter-spacing:1px;margin-bottom:2mm}
+ @media print{body{background:white}section{margin:0}}`,doc.head);
+ let ready=false;
+ function render(fold){
+  ready=false;doc.body.replaceChildren();status.textContent='';
+  let page;
+  if(fold)plan.tags.forEach(({kind,label},i)=>{
+   if(i%8===0){page=node('section','',doc.body);page.className='fold';}
+   const tag=node('article','',page);
+   for(let side=0;side<2;side++){const face=node('div','',tag);node('small',kind,face);face.append(label);}
+  });
+  else{
+   const start=()=>{page=node('section','',doc.body);node('small','RAGASAAN',page);node('h1','Drinks Menu',page);};start();
+   for(const {name,items,note} of plan.sections){
+    const block=node('div','',page);node('h2',name,block);if(note)node('em',note,block);node('p',items.join('   ·   '),block);
+    if(block.getBoundingClientRect().bottom>page.getBoundingClientRect().bottom-54&&page.children.length>3){start();page.append(block);}
+   }
+  }
+  ready=![...doc.querySelectorAll('section,article,article div')].some(n=>n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1);
+  if(!ready)status.textContent='Text exceeds the printable area. Review the selected drinks before printing.';
+ }
+ function action(label,fn){const b=d.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;toolbar.append(b);}
+ if(plan.sections.length)action('A4 drinks menu',()=>render(false));
+ if(plan.tags.length)action('Fold labels · '+plan.tags.length,()=>render(true));
+ action('Print / Save PDF',async()=>{
+  if(!ready)return;
+  try{
+   const fresh=await call('/api/drinks-packages/event/'+encodeURIComponent(result.event.id));
+   if(JSON.stringify(beveragePrintPlan(fresh.approved))!==JSON.stringify(plan))throw Error('The approved package changed. Reopen the beverage menu.');
+   if(dialog.open&&ready)frame.contentWindow.print();
+  }catch(e){status.textContent=e.message;}
+ });
+ action('Close',()=>dialog.close());render(!plan.sections.length);
 }

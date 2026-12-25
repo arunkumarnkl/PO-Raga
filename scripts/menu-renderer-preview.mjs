@@ -345,6 +345,8 @@ body.lab-staging-proof-print #raga-single-print-root{display:block!important;pos
 .lab-individual-format button:disabled{opacity:.45}
 .lab-batch-row{grid-template-columns:auto minmax(0,1fr) 45px}
 .lab-batch-row input[type=number]{width:45px}
+#po-raga-lab .lab-tag-count{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px 18px;font-size:12px}
+#po-raga-lab .lab-tag-count select{margin:0;padding:4px;font-size:12px;max-width:60%}
 .lab-print-block p{font-size:11px;margin:4px 0}
 #lab-workspace[data-studio-view="print"] #paper-render-target>.print-sheet[data-lab-page-inactive]{display:none!important}
 @media screen{
@@ -495,6 +497,28 @@ export function makePreviewHtml(original){
  s=s.replace("const title=esc(state.event.title||'');const party='';","const title=esc(state.event.title||'');const party=esc(state.event.planningEventNo||'');");
  s=s.replace('<b>PARTY NO:</b> ${party}','<b>EVENT NO:</b> ${party}');
  s=once(s,'</body>',labHtml+'<script type="module" src="/lab-bridge.mjs"></script></body>');
+ if(s.includes("function renderContextualControls() {")){
+ // Derive the pair before fitting. The same page scale is applied to both.
+ s=once(s,'function renderContextualControls() {',`
+    function pairMenuSizes(d,source){
+      if(!d)return;
+      const ratio=1.75;
+      const base=source==='dishNameFontSize'?Number(d.dishNameFontSize)/ratio:Number(d.allergenFontSize);
+      d.allergenFontSize=Math.min(72/ratio,Math.max(10,base||10));
+      d.dishNameFontSize=d.allergenFontSize*ratio;
+      for(const [label,key] of [['Dish Name Size','dishNameFontSize'],['Allergen Text Size','allergenFontSize']]){
+       const field=document.querySelector('#contextual-format-controls input[aria-label="'+label+'"]');
+       if(field&&field!==document.activeElement)field.value=Number(d[key].toFixed(2));
+      }
+    }
+    function renderContextualControls() {
+      pairMenuSizes(state.design);`);
+ s=once(s,'function renderPreview(targetOverride=null,tagTextSizes=null) {','function renderPreview(targetOverride=null,tagTextSizes=null) { pairMenuSizes(state.design);');
+ s=once(s,'state.design.${prop}=Math.max(10,Math.min(${max},Number(this.value)||10));renderPreview()',`state.design.\${prop}=Math.max(10,Math.min(\${max},Number(this.value)||10));pairMenuSizes(state.design,'\${prop}');renderPreview()`);
+ s=s.replace('step="1" value="${d[prop]}"','step="any" value="${Number(Number(d[prop]).toFixed(2))}" onchange="this.value=Number(state.design.${prop}.toFixed(2))"');
+ s=s.replace('Math.max(10,(Number(d.dishNameFontSize)||10)*0.96)','Math.max(9,d.allergenFontSize*0.84)*1.75');
+ s=s.replace('font(d.dishNameFontSize*factor)','font(Math.max(8,d.allergenFontSize*factor)*1.75)');
+ }
  return s;
 }
 export function verifyAssets(base=source){

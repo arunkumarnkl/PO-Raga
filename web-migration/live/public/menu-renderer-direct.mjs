@@ -80,13 +80,15 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const mount=options.mount&&options.mount.isConnected?options.mount:null;
  if(mount?.firstElementChild)throw Error('Close the existing editor before opening another.');
  const inlinePrint=options.inlinePrint===true&&!!mount&&save===null&&(options.workspaceMode==='print'||options.printReviewOnly===true);
- const fullscreen=!inlinePrint&&(options.printStudio===true||!mount);
+ const combined=!!mount&&options.workspaceMode==="combined"&&options.printStudio===true;
+ const fullscreen=!combined&&!inlinePrint&&(options.printStudio===true||!mount);
  const dialog=d.createElement(fullscreen?'dialog':'div');dialog.className=fullscreen?'ops-menu-integrated-dialog ops-menu-full-view':'ops-menu-inline-frame';if(fullscreen)dialog.setAttribute('aria-label','Menu Studio full view');
  const bar=d.createElement('div');bar.className='ops-menu-integrated-bar';
  const title=d.createElement('strong');title.textContent=options.printStudio===true?(options.printReviewOnly===true?'Menu Studio · Approved print':'Menu Studio · Design & Print'):options.menuBuildOnly===true?'Menu Entry':options.printReviewOnly===true?'Approved menu review':'Menu Entry';
  const close=d.createElement('button');close.type='button';close.textContent=options.returnLabel==='Return to Menu Studio'?'Return to Menu Studio':'Return to Event Sheet';
  if(mount){close.dataset.opsCloseEditor='';close.textContent=options.temporaryMenu===true?'Back to saved Basic menus':options.printStudio===true?'Back to menu selection':'Back to saved summary';}
  const frame=d.createElement('iframe');frame.title='Isolated Menu Studio draft editor';frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
+ if(combined){dialog.style.cssText="display:block;width:100%;min-width:0";frame.style.cssText="display:block;width:100%;height:max(680px,82vh);border:1px solid #d6c295;border-radius:10px";}
  const productionPrint=productionPrintAllowed(w.location.origin,options.printReviewOnly===true);
  const proof=options.summaryOnly!==true&&(productionPrint||stagingProofAllowed(w.location.origin,options.printReviewOnly===true));
  const draftProof=options.workspaceMode!=='style'&&options.printStudio===true&&options.printReviewOnly!==true&&options.summaryOnly!==true&&(productionPrintAllowed(w.location.origin,true)||stagingProofAllowed(w.location.origin,true));
