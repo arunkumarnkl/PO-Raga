@@ -1,3 +1,4 @@
+import {alignHalls} from "./public/session-halls.mjs";
 import {planningMeals} from './planning-meals.mjs';
 import {venueCode} from './event-identity.mjs';
 import {sheetClocks} from "./sheet-clocks.mjs";
@@ -1320,6 +1321,9 @@ export async function syncPlanningEventFromSheet(db,session,access,input){
    ...masters,venues:[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data)),
    fields:data.fields||baseFields,workflow,staffMatrix:data.staffMatrix
   });
+  // Preserve the original confirmation signature until timings are reviewed.
+  const rooms=alignHalls({eventInfo:next,barSessionTimings:next.barSessionTimings,customMealTimings:next.customMealTimings},{},old);
+  for(const key of ["barSessionTimings","customMealTimings"])if(rooms[key])next[key]=rooms[key];
   next.ownerAccountId=old.ownerAccountId;
   next.plannerId=old.plannerId;
   const impactful=JSON.stringify([old.date,old.venueId,old.hall,old.sessions,old.arrivalTime,old.no])!==

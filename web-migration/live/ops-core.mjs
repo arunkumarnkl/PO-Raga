@@ -1,3 +1,4 @@
+import {alignHalls} from "./public/session-halls.mjs";
 import {normalizeSessionService,sessionServiceIssues,validServiceCatalogue,counterFields,counterServiceKind} from "./public/session-service.mjs";
 import {validRichNote} from "./public/rich-instructions.mjs";
 import {readManualStatus,recordManualStatus,manualDocumentReview} from "./manual-whatsapp-status.mjs";
@@ -1753,7 +1754,8 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     if(prev&&prev.status!=="Final")return fail("FINAL_EVENT_APPROVAL_REQUIRED",403);
     return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,updatedAt:prev.updated_at,status:prev.status,data:{menus,mealSetup,courses,specialRequests,mealInstructions,seating:withoutGuestNames(seating)},menuReview:menuReview?.approvalStatus==="Final"?menuReview:null}:null});
    }
-   const projected={...sheetData(raw)};
+   const projected=prev?.status==="Draft"&&!prev.planner_approved_at&&!prev.client_approved_at?
+    alignHalls(sheetData(raw),raw,found.event):{...sheetData(raw)};
    if(found.event.approvedDrinksPackages)projected.approvedDrinksPackages=approvedPackageSummary(found.event.approvedDrinksPackages);
    if(!canPlannerEdit(session,access,found.event)){
     delete projected.floorAttachments;
@@ -1838,8 +1840,15 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     if(changed.some(row=>!directory.some(v=>v.id===row.supplierId&&v.categories.includes(row.kind))))return fail("SUPPLIER_CATEGORY_MISMATCH",409);
    }
   }
-  if(!validateSeating(x.data.seating,found.event.sessions||[],found.event.hall||""))return fail("INVALID_SEATING_REQUIREMENTS");
-  if(!validateFloorFixtures(x.data.floorFixtures,found.event.sessions||[],found.event.hall||""))return fail("INVALID_FLOOR_FIXTURES");
+  const roomEdit=!prev?.planner_approved_at&&!prev?.client_approved_at&&!x.plannerApproved&&!x.clientApproved&&
+   (x.sectionSave===undefined||["sessions","information","itinerary","setup"].includes(x.sectionSave));
+  if(roomEdit){
+   x.data=alignHalls(x.data,JSON.parse(prev?.payload||"{}"),found.event);
+   if(JSON.stringify(x.data).length>80000)return fail("INVALID_EVENT_SHEET_OR_REVISION",409);
+  }
+  const layoutSource=roomEdit&&x.data.eventInfo?.sessions?x.data.eventInfo:found.event;
+  if(!validateSeating(x.data.seating,layoutSource.sessions||[],layoutSource.hall??found.event.hall??""))return fail("INVALID_SEATING_REQUIREMENTS");
+  if(!validateFloorFixtures(x.data.floorFixtures,layoutSource.sessions||[],layoutSource.hall??found.event.hall??""))return fail("INVALID_FLOOR_FIXTURES");
   if(prev&&JSON.parse(prev.payload||"{}").floorFixtures?.length&&x.data.floorFixtures===undefined)return fail("FLOOR_FIXTURES_MISSING");
   if(prev&&JSON.parse(prev.payload||"{}").seating?.length&&x.data.seating===undefined)return fail("SEATING_DATA_MISSING");
   const priorAttachments=JSON.parse(prev?.payload||"{}").floorAttachments||[];

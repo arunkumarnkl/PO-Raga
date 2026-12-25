@@ -38,7 +38,7 @@ export function prepareMenuItinerarySync({event,sheet,draft,previousDraft}){
  const times=s=>(s?.sessions||[]).map(m=>[m.name,m.time,Object.entries(m.courseTimes||{}).sort()]);
  if(previousDraft&&JSON.stringify(times(previousDraft.snapshot))===JSON.stringify(times(draft.snapshot)))return null;
  const rows=Array.isArray(raw.itinerary)?raw.itinerary:[];
- const sessions=raw.eventInfo?.sessions||event.sessions||[];
+ const sessions=(raw.eventInfo?.sessions||event.sessions||[]).map(s=>({...s,hall:s.hall||(raw.eventInfo?.hall??event.hall??"")}));
  const next=integratedItinerary(rows,sessions,{snapshot:draft.snapshot,menus:raw.menus||[],preferMenu:true});
  if(JSON.stringify(next)===JSON.stringify(rows))return null;
  return {...raw,itinerary:next};

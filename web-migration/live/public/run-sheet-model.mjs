@@ -1,3 +1,4 @@
+import {alignHalls,printRooms} from "./session-halls.mjs";
 // Read-only chronology from saved itinerary and explicitly entered course starts.
 const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ");
 function minute(v){return typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null}
@@ -26,7 +27,8 @@ export function fillMealStarts(rows,starts,{createMissing=true}={}){
  return {rows:next,warnings};
 }
 export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="unavailable",live=false}={}){
- const d=sheet?.data||{},list=v=>Array.isArray(v)?v:[],sessions=list(d.eventInfo?.sessions??event?.sessions);
+ const locked=sheet?.status==="Final"||sheet?.archive||sheet?.plannerApproved||sheet?.clientApproved;
+ const d=printRooms(sheet||{},event),list=v=>Array.isArray(v)?v:[],sessions=list(d.eventInfo?.sessions??event?.sessions).map(s=>({...s,hall:s.hall||(d.eventInfo?.hall??event?.hall??"")}));
  let rows=list(d.itinerary).map(r=>({...r,source:"Itinerary",...(sheet?.status!=="Final"&&inferOvernightFinish(r.start,r.end)?{endDay:1}:{})}));
  const warnings=[];
  const final=sheet?.status==="Final";
@@ -36,7 +38,7 @@ export function combinedRunSheet(event,sheet,{includeCourses=true,menuState="una
   const snapshot=includeCourses&&native?review?.saved?.snapshot:null;
   const confirmed=list(d.itinerary).some(r=>!r.session&&norm(r.activity)==="supplier access"&&minute(r.start)!==null)&&sessions.filter(s=>Number(s.pax)>0).every(s=>list(d.itinerary).some(r=>r.timingLink===timingKey("meal",s.name)&&minute(r.start)!==null&&minute(r.end)!==null));
   const shared=confirmed?{barSessions:sessions.map(s=>{const row=list(d.itinerary).find(r=>r.timingLink===timingKey("bar",s.name));return {session:s.name,status:row?"valid":"not-required",candidate:row||null};})}:null;
-  const merged=integratedItinerary(list(d.itinerary),sessions,{snapshot,menus:includeCourses&&!final&&!snapshot?list(d.menus):[],packages:list(d.approvedDrinksPackages),preferMenu:!!snapshot,shared});
+  const merged=integratedItinerary(list(d.itinerary),sessions,{snapshot,menus:includeCourses&&!final&&!snapshot?list(d.menus):[],packages:list(d.approvedDrinksPackages),preferMenu:!!snapshot,shared,locked});
   return {rows:merged.filter(r=>!r.hidden).map(r=>({...r,source:"Itinerary"})),warnings,courseSource:snapshot?"Saved Menu Studio":"Integrated itinerary"};
  }
  let courseSource="none";
@@ -92,8 +94,9 @@ export function runSheetFinish(row){return (row.end||"")+((row.endDay===1||infer
 const timingKey=(kind,session,course="")=>JSON.stringify([kind,session,course]);
 const unpackKey=k=>{try{const v=JSON.parse(k);return Array.isArray(v)&&v.length===3?v:[];}catch{return [];}};
 // The integrated draft keeps general activities and linked rows together.
-export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared=null,packages=[],preferMenu=false}={}){
- const out=(rows||[]).map(r=>({...r})),slots=[];
+export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared=null,packages=[],preferMenu=false,locked=false}={}){
+ const base=locked?rows:alignHalls({itinerary:rows,eventInfo:{sessions}}).itinerary;
+ const out=(base||[]).map(r=>({...r})),slots=[];
  const add=(kind,session,course,start,end,activity,known)=>{if(!session)return;const meal=sessions.find(s=>norm(s.name)===norm(session));if(!meal)return;const key=timingKey(kind,meal.name,course);if(!slots.some(x=>x.key===key))slots.push({key,session:meal.name,hall:meal.hall||"",activity,start:start||"",end:end||"",team:"",known});};
  for(const meal of sessions){const m=snapshot?.sessions?.find(x=>norm(x.name)===norm(meal.name)),p=shared?.sessions?.find(x=>norm(x.session)===norm(meal.name)),legacy=menus.find(x=>norm(x.session)===norm(meal.name)&&/^(single menu|general|buffet)$/i.test(x.course||""));
   add("meal",meal.name,"",m?.time??legacy?.time??p?.candidate?.start,p?.candidate?.end,meal.name+" service",!!m||!!legacy);
@@ -109,7 +112,7 @@ export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared
    if(matches.length===1)row=matches[0];
   }
   if(!row){if(out.length>=80)continue;row={activity:slot.activity,session:slot.session,hall:slot.hall,team:slot.team,notes:"",start:slot.start,end:slot.end,timingLink:slot.key};out.push(row);}
-  else {const wasLinked=!!row.timingLink;row.timingLink=slot.key;if(!row.hall)row.hall=slot.hall;if(preferMenu&&kind!=="bar"&&slot.known)row.start=slot.start;else if(!wasLinked&&!row.start)row.start=slot.start;if(!wasLinked&&!row.end)row.end=slot.end;}
+  else {const wasLinked=!!row.timingLink;row.timingLink=slot.key;if(!row.hall||!locked&&sessions.filter(m=>norm(m.name)===norm(slot.session)).length===1)row.hall=slot.hall;if(preferMenu&&kind!=="bar"&&slot.known)row.start=slot.start;else if(!wasLinked&&!row.start)row.start=slot.start;if(!wasLinked&&!row.end)row.end=slot.end;}
  }
  return sortIntegratedItinerary(out);
 }
@@ -167,10 +170,10 @@ export function barServiceChoice(session,choices={},rows=[],shared=null){
  if(bar?.status==="not-required")return "no";
  return bar?.candidate?.start||bar?.candidate?.end||rows.some(r=>norm(r.session)===norm(session)&&mandatoryTimelineKind(r)==="bar"&&(r.start||r.end))?"yes":"no";
 }
-export function requiredTimeline(rows,sessions,{shared=null,menus=[],packages=[],clearanceRequired=false,barChoices={}}={}){
+export function requiredTimeline(rows,sessions,{shared=null,menus=[],packages=[],clearanceRequired=false,barChoices={},locked=false}={}){
  const active=sessions.filter(s=>s.name&&Number(s.pax)>0);
  const choices=Object.fromEntries(active.map(s=>[s.name,barServiceChoice(s.name,barChoices,rows,shared)]));
- const out=integratedItinerary(rows,active,{shared,menus,packages}).filter(r=>mandatoryTimelineKind(r)!=="bar"||choices[r.session]!=="no");
+ const out=integratedItinerary(rows,active,{shared,menus,packages,locked}).filter(r=>mandatoryTimelineKind(r)!=="bar"||choices[r.session]!=="no");
  const upsert=(kind,fields,match=r=>mandatoryTimelineKind(r)===kind)=>{
   const matches=out.filter(match);if(matches.length>1)return;
   if(matches.length){const r=matches[0];r.activity=fields.activity;if(!r.session&&fields.session)r.session=fields.session;if(!r.hall&&fields.hall)r.hall=fields.hall;if(fields.timingLink&&!r.timingLink)r.timingLink=fields.timingLink;return;}

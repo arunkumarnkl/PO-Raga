@@ -1,3 +1,4 @@
+import {draftRooms,bindHallChanges} from "./session-hall-editor.mjs";
 import {firstFloorArrival} from "./cclg-engine.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {readSheetThali,mountSessionCourseEditors,readCourseSelection,counterServiceKind,validCounterQuantity} from "./session-service.mjs";
@@ -778,11 +779,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   return '<section class="ops-hall-instruction-group" data-hall-location="'+esc(hall)+'"><h5>'+esc(hall)+'<span class="ops-hall-actions"><button type="button" data-ops-action="hall-instruction-add" aria-label="Add setup row" title="Add setup row">+</button><button type="button" data-ops-action="hall-location-remove" aria-label="Remove optional location" title="Remove optional location">×</button></span></h5>'+entries.map(hallInstructionRow).join("")+'</section>';
  }
  function eventSheetLogistics(e,data,source={}){
-  const origin=(Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:Array.isArray(source.sessions)&&source.sessions.length?source.sessions:e.sessions||[]).map(s=>({...s,hall:s.hall||source.sessions?.find(m=>m.name===s.name)?.hall||e.sessions?.find(m=>m.name===s.name)?.hall||data.eventInfo?.hall||e.hall||""}));
+  const origin=(data.eventInfo?.sessions??(source.sessions?.length?source.sessions:e.sessions||[])).map(s=>({...s,hall:s.hall||(data.eventInfo?.hall??e.hall??"")}));
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
   const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,source.arrivalTime||"",e.hall||"");
-  const itinerary=requiredTimeline(rowsOr("itinerary",suggested.itinerary),origin,{menus:data.menus||[],shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],clearanceRequired:(data.supplierPlan||[]).some(s=>s.collection),barChoices:source.barChoices||data.barChoices||{}});
+  const itinerary=requiredTimeline(rowsOr("itinerary",suggested.itinerary),origin,{locked:state.sheet?.sheet?.status==="Final"||state.sheet?.sheet?.plannerApproved||state.sheet?.sheet?.clientApproved,menus:data.menus||[],shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],clearanceRequired:(data.supplierPlan||[]).some(s=>s.collection),barChoices:source.barChoices||data.barChoices||{}});
   const halls=rowsOr("hallSetup",[]);
   const suppliers=rowsOr("supplierPlan",[]);
   const types=["Drinks","CCLG","Linen","Furniture","Ice","Staffing","Food","Production","Transport","DJ","Decor","Musician","Magician","Entertainment","Photographer","Videographer","Florist","Lighting / AV","Cake","Other"];
@@ -835,7 +836,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="raga-staff-names">'+(staffing.planner?'<div><strong>Planner</strong><span>'+esc(staffing.planner)+'</span></div>':"")+
    (staffing.managers||[]).map((name,i)=>'<div><strong>Event Manager '+(i+1)+'</strong><span>'+esc(name)+'</span></div>').join("")+'</div>'+
    table(["Role","Required","Shift staff","Opening","Closing","Break (min)"],(staffing.rows||[]).map(r=>'<tr>'+staffCell(r.role)+staffCell(r.required)+staffCell(r.count)+staffCell(r.suggestedTiming?"":r.start)+staffCell(r.suggestedTiming?"":r.end)+staffCell(r.breakMinutes)+'</tr>'),"raga-event-staff-table")+'</div>':'<div data-event-staffing-summary></div>';
-  const hallsKnown=[...new Set([e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
+  const hallsKnown=[...new Set([data.eventInfo?.hall??e.hall,...origin.map(s=>s.hall)].filter(Boolean))];
   const notice=source.timingReview;
   const alertRows=(notice?.alerts||[]).map(x=>'<tr><td>'+esc(x.session+" · "+x.kind)+'</td><td>'+esc(x.start+" – "+x.end+(x.endDay===1?" (+1 day)":""))+'</td><td>'+esc(x.sheetRevision)+'</td><td><button type="button" data-ops-action="record-timing-review" data-alert-id="'+esc(x.id)+'">Record review note</button></td></tr>');
   const timingNotices=alertRows.length?'<section data-timing-notices><h4>Timing changes — operational review</h4><p class="ops-work-note">Review affected staffing, orders and dispatch before reissue. Recording a note does not approve, reissue or release a document.</p>'+table(["Changed session","Confirmed time","Revision","Review"],alertRows)+(notice.more?'<p>More outstanding records are available after reviewing the newest entries.</p>':'')+'</section>':"";
@@ -1080,7 +1081,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    eventMasterEditor(e,d)+
    eventSheetLogistics(e,d,state.sheet?.source||{})+
    '<section class="ops-work-panel" data-event-floor-only hidden><h3>Floor Plan — separate document</h3><input type="hidden" name="floorPlanRef" value="'+esc(d.floorPlanRef||"")+'"><input type="hidden" name="seatingPlanRef" value="'+esc(d.seatingPlanRef||"")+'">'+
-   (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor(e,d.seating||[],d.floorFixtures||[]):"")+
+   (state.sheet?.source&&sheet.status!=="Final"?renderSeatingEditor({...e,...d.eventInfo},d.seating||[],d.floorFixtures||[]):"")+
    (state.sheet?.source&&sheet.status!=="Final"?'<button type="submit" class="primary">Save Floor Plan (Event Sheet revision)</button>':"")+'</section>'+
    '<details class="ops-menu-source" hidden><summary>Initial Event Sheet menu source / repair</summary><h4>Meal / Course Setup</h4><p>Use only to repair the source handoff when Menu Entry cannot open. Meal sessions are taken from Weekly Planning. Choose the course and serving style from the dropdowns. Search the Dish Master or type dish names.</p>'+
    (state.menuLookupStatus?'<p class="ops-work-note">'+esc(state.menuLookupStatus)+'</p>':"")+
@@ -2410,6 +2411,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  function installDraftAutosave(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
+  if(!state.sheet?.sheet?.plannerApproved&&!state.sheet?.sheet?.clientApproved&&state.sheet?.sheet?.status!=="Final")bindHallChanges(form,()=>syncMenuItinerary(root,form.menuTimingSnapshot,false));
   const editable=new Set(["information","sessions","itinerary","setup","drinks","staffing","suppliers","instructions"]);
   form.addEventListener("change",async ev=>{
    const target=ev.target,sectionNode=target.closest("[data-doc-section]");
@@ -3488,16 +3490,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(start&&end&&next)next.checked=inferOvernightFinish(start.value,end.value);
   const indicator=row.querySelector("[data-itin-next]");if(indicator)indicator.hidden=!inferOvernightFinish(start?.value,end?.value);
  }
- function syncMenuItinerary(root,snapshot=null){
+ function syncMenuItinerary(root,snapshot=null,preferMenu=true){
   const form=root?.querySelector('[data-ops-form="event"]'),sheet=state.sheet?.sheet;
   if(!form||sheet?.status==="Final"||sheet?.plannerApproved||sheet?.clientApproved)return;
-  const e=event(),source=state.sheet?.source||{},data=sheet?.data||{},val=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
+  const e=event(),source=state.sheet?.source||{},data={...sheet?.data,eventInfo:draftRooms(form)},val=(row,name)=>row.querySelector('[name="'+name+'"]')?.value||"";
   const menus=[...form.querySelectorAll("[data-menu-row]")].map(row=>({session:val(row,"session"),course:val(row,"course"),time:val(row,"time")}));
   const current=readEventSheetLogistics(form).itinerary;
-  const next=integratedItinerary(current,data.eventInfo?.sessions||e?.sessions||[],{snapshot,menus,shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],preferMenu:true});
+  const next=integratedItinerary(current,data.eventInfo.sessions.map(s=>({...s,hall:s.hall||data.eventInfo.hall})),{snapshot,menus,shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],preferMenu});
   if(snapshot)form.menuTimingSnapshot=snapshot;
   const body=form.querySelector(".ops-itinerary-table tbody");if(!body)return;
   const temp=document.createElement("template");temp.innerHTML=eventSheetLogistics(e,{...data,itinerary:next},{...source,barChoices:currentBarChoices(form)});
+  const halls=temp.content.querySelector("#ops-event-hall-list");if(halls)form.querySelector("#ops-event-hall-list")?.replaceWith(halls);
   const newBody=temp.content.querySelector(".ops-itinerary-table tbody");if(newBody){body.replaceChildren(...newBody.children);refreshMealOrder(root);}
  }
  function refreshMealOrder(root){
