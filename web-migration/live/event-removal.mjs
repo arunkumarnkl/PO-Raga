@@ -6,7 +6,23 @@ const tableRows=async(db,sql,args=[])=>((await (args.length?db.prepare(sql).bind
 const draftKind="po-raga-unified-designer-draft-v1";
 const auditTables=new Set(["ops_operations_audit","ms_audit_log","ops_event_removal_archive","po_order_revisions"]);
 const managedTables=new Set(["ops_event_sheet","ms_events","weekly_planning_po_links"]);
-const group=table=>/finance|payment|credit|refund|invoice|settlement|commercial|mixer|amendment|service_request/.test(table)?"Finance, quotation or amendment records":/client|portal|handover|submission|acceptance/.test(table)?"Client or venue evidence":/mail|supplier|po_|dispatch|receipt|packing|order/.test(table)?"Supplier, PO, dispatch or issue records":"Other operational records";
+const reasons=new Map(Object.entries({
+ ops_portfolio_event_tasks:"Portfolio tasks — review assignments, notes and progress in Tasks.",
+ ops_event_task_deadline_override:"Task deadlines — reset custom deadlines to inherited dates in Tasks.",
+ ops_event_custom_task:"Custom tasks — review the event’s tasks and completion evidence.",
+ ops_event_venue_visit:"Venue visit — check bookings, notes and visit evidence.",
+ ops_event_document_prints:"Printed event documents — print history is protected.",
+ ops_document_refs:"Event documents — review linked files in the Event Sheet.",
+ ops_kitchen_session_qty:"Kitchen session quantities — review the kitchen plan.",
+ ops_kitchen_section_review:"Kitchen section reviews — review the kitchen plan.",
+ ops_venue_miseenplace:"Venue mise en place — review setup records.",
+ r22_staffing_plans:"Staffing plans — review staff allocations and confirmations.",
+ r22_kitchen_requirements:"Kitchen requirements — review the kitchen plan.",
+ r22_cash_entries:"Cash entries — review with Finance.",
+ sales_cases:"Sales proposal — review the linked case in Proposals.",
+ ops_event_section_release:"Released Event Sheet sections — review release status."
+}));
+const group=table=>reasons.get(table)||("Protected record · "+table.replace(/^(ops_|r22_|ms_)/,"").replaceAll("_"," "));
 const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite_schema m JOIN pragma_table_info(m.name) p WHERE m.name <> '_cf_KV' AND m.type='table' AND m.name NOT LIKE 'sqlite_%' AND p.name IN ('event_id','planning_event_id','menu_event_id','order_id','po_order_id','linked_po_id','drinks_po_id')";
 // New event-linked tables are protected by default, rather than implicitly
 // becoming eligible for cascade deletion. A schema inspection failure fails closed.
@@ -40,7 +56,11 @@ export async function removalDependencies(db,includeDraftExtras=false){
  const select=[...clauses].map(([t,conditions])=>{
   // Clearing the last chef leaves a versioned empty draft. Keep this row for
   // restore. Only the exact empty Kitchen payload is inert, including at write time.
-  const extra=t==="ops_finance_extras"&&includeDraftExtras?" AND NOT (client_status IS 'Draft' AND billing_status IS 'Unbilled' AND operational_key IS '')":t==="ops_event_section_release"?" AND state='released'":t==="r22_staffing_plans"?
+  // Retain reset rows and their revisions. Any subsequent work reinstates the block.
+  const extra=t==="ops_event_task_deadline_override"?
+   " AND NOT (mode IS 'inherit' AND due_date IS NULL AND days_before IS NULL)":t==="ops_portfolio_event_tasks"?
+   " AND NOT (status IS 'Not started' AND assigned_user_id IS NULL AND note IS '' AND completed_by IS NULL AND completed_at IS NULL AND reviewed_by IS NULL AND reviewed_at IS NULL)":t==="ops_event_venue_visit"?
+   " AND NOT (status IS 'not-required' AND visit_date IS NULL AND visit_time IS '' AND note IS '' AND evidence IS '')":t==="ops_finance_extras"&&includeDraftExtras?" AND NOT (client_status IS 'Draft' AND billing_status IS 'Unbilled' AND operational_key IS '')":t==="ops_event_section_release"?" AND state='released'":t==="r22_staffing_plans"?
    ` AND NOT (department IS 'kitchen' AND status IS 'draft' AND payload IS '{"rows":[],"legacyAcknowledged":false}')`:"";
   return "SELECT '"+t+"' AS linked_table FROM target WHERE EXISTS(SELECT 1 FROM "+quote(t)+" WHERE ("+conditions.join(" OR ")+")"+extra+")";
  });

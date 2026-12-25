@@ -223,3 +223,22 @@ test("partial restoration never overwrites replacement equipment",async()=>{
  await assert.rejects(restoreEventRemoval(f.db,live,f.archive(),"actor"),/CONFLICT/);
  assert.ok(f.archive());
 });
+test("Reset planning rows survive recycling and later changes block stale removal",async()=>{
+ const f=fixture();
+ f.sqlite.exec(`CREATE TABLE ops_event_task_deadline_override(event_id,mode,due_date,days_before);
+ INSERT INTO ops_event_task_deadline_override VALUES('e1','inherit',NULL,NULL);
+ CREATE TABLE ops_event_venue_visit(event_id,status,visit_date,visit_time,note,evidence);
+ INSERT INTO ops_event_venue_visit VALUES('e1','not-required',NULL,'','','');
+ CREATE TABLE ops_portfolio_event_tasks(event_id,status,assigned_user_id,note,completed_by,completed_at,reviewed_by,reviewed_at);
+ INSERT INTO ops_portfolio_event_tasks VALUES('e1','Not started',NULL,'',NULL,NULL,NULL,NULL);`);
+ const p=await f.preview();
+ assert.deepEqual(p.blockers,[]);
+ for(const [table,change,label] of [["ops_event_task_deadline_override","mode='fixed'","Task deadlines"],["ops_event_venue_visit","note='Booked'","Venue visit"],["ops_portfolio_event_tasks","assigned_user_id='staff'","Portfolio tasks"]]){
+  f.sqlite.exec("SAVEPOINT changed; UPDATE "+table+" SET "+change);
+  assert.ok((await f.preview()).blockers[0].startsWith(label));
+  f.sqlite.exec("ROLLBACK TO changed; RELEASE changed");
+ }
+ await f.apply([]);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
+ assert.equal(f.row("ops_event_task_deadline_override").mode,"inherit");
+});

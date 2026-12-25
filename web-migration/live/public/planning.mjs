@@ -225,7 +225,7 @@ async function reviewEventRemoval(e){
  try{
   const preview=await api(removalURL+"/"+encodeURIComponent(e.id));
   const intro='<p><strong>'+html(eventLabel(e))+'</strong></p>';
-  if(preview.blockers.length){show("Event removal blocked",intro+'<p>Resolve these linked records before removing the event:</p><ul>'+preview.blockers.map(b=>'<li>'+html(b)+'</li>').join("")+'</ul>'+button("Close","close"));return;}
+  if(preview.blockers.length){show("Event removal blocked",intro+'<p>These linked records prevent removal. Nothing was deleted.</p><div class="bin-options bin-blockers">'+preview.blockers.map(b=>'<p>'+html(b)+'</p>').join("")+'</div>'+button("Close","close"));return;}
   form("Move to Recycle Bin",intro+binForm(preview,html),async f=>{
    const selected=f.getAll("selection"),keepEvent=!f.has("event");
    if(keepEvent&&!selected.length)return failure("Select at least one draft or the event.");

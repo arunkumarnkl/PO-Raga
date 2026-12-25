@@ -150,3 +150,4 @@
 #drawer .import-row.possible-match{border:2px solid #b37912;background:#fffaeb}
 #drawer [data-match]{color:#8c4900}
 #drawer [data-review]{background:#e2f2ea;border-left:4px solid #005445;padding:8px}
+#drawer #drawer-content .bin-blockers p{color:#492710!important;background:#fff3d8!important;opacity:1!important;padding:8px;border-left:3px solid #976016;overflow-wrap:anywhere}

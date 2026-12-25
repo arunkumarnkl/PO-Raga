@@ -25,6 +25,14 @@ try{
  });
  const buttons=page.locator("tr[data-plan-row] td:last-child [data-op=remove]");
  assert.equal(await buttons.count(),2);
+ if(process.env.CHECK_REMOVAL_WARNING){
+  await buttons.first().click();
+  const reason=page.locator("#drawer-content .bin-blockers p");
+  assert.equal(await reason.innerText(),"Issued order");
+  assert.equal(await reason.evaluate(el=>getComputedStyle(el).color),"rgb(73, 39, 16)");
+  console.log("Readable blocked removal verified");
+  await browser.close();process.exit(0);
+ }
  await buttons.last().click();
  assert.match(await page.locator("#active-form").innerText(),/Event b/);
  await page.check("input[value=finance]");
