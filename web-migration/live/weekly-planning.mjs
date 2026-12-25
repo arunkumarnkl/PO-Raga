@@ -1994,9 +1994,13 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
    const row=customRows[0],old=before.get(row.id);
    if(!old||old.approvedDrinksPackages||typeof row.customVenueName!=="string"||!row.customVenueName.trim()||row.customVenueName.length>150)return fail("INVALID_NEW_VENUE",409);
    planningPrior={...rec.data};
-   const choice=chooseSheetVenue(planningPrior,masters,{venueName:row.customVenueName,newVenue:{mode:"one-time"},hall:row.hall},old,cleanDate(row.date));
+   const register=row.customVenueProfile!==undefined,canRegister=can(session,"venueProfiles","add");
+   if(register&&!canRegister)return fail("VENUE_REGISTRATION_FORBIDDEN",403);
+   const newVenue=register?{mode:"register",profile:row.customVenueProfile}:{mode:"one-time"};
+   const choice=chooseSheetVenue(planningPrior,masters,{venueName:row.customVenueName,newVenue,hall:row.hall},old,cleanDate(row.date),canRegister);
    if(!choice.temporaryVenue)return fail("Choose the matching venue from the list.",409);
-   row.venueId=choice.venueId;delete row.customVenueName;
+   row.venueId=choice.venueId;delete row.customVenueName;delete row.customVenueProfile;
+   if(register&&admin)raw.state.venueProfiles={...(raw.state.venueProfiles??rec.data.venueProfiles),[choice.venueId]:planningPrior.venueProfiles[choice.venueId]};
    if(admin)raw.state.temporaryVenues=[...(raw.state.temporaryVenues??rec.data.temporaryVenues??[]),choice.temporaryVenue];
   }
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);

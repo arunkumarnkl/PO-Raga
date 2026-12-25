@@ -20,7 +20,7 @@ try{
   const state={plans:[{id:"p",start:"2026-12-21",end:"2026-12-27"}],events:[],people:[],venues:[{id:"v1",name:"Test Hall"}],teams:[],suppliers:[],config:{},staff:[],temporaryVenues:[],items:[],stock:[],catalog:[]};
   state.events=["a","b"].map(id=>({...WeeklyPlanning.blankEvent(id,"p","2026-12-23",{}),no:id,title:id==="a"?"Gala":"Wedding",venueId:"v1",calc:{},sessions:id==="a"?[{name:"Lunch",pax:120}]:[{name:"Dinner",pax:150},{name:"Breakfast",pax:100},{name:"Lunch",pax:120}]}));
   window.fetch=async(path,request)=>{if(request?.method==="POST")window.sent=JSON.parse(request.body);
-   return Response.json(path==="/api/planning"||request?.method==="POST"?{state,revision:1,role:"OPM",rights:{edit:true,delete:true,eventView:true,batchFields:["floorAgency","barAgency","barLead","plannerId"]}}:{revision:1,token:"t",fingerprint:"test",blockers:path.endsWith("/a")?["Issued order"]:[],choices:["sheet","files","linen","finance"].map(key=>({key,label:key}))})};
+   return Response.json(path==="/api/planning"||request?.method==="POST"?{state,revision:1,role:"OPM",rights:{venueAdd:true,edit:true,delete:true,eventView:true,batchFields:["floorAgency","barAgency","barLead","plannerId"]}}:{revision:1,token:"t",fingerprint:"test",blockers:path.endsWith("/a")?["Issued order"]:[],choices:["sheet","files","linen","finance"].map(key=>({key,label:key}))})};
   await mountPlanning({host:document,workspace:true,initialPlan:"p"});
  });
  const buttons=page.locator("tr[data-plan-row] td:last-child [data-op=remove]");
@@ -39,6 +39,7 @@ try{
  await page.selectOption('[data-column="1"]',{index:1});
  assert.equal(await page.locator("[data-record]").count(),1);
  for(const ext of ["csv","xlsx"]){
+  await page.locator("[data-single=b]").waitFor({state:"hidden"});
   const [file]=await Promise.all([page.waitForEvent("download"),page.click('[data-file="'+ext+'"]')]);
   await page.click("[data-upload]");
   await page.setInputFiles("#booking-file",{name:"test."+ext,mimeType:"application/octet-stream",buffer:readFileSync(await file.path())});
@@ -61,11 +62,26 @@ try{
  await page.click('[data-single="a"]');
  await page.fill('[aria-label="Event title"]',"New gala");
  await page.selectOption('[aria-label="Venue"]',"__once__");
- await page.fill('[aria-label="One-time venue name"]',"Private   Garden");
+ const mode=page.locator("[data-new-venue-mode]");
+ assert.equal(await mode.inputValue(),"one-time");
+ await mode.selectOption("register");
+ assert.ok(await page.locator("[data-new-venue-halls]").isVisible());
+ await mode.selectOption("one-time");
+ await page.fill('[aria-label="Custom venue name"]',"Private   Garden");
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"Save",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.sent.state.events.find(e=>e.id==="a").title),"New gala");
  assert.equal(await page.evaluate(()=>window.sent.state.events.find(e=>e.id==="a").customVenueName),"Private Garden");
+ await page.click('[data-single="b"]');
+ await page.selectOption('[aria-label="Venue"]',"__once__");
+ await page.fill('[aria-label="Custom venue name"]',"Shared Garden");
+ await mode.selectOption("register");
+ await page.fill("[data-new-venue-halls]","Main Hall");
+ for(const field of await page.locator("[data-new-venue-profile] select").all())await field.selectOption({index:1});
+ page.once("dialog",dialog=>dialog.accept());
+ await page.getByRole("button",{name:"Save",exact:true}).click();
+ await page.waitForFunction(()=>window.sent.state?.events.some(e=>e.customVenueProfile));
+ assert.deepEqual(await page.evaluate(()=>window.sent.state.events.find(e=>e.id==="b").customVenueProfile.halls),["Main Hall"]);
  await page.check("[data-all]");
  await page.click("[data-edit]");
  assert.equal(await page.locator('[name=batchEvent]:checked').count(),2);

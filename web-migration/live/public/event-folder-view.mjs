@@ -1,3 +1,4 @@
+import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 // Defaults follow the authenticated Planning role, not the previous browser user.
 export function defaultEventPlanningView(role){return role==="Planner"?"folder":"planning";}
 export function renderEventFolder({folderSearch,folderEventId,folderYear="",folderMonth="",calendarYear=new Date().getFullYear(),state,E,chooseFolder,html,button,dateText,cfg,role,editOwn,canCCLG,canEditEvent,nameOf}){
@@ -278,7 +279,7 @@ function editRegisterRow(tr,{e,fields},ctx,draw){
   return options;
  };
  const controls=[];
- let venueName;
+ let venueName,registration;
  const add=(cell,key,label,current,choices)=>{
   const input=document.createElement(choices?"select":"input");
   if(choices){
@@ -302,11 +303,23 @@ function editRegisterRow(tr,{e,fields},ctx,draw){
    for(const option of venue.options)option.hidden=!!option.value&&option.value!=="__once__"&&!option.text.toLowerCase().includes(query);
   };
   venueName=document.createElement("input");venueName.hidden=true;venueName.maxLength=150;
-  venueName.placeholder="One-time venue name";venueName.setAttribute("aria-label","One-time venue name");
+  venueName.placeholder="Custom venue name";venueName.setAttribute("aria-label","Custom venue name");
   venue.onchange=()=>{
+   if(registration){
+    registration.hidden=venue.value!=="__once__";
+    updateNewVenueRegistration(registration,!registration.hidden);
+   }
    venueName.hidden=venue.value!=="__once__";
    if(!venueName.hidden)venueName.focus();
   };
+  if(rights.venueAdd===true){
+   registration=document.createElement("tr");registration.hidden=true;
+   const panel=registration.insertCell();panel.colSpan=tr.cells.length;
+   panel.innerHTML=newVenueRegistrationMarkup({fields:state.fields,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,canRegister:true});
+   tr.after(registration);
+   updateNewVenueRegistration(registration,false);
+   registration.querySelector("[data-new-venue-mode]").onchange=()=>updateNewVenueRegistration(registration,true);
+  }
   cells[2].prepend(search);cells[2].append(venueName);
   const meals=["Breakfast","Lunch","Dinner"];
   const group=document.createElement("div");
@@ -353,13 +366,18 @@ function editRegisterRow(tr,{e,fields},ctx,draw){
     if(draft.venueId!==e.venueId){
      const custom=draft.venueId==="__once__";
      const label=custom?venueName.value.trim().replace(/\s+/g," "):state.venues.find(v=>v.id===draft.venueId)?.name;
-     if(!label)return say("Enter a one-time venue name.");
+     if(!label)return say("Enter a venue name.");
      if(custom){
       if(state.venues.some(v=>(!v.temporary||v.registered||v.id===e.venueId)&&ctx.M.norm(v.name)===ctx.M.norm(label)))return say("This venue already exists. Choose it from the list.");
+      if(registration){
+       for(const field of registration.querySelectorAll("[required]"))if(!field.reportValidity())return;
+       const choice=readNewVenueRegistration(registration);
+       if(choice?.mode==="register")draft.customVenueProfile=choice.profile;
+      }
       draft.customVenueName=label;
       draft.venueId=e.venueId;
      }
-     if(!window.confirm("Change venue from "+(fields[0]||"Unassigned")+" to "+label+"?"+(custom?" This venue is for this event only.":"")+" Review halls, delivery details, staffing and POs after saving."))return;
+     if(!window.confirm("Change venue from "+(fields[0]||"Unassigned")+" to "+label+"?"+(draft.customVenueProfile?" Save this venue for future events.":custom?" This venue is for this event only.":"")+" Review halls, delivery details, staffing and POs after saving."))return;
     }
     if(changed.some(c=>c.key!=="title"))E.markChange(draft,true);
     Object.assign(e,draft);await store("Event updated.");
