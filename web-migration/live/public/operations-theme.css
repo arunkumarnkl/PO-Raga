@@ -2946,3 +2946,43 @@ body.ops-unified #menu-workspace:not([hidden]){padding:0 10px!important;margin:0
 #ops-menu-design-workspace [data-ops-print-editor]>.ops-menu-inline-frame{padding:0!important;margin:0!important;border:none!important;max-height:none!important}
 #ops-menu-design-workspace iframe{max-height:none!important;margin:0!important;min-height:0!important}
 @media(max-width:900px){#menu-workspace .ops-studio-picker{flex-wrap:wrap!important}}
+
+/* Shared staff shell and work views. Leave document and print surfaces independent. */
+@media screen {
+body.ops-unified{--ops-bg:#faf7ef;--work-ink:#103e3e;--work-line:#d1b67f;--work-paper:#fffefa}
+body.ops-unified #workspace :is(input,select,textarea,button,summary):focus-visible{outline:3px solid #b5924e!important;outline-offset:2px}
+body.ops-unified #workspace>:is(.panel,.ops-dashboard):not(#menu-workspace){background-color:var(--ops-bg)!important}
+body.ops-unified #workspace :is(.tablewrap,.ops-work-grid,.ops-dashboard) thead th{background:#f3e8cc!important;color:var(--work-ink)!important;border-color:var(--work-line)!important}
+#ops-priorities-toggle{position:relative;overflow:visible!important}
+#notice-count:not([hidden]){position:absolute;top:-6px;right:-6px;border-radius:14px;padding:2px 5px;background:#9f3a26;color:white;font:700 11px/14px system-ui}
+#workspace #dashboard-portfolio-root{box-sizing:border-box;min-width:0;width:100%;padding:clamp(12px,2vw,30px);background:var(--ops-bg);color:var(--work-ink);overflow-wrap:anywhere}
+#dashboard-portfolio-root :is(.workHead,.workHead nav,.workTabs,.workStep,.workRow>div:last-child,.workGroups summary){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#dashboard-portfolio-root :is(.workHead,.workStep,.workGroups summary){justify-content:space-between}
+#dashboard-portfolio-root :is(.workHead,.workTabs){margin-bottom:14px}
+#workspace #dashboard-portfolio-root h2{font:500 clamp(26px,3vw,38px) Georgia;margin:0;color:var(--work-ink)!important}
+#workspace #dashboard-portfolio-root .workBtn{background:var(--work-paper)!important;border:1px solid var(--work-line)!important;color:var(--work-ink)!important;font-size:13px;padding:7px 10px;border-radius:7px;min-height:32px;width:auto}
+#workspace #dashboard-portfolio-root .workBtn:is(:hover,[aria-current]){background:#155751!important;color:white!important}
+#dashboard-portfolio-root :is(.workHero,.workList,.workGroups details,.workAdvanced){min-width:0;background:var(--work-paper);padding:14px;border-radius:12px;border:1px solid #dfd3b6}
+#dashboard-portfolio-root .workHero{display:grid;grid-template-columns:1.3fr .7fr 1fr;gap:20px;align-items:center;padding:20px;margin:0 0 14px;background:linear-gradient(110deg,#e4f1ea,#fff9ec)}
+#dashboard-portfolio-root .workHero>*{min-width:0}
+#dashboard-portfolio-root .workHero h3{margin:3px 0;font:24px Georgia}
+#dashboard-portfolio-root .workHero strong{font-size:28px}
+#dashboard-portfolio-root .workHero select{box-sizing:border-box;width:100%;margin-top:5px}
+#dashboard-portfolio-root progress{display:block;width:100%;accent-color:#155751;height:10px;margin:8px 0}
+#dashboard-portfolio-root .workGroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px;align-items:start;margin-bottom:14px}
+#dashboard-portfolio-root summary{cursor:pointer;font-weight:600;padding:5px 0}
+#dashboard-portfolio-root .workGroups summary strong:before{content:"＋ ";color:#856624}
+#dashboard-portfolio-root .workGroups details[open] summary strong:before{content:"− "}
+#dashboard-portfolio-root .workState{background:#eeeae0;color:#394d50;font:600 12px system-ui;padding:5px 10px;border-radius:20px;justify-self:start}
+#dashboard-portfolio-root .good{background:#e1f2e5;color:#145339}
+#dashboard-portfolio-root .urgent{background:#ffe5df;color:#962c1c}
+#dashboard-portfolio-root .attention{background:#fff1c9;color:#735212}
+#dashboard-portfolio-root .workRow{display:grid;grid-template-columns:108px minmax(0,1fr) auto;align-items:center;gap:12px}
+#dashboard-portfolio-root :is(.workRow,.workStep){padding:10px 0;border-bottom:1px solid #e9e4d9;font-size:14px}
+#dashboard-portfolio-root small{display:block;margin-top:3px;font-size:12px}
+#dashboard-portfolio-root .ops-work-grid{max-width:100%;overflow:auto}
+@media(max-width:850px){
+#dashboard-portfolio-root :is(.workHero,.workRow){grid-template-columns:minmax(0,1fr);gap:7px}
+#dashboard-portfolio-root .workGroups{grid-template-columns:minmax(0,1fr)}
+}
+}

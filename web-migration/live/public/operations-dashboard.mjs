@@ -1,6 +1,6 @@
 import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 // Navigation-owned heading: one source of truth for the active workspace.
-const headings={resource:["Resource","Directories"],
+const headings={overview:["Event Overview","Readiness by department"],tasks:["My Tasks","Assignments and reviews"],notifications:["Notifications","Actions and deadlines"],resource:["Resource","Directories"],
  dashboard:["Operations Studio","Unified planning, purchase orders & menu operations"],
  planning:["Event Planning","Weekly planning · Event requirements · Folder view"],
  purchaseGroup:["Purchase Orders","Drinks · CCLG · Linen · Furniture · Ice"],
@@ -49,7 +49,7 @@ export function searchWorkspaceRows(rows,value){
 }
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
-export function mountOperationsDashboard({call,$,can,navigate,selectEvent,selectTask,newEvent,newDrinks,selectOrder,selectRecipe,getProfile=null}){
+export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEvent,selectTask,newEvent,newDrinks,selectOrder,selectRecipe,getProfile=null}){
  let profile=null,events=[],orders=[],menu=null,progress=[],progressError=false,pending=false,activeMetric="",metricRows={},sourceFailures=[],ordersHasMore=false;
  const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
  const londonDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -63,7 +63,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   if(!profile)return false;
   if(module==="dashboard")return true;
   if(module==="proposals")return profile.proposalAccess===true&&!profile.mustReset;
-  if(module==="tasks")return !!profile.portfolioRole;
+  if(module==="tasks"||module==="overview")return !!profile.portfolioRole;
   if(module==="portfolio")return false;
   if(module==="planning")return can(profile,"planning");
   if(module==="reports")return can(profile,"planning")&&can(profile,"reports");
@@ -190,7 +190,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   for(const e of upcoming){
    const row=el("tr"),title=el("td",e.title||"Event "+(e.no||"")),v=el("td",e.dashboardVenue||"—"),date=el("td",dateFormat(e.date));
    title.className="ops-event-title";
-   if(selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const button=el("button",title.textContent);button.type="button";button.className="secondary";button.addEventListener("click",()=>selectEvent(e));title.replaceChildren(button);}
+   if(selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const button=el("button",title.textContent);button.type="button";button.className="secondary";button.addEventListener("click",()=>profile.portfolioRole&&openWork?openWork("overview",e.id):selectEvent(e));title.replaceChildren(button);}
    const statusCell=el("td"),code=e.sheetStatus==="Final"?"Y":"N",pill=el("span",code);pill.title=e.sheetStatus||"Event Sheet not final";
    pill.className="ops-status-pill "+(code==="Y"?"good":"info");
    statusCell.append(pill);row.append(title,v,date,statusCell);rows.append(row);
@@ -314,8 +314,8 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
    message.textContent=success.length?(partial?"Partial results · ":"")+totals.overdue+" overdue · "+totals.dueToday+" due today":"Task alerts unavailable. Refresh to retry.";
    for(const v of success){const caption=el("small",(v.view==="finance"?"Finance":"Planner")+" · "+v.range.from+" to "+v.range.to+" · "+v.scanned+"/"+v.totalEvents+" events checked");box.append(caption);}
    if(partial)box.append(el("p","Some task records were not checked. Open Event Planning or Finance for the full overview."));
-   for(const task of totals.rows){const row=el("div"),button=el("button",task.label+" · "+task.eventNo);button.type="button";button.className="secondary";button.addEventListener("click",()=>{if(active())void selectTask?.(task.workspace,events.find(e=>e.id===task.eventId)||{id:task.eventId,no:task.eventNo});});row.className="ops-panel-row";row.append(el("span",task.severity==="overdue"?"!":"•"),button,el("small",(task.severity==="overdue"?"Overdue":"Due today")+" · "+dateFormat(task.dueDate)));box.append(row);}
-   if(totals.total>totals.rows.length)box.append(el("small","Showing earliest "+totals.rows.length+" alerts. Open Event Planning or Finance for the remainder."));
+   for(const task of totals.rows.slice(0,3)){const row=el("div"),button=el("button",task.label+" · "+task.eventNo);button.type="button";button.className="secondary";button.addEventListener("click",()=>{if(active())void selectTask?.(task.workspace,events.find(e=>e.id===task.eventId)||{id:task.eventId,no:task.eventNo});});row.className="ops-panel-row";row.append(el("span",task.severity==="overdue"?"!":"•"),button,el("small",(task.severity==="overdue"?"Overdue":"Due today")+" · "+dateFormat(task.dueDate)));box.append(row);}
+   if(totals.total>3){const more=el("button","All notifications");more.type="button";more.onclick=()=>openWork?.("notifications");box.append(more)}
   }catch(e){if(active())message.textContent="Task alerts unavailable. Refresh to retry.";}
   finally{if(active())retry.disabled=false;}
  }
@@ -426,7 +426,7 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
 
  $("ops-period").addEventListener("change",render);
  $("ops-venue").addEventListener("change",render);
- $("ops-priorities-toggle").addEventListener("click",()=>{open("open-dashboard");$("ops-priorities").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});});
+ $("ops-priorities-toggle").addEventListener("click",()=>{if(getProfile?.()?.portfolioRole&&openWork)return openWork("notifications");open("open-dashboard");$("ops-priorities").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});});
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {

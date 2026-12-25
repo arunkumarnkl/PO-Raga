@@ -1,0 +1,50 @@
+import chromium from '@sparticuz/chromium';
+import {chromium as pw} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fixture} from './account-fixture.mjs';
+import {portfolioRoute} from '../portfolio-allocation.mjs';
+const {env}=fixture({event:{staffing:{status:'Confirmed'}},proposal:{signature:{at:'2026-12-24'}}});
+const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
+try{
+ const page=await browser.newPage();
+ const errors=[];
+ page.on('pageerror',e=>errors.push(String(e)));
+ await page.route('**/*',async route=>{
+  const url=new URL(route.request().url()),path=url.pathname;
+  if(path.startsWith('/api/portfolio/')){
+   const r=await portfolioRoute(new Request(url),env,{role:'Admin',id:'qa'},true);
+   return route.fulfill({status:r.status,contentType:'application/json',body:await r.text()})
+  }
+  if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html data-po-theme="gold"><head><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/operations-workspaces.css"><link rel="stylesheet" href="/operations-theme.css"></head><body class="ops-unified"><main><section id="workspace"><button id="ops-priorities-toggle"><span id="notice-count" hidden></span></button><section id="dashboard-portfolio-root" hidden></section></section></main></body></html>'});
+  if(!/^\/[\w-]+\.(mjs|css)$/.test(path))return route.abort();
+  return route.fulfill({contentType:path.endsWith('css')?'text/css':'application/javascript',body:readFileSync('public'+path)});
+ });
+ await page.goto('https://qa.test/');
+ await page.evaluate(async()=>{
+  const {mountPortfolioUI}=await import('/portfolio-ui.mjs');
+  const profile={role:'Admin',portfolioRole:'Admin'};
+  const ui=mountPortfolioUI({$:id=>document.getElementById(id),can:()=>false,say:console.error,call:async path=>(await fetch(path)).json(),getProfile:()=>profile,openWork:(mode,id)=>ui.open(profile,mode,id)});
+  await ui.open(profile,'tasks');
+ });
+ const root=page.locator('#dashboard-portfolio-root');
+ assert.match(await root.innerText(),/Assigned to me.*0/);
+ assert.equal(await root.locator('table').count(),0);
+ await root.getByText('All open',{exact:false}).click();
+ assert.equal(await root.locator('.workRow:visible').count(),6);
+ await root.getByText('Details',{exact:true}).first().click();
+ await root.locator('.workAdvanced[open]').waitFor();
+ assert.equal(await root.locator('#portfolio-event-select').inputValue(),'event3');
+ await root.locator('.workAdvanced summary').click();
+ assert.match(await root.innerText(),/Contract signed/);
+ assert.equal(await root.locator('table:visible').count(),0);
+ for(const width of [1366,390]){
+  await page.setViewportSize({width,height:820});
+  assert.ok(await root.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Overview width '+width);
+ }
+ await root.getByText('Notifications',{exact:true}).click();
+ await root.getByText('unassigned tasks',{exact:false}).waitFor();
+ assert.ok(Number(await page.locator('#notice-count').textContent())>0);
+ assert.deepEqual(errors,[]);
+ console.log('Sample Event 3 overview, compact queues, details and notifications passed');
+}finally{await browser.close()}

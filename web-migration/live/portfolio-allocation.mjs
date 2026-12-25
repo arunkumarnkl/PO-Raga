@@ -1,5 +1,6 @@
 // Independent accountability assignment; does not grant PO/Staffing data permissions.
 // Existing API permission checks continue to control actual document creation.
+import {taskView,evidenceFor} from './portfolio-readiness.mjs';
 import {plannerOwnsEvent} from "./weekly-planning.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
 const ROLES=["Planner","Operations","Kitchen","Finance","Management"];
@@ -27,7 +28,7 @@ async function planning(db){
  return row?JSON.parse(row.payload):{events:[],venues:[]};
 }
 const eventList=d=>Array.isArray(d.events)?d.events:[];
-// Personal work queue: shared role queue plus direct assignment and reviewer duties.
+// Edit eligibility only. Personal assignments and reviews are computed separately.
 export function isMyPortfolioTask(role,userId,rule,record={}){
  return role==="Admin"||rule.reviewerRole===role||rule.ownerRole===role&&(!record.assignedUserId||record.assignedUserId===userId);
 }
@@ -53,7 +54,7 @@ async function portfolioVenueNames(db,data){
  return names;
 }
 const eventInfo=(e,names)=>({
- id:e.id,no:e.no||e.id,date:e.date||"",
+ id:e.id,no:e.no||e.id,date:e.date||"",planId:e.planId||"",
  venue:names.get(String(e.venueId))||(e.venueName&&String(e.venueName)!==String(e.venueId)?e.venueName:e.venueId?"Venue unavailable":"Venue not set"),
  planner:e.plannerId||"",hireType:e.hireType||""
 });
@@ -130,16 +131,34 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   for(const row of taskStatuses){if(!byEvent.has(row.event_id))byEvent.set(row.event_id,[]);byEvent.get(row.event_id).push(row);}
   const finalEvents=["Operations","Kitchen"].includes(role)?
    new Set(((await db.prepare("SELECT event_id FROM ops_event_sheet WHERE status='Final'").all()).results||[]).map(x=>x.event_id)):null;
+  const allowed=[];
   for(const e of rows){
    const canSee=finalEvents?finalEvents.has(e.id):await visible(db,session,role,data,e);
-   if(!canSee)continue;
+   if(canSee)allowed.push(e);
+  }
+  const work=new URL(request.url).searchParams.has("work");
+  const {map:proofs,issues}=work?await evidenceFor(db,data,allowed,role):{map:new Map(),issues:[]};
+  for(const e of allowed){
    const assignments=byEvent.get(e.id)||[];
    const map=new Map(assignments.map(x=>[x.task_key,x]));
-   const mine=active.filter(r=>isMyPortfolioTask(role,session.id,r,map.get(r.taskKey)));
-   const done=mine.filter(r=>["Completed","Not required"].includes(map.get(r.taskKey)?.status)).length;
-   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length});
+   const proof=proofs.get(e.id);
+   const items=active.map(r=>taskView(r,map.get(r.taskKey),role,session.id,proof?.verified||new Map()));
+   const mine=items.filter(t=>t.isMine);
+   const done=mine.filter(t=>["Completed","Not required"].includes(t.record.status)).length;
+   const actions=items.filter(t=>!["Completed","Not required"].includes(t.record.status)&&
+    (t.lane!=="other"||admin||role==="Management"&&t.record.status==="Blocked"||role===t.reviewerRole&&t.record.status==="Blocked"))
+    .map(t=>({key:t.taskKey,label:t.label,owner:t.ownerRole,lane:t.lane,status:t.record.status,due:t.dueLabel,unassigned:!t.record.assignedUserId}));
+   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length,...(work?{actions,booking:proof?.booking,dispatch:proof?.dispatch}:{})});
   }
-  return response({ok:true,role,events:out});
+  let approvals=[];
+  if(work&&session.planningRole==="GM")try{
+   approvals=(await db.prepare(`SELECT id,json_extract(data,'$.title') title,json_extract(data,'$.date') date,stage
+    FROM sales_cases WHERE (stage='Signed' AND json_extract(data,'$.approval.at') IS NULL)
+    OR (stage IN ('Signed','Confirmed') AND EXISTS (SELECT 1 FROM json_each(data,'$.requests') q
+       WHERE json_type(q.value,'$.change')='object' AND json_extract(q.value,'$.quote.status')='reviewed'))
+    ORDER BY date`).all()).results||[];
+  }catch{issues.push("Proposal approvals")}
+  return response({ok:true,role,events:out,issues,approvals});
  }
  const found=p.match(/^\/api\/portfolio\/event\/([a-z0-9-]{1,64})$/i);
  if(found&&method==="GET"){
@@ -149,8 +168,10 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    (role==="Admin"||x.ownerRole===role||x.reviewerRole===role||
     role==="Planner"||role==="Management"||role==="Finance"));
   const tasks=await taskRows(db,e.id),map=new Map(tasks.map(x=>[x.taskKey,x]));
-  return response({ok:true,event:eventInfo(e,await portfolioVenueNames(db,data)),role,
-    tasks:rules.map(x=>{const record=map.get(x.taskKey)||{status:"Not started",assignedUserId:null,note:"",revision:0};return {...x,record,isMine:isMyPortfolioTask(role,session.id,x,record),canEdit:isMyPortfolioTask(role,session.id,x,record)};})});
+  const evidence=rules.length?await evidenceFor(db,data,[e],role):null,proof=evidence?.map.get(e.id);
+  return response({ok:true,event:eventInfo(e,await portfolioVenueNames(db,data)),role,issues:evidence?.issues||[],
+    booking:proof?.booking,dispatch:proof?.dispatch,
+    tasks:rules.map(x=>{const t=taskView(x,map.get(x.taskKey),role,session.id,proof.verified);return {...t,canEdit:!t.evidence&&isMyPortfolioTask(role,session.id,x,t.record)}})});
  }
  if(p==="/api/portfolio/task"&&method==="POST"){
   let x;try{x=await request.json();}catch{return error("INVALID_JSON");}

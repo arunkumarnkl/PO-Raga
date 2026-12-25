@@ -1,3 +1,4 @@
+import {combineTaskAlerts,sameSummaryScope} from "./task-overview-summary.mjs";
 import {errorPopup} from "./save-notice.mjs";
 const CATEGORY_ORDER=["Event Sheet","Menu","Venue","Staffing","Orders","Warehouse","Finance"];
 export function groupPortfolioTasks(tasks){
@@ -6,10 +7,10 @@ export function groupPortfolioTasks(tasks){
  const order=key=>CATEGORY_ORDER.includes(key)?CATEGORY_ORDER.indexOf(key):CATEGORY_ORDER.length;
  return [...groups.entries()].sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([category,items])=>({category,items,resolved:items.filter(t=>["Completed","Not required"].includes(t.record?.status)).length}));
 }
-export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
+export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,eventWorkspaceTask,getProfile=()=>null}){
  const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const roles=["Planner","Operations","Kitchen","Finance","Management"], statuses=["Not started","In progress","Ready for review","Completed","Blocked","Not required"];
- let config=null,events=[],eventId="",view=null,role="",showAll=false,profile=null,epoch=0;
+ let config=null,events=[],eventId="",view=null,role="",profile=null,epoch=0;
  const targetPresets=["Before handover","Before venue handover","Before event approval","Before printing","1 week before event","3 days before event","48 hours before event","Event week","Event day","Monday 09:00","Tuesday 09:00","Friday 10:00","As changes arise","Per agreement"];
  const options=(values,selected,emptyLabel="")=>(emptyLabel?`<option value="">${esc(emptyLabel)}</option>`:"")+values.map(v=>`<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
  const fail=e=>errorPopup(e,$("portfolio-live-status")||$("portfolio-admin-status"));
@@ -69,64 +70,165 @@ export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
    }catch(e){c.checked=!enabled;fail(e);}finally{c.disabled=false;}
   }));
  }
- function clear(){epoch++;profile=null;events=[];eventId="";view=null;role="";showAll=false;config=null;const root=$("dashboard-portfolio-root");if(root){root.replaceChildren();root.hidden=true;}}
- async function open(next=getProfile()){
+ let mode="tasks",scope="assigned",issues=[],deadlines=[],ticket=0;
+ const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London"}).format(new Date());
+ const date=x=>/^\d{4}-\d\d-\d\d$/.test(x||"")?new Date(x+"T12:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"Date pending";
+ const done=t=>["Completed","Not required"].includes(t.record.status);
+ const names={overview:"Event Overview",tasks:"My Tasks",notifications:"Notifications"};
+ function clear(){
+  epoch++;ticket++;scope="assigned";profile=null;events=[];eventId="";view=null;role="";config=null;deadlines=[];issues=[];
+  const root=$("dashboard-portfolio-root");if(root){root.replaceChildren();root.hidden=true}
+  const count=$("notice-count");if(count)count.hidden=true;$("ops-priorities-toggle")?.setAttribute("aria-label","Notifications");
+ }
+ function updateCount(n){
+  const mark=$("notice-count");if(!mark)return;
+  mark.textContent=n>99?"99+":String(n);mark.hidden=!n;
+  $("ops-priorities-toggle").setAttribute("aria-label","Notifications · "+n+" actions");
+ }
+ async function load(next){
+  const views=[];
+  if(can(next,"planning")){
+   if(["Admin","Planner","GM","Standard user"].includes(next.policyRole||next.role)&&can(next,"eventSheets"))views.push("planner");
+   if(next.role==="Admin"||next.finance||next.policyRole==="Finance")views.push("finance");
+  }
+  const warnings=[];
+  const [x,...lists]=await Promise.all([call("/api/portfolio/events?work=1"),...views.map(async v=>{
+   const pages=[];let first;
+   try{
+    for(let i=0;i<5;i++){
+     const result=await call("/api/ops/tasks?view="+v+"&notifications=1&page="+i+(first?"&from="+encodeURIComponent(first.range.from)+"&to="+encodeURIComponent(first.range.to):""));
+     if(next!==getProfile())return [];
+     if(first&&!sameSummaryScope(first,result,i))throw Error();
+     first??=result;pages.push(result.alerts);if(!result.hasMore)break;
+     if(i===4)warnings.push(v+" deadlines (partial)");
+    }
+   }catch{warnings.push(v+" deadlines")}
+   const combined=combineTaskAlerts(pages);
+   if(combined.total>combined.rows.length)warnings.push(v+" deadlines (earliest 20 shown)");
+   return combined.rows
+  })]);
+  const list=x.events||[],alerts=lists.flat();
+  if(next.proposalAccess)for(const a of x.approvals||[])alerts.push({proposal:a.id,label:(a.stage==="Signed"?"Signed proposal":"Contract change")+" · "+a.title,severity:"Review",date:a.date});
+  for(const e of list){
+   const a=e.actions||[];
+   for(const t of a){
+    if(t.status==="Blocked"||t.lane==="review"||t.lane==="assigned"||t.lane==="team"&&e.date<=today()){
+     alerts.push({...t,eventId:e.id,severity:t.status==="Blocked"?"Blocked":t.lane==="review"?"Review":t.lane==="team"?"Team":"Assigned"})
+    }
+   }
+   if(x.role==="Admin"&&a.some(t=>t.unassigned&&t.status==="Not started"))alerts.push({label:a.filter(t=>t.unassigned&&t.status==="Not started").length+" unassigned tasks",eventId:e.id,severity:"Allocate",allocate:true});
+   if(e.booking?.deposit===false&&e.booking.due&&e.booking.due<=today())alerts.push({label:"Deposit outstanding",eventId:e.id,severity:e.booking.due===today()?"today":"overdue",workspace:"finance",dueDate:e.booking.due});
+   if(["Needs review","Needs reprint"].includes(e.dispatch))alerts.push({label:"Warehouse · "+e.dispatch,eventId:e.id,severity:"Review",workspace:"dispatch"});
+  }
+  const priority=["Blocked","overdue","today","Review","Assigned","Team","Allocate"];
+  alerts.sort((a,b)=>priority.indexOf(a.severity)-priority.indexOf(b.severity));
+  return {events:list,role:x.role,alerts,warnings:[...x.issues||[],...warnings]};
+ }
+ async function badge(){
+  const who=getProfile(),n=++ticket;
+  if(!who?.portfolioRole)return;
+  try{const data=await load(who);if(n===ticket&&getProfile()===who)updateCount(data.alerts.length)}
+  catch{if(n===ticket)updateCount(0)}
+ }
+ async function open(next=getProfile(),page=mode,selected=""){
   const root=$("dashboard-portfolio-root");if(!root)return;
-  if(profile!==next){clear();profile=next;}
+  if(profile!==next){clear();profile=next}
+  mode=page;ticket++;
   const token=++epoch,active=()=>token===epoch&&profile===getProfile();
-  if(!next?.portfolioRole){root.hidden=true;root.replaceChildren();return;}
-  root.hidden=false;root.textContent="Loading your event portfolio…";
+  if(!next?.portfolioRole){root.hidden=true;root.replaceChildren();return}
+  root.hidden=false;root.textContent="Checking event records…";
   try{
-   const x=await call("/api/portfolio/events");if(!active())return;events=x.events||[];role=x.role;
-   if(role==="Admin"&&!config){const fresh=await call("/api/portfolio/config");if(!active())return;config=fresh;}
-   if(!events.some(e=>e.id===eventId))eventId=events.find(e=>e.pending>0&&e.date>=new Date().toISOString().slice(0,10))?.id||events.find(e=>e.pending>0)?.id||events[0]?.id||"";
-   await openEvent();
-  }catch(e){if(active()){root.textContent="Portfolio unavailable: "+e.message;fail(e);}}
+   const data=await load(next);if(!active())return;
+   events=data.events;role=data.role;deadlines=data.alerts;issues=data.warnings;updateCount(deadlines.length);
+   if(selected&&!events.some(e=>e.id===selected)){root.textContent="This event is unavailable for your account.";return}
+   eventId=selected||events.find(e=>e.id===eventId)?.id||events.find(e=>e.date>=today())?.id||events.at(-1)?.id||"";
+   if(mode==="overview"){
+    if(role==="Admin"&&!config){const fresh=await call("/api/portfolio/config");if(!active())return;config=fresh}
+    await openEvent();
+   }else renderTasks()
+  }catch(e){if(active()){root.textContent="Unable to load work · "+e.message;const retry=document.createElement("button");retry.textContent="Retry";retry.onclick=()=>open(next,page,selected);root.append(retry)}}
  }
  async function openEvent(){
   const id=eventId,token=++epoch,current=profile;
   view=null;
   if(!id)return renderTasks();
-  // Remove old event controls before loading another event.
-  const root=$("dashboard-portfolio-root");if(root)root.textContent="Loading selected event deliverables…";
-  try{const result=await call("/api/portfolio/event/"+encodeURIComponent(id));if(token!==epoch||current!==getProfile()||id!==eventId)return;view=result;renderTasks();}catch(e){if(token===epoch&&current===getProfile())fail(e);}
+  const root=$("dashboard-portfolio-root");root.textContent="Loading event…";
+  try{const result=await call("/api/portfolio/event/"+encodeURIComponent(id));if(token!==epoch||current!==getProfile()||id!==eventId)return;view=result;renderTasks()}catch(e){if(token===epoch&&current===getProfile())root.textContent=e.message}
  }
+ const route={event_sheet:"event",menu_client:"menu",allergen_review:"menu",venue_miseenplace:"event",staffing:"staffing",drinks_po:"drinks-po",cclg_po:"cclg",linen_po:"linen",ice_po:"ice",furniture_po:"furniture",blue_dispatch:"dispatch",green_packing:"kitchen",purple_packing:"kitchen",finance_extras:"finance",finance_billing:"finance"};
  function renderTasks(){
   const root=$("dashboard-portfolio-root");if(!root)return;
-  const eventOptions=events.map(e=>`<option value="${esc(e.id)}"${e.id===eventId?" selected":""}>${esc(e.no)} · ${esc(e.date)} · ${esc(e.venue)} · ${Number(e.pending||0)} outstanding</option>`).join("");
-  const tasks=view?.tasks||[],mine=tasks.filter(t=>t.isMine===true),filtered=showAll?tasks:mine;
-  const count=mine.filter(t=>t.record.status==="Completed").length;
-  const pending=events.reduce((n,e)=>n+Number(e.pending||0),0),assigned=events.filter(e=>e.pending>0);
-  const eventRows=assigned.map(e=>'<tr><td><button type="button" data-portfolio-event="'+esc(e.id)+'">'+esc(e.no)+'</button></td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+Number(e.pending||0)+'</td><td>'+Number(e.done||0)+' / '+Number(e.total||0)+'</td></tr>').join("");
+  const tasks=view?.tasks||[],links=[];
+  const button=(text,action,active=false)=>'<button type="button" class="workBtn" data-jump="'+(links.push(action)-1)+'"'+(active?' aria-current="page"':'')+'>'+esc(text)+'</button>';
+  const jump=(e,key)=>{
+   const target=route[key]||key;
+   if(!target)return openWork("overview",e.id);
+   if(["drinks-po","cclg","linen","ice","furniture"].includes(target))return eventWorkspaceTask(target,e);
+   return openSelectedEventTask(target,e)
+  };
+  const warning=[...new Set([...issues,...view?.issues||[]])];
+  let html='<div class="workHead"><h2>'+names[mode]+'</h2><nav>'+Object.keys(names).map(k=>button(names[k],()=>openWork(k,k==="overview"?eventId:""),mode===k)).join("")+button("Refresh",()=>open())+'</nav></div><p id="portfolio-live-status" role="status">'+(warning.length?'Incomplete checks · '+esc(warning.join(", ")):'')+'</p>';
+  const mount=()=>{
+   root.innerHTML=html;
+   root.querySelectorAll("[data-jump]").forEach(b=>b.onclick=async()=>{try{await links[+b.dataset.jump]()}catch(e){say(e.message)}});
+  };
+  const taskRow=(t,e)=>{
+   const level=t.severity||t.status,kind=level==="overdue"||level==="Blocked"?"urgent":level==="today"||level==="Review"?"attention":"";
+   return '<div class="workRow"><span class="workState '+kind+'">'+esc(({today:"Due today",overdue:"Overdue"})[level]||level)+'</span><div><strong>'+esc(t.label)+'</strong><small>'+esc([e.no,e.venue,date(e.date),t.owner,t.dueDate?"Due "+date(t.dueDate):t.due].filter(Boolean).join(" · "))+'</small></div><div>'+(t.proposal?button("Review proposal",()=>location.assign("/api/sales?case="+encodeURIComponent(t.proposal))):(!t.allocate?button("Open",()=>jump(e,t.workspace||t.key)):"")+button(t.allocate?"Assign":"Details",async()=>{
+    await openWork("overview",e.id);
+    if(mode!=="overview"||e.id!==eventId)return;
+    const panel=root.querySelector(".workAdvanced");if(!panel)return;
+    panel.open=true;const tr=[...root.querySelectorAll("[data-portfolio-task]")].find(n=>n.dataset.portfolioTask===t.key);
+    (tr||panel).scrollIntoView({block:"center"});tr?.querySelector("select:not(:disabled)")?.focus({preventScroll:true});
+   }))+'</div></div>'
+  };
+  if(mode!=="overview"){
+   const byId=new Map(events.map(e=>[e.id,e]));
+   let list=deadlines;
+   if(mode==="tasks"){
+    const all=events.flatMap(e=>(e.actions||[]).map(t=>({...t,eventId:e.id})));
+    const lanes={assigned:"Assigned to me",review:"To review",team:"Team queue"};
+    if(role==="Admin")lanes.other="All open";
+    if(!lanes[scope])scope="assigned";
+    const items=k=>all.filter(t=>k==="other"||t.lane===k);
+    html+='<nav class="workTabs">'+Object.entries(lanes).map(([k,label])=>button(label+" · "+items(k).length,()=>{scope=k;renderTasks()},scope===k)).join("")+'</nav>';
+    list=items(scope);
+   }
+   const sorted=list.map(t=>taskRow(t,byId.get(t.eventId)||{id:t.eventId,no:t.eventNo,date:t.date||t.dueDate}));
+   html+='<section class="workList">'+(sorted.slice(0,6).join("")||'<p>No open items here. Check the other queues for shared work.</p>')+(sorted.length>6?'<details><summary>Show '+(sorted.length-6)+' more</summary>'+sorted.slice(6).join("")+'</details>':'')+'</section>';
+   mount();return
+  }
+  if(!view){html+='<p>No accessible events.</p>';mount();return}
+  const e=view.event;
+  const groups=groupPortfolioTasks(tasks);
+  const booking=view.booking;
+  const steps=booking?[["Contract signed",booking.signed],...(booking.deposit===null?[]:[["Deposit received",booking.deposit]])]:[];
+  if(view.dispatch)steps.push(["Current dispatch list printed",view.dispatch==="Printed"]);
+  const total=tasks.length+steps.length,count=tasks.filter(done).length+steps.filter(x=>x[1]).length;
+  const percent=total?Math.round(100*count/total):0;
+  html+='<section class="workHero"><div><small>EVENT · '+esc(e.no)+'</small><h3>'+esc(e.venue)+'</h3><span>'+esc(date(e.date))+' · '+count+' of '+total+' checks resolved</span></div><div><strong>'+percent+'%</strong><progress max="100" value="'+percent+'"></progress></div><label>Choose event<select id="portfolio-event-select">'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===eventId?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select></label></section>';
+  if(steps.length)html+='<div class="workTabs">'+steps.map(([label,yes])=>'<span class="workState '+(yes?"good":"attention")+'">'+(yes?"✓ ":"Pending · ")+esc(label)+'</span>').join("")+'</div>';
+  html+='<div class="workGroups">'+groups.map(g=>{
+   const blocked=g.items.some(t=>t.record.status==="Blocked"),complete=g.resolved===g.items.length;
+   return '<details><summary><strong>'+esc(g.category)+'</strong><span class="workState '+(complete?"good":blocked?"urgent":"attention")+'">'+(blocked?"Blocked · ":"")+g.resolved+' / '+g.items.length+'</span></summary><progress value="'+g.resolved+'" max="'+g.items.length+'"></progress>'+g.items.map(t=>'<div class="workStep"><div>'+esc(t.label)+'<small>'+esc(t.evidence||t.record.status)+' · '+esc(t.ownerRole)+'</small></div>'+(route[t.taskKey]?button("Open",()=>jump(e,t.taskKey)):"")+'</div>').join("")+'</details>'
+  }).join("")+'</div>';
   const renderRow=t=>{
    const rec=t.record,owns=role==="Admin"||role===t.ownerRole,review=role==="Admin"||!!t.reviewerRole&&role===t.reviewerRole;
    const readOnly=t.canEdit!==true||rec.status==="Completed"&&!review;
    const allowed=statuses.filter(v=>v!=="Completed"||review||rec.status==="Completed").filter(v=>v!=="Not required"||owns||review);
    const people=role==="Admin"?(config?.accounts||[]).filter(u=>u.portfolioRole===t.ownerRole):[];
-   const assignedTo=role==="Admin"?'<select data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Role queue (unassigned)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':rec.assignedUserId?"Assigned team member":"Role queue";
+   const assignedTo=role==="Admin"?'<select '+(readOnly?'disabled ':'')+'data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Role queue (unassigned)</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':rec.assignedUserId?"Assigned team member":"Role queue";
    return `<tr data-portfolio-task="${esc(t.taskKey)}">
-    <td><strong>${esc(t.label)}</strong></td><td><span>${esc(t.ownerRole)}</span><small>Review: ${esc(t.reviewerRole||"Admin")}</small></td><td>${esc(t.dueLabel)}</td>
+    <td><strong>${esc(t.label)}</strong><small>${esc(t.evidence)}</small></td><td><span>${esc(t.ownerRole)}</span><small>Review: ${esc(t.reviewerRole||"Admin")}</small></td><td>${esc(t.dueLabel)}</td>
     <td><select data-portfolio-status="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
     <td>${assignedTo}</td><td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${(owns||review)&&!readOnly?"":" disabled"}></td>
     <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"} aria-label="Save ${esc(t.label)}">Save</button></td></tr>`;
   };
-  const groups=groupPortfolioTasks(filtered);
+
   const rows=groups.map(g=>'<tbody data-portfolio-category="'+esc(g.category)+'"><tr class="ops-portfolio-category"><th colspan="7" scope="rowgroup">'+esc(g.category)+' <small>'+g.resolved+'/'+g.items.length+' resolved</small></th></tr>'+g.items.map(renderRow).join("")+'</tbody>').join("");
-  root.innerHTML=`<div class="ops-work-header"><div><h3>My Portfolio · Event Deliverables</h3><p>Role: <strong>${esc(role||"Not assigned")}</strong> · Owner prepares; Reviewer confirms completion after checking.</p></div></div>
-    <div class="ops-portfolio-summary"><strong>${pending} outstanding tasks</strong><span>${assigned.length} event(s) requiring action · ${esc(role)}</span></div>
-    <details class="ops-portfolio-queue"${assigned.length?" open":""}><summary>My event activity list</summary><div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Event</th><th>Date</th><th>Venue</th><th>Outstanding</th><th>Resolved / total</th></tr></thead><tbody>${eventRows||'<tr><td colspan="5">No outstanding portfolio tasks.</td></tr>'}</tbody></table></div></details>
-    <div class="ops-work-tools"><label>Event<select id="portfolio-event-select">${eventOptions}</select></label>
-    <label><input id="portfolio-show-all" type="checkbox"${showAll?" checked":""}> Show other tasks</label>
-    <button type="button" id="portfolio-refresh">Refresh</button></div>
-    <div class="ops-portfolio-summary"><strong>${count} of ${mine.length} personal tasks verified complete</strong><span>${esc(view?.event?.no||"")} · ${esc(view?.event?.venue||"")} · ${esc(view?.event?.date||"")}</span></div>
-    <div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>
-    ${rows||'<tbody><tr><td colspan="7">No assigned tasks for this event.</td></tr></tbody>'}</table></div>
-    <p id="portfolio-live-status" class="ops-work-note" role="status"></p>
-    <p class="ops-work-note">Not started means no completion is verified. Optional tasks can be marked Not required with a reason. Saved-PO auto completion is not enabled.</p>`;
-  root.querySelectorAll("[data-portfolio-event]").forEach(b=>b.addEventListener("click",()=>{eventId=b.dataset.portfolioEvent;openEvent();}));
+  html+='<details class="workAdvanced"><summary>Advanced · Task Management</summary><p>Verified tasks follow the current source record. Review physical dispatch separately from printing.</p><div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>'+rows+'</table></div></details>';
+  mount();
   $("portfolio-event-select")?.addEventListener("change",e=>{eventId=e.target.value;openEvent();});
-  $("portfolio-show-all")?.addEventListener("change",e=>{showAll=e.target.checked;renderTasks();});
-  $("portfolio-refresh")?.addEventListener("click",()=>open());
   root.querySelectorAll("[data-portfolio-update]").forEach(b=>b.addEventListener("click",async()=>{
    const t=tasks.find(x=>x.taskKey===b.dataset.portfolioUpdate),tr=b.closest("tr"),current=profile,selected=eventId;
    const status=tr.querySelector("[data-portfolio-status]").value,note=tr.querySelector("[data-portfolio-note]").value;
@@ -135,9 +237,9 @@ export function mountPortfolioUI({call,$,say,getProfile=()=>null}){
     const payload={eventId,taskKey:t.taskKey,status,note,expectedRevision:t.record.revision};
     if(role==="Admin")payload.assignedUserId=tr.querySelector("[data-portfolio-assignee]").value||null;
     await call("/api/portfolio/task","POST",payload);
-    if(current!==getProfile()||selected!==eventId)return;await open();if(current===getProfile()&&selected===eventId&&$("portfolio-live-status"))$("portfolio-live-status").textContent=t.label+" · "+status+" saved.";
+    if(current!==getProfile()||selected!==eventId)return;await open();const panel=root.querySelector(".workAdvanced");if(panel)panel.open=true;if(current===getProfile()&&selected===eventId&&$("portfolio-live-status"))$("portfolio-live-status").textContent=t.label+" · "+status+" saved.";
    }catch(e){if(current===getProfile()&&selected===eventId){fail(e);b.disabled=false;}}
   }));
  }
- return {open,adminOpen,clear};
+ return {open,badge,adminOpen,clear};
 }

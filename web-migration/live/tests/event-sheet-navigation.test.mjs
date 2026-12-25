@@ -111,14 +111,13 @@ test("Fixed Event Sheet navigation isolates the active tab while retaining one l
 
 test("All normal logins open a single dashboard; Planning tabs never embed it",()=>{const app=text("../public/app.mjs"),css=text("../public/operations-theme.css");assert.match(app,/function openDashboardHome\(\)\{[\s\S]*?showTool\("dashboard-home"\);dashboard\.open\(signedIn\)/);assert.match(app,/else openDashboardHome\(\);/);assert.match(app,/\$\("open-dashboard"\)\.addEventListener\("click",\(\)=>openDashboardHome\(\)\)/);assert.doesNotMatch(app,/ops-planning-home-summary|\$\("dashboard-home"\)\.hidden\s*=/);assert.doesNotMatch(css,/ops-planning-home-summary/);});
 
-test("Event deliverables are hosted once within Weekly Planning and legacy navigation redirects",()=>{
+test("Dashboard, event readiness and assignments have distinct destinations",()=>{
  const page=text("../public/index.html"),app=text("../public/app.mjs"),dash=text("../public/operations-dashboard.mjs");
  assert.equal((page.match(/id="dashboard-portfolio-root"/g)||[]).length,1);
- assert.match(page,/<section id="planning-workspace"[^>]*><div id="planning-host"><\/div><section id="dashboard-portfolio-root"/);
- assert.doesNotMatch(page,/data-ops-module="portfolio"|id="ops-portfolio-workspace"/);
- assert.match(app,/\$\("dashboard-portfolio-root"\)\.hidden=true/);assert.match(app,/if\(signedIn\.portfolioRole\)\{\$\("dashboard-home"\)\.append\(\$\("dashboard-portfolio-root"\)\);void portfolioUI\.open\(signedIn\)/);
- assert.match(app,/if\(\["portfolio","tasks","my-tasks","allocation"\]\.includes\(workspace\)\)\{openDashboardHome\(\);return;\}/);
- assert.match(app,/if\(\["portfolio","tasks","my-tasks","allocation"\]\.includes\(workspace\)\)/);
+ assert.doesNotMatch(app,/dashboard-home".*append.*dashboard-portfolio-root/);
+ assert.match(app,/showTool\("dashboard-portfolio-root"\)/);
+ assert.match(app,/openWork\("tasks",planningEvent\)/);
+ assert.match(dash,/openWork\("notifications"\)/);
  assert.match(dash,/if\(module==="portfolio"\)return false/);
 });
 test("Dedicated staffing entry retains the permission-checked event shift editor and profile sources",()=>{
