@@ -70,13 +70,13 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    }catch(e){c.checked=!enabled;fail(e);}finally{c.disabled=false;}
   }));
  }
- let mode="tasks",scope="assigned",issues=[],deadlines=[],ticket=0;
+ let taskEvent="",mode="tasks",scope="assigned",issues=[],deadlines=[],ticket=0;
  const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London"}).format(new Date());
  const date=x=>/^\d{4}-\d\d-\d\d$/.test(x||"")?new Date(x+"T12:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"Date pending";
  const done=t=>["Completed","Not required"].includes(t.record.status);
  const names={overview:"Event Overview",tasks:"My Tasks",notifications:"Notifications"};
  function clear(){
-  epoch++;ticket++;scope="assigned";profile=null;events=[];eventId="";view=null;role="";config=null;deadlines=[];issues=[];
+  epoch++;ticket++;taskEvent="";scope="assigned";profile=null;events=[];eventId="";view=null;role="";config=null;deadlines=[];issues=[];
   const root=$("dashboard-portfolio-root");if(root){root.replaceChildren();root.hidden=true}
   const count=$("notice-count");if(count)count.hidden=true;$("ops-priorities-toggle")?.setAttribute("aria-label","Notifications");
  }
@@ -133,7 +133,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
  async function open(next=getProfile(),page=mode,selected=""){
   const root=$("dashboard-portfolio-root");if(!root)return;
   if(profile!==next){clear();profile=next}
-  mode=page;ticket++;
+  if(page!==mode)taskEvent="";mode=page;ticket++;
   const token=++epoch,active=()=>token===epoch&&profile===getProfile();
   if(!next?.portfolioRole){root.hidden=true;root.replaceChildren();return}
   root.hidden=false;root.textContent="Checking event records…";
@@ -177,6 +177,10 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    return '<div class="workRow"><span class="workState '+kind+'">'+esc(({today:"Due today",overdue:"Overdue"})[level]||level)+'</span><div><strong>'+esc(t.label)+'</strong><small>'+esc([e.no,e.venue,date(e.date),t.owner,t.dueDate?"Due "+date(t.dueDate):t.due].filter(Boolean).join(" · "))+'</small></div><div>'+(t.proposal?button("Review proposal",()=>location.assign("/api/sales?case="+encodeURIComponent(t.proposal))):(!t.allocate?button("Open",()=>jump(e,t.workspace||t.key)):"")+button(t.allocate?"Assign":"Details",async()=>{
     await openWork("overview",e.id);
     if(mode!=="overview"||e.id!==eventId)return;
+    if(!t.key&&!t.allocate){
+     root.querySelector(".workHero")?.scrollIntoView({block:"center"});
+     return;
+    }
     const panel=root.querySelector(".workAdvanced");if(!panel)return;
     panel.open=true;const tr=[...root.querySelectorAll("[data-portfolio-task]")].find(n=>n.dataset.portfolioTask===t.key);
     (tr||panel).scrollIntoView({block:"center"});tr?.querySelector("select:not(:disabled)")?.focus({preventScroll:true});
@@ -186,7 +190,9 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    const byId=new Map(events.map(e=>[e.id,e]));
    let list=deadlines;
    if(mode==="tasks"){
-    const all=events.flatMap(e=>(e.actions||[]).map(t=>({...t,eventId:e.id})));
+    if(!byId.has(taskEvent))taskEvent="";
+    html+='<select class="workFilter" aria-label="Filter tasks by event"><option value="">All events</option>'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===taskEvent?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select>';
+    const all=events.filter(e=>!taskEvent||taskEvent===e.id).flatMap(e=>(e.actions||[]).map(t=>({...t,eventId:e.id})));
     const lanes={assigned:"Assigned to me",review:"To review",team:"Team queue"};
     if(role==="Admin")lanes.other="All open";
     if(!lanes[scope])scope="assigned";
@@ -196,18 +202,20 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    }
    const sorted=list.map(t=>taskRow(t,byId.get(t.eventId)||{id:t.eventId,no:t.eventNo,date:t.date||t.dueDate}));
    html+='<section class="workList">'+(sorted.slice(0,6).join("")||'<p>No open items here. Check the other queues for shared work.</p>')+(sorted.length>6?'<details><summary>Show '+(sorted.length-6)+' more</summary>'+sorted.slice(6).join("")+'</details>':'')+'</section>';
-   mount();return
+   mount();
+   root.querySelector(".workFilter")?.addEventListener("change",ev=>{taskEvent=ev.target.value;renderTasks()});
+   return
   }
   if(!view){html+='<p>No accessible events.</p>';mount();return}
   const e=view.event;
   const groups=groupPortfolioTasks(tasks);
   const booking=view.booking;
-  const steps=booking?[["Contract signed",booking.signed],...(booking.deposit===null?[]:[["Deposit received",booking.deposit]])]:[];
+  const steps=booking?[["Contract signed",booking.signed],...(booking.deposit===null?[]:[[booking.deposit?"Deposit received":"Deposit outstanding",booking.deposit]])]:[];
   if(view.dispatch)steps.push(["Current dispatch list printed",view.dispatch==="Printed"]);
   const total=tasks.length+steps.length,count=tasks.filter(done).length+steps.filter(x=>x[1]).length;
   const percent=total?Math.round(100*count/total):0;
   html+='<section class="workHero"><div><small>EVENT · '+esc(e.no)+'</small><h3>'+esc(e.venue)+'</h3><span>'+esc(date(e.date))+' · '+count+' of '+total+' checks resolved</span></div><div><strong>'+percent+'%</strong><progress max="100" value="'+percent+'"></progress></div><label>Choose event<select id="portfolio-event-select">'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===eventId?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select></label></section>';
-  if(steps.length)html+='<div class="workTabs">'+steps.map(([label,yes])=>'<span class="workState '+(yes?"good":"attention")+'">'+(yes?"✓ ":"Pending · ")+esc(label)+'</span>').join("")+'</div>';
+  if(steps.length)html+='<div class="workTabs">'+steps.map(([label,yes])=>'<span class="workState '+(yes?"good":"attention")+'">'+(yes?"✓ ":label==="Deposit outstanding"?"":"Pending · ")+esc(label)+'</span>').join("")+'</div>';
   html+='<div class="workGroups">'+groups.map(g=>{
    const blocked=g.items.some(t=>t.record.status==="Blocked"),complete=g.resolved===g.items.length;
    return '<details><summary><strong>'+esc(g.category)+'</strong><span class="workState '+(complete?"good":blocked?"urgent":"attention")+'">'+(blocked?"Blocked · ":"")+g.resolved+' / '+g.items.length+'</span></summary><progress value="'+g.resolved+'" max="'+g.items.length+'"></progress>'+g.items.map(t=>'<div class="workStep"><div>'+esc(t.label)+'<small>'+esc(t.evidence||t.record.status)+' · '+esc(t.ownerRole)+'</small></div>'+(route[t.taskKey]?button("Open",()=>jump(e,t.taskKey)):"")+'</div>').join("")+'</details>'

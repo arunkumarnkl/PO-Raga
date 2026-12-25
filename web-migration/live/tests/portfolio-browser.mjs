@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fixture} from './account-fixture.mjs';
 import {portfolioRoute} from '../portfolio-allocation.mjs';
-const {env}=fixture({event:{staffing:{status:'Confirmed'}},proposal:{signature:{at:'2026-12-24'}}});
+const {env}=fixture({event:{staffing:{status:'Confirmed'}},proposal:{schedule:[{name:'Deposit',amount:25,due:'2020-01-01'}],signature:{at:'2026-12-24'}}});
 const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
 try{
  const page=await browser.newPage();
@@ -30,6 +30,10 @@ try{
  const root=page.locator('#dashboard-portfolio-root');
  assert.match(await root.innerText(),/Assigned to me.*0/);
  assert.equal(await root.locator('table').count(),0);
+ const filter=root.getByLabel('Filter tasks by event');
+ await filter.selectOption('event3');
+ assert.equal(await filter.inputValue(),'event3');
+ assert.equal(await root.locator('.workTabs [aria-current]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 87, 81)');
  await root.getByText('All open',{exact:false}).click();
  assert.equal(await root.locator('.workRow:visible').count(),6);
  await root.getByText('Details',{exact:true}).first().click();
@@ -45,6 +49,10 @@ try{
  await root.getByText('Notifications',{exact:true}).click();
  await root.getByText('unassigned tasks',{exact:false}).waitFor();
  assert.ok(Number(await page.locator('#notice-count').textContent())>0);
+ await root.locator('.workRow').filter({hasText:'Deposit outstanding'}).getByText('Details').click();
+ await root.locator('.workHero').waitFor();
+ assert.equal(await root.locator('.workAdvanced[open]').count(),0);
+ assert.equal(await root.locator('#portfolio-event-select').inputValue(),'event3');
  assert.deepEqual(errors,[]);
  console.log('Sample Event 3 overview, compact queues, details and notifications passed');
 }finally{await browser.close()}
