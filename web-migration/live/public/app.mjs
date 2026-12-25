@@ -701,7 +701,12 @@ async function showProfile(profile){
    say("This event task is unavailable for your account.");return;
   }
   if(workspace==="proposals"){if(profile.proposalAccess){location.assign("/api/sales");return;}say("Your account does not have Sales access. Contact your administrator.");openDashboardHome();return;}
-  if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
+  if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}
+   if(planningEvent&&query.get("section")==="client-portal"){
+    const root=$("ops-event-workspace");
+    root.querySelector('[data-ops-pro-tab="client-portal"]')?.click();
+    root.querySelector('[data-ops-client-review-result]')?.closest('section')?.scrollIntoView({block:"center"});
+   }return;}
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}
   if(workspace==="cclg"&&!$("open-cclg").hidden){await openPlanningPanel("CCLG",query.get("plan")||null);return;}
   // Legacy Venue settings links resolve once at sign-in, not on every Master Settings click.

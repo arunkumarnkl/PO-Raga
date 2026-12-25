@@ -1775,7 +1775,12 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   const {event}=planningContext;
   const actions=el("div");actions.className="po-planning-actions";
   if(onOpenPackages){const button=el("button","Drinks Packages");button.type="button";button.className="secondary";button.onclick=()=>{if(dirty&&!window.confirm("Open package selection? Save current PO edits first to retain them."))return;onOpenPackages(event);};actions.append(button);}
-  if(!event.approvedDrinksPackages){const note=el("span","Package approval pending");note.className="po-planning-warning";note.title="Legacy service modes remain available. Confirm the named package before issue.";actions.append(note);}
+  if(planningContext.mealSummary?.length){
+   const detail=el("details");detail.append(el("summary","Event Sheet · food & drinks"));
+   for(const line of planningContext.mealSummary)detail.append(el("p",line));
+   panel.append(detail);
+  }
+  if(!event.approvedDrinksPackages){const note=el("span",planningContext.contractPackage?"Contract drinks loaded · review before issue":"Package approval pending");note.className="po-planning-warning";note.title="Legacy service modes remain available. Confirm the named package before issue.";actions.append(note);}
   if(actions.childElementCount)panel.append(actions);
   if(planningContext.needsRefresh||planningContext.order?.stale&&!planningContext.apply){
    const button=el("button","Apply latest planning details");button.type="button";button.className="secondary";
@@ -1837,7 +1842,9 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   for(const meal of MEALS){const choice=selection.soft.find(x=>x.session===meal),mode=selection.alcohol&&(meal==="Dinner")?"Full":!choice||choice.packageId==="no-drinks"?"None":choice.packageId==="table-only"?"TableOnly":"Full";$("po-soft-"+meal).value=mode==="Full"?"yes":"no";$("po-table-only-"+meal).value=mode==="TableOnly"?"yes":"no";}
   $("po-alcohol-enabled").value=selection.alcohol?"yes":"no";showSoftPackage();showAlcohol();updateHallControls();renderSelection();markUnsaved();scheduleCalculation();$("po-standalone-package-status").textContent="Selection applied. Review mapped product quantities and recipes in calculation.";
  }
- function applyPlanningInputs({event:e,venue:v}){
+ function applyPlanningInputs({event:e,venue:v,contractPackage}){
+  const contract=!e.approvedDrinksPackages&&contractPackage;
+  if(contract)e={...e,approvedDrinksPackages:contract};
   const savedAddress=planningContext?.order&&cleanName(value("po-venue"))===cleanName(v.name)?value("po-delivery-address"):"";
   priorEventName=e.title||"";$("po-event-no").value=e.no;$("po-date").value=e.date;$("po-venue").value=v.name;
   useVenue();
@@ -1870,7 +1877,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   // planner-entered serving count or automatic guest-count multiplication.
   if(options?.recipes){options.recipes=options.recipes.filter(r=>!r.eventRecipeId);for(const r of e.approvedDrinksPackages?.customRecipes||[])if(!options.recipes.some(x=>x.name===r.name))options.recipes.push({name:r.name,category:r.type,eventRecipeId:r.id});}
   if(e.approvedDrinksPackages||previousPackagePlan){
-   standalonePackageSelection=null;
+   standalonePackageSelection=contract?{selection:contract.selection,masterRevision:contract.masterRevision,sessions:e.sessions}:null;
    const prefill=packagePOPrefill(e.approvedDrinksPackages,e.sessions,options);
    // The approved package is the authoritative serving choice. Preserve manual
    // quantity overrides and unrelated items; do not silently delete old selections.

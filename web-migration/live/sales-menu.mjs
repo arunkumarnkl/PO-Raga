@@ -29,6 +29,7 @@ function menuSummary(root,d){
   const plan=plans.find(p=>p.session===session),courses=plan?.courses||[];
   const box=el(wrap,'div',null,'reference-menu-column');
   el(box,'h4',[session,plan?.packageName,plan?.style].filter(Boolean).join(' · '));
+  if(plan?.itemsLater)el(box,'strong','Package only · choose dishes and drinks later in Event Sheet planning.');
   const dishes=food.filter(x=>x.session===session);
   const rows=[...dishes,...courses.filter(c=>!dishes.some(x=>x.course===c.course)).map(c=>({course:c.course}))];
   for(const group of groupCourses({dishes:rows.map(x=>({...x,service:courses.find(c=>c.course===x.course)?.style}))})){
@@ -90,7 +91,7 @@ function configureMeal(root,d,c,filter,course,editing,refresh){
   const style=service.value;
   const courses=structuredClone(menuConfig.defaults[style]||[{course:['Canapé','Live Station'].includes(style)?style:'Single Menu',style}]);
   for(const row of courses)row.limit=plan?.courses.find(x=>x.course===row.course)?.limit;
-  refresh(style?{session,style,courses}:null,true);
+  refresh(style?{session,style,courses,packageName:plan?.packageName}:null,true);
  };
  show(plan?.courses||[]);
 }

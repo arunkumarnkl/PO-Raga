@@ -79,11 +79,11 @@ function experience(d,r,hero,sections,controls){
  }),'sub');
 }
 function resourceLinks(root,r){
- const bar=fold(root,'Raga PO · Menu Builder, packages & cards');
+ if(!r?.event)return;
+ const bar=fold(root,'Planning & print tools');
  function open(parent,label,workspace,event=''){
   const link=el(parent,'a',label);link.href='/?'+new URLSearchParams({workspace,planningEvent:event});link.target='_blank';link.rel='noopener';el(parent,'span','   ·   ');
  }
- for(const [key,label] of [['food','Food menu cards'],['drinks','Drink menu cards'],['soft','Soft packages'],['alcohol','Alcohol packages']])open(bar,label,key);
  if(r?.event)for(const [i,key] of (r.data.planningIds||[r.event]).entries()){
   const row=el(bar,'div');el(row,'h3',i?r.data.functions[i-1].name:r.data.firstFunction||r.data.title);
   for(const [k,t] of [['menu','Menu Builder'],['packages','Drink selection'],['print','Menu Studio']])open(row,t,k,key)
@@ -91,6 +91,7 @@ function resourceLinks(root,r){
 }
 function bundleEditor(box,d,c,filter,match){
  const root=fold(box,'Package library · create or apply'),values={price:0,items:true};
+ root.open=true;
  const list=el(root,'div');
  field(root,'Include preselected dishes and drinks',values,'items','checkbox');
  if(meta.admin){field(root,'New package name',values,'name');
@@ -106,6 +107,7 @@ function bundleEditor(box,d,c,filter,match){
  if(meta.admin)btn(root,'Save meal as draft package',()=>save({name:values.name,price:values.price,menu:extract(d.menu,filter.session,'Meal',values.items)}),'sub');
  function paint(){
   list.replaceChildren();
+  if(!c.bundles?.length)p(list,'No packages saved yet. Build a meal using Food menu and Drinks.');
   for(const b of c.bundles||[]){
    const card=fold(list,b.name+' · '+gbp(b.price)+' per guest'+(b.published?'':' · Draft'));
    menuSummary(card,b);
@@ -114,12 +116,31 @@ function bundleEditor(box,d,c,filter,match){
     if(!confirm('Replace menu and drinks for '+filter.session+'? Review package charges before continuing.'))return;
     const patch=extract(b.menu,'Meal',filter.session,values.items);
     patch.plans[0].packageName=b.name;
+    if(!values.items)patch.plans[0].itemsLater=true;
     for(const k in patch)d.menu[k]=[...(d.menu[k]||[]).filter(v=>v.session!==filter.session),...patch[k]];
     match(b)
    })
   }
  }
  paint()
+}
+function setLater(menu,session,later){
+ const plan=menu.plans?.find(p=>p.session===session);
+ if(!plan)return;
+ if(!later){delete plan.itemsLater;return}
+ plan.itemsLater=true;
+ menu.food=menu.food.filter(v=>v.session!==session);
+ for(const drink of menu.drinks)if(drink.session===session){drink.groups=[];drink.items=[]}
+}
+function applyPackageChoices(d,v){
+ for(const c of v.packageChoices||[]){
+  if(c.plan){
+   d.menu.plans=[...(d.menu.plans||[]).filter(x=>x.session!==c.session),structuredClone(c.plan)];
+   d.menu.drinks=[...d.menu.drinks.filter(x=>x.session!==c.session),...structuredClone(c.drinks)];
+  }
+  setLater(d.menu,c.session,true);
+ }
+ for(const i of v.selections||[])if(!i.items||i.items.length)setLater(d.menu,i.session,false)
 }
 function useServices(d,services){
  for(const v of services||[]){
@@ -140,16 +161,18 @@ function reviewUpdate(root,d,r,act){
   results.replaceChildren();menuSummary(results,draft);
   summary.textContent='Guest price difference at agreed rates · '+gbp(Math.max(0,estimate(d,rows)))+' · Check package and staff charges separately.';
  }
+ box.classList.add('reviewAmend');
  function setup(){
-  refresh();picker.replaceChildren();choices(picker,draft,draft.menu,true,refresh,null)
+  refresh();picker.replaceChildren();const editor=choices(picker,draft,draft.menu,true,refresh,null);
+  box.buildMeal=(part,row)=>editor.open(row,part);box.focusRow=eventId=>{const i=d.planningIds?.indexOf(eventId);return i>0?draft.functions[i-1]:draft.sessions[0]}
  }
  for(const v of d.requests||[])if(v.ratings?.length){
   const feedback=fold(box,'Tasting · '+date(v.at));
   for(const item of v.ratings)p(feedback,(item.favourite?'♥ ':'')+item.name+' · '+(item.score?'★'.repeat(item.score):'Favourite'));
   p(feedback,'Only requested course selections are applied. Review the ratings before submitting any change.')
  }
- for(const v of d.requests||[])if(v.afterSignature&&(v.selections?.length||v.services?.length))btn(box,'Apply selections · '+date(v.at),()=>{
-  useServices(draft,v.services);
+ for(const v of d.requests||[])if(v.afterSignature&&(v.selections?.length||v.services?.length||v.packageChoices?.length))btn(box,'Apply selections · '+date(v.at),()=>{
+  useServices(draft,v.services);applyPackageChoices(draft,v);
   for(const item of v.selections){
    const k=item.items?'drinks':'food',match=x=>item.session===x.session&&(item.items?item.type===x.type:item.course===x.course);
    draft.menu[k]=draft.menu[k].filter(x=>!match(x)).concat(v.selections.filter(x=>!!x.items===!!item.items&&match(x)));

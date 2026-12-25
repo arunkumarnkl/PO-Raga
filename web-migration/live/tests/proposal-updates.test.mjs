@@ -71,3 +71,30 @@ test('Event 3 · reviewed amendment, Director release, client consent, locked Pl
  const d={sessions:[{name:'Tea',pax:50}],lines:[{basis:'Per guest',meal:'Tea',price:100}]};
  assert.equal(estimate(d,[{name:'Tea',pax:40}]),0);assert.equal(estimate(d,[{name:'Tea',pax:55}]),500);
 });
+
+import {eventMenu} from '../sales.mjs';
+import {contractPOInputs} from '../drinks-package-api.mjs';
+test('Package only signature retains allowances. Named dishes transfer without re-entry and cannot be silently deferred',async t=>{
+ for(const named of [true,false]){
+  const {db,api,data,env}=sales();t.after(()=>db.close());
+  const session='Dinner',course='Single Menu',c=await api({action:'catalogue'});
+  data.menu={plans:[{...plan,session,packageName:'Gold'}],food:named?[{...c.dishes[0],session,course}]:[],drinks:[]};
+  const {id}=await api({action:'save',data});
+  const {code,link}=await api({action:'share',id,rev:1});
+  const guest={id,token:link.split('/').at(-1),code};
+  const sign={...guest,action:'sign',rev:2,accept:true,name:data.client,email:data.email};
+  if(named)assert.ok((await api({...sign,later:[session]},{})).error);
+  const signed=await api({...sign,later:named?[]:[session]},{});assert.ok(signed.ok,signed.error);
+  const {snapshot}=await api({...guest,action:'contract'},{});
+  const handoff=eventMenu(snapshot,0);
+  assert.equal(!!snapshot.menu.plans[0].itemsLater,!named);
+  assert.match(handoff.mealInstructions[0].note,/Gold.*up to 4/);
+  assert.deepEqual(handoff.menus.flatMap(m=>m.dishes),named?['Pea samosa']:[]);
+  const event={id:'example'};
+  db.exec('CREATE TABLE IF NOT EXISTS ops_event_sheet(event_id TEXT,payload TEXT)');
+  db.prepare('INSERT INTO ops_event_sheet(event_id,payload) VALUES(?,?)').run(event.id,JSON.stringify(handoff));
+  const po=await contractPOInputs(env.DB,{event});
+  assert.deepEqual(po.mealSummary||[],named?['Dinner · Single Menu · Pea samosa']:[]);
+  assert.deepEqual(await contractPOInputs(env.DB,{event,order:{id:'locked'}}),{});
+ }
+});

@@ -1881,11 +1881,12 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  }
  if(eventPath&&method==="GET"){
    const data=await getPlanningEvent(db,eventPath[1]);if(!data)return fail("PLANNING_EVENT_NOT_FOUND",404);
-   if(admin)return json({ok:true,...data,financeExtraDemand:(await readOperationalExtras(db,data.event.id)).filter(x=>x.target==="Drinks"),iceReview:E.iceAvailabilityReview(data.event,data.venue)});
+   const mealInputs=async()=> (await import('./drinks-package-api.mjs')).contractPOInputs(db,data);
+   if(admin)return json({ok:true,...data,...await mealInputs(),financeExtraDemand:(await readOperationalExtras(db,data.event.id)).filter(x=>x.target==="Drinks"),iceReview:E.iceAvailabilityReview(data.event,data.venue)});
    if(access.role!=="Planner"||access.exclusive)return fail("ROLE_FORBIDDEN",403);
    if(!plannerOwnsEvent(session,data.event))return fail("PLANNING_EVENT_NOT_FOUND",404);
    const financeExtraDemand=(await readOperationalExtras(db,data.event.id)).filter(x=>x.target==="Drinks");
-   if(!data.order)return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:null,financeExtraDemand,iceReview:E.iceAvailabilityReview(data.event,data.venue)});
+   if(!data.order)return json({ok:true,...await mealInputs(),event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:null,financeExtraDemand,iceReview:E.iceAvailabilityReview(data.event,data.venue)});
    const owner=await db.prepare("SELECT created_by FROM po_orders WHERE id=?").bind(data.order.id).first();
    if(owner?.created_by!==session.id)return fail("ROLE_FORBIDDEN",403);
    return json({ok:true,event:poEventView(data.event),venue:data.venue,stamp:data.stamp,order:data.order,financeExtraDemand,iceReview:E.iceAvailabilityReview(data.event,data.venue)});

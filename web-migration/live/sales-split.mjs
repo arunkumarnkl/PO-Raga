@@ -30,7 +30,7 @@ body.splitProposal{height:100dvh;display:grid;grid-template-columns:minmax(0,3fr
 .liveTop label{margin:0 0 0 auto;display:flex;align-items:center;gap:6px}
 .liveTop select{font-size:14px;padding:5px;width:auto}
 .liveSwitch{display:none;margin-left:auto}
-@media(max-width:1000px){
+@media(max-width:819px){
  body.splitProposal{grid-template-columns:minmax(0,1fr)}
  .liveSwitch{display:flex;gap:4px}.liveSwitch button{padding:6px;margin:0;font-size:13px;min-height:34px}
  .livePane{grid-area:3/1;border:none}
@@ -38,18 +38,77 @@ body.splitProposal{height:100dvh;display:grid;grid-template-columns:minmax(0,3fr
  .splitProposal>header{flex-wrap:wrap;font-size:12px;padding:5px}.splitProposal>header strong{font-size:18px}
  .liveTop{padding:6px;font-size:14px}.liveTop label{margin:0}
 }
+ .mealActions,.sectionTitles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.mealActions button,.sectionTitles button{font-size:13px;padding:7px 3px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.sectionTitles button{border-color:#bfaa76;color:#154349;background:#fffcf5;font-weight:600}
+.sectionTitles button:hover,.sectionTitles button:focus{background:#e8d6ad}
+.editJump{display:grid;gap:4px}
+.editJump label{margin:0;white-space:normal}
+.editJump select{min-width:0;flex:1}
+.splitProposal>main{scroll-padding-top:128px;grid-column:1}
+.splitProposal .sessionBuilder,.reviewRail .sessionBuilder{border-top:2px solid #be9e5d;padding-top:8px}
+.sessionBuilder [hidden]{display:none!important}
+.sessionBuilder .scroll .line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px}
+.sessionBuilder .grid{grid-template-columns:minmax(0,1fr)}
+.reviewRail{min-width:0;padding:10px;overflow-wrap:anywhere}
+.reviewRail .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+.reviewRail :is(article,details,section){padding:10px}
+.reviewRail :is(button,input,select,textarea){font-size:14px;padding:7px;min-width:0}
+.reviewRail :is(h1,h2,h3){font:normal 22px Georgia,serif;color:#174e4c}
+.reviewRail .toolbar{flex-wrap:wrap}
+.reviewRail .salesPortal{background:#fffdf6;border:1px solid #cdb57d;border-top:3px solid #17605b;margin:10px 0}
+.salesPortal p{margin:5px 0;font-size:13px}
+.salesPortal h2{margin:0 0 6px}
+.salesPortal input{width:100%}
+.reviewRail .privateEstimate{font-size:14px}
+@media screen and (min-width:820px){
+ body.savedLayout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);grid-template-rows:auto auto minmax(0,1fr);height:100dvh;overflow:hidden}
+ .savedLayout>header,.savedLayout>#notice{grid-column:1/-1;width:100%;max-width:none;padding:8px 16px}
+ .savedLayout>#notice{grid-row:2}
+ .savedLayout>main{grid-area:3/2;min-width:0;width:100%;max-width:none;margin:0;overflow:auto;background:#fffcf7;scroll-padding:14px}
+ .reviewRail{grid-area:3/1;overflow:auto;border-right:1px solid #b99e63;scroll-padding:10px}
+ .reviewRail>.sectionTitles{position:sticky;top:-10px;z-index:2;background:#f5f2ea;padding:8px 0}
+ .savedLayout main>.toolbar{background:white}
+}
+@media(max-height:620px){.editJump,.splitProposal main .actions{position:static}}
 @media print{body.splitProposal{display:block;height:auto;overflow:visible}.livePane,.liveSwitch{display:none}}
 `;
 export const splitCode=String.raw`
 let closeSplit=()=>{};
-function splitEditor(snapshot){
+function reviewLayout(r){
+ const body=document.body,rail=el(body,'aside',null,'screen reviewRail');
+ body.classList.add('savedLayout');main.before(rail);
+ const controls=main.querySelector('.toolbar');
+ const amend=main.querySelector('.reviewAmend');
+ const links=el(rail,'nav',null,'sectionTitles');links.setAttribute('aria-label','Proposal sections');
+ const jump=(name,selector)=>btn(links,name,()=>main.querySelector(selector)?.scrollIntoView({block:'start'}),'sub');
+ jump('Overview','.hero');jump('Timeline','#event-agenda');jump('Charges','.chargeSummary');
+ const d=r.data;
+ const go=async part=>{
+  if(r.write&&!d.signature)return edit(structuredClone({...d,staffBudget:r.staffBudget}),false,{part});
+  if(amend){amend.open=true;return amend.buildMeal(part)}
+  const menu=main.querySelector('#agreed-menu');
+  if(menu)menu.scrollIntoView({block:'start'});
+  alertUser(d.signature?'Only the assigned planner or Operations can submit a change. Complete any pending amendment first.':'Open with an assigned Sales login to edit this meal.')
+ };
+ for(const [label,part] of [['Food menu','food'],['Drinks','drinks'],['Packages','library']])btn(links,label,()=>go(part),'sub reviewMenu');
+ el(rail,'h1',d.title);
+ rail.append(...[main.querySelector('.workspaceTabs'),main.querySelector('#salesPortal'),controls].filter(Boolean));
+ for(const node of main.querySelectorAll(':scope>details.screen'))rail.append(node);
+ const actions=document.getElementById('staffActions');if(actions)rail.append(actions);
+ closeSplit=()=>{rail.remove();body.classList.remove('savedLayout');closeSplit=()=>{}};
+}
+function splitEditor(snapshot,builder){
  const body=document.body;body.classList.add('splitProposal');
  const switches=el(document.querySelector('body>header'),'div',null,'liveSwitch');
  const shortcuts=el(main,'div',null,'editJump');
+ const titles=el(shortcuts,'nav',null,'sectionTitles');titles.setAttribute('aria-label','Proposal editor sections');
  const jumpTo=field(shortcuts,'Go to',{},'index','select',[['','Select an input section']]);
  main.querySelector('.workspaceTabs').after(shortcuts);
  const groups=[...main.children].filter(x=>x.tagName==='SECTION'&&x.querySelector('h2'));
  groups.forEach((section,i)=>jumpTo.add(new Option(section.querySelector('h2').textContent,String(i))));
+ for(const [label,title] of [['Details','Event details'],['Meals','Meal sessions'],['Charges','Proposal charges']])btn(titles,label,()=>groups.find(x=>x.querySelector('h2').textContent===title)?.scrollIntoView({block:'start'}),'sub');
+ for(const [title,part] of [['Food menu','food'],['Drinks','drinks'],['Packages','library']])btn(titles,title,()=>builder.open(null,part),'sub');
  jumpTo.onchange=()=>{if(jumpTo.value!=='')groups[Number(jumpTo.value)].scrollIntoView({block:'start'});jumpTo.value=''};
  const pane=el(body,'aside',null,'livePane'),top=el(pane,'div',null,'liveTop');
  el(top,'strong','Live client preview');
@@ -58,7 +117,7 @@ function splitEditor(snapshot){
  const picker=field(top,'Show',view,'part','select',['Overview','Menu & drinks','Arrangements','Cost summary','Payments','Terms & signing']);
  const frame=el(pane,'iframe');frame.title='Live client preview';
  let timer,ready=false,last='',next='',cache=new Map();
- const mobile=matchMedia('(max-width:1000px)');
+ const mobile=matchMedia('(max-width:819px)');
  function show(active){
   body.classList.toggle('showLive',active);left.className=active?'sub':'';right.className=active?'':'sub';
   left.setAttribute('aria-pressed',String(!active));right.setAttribute('aria-pressed',String(active));
@@ -87,26 +146,27 @@ function splitEditor(snapshot){
     const y=frame.contentWindow.scrollY;
     frame.contentWindow.showDraft(r,mediaRead,rev);
     last=key;
-    if(next){picker.value=view.part=next;jump()}
-    else frame.contentWindow.scrollTo(0,y);
+    if(!next)frame.contentWindow.scrollTo(0,y);
    }
+   if(next){picker.value=view.part=next;jump()}
    next='';status.textContent='Draft · read only';
   }catch{status.textContent='Check the draft fields'}
  }
  function schedule(e){
   const title=e?.target?.closest('section')?.querySelector('h2')?.textContent||'';
-  if(e?.type==='input'||e?.type==='change'){
+  if(e?.type==='previewMeal'||e?.target?.closest('.sessionBuilder'))next='Menu & drinks';
+  else if(e?.type==='input'||e?.type==='change'){
    next=e.target.closest('[data-venue-plan]')?'Arrangements':title==='Food menu & drinks packages'?'Menu & drinks':/charges|Event package|Additional functions/.test(title)?'Cost summary':title==='Payment schedule'?'Payments':title==='Event details'?'Overview':'';
   }
   clearTimeout(timer);timer=setTimeout(paint,220)
  }
  frame.onload=()=>{ready=typeof frame.contentWindow.showDraft==='function';if(ready)paint();else status.textContent='Refresh to reload the preview'};
  frame.src='/api/sales?draftPreview';
- for(const type of ['input','change','click'])main.addEventListener(type,schedule);
+ for(const type of ['input','change','click','previewMeal'])main.addEventListener(type,schedule);
  mobile.addEventListener('change',paint);
  closeSplit=()=>{
   clearTimeout(timer);mobile.removeEventListener('change',paint);cache.clear();
-  for(const type of ['input','change','click'])main.removeEventListener(type,schedule);
+  for(const type of ['input','change','click','previewMeal'])main.removeEventListener(type,schedule);
   pane.remove();switches.remove();body.classList.remove('splitProposal','showLive');closeSplit=()=>{};
  };
 }

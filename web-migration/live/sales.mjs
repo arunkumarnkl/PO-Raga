@@ -252,6 +252,13 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,bundles,version:version+1})
   }
   const assigned=planner?new Set((await all("SELECT json_extract(j.value,'$.id') id FROM weekly_planning_state w,json_each(w.payload,'$.events') j WHERE json_extract(j.value,'$.plannerId')=?",session.planner_contact_id)).map(v=>v.id)):new Set();
+  if(!client&&action==='linkedBooking'&&(reviewer||sales)){
+   const event=str(x.eventId,64);
+   const found=await all("SELECT id,owner,event_id FROM sales_cases WHERE stage='Confirmed' AND (event_id=? OR EXISTS(SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 2",event,event);
+   const hit=found[0];
+   check(found.length===1&&(admin||manager||assigned.has(hit.event_id)||sales&&hit.owner===actor),'Assigned proposal unavailable',403);
+   return res({ok:true,id:hit.id})
+  }
   if(!client&&action==='list'){
    const inbox=director?await all(`SELECT s.id,s.rev,s.updated,json_extract(s.data,'$.title') title,json_extract(s.data,'$.date') date,
     json_extract(q.value,'$.quote.revision') proposalRev,json_extract(q.value,'$.quote.description') description,
@@ -284,7 +291,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const limited=!client&&!sales&&!finance&&!director;
   if(action==='catalogue'&&(sales||client||reviewer)){
    const bundles=(await settings(db)).config.bundles||[];
-   return res({ok:true,...await catalogue(db),bundles:client?bundles.filter(v=>v.published).map(({name,price})=>({name,price})):admin?bundles:bundles.filter(v=>v.published)});
+   return res({ok:true,...await catalogue(db),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
   }
   if(limited)check(['milestones','open','reviewChange','catalogue','media'].includes(action)&&canReview,'Review access only',403);
   if(action==='media'){
@@ -356,7 +363,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(client&&action==='open'&&row.stage==='Shared'){await sql("UPDATE sales_cases SET stage='Viewed' WHERE id=? AND stage='Shared' AND rev=?",id,row.rev).run();row.stage='Viewed'}
    const gallery=action!=='updates'&&mediaIds(d).length?await all(accountsEnabled?"SELECT g.id,g.description,g.course,g.venue,i.focus,i.kind,CASE WHEN i.kind='youtube' THEN i.source END source,CASE WHEN i.source='AI' THEN 1 ELSE 0 END ai FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id WHERE g.id IN (SELECT value FROM json_each(?))":"SELECT id,description,course,venue FROM sales_gallery WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(mediaIds(d))):[];
    const released=[],bulletins=[...d.alerts||[]];
-   if(linkedPortal&&row.stage==='Confirmed'&&d.signature){
+   if((linkedPortal||write&&clientCollaborationEnabled(url.origin,env))&&row.stage==='Confirmed'&&d.signature&&row.invitation){
     const ids=d.planningIds?.length?d.planningIds:[row.event_id];
     const targets=await Promise.all(ids.map(async(eventId,i)=>({menu:'unified-draft:'+eventId,binding:await hash(JSON.stringify([id,eventId,row.invitation])),i})));
     const available=await all(`SELECT DISTINCT json_extract(t.value,'$.i') AS idx,l.id releaseKey FROM json_each(?) t JOIN ms_client_links l ON l.menu_event_id=json_extract(t.value,'$.menu')
@@ -431,6 +438,14 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   }
   if(client&&action==='sign'){
    check(['Shared','Viewed'].includes(row.stage)&&!d.signature&&x.accept===true&&str(x.name).length>=2&&x.email?.trim().toLowerCase()===d.email.toLowerCase(),'Check the signer, email and acceptance');
+   if(x.later){
+    const later=list(x.later,39);
+    for(const name of later){
+     const plan=d.menu?.plans?.find(p=>p.session===name);
+     check(plan&&!d.menu.food.some(v=>v.session===name)&&!d.menu.drinks.some(v=>v.session===name&&v.items.length),'Send proposed menu changes for review first');
+     plan.itemsLater=true
+    }
+   }
    const signature={name:str(x.name),email:d.email,at:now(),revision:row.rev,agreement:'I accept this proposal, payment schedule and terms.',documentHash:await hash(JSON.stringify(visible(d)))};
    await persist('Signed',{...d,signature});return res({ok:true,id});
   }
@@ -439,7 +454,22 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const choices=list(x.choices).map(i=>{check(Number.isInteger(i)&&d.lines[i]?.extra);return i});
    check(new Set(choices).size===choices.length,'Remove repeated extras');
    const selections=await validatePicks(db,d,x);
-   const details=[],seen=new Set();
+   const details=[],seen=new Set(),packageChoices=[];
+   for(const v of list(x.packageChoices||[],39)){
+    const session=str(v.session,180),key='package:'+session;
+    check(mealRows(d).some(m=>m.name===session)&&!seen.has(key)&&!selections.some(q=>q.session===session&&(!q.items||q.items.length)),'Choose a package or individual items for this meal');
+    seen.add(key);
+    const b=v.bundleId?(await settings(db)).config.bundles?.find(p=>p.published&&p.id===v.bundleId):null;
+    check(b||(!v.bundleId&&d.menu?.plans?.some(p=>p.session===session)),'Check the selected package');
+    const choice={session};
+    if(b){
+     choice.plan={...b.menu.plans[0],session,packageName:b.name,itemsLater:true};
+     choice.drinks=b.menu.drinks.map(m=>({...m,session,groups:[],items:[]}));
+     check(!selections.some(q=>q.session===session),'Select drinks separately after the package is agreed');
+    }
+    packageChoices.push(choice);
+    details.push(session+' · '+(b?b.name+' · £'+(b.price/100).toFixed(2)+' per guest':'Current package')+' · Choose items later in Planning')
+   }
    for(const item of list(x.staff||[],100)){
     const f=[d,...d.functions||[]][item.index],k=item.index+'-'+item.role;
     check(Number.isInteger(item.index)&&f&&roles.some(([name])=>name===item.role)&&!seen.has(k)&&Number.isInteger(item.qty)&&item.qty>=1&&item.qty<=100,'Check additional staff quantities');
@@ -462,7 +492,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    for(const v of ratings)details.push('Tasting · '+v.name+(v.score?' · '+v.score+'/5':'')+(v.favourite?' · Favourite':''));
    const text=[...details,x.section&&x.section!=='General'?'Regarding '+str(x.section,40):'',str(x.text,3000)].filter(Boolean).join('\n');
    check(text||selections.length||choices.length,'Select an option or enter a change');
-   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(ratings.length?{ratings}:{}),...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
+   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(packageChoices.length?{packageChoices}:{}),...(ratings.length?{ratings}:{}),...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
    return res({ok:true,id});
   }
   if(action==='reply'&&write){
@@ -670,7 +700,7 @@ async function readPlans(db,d,plans){
   check(courses.length&&normalizeSessionService({style,courseSelection:courses.map(({course,style})=>({course,style}))}),'Select valid courses and service types');
   if(!requiresCourseSelection(style))check(courses.length===1&&courses[0].style===style&&courses[0].course===(['Canapé','Live Station'].includes(style)?style:'Single Menu'),'Check single service');
   const packageName=str(p.packageName,80);
-  return {session,style,courses,...(packageName?{packageName}:{})};
+  return {session,style,courses,...(p.itemsLater===true?{itemsLater:true}:{}),...(packageName?{packageName}:{})};
  });
 }
 async function validatePicks(db,d,x){
@@ -713,6 +743,7 @@ async function includeMenu(db,d,picks){
  const selected=await validatePicks(db,d,picks);
  if(!selected.length&&!plans.length)return;
  d.menu={...(plans.length?{plans}:{}),food:selected.filter(x=>!x.items),drinks:selected.filter(x=>x.items)};
+ for(const plan of plans)if(plan.itemsLater)check(!d.menu.food.some(v=>v.session===plan.session)&&!d.menu.drinks.some(v=>v.session===plan.session&&v.items.length),'Untick package only before adding items');
  for(const p of d.menu.drinks){
   const same=d.menu.drinks.filter(x=>x.type===p.type&&(x.session===p.session||p.type==='alcohol'&&d.sessions.some(m=>m.name===x.session)&&d.sessions.some(m=>m.name===p.session)));
   check(same.length===1,'Choose one soft package per meal and one alcohol package per function.')
@@ -726,8 +757,8 @@ export function eventMenu(d,i){
  for(const plan of d.menu.plans||[]){
   const session=meal(plan);if(!session)continue;
   const limits=plan.courses.filter(c=>c.limit).map(c=>c.course+' up to '+c.limit);
-  if(plan.packageName)mealInstructions.push({session,note:'Package · '+plan.packageName});
-  if(limits.length)mealInstructions.push({session,note:'Proposal dish limits · '+limits.join(' · ')});
+  const note=[plan.packageName&&'Package · '+plan.packageName,limits.length&&'Proposal dish limits · '+limits.join(' · '),plan.itemsLater&&'Package only · select items in Planning'].filter(Boolean).join(' · ');
+  if(note)mealInstructions.push({session,note});
  }
  for(const x of d.menu.food){
   const session=meal(x);if(!session)continue;

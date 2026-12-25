@@ -490,20 +490,42 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
 }
 
 // A signed selection pre-fills the editor only. Saved drafts and approvals take priority.
-export async function proposalDrinks(db,event,revision){
+export async function proposalDrinks(db,event,revision,itemsOnly=false){
  const row=await db.prepare("SELECT json_extract(data,'$.menu.drinks') drinks,json_extract(data,'$.planningIds') ids,json_extract(data,'$.functions') functions FROM sales_cases WHERE stage='Confirmed' AND (event_id=? OR EXISTS (SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 1").bind(event.id,event.id).first();
  if(!row?.drinks)return null;
  const i=row.ids?JSON.parse(row.ids).indexOf(event.id):0;
  const f=i>0?JSON.parse(row.functions)[i-1]:null;
  const result={soft:[],special:[],alcohol:null};
  for(const x of JSON.parse(row.drinks)){
-  if(x.revision!==revision)continue;
+  if(x.revision!==revision){if(itemsOnly)return null;continue}
   if(f&&x.session!==String(i+1).padStart(2,'0')+' · '+f.name+' · '+f.meal)continue;
   const session=f?f.meal:x.session;
   if(!event.sessions.some(s=>s.name===session))continue;
+  if(itemsOnly&&(!x.items?.length||x.type==='alcohol'&&result.alcohol||x.type==='soft'&&result.soft.some(r=>r.session===session)))return null;
   const pick={packageId:x.id,selected:Object.fromEntries(x.groups.map(g=>[g.id,g.labels]))};
   if(x.type==='alcohol')result.alcohol=pick;
   if(x.type==='soft')result.soft.push({...pick,session})
  }
  return result.alcohol||result.soft.length?result:null
+}
+
+export async function contractPOInputs(db,{event,order}){
+ if(order||event.approvedDrinksPackages)return {};
+ try{
+  const sheet=await db.prepare('SELECT payload FROM ops_event_sheet WHERE event_id=?').bind(event.id).first();
+  if(!sheet)return {};
+  const {menus=[],packageNotes=''}=JSON.parse(sheet.payload);
+  const summary=menus.filter(m=>Array.isArray(m.dishes)&&m.dishes.length).map(m=>[m.session,m.course,...m.dishes].join(' · '));
+  if(packageNotes)summary.push(packageNotes);
+  const context=summary.length?{mealSummary:summary}:{};
+  if(!packageNotes||await db.prepare('SELECT revision FROM ops_drinks_package_requests WHERE event_id=?').bind(event.id).first())return context;
+  try{
+   const master=await packageMaster(db),selection=await proposalDrinks(db,event,master.revision,true);
+   if(!selection)return context;
+   const options=await packageOptions(db);
+   const plan=buildApprovedPackagePlan(selection,addRecipeChoices(master.packages,options),event.sessions,{...options,requests:[]});
+   if(plan.missing.length||!plan.items.length||plan.selection.special.length)return context;
+   return {...context,contractPackage:{...plan,masterRevision:master.revision}};
+  }catch{return context}
+ }catch{return {}}
 }

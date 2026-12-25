@@ -84,10 +84,15 @@ try{
  await page.getByLabel('Wine waiter £ per hour').first().fill('25');
  await page.getByLabel('Wine waiter hours').first().fill('4');
  await page.getByLabel('Insurance provided by Ragasaan · verified scope and limits').first().fill('QA cover reference');
- await click('Browse the food menu & drinks packages');
- await click('Load available choices');
- await page.getByRole('combobox',{name:'Meal',exact:true}).selectOption({index:1});
+ await page.getByRole('button',{name:'Build food menu',exact:true}).last().click();
+ const mealPicker=page.getByRole('combobox',{name:'Meal',exact:true});
+ await mealPicker.waitFor();
+ assert.equal(await mealPicker.inputValue(),'02 · Wedding · Dinner');
  await page.getByRole('combobox',{name:'Meal service',exact:true}).selectOption('Mixed');
+ const defer=page.getByLabel('Package only · choose items later');
+ await defer.check();
+ assert.equal(await page.getByRole('button',{name:'Choose',exact:true}).isVisible(),false);
+ await defer.uncheck();
  await page.getByLabel('Starter service type').selectOption('Plated Service');
  await page.getByLabel('Starter dish limit').fill('1');
  await page.getByLabel('Include Dessert').uncheck();
@@ -95,7 +100,9 @@ try{
  assert.ok(await page.getByRole('button',{name:'Choose',exact:true}).isDisabled());
  await page.getByLabel('Optional price £ incl. VAT').fill('90');
  await click('Offer as optional extra');
+ await click('Review all meal selections');
  await page.locator('.reference-menu-dish').filter({hasText:'Wheat'}).first().waitFor();
+ await page.locator('.sessionBuilder').getByRole('button',{name:'Drinks',exact:true}).click();
  await page.getByText('Choose package',{exact:true}).first().evaluate(b=>{b.closest('details').open=true;b.click()});
  await page.getByLabel('Function name',{exact:true}).fill('Wedding breakfast');
  await page.getByLabel('Function name',{exact:true}).blur();
@@ -107,6 +114,10 @@ try{
  await fit();await click('Save & preview');
  await page.getByText('About Ragasaan',{exact:true}).waitFor();
  await fit();
+ if(desktop){
+  const rail=await page.locator('.reviewRail').boundingBox();
+  assert.ok(rail.width>page.viewportSize().width*.24&&rail.width<page.viewportSize().width*.36);
+ }
  const d=JSON.parse(db.prepare('select data from sales_cases').get().data);
  assert.equal(d.menu.plans[0].session,'02 · Wedding breakfast · Dinner');
  assert.equal(d.menu.plans[0].courses.length,2);
@@ -117,7 +128,9 @@ try{
  assert.equal(d.functions[0].price,80000);
  assert.equal(d.functions[0].charges[1].basis,'Per trip');
  assert.equal(d.menu.food[0].name,'Pea samosa');assert.equal(d.menu.drinks.length,1);
+ await page.locator('.reviewRail #salesPortal').getByText('Create private link').waitFor();
  await click('Create private link');
+ await page.getByRole('button',{name:'Copy code',exact:true}).waitFor();
  const invite=await page.getByLabel('link',{exact:true}).inputValue();
  const code=await page.getByLabel('code',{exact:true}).inputValue();
  await page.goto(invite);await page.getByLabel('Separate access code').fill(code);await click('View proposal');

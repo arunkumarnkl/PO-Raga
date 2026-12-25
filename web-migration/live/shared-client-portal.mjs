@@ -125,6 +125,11 @@ function eventJourney(hero,r,d,preview){
    p(block,preview?'Your client will see the Event Sheet sections released for each confirmed function.':r.event?'Contact your planner for access to your Event Sheet.':'Your itinerary, menu review and seating will appear here once your booking is confirmed and your planner publishes the Event Sheet.');
    return block;
   }
+  const request=document.getElementById('menu-choices');
+  if(request?.openMeal)for(const plan of d.menu?.plans||[]){
+   if(plan.itemsLater||!d.menu.food.some(x=>x.session===plan.session)||d.menu.drinks.some(x=>x.session===plan.session&&!x.items.length))
+    btn(block,'Choose items · '+plan.session,()=>request.openMeal(plan.session),'sub')
+  }
   const tabs=el(block,'div',null,'journeyTabs'),stage=el(block,'div');
   const buttons=[];
   window.reviewEventSheet=(source,review)=>{

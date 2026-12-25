@@ -2907,3 +2907,24 @@ body.ops-unified #workspace #dashboard-home .ops-kpi{border-radius:14px;border-t
 .weekVolume meter{width:100%;display:block;accent-color:#1b685a;height:12px}
 .weekVolume meter::-webkit-meter-optimum-value{background:#1b685a}
 }
+
+/* Proposal palette for the shared workspace. Leave document colours and status flags intact. */
+@media screen{
+ body.ops-unified #workspace{
+  --studio-ink:#103e3e;--studio-paper:#faf7ef;--studio-tint:#f5e7c7;
+  --studio-line:#ddcfaf;--studio-gold:#145653;
+  --ops-sidebar:#103e3e;--ops-bg:#faf7ef;
+  accent-color:#155a55
+ }
+ body.ops-unified #workspace #ops-sidebar{background:linear-gradient(170deg,#154d49,#0b3336)!important;border-right:1px solid #c9ab6a!important}
+ :root body.ops-unified #workspace #ops-sidebar .ops-side-nav button[data-ops-module]{border-radius:8px;transition:background-color .14s}
+ :root body.ops-unified #workspace #ops-sidebar .ops-side-nav button[data-ops-module]:is(:hover,:focus-visible){background:#22635d!important}
+ :root body.ops-unified #workspace #ops-sidebar .ops-side-nav button[data-ops-module][aria-current=page]{background:#f2e4c3!important;color:#113e3a!important;box-shadow:inset 4px 0 #cba65d!important}
+ body.ops-unified #workspace #ops-topbar{background:#fffdf7!important;border-bottom:2px solid #d1b67f!important}
+ body.ops-unified #workspace :is(#ops-topbar h1,.ops-work-panel>h3,.ops-dashboard-panel>h2,.ops-brand strong){font-family:Georgia,serif;font-weight:500;letter-spacing:.01em}
+ body.ops-unified #workspace :is(.ops-work-panel,.ops-dashboard-panel,.ops-kpi,.po-package-card,.admin-directory){border-radius:12px;border-color:#ded2b7;box-shadow:0 3px 12px #133d3710}
+ body.ops-unified #workspace :is(#ops-workspace-tabs,#po-build-tabs,.admin-nav,.ops-event-fixed-nav) button:is(.is-active,[aria-current=page],[aria-current=location],[aria-selected=true]){color:#113e3a!important;background:#f5e7c7!important;box-shadow:inset 0 -3px #b28a40!important}
+ body.ops-unified #workspace #ops-mobile-nav{background:#103e3e!important}
+ body.ops-unified #workspace #ops-mobile-nav button{background:#103e3e!important;color:#fff9e8!important;-webkit-text-fill-color:currentColor!important}
+ body.ops-unified #workspace #ops-mobile-nav button[aria-current=page]{color:#f5d692!important;box-shadow:inset 0 3px #d7b46e!important}
+}

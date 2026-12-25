@@ -685,7 +685,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     (approved?eventMenuSummaryMarkup(sheet.menuReview,sheet.revision,state.eventId):table(["Session","Course","Time","Serving","Dishes"],dishRows)+'<p class="ops-warning">Legacy event: approved allergen snapshot unavailable. The source course list is not an allergen declaration. Verify against the approved Menu Studio record before service.</p>')+
     (sheet.data?.specialRequests?'<h4>Unallocated special instructions</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+(sheet.data?.mealInstructions||[]).filter(n=>n.note).map(n=>'<h4>'+esc(n.session)+' · Special instructions</h4><p class="ops-kitchen-special-requests">'+renderRichNote(n.note,n.rich)+'</p>').join('')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
-  }else out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p></section>';
+  }else{
+   out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Planner Event Sheet approval is required before Kitchen receives the confirmed menu.</p>';
+   if(Array.isArray(menus)&&menus.length)out+='<h3>Event Sheet selections · planning only</h3>'+table(["Session","Course","Serving","Dishes"],menus.map(m=>'<tr>'+[m.session,m.course,m.servingType,Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes].map(v=>'<td>'+esc(v||"")+'</td>').join("")+'</tr>'));
+   out+='</section>';
+  }
   out+='<section class="ops-work-panel" data-current-allergen-controls data-allergen-department="Kitchen"></section>';
   return out;
  }
@@ -1437,6 +1441,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const legacyNote=field('specialRequests')?.closest('label');if(legacyNote){legacyNote.firstChild.textContent='Unallocated / previous special instructions';}
    const mealNotes=document.createElement('div');mealNotes.className='ops-meal-instructions';mealNotes.dataset.mealInstructions='';const heading=document.createElement('h4');heading.textContent='Meal-wise special instructions';mealNotes.append(heading);
    const existing=state.sheet?.sheet?.data?.mealInstructions||[],names=[...new Set([...(state.sheet?.sheet?.data?.eventInfo?.sessions||event()?.sessions||[]).map(x=>x.name),...existing.map(x=>x.session)].filter(Boolean))];
+   if(existing.some(n=>n.note?.includes('Package only · select items in Planning'))&&event()?.id){
+    const a=document.createElement('a');a.href='/api/sales?planningEvent='+encodeURIComponent(event().id);a.target='_blank';a.rel='noopener';a.textContent='Complete contracted menu & drinks';a.className='screen';mealNotes.append(a)
+   }
    for(const name of names){const label=document.createElement('label');label.dataset.mealNoteControl=name;label.textContent=name+' · Special Instructions';const note=document.createElement('textarea');note.name='mealInstruction';note.dataset.instructionSession=name;note.rows=2;note.maxLength=4000;note.value=existing.find(x=>x.session===name)?.note||'';label.append(note);mealNotes.append(label);}
    if(legacyNote){legacyNote.dataset.mealNoteControl="";move(mealNotes,legacyNote);}food.append(mealNotes);
    const save=form.querySelector('[data-ops-sync="yes"]')?.closest('.ops-work-actions');if(save){save.dataset.docPage='both';save.classList.add('ops-event-document-toolbar');}
