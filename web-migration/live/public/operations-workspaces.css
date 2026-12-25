@@ -1040,3 +1040,5 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
 .dp-private-group .dp-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px 10px;margin-top:6px}
 .dp-private-group .dp-choice-grid label{display:flex!important;align-items:center;gap:6px;white-space:normal!important;font-weight:400}
 .dp-private-config>button{margin-top:12px}
+
+.kitchen-tasting-frame{display:block;width:100%;height:82vh;min-height:560px;border:1px solid #c7ac74;border-radius:10px;background:#fffefa}

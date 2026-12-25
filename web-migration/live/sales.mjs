@@ -1,5 +1,6 @@
 import {mapOffers,prepareSetups,pendingNotes,planningSessions} from './sales-menu-extras.mjs';
 import {planningMeals} from './planning-meals.mjs';
+import {tastings} from './tastings.mjs';
 import {notifyRelease} from './sales-release-mail.mjs';
 import {applyUpdate,estimate,mealRows,planWrites} from './sales-updates.mjs';
 import {staffCharge,roles,snapshotHospitality,operationalNotes} from './sales-hospitality.mjs';
@@ -290,6 +291,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const proof=await hash(id+':'+str(x.token,70)+':'+str(x.code,50));
    check(row?.invitation===proof&&row.expires>now(),'Invitation unavailable. Check the full link and separate code.',403);
   }else check(!row||admin||row.owner===actor||finance||(director&&['Signed','Confirmed'].includes(row.stage))||(row.stage==='Confirmed'&&(manager||assigned.has(row.event_id))),'Not assigned',403);
+  if(client&&action==='tasting'&&row)return tastings(env,{client:'s:'+row.id},x.input,url.origin);
   const write=sales&&(!row||admin||row.owner===actor),d=row?JSON.parse(row.data):null;
   const canReview=!!(row&&reviewer&&(admin||manager||assigned.has(row.event_id)&&(!d.planningIds||d.planningIds.every(id=>assigned.has(id)))));
   const limited=!client&&!sales&&!finance&&!director;

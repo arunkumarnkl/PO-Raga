@@ -44,8 +44,11 @@ test("Menu master and explicitly linked approved menu endpoints enforce Planning
 test("Event Sheet stores food tasting follow-up and client selection as revision-scoped fields",()=>{
  const ui=read("../public/operations-workspaces.mjs");
  const api=read("../ops-core.mjs");
- assert.match(ui,/Food Tasting Schedule &amp; Follow-up/);
- assert.match(ui,/name="tastingClientNotes"/);
+ assert.match(ui,/Tasting outcome &amp; menu selections/);
+ assert.doesNotMatch(ui,/name="tasting(Date|Time|Status|ClientNotes)"|import-tasting/);
+ assert.match(ui,/data-live-tasting/);
+ assert.match(ui,/op:'eventSummary'/);
+ assert.match(ui,/op:'outcome'/);
  assert.match(ui,/name="tastingFollowupDate"/);
  assert.match(ui,/name="tastingFinalisedDate"/);
  assert.match(ui,/name="clientMenuReference"/);

@@ -39,7 +39,9 @@ import {ownerDeadlineKeys,cleanOwnerDeadline,effectiveOwnerDeadlines,readOwnerDe
 import {TASK_VIEW_ROLES,TASK_VIEW_CATEGORIES,validPreferenceTarget,cleanTaskViewPreference,effectiveTaskView,readTaskViewPreference,writeTaskViewPreference} from "./task-view-preferences.mjs";
 import {summariseTaskPage,taskAlertPage} from "./public/task-overview-summary.mjs";
 import {currentSupplierOrders,supplierConfirmationView,saveSupplierConfirmation} from "./supplier-confirmation.mjs";
-import {projectAppointmentTasks,readVenueVisits,saveVenueVisit} from "./event-appointment-tasks.mjs";
+import {tastingStatus} from "./tasting-status.mjs";
+import {london as tastingNow} from "./tasting-rules.mjs";
+import {calendarAppointments,projectAppointmentTasks,readVenueVisits,saveVenueVisit} from "./event-appointment-tasks.mjs";
 import {readCustomTasks,saveCustomTask,projectCustomTasks} from "./event-custom-tasks.mjs";
 import {cleanDeadlineOverride,applyDeadlineOverride,readDeadlineOverrides,saveDeadlineOverride} from "./task-deadline-overrides.mjs";
 import {readTaskDeadlines,writeTaskDeadlines,taskDeadline} from "./task-deadline-settings.mjs";
@@ -910,12 +912,13 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const financeExtraRules=financeView?await readFinanceExtraRules(db,extras.map(x=>x.assignee_user_id)):new Map();
   const financeDeadlineRules=financeView?await readFinanceDeadlineRules(db):null;
   const visits=plannerView?await readVenueVisits(db,ids):new Map();
+  const appointments=plannerView?await calendarAppointments(db):null,clock=tastingNow();
   const tasks=(await Promise.all(visible.map(async e=>{
    const sheet=maps?.sheets.get(e.id)||null,models=plannerView&&sheet?await sectionModels(e,sheet,maps.drafts.get(e.id),maps.releases.filter(r=>r.event_id===e.id)):[];
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
    const rules=effectiveOwnerDeadlines(settings.rules,ownerRules.get(JSON.stringify(["role",financeView?"Finance":"Planner"])),plannerView?ownerRules.get(JSON.stringify(["planner",e.plannerId])):null,financeView?"Finance":"Planner");
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>financeView?financeExtraProjection(task,extras.find(x=>task.key==="extra-review:"+x.id||task.key==="extra-invoice:"+x.id),rules,financeExtraRules,financeOwners,today):applyDeadlineOverride(taskDeadline(task,rules,today,{operationalWeekStart:plan?.start}),overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
-   return [...automatic,...(financeView?projectDrinksPaymentTasks(e,drinksReceivables):[]),...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today):[])];
+   return [...automatic,...(financeView?projectDrinksPaymentTasks(e,drinksReceivables):[]),...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today,appointments?tastingStatus(appointments.get(e.id)||[],clock):null):[])];
   }))).flat();
   const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,ownerDeadlineRevision:ownerRevisionAfter.n+":"+ownerRevisionAfter.rev,readOnly:true};
   if(u.searchParams.get("notifications")==="1")return reply({...overviewMeta,alerts:taskAlertPage(tasks,{view,role:access.role,userId:session.id,today,upcoming:u.searchParams.get("upcoming")==="1"})});

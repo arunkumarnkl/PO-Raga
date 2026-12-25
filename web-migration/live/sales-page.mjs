@@ -1,3 +1,4 @@
+import {openTasting} from './tasting-page.mjs';
 import {journeyPlusStyle,journeyPlus,staffJourney} from './sales-journey.mjs';
 import {experienceStyle,experienceCode} from './sales-experience.mjs';
 import {hospitalityStyle,hospitalityCode} from './sales-hospitality.mjs';
@@ -41,6 +42,7 @@ const script=String.raw`
 // Wrangler annotates nested functions in the shared helpers embedded above.
 // The browser needs the function itself, without Worker debug metadata.
 function __name(fn){return fn}
+${openTasting}
 const main=document.querySelector('main'),notice=document.querySelector('#notice');
 let token,code,id='',rev=0,meta={},csrf='',urls=[],dirty=false;
 const returnKey='proposal.checkout.v1';
@@ -834,6 +836,7 @@ function renderCase(r,client,back){
  }
  
  btn(controls,'Print / save PDF',()=>print(),'sub');
+ if(!preview&&!draftFrame)btn(controls,'Food tasting',()=>client?openTasting(input=>api('tasting',{input})):window.open('/api/tastings?key='+encodeURIComponent('s:'+id),'_blank','noopener'),'sub');
  languages(controls,preview);
  const intro=design.features.gallery&&d.media.map(key=>r.gallery.find(m=>m.id===key)).find(m=>m?.course==='Company intro'&&['video','youtube'].includes(m.kind));
  if(intro)media(el(main,'div',null,'welcomeFilm'),intro.id,intro.description,intro,true);

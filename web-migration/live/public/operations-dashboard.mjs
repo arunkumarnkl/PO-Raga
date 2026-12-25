@@ -62,6 +62,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   if(module==="resource")return ["products","suppliers","staffProfiles","venues"].some(accessible);
   if(!profile)return false;
   if(module==="dashboard")return true;
+  if(module==="tastings")return profile.tastingAccess===true;
   if(module==="proposals")return profile.proposalAccess===true&&!profile.mustReset;
   if(module==="tasks"||module==="overview")return !!profile.portfolioRole;
   if(module==="portfolio")return false;
@@ -94,6 +95,13 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   return false;
  };
  const mobileNav=$("ops-mobile-nav"),moreDialog=$("ops-more-dialog"),searchDialog=$("ops-search-dialog");
+ const anchor=document.querySelector('.ops-side-nav [data-ops-module="proposals"]');
+ if(anchor&&!document.querySelector('[data-ops-module="tastings"]')){
+  const tastings=document.createElement('button');
+  tastings.type='button';tastings.dataset.opsModule='tastings';tastings.hidden=true;
+  tastings.innerHTML='<svg class="ops-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 18h20M4 16a8 8 0 0 1 16 0M12 8V5M10 5h4"/></svg>Food tastings';
+  tastings.onclick=()=>location.assign('/api/tastings');anchor.after(tastings);
+ }
  const navButtons=()=>[...document.querySelectorAll(".ops-side-nav [data-ops-module]")];
  let activeModule="dashboard";
  const closeDialog=d=>{if(d?.open)d.close();};

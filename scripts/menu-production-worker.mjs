@@ -15,7 +15,7 @@ export default {
   }
   if(u.pathname==='/client-review'||u.pathname==='/api/client-review'){
    if(!clientCollaborationEnabled(u.origin,env)||!env.DB?.prepare||env.MENU_STAGING_DB)return new Response('Client review unavailable',{status:404,headers:{'Cache-Control':'no-store'}});
-   return u.pathname==='/client-review'?clientReviewPage(request):clientReviewApi(request,env.DB,u.origin,{artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
+   return u.pathname==='/client-review'?clientReviewPage(request):clientReviewApi(request,env.DB,u.origin,{tastingEnv:env,artworkBucket:eventArtworkStorageEnabled(u.origin,env)?env.EVENT_LOGOS:null});
   }
   return productionMenuResponse(request,MENU_LOCAL_ASSETS,env)
     || worker.fetch(request,env,ctx);

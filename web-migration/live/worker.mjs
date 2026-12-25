@@ -1,3 +1,7 @@
+import {tastingVisible} from './tasting-access.mjs';
+import {tastingPage} from './tasting-page.mjs';
+import {tastings} from './tastings.mjs';
+import {can as tastingPermission} from './public/permissions.mjs';
 import {runSalesReminders} from './sales-studio.mjs';
 import {setTeamLogin,teamProfile} from './team-logins.mjs';
 import {EVENT_TYPES as proposalTypes} from './public/event-sheet-templates.mjs';
@@ -317,7 +321,9 @@ async function route(request,env){
   const access=await planningAccess(env.DB,session);
   const proposalsEnabled=proposalsAvailable(u.origin,env);
   const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||access.role==="Finance"||["GM","OPM"].includes(access.role)||access.role==="Planner"&&!!session.planner_contact_id||!!await teamProfile(env.DB,session.id).catch(()=>null));
-  return json({...publicProfile(session),proposalsEnabled,proposalAccess,planningOnly:access.exclusive,planningRole:access.role});
+  const tastingAccess=proposalsEnabled&&!session.must_reset&&await tastingVisible(env.DB,await tastingIdentity(env.DB,session,access.role)).catch(()=>false);
+  const kitchenTastings=tastingAccess&&kitchenCalendarAllowed(session)&&await tastingVisible(env.DB,{kitchen:true,manager:true}).catch(()=>false);
+  return json({...publicProfile(session),proposalsEnabled,proposalAccess,tastingAccess,kitchenTastings,planningOnly:access.exclusive,planningRole:access.role});
  }
  if(path==="/api/auth/logout"&&method==="POST"){
   if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
@@ -339,7 +345,28 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   return emailAccountRoute(request,env,session,{json,body,audit});
  }
- if(path==="/api/event-accounts"&&proposalsAvailable(u.origin,env)){
+ if(path==='/api/tastings/kitchen'&&proposalsAvailable(u.origin,env)){
+  if(!kitchenCalendarAllowed(session))return fault(403,'KITCHEN_ACCESS_REQUIRED');
+  const identity={session,kitchen:true,manager:true,kitchenTab:true};
+  const {role}=await planningAccess(env.DB,session);
+  const own=await tastingIdentity(env.DB,session,role);
+  if(!await tastingVisible(env.DB,own)||!await tastingVisible(env.DB,identity))return fault(403,'TASTING_ACCESS_REQUIRED');
+  if(method==='GET')return tastingPage(true);
+  if(method!=='POST'||!csrfOkay(request,session))return fault(403,'CSRF_CHECK_FAILED');
+  const input=await body(request,16000);
+  if(input.op!=='read')return fault(403,'KITCHEN_READ_ONLY');
+  return tastings(env,identity,{op:'read'},u.origin);
+ }
+ if(path==='/api/tastings'&&proposalsAvailable(u.origin,env)){
+  const {role}=await planningAccess(env.DB,session);
+  const identity=await tastingIdentity(env.DB,session,role);
+  const {manager,planner,sales}=identity;
+  if(!manager&&!planner&&!sales)return fault(403,'TASTING_ACCESS_REQUIRED');
+  if(method==='GET')return await tastingVisible(env.DB,identity)?tastingPage():fault(403,'TASTING_ACCESS_REQUIRED');
+  if(method!=='POST'||!csrfOkay(request,session))return fault(403,'CSRF_CHECK_FAILED');
+  return tastings(env,identity,await body(request,16000),u.origin);
+ }
+ if(path==="/api/event-accounts" &&proposalsAvailable(u.origin,env)){
   if(method!=="GET"&&(method!=="POST"||!csrfOkay(request,session)))return fault(403,"CSRF_CHECK_FAILED");
   const rights=await planningAccess(env.DB,session);
   return accountRoute(request,env,session,rights.role,!!await teamProfile(env.DB,session.id))
@@ -510,14 +537,16 @@ export default {
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
  if(path.startsWith('/proposal-library/'))return new Response('Not found',{status:404});
- if(path==="/proposal"&&proposalsAvailable(url.origin,env))return salesRoute(request,env,{accountsEnabled:true,brand:()=>proposalBrand(env.DB)});
+ if(path==='/tasting'&&request.method==='GET'&&proposalsAvailable(url.origin,env))return tastingPage();
+ if(path==='/tasting-return')return new Response('Return to the tasting calendar and select Check payment to verify your deposit.',{headers:{'Content-Type':'text/plain','Cache-Control':'no-store'}});
+ if(path==="/proposal" &&proposalsAvailable(url.origin,env))return salesRoute(request,env,{accountsEnabled:true,brand:()=>proposalBrand(env.DB)});
  if(path==="/client-review"||path==="/api/client-review"){
   if(!clientCollaborationEnabled(url.origin,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   if(path==="/client-review"){
    if(!["GET","HEAD"].includes(request.method))return new Response("Method not allowed",{status:405,headers:{"Cache-Control":"no-store"}});
    return clientReviewPage(request);
   }
-  try{return await clientReviewApi(request,env.DB,url.origin,{artworkBucket:eventArtworkStorageEnabled(url.origin,env)?env.EVENT_LOGOS:null});}
+  try{return await clientReviewApi(request,env.DB,url.origin,{tastingEnv:proposalsAvailable(url.origin,env)?env:null,artworkBucket:eventArtworkStorageEnabled(url.origin,env)?env.EVENT_LOGOS:null});}
   catch{return fault(503,"CLIENT_REVIEW_UNAVAILABLE");}
  }
  if(!path.startsWith("/api/")){
@@ -551,3 +580,15 @@ export default {
  }
 }};
 
+
+async function tastingIdentity(db,session,role){
+ const kitchen=session.policyRole==='Kitchen'&&tastingPermission(session,'kitchenDashboard');
+ const manager=kitchen||['OPM','GM'].includes(role);
+ const sales=!kitchen&&!!await teamProfile(db,session.id).catch(()=>null);
+ const planner=role==='Planner'&&tastingPermission(session,'eventSheets');
+ return {session,kitchen,manager,sales,planner,director:role==='GM',operations:role==='OPM',admin:role==='OPM'&&(session.policyRole||session.role)==='Admin'};
+}
+
+function kitchenCalendarAllowed(session){
+ return session.role==='Admin'||session.policyRole==='Admin'||tastingPermission(session,'kitchenDashboard');
+}

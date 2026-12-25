@@ -609,6 +609,9 @@ async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
  if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
  $("who").textContent=label;
+ if(profile.tastingAccess){
+  const link=document.createElement('a');link.href='/api/tastings';link.textContent='Food tastings';$("who").append(" · ",link);
+ }
  $("open-proposals").hidden=!(profile.proposalAccess&&!profile.mustReset);
  if(profile.proposalAccess&&!profile.mustReset){
   const proposals=document.createElement("a");proposals.href="/api/sales";proposals.textContent="Event proposals";
