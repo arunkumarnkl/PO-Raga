@@ -331,6 +331,9 @@ async function route(request,env){
   return json({ok:true},200,{"Set-Cookie":expireCookie});
  }
  if(path==="/api/auth/password"&&method==="POST")return changePassword(request,env.DB,session);
+ const tastingBrowser=path==="/api/tastings"&&method==="GET"&&proposalsAvailable(u.origin,env)&&request.headers.get("Accept")?.includes("text/html");
+ const tastingLogin=()=>new Response(null,{status:303,headers:{Location:"/?workspace=tastings"+(u.searchParams.has("key")?"&key="+encodeURIComponent(u.searchParams.get("key")):""),"Cache-Control":"no-store"}});
+ if(tastingBrowser&&(!session||session.must_reset))return tastingLogin();
  if(!session){
   if(path==="/api/sales"&&method==="GET"&&proposalsAvailable(u.origin,env)&&request.headers.get("Accept")?.includes("text/html"))
    return new Response(null,{status:303,headers:{Location:"/?workspace=proposals","Cache-Control":"no-store"}});
@@ -361,8 +364,8 @@ async function route(request,env){
   const {role}=await planningAccess(env.DB,session);
   const identity=await tastingIdentity(env.DB,session,role);
   const {manager,planner,sales}=identity;
-  if(!manager&&!planner&&!sales)return fault(403,'TASTING_ACCESS_REQUIRED');
-  if(method==='GET')return await tastingVisible(env.DB,identity)?tastingPage():fault(403,'TASTING_ACCESS_REQUIRED');
+  if(!manager&&!planner&&!sales)return tastingBrowser?tastingLogin():fault(403,'TASTING_ACCESS_REQUIRED');
+  if(method==='GET')return await tastingVisible(env.DB,identity)?tastingPage():tastingBrowser?tastingLogin():fault(403,'TASTING_ACCESS_REQUIRED');
   if(method!=='POST'||!csrfOkay(request,session))return fault(403,'CSRF_CHECK_FAILED');
   return tastings(env,identity,await body(request,16000),u.origin);
  }

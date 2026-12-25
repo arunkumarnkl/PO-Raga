@@ -710,6 +710,11 @@ async function showProfile(profile){
    }catch{}
    say("This event task is unavailable for your account.");return;
   }
+  if(workspace==="tastings"){
+   if(profile.tastingAccess)location.replace("/api/tastings"+(query.has("key")?"?key="+encodeURIComponent(query.get("key")):""));
+   else{openDashboardHome();say("Your account does not have Food tastings access. Contact your administrator.");}
+   return;
+  }
   if(workspace==="proposals"){if(profile.proposalAccess){location.assign("/api/sales");return;}say("Your account does not have Sales access. Contact your administrator.");openDashboardHome();return;}
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}
    if(planningEvent&&query.get("section")==="client-portal"){
