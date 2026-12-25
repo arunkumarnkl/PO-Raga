@@ -1,0 +1,44 @@
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {buildLocalMenuAssets} from './menu-local-build.mjs';
+import {PRODUCTION_ORIGIN as origin} from '../web-migration/live/public/menu-staging-origin.mjs';
+buildLocalMenuAssets();
+const {MENU_LOCAL_ASSETS:files}=await import('./menu-local-assets.generated.mjs');
+const {chromium}=createRequire(import.meta.url)('playwright-core');
+const runtime=createRequire(import.meta.url)('@sparticuz/chromium');
+const browser=await chromium.launch({args:runtime.args,executablePath:await runtime.executablePath(),headless:true});
+try{
+const ctx=await browser.newContext();
+await ctx.route('**/*',async route=>{
+ const u=new URL(route.request().url());
+ if(u.origin!==origin||route.request().method()!=='GET')return route.abort();
+ if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<body></body>'});
+ const key=u.pathname.replace(/^\/(?:__menu-local\/)?/,'')||'index.html';
+ if(!u.pathname.startsWith('/__menu-local/')&&/^[a-z0-9-]+\.(css|mjs)$/.test(key)&&fs.existsSync('web-migration/live/public/'+key))return route.fulfill({contentType:key.endsWith('.css')?'text/css':'text/javascript',body:fs.readFileSync('web-migration/live/public/'+key,'utf8'),headers:{'access-control-allow-origin':'*'}});
+ if(!Object.hasOwn(files,key)){console.log('Missing asset',key);return route.abort();}
+ return route.fulfill({headers:{'access-control-allow-origin':'*'},contentType:key.endsWith('.html')?'text/html; charset=utf-8':key.endsWith('.css')?'text/css':key.endsWith('.png')?'image/png':'text/javascript; charset=utf-8',body:key.endsWith('.png')?Buffer.from(files[key],'base64'):files[key]});
+});
+await ctx.addInitScript(()=>{window.print=()=>{window.printed=true}});
+const page=await ctx.newPage();page.on('pageerror',e=>console.log(e.message));page.setDefaultTimeout(10000);
+await page.goto(origin);
+await page.evaluate(async()=>{const m=await import('/menu-linked-library.mjs');await m.openEventThreeSample({id:'62e635a0-27ec-4410-879d-b458f17ccde4',no:3,title:'QA TEST 2412 · Proposal workflow · DO NOT BOOK',date:'2030-02-05'});});
+const f=page.frames()[1];await page.waitForTimeout(500);
+console.log(await f.locator('[data-print-format]:visible').allTextContents(),await f.locator('#lab-print-selected').innerText());
+async function pdf(frame,name,food=true){
+ const html=await frame.evaluate(food=>{const root=document.documentElement.cloneNode(true);root.querySelectorAll('script').forEach(n=>n.remove());if(food){const p=root.querySelector('#raga-single-print-root');if(!p)throw Error('Missing print root');root.querySelector('body').replaceChildren(p);}return '<!doctype html>'+root.outerHTML},food);
+ const p=await ctx.newPage();await p.goto(origin);await p.setContent(html);await p.emulateMedia({media:'print'});await p.evaluate(()=>document.fonts.ready);
+ console.log(name,await p.evaluate(()=>[document.body.innerText.slice(0,86),document.querySelectorAll('[data-label-dish-uid]').length]));
+ await p.pdf({path:'proofs/'+name+'.pdf',format:'A4',printBackground:true,preferCSSPageSize:true});await p.close();
+}
+for(const [i,fmt] of ['a4','a4-live','half-a4','a8-grid','foldtags-grid','a6-grid','canape-grid'].entries()){
+ const tile=f.locator('[data-print-format="'+fmt+'"]');if(!await tile.isVisible()){console.log('missing',fmt);continue;}
+ await tile.click();await f.locator('#lab-print-selected').click();await page.waitForTimeout(170);
+ if(await f.locator('#raga-single-print-root').count())await pdf(f,['A4','Live-Station','Table-Card','A8','Fold-Tags','A6','Canape'][i]);else console.log('blocked',fmt,await f.locator('#po-raga-lab > header').innerText());
+ await f.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+}
+await page.getByText('Sample beverage menu').click();
+for(const [n,name] of [['A4 drinks menu','Bar'],['Reception A4','Reception'],['Fold labels','Drink-Tags']]){
+ await page.getByText(n).click();await pdf(page.frames().at(-1),name,false);
+}
+}finally{await browser.close()}

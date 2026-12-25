@@ -382,6 +382,7 @@ export function showBeverageMenu(d,result,call){
     if(block.getBoundingClientRect().bottom>page.getBoundingClientRect().bottom-54&&page.children.length>3){start();page.append(block);}
    }
   }
+  if(result.sample)for(const sheet of doc.querySelectorAll('section')){sheet.style.position='relative';const mark=node('small','EVENT 3 · SAMPLE ONLY',sheet);mark.style.cssText='position:absolute;top:3mm;left:0;width:100%;font:8pt Arial;color:#933';}
   ready=![...doc.querySelectorAll('section,article,article div')].some(n=>n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1);
   if(!ready)status.textContent='Text exceeds the printable area. Review the selected drinks before printing.';
  }
@@ -398,4 +399,41 @@ export function showBeverageMenu(d,result,call){
   }catch(e){status.textContent=e.message;}
  });
  action('Close',()=>dialog.close());render(plan.sections.length?'sections':'reception');
+}
+
+export function eventThreeSample(e){
+ if(e?.id!=='62e635a0-27ec-4410-879d-b458f17ccde4'||String(e.no)!=='3'||e.date!=='2030-02-05'||e.title!=='QA TEST 2412 · Proposal workflow · DO NOT BOOK')throw Error('Sample event only');
+ const sessions=[{id:'lunch',name:'Lunch',serviceMode:'Buffet'},{id:'live',name:'Live Station',serviceMode:'Live Station'},{id:'dinner',name:'Dinner',serviceMode:'Plated Service'}];
+ const items=[];
+ function add(sessionId,name,allergens,formats,menuCourse='Other',dietaryType='vegetarian'){
+  items.push({id:'sample'+items.length,sessionId,name,menuCourse,category:'Sample',allergens,mayContain:[],dietaryType,draftPrintFormats:formats,draftTagCopies:Object.fromEntries(formats.filter(f=>f.endsWith('-grid')).map(f=>[f,2]))});
+ }
+ const buffet=['a4','foldtags-grid','a6-grid','a8-grid'];
+ add('lunch','Char Grilled Broccoli, Asparagus and Carrots with Lemon Gravy and Toasted Sesame Seeds',['Sesame'],buffet);
+ add('lunch','Paneer Tikka',['Milk'],buffet);
+ add('lunch','Vegetable Biryani',['Milk'],buffet);
+ add('lunch','Pistachio Kulfi',['Milk','Nuts'],buffet);
+ add('live','Masala Dosa',['Mustard'],['a4-live'],'Live Station');
+ add('live','Coconut Chutney',['Mustard'],['a4-live'],'Live Station');
+ add('dinner','Dahi Puri',['Gluten','Milk'],['half-a4'],'Starter');
+ add('dinner','Paneer Makhani',['Milk','Nuts'],['half-a4'],'Main Course');
+ add('dinner','Gulab Jamun',['Milk','Gluten'],['half-a4'],'Desserts');
+ for(const [name,a] of [['Mini Samosa',['Gluten']],['Chilli Paneer',['Milk']],['Sesame Toast',['Sesame','Gluten']]])add('lunch',name,a,['canape-grid']);
+ const title='Event 3 · Sample Menu';
+ const savedDraft={format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot:{format:'ragasaan-event-v2',title,name:title,venue:'Addington Palace',date:e.date,sessions,items},designs:{}};
+ const packageId='sample-only';
+ const plan={scopes:[{type:'alcohol',packageId}],selection:{alcohol:{recipeService:'reception'}},items:Object.entries({cocktails:'Passion Fruit Martini',mocktails:'Mango & Mint Cooler',sparkling:'Prosecco',beer:'Kingfisher','wine-red':'Merlot','wine-white':'Sauvignon Blanc',spirits:'London Dry Gin',shots:'Limoncello'}).map(([groupId,label])=>({groupId,label,packageId}))};
+ return {savedDraft,plan};
+}
+export async function openEventThreeSample(e){
+ const {savedDraft,plan}=eventThreeSample(e);
+ const d=document,box=d.createElement('dialog'),mount=d.createElement('div'),note=d.createElement('strong');
+ box.style.cssText='width:98vw;max-width:98vw;height:97vh;max-height:97vh;padding:8px;border:1px solid #b69653';
+ note.textContent='Event 3 · Test only · Sample dishes and drinks · No booking changes ';
+ box.append(note);
+ const action=(title,fn)=>{const b=d.createElement('button');b.type='button';b.textContent=title;b.onclick=fn;box.append(b);};
+ action('Sample beverage menu',()=>showBeverageMenu(d,{event:e,approved:plan,sample:true},async()=>({approved:plan})));
+ action('Close sample',()=>box.close());box.append(mount);box.onclose=()=>box.remove();d.body.append(box);box.showModal();
+ try{await openIntegratedRenderer(async()=>({savedDraft,draftRevision:1,workingPrintReady:false}),window,null,{mount,printStudio:true,workspaceMode:'combined'});}
+ catch(err){box.close();throw err;}
 }
