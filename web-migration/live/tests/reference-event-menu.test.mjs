@@ -12,7 +12,7 @@ test('reference projection uses separate daytime and evening stacks without losi
  assert.match(html,/data-menu-columns="2"/);
  assert.doesNotMatch(html,/data-menu-columns="3"/);
  for(const item of items)assert.equal(html.split('<strong>'+item.name+'</strong>').length-1,1,item.name);
- assert.match(html,/Declared: Milk/);assert.match(html,/May contain: Nuts/);assert.match(html,/No entries recorded — verify/);
+ assert.match(html,/Declared: Milk/);assert.match(html,/May contain: Nuts/);assert.match(html,/⚠/);
  assert.match(html,/Meal-wise consolidated declarations/);
  assert.match(html,/General \/ Buffet Items/);
  const kinds=[...html.matchAll(/data-meal-kind="([^"]+)"/g)].map(m=>m[1]);
@@ -78,9 +78,9 @@ test('Course headings show the correct serving style once, dishes keep one expli
   assert.doesNotMatch(html,/<small>[^<]*(Buffet|Plated Service|Canapé)/);
   assert.equal((html.match(/class="ops-allergen-line"/g)||[]).length,4);
   assert.match(html,/title="Declared allergens">Milk<\/span> · <span[^>]*>MC: Nuts/);
-  assert.match(html,/title="Declared allergens">No entries recorded — verify<\/span><\/div>/);
+  assert.match(html,/title="Declared allergens">⚠<\/span><\/div>/);
   assert.doesNotMatch(html,/MC: No entries recorded|>D: /);
-  assert.match(html,/MC = may contain. Blank MC = no entries recorded — verify before service/);
+  assert.match(html,/MC = may contain. ⚠ = missing declaration/);
   assert.match(html,/An empty declaration is not confirmation/);
  }
 });

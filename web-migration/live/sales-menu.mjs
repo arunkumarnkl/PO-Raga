@@ -41,7 +41,7 @@ function menuSummary(root,d){
     const line=el(box,'div',null,'reference-menu-dish');
     el(line,'strong',x.name);el(line,'b',x.dietary==='vegan'?'  VG':x.dietary==='vegetarian'?'  V':'');
     const allergens=el(line,'div',null,'ops-allergen-line');
-    el(allergens,'span',x.declared?.join(', ')||'No entries recorded — verify','ops-menu-declared');
+    const mark=el(allergens,x.declared?.length?'span':'small',x.declared?.join(', ')||'⚠','ops-menu-declared');if(!x.declared?.length)mark.title='Missing allergen declaration';
     if(x.may?.length)el(allergens,'span',' · MC: '+x.may.join(', '),'ops-menu-may');
    }
   }
@@ -49,7 +49,7 @@ function menuSummary(root,d){
    const total=el(box,'div',null,'proposalTotals');
    el(total,'strong','Meal-wise consolidated declarations');
    for(const [k,title,cls] of [['declared','Declared','declared'],['may','May contain','may']])
-    el(total,'div',title+': '+([...new Set(dishes.flatMap(x=>x[k]||[]))].sort().join(', ')||'No entries recorded — verify'),'ops-menu-'+cls)
+    el(total,'div',title+': '+([...new Set(dishes.flatMap(x=>x[k]||[]))].sort().join(', ')||(k==='may'?'-':'⚠')),'ops-menu-'+cls)
   }
   const packs=drinks.filter(x=>x.session===session);
   if(packs.length)el(box,'h5','Drinks packages');

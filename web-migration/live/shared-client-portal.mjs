@@ -54,7 +54,7 @@ export const menuCollection=String.raw` const box=add($('content'),'section','',
    if(d.pending)add(card,'p','Recipe and allergen details require planner review.');
    else{
     add(card,'strong',({vegan:'Vegan',vegetarian:'Vegetarian'})[d.dietary]||'Dietary status unconfirmed');
-    add(card,'p','Declared: '+declarations(d.declared));add(card,'p','May contain: '+declarations(d.may));
+    add(card,'p','Declared: '+declarations(d.declared));if(d.may?.length)add(card,'p','May contain: '+declarations(d.may));
    }
    if(model.proposal){
     const sync=model.taste(card,d,stars);
@@ -90,7 +90,7 @@ body.clientJourney{background:white;color:#222}
 export const journeyCode=String.raw`
 function proposalCollection(root,c,d,meals,request,filter){
  const $=()=>root,add=el,selectionAdd=[],selectionRemove=[];
- const declarations=a=>a?.length?a.join(', '):'No entries recorded — verify with catering team';
+ const declarations=a=>a?.length?a.join(', '):'⚠';
  for(const v of request.food)if(meals.includes(v.session)&&c.dishes.some(x=>x.id===v.id&&x.revision===v.revision))selectionAdd.push({mealIndex:meals.indexOf(v.session),course:v.course,dishId:v.id});
  const model={proposal:true,taste:(card,dish,stars)=>tastingPanel(card,dish,request,stars),favourites:request.ratings.filter(x=>x.favourite).map(x=>x.id),catalogue:c.dishes,menu:meals.map(name=>({name,dishes:[],rules:d.menu?.plans?.find(p=>p.session===name)?.courses||['Starter','Main Course','Dessert','Canapés','Live Station','Other'].map(course=>({course}))})),
  changed(rows,index){

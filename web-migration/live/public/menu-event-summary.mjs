@@ -38,8 +38,8 @@ export async function resolveEventMenuSummary(call,id,revision,saved,{allowSourc
  return {ok:true,sourceRevision:revision,revision:0,saved:draft,sourcePreview:true,stale:false,olderMenuRevision:saved.stale?saved.revision:0};
 }
 const messages={unsaved:'Save the Event Sheet first.',empty:'No linked Pro menu has been saved for this Event Sheet revision. Open Menu Entry and save the draft.',stale:'The saved Pro menu belongs to an older Event Sheet revision. Review and save the current menu before using its allergen summary.',unavailable:'Menu summary unavailable. Review the saved menu and its declarations.'};
-const display=a=>a.length?a.map(esc).join(', '):'No entries recorded — verify';
-export const menuAllergenLegend="Declared allergens first · MC = may contain. Blank MC = no entries recorded — verify before service.";
+const display=a=>a.length?a.map(esc).join(', '):'⚠';
+export const menuAllergenLegend="Declared allergens first · MC = may contain. ⚠ = missing declaration. Check with the catering team before service.";
 const allergenLegend='<p class="ops-allergen-legend">'+esc(menuAllergenLegend)+'</p>';
 const allergenLine=d=>'<div class="ops-allergen-line"><span class="ops-menu-declared" title="Declared allergens">'+display(d.declared||[])+'</span>'+(d.may?.length?' · <span class="ops-menu-may" title="May contain">MC: '+display(d.may)+'</span>':'')+'</div>';
 
@@ -74,7 +74,7 @@ export function eventMenuSummaryMarkup(result,revision,eventId="",origin=globalT
  for(const m of x.meals){
   html+='<section class="ops-inline-menu-meal"><h4>'+esc(m.name)+' · '+esc(m.service)+(m.time?' · '+esc(m.time):'')+'</h4>';
   for(const group of menuCourseGroups(m))html+='<div class="reference-menu-course"><h5>'+esc(group.heading)+'</h5><div class="ops-inline-menu-grid">'+group.dishes.map(d=>'<article class="ops-inline-menu-dish"><strong>'+esc(d.name)+'</strong><small>'+esc(d.dietary)+'</small>'+allergenLine(d)+'</article>').join('')+'</div></div>';
-  html+='<div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared)+'</span><span class="ops-menu-may">May contain: '+display(m.may)+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+m.unrecordedDeclared+' dish(es) declared; '+m.unrecordedMay+' dish(es) may contain.</small>':'')+'</div></section>';
+  html+='<div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared)+'</span><span class="ops-menu-may">May contain: '+(m.may?.length?display(m.may):'-')+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+m.unrecordedDeclared+' dish(es) declared; '+m.unrecordedMay+' dish(es) may contain.</small>':'')+'</div></section>';
  }
  return html+approvedSummaryLinks(result,revision,eventId,origin);
 }
@@ -104,7 +104,7 @@ export function referenceMenuColumns(meals,{mealInstructions=[],instructionSlots
  const courseGroups=m=>menuCourseGroups(m).map(group=>'<div class="reference-menu-course"><h5>'+esc(group.heading)+'</h5>'+group.dishes.map(dish).join('')+'</div>').join('');
  const cell=m=>{
   const dishes=m.dishes||[],n=noteFor(m.name),kind=referenceMealKind(m.name);
-  const totals=dishes.length?'<div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared||[])+'</span><span class="ops-menu-may">May contain: '+display(m.may||[])+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+(m.unrecordedDeclared||0)+' dish(es) declared; '+(m.unrecordedMay||0)+' dish(es) may contain.</small>':'')+'</div>':'<p class="reference-menu-empty">No dishes recorded in this summary.</p>';
+  const totals=dishes.length?'<div class="ops-inline-meal-total"><strong>Meal-wise consolidated declarations</strong><span class="ops-menu-declared">Declared: '+display(m.declared||[])+'</span><span class="ops-menu-may">May contain: '+(m.may?.length?display(m.may):'-')+'</span>'+(m.unrecordedDeclared||m.unrecordedMay?'<small>Review empty declarations: '+(m.unrecordedDeclared||0)+' dish(es) declared; '+(m.unrecordedMay||0)+' dish(es) may contain.</small>':'')+'</div>':'<p class="reference-menu-empty">No dishes recorded in this summary.</p>';
   const notes=instructionSlots?'<div class="reference-meal-note" data-meal-note-slot="'+esc(m.name)+'"></div>':n?.note?.trim()?'<div class="reference-meal-note"><strong>Special Instructions</strong><div class="ops-rich-print">'+renderRichNote(n.note,n.rich)+'</div></div>':'';
   return '<section class="reference-menu-column" data-meal-kind="'+kind+'"><h4>'+esc([m.name,m.time,m.service].filter(Boolean).join(' · '))+'</h4>'+courseGroups(m)+totals+notes+'</section>';
  };
