@@ -1986,10 +1986,23 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
    if(!can(session,"orders","edit"))for(const key of ["cclg","linen","furniture","ice"])safe[key]=old?.[key];
    return safe;
   });
+  // Resolve one-time venues inside the same revision-checked planning write.
+  let planningPrior=rec.data;
+  const customRows=raw.state.events.filter(e=>e.customVenueName!==undefined);
+  if(customRows.length){
+   if(!eventViewAccess(session,access.role)||customRows.length!==1)return fail("ROLE_FORBIDDEN",403);
+   const row=customRows[0],old=before.get(row.id);
+   if(!old||old.approvedDrinksPackages||typeof row.customVenueName!=="string"||!row.customVenueName.trim()||row.customVenueName.length>150)return fail("INVALID_NEW_VENUE",409);
+   planningPrior={...rec.data};
+   const choice=chooseSheetVenue(planningPrior,masters,{venueName:row.customVenueName,newVenue:{mode:"one-time"},hall:row.hall},old,cleanDate(row.date));
+   if(!choice.temporaryVenue)return fail("Choose the matching venue from the list.",409);
+   row.venueId=choice.venueId;delete row.customVenueName;
+   if(admin)raw.state.temporaryVenues=[...(raw.state.temporaryVenues??rec.data.temporaryVenues??[]),choice.temporaryVenue];
+  }
   masters.splitContext=await splitContext(db,rec,masters,raw.state.events||[]);
   masters.staffingSheets=await staffingSheetsFor(db,raw.state.events||[],before);
   if((raw.state.events||[]).some(e=>e.cclg?.deliveries?.some(d=>d.supplierOffer)))await loadReviewedCCLGOffers(db,masters);
-  data=cleanState(raw.state,rec.data,{...masters,allowEventDelete:false},admin);
+  data=cleanState(raw.state,planningPrior,{...masters,allowEventDelete:false},admin);
   for(const e of data.events){await validateChangedFinanceStaff(db,e,before.get(e.id),{...masters,teams:data.teams,staffRecords:data.staffRecords});await validateChangedFinanceCustomOrders(db,e,before.get(e.id),masters);}
   if(masters.splitContext?.validated.size&&(changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles).length||JSON.stringify(rec.data.cclgRules||{})!==JSON.stringify(data.cclgRules||{})))bad("Save master settings separately before finalising split CCLG.");
   venueChanges=changedVenueProfiles(rec.data.venueProfiles,data.venueProfiles);

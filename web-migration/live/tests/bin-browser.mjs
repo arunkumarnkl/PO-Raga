@@ -60,8 +60,12 @@ try{
  await page.click('[data-reset]');
  await page.click('[data-single="a"]');
  await page.fill('[aria-label="Event title"]',"New gala");
+ await page.selectOption('[aria-label="Venue"]',"__once__");
+ await page.fill('[aria-label="One-time venue name"]',"Private   Garden");
+ page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"Save",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.sent.state.events.find(e=>e.id==="a").title),"New gala");
+ assert.equal(await page.evaluate(()=>window.sent.state.events.find(e=>e.id==="a").customVenueName),"Private Garden");
  await page.check("[data-all]");
  await page.click("[data-edit]");
  assert.equal(await page.locator('[name=batchEvent]:checked').count(),2);

@@ -278,6 +278,7 @@ function editRegisterRow(tr,{e,fields},ctx,draw){
   return options;
  };
  const controls=[];
+ let venueName;
  const add=(cell,key,label,current,choices)=>{
   const input=document.createElement(choices?"select":"input");
   if(choices){
@@ -290,7 +291,23 @@ function editRegisterRow(tr,{e,fields},ctx,draw){
  };
  if(!e.approvedDrinksPackages){
   add(cells[1],"title","Event title",e.title||"");
-  add(cells[2],"venueId","Venue",fields[0],state.venues.filter(x=>!x.archived&&(!x.temporary||x.registered)).map(x=>[x.id,x.name]));
+  const venues=state.venues.filter(x=>x.id!==e.venueId&&!x.archived&&(!x.temporary||x.registered));
+  add(cells[2],"venueId","Venue",fields[0],venues.map(x=>[x.id,x.name]));
+  const venue=cells[2].firstChild;
+  venue.add(new Option("+ Custom venue","__once__"));
+  const search=document.createElement("input");
+  search.type="search";search.placeholder="Find venue";search.setAttribute("aria-label","Find venue");
+  search.oninput=()=>{
+   const query=search.value.trim().toLowerCase();
+   for(const option of venue.options)option.hidden=!!option.value&&option.value!=="__once__"&&!option.text.toLowerCase().includes(query);
+  };
+  venueName=document.createElement("input");venueName.hidden=true;venueName.maxLength=150;
+  venueName.placeholder="One-time venue name";venueName.setAttribute("aria-label","One-time venue name");
+  venue.onchange=()=>{
+   venueName.hidden=venue.value!=="__once__";
+   if(!venueName.hidden)venueName.focus();
+  };
+  cells[2].prepend(search);cells[2].append(venueName);
   const meals=["Breakfast","Lunch","Dinner"];
   const group=document.createElement("div");
   for(const name of meals){
@@ -333,6 +350,17 @@ function editRegisterRow(tr,{e,fields},ctx,draw){
      }
     }
     if(!tr.isConnected)return;
+    if(draft.venueId!==e.venueId){
+     const custom=draft.venueId==="__once__";
+     const label=custom?venueName.value.trim().replace(/\s+/g," "):state.venues.find(v=>v.id===draft.venueId)?.name;
+     if(!label)return say("Enter a one-time venue name.");
+     if(custom){
+      if(state.venues.some(v=>(!v.temporary||v.registered||v.id===e.venueId)&&ctx.M.norm(v.name)===ctx.M.norm(label)))return say("This venue already exists. Choose it from the list.");
+      draft.customVenueName=label;
+      draft.venueId=e.venueId;
+     }
+     if(!window.confirm("Change venue from "+(fields[0]||"Unassigned")+" to "+label+"?"+(custom?" This venue is for this event only.":"")+" Review halls, delivery details, staffing and POs after saving."))return;
+    }
     if(changed.some(c=>c.key!=="title"))E.markChange(draft,true);
     Object.assign(e,draft);await store("Event updated.");
    }
