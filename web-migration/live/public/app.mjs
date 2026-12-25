@@ -1130,3 +1130,50 @@ const operations=mountOperationsWorkspaces({call,say,$,showWorkspace:showTool,ge
  else if(mode==="routing"){$("open-admin-studio").click();document.querySelector('[data-admin-tab="ingredients"]')?.click();document.querySelector('[data-product-view="routing"]')?.click();}
 }});
 start();
+
+// Device preferences apply across the workspace and never affect form actions.
+function installInterfaceSounds(){
+ const pane=document.querySelector('[data-admin-pane="appearance"] h3');
+ if(!pane)return;
+ const key="raga.ui.sounds.v1",types=["Click","Warning","Navigation"];
+ let prefs={},audio,last=-500;
+ try{prefs=JSON.parse(localStorage.getItem(key))||{};}catch{}
+ const box=document.createElement("fieldset");
+ box.className="po-appearance-options";
+ box.innerHTML='<legend>Sounds · this browser</legend>'+types.map(t=>'<label><input type="checkbox"> '+t+'</label> <button class="secondary" type="button" aria-label="Preview '+t+'">▶</button> ').join("")+'<label>Volume <input type="range" min="0" max="100" step="5"></label><small role="status"></small>';
+ pane.after(box);
+ const volume=box.querySelector('[type="range"]');
+ volume.value=Number.isFinite(prefs.volume)?prefs.volume:30;
+ const checks=[...box.querySelectorAll('[type="checkbox"]')];
+ function play(i,preview=false){
+  if(!volume.valueAsNumber||(!preview&&!checks[i].checked))return;
+  if(i===1&&!preview){if(performance.now()-last<400)return;last=performance.now();}
+  try{
+   audio??=new (window.AudioContext||window.webkitAudioContext)();
+   if(audio.state==="suspended")audio.resume().catch(()=>{});
+   const o=audio.createOscillator(),g=audio.createGain(),s=audio.currentTime,d=[.045,.21,.12][i];
+   o.frequency.setValueAtTime([980,490,360][i],s);
+   o.frequency.exponentialRampToValueAtTime([460,260,610][i],s+d);
+   g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(volume.valueAsNumber*.0016,s+.006);
+   g.gain.exponentialRampToValueAtTime(.0001,s+d);
+   o.connect(g).connect(audio.destination);o.start(s);o.stop(s+d);
+  }catch{if(preview)box.querySelector("small").textContent="Audio unavailable";}
+ }
+ checks.forEach((c,i)=>{c.checked=prefs[types[i]]===true;box.querySelectorAll("button")[i].onclick=()=>play(i,true);});
+ box.onchange=()=>{
+  const status=box.querySelector("small");
+  try{localStorage.setItem(key,JSON.stringify({volume:volume.valueAsNumber,...Object.fromEntries(types.map((t,i)=>[t,checks[i].checked]))}));status.textContent="Saved on this browser";}
+  catch{status.textContent="Session only";}
+ };
+ document.addEventListener("click",e=>{
+  const b=e.target.closest?.("button,a[href],[role=tab]");
+  if(!e.isTrusted||!b||box.contains(b)||b.disabled)return;
+  play(b.matches(".ops-side-nav *,#ops-workspace-tabs *,[data-admin-tab],[data-op=event-view],[data-po-session-filter],[data-po-step-label],[role=tab],#po-go-calc,#po-back-event,#po-toggle-export")||/^(next|previous|back)\b/i.test(b.textContent.trim().replace(/^[‹←]\s*/,""))?2:0);
+ },true);
+ document.addEventListener("invalid",()=>play(1),true);
+ new MutationObserver(records=>{
+  if(!checks[1].checked)return;
+  for(const r of records)if(r.target.matches?.('dialog[open][aria-labelledby="raga-error-title"],[aria-invalid="true"],[role="alert"]:not([hidden])')){play(1);break;}
+ }).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open","aria-invalid","hidden"]});
+}
+installInterfaceSounds();

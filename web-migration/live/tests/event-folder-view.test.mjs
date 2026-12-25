@@ -36,7 +36,7 @@ test("folder controls use nonshrinking search button and hide portfolio only in 
  const planning=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
  assert.match(css,/grid-template-columns:minmax\(0,1fr\) max-content/);
  assert.match(css,/event-folder-search-row button\{[^}]*white-space:nowrap/);
- assert.ok(theme.includes('#planning-workspace[data-event-planning-view="folder"] #dashboard-portfolio-root{display:none!important}'));
+ assert.ok(theme.includes('#planning-workspace:is([data-event-planning-view="folder"],[data-event-planning-view="register"]) #dashboard-portfolio-root{display:none!important}'));
  assert.ok(planning.includes('cfg.onEventPlanningView?.(tab==="Plan"?eventView:"")'));
 });
 
@@ -46,5 +46,5 @@ test("role-specific initial views use the server Planning role",()=>{
  const source=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
  assert.ok(source.includes("if(role!==j.role){eventView=defaultEventPlanningView(j.role)"));
  assert.ok(!source.includes("raga-event-view:"));
- assert.ok(source.includes('case "event-view":if(["planning","folder"].includes(id)){setEventView(id);render();}'));
+ assert.ok(source.includes('case "event-view":if(["planning","folder"].includes(id)||id==="register"&&rights.eventView){setEventView(id);render();}'));
 });
