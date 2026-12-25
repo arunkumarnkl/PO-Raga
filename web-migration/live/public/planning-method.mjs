@@ -62,7 +62,7 @@ function autoNumbers(s) {
     }
   }
 }
-const aliases={
+const aliases={eventId:["event id"],
   venue:["venue","venue name","location","event venue"],
   date:["event date","booking date","date of event","date"],
   lunch:["heads lunch","lunch guest nos","lunch guests","lunch pax","pax lunch","lunch"],
@@ -190,115 +190,119 @@ function reconcileImport(s,rows,supplement=[]){
  });
 }
 function importRows(s,sheet) {
-  let header=-1, map={};
-  for(let i=0;i<Math.min(sheet.rows.length,40);i++){
-    const m=headerMatch(sheet.rows[i]);
-    if(m.venue!==undefined&&m.date!==undefined){header=i;map=m;break;}
-  }
-  if(header<0)throw Error("Could not identify event headers. Include Event Date and Venue.");
-  return sheet.rows.slice(header+1).flatMap((r,i)=>{
-    const get=k=>String(r[map[k]]??"").trim();
-    if(!Object.keys(map).some(k=>get(k)))return [];
-    const venueText=get("venue"), date=importDate(get("date"),sheet.date1904);
-    const vs=suggest(s.venues.filter(v=>!v.temporary),venueText), ps=suggest(s.people,get("planner"));
-    const sessionRaw={Breakfast:get("breakfast"),Lunch:get("lunch"),Reception:get("reception"),Dinner:get("dinner")};
-    const notices=[];
-    if(get("pax")&&!Object.values(sessionRaw).some(Boolean))notices.push("General Pax: "+get("pax")+". Enter it in the correct session before approving.");
-    if(!Object.values(sessionRaw).some(Boolean))notices.push("No session guest counts recorded. Enter the correct count before approving.");
-    if(!venueText)notices.push("Venue missing");
-    else if(!vs.exact)notices.push(vs.near.length?"Check venue spelling":"Venue not in database");
-    if(!date)notices.push("Correct the event date");
-    if(get("planner")&&!ps.exact)notices.push("Confirm planner");
-    const counts=Object.fromEntries(Object.entries(sessionRaw).map(([k,v])=>{
-      const n=pax(v);if(Number.isNaN(n))notices.push("Correct "+k+" guests");
-      return [k,Number.isNaN(n)?v:n];
-    }));
-    return [{row:i+header+2,venueText,venueId:vs.exact?.id||"",venueSuggestions:vs.near.map(x=>x.name),date,dateRaw:get("date"),
-      ref:get("ref"),importValues:Object.fromEntries(Object.keys(supplementalFields).map(key=>[key,get(key)])),plannerText:get("planner"),plannerId:ps.exact?.id||"",plannerSuggestions:ps.near.map(x=>x.name),title:get("title"),hall:get("hall"),hire:get("hire"),counts,notices}];
-  });
+let header=-1, map={};
+for(let i=0;i<Math.min(sheet.rows.length,40);i++){
+  const m=headerMatch(sheet.rows[i]);
+  if(m.venue!==undefined&&m.date!==undefined){header=i;map=m;break;}
+}
+if(header<0)throw Error("Could not identify event headers. Include Event Date and Venue.");
+return sheet.rows.slice(header+1).flatMap((r,i)=>{
+  const get=k=>String(r[map[k]]??"").trim();
+  if(!Object.keys(map).some(k=>get(k)))return [];
+  const venueText=get("venue"), date=importDate(get("date"),sheet.date1904);
+  const vs=suggest(s.venues.filter(v=>!v.temporary),venueText), ps=suggest(s.people,get("planner"));
+  const sessionRaw={Breakfast:get("breakfast"),Lunch:get("lunch"),Reception:get("reception"),Dinner:get("dinner")};
+  const notices=[];
+  if(get("pax")&&!Object.values(sessionRaw).some(Boolean))notices.push("General Pax: "+get("pax")+". Enter it in the correct session before approving.");
+  if(!Object.values(sessionRaw).some(Boolean))notices.push("No session guest counts recorded. Enter the correct count before approving.");
+  if(!venueText)notices.push("Venue missing");
+  else if(!vs.exact)notices.push(vs.near.length?"Check venue spelling":"Venue not in database");
+  if(!date)notices.push("Correct the event date");
+  if(get("planner")&&!ps.exact)notices.push("Confirm planner");
+  const counts=Object.fromEntries(Object.entries(sessionRaw).map(([k,v])=>{
+    const n=pax(v);if(Number.isNaN(n))notices.push("Correct "+k+" guests");
+    return [k,Number.isNaN(n)?v:n];
+  }));
+  return [{row:i+header+2,venueText,venueId:vs.exact?.id||"",venueSuggestions:vs.near.map(x=>x.name),date,dateRaw:get("date"),
+    eventId:get("eventId"),ref:get("ref"),importValues:Object.fromEntries(Object.keys(supplementalFields).map(key=>[key,get(key)])),plannerText:get("planner"),plannerId:ps.exact?.id||"",plannerSuggestions:ps.near.map(x=>x.name),title:get("title"),hall:get("hall"),hire:get("hire"),counts,notices}];
+});
 }
 const guestSignature = sessions => JSON.stringify(["Breakfast","Lunch","Reception","Dinner"].map(k=>sessions.find(s=>norm(s.name)===norm(k))?.pax??null));
 const countSessions = counts => Object.entries(counts).filter(([,v])=>v!==null).map(([name,pax])=>({name,pax}));
 function duplicateCandidates(s,r) {
-  const ref=norm(r.ref), byRef=ref?s.events.filter(e=>norm(e.importRef)===ref):[];
-  if(byRef.length)return byRef.map(e=>({e,reason:"Same booking reference"}));
-  const exact=guestSignature(countSessions(r.counts));
-  return s.events.filter(e=>e.date===r.date&&(r.venueId?e.venueId===r.venueId:norm(E.venueFor(s,e)?.name)===norm(r.venueText)))
-    .map(e=>{
-      const overlap=guestSignature(e.sessions)===exact;
-      const hall=r.hall&&e.hall&&norm(r.hall)===norm(e.hall);
-      const conflict=r.hall&&e.hall&&!hall;
-      return {e,reason:overlap&&!conflict?"Same venue, date and guests"+(hall?", same hall":""):hall?"Same venue, date and hall":"Same venue and date · confirm whether separate"};
-    });
+if(r.eventId)return s.events.filter(e=>e.id===r.eventId).map(e=>({e,reason:"Same event ID"}));
+const ref=norm(r.ref), byRef=ref?s.events.filter(e=>norm(e.importRef)===ref):[];
+if(byRef.length)return byRef.map(e=>({e,reason:"Same booking reference"}));
+const exact=guestSignature(countSessions(r.counts));
+return s.events.filter(e=>e.date===r.date&&(r.venueId?e.venueId===r.venueId:norm(E.venueFor(s,e)?.name)===norm(r.venueText)))
+  .map(e=>{
+    const overlap=guestSignature(e.sessions)===exact;
+    const hall=r.hall&&e.hall&&norm(r.hall)===norm(e.hall);
+    const conflict=r.hall&&e.hall&&!hall;
+    return {e,reason:overlap&&!conflict?"Same venue, date and guests"+(hall?", same hall":""):hall?"Same venue, date and hall":"Same venue and date · confirm whether separate"};
+  });
 }
 function applyImport(s,approved,planId,id) {
-  const work=E.clone(s);let changed=0,created=0,merged=0,venues=0;
-  const plan=work.plans.find(p=>p.id===planId);
-  if(planId!=="auto"&&!plan)throw Error("Choose a valid planning period.");
-  const dates=[...work.events.map(e=>e.date),...approved.filter(r=>r.action&&r.action!=="skip"&&E.parseDay(r.date)).map(r=>r.date)];
-  for(const row of [...approved].sort((a,b)=>a.date.localeCompare(b.date)||a.row-b.row)){
-    if(row.action==="skip"||!row.action)continue;
-    if(row.action!=="add"&&row.action!=="merge")throw Error("Choose Add, Merge or Skip.");
-    const failure=text=>{throw Error("Row "+row.row+" · "+text);};
-    if(!E.parseDay(row.date))failure("enter a valid date.");
-    if(!Object.values(row.counts).every(x=>x===null||Number.isInteger(x)&&x>=0&&x<=100000))failure("correct the guest count.");
-    if(!Object.values(row.counts).some(x=>x!==null))failure("enter at least one guest count.");
-    if(row.plannerId&&!work.people.some(x=>x.id===row.plannerId))failure("choose a saved planner or leave it unassigned.");
-    let v=work.venues.find(x=>x.id===row.venueId);
-    if(row.venueId==="__once__"){
-      if(!norm(row.venueText))failure("enter the one-time venue name.");
-      const matched=work.events.filter(e=>e.date===row.date).map(e=>E.venueFor(work,e)).filter(Boolean);
-      v=matched.find(v=>v.temporary&&norm(v.name)===norm(row.venueText));
-      if(!v){v={id:id("temp-"),name:row.venueText.trim(),halls:row.hall?[row.hall]:[],hire:"",temporary:true,facilities:{}};work.venues.push(v);}
-    }
-    if(row.venueId==="__new__"){
-      if(!norm(row.venueText))failure("enter the new venue name.");
-      v=work.venues.find(x=>!x.temporary&&norm(x.name)===norm(row.venueText));
-      if(!v){
-        v={id:id("venue-"), name:row.venueText.trim(), halls:row.hall?[row.hall]:[], hire:E.HIRE.find(x=>norm(x)===norm(row.hire))||"", facilities:{}};
-        work.venues.push(v);venues++;
-      }
-    }
-    if(!v)failure("select a saved venue or explicitly create one.");
-    const resolved={...row,venueId:v.id},c=duplicateCandidates(work,resolved);
-    if(row.action==="add"&&c.length&&!row.separate)failure("review possible duplicates and confirm it is a separate event, or choose Merge.");
-    if(row.action==="add"&&row.ref&&c.some(x=>norm(x.e.importRef)===norm(row.ref)))failure("a booking reference already exists. Merge or skip.");
-    let e;
-    if(row.action==="merge"){
-      e=c.find(x=>x.e.id===row.target)?.e;
-      if(!e)failure("select a matching event for the merge.");
-      merged++;
-    } else {
-      const targetPlan=plan||E.datePlan(work,row.date,dates,id);
-      e=E.blankEvent(id("event-"),targetPlan.id,row.date,work.workflow);work.events.push(e);created++;
-    }
-    if(row.action==="merge"&&e.date!==row.date&&planId==="auto")E.moveEvent(work,e.id,E.datePlan(work,row.date,dates,id).id);
-    e.date=row.date;e.venueId=v.id;
-    if(row.title)e.title=row.title;
-    if(row.ref)e.importRef=row.ref;
-    if(row.hall)e.hall=row.hall;
-    if(row.arrivalTime)e.arrivalTime=importedArrival(row.arrivalTime);
-    if(row.drinkPackage&&importPackages.includes(row.drinkPackage))e.drinkPackages={...e.drinkPackages,Dinner:{...e.drinkPackages?.Dinner,base:row.drinkPackage,alcohol:e.drinkPackages?.Dinner?.alcohol===true}};
-    if(row.drinkSupplier&&contactsFor(work,"DRINKS").some(x=>x.name===row.drinkSupplier))e.drinkSupplier=row.drinkSupplier;
-    for(const [key,field] of Object.entries({CCG:"ccgSupplier",Linen:"linenSupplier",Ice:"iceSupplier"})){
-     if(row[field]&&contactsFor(work,supplierType(key)).some(x=>x.name===row[field])){
-      const old=e.bookings[key];
-      e.bookings[key]={...old,supplier:row[field],userSet:old?.userSet===true};
-     }
-    }
-    if(row.plannerId){
-      e.plannerId=row.plannerId;
-      if(!e.dayName||e.dayContactId===row.plannerId){const p=work.people.find(x=>x.id===row.plannerId);e.dayContactId=p.id;e.dayName=p.name;e.dayPhone=p.phone;}
-    }
-    for(const {name,pax:p} of countSessions(row.counts)){
-      const old=e.sessions.find(x=>norm(x.name)===norm(name));
-      if(old)old.pax=p;
-      else e.sessions.push({name,pax:p,hall:"",pack:"No drinks"});
-    }
-    E.markChange(e,true);changed++;
+const work=E.clone(s);let changed=0,created=0,merged=0,venues=0;
+const plan=work.plans.find(p=>p.id===planId);
+if(planId!=="auto"&&!plan)throw Error("Choose a valid planning period.");
+const dates=[...work.events.map(e=>e.date),...approved.filter(r=>r.action&&r.action!=="skip"&&E.parseDay(r.date)).map(r=>r.date)];
+for(const row of [...approved].sort((a,b)=>a.date.localeCompare(b.date)||a.row-b.row)){
+  if(row.action==="skip"||!row.action)continue;
+  if(row.action!=="add"&&row.action!=="merge")throw Error("Choose Add, Merge or Skip.");
+  const failure=text=>{throw Error("Row "+row.row+" · "+text);};
+  if(!E.parseDay(row.date))failure("enter a valid date.");
+  if(!Object.values(row.counts).every(x=>x===null||Number.isInteger(x)&&x>=0&&x<=100000))failure("correct the guest count.");
+  if(row.action==="add"&&!Object.values(row.counts).some(x=>x!==null))failure("enter at least one guest count.");
+  if(row.plannerId&&!work.people.some(x=>x.id===row.plannerId))failure("choose a saved planner or leave it unassigned.");
+  let v=work.venues.find(x=>x.id===row.venueId);
+  if(row.venueId==="__once__"){
+    if(!norm(row.venueText))failure("enter the one-time venue name.");
+    const matched=work.events.filter(e=>e.date===row.date).map(e=>E.venueFor(work,e)).filter(Boolean);
+    v=matched.find(v=>v.temporary&&norm(v.name)===norm(row.venueText));
+    if(!v){v={id:id("temp-"),name:row.venueText.trim(),halls:row.hall?[row.hall]:[],hire:"",temporary:true,facilities:{}};work.venues.push(v);}
   }
-  autoNumbers(work);
-  return {state:work,changed,created,merged,venues};
+  if(row.venueId==="__new__"){
+    if(!norm(row.venueText))failure("enter the new venue name.");
+    v=work.venues.find(x=>!x.temporary&&norm(x.name)===norm(row.venueText));
+    if(!v){
+      v={id:id("venue-"), name:row.venueText.trim(), halls:row.hall?[row.hall]:[], hire:E.HIRE.find(x=>norm(x)===norm(row.hire))||"", facilities:{}};
+      work.venues.push(v);venues++;
+    }
+  }
+  if(!v)failure("select a saved venue or explicitly create one.");
+  const resolved={...row,venueId:v.id},c=duplicateCandidates(work,resolved);
+  if(row.action==="add"&&c.length&&!row.separate)failure("review possible duplicates and confirm it is a separate event, or choose Merge.");
+  if(row.action==="add"&&row.ref&&c.some(x=>norm(x.e.importRef)===norm(row.ref)))failure("a booking reference already exists. Merge or skip.");
+  if(row.eventId&&row.action==="add")failure("clear Event ID for new events.");
+  let e;
+  if(row.action==="merge"){
+    e=c.find(x=>x.e.id===row.target)?.e;
+    if(!e)failure("select a matching event for the merge.");
+    merged++;
+  } else {
+    const targetPlan=plan||E.datePlan(work,row.date,dates,id);
+    e=E.blankEvent(id("event-"),targetPlan.id,row.date,work.workflow);work.events.push(e);created++;
+  }
+  if(row.action==="merge"&&e.date!==row.date&&planId==="auto")E.moveEvent(work,e.id,E.datePlan(work,row.date,dates,id).id);
+  const before=JSON.stringify(e);
+  e.date=row.date;e.venueId=v.id;
+  if(row.title)e.title=row.title;
+  if(row.ref)e.importRef=row.ref;
+  if(row.hall)e.hall=row.hall;
+  if(row.arrivalTime)e.arrivalTime=importedArrival(row.arrivalTime);
+  if(row.drinkPackage&&importPackages.includes(row.drinkPackage))e.drinkPackages={...e.drinkPackages,Dinner:{...e.drinkPackages?.Dinner,base:row.drinkPackage,alcohol:e.drinkPackages?.Dinner?.alcohol===true}};
+  if(row.drinkSupplier&&contactsFor(work,"DRINKS").some(x=>x.name===row.drinkSupplier))e.drinkSupplier=row.drinkSupplier;
+  for(const [key,field] of Object.entries({CCG:"ccgSupplier",Linen:"linenSupplier",Ice:"iceSupplier"})){
+   if(row[field]&&contactsFor(work,supplierType(key)).some(x=>x.name===row[field])){
+    const old=e.bookings[key];
+    if(old?.supplier!==row[field])e.bookings[key]={...old,supplier:row[field],userSet:old?.userSet===true};
+   }
+  }
+  if(row.plannerId&&e.plannerId!==row.plannerId){
+    e.plannerId=row.plannerId;
+    if(!e.dayName||e.dayContactId===row.plannerId){const p=work.people.find(x=>x.id===row.plannerId);e.dayContactId=p.id;e.dayName=p.name;e.dayPhone=p.phone;}
+  }
+  for(const {name,pax:p} of countSessions(row.counts)){
+    const old=e.sessions.find(x=>norm(x.name)===norm(name));
+    if(old)old.pax=p;
+    else e.sessions.push({name,pax:p,hall:"",pack:"No drinks"});
+  }
+  if(row.action==="merge"&&JSON.stringify(e)===before)continue;
+  E.markChange(e,true);changed++;
+}
+autoNumbers(work);
+return {state:work,changed,created,merged,venues};
 }
 function hm(s){
   const m=String(s||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/);

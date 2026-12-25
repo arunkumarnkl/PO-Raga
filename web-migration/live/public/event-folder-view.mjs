@@ -86,7 +86,7 @@ export function binForm(preview,html,form){
  };
  return '<div class="bin-options"><label><input type="checkbox" name="event"> Event + equipment POs</label>'+
  group("Documents",["sheet","files","menu"])+group("POs",["po",...equipmentKeys])+group("Finance",["finance"])+
- '<label><input type="checkbox" required name="confirm"> Confirm selection · 30-day recovery</label></div>';
+ '<small class="auto-recovery">✓ 30-day recovery</small></div>'; 
 }
 export function binList(events,{html,td,dateText,button}){
  const day=t=>html(new Date(t*1000).toLocaleDateString("en-GB",{timeZone:"Europe/London",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}));
@@ -113,6 +113,8 @@ export function eventRegister(root,filters,ctx){
  root.innerHTML='<div class="tools"><select aria-label="Event year" data-year>'+years.map(y=>opt(y,y,year)).join("")+'</select><select aria-label="Event month" data-month>'+opt("","Full year",all?"":"month")+months+'</select><input type="search" aria-label="Filter events" placeholder="Event, venue, person or supplier" value="'+html(filters.term||"")+'"><strong data-total></strong>'+
  (rights.batchFields?.length?'<button type="button" data-edit disabled>Batch edit</button>':'')+
  (rights.delete?'<button type="button" data-delete disabled>Move to bin</button>':'')+'</div><div data-rows></div>';
+ const tools=root.querySelector(".tools");
+ tools.insertAdjacentHTML("beforeend",(rights.edit?'<button type="button" data-upload>Upload Excel / CSV</button>':'')+'<button type="button" data-file="xlsx">Excel ↓</button><button type="button" data-file="csv">CSV ↓</button>');
  const q=s=>root.querySelector(s),change=()=>{filters.period=q("[data-year]").value+(q("[data-month]").value?"-"+q("[data-month]").value:"");render();};
  q("[data-year]").onchange=q("[data-month]").onchange=change;
  const byId=(list,id)=>list?.find(x=>x.id===id)?.name||"";
@@ -122,7 +124,12 @@ export function eventRegister(root,filters,ctx){
   const fields=[E.venueFor(state,e)?.name,byId(state.people,e.plannerId),byId(state.managers,s.managerId),
    ...["Floor waiter","Bar staff"].map(role=>byId(state.teams,roleAgency(s,role))),byId(state.staffRecords,E.staffAssignment(s,"Bar staff")),
    e.drinkSupplier,b.CCG?.supplier,b.Linen?.supplierOverridden?b.Linen.supplier:b.CCG?.supplier||b.Linen?.supplier,b.Ice?.supplier,b.Furniture?.supplier];
-  return {e,fields,search:[e.no,e.bookingCode,e.title,e.date,...fields].join(" ").toLowerCase()};
+  const pax=["Breakfast","Lunch","Dinner"].map(meal=>{
+   const sessions=(e.sessions||[]).filter(s=>s.name===meal);
+   return sessions.length?sessions.reduce((n,s)=>n+(Number(s.pax)||0),0):"—";
+  }).join("/");
+  const values=[e.date,e.title||e.bookingCode||e.no,fields[0],pax,...fields.slice(1)].map(v=>String(v||"—"));
+  return {e,fields,pax,values,search:[e.no,e.bookingCode,e.title,e.date,...fields].join(" ").toLowerCase()};
  });
  const selected=new Set();
  const picked=()=>events.filter(e=>selected.has(e.id));
@@ -132,39 +139,57 @@ export function eventRegister(root,filters,ctx){
   q("[data-total]").textContent=selected.size?selected.size+" selected":root.querySelectorAll("[data-record]").length+" events";
   for(const b of root.querySelectorAll("[data-edit],[data-delete]"))b.disabled=!selected.size;
  };
+ const criteria={};
+ let rows=[];
  const draw=()=>{
   selected.clear();
-  const rows=records.filter(x=>x.search.includes((filters.term||"").trim().toLowerCase()));
-  const heads=["Date","Event","Venue","BF/L/D","Planner","Event manager","Floor agency","Bar agency","Bar lead","Drinks","CCLG","Linen","Ice","Furniture","Actions"];
+  rows=records.filter(x=>Object.entries(criteria).every(([i,v])=>x.values[i]===v)&&x.search.includes((filters.term||"").trim().toLowerCase()));
+  const heads=["Date","Event title","Venue","BF/L/D","Planner","Event manager","Floor agency","Bar agency","Bar lead","Drinks","CCLG","Linen","Ice","Furniture","Actions"];
   if(canChange)heads.unshift("Select");
-  let prior="",body="";
-  for(const {e,fields} of rows){
+  let prior="",week="",body="";
+  for(const {e,fields,pax} of rows){
    const m=e.date.slice(5,7);
    if(all&&prior!==m)body+='<tr><th scope="rowgroup" colspan="'+heads.length+'">'+monthName(+m-1)+'</th></tr>';
-   prior=m;
+   const nextWeek=E.periodRange("Mon–Sun",e.date).start;
+   const border=prior&&prior!==m?"month-start":week&&week!==nextWeek?"week-start":"";
+   week=nextWeek;prior=m;
    const editable=canEditEvent(e),name=e.bookingCode||e.no||e.id;
-   body+='<tr data-record>'+(canChange?td(editable?'<input type="checkbox" data-check="'+html(e.id)+'" aria-label="Select event '+html(name)+'">':""):"")+
+   body+=`<tr data-record="${html(e.id)}" class="${border}">`+(canChange?td(editable?'<input type="checkbox" data-check="'+html(e.id)+'" aria-label="Select event '+html(name)+'">':""):"")+
     td(html(dateText(e.date)))+td(button(name,"event",e.id,"row-title")+(e.title?'<small class="sub">'+html(e.title)+'</small>':""))+
-    td(html(fields[0]||"—"))+td('<strong title="Breakfast / Lunch / Dinner">'+["Breakfast","Lunch","Dinner"].map(meal=>{
-     const sessions=(e.sessions||[]).filter(s=>s.name===meal);
-     return sessions.length?sessions.reduce((n,s)=>n+(Number(s.pax)||0),0):"—";
-    }).join("/")+'</strong>',"meal-pax")+fields.slice(1).map(x=>td(html(x||"—"))).join("")+
-    td((editable&&rights.batchFields?.length?'<button type="button" data-single="'+html(e.id)+'">Edit</button>':"")+(editable&&rights.delete?binButton(e,html):""))+'</tr>';
+    td(html(fields[0]||"—"))+td('<strong title="Breakfast / Lunch / Dinner">'+html(pax)+'</strong>',"meal-pax")+fields.slice(1).map(x=>td(html(x||"—"))).join("")+
+    td((editable&&rights.edit?'<button type="button" data-single="'+html(e.id)+'">Edit</button>':"")+(editable&&rights.delete?binButton(e,html):""))+'</tr>';
   }
-  q("[data-rows]").innerHTML=body?table(heads,body,"event-allocations"):"<p>No events match this period and filter.</p>";
+  q("[data-rows]").innerHTML=table(heads,body||'<tr><td colspan="'+heads.length+'">No matching events</td></tr>',"event-allocations");
+  const titles=[...root.querySelectorAll("thead th")].slice(Number(canChange),-1);
+  titles.forEach((th,i)=>{
+   const label=th.textContent,select=document.createElement("select");
+   select.setAttribute("aria-label","Filter "+label);select.dataset.column=i;
+   select.add(new Option(label,""));
+   for(const v of [...new Set(records.map(x=>x.values[i]))].sort((a,b)=>a.localeCompare(b,"en-GB",{numeric:true})))select.add(new Option(v,v));
+   select.value=criteria[i]||"";select.title=label+" · "+(select.value||"All");
+   th.replaceChildren(select);
+  });
+  q("thead th:last-child").innerHTML='<button type="button" data-reset>Clear filters</button>';
   if(body&&canChange)q("thead th").innerHTML='<input type="checkbox" data-all aria-label="Select all visible events">';
   update();
  };
  q("input[type=search]").oninput=ev=>{filters.term=ev.target.value;draw();};
  root.onchange=ev=>{
   const b=ev.target;
+  if(b.hasAttribute("data-column")){
+   if(b.value)criteria[b.dataset.column]=b.value;else delete criteria[b.dataset.column];
+   draw();return;
+  }
   if(b.hasAttribute("data-all"))for(const c of root.querySelectorAll("[data-check]")){c.checked=b.checked;if(c.checked)selected.add(c.dataset.check);else selected.delete(c.dataset.check);}
   else if(b.hasAttribute("data-check")){if(b.checked)selected.add(b.dataset.check);else selected.delete(b.dataset.check);}
   update();
  };
  root.onclick=ev=>{
   const b=ev.target.closest("button");if(!b)return;
-  if(b.dataset.single)batchAssign(events.filter(e=>e.id===b.dataset.single));
+  if(b.hasAttribute("data-reset")){filters.term="";q("input[type=search]").value="";for(const k of Object.keys(criteria))delete criteria[k];draw();}
+  if(b.dataset.single)editRegisterRow(b.closest("tr"),rows.find(r=>r.e.id===b.dataset.single),ctx,draw);
+  if(b.hasAttribute("data-upload"))ctx.importPanel();
+  if(b.dataset.file)downloadEvents(rows,b.dataset.file,filters.period).catch(err=>ctx.say(err.message));
   if(b.hasAttribute("data-edit"))batchAssign(picked());
   if(b.hasAttribute("data-delete"))reviewRegisterRemoval(picked(),ctx);
  };
@@ -193,8 +218,7 @@ function reviewRegisterRemoval(events,ctx){
   const eligible=entries.filter(x=>!x.reason);
   const summary=table(["Event","Move to bin","Skip reason"],entries.map(({e,p,selected,reason})=>"<tr>"+td(label(e))+td(reason?"—":html([...(keepEvent?[]:["Event and embedded POs"]),...p.choices.filter(c=>selected.includes(c.key)).map(c=>c.label)].join(", ")))+td(html(reason))+"</tr>").join(""));
   if(!eligible.length)return show("No eligible events",summary+button("Close","close"));
-  form("Review removal",summary+'<label><input type="checkbox" required name="confirm"> Confirm '+eligible.length+' events · restore within 30 days</label>',async confirmation=>{
-   if(!confirmation.has("confirm"))return;
+  form("Review removal",summary+'<p class="auto-recovery">✓ 30-day recovery · '+eligible.length+' events</p>',async ()=>{
    let saved,count=0;
    const issues=[];
    setBusy(true);
@@ -212,4 +236,177 @@ function reviewRegisterRemoval(events,ctx){
    show("Recycle Bin",'<p>'+count+' of '+events.length+' events processed.</p>'+issues.map(x=>'<p>'+x+'</p>').join("")+button("Close","close"));
   },{save:"Move to bin"});
  },{save:"Preview removal"});
+}
+
+export function openBookings({show,field,$,M,state,select,renderImport}){
+
+  show("Import bookings · Review first",`<p>Choose an Excel booking export. Include <strong>Event Date</strong> and <strong>Venue</strong>. Keep Event ID for updates. Blank fields preserve saved values. Correct missing or unmatched data and confirm the meal guest counts before approving each row.</p>
+    <div class="panel">${field("booking-file","Booking workbook or CSV","","file",'id="booking-file" accept=".xlsx,.csv,.tsv"')}<div id="workbook-tabs"></div><div id="import-preview"></div></div>
+    <p class="muted">This reads the file in your browser. Use Edit in Event View for manager, staffing and furniture assignments.</p>`);
+  $("booking-file").addEventListener("change",async ev=>{
+    const f=ev.target.files[0];if(!f)return;
+    $("workbook-tabs").replaceChildren();
+    const spot=$("import-preview");spot.textContent="Reading booking rows…";
+    try{
+   const sheets=await globalThis.WeeklyImport.load(f);
+   if(ev.target.files[0]!==f)return;
+   if(!spot.isConnected)return;
+   const ready=sheets.map((sheet,i)=>{try{return {i,sheet,rows:M.importRows(state,sheet)};}catch{return null;}}).filter(Boolean);
+   if(!ready.length)throw Error("No worksheet has recognised Event Date and Venue headers.");
+   const details=sheets.map((sheet,i)=>({sheet,i,rows:M.supplementalRows(sheet)})).filter(s=>s.rows.length);
+   const tabs=$("workbook-tabs");
+      tabs.innerHTML=select("worksheet","Bookings worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i)+select("details","Planner and supplier worksheet",[["","None"],...details.map(x=>[x.i,x.sheet.name])],"");
+   const primary=tabs.querySelector('[name="worksheet"]'),secondary=tabs.querySelector('[name="details"]');
+   const refresh=()=>{
+       for(const opt of secondary.options)opt.disabled=opt.value===primary.value;
+   if(secondary.selectedOptions[0]?.disabled)secondary.value="";
+       renderImport(M.reconcileImport(state,ready.find(x=>String(x.i)===primary.value).rows,details.find(x=>String(x.i)===secondary.value)?.rows));
+      };
+      tabs.addEventListener("change",refresh);refresh();
+    }catch(err){if(spot.isConnected)spot.textContent=err.message;}
+  });
+}
+
+function editRegisterRow(tr,{e,fields},ctx,draw){
+ const {state,M,E,rights,api,revision,done,setBusy,store,say}=ctx;
+ const root=tr.closest("#event-register");
+ if(root.querySelector("[data-inline]"))return;
+ const keys=["plannerId","managerId","floorAgency","barAgency","barLead","drinkSupplier","CCG","Linen","Ice","Furniture"];
+ const cells=[...tr.cells].slice(-15),actions=cells.at(-1);
+ const select=(key)=>{
+  const options=allocationOptions(state,M,key)??(key==="plannerId"?state.people:key==="managerId"?state.managers:M.contactsFor(state,M.supplierType(key==="drinkSupplier"?"Drinks":key))).map(x=>[["plannerId","managerId"].includes(key)?x.id:x.name,x.name]);
+  return options;
+ };
+ const controls=[];
+ const add=(cell,key,label,current,choices)=>{
+  const input=document.createElement(choices?"select":"input");
+  if(choices){
+   input.add(new Option(current||"Unassigned",""));
+   for(const [id,name] of choices)input.add(new Option(name,id));
+  }else{input.value=current;input.maxLength=100;}
+  input.setAttribute("aria-label",label);
+  cell.replaceChildren(input);
+  controls.push({key,input,current:input.value});
+ };
+ if(!e.approvedDrinksPackages){
+  add(cells[1],"title","Event title",e.title||"");
+  add(cells[2],"venueId","Venue",fields[0],state.venues.filter(x=>!x.archived&&(!x.temporary||x.registered)).map(x=>[x.id,x.name]));
+  const meals=["Breakfast","Lunch","Dinner"];
+  const group=document.createElement("div");
+  for(const name of meals){
+   const sessions=e.sessions.filter(s=>s.name===name);
+   if(sessions.length!==1)continue;
+   const part=document.createElement("span");group.append(part);
+   add(part,name,name+" guests",sessions[0].pax);
+   const input=part.firstChild;input.type="number";input.min=0;input.max=100000;input.title=name;
+   part.prepend(name==="Breakfast"?"BF":name[0]);
+  }
+  if(group.childElementCount)cells[3].replaceChildren(group);
+ }
+ keys.forEach((key,i)=>{if(rights.batchFields?.includes(key))add(cells[4+i],key,key,fields[i+1],select(key));});
+ if(!controls.length)return say("This record has no editable fields.");
+ const save=document.createElement("button"),cancel=document.createElement("button");
+ save.type=cancel.type="button";save.textContent="Save";cancel.textContent="Cancel";cancel.onclick=draw;
+ tr.dataset.inline="";actions.replaceChildren(save,cancel);
+ controls[0]?.input.focus({preventScroll:true});
+ save.onclick=async()=>{
+  const changed=controls.filter(c=>c.input.value!==c.current);
+  if(!changed.length)return draw();
+  const assignments=changed.filter(c=>keys.includes(c.key));
+  if(assignments.length&&changed.length!==assignments.length)return say("Save event details and staff or supplier assignments separately.");
+  save.disabled=true;
+  try{
+   if(assignments.length){
+    setBusy(true);
+    const input={eventView:true,revision,eventIds:[e.id],allocations:Object.fromEntries(assignments.map(c=>[c.key,c.input.value])),overwrite:!!rights.batchOverwrite};
+    const preview=await api("/api/planning/batch-assign",{...input,action:"preview"});
+    if(preview.skippedFields)return say(preview.rows.filter(r=>r.reason).map(r=>r.label+" · "+r.reason).join(" / "));
+    if(!window.confirm(preview.rows.map(r=>r.label+" · "+r.before+" → "+r.after).join("\n")))return;
+    await done(await api("/api/planning/batch-assign",{...input,action:"apply",reviewKey:preview.reviewKey}));
+   }else{
+    const draft=structuredClone(e);
+    for(const {key,input} of changed){
+     if(key==="title"||key==="venueId")draft[key]=input.value.trim();
+     else{
+      if(input.value===""||!input.reportValidity())return say("Enter a whole guest count.");
+      draft.sessions.find(s=>s.name===key).pax=Number(input.value);
+     }
+    }
+    if(!tr.isConnected)return;
+    if(changed.some(c=>c.key!=="title"))E.markChange(draft,true);
+    Object.assign(e,draft);await store("Event updated.");
+   }
+  }catch(error){say(error.message);}finally{setBusy(false);save.disabled=false;}
+ };
+}
+
+async function downloadEvents(records,format,period){
+ const rows=[["Event ID","Event No","Event Reference","Event Date","Event Title","Venue","Hall","Breakfast","Lunch","Reception","Dinner","Planner","Event Manager","Floor Agency","Bar Agency","Bar Lead","Drinks Supplier","CCLG Supplier","Linen Supplier","Ice Supplier","Furniture Supplier"]];
+ for(const {e,fields} of records){
+  const pax=["Breakfast","Lunch","Reception","Dinner"].map(name=>{
+   const list=e.sessions.filter(s=>s.name===name);
+   return list.length===1?list[0].pax:"";
+  });
+  rows.push([e.id,e.bookingCode||e.no,e.importRef,e.date,e.title,fields[0],e.hall,...pax,...fields.slice(1)].map(v=>v??""));
+ }
+ const quote=v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
+ const blob=format==="csv"?new Blob(["\ufeff",rows.map(r=>r.map(quote).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}):
+  (await import("./department-staffing-ui.mjs")).sheetWorkbook([{name:"Events",rows}]);
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="Events-"+period+"."+format;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+
+export function duplicateHints(box,row,matches,rows,M){
+ const repeats=rows.filter(r=>r.row!==row.row&&((row.eventId&&r.eventId===row.eventId)||(row.ref&&M.norm(r.ref)===M.norm(row.ref))||(row.date&&r.date===row.date&&row.venueText&&M.norm(r.venueText)===M.norm(row.venueText))));
+ box.classList.toggle("possible-match",!!(matches.length||repeats.length||row.eventId));
+ let tag=box.querySelector("[data-match]");
+ if(!tag){tag=document.createElement("strong");tag.dataset.match="";box.querySelector("h3").after(tag);}
+ tag.textContent=[matches.length?"Possible duplicate · review before merging":row.eventId?"Unknown Event ID · check this row":"",repeats.length?"Similar upload rows "+repeats.map(r=>r.row).join(", "):""].filter(Boolean).join(" · ");
+ const target=box.querySelector("[name=target]");
+ if(matches.length===1&&row.action==="merge"&&!target.value)target.value=matches[0].e.id;
+}
+
+export function reviewBookings(state,requested,proposed,E,form,html,rights){
+ const active=requested.filter(r=>r.action!=="skip"),seen=new Set(),changes=[];
+ if(!active.length)throw Error("Choose Add or Merge first.");
+ const name=(list,id)=>list.find(x=>x.id===id)?.name||id;
+ for(const r of active){
+  if(r.action==="add"){
+   if(!rights.add)throw Error("Adding events is unavailable for this account.");
+   changes.push("Add · "+r.date+" · "+r.venueText+" · "+r.title);continue;
+  }
+  if(seen.has(r.target))throw Error("Two rows update the same event. Choose just one.");
+  seen.add(r.target);
+  const a=state.events.find(e=>e.id===r.target),b=proposed.state.events.find(e=>e.id===r.target);
+  if(!a||!b||a.approvedDrinksPackages)throw Error("Review this event individually before merging.");
+  const diff=[];
+  const compare=(k,x,y)=>{if(String(x??"")!==String(y??""))diff.push(k+" · "+(x??"—")+" → "+(y??"—"));};
+  for(const key of ["date","title","hall","arrivalTime","importRef","drinkSupplier","dayName","dayPhone"])compare(key,a[key],b[key]);
+  compare("Planner",name(state.people,a.plannerId),name(state.people,b.plannerId));
+  compare("Venue",E.venueFor(state,a)?.name,E.venueFor(proposed.state,b)?.name);
+  for(const meal of Object.keys(r.counts)){
+   const sessions=a.sessions.filter(s=>s.name===meal);
+   if(sessions.length>1&&r.counts[meal]!=null)throw Error("Review duplicate "+meal+" sessions individually.");
+   compare(meal,sessions[0]?.pax,b.sessions.find(s=>s.name===meal)?.pax);
+  }
+  compare("Dinner package",a.drinkPackages?.Dinner?.base,b.drinkPackages?.Dinner?.base);
+  for(const k of ["CCG","Linen","Ice"])compare(k,a.bookings?.[k]?.supplier,b.bookings?.[k]?.supplier);
+  if(a.po&&a.drinkSupplier!==b.drinkSupplier)throw Error("Review the saved Drinks PO before changing its supplier.");
+  for(const [k,order] of [["CCG","cclg"],["Linen","linen"],["Ice","ice"]]){
+   if(a.bookings?.[k]?.supplier!==b.bookings?.[k]?.supplier&&(a[order]?.finalised||a[order]?.deliveries?.length||["Sent","Confirmed"].includes(a.bookings?.[k]?.status)))throw Error("Review "+k+" order individually before changing supplier.");
+  }
+  if(diff.length)changes.push("Event "+a.no+" · "+a.date+" · "+diff.join(" / "));
+  else r.action="skip";
+ }
+ if(!changes.length)throw Error("No changed fields found.");
+ const signature=JSON.stringify(requested);
+ if(form.reviewed===signature)return true;
+ form.reviewed=signature;
+ form.querySelector("[data-review]")?.remove();
+ const section=document.createElement("section");section.dataset.review="";
+ section.innerHTML="<h3>Review changes</h3>"+changes.map(x=>"<p>"+html(x)+"</p>").join("");
+ form.querySelector(".actions").before(section);
+ form.querySelector("button[type=submit]").textContent="Confirm changes";
+ form.addEventListener("input",()=>{form.reviewed=null;section.remove();form.querySelector("button[type=submit]").textContent="Review changes";},{once:true});
+ section.scrollIntoView({block:"center"});
+ return false;
 }

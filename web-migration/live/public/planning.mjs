@@ -3,7 +3,7 @@ import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
-import {eventRegister,allocationOptions,binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
+import {openBookings,reviewBookings,duplicateHints,eventRegister,allocationOptions,binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
@@ -231,7 +231,7 @@ async function reviewEventRemoval(e){
    if(keepEvent&&!selected.length)return failure("Select at least one draft or the event.");
    if(selected.includes("sheet")&&selected.includes("files"))return failure("Choose the Event Sheet or only its attachment references.");
    busy=true;
-   try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,selected,keepEvent,confirm:f.has("confirm")});load(saved,state.selected);close();await renderSelected();say("Moved to Recycle Bin for 30 days.");changes?.postMessage("planning-updated");}
+   try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,selected,keepEvent,confirm:true});load(saved,state.selected);close();await renderSelected();say("Moved to Recycle Bin for 30 days.");changes?.postMessage("planning-updated");}
    catch(error){failure(removalError(error));}finally{busy=false;}
   },{save:"Move to bin"});
   binForm(null,null,$("active-form"));
@@ -1157,6 +1157,7 @@ function planViewV2() {
   if(PMode==="year")for(const e of periodEvents){const key=e.date.slice(0,7),total=monthTotals.get(key)||{count:0,pax:0};total.count++;total.pax+=e.sessions.reduce((a,x)=>a+Number(x.pax||0),0);monthTotals.set(key,total);}
   const heads=["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"];
   if(rights.delete)heads.push("Delete");
+  let previousDay;
   const row=e=>{
     const s=statusRow(e,planById.get(e.planId)||p),v=E.venueFor(state,e),other=PMode==="five"?!E.contains(planById.get(e.planId)||p,e.date):e.planId!==p.id,plannerName=peopleById.get(e.plannerId)||"—";
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
@@ -1169,7 +1170,9 @@ function planViewV2() {
     const eventBadge=cfg.eventTasks?.().event?(menuWarning?flag(menuWarning,"open-event-sheet",e.id):eventWarning?flag(eventWarning,"open-event-sheet",e.id):""):"";
     const dispatchLabel=e.dispatch==="Needs reprint"?"Reprint Unit":e.dispatch==="Needs review"?"Review Unit":E.dispatchCompletion({...e,hasUnit:hasUnitRows(e)});
     const drag=PMode==="five"&&allowed("plan:manage")&&canEditEvent(e)?'<button type="button" draggable="true" data-five-move="'+html(e.id)+'" data-op="move-five-event" data-id="'+html(e.id)+'" class="five-move" aria-label="Move event to another planning week" title="Drag or choose a planning week">↕</button>':"";
-    return `<tr data-plan-row="${html(e.planId)}">${td(drag+html(dateText(e.date))+button(e.bookingCode||e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
+    const band=!previousDay?"":previousDay.slice(0,7)!==e.date.slice(0,7)?"month-start":E.periodRange("Mon–Sun",previousDay).start!==E.periodRange("Mon–Sun",e.date).start?"week-start":"";
+    previousDay=e.date;
+    return `<tr data-plan-row="${html(e.planId)}" class="${band}">${td(drag+html(dateText(e.date))+button(e.bookingCode||e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
       ${td(button(e.bookingCode||e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
       ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(sessionPax(e))}
       ${td(sessionStaff(e)+flag([floorReview,barReview].includes("stale")?"Review staffing":e.mailStatus?.Staffing==="Submitted"?"PE":e.mailStatus?.Staffing||E.staffingCompletion(e),"staffing",e.id)+button("Edit floor","staffing",e.id,"quiet"))}
@@ -1712,30 +1715,7 @@ function eventSheetPanel(preferred) {
   });
 }
 function importPanel(){
-  if(!allowed("plan:manage"))return;
-  show("Import bookings · Review first",`<p>Choose an Excel booking export. Include <strong>Event Date</strong> and <strong>Venue</strong> headers. Correct missing or unmatched data and confirm the meal guest counts before approving each row.</p>
-    <div class="panel">${field("booking-file","Booking workbook or CSV","","file",'id="booking-file" accept=".xlsx,.csv,.tsv"')}<div id="workbook-tabs"></div><div id="import-preview"></div></div>
-    <p class="muted">This reads the file in your browser. No CaterSOFT credentials or live access are required.</p>`);
-  $("booking-file").addEventListener("change",async ev=>{
-    const f=ev.target.files[0];if(!f)return;
-    const spot=$("import-preview");spot.textContent="Reading booking rows…";
-    try{
-   const sheets=await globalThis.WeeklyImport.load(f);
-   if(!spot.isConnected)return;
-   const ready=sheets.map((sheet,i)=>{try{return {i,sheet,rows:M.importRows(state,sheet)};}catch{return null;}}).filter(Boolean);
-   if(!ready.length)throw Error("No worksheet has recognised Event Date and Venue headers.");
-   const details=sheets.map((sheet,i)=>({sheet,i,rows:M.supplementalRows(sheet)})).filter(s=>s.rows.length);
-   const tabs=$("workbook-tabs");
-      tabs.innerHTML=select("worksheet","Bookings worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i)+select("details","Planner and supplier worksheet",[["","None"],...details.map(x=>[x.i,x.sheet.name])],"");
-   const primary=tabs.querySelector('[name="worksheet"]'),secondary=tabs.querySelector('[name="details"]');
-   const refresh=()=>{
-       for(const opt of secondary.options)opt.disabled=opt.value===primary.value;
-   if(secondary.selectedOptions[0]?.disabled)secondary.value="";
-       renderImport(M.reconcileImport(state,ready.find(x=>String(x.i)===primary.value).rows,details.find(x=>String(x.i)===secondary.value)?.rows));
-      };
-      tabs.addEventListener("change",refresh);refresh();
-    }catch(err){if(spot.isConnected)spot.textContent=err.message;}
-  });
+ if(rights.eventView&&rights.edit)openBookings({show,field,$,M,state,select,renderImport});
 }
 function renderImport(rows){
   const supplyFields=[["drinkSupplier","Drinks supplier","DRINKS"],["ccgSupplier","CCLG supplier","CCLG"],["iceSupplier","Ice supplier","ICE"],["linenSupplier","Linen supplier","LINEN"]];
@@ -1759,7 +1739,7 @@ function renderImport(rows){
      select("action","Decision",[["skip","Skip"],["add","Add confirmed event"],["merge","Merge into existing event"]],"skip"))}
     <p class="import-cycle muted"></p><p class="import-candidates muted"></p><label class="form-field">Existing event to merge<select name="target"></select></label>
     <label><input type="checkbox" name="separate"> I confirmed this is a separate booking if a match appears</label></section>`).join("")}
-   <p id="import-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">Apply approved rows</button>${button("Cancel","close")}</div></form>`;
+   <p id="import-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">Review changes</button>${button("Cancel","close")}</div></form>`;
   const get=(box,k)=>box.querySelector(`[name="${k}"]`)?.value.trim()||"";
   const record=(box)=>{const r=rows[Number(box.dataset.importRow)];return {...r,venueText:get(box,"source-venue"),venueId:get(box,"venue"),date:get(box,"date"),
     hall:get(box,"hall"),plannerId:get(box,"planner"),title:get(box,"title"),arrivalTime:get(box,"arrivalTime"),drinkPackage:get(box,"drinkPackage"),
@@ -1768,12 +1748,13 @@ function renderImport(rows){
   const reflect=box=>{
     const row=record(box),matches=M.duplicateCandidates(state,row);
     box.querySelector("select[name=target]").innerHTML=options([["","Choose existing event"],...matches.map(x=>[x.e.id,eventLabel(x.e)+" · "+dateText(x.e.date)+" · "+x.reason])],row.target);
+    duplicateHints(box,row,matches,rows,M);
     const assigned=E.planForDate(state.plans,row.date);
     box.querySelector(".import-cycle").textContent=E.parseDay(row.date)?("Planning cycle · "+range(assigned||E.autoRange(E.periodRange("Mon–Sun",row.date).start,[row.date]))):"Planning cycle pending a valid date";
     box.querySelector(".import-candidates").textContent=matches.length?"Possible matches: "+matches.map(x=>eventLabel(x.e)+" ("+x.reason+")").join(" / "):"No match found with the current values.";
   };
   const boxes=[...node.querySelectorAll(".import-row")];
-  boxes.forEach(box=>{reflect(box);box.addEventListener("change",ev=>{if(ev.target.name!=="target")reflect(box);});});
+  boxes.forEach(box=>{reflect(box);box.addEventListener("change",ev=>{reflect(box);});});
   $("import-form").addEventListener("submit",async ev=>{
     ev.preventDefault();
     if(busy)return;
@@ -1784,7 +1765,8 @@ function renderImport(rows){
    if(submit.disabled)return;
       submit.disabled=true;
       try{
-      M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
+      const proposed=M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
+      if(!reviewBookings(state,requested,proposed,E,$("import-form"),html,rights))return;
    if(requested.some(row=>row.action!=="skip"&&row.venueId==="__new__")){
    const path="/api/admin/studio/master/venue";
    let doc=await api(path);
@@ -2178,7 +2160,7 @@ function render() {
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   const view=preferences();$("screen").dataset.gridWidth=view.width;$("screen").dataset.gridSpacing=view.spacing;
   $("screen").innerHTML=tab==="Plan"?eventViewSwitch()+(eventView==="folder"?folderView():eventView==="register"?'<section id="event-register"></section>':planViewV2()):tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Grid"?gridSettings():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
-  if(tab==="Plan"&&rights.eventView&&eventView==="register")eventRegister($("event-register"),eventFilters,{state,E,M,rights,html,button,td,table,form,show,say,dateText,api,removalURL,batchAssign,canEditEvent,roleAgency,month,render,setBusy:v=>busy=v,done:async saved=>{load(saved,state.selected);close();await renderSelected();changes?.postMessage("planning-updated");}});
+  if(tab==="Plan"&&rights.eventView&&eventView==="register")eventRegister($("event-register"),eventFilters,{state,E,M,rights,html,button,td,table,form,show,say,dateText,api,removalURL,batchAssign,canEditEvent,roleAgency,month,render,revision,store,importPanel,setBusy:v=>busy=v,done:async saved=>{load(saved,state.selected);close();await renderSelected();changes?.postMessage("planning-updated");}});
   cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
    if(tab==="Plan"&&eventView==="planning")resizePlanningColumns();
 

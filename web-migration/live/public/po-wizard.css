@@ -138,3 +138,15 @@
 #drawer .bin-options label{display:inline-flex;align-items:center;min-height:30px;gap:5px;margin:0}
 #drawer .bin-options input{width:16px;height:16px;margin:0;accent-color:#005445}
 #drawer:has(.bin-options) .actions{display:flex;justify-content:flex-end;gap:6px;margin:6px 0 0}
+.auto-recovery{display:block;padding:5px;color:#005445;font-weight:600}
+#event-register thead select{width:100%;min-width:78px;max-width:150px;padding:4px;background:#fffaf0;color:#123b32;border:1px solid #cbb481;font-weight:600}
+#event-register thead select:has(option:not(:first-child):checked){background:#005445;color:white}
+#event-register tr.week-start>td,.compact-weekly tr.week-start>td,.five-week-heading>th{border-top:3px solid #ae7926!important}
+#event-register tbody th[scope=rowgroup],#event-register tr.month-start>td,.compact-weekly tr.month-start>td{border-top:5px solid #00483d!important}
+#event-register tr[data-inline] td{background:#fff8e1}
+#event-register tr[data-inline] :is(select,input:not([type=checkbox])){min-width:110px;max-width:170px;width:100%}
+#event-register tr[data-inline] .meal-pax span{display:flex;gap:4px;align-items:center;justify-content:space-between}
+#event-register tr[data-inline] .meal-pax input[type=number]{min-width:60px;width:72px}
+#drawer .import-row.possible-match{border:2px solid #b37912;background:#fffaeb}
+#drawer [data-match]{color:#8c4900}
+#drawer [data-review]{background:#e2f2ea;border-left:4px solid #005445;padding:8px}
