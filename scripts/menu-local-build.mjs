@@ -64,6 +64,8 @@ const integratedWorkspaceStyle=`<style id="raga-integrated-workspace-layout">
 #studio-jobs .lab-batch-row input{margin:0}
 #studio-jobs .batch-head{font-weight:bold;color:#695127}
 #studio-jobs button{padding:6px 10px;background:#f2dfa6;border-radius:5px}
+/* Keep proof warnings clear of the brand mark on small cards. */
+#raga-single-print-root :is(.paper-a8-single,.paper-canape-single)>.lab-proof-stamp{writing-mode:vertical-rl;left:1mm!important;right:auto!important;top:1mm!important;bottom:1mm!important;font-size:6pt!important}
 </style>`;
 export function integratedHtml(original,logo){
  let h=makePreviewHtml(original);

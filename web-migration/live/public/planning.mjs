@@ -173,18 +173,18 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false,
   try{
     if(creation)load(await api("/api/planning/event",{revision,...creation}),selected);
     else if(role==="Planner"){
-     const changed=clean.events.filter(e=>{
-      const old=stable.events.find(x=>x.id===e.id);
-      if(!old)return true;
-      const {po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...data}=old;
-      return JSON.stringify(e)!==JSON.stringify(data);
+   const changed=clean.events.filter(e=>{
+   const old=stable.events.find(x=>x.id===e.id);
+   if(!old)return true;
+   const {po,inputStamp,dispatchFingerprint,packageLabel,reportDrinkRoutes,mailStatus,mailStatusUnavailable,drinksCommercialStatus,...data}=old;
+   return JSON.stringify(e)!==JSON.stringify(data);
      });
-     const removed=stable.events.filter(e=>!clean.events.some(x=>x.id===e.id));
-     const previous=stable.events.find(e=>e.id===changed[0]?.id);
-     if(removed.length)throw Error("Use the event removal review to remove an event.");
-     if(changed.length===1&&!removed.length&&!previous&&rights.add)load(await api("/api/planning/event",{revision,event:changed[0]}),selected);
+   const removed=stable.events.filter(e=>!clean.events.some(x=>x.id===e.id));
+   const previous=stable.events.find(e=>e.id===changed[0]?.id);
+   if(removed.length)throw Error("Use the event removal review to remove an event.");
+   if(changed.length===1&&!removed.length&&!previous&&rights.add)load(await api("/api/planning/event",{revision,event:changed[0]}),selected);
      else{
-      if(changed.length!==1||removed.length||!editOwn(event(changed[0].id)))throw Error("Save one event assigned to you at a time.");
+   if(changed.length!==1||removed.length||!editOwn(event(changed[0].id)))throw Error("Save one event assigned to you at a time.");
       load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
      }
     }else load(await api("/api/planning",{revision,state:clean,...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})}),selected);
@@ -291,22 +291,22 @@ function editPlan(existing) {
     if(!E.periodLength(effective.start,effective.end)) throw Error("Enter valid dates with the end on or after the start.");
     const x={id:p.id||uid("plan-"),mode,...effective,fixed:mode!=="Auto"};
     if(existing){
-      const {next}=E.nextPeriod(state.plans,p,days);
-      const nextStart=E.addDays(x.end,1);
-      if(next){
-        const later=state.plans.filter(y=>y.id!==p.id&&y.id!==next.id&&y.start>next.start).sort((a,b)=>a.start.localeCompare(b.start))[0];
-        if(later&&nextStart>=later.start)throw Error("This date range would cover a later saved period. Adjust that period first.");
-        const oldNext={...next},oldCurrent={...p};
-        const suggested=E.autoRange(nextStart,days);
-        const nextEnd=next.mode==="Custom dates"&&next.end>=nextStart?next.end:suggested.end;
+   const {next}=E.nextPeriod(state.plans,p,days);
+   const nextStart=E.addDays(x.end,1);
+   if(next){
+   const later=state.plans.filter(y=>y.id!==p.id&&y.id!==next.id&&y.start>next.start).sort((a,b)=>a.start.localeCompare(b.start))[0];
+   if(later&&nextStart>=later.start)throw Error("This date range would cover a later saved period. Adjust that period first.");
+   const oldNext={...next},oldCurrent={...p};
+   const suggested=E.autoRange(nextStart,days);
+   const nextEnd=next.mode==="Custom dates"&&next.end>=nextStart?next.end:suggested.end;
         Object.assign(next,{start:nextStart,end:later&&nextEnd>=later.start?E.addDays(later.start,-1):nextEnd,mode:next.mode==="Custom dates"?"Custom dates":"Auto"});
         for(const ev of state.events){
-          if(ev.planId===next.id&&E.contains(oldNext,ev.date)&&E.contains(x,ev.date))E.moveEvent(state,ev.id,p.id);
+   if(ev.planId===next.id&&E.contains(oldNext,ev.date)&&E.contains(x,ev.date))E.moveEvent(state,ev.id,p.id);
           else if(ev.planId===p.id&&E.contains(oldCurrent,ev.date)&&E.contains(next,ev.date))E.moveEvent(state,ev.id,next.id);
         }
       }else if(p.end!==x.end){
-        const next=E.autoRange(nextStart,days);
-        const newPlan={id:uid("plan-"),mode:"Auto",...next};
+   const next=E.autoRange(nextStart,days);
+   const newPlan={id:uid("plan-"),mode:"Auto",...next};
         state.plans.push(newPlan);
         for(const ev of state.events)if(ev.planId===p.id&&E.contains(p,ev.date)&&E.contains(newPlan,ev.date))E.moveEvent(state,ev.id,newPlan.id);
       }
@@ -388,7 +388,7 @@ function eventDetails(e) {
   show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
-  <h3>Event actions</h3><div class="actions event-task-actions">${(tasks.event||!workspaceMode)?button("Pro Menu Studio","menu-studio",e.id)+button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Floor Plan","event-task",e.id+"|floor"):""}${tasks.packages&&canEditEvent(e)?button("Drinks Packages","event-task",e.id+"|packages"):""}${rights.staffView!==false?button("Staffing Planner","staffing",e.id):""}${tasks.finance?button("Open Event Account","event-task",e.id+"|finance"):""}${tasks.kitchen?button("Kitchen","event-task",e.id+"|kitchen"):""}${tasks.dispatch?button("Warehouse Dispatch","event-task",e.id+"|dispatch"):""}${tasks.print?button("Menu / Label Print Studio","event-task",e.id+"|print"):""}${canEditEvent(e)?button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${(role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
+  <h3>Event actions</h3><div class="actions event-task-actions">${(tasks.event||!workspaceMode)?(e.id==="62e635a0-27ec-4410-879d-b458f17ccde4"&&String(e.no)==="3"&&e.date==="2030-02-05"&&e.title==="QA TEST 2412 · Proposal workflow · DO NOT BOOK"?button("Sample print studio","sample-print-studio",e.id,"primary"):"")+button("Pro Menu Studio","menu-studio",e.id)+button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Floor Plan","event-task",e.id+"|floor"):""}${tasks.packages&&canEditEvent(e)?button("Drinks Packages","event-task",e.id+"|packages"):""}${rights.staffView!==false?button("Staffing Planner","staffing",e.id):""}${tasks.finance?button("Open Event Account","event-task",e.id+"|finance"):""}${tasks.kitchen?button("Kitchen","event-task",e.id+"|kitchen"):""}${tasks.dispatch?button("Warehouse Dispatch","event-task",e.id+"|dispatch"):""}${tasks.print?button("Menu / Label Print Studio","event-task",e.id+"|print"):""}${canEditEvent(e)?button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${(role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
 }
 function editEvent(existing) {
   if (existing?!canEditEvent(existing):!rights.add) return;
@@ -417,8 +417,8 @@ function editEvent(existing) {
     Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),eventType:val(f,"eventType"),brideName:val(f,"brideName"),groomName:val(f,"groomName"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
       dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),sessions,extras});
     if(!existing){
-      const choice=val(f,"event-plan");
-      if(newVenue){x.planId=choice==="auto"?"":choice;return store("Event and venue saved.",true,false,{event:x,newVenue,autoPlan:choice==="auto"});}
+   const choice=val(f,"event-plan");
+   if(newVenue){x.planId=choice==="auto"?"":choice;return store("Event and venue saved.",true,false,{event:x,newVenue,autoPlan:choice==="auto"});}
       x.planId=choice==="auto"&&allowed("plan:manage")?E.datePlan(state,date,[...state.events.map(y=>y.date),date],uid).id:choice;
       state.events.push(x);
     }else if(poChanged||extraChanged)E.markChange(x,poChanged);
@@ -601,9 +601,9 @@ function stockTable(p,rows,{editable=true,eventIds=null,actions=false,compact=fa
   const rowsHTML=categories.map(category=>`<tr class="section"><td colspan="${heads.length}">${html(category)}</td></tr>`+
     rows.filter(r=>E.stockCategory(r.item.category)===category).map(r=>`<tr>${td(`<b>${html(r.item.name)}</b><span class="sub">${html(units(r.item))}</span>`)}
     ${es.map(e=>{
-      const n=r.eventNeeds[e.id],source=Object.values(r.sourceNeeds?.[e.id]||{});
-      const detail=source.map(x=>`<span class="sub">${html(sourceLabel(x.source)+" · "+labelQty(x.qty,x))}</span>`).join("");
-      return td(n?`<b>${stockQty(n.qty)}</b>${detail}`:"—","num");
+   const n=r.eventNeeds[e.id],source=Object.values(r.sourceNeeds?.[e.id]||{});
+   const detail=source.map(x=>`<span class="sub">${html(sourceLabel(x.source)+" · "+labelQty(x.qty,x))}</span>`).join("");
+   return td(n?`<b>${stockQty(n.qty)}</b>${detail}`:"—","num");
     }).join("")}
     ${td(stockQty(r.required),"num")}${td(!E.countsStock(r.item)?'<span class="sub">Unit dispatch · no stock count</span>':editable?`<input data-stock="${html(r.item.id)}" type="number" min="0" max="1000000" step="1" value="${r.stock??""}" placeholder="Not counted" aria-label="${html(r.item.name)} stock">`:r.stock??"Not counted","compact")}
     ${td(!E.countsStock(r.item)?"—":r.unit&&r.stock===null?"Count stock":stockQty(r.topup),"num")}${td(stockQty(r.direct),"num")}</tr>`).join("")).join("");
@@ -671,10 +671,10 @@ function allocateStock(e,preset={}){
  const frm=$("active-form");
  function update(){
    rows.forEach((r,i)=>{
-     const w=Number(frm.elements["w"+i].value),source=frm.elements["s"+i].value,d=r.packs[source],output=frm.querySelector('[data-direct="'+i+'"]');
+   const w=Number(frm.elements["w"+i].value),source=frm.elements["s"+i].value,d=r.packs[source],output=frm.querySelector('[data-direct="'+i+'"]');
      output.textContent=E.canRoute(r,w,source)?((r.totalBase-w*r.packs.Unit.factor)/d.factor)+" × "+d.unit:"Check pack size";
-     const allocation=week.get(r.item.id),free=allocation?.stock==null?null:Math.max(0,Math.floor(allocation.stock-Math.max(0,allocation.unit-(allocation.by[e.id]?.qty||0))));
-     if(free!==null&&Number.isFinite(w)&&w>free){output.textContent+=" · Warehouse stock short by "+(w-free)+"; allocation retained.";output.classList.add("warning");}else output.classList.remove("warning");
+   const allocation=week.get(r.item.id),free=allocation?.stock==null?null:Math.max(0,Math.floor(allocation.stock-Math.max(0,allocation.unit-(allocation.by[e.id]?.qty||0))));
+   if(free!==null&&Number.isFinite(w)&&w>free){output.textContent+=" · Warehouse stock short by "+(w-free)+"; allocation retained.";output.classList.add("warning");}else output.classList.remove("warning");
    });
  }
  const bulk=toUnit=>{
@@ -731,10 +731,10 @@ function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
     if(!included.length)continue;
     body.push(`<tr class="section"><td colspan="${es.length+(showTotal?2:1)+(printColumns?1:0)}">${html(group)}</td></tr>`);
     for(const r of included){
-      const cells=es.map(e=>{
-        const q=r.by[e.id];if(!q)return td("—","num");
-        const stock=!E.countsStock(r.item)?"":q.topup===null?"Stock not counted":q.topup>0?labelQty(q.topup,r.item)+" still due in":"";
-        return td(`<b>${html(labelQty(q.qty,r.item))}</b>${q.halls.map(x=>`<span class="sub">${html(x.hall+" · "+x.qty)}</span>`).join("")}${stock?`<span class="sub">${html(stock)}</span>`:""}`,"num");
+   const cells=es.map(e=>{
+   const q=r.by[e.id];if(!q)return td("—","num");
+   const stock=!E.countsStock(r.item)?"":q.topup===null?"Stock not counted":q.topup>0?labelQty(q.topup,r.item)+" still due in":"";
+   return td(`<b>${html(labelQty(q.qty,r.item))}</b>${q.halls.map(x=>`<span class="sub">${html(x.hall+" · "+x.qty)}</span>`).join("")}${stock?`<span class="sub">${html(stock)}</span>`:""}`,"num");
       });
       body.push(`<tr>${td(`<b>${html(r.item.name)}</b>${printColumns?"":`<span class="sub">${html(units(r.item))}</span>`}`)}${printColumns?td(html(units(r.item))):""}${cells.join("")}${showTotal?td(html(labelQty(es.reduce((s,e)=>s+(r.by[e.id]?.qty||0),0),r.item)),"num"):""}</tr>`);
     }
@@ -914,7 +914,7 @@ function agencyStaffReport(events){
  for(const e of events){
   const st=e.staffing||{},team=st.teamId,shifts=e.specialShifts||[];
   const floor=E.staffCount(st,"Floor waiter"),bar=E.staffCount(st,"Bar staff")+E.staffCount(st,"Mixologist");
-  // Each shift can come from its own agency; leave the main agency as the default.
+
   if(e.waiterShifts?.length)for(const shift of e.waiterShifts)
    put(shift.agencyId||roleAgency(st,"Floor waiter")||team,e,"floor",hours([shift]),Number(shift.count)||0);
   else if(floor)put(roleAgency(st,"Floor waiter")||team,e,"floor",0,floor);
@@ -1220,13 +1220,13 @@ function bookingV2(e,k) {
   const unitBody=k==="CCG"&&allowed("unit:manage")&&(e.cclg?.finalised||e.cclg?.deliveries?.length)?'<p class="notice">This event’s Unit items come from its saved CCLG PO. Edit the CCLG PO to update the dispatch list.</p>':k==="CCG"&&allowed("unit:manage")?`<h3>CCLG items to send from Unit</h3><div id="ccg-entries">${(e.ccgUnit||[]).map(extraRow).join("")}</div>${button("+ Add Unit item","add-ccg-unit")}`:"";
   form(title,fields(select("status","Booking status",workflowOptions("booking",current),current)+select("supplier","Supplier · "+type,choices,k==="Linen"&&!b.supplierOverridden?"__inherit__":b.supplier)+(k==="Ice"?field("iceQty","Ice bags to dispatch from Unit",b.unitQty||"","number",'min="0" max="100000" step="1"'):""))+
     profile+`<p class="muted">${html(note)}</p>`+iceNotice+unitBody,f=>{
-      const status=val(f,"status"),entered=val(f,"supplier"),supplier=k==="Linen"&&entered==="__inherit__"?e.bookings.CCG?.supplier||"":entered;
-       const iceQty=k==="Ice"?E.quantity(f.get("iceQty")):0;
-       if(k==="Ice"&&supplier==="Warehouse / Unit"&&status!=="Not required"&&!iceQty)throw Error("Enter the quantity of ice bags to send from Unit.");
-      if(["Supplier assigned","Order sent","Confirmed"].includes(status)&&!supplier)throw Error("Choose a supplier before marking it assigned, sent or confirmed.");
+   const status=val(f,"status"),entered=val(f,"supplier"),supplier=k==="Linen"&&entered==="__inherit__"?e.bookings.CCG?.supplier||"":entered;
+   const iceQty=k==="Ice"?E.quantity(f.get("iceQty")):0;
+   if(k==="Ice"&&supplier==="Warehouse / Unit"&&status!=="Not required"&&!iceQty)throw Error("Enter the quantity of ice bags to send from Unit.");
+   if(["Supplier assigned","Order sent","Confirmed"].includes(status)&&!supplier)throw Error("Choose a supplier before marking it assigned, sent or confirmed.");
       Object.assign(b,{status,supplier:status==="Not required"?"":supplier,userSet:true,...(k==="Ice"?{unitQty:status==="Not required"||supplier!=="Warehouse / Unit"?0:iceQty}:{}),...(k==="Linen"?{supplierOverridden:entered!=="__inherit__"}:{})});
-       if(k==="CCG"&&e.bookings.Linen&&!e.bookings.Linen.supplierOverridden&&e.bookings.Linen.status!=="Not required")e.bookings.Linen.supplier=b.supplier;
-      if(k==="CCG"&&!e.cclg?.finalised&&!e.cclg?.deliveries?.length)e.ccgUnit=readExtraRows(f);
+   if(k==="CCG"&&e.bookings.Linen&&!e.bookings.Linen.supplierOverridden&&e.bookings.Linen.status!=="Not required")e.bookings.Linen.supplier=b.supplier;
+   if(k==="CCG"&&!e.cclg?.finalised&&!e.cclg?.deliveries?.length)e.ccgUnit=readExtraRows(f);
       E.markChange(e,false);store(`${k==="CCG"?"CCLG":k} booking saved.`);
     }, {extra:(k==="CCG"&&canCCLG(e)?button("Build CCLG PO","cclg",e.id):"")+(k==="CCG"&&canCCLG(e)&&e.cclg?.deliveries?.length?button("Review CCLG email","email-cclg",e.id):"")+(k==="Ice"&&canCCLG(e)?button(e.ice?.deliveries?.length?"Open Ice PO":"Build Ice PO","match-cclg",e.id+"|Ice"):"")});
 }
@@ -1380,7 +1380,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   }
   const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
   let batchDraftApplied=false;
-  // Itinerary and calculation inputs are maintained at their source; staffing edits never erase them.
+
   const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&M.usesCounterStaffing(x));
   const configFrom=f=>{
    const inputs={...e.calc?.counterInputs};
@@ -1403,7 +1403,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     return "<tr>"+td(html(x.session))+td(x.pax)+td(input("counterCount",v.count,x.counters||(M.basisCounterKind(x)==="live"?1:Math.ceil(x.pax/matrix.counterGuests)),1000))+td(input("counterTeam",v.team,M.basisCounterKind(x)==="live"?matrix.liveStationTeam:matrix.counterTeam,100))+"</tr>";
    }).join(""))+'<div data-counter-preview aria-live="polite">'+table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(e))+"</div></section>":"";
 
-  // Reference rows never contain named controls and cannot enter shift totals or saves.
+
   const renderAdvice=(frm,candidate,actual)=>{
    for(const row of frm.querySelectorAll("[data-staff-calculated]"))row.remove();
    const preview=M.staffingSuggestions(state,candidate);
@@ -1420,12 +1420,12 @@ function staffCalcPanel(e,{legacy=false}={}){
     const matching=actual.filter(r=>staffRowField(r,"Role").value===role&&!staffRowField(r,"FinanceId").value);
     let anchor=primary;
     shiftRows.forEach((shift,i)=>{
-     let hours="—";if(shift.count&&shift.start&&shift.end)try{hours=hour(M.actualShift(shift).minutes/60);}catch{}
-     const qty=batches.length?shift.count:n==null?"—":(rec.count==null?"≥":"")+n,per=key==="floor"?" · B/L/D "+staffingSessionSuggestions(M,candidate,preview).floor.join("/"):"";
-     const hint="Calculated "+qty+per+(warning?" · "+warning:"");
-     const details=warning&&i===0?'<span title="'+html(warning)+'" aria-label="'+html(warning)+'"> ⚠</span>':"";
-     const tip=rec.missing?.length?' title="'+html(rec.missing.join(" · "))+'"':"";
-     if(matching[i])anchor=matching[i];
+   let hours="—";if(shift.count&&shift.start&&shift.end)try{hours=hour(M.actualShift(shift).minutes/60);}catch{}
+   const qty=batches.length?shift.count:n==null?"—":(rec.count==null?"≥":"")+n,per=key==="floor"?" · B/L/D "+staffingSessionSuggestions(M,candidate,preview).floor.join("/"):"";
+   const hint="Calculated "+qty+per+(warning?" · "+warning:"");
+   const details=warning&&i===0?'<span title="'+html(warning)+'" aria-label="'+html(warning)+'"> ⚠</span>':"";
+   const tip=rec.missing?.length?' title="'+html(rec.missing.join(" · "))+'"':"";
+   if(matching[i])anchor=matching[i];
      anchor.insertAdjacentHTML("afterend",'<tr class="staff-calc-row" data-staff-calculated'+tip+'><td>'+html(batches.length?"Calc batch "+(i+1):"Calculated")+'</td><td><span data-staff-suggestion="'+html(key||role)+'" title="'+html(hint)+'">'+html(qty)+'</span>'+details+'</td>'+[shift.start||"—",shift.end||"—",shift.breakMinutes??"—",hours].map(v=>td(html(v))).join("")+'<td colspan="3"></td></tr>');
      anchor=anchor.nextElementSibling;
     });
@@ -1433,36 +1433,36 @@ function staffCalcPanel(e,{legacy=false}={}){
   };
   form(title,header+counterTools+staffingControls(e)+
    '<div data-mileage></div><details data-travel><summary>Shift hours & transport estimate</summary><p>One pickup route per agency and time. Arrival includes 30 minutes before shift. Seats estimate only. Use Vehicle travel for agreed costs.</p><div data-waves></div></details>' ,async f=>{
-      if($("staff-chef-editor")?.hasUnsavedStaffing?.())throw Error("Save Kitchen Staffing before saving Operations staffing.");
-      const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
-      const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
-      const floor=standard.filter(r=>r.role==="Floor waiter"),bar=standard.filter(r=>liveBarRoles.includes(r.role)),specialties=standard.filter(r=>M.specialistRoles.includes(r.role));
-      if([floor,bar,specialties].some(rows=>rows.length>50))throw Error("Up to 50 actual shifts per staffing group are supported.");
-      const calc=configFrom(f);
-      if(batchDraftApplied){
-       const live=buildEventFloorPlan(state,{...e,calc},M);
+   if($("staff-chef-editor")?.hasUnsavedStaffing?.())throw Error("Save Kitchen Staffing before saving Operations staffing.");
+   const actual=readLiveStaffRows(f);actual.forEach(M.actualShift);
+   const linkedStaff=actual.filter(r=>r.financeExtraId),standard=actual.filter(r=>!r.financeExtraId);
+   const floor=standard.filter(r=>r.role==="Floor waiter"),bar=standard.filter(r=>liveBarRoles.includes(r.role)),specialties=standard.filter(r=>M.specialistRoles.includes(r.role));
+   if([floor,bar,specialties].some(rows=>rows.length>50))throw Error("Up to 50 actual shifts per staffing group are supported.");
+   const calc=configFrom(f);
+   if(batchDraftApplied){
+   const live=buildEventFloorPlan(state,{...e,calc},M);
        validateEditableFloorBatches(floor,live,M.cleanBatchSettings(state.staffMatrix.batchSettings),f.has("batchRestConfirmed"));
-       if(floor.reduce((n,r)=>n+r.count,0)!==E.quantity(val(f,"staff"+roles.indexOf("Floor waiter"))))throw Error("Floor staff total must match the allocated batch counts.");
+   if(floor.reduce((n,r)=>n+r.count,0)!==E.quantity(val(f,"staff"+roles.indexOf("Floor waiter"))))throw Error("Floor staff total must match the allocated batch counts.");
       }
-      const countReview={...s.countReview},counts=Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(s,k):E.quantity(val(f,"staff"+i))]));
+   const countReview={...s.countReview},counts=Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(s,k):E.quantity(val(f,"staff"+i))]));
       for(const [kind,key] of Object.entries(M.staffingRoles)){
-        const raw=val(f,"staff"+roles.indexOf(key));
-        if(raw==="")delete countReview[kind];else countReview[kind]={source:"manual"};
+   const raw=val(f,"staff"+roles.indexOf(key));
+   if(raw==="")delete countReview[kind];else countReview[kind]={source:"manual"};
       }
-      const managerAssignments=f.getAll("additionalManagerId").map((managerId,i)=>{const id=String(f.getAll("managerFinanceId")[i]||"");return {managerId:String(managerId),managerShift:String(f.getAll("additionalManagerShift")[i]||"Single"),...(id?{financeExtraId:id,financeExtraRevision:Number(f.getAll("managerFinanceRevision")[i])}:{})};}).filter(m=>m.managerId);
-       const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
-       if(new Set(managerIds).size!==managerIds.length)throw Error("The same Event Manager cannot be assigned twice.");
-       const current=event(e.id);if(!current)throw Error("Event is no longer available. Reopen Staffing Planner.");
-       const trips=mileage();
+   const managerAssignments=f.getAll("additionalManagerId").map((managerId,i)=>{const id=String(f.getAll("managerFinanceId")[i]||"");return {managerId:String(managerId),managerShift:String(f.getAll("additionalManagerShift")[i]||"Single"),...(id?{financeExtraId:id,financeExtraRevision:Number(f.getAll("managerFinanceRevision")[i])}:{})};}).filter(m=>m.managerId);
+   const managerIds=[val(f,"manager"),...managerAssignments.map(m=>m.managerId)].filter(Boolean);
+   if(new Set(managerIds).size!==managerIds.length)throw Error("The same Event Manager cannot be assigned twice.");
+   const current=event(e.id);if(!current)throw Error("Event is no longer available. Reopen Staffing Planner.");
+   const trips=mileage();
        current.calc=calc;current.financeStaffShifts=linkedStaff;current.waiterShifts=floor;current.barShifts=bar;current.specialShifts=[...specialties,...(current.specialShifts||[]).filter(x=>x.role==="Kitchen Porter")];
-      const chefAssignments=s.chefAssignments||[];
+   const chefAssignments=s.chefAssignments||[];
       for(const k of ["Chef","Kitchen Porter"])counts[k]=E.staffCount(s,k);
       counts["Event Manager"]=(val(f,"manager")?1:0)+managerAssignments.filter(m=>!m.financeExtraId).length||(!s.managerId&&!(s.managerAssignments||[]).length?E.staffCount(s,"Event Manager"):0);
-      const roleAgencies=Object.fromEntries(roles.flatMap((k,i)=>f.has("roleAgency"+i)?[[k,val(f,"roleAgency"+i)]]:[]));
+   const roleAgencies=Object.fromEntries(roles.flatMap((k,i)=>f.has("roleAgency"+i)?[[k,val(f,"roleAgency"+i)]]:[]));
       current.staffing={...s,journeys:trips.rows,...(role==="OPM"&&f.has("plannerPayShift")?{plannerPay:{useAssigned:!val(f,"staffingPlanner"),plannerId:val(f,"staffingPlanner")||current.plannerId,shift:val(f,"plannerPayShift")}}:{}),teamId:val(f,"agency"),managerId:val(f,"manager"),managerShift:val(f,"managerShift"),managerAssignments,chefAssignments,status:val(f,"status"),counts,countReview,roleAgencies:{...s.roleAgencies,...roleAgencies},assignments:{...s.assignments}};
-      if(!legacy)return store("Staffing updated.");
+   if(!legacy)return store("Staffing updated.");
       $("staff-calc-result").textContent="Calculating and saving…";
-      if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
+   if(await store("Staffing updated.",false)){staffCalcPanel(event(e.id),{legacy});const out=$("staff-calc-result");out.prepend(Object.assign(document.createElement("p"),{textContent:"Calculation saved."}));out.focus();}
     },{save:legacy?"Calculate and save":"Save staffing",extra:`<button type="button" data-sheet-preview="${html(e.id)}">Event Sheet preview</button>`+button("Upload event sheet","event-sheet",e.id)+(canNotifyStaff()?button("Email saved staffing","email-staffing",e.id)+button("WhatsApp saved staffing","whatsapp-staffing",e.id):"")});
   const frm=$("active-form");frm.dataset.staffEventId=e.id;bindStaffingControls(frm);refreshStaffLabour(frm);
   const mileage=mountTravel(frm.querySelector("[data-mileage]"),state,e);
@@ -1474,15 +1474,15 @@ function staffCalcPanel(e,{legacy=false}={}){
     const time=n=>{const t=(n+1440)%1440;return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")+(n<0?" −1":n>=1440?" +1":"");};
     out.innerHTML="<p>"+result.posts+" shift posts · "+result.peak+" peak before breaks · "+(result.minutes/60).toFixed(2)+" net hours</p>"+
      table(["Agency","Movement","Staff","Own travel","Seats","Vehicles"],result.waves.map((w,i)=>{
-      const field=(label,k)=>td('<input type="number" aria-label="'+label+' '+i+'" style="width:6em" step="'+(k===2?'0.01':'1')+'" min="'+(k===1?'1':'0')+'" value="'+(rates.get(w.key)?.[k]??(k===0?0:''))+'">');
-      return '<tr data-wave="'+i+'">'+td(html(nameOf(state.teams,w.agency)||"Unassigned"))+td(w.direction+" "+time(w.time))+td(w.count)+field("Self travellers",0)+field("Seats",1)+td("—")+"</tr>";
+   const field=(label,k)=>td('<input type="number" aria-label="'+label+' '+i+'" style="width:6em" step="'+(k===2?'0.01':'1')+'" min="'+(k===1?'1':'0')+'" value="'+(rates.get(w.key)?.[k]??(k===0?0:''))+'">');
+   return '<tr data-wave="'+i+'">'+td(html(nameOf(state.teams,w.agency)||"Unassigned"))+td(w.direction+" "+time(w.time))+td(w.count)+field("Self travellers",0)+field("Seats",1)+td("—")+"</tr>";
      }).join(""))+'<p aria-live="polite"></p>';
     const price=()=>{
-     let total=0,ready=true;
+   let total=0,ready=true;
      for(const tr of out.querySelectorAll("[data-wave]")){
-      const w=result.waves[tr.dataset.wave],fields=[...tr.querySelectorAll("input")],values=fields.map(f=>f.value);
+   const w=result.waves[tr.dataset.wave],fields=[...tr.querySelectorAll("input")],values=fields.map(f=>f.value);
       rates.set(w.key,values);
-      const [own,seats]=values.map(Number),n=own===w.count&&values[0]!==""?0:values[0]!==""&&Number.isInteger(own)&&own>=0&&own<w.count&&Number.isInteger(seats)&&seats>0?Math.ceil((w.count-own)/seats):null;
+   const [own,seats]=values.map(Number),n=own===w.count&&values[0]!==""?0:values[0]!==""&&Number.isInteger(own)&&own>=0&&own<w.count&&Number.isInteger(seats)&&seats>0?Math.ceil((w.count-own)/seats):null;
       tr.cells[5].textContent=n??"—";ready&&=n!==null&&!!w.agency;total+=n||0;
      }
      out.lastElementChild.textContent=!result.posts?"Enter shift times first.":ready?total+" one-way vehicle movements":"Confirm agency, passengers and seats for every trip.";
@@ -1493,46 +1493,46 @@ function staffCalcPanel(e,{legacy=false}={}){
   travel.ontoggle=travelEstimate;
   frm.addEventListener("change",ev=>{if(!travel.contains(ev.target))travelEstimate();});
    const refresh=()=>{
-     const draft=new FormData(frm),countReview={...e.staffing.countReview};
+   const draft=new FormData(frm),countReview={...e.staffing.countReview};
      for(const [kind,key] of Object.entries(M.staffingRoles)){
-      if(val(draft,"staff"+roles.indexOf(key))==="")delete countReview[kind];else countReview[kind]={source:"manual"};
+   if(val(draft,"staff"+roles.indexOf(key))==="")delete countReview[kind];else countReview[kind]={source:"manual"};
      }
-     const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,countReview,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
-     const view=frm.querySelector("[data-counter-preview]");
-     if(view)view.innerHTML=table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(candidate));
-     const control=frm.querySelector("[data-floor-inline-control]");if(control){try{const batch=buildEventFloorPlan(state,candidate,M);const available=batch.enabled&&batch.complete&&batch.shifts.length&&!e.waiterShifts?.length&&!batchDraftApplied;control.hidden=!available;if(available)control.querySelector("[data-floor-inline-note]").textContent=batch.shifts.length+" suggested shifts";}catch{control.hidden=true;}}
+   const candidate={...e,calc:configFrom(draft),staffing:{...e.staffing,countReview,counts:Object.fromEntries(roles.map((k,i)=>[k,["Chef","Event Manager"].includes(k)?E.staffCount(e.staffing,k):E.quantity(val(draft,"staff"+i))]))}};
+   const view=frm.querySelector("[data-counter-preview]");
+   if(view)view.innerHTML=table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(candidate));
+   const control=frm.querySelector("[data-floor-inline-control]");if(control){try{const batch=buildEventFloorPlan(state,candidate,M);const available=batch.enabled&&batch.complete&&batch.shifts.length&&!e.waiterShifts?.length&&!batchDraftApplied;control.hidden=!available;if(available)control.querySelector("[data-floor-inline-note]").textContent=batch.shifts.length+" suggested shifts";}catch{control.hidden=true;}}
      frm.refreshStaffAdvice=()=>{const actual=[...frm.querySelectorAll("[data-live-shift]:not([hidden])")];renderAdvice(frm,candidate,actual);dayAdvice(frm,candidate,M,state,actual);};
      updatePendingStaffRows(frm,candidate);refreshStaffLabour(frm);
    };
    const onEdit=ev=>{
-     const target=ev.target,row=target.closest("[data-live-shift]");
-     if(target.hasAttribute("data-add-other-role")&&target.value){
-      const chosen=target.value,i=roles.indexOf(chosen),primary=frm.querySelector('[data-staff-primary="'+i+'"]');
-      if(primary?.hidden){primary.hidden=false;staffRowField(primary,"Count").focus();}
+   const target=ev.target,row=target.closest("[data-live-shift]");
+   if(target.hasAttribute("data-add-other-role")&&target.value){
+   const chosen=target.value,i=roles.indexOf(chosen),primary=frm.querySelector('[data-staff-primary="'+i+'"]');
+   if(primary?.hidden){primary.hidden=false;staffRowField(primary,"Count").focus();}
       else if(primary&&["active","saved"].includes(staffRowField(primary,"Draft").value)){
        $("staff-allocation-other")?.insertAdjacentHTML("beforeend",staffShiftRow({...staffTimeSuggestion(e,chosen,""),role:chosen,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
       }else if(primary)staffRowField(primary,"Count").focus();
       target.value="";refreshStaffLabour(frm);return;
      }
-     if(row&&target.name==="allocationAgency"){row.dataset.agencyEdited="yes";const i=row.dataset.staffPrimary;if(i!==undefined&&frm.elements["roleAgency"+i])frm.elements["roleAgency"+i].value=target.value;}
-     if(row&&target.name==="allocationRole"){
-      const agency=staffRowField(row,"Agency"),selected=agency.value;
+   if(row&&target.name==="allocationAgency"){row.dataset.agencyEdited="yes";const i=row.dataset.staffPrimary;if(i!==undefined&&frm.elements["roleAgency"+i])frm.elements["roleAgency"+i].value=target.value;}
+   if(row&&target.name==="allocationRole"){
+   const agency=staffRowField(row,"Agency"),selected=agency.value;
       agency.innerHTML=options(agencyChoices("",target.value),selected);
-      if(!agency.value)agency.value="";row.dataset.agencyEdited="yes";
+   if(!agency.value)agency.value="";row.dataset.agencyEdited="yes";
      }
-     if(row&&target.name==="allocationCount"&&row.dataset.staffPrimary!==undefined){const demand=frm.elements["staff"+row.dataset.staffPrimary];if(demand&&demand.value==="")demand.value=target.value;}
-     if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd|Description|Agency|Role)$/.test(target.name||"")){
-      const draft=staffRowField(row,"Draft").value;
-      if(["pending","cleared"].includes(draft)&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name)){
-       const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");
+   if(row&&target.name==="allocationCount"&&row.dataset.staffPrimary!==undefined){const demand=frm.elements["staff"+row.dataset.staffPrimary];if(demand&&demand.value==="")demand.value=target.value;}
+   if(row&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd|Description|Agency|Role)$/.test(target.name||"")){
+   const draft=staffRowField(row,"Draft").value;
+   if(["pending","cleared"].includes(draft)&&/^allocation(?:Count|Start|End|Break|BreakStart|BreakEnd)$/.test(target.name)){
+   const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");
       }else if(draft==="saved"){row.dataset.staffState="active";const note=row.querySelector("[data-staff-row-status]");if(note)note.textContent="Edited · not saved";}
      }
-     if(/^counter/.test(target.name||"")&&!target.checkValidity())return;
-     if(/^(counter|staffRatio)/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
-     if(row&&target.name==="allocationBreak"){
-      const window=row.querySelector("[data-break-window]");
-      if(batchDraftApplied&&Number(target.value)>0)window.hidden=false;
-      if(Number(target.value)===0){staffRowField(row,"BreakStart").value="";staffRowField(row,"BreakEnd").value="";window.hidden=true;}
+   if(/^counter/.test(target.name||"")&&!target.checkValidity())return;
+   if(/^(counter|staffRatio)/.test(target.name||"")||target.hasAttribute("data-required-index")||/^roleAgency\d+$/.test(target.name||"")||["tableService","lunchBuffet","guestsPerTable","tables",...timingFields.map(([k])=>k)].includes(target.name))refresh();
+   if(row&&target.name==="allocationBreak"){
+   const window=row.querySelector("[data-break-window]");
+   if(batchDraftApplied&&Number(target.value)>0)window.hidden=false;
+   if(Number(target.value)===0){staffRowField(row,"BreakStart").value="";staffRowField(row,"BreakEnd").value="";window.hidden=true;}
      }
      refreshStaffLabour(frm);
    };
@@ -1540,21 +1540,21 @@ function staffCalcPanel(e,{legacy=false}={}){
     if(ev.target.closest("[data-use-floor-batches]")){
      ev.stopPropagation();
      try{
-      const draft=new FormData(frm),existing=readLiveStaffRows(draft).filter(r=>r.role==="Floor waiter"&&!r.financeExtraId);
-      if(existing.length||e.waiterShifts?.length)throw Error("Existing floor shifts are protected. Review the current allocations manually.");
-      const result=buildEventFloorPlan(state,{...e,calc:configFrom(draft)},M),batches=editableFloorBatches(result);
-      const i=roles.indexOf("Floor waiter"),primary=frm.querySelector('[data-staff-primary="'+i+'"]'),target=$("staff-allocation-floor");
-      if(!primary||!target)throw Error("Floor allocation table unavailable.");
-      const required=frm.elements["staff"+i],total=batches.reduce((n,r)=>n+r.count,0);
-      if(required.value!==""&&Number(required.value)!==total)throw Error("Existing floor staff count differs from the suggested batch total. Review the required count first.");
-      const agency=frm.elements["roleAgency"+i]?.value||"";
-      const values={Count:batches[0].count,Start:batches[0].start,End:batches[0].end,Break:batches[0].breakMinutes,Description:batches[0].description||"",BreakStart:batches[0].breakStart||"",BreakEnd:batches[0].breakEnd||"",Label:batches[0].label,Agency:agency};
+   const draft=new FormData(frm),existing=readLiveStaffRows(draft).filter(r=>r.role==="Floor waiter"&&!r.financeExtraId);
+   if(existing.length||e.waiterShifts?.length)throw Error("Existing floor shifts are protected. Review the current allocations manually.");
+   const result=buildEventFloorPlan(state,{...e,calc:configFrom(draft)},M),batches=editableFloorBatches(result);
+   const i=roles.indexOf("Floor waiter"),primary=frm.querySelector('[data-staff-primary="'+i+'"]'),target=$("staff-allocation-floor");
+   if(!primary||!target)throw Error("Floor allocation table unavailable.");
+   const required=frm.elements["staff"+i],total=batches.reduce((n,r)=>n+r.count,0);
+   if(required.value!==""&&Number(required.value)!==total)throw Error("Existing floor staff count differs from the suggested batch total. Review the required count first.");
+   const agency=frm.elements["roleAgency"+i]?.value||"";
+   const values={Count:batches[0].count,Start:batches[0].start,End:batches[0].end,Break:batches[0].breakMinutes,Description:batches[0].description||"",BreakStart:batches[0].breakStart||"",BreakEnd:batches[0].breakEnd||"",Label:batches[0].label,Agency:agency};
       for(const [k,v] of Object.entries(values))staffRowField(primary,k).value=v;
       primary.querySelector("[data-break-window]").hidden=!batches[0].breakStart;
       staffRowState(primary,"active");required.value=total;
       for(const r of batches.slice(1))target.insertAdjacentHTML("beforeend",staffShiftRow({...r,agencyId:agency},null,"active"));
       batchDraftApplied=true;
-      const review=document.createElement("label");review.innerHTML='<input type="checkbox" name="batchRestConfirmed"> Confirm staff rest and availability';target.closest("table").parentElement.insertAdjacentElement("afterend",review);
+   const review=document.createElement("label");review.innerHTML='<input type="checkbox" name="batchRestConfirmed"> Confirm staff rest and availability';target.closest("table").parentElement.insertAdjacentElement("afterend",review);
       ev.target.closest("[data-floor-inline-control]").hidden=true;
       refreshStaffLabour(frm);primary.scrollIntoView({block:"nearest"});
      }catch(error){say(error.message);}
@@ -1564,7 +1564,7 @@ function staffCalcPanel(e,{legacy=false}={}){
     if(cancel){const row=cancel.closest("[data-live-shift]"),prior=(e.financeStaffShifts||[]).find(x=>x.financeExtraId===cancel.dataset.cancelFinanceStaff);if(!row||!prior)return;const reason=window.prompt("Confirm cancellation reason");if(!reason?.trim()||reason.trim().length>300)return;for(const [key,value] of Object.entries({Role:prior.role,Count:prior.count,Start:prior.start,End:prior.end,Break:prior.breakMinutes||0,BreakStart:prior.breakStart||"",BreakEnd:prior.breakEnd||"",Description:prior.description||"",Label:prior.label,Agency:prior.agencyId||"",Cancelled:"1",CancellationReason:reason.trim()}))staffRowField(row,key).value=value;staffRowState(row,"saved");cancel.disabled=true;refreshStaffLabour(frm);return;}
     const review=ev.target.closest("[data-review-finance-staff]");
     if(review){const row=review.closest("[data-live-shift]"),x=(e.financeExtraDemand||[]).find(x=>x.extraId===review.dataset.reviewFinanceStaff);if(!row||!x)return;
-     if(x.key.slice(6)!==staffRowField(row,"Role").value){say("Role changed; review the existing allocation separately.");return;}
+   if(x.key.slice(6)!==staffRowField(row,"Role").value){say("Role changed; review the existing allocation separately.");return;}
      staffRowField(row,"Count").value=x.quantity;staffRowField(row,"FinanceRevision").value=x.revision;staffRowState(row,"active");review.disabled=true;refreshStaffLabour(frm);return;}
 
    });
@@ -1624,16 +1624,16 @@ function drinkPackages(e) {
       select("order","Order status",workflowOptions("order",e.drinkOrder||"To order"),e.drinkOrder||"To order"))+
     (allowed("unit:manage")?`<h3>Additional warehouse accessories</h3><p class="muted">Add thalis, katoris, ramekins, jugs and other items for the Blue Zone Unit list.</p><div id="extra-entries">${e.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:"")+
     '<p class="muted">Choose the packages, then save and open Build PO with the event details and selections filled in. Breakfast and Lunch share a package. Choose individual drinks and service options in Build PO. Opening the builder does not save or send a PO. Supplier and order status are planning records only.</p>',async(f,submitter)=>{
-      const order=val(f,"order"),supplier=val(f,"supplier");
-      if(["Order sent","Confirmed"].includes(order)&&!supplier)throw Error("Choose a drinks supplier before marking the order sent or confirmed.");
+   const order=val(f,"order"),supplier=val(f,"supplier");
+   if(["Order sent","Confirmed"].includes(order)&&!supplier)throw Error("Choose a drinks supplier before marking the order sent or confirmed.");
       e.drinkPackages=Object.fromEntries(slots.map((k,i)=>[k,{base:k==="Reception"?"No drinks":val(f,"pkg"+i),alcohol:f.has("alc"+i)}]));
       e.drinkSupplier=supplier;e.drinkOrder=order;
-      if(allowed("unit:manage")){
-        const extras=readExtraRows(f);
-        if(JSON.stringify(extras)!==JSON.stringify(e.extras)){e.extras=extras;E.markChange(e,false);}
+   if(allowed("unit:manage")){
+   const extras=readExtraRows(f);
+   if(JSON.stringify(extras)!==JSON.stringify(e.extras)){e.extras=extras;E.markChange(e,false);}
       }
-      const saved=await store("Packages saved.");
-      if(saved&&!deleted&&submitter?.dataset.saveOnly!=="1")po(event(e.id),{applyLatest:true});
+   const saved=await store("Packages saved.");
+   if(saved&&!deleted&&submitter?.dataset.saveOnly!=="1")po(event(e.id),{applyLatest:true});
     },{save:deleted?"Save packages":"Save packages & open Build PO",extra:deleted?"":'<button type="submit" data-save-only="1">Save packages only</button>'});
 }
 function eventSheetPanel(preferred) {
@@ -1649,53 +1649,53 @@ function eventSheetPanel(preferred) {
     view.textContent=selected?"Reading the event sheet…":"";
     if(!selected)return;
     try{
-      const sheet=await W.loadEventSheet(selected);
-      if(id!==request||!view.isConnected)return;
-      const matches=W.eventSheetMatches(state,sheet).filter(canEditEvent);
-      const about='<p><strong>'+html(sheet.venue)+'</strong> · '+html(dateText(sheet.date,true))+
+   const sheet=await W.loadEventSheet(selected);
+   if(id!==request||!view.isConnected)return;
+   const matches=W.eventSheetMatches(state,sheet).filter(canEditEvent);
+   const about='<p><strong>'+html(sheet.venue)+'</strong> · '+html(dateText(sheet.date,true))+
         (sheet.reference?' · Ref '+html(sheet.reference):'')+'</p>';
-      if(!matches.length){
+   if(!matches.length){
         view.innerHTML=about+'<p class="notice warning">No existing entry matches this venue, date and event reference if supplied. Check the event details in Event Planning and upload the sheet again.</p>';
         return;
       }
-      const matchingChoice=matches.find(e=>e.id===preferred?.id)?.id||(!preferred&&matches.length===1?matches[0].id:"");
+   const matchingChoice=matches.find(e=>e.id===preferred?.id)?.id||(!preferred&&matches.length===1?matches[0].id:"");
       view.innerHTML=about+fields(select("sheet-event","Existing event to update",[["","Choose the event"],...matches.map(e=>[e.id,eventLabel(e)+(e.title?" · "+e.title:"")])],matchingChoice,'id="event-sheet-target"'))+
         '<div id="event-sheet-changes"></div>';
-      const target=$("event-sheet-target"),changes=$("event-sheet-changes");
-      const update=()=>{
-        const chosen=event(target.value);
-        if(!chosen){changes.textContent="Choose the existing event to review the suggested changes.";return;}
-        const proposals=W.eventSheetFields(chosen,sheet);
-        if(!proposals.length){changes.textContent="This sheet has no staffing or session details to apply.";return;}
-        const rows=proposals.map(p=>{
-          const same=String(p.current)===String(p.value);
-          const fill=p.kind==="shifts"
+   const target=$("event-sheet-target"),changes=$("event-sheet-changes");
+   const update=()=>{
+   const chosen=event(target.value);
+   if(!chosen){changes.textContent="Choose the existing event to review the suggested changes.";return;}
+   const proposals=W.eventSheetFields(chosen,sheet);
+   if(!proposals.length){changes.textContent="This sheet has no staffing or session details to apply.";return;}
+   const rows=proposals.map(p=>{
+   const same=String(p.current)===String(p.value);
+   const fill=p.kind==="shifts"
             ?html(p.value.map(s=>s.count+" staff · "+s.start+"–"+s.end+" · "+s.breakMinutes+" min break").join(" / "))
             :p.kind==="choice"?`<select name="${html(p.id)}" aria-label="${html(p.label)}">${options(["Yes","No"],p.value)}</select>`
             :`<input name="${html(p.id)}" aria-label="${html(p.label)}" type="${p.kind}" value="${html(p.value)}" ${p.kind==="number"?'min="0" step="1"':p.kind==="text"?'maxlength="65"':""}>`;
-          return `<tr>${td(`<input type="checkbox" name="apply" value="${html(p.id)}" aria-label="Apply ${html(p.label)}" ${p.current===""&&p.value!==""&&!p.review&&!same?"checked":""}>`)}
+   return `<tr>${td(`<input type="checkbox" name="apply" value="${html(p.id)}" aria-label="Apply ${html(p.label)}" ${p.current===""&&p.value!==""&&!p.review&&!same?"checked":""}>`)}
             ${td(html(p.label))}${td(html(p.current===""?"—":p.current))}${td(fill)}</tr>`;
         }).join("");
         changes.innerHTML='<form id="event-sheet-merge"><p>Review the extracted values. Select any saved value you want to replace.</p>'+
           table(["Apply","Field","Current","From event sheet"],rows)+
           '<p id="event-sheet-error" class="notice warning" role="alert" hidden></p>'+
           '<div class="actions"><button type="submit" class="primary">Apply to this event</button>'+button("Cancel","close")+'</div></form>';
-        const form=$("event-sheet-merge");
+   const form=$("event-sheet-merge");
         form.addEventListener("submit",async ev=>{
           ev.preventDefault();
-          if(busy)return;
-          const error=$("event-sheet-error");
+   if(busy)return;
+   const error=$("event-sheet-error");
           error.hidden=true;
           try{
-            const current=event(target.value);
-            if(!current||!W.eventSheetMatches(state,sheet).some(e=>e.id===current.id))
+   const current=event(target.value);
+   if(!current||!W.eventSheetMatches(state,sheet).some(e=>e.id===current.id))
               throw Error("Choose the matching event again.");
-            const formData=new FormData(form),approved=Object.fromEntries(formData.getAll("apply").map(k=>[k,val(formData,k)]));
-            const merged=W.mergeEventSheet(current,sheet,approved);
-            if(!merged.changed)throw Error("Select at least one change to apply.");
+   const formData=new FormData(form),approved=Object.fromEntries(formData.getAll("apply").map(k=>[k,val(formData,k)]));
+   const merged=W.mergeEventSheet(current,sheet,approved);
+   if(!merged.changed)throw Error("Select at least one change to apply.");
             state.events[state.events.indexOf(current)]=merged.event;
             state.selected=merged.event.planId;
-            if(await store("Event sheet merged into "+eventLabel(merged.event)+".")){
+   if(await store("Event sheet merged into "+eventLabel(merged.event)+".")){
               staffCalcPanel(event(merged.event.id));
             }
           }catch(err){error.textContent=err.message;error.hidden=false;}
@@ -1715,17 +1715,17 @@ function importPanel(){
     const f=ev.target.files[0];if(!f)return;
     const spot=$("import-preview");spot.textContent="Reading booking rows…";
     try{
-      const sheets=await globalThis.WeeklyImport.load(f);
-      if(!spot.isConnected)return;
-      const ready=sheets.map((sheet,i)=>{try{return {i,sheet,rows:M.importRows(state,sheet)};}catch{return null;}}).filter(Boolean);
-      if(!ready.length)throw Error("No worksheet has recognised Event Date and Venue headers.");
-      const details=sheets.map((sheet,i)=>({sheet,i,rows:M.supplementalRows(sheet)})).filter(s=>s.rows.length);
-      const tabs=$("workbook-tabs");
+   const sheets=await globalThis.WeeklyImport.load(f);
+   if(!spot.isConnected)return;
+   const ready=sheets.map((sheet,i)=>{try{return {i,sheet,rows:M.importRows(state,sheet)};}catch{return null;}}).filter(Boolean);
+   if(!ready.length)throw Error("No worksheet has recognised Event Date and Venue headers.");
+   const details=sheets.map((sheet,i)=>({sheet,i,rows:M.supplementalRows(sheet)})).filter(s=>s.rows.length);
+   const tabs=$("workbook-tabs");
       tabs.innerHTML=select("worksheet","Bookings worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i)+select("details","Planner and supplier worksheet",[["","None"],...details.map(x=>[x.i,x.sheet.name])],"");
-      const primary=tabs.querySelector('[name="worksheet"]'),secondary=tabs.querySelector('[name="details"]');
-      const refresh=()=>{
+   const primary=tabs.querySelector('[name="worksheet"]'),secondary=tabs.querySelector('[name="details"]');
+   const refresh=()=>{
        for(const opt of secondary.options)opt.disabled=opt.value===primary.value;
-       if(secondary.selectedOptions[0]?.disabled)secondary.value="";
+   if(secondary.selectedOptions[0]?.disabled)secondary.value="";
        renderImport(M.reconcileImport(state,ready.find(x=>String(x.i)===primary.value).rows,details.find(x=>String(x.i)===secondary.value)?.rows));
       };
       tabs.addEventListener("change",refresh);refresh();
@@ -1773,26 +1773,26 @@ function renderImport(rows){
     ev.preventDefault();
     if(busy)return;
     try{
-      const requested=boxes.map(record);
-      if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue, choose Add to venue master, or choose One-time venue.");
-      const submit=ev.currentTarget.querySelector('button[type="submit"]');
-      if(submit.disabled)return;
+   const requested=boxes.map(record);
+   if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue, choose Add to venue master, or choose One-time venue.");
+   const submit=ev.currentTarget.querySelector('button[type="submit"]');
+   if(submit.disabled)return;
       submit.disabled=true;
       try{
       M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
-      if(requested.some(row=>row.action!=="skip"&&row.venueId==="__new__")){
-       const path="/api/admin/studio/master/venue";
-       let doc=await api(path);
+   if(requested.some(row=>row.action!=="skip"&&row.venueId==="__new__")){
+   const path="/api/admin/studio/master/venue";
+   let doc=await api(path);
        for(const row of requested.filter(r=>r.action!=="skip"&&r.venueId==="__new__")){
-        const match=()=>doc.rows.find(v=>M.norm(v[doc.headers.indexOf("name")])===M.norm(row.venueText));
-        if(!match()){await api(path,{operation:"add",expectedRevision:doc.revision,values:{name:row.venueText,hall_name:row.hall||""}});doc=await api(path);}
-        const record=match();if(!record)throw Error("Could not verify the saved venue.");
+   const match=()=>doc.rows.find(v=>M.norm(v[doc.headers.indexOf("name")])===M.norm(row.venueText));
+   if(!match()){await api(path,{operation:"add",expectedRevision:doc.revision,values:{name:row.venueText,hall_name:row.hall||""}});doc=await api(path);}
+   const record=match();if(!record)throw Error("Could not verify the saved venue.");
         row.venueId=String(record[doc.headers.indexOf("id")]);
-        if(!byId(state.venues,row.venueId))state.venues.push({id:row.venueId,name:row.venueText,halls:row.hall?[row.hall]:[],hire:"",facilities:{}});
+   if(!byId(state.venues,row.venueId))state.venues.push({id:row.venueId,name:row.venueText,halls:row.hall?[row.hall]:[],hire:"",facilities:{}});
        }
       }
-      const r=M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
-      if(!r.changed)throw Error("No rows approved. Choose Add or Merge for the rows you want to apply.");
+   const r=M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
+   if(!r.changed)throw Error("No rows approved. Choose Add or Merge for the rows you want to apply.");
       state=r.state;state.plans.sort((a,b)=>a.start.localeCompare(b.start));await store(`Import applied · ${r.created} added, ${r.merged} merged.`);
       }finally{submit.disabled=false;}
     }catch(err){const n=$("import-error");n.textContent=err.message;n.hidden=false;}
@@ -1824,10 +1824,10 @@ function registerEdit(kind,id){
     const master=byId(state.suppliers,id),x=byId(state.supplierProfiles,id)||{id:master?.id||uid("record-"),name:master?.name||"",type:master?.type||"DRINKS"};
     form("Planning supplier",fields(field("name","Name",x.name,"text",'required maxlength="90"')+
       `<fieldset><legend>Supplier planning types</legend>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t)}</label>`).join("")}</fieldset>`),f=>{
-      const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];
-      if(!types.length)throw Error("Select at least one supplier planning type.");
+   const types=[...new Set(f.getAll("supplierType").filter(t=>M.TYPES.includes(t)))];
+   if(!types.length)throw Error("Select at least one supplier planning type.");
       Object.assign(x,{name:val(f,"name"),type:types[0],types});
-      if(!byId(state.supplierProfiles,x.id))state.supplierProfiles.push(x);
+   if(!byId(state.supplierProfiles,x.id))state.supplierProfiles.push(x);
       store("Planning supplier saved.");
     });return;
 
@@ -1952,15 +1952,15 @@ function openStandalone(existing=null,kind=tab==="Linen"?"Linen":tab==="Furnitur
     const sessions=meals.flatMap((name,i)=>val(f,"pax"+i)===""?[]:[{name,pax:Number(val(f,"pax"+i)),hall:val(f,"hall"+i)}]);
     const matches=state.events.filter(e=>e.date===date&&e.venueId===venue.id&&canCCLG(e));
     const makeDraft=()=>{
-     const match=matches.length===1?matches[0]:null,available=sessions.length?sessions:match?.sessions||[];
-     if(!available.length){say("Enter a guest count for at least one session.");return;}
-     return make({waiterShifts:match?.waiterShifts,title:val(f,"title")||match?.title||venue.name,date,deliveryAddress:val(f,"address")||venue.address||"",dayName:selectedContact?.name||"",contactId:selectedContact?.id||"",no:"New",sessions:available},venue);
+   const match=matches.length===1?matches[0]:null,available=sessions.length?sessions:match?.sessions||[];
+   if(!available.length){say("Enter a guest count for at least one session.");return;}
+   return make({waiterShifts:match?.waiterShifts,title:val(f,"title")||match?.title||venue.name,date,deliveryAddress:val(f,"address")||venue.address||"",dayName:selectedContact?.name||"",contactId:selectedContact?.id||"",no:"New",sessions:available},venue);
     };
     if(matches.length){
-     const current=$("active-form"),first=current.querySelector(".actions"),focus=first?.querySelector("[type=submit]");
-     if(focus)focus.disabled=true;
-     const choose=matches.map(e=>button("Use Planning event · "+e.no+(e.title?" · "+e.title:""),"match-cclg",e.id+"|"+kind)).join("");
-     const panel=document.createElement("div");panel.className="notice";panel.innerHTML='<p>Matching Event Planning event'+(matches.length>1?"s":"")+'. Use an event to link and track the PO, or keep a separate order.</p><div class="tools">'+choose+'<button type="button" data-keep-standalone>Keep standalone</button><button type="button" data-keep-editing>Keep editing</button></div>';
+   const current=$("active-form"),first=current.querySelector(".actions"),focus=first?.querySelector("[type=submit]");
+   if(focus)focus.disabled=true;
+   const choose=matches.map(e=>button("Use Planning event · "+e.no+(e.title?" · "+e.title:""),"match-cclg",e.id+"|"+kind)).join("");
+   const panel=document.createElement("div");panel.className="notice";panel.innerHTML='<p>Matching Event Planning event'+(matches.length>1?"s":"")+'. Use an event to link and track the PO, or keep a separate order.</p><div class="tools">'+choose+'<button type="button" data-keep-standalone>Keep standalone</button><button type="button" data-keep-editing>Keep editing</button></div>';
      current.prepend(panel);
      panel.querySelector("[data-keep-editing]").onclick=()=>{panel.remove();if(focus)focus.disabled=false;};
      panel.querySelector("[data-keep-standalone]").onclick=()=>Promise.resolve(makeDraft()).catch(e=>failure(e.message));
@@ -2231,6 +2231,7 @@ host.addEventListener("click",ev=>{
    case "email-standalone-cclg":if(cfg.editCCLG)reviewPlanningMail("cclg",[{id}],true,sub==="Linen"?"Linen":sub==="Furniture"?"Furniture":sub==="Ice"?"Ice":"CCLG");break;
    case "email-cclg":if(e)reviewPlanningMail("cclg",[e]);break;
    case "cclg":if(e)openEventOrder(e);break;
+   case "sample-print-studio":if(e&&cfg.eventTasks?.().event)void import("./menu-linked-library.mjs").then(m=>m.openEventThreeSample(e)).catch(err=>say(err.message));break;
    case "menu-studio":if(e)sendEventToMenuStudio(e);break;
    case "event":if(e)eventDetails(e);break;
    case "edit-event":if(e)editEvent(e);break;
@@ -2238,45 +2239,45 @@ host.addEventListener("click",ev=>{
    case "add-extra":$("extra-entries")?.insertAdjacentHTML("beforeend",extraRow());break;
     case "add-event-manager":if(e&&canEditEvent(e))$("additional-event-managers")?.insertAdjacentHTML("beforeend",additionalManagerRow({managerShift:defaultPayShift(e)}));break;
     case "add-chef":{ // Open the canonical Kitchen Staffing record, never legacy chefAssignments.
-     const panel=$("staff-chef-editor");if(!panel||!e||role!=="OPM"||!canEditEvent(e))break;
-     if(!panel.hidden){panel.querySelector('[data-add-kitchen-chef]')?.click();break;}
+   const panel=$("staff-chef-editor");if(!panel||!e||role!=="OPM"||!canEditEvent(e))break;
+   if(!panel.hidden){panel.querySelector('[data-add-kitchen-chef]')?.click();break;}
      panel.hidden=false;const id=e.id;const active=()=>panel.isConnected&&$("drawer").open&&$("active-form")?.dataset.staffEventId===id;
      void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:panel,eventId:id,mode:"kitchen",call:(path,method,body)=>api(path,body,method),active,addChefOnOpen:true});}).catch(err=>{if(active())panel.textContent=err.message;});break;
     }
     case "staff-use-suggestion":{
-     const row=b.closest("[data-live-shift]"),frm=$("active-form");if(!row||!frm)break;
-     if(staffRowField(row,"Draft").value==="cleared"){
+   const row=b.closest("[data-live-shift]"),frm=$("active-form");if(!row||!frm)break;
+   if(staffRowField(row,"Draft").value==="cleared"){
       staffRowState(row,"pending");
-      const active=state.events.find(x=>x.id===frm.dataset.staffEventId);
-      if(active){
-       const calc=shiftConfig(active,frm);
+   const active=state.events.find(x=>x.id===frm.dataset.staffEventId);
+   if(active){
+   const calc=shiftConfig(active,frm);
        updatePendingStaffRows(frm,{...active,calc});
       }
      }
-     const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
+   const i=row.dataset.staffPrimary,demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=row.dataset.peak||staffRowField(row,"Count").value;staffRowState(row,"active");refreshStaffLabour(frm);staffRowField(row,"Count").focus();break;
     }
     case "staff-clear-shift":{
-     const row=b.closest("[data-staff-primary]"),frm=$("active-form");if(!row||!frm)break;
-     if(!confirm("Clear this primary shift from the draft? Required headcount and other shifts stay unchanged. Save staffing to confirm."))break;
+   const row=b.closest("[data-staff-primary]"),frm=$("active-form");if(!row||!frm)break;
+   if(!confirm("Clear this primary shift from the draft? Required headcount and other shifts stay unchanged. Save staffing to confirm."))break;
      for(const k of ["Count","Start","End","Break","BreakStart","BreakEnd"])staffRowField(row,k).value="";
      staffRowState(row,"cleared");refreshStaffLabour(frm);break;
     }
     case "add-staff-shift":{
-     if(!e||!canEditEvent(e)||rights.staffEdit===false||!["floor","bar","kitchen"].includes(sub))break;
-     const frm=$("active-form"),targetRole=sub==="bar"?"Bar staff":sub==="kitchen"?"Kitchen Porter":"Floor waiter";
-     const i=E.staffRoles(e.staffing).indexOf(targetRole),primary=frm?.querySelector('[data-staff-primary="'+i+'"]');
-     if(primary&&["pending","cleared"].includes(staffRowField(primary,"Draft").value)){
-      if(staffRowField(primary,"Draft").value==="cleared"){
+   if(!e||!canEditEvent(e)||rights.staffEdit===false||!["floor","bar","kitchen"].includes(sub))break;
+   const frm=$("active-form"),targetRole=sub==="bar"?"Bar staff":sub==="kitchen"?"Kitchen Porter":"Floor waiter";
+   const i=E.staffRoles(e.staffing).indexOf(targetRole),primary=frm?.querySelector('[data-staff-primary="'+i+'"]');
+   if(primary&&["pending","cleared"].includes(staffRowField(primary,"Draft").value)){
+   if(staffRowField(primary,"Draft").value==="cleared"){
        staffRowState(primary,"pending");
-       const calc=shiftConfig(e,frm);
+   const calc=shiftConfig(e,frm);
        updatePendingStaffRows(frm,{...e,calc});
       }
-      const demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=primary.dataset.peak||staffRowField(primary,"Count").value;staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
+   const demand=frm.elements["staff"+i];if(demand&&demand.value==="")demand.value=primary.dataset.peak||staffRowField(primary,"Count").value;staffRowState(primary,"active");refreshStaffLabour(frm);staffRowField(primary,"Count").focus();break;
      }
-     const target="staff-allocation-"+sub;
-     if(!frm||$(target)?.querySelectorAll("[data-live-shift]").length>=149){failure("This event can hold up to 150 actual staffing rows.");break;}
-     const config=shiftConfig(e,frm);
-     const row=(sub==="floor"&&frm.floorNext)||(sub==="bar"&&frm.barNext)||staffTimeSuggestion({...e,calc:config},targetRole,"");
+   const target="staff-allocation-"+sub;
+   if(!frm||$(target)?.querySelectorAll("[data-live-shift]").length>=149){failure("This event can hold up to 150 actual staffing rows.");break;}
+   const config=shiftConfig(e,frm);
+   const row=(sub==="floor"&&frm.floorNext)||(sub==="bar"&&frm.barNext)||staffTimeSuggestion({...e,calc:config},targetRole,"");
      $(target)?.insertAdjacentHTML("beforeend",staffShiftRow({...row,role:targetRole,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
      $(target)?.lastElementChild?.querySelector('[name="allocationCount"]')?.focus();refreshStaffLabour(frm);break;
     }
@@ -2312,8 +2313,8 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
      store("PO revision confirmed for the Blue Zone Unit list.");}break;
    case "event-dispatch":{
     if(e){
-      if(!allowed("unit:manage")){show("Blue Zone · "+eventLabel(e),`<p>${flag(e.dispatch)}</p><p>Unit dispatch is managed by the Operations Manager.</p>`);break;}
-      const p=byId(state.plans,e.planId);
+   if(!allowed("unit:manage")){show("Blue Zone · "+eventLabel(e),`<p>${flag(e.dispatch)}</p><p>Unit dispatch is managed by the Operations Manager.</p>`);break;}
+   const p=byId(state.plans,e.planId);
       show("Blue Zone · "+eventLabel(e),`<p>${flag(e.dispatch)}</p>${matrix([e],dispatchRows(p),false,true)}<div class="actions">${allowed("unit:manage")?printButton("Print this event","print-event",e.id):""}</div>`);
     }break;
    }
