@@ -1259,7 +1259,7 @@ export async function eventSheetCreationOptions(db,session,access,forProposal=fa
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
  const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
  const temporary=temporaryFor(rec.data.temporaryVenues||[],visible);
- return {ok:true,venues:[...masters.venues,...temporary.filter(v=>v.registered===true)].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,halls:v.halls||[],...(forProposal?{shortCode:v.shortCode||venueCode(v.name),address:v.address||"",contact:[v.contactName,v.contactPhone].filter(Boolean).join(" · "),facilities:Object.entries(v.facilities||{}).filter(([,x])=>x.status&&x.status!=="Unknown").map(([k,x])=>k+" · "+x.status+(x.amount?" × "+x.amount:"")),hire:v.hire}:{} )})),
+ return {ok:true,venues:[...masters.venues,...temporary.filter(v=>v.registered===true)].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,halls:v.halls||[],...(forProposal?{shortCode:v.shortCode||venueCode(v.name),address:v.address||"",contact:[v.contactName,v.contactPhone].filter(Boolean).join(" · "),hallProfiles:v.hallProfiles||[],facilities:Object.entries(v.facilities||{}).filter(([,x])=>x.status&&x.status!=="Unknown").map(([k,x])=>k+" · "+x.status+(x.amount?" × "+x.amount:"")),hire:v.hire}:{} )})),
   canCreate:true,canRegisterVenue:can(session,"venueProfiles","add"),venueFields:activeVenueFields(rec.data),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,eventTypes:EVENT_TYPES,revision:rec.revision};
 }
 export async function checkEventSheetDuplicate(db,session,access,input,{excludeId=""}={}){
@@ -1381,7 +1381,7 @@ export async function createPlanningEventFromSheet(db,session,access,request,fro
   if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
   let sheetReady=true;
   for(const {next,input} of created){
-  const initialSheet={...(fromProposal&&input.mealInstructions?.length?{mealInstructions:input.mealInstructions}:{}),
+  const initialSheet={...(fromProposal&&input.arrangementNotes?{specialRequests:input.arrangementNotes}:{}),...(fromProposal&&input.mealInstructions?.length?{mealInstructions:input.mealInstructions}:{}),
    ...(fromProposal&&input.menus?.length?{menus:input.menus}:{}),
    ...(fromProposal&&input.drinks?.length?{packageNotes:input.drinks.map(x=>[x.session,x.name,...x.items].join(" · ")).join("\n").slice(0,1800)}:{}),eventType:next.eventType||"",eventInfo:{
    date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",

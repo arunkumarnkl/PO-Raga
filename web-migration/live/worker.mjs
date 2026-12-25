@@ -352,10 +352,10 @@ async function route(request,env){
    const options=await eventSheetCreationOptions(env.DB,session,access,true);
    const {venues}=await loadLookupMasters(env.DB);
    const choices=options.ok?options.venues:venues;
-   return {canCreate:!!options.ok,eventTypes:options.eventTypes||proposalTypes,venues:choices.map(({id,name,shortCode,address,contact,facilities,hire,halls})=>{
+   return {canCreate:!!options.ok,eventTypes:options.eventTypes||proposalTypes,venues:choices.map(({id,name,shortCode,address,contact,facilities,hire,halls,hallProfiles})=>{
     const matches=venues.filter(v=>v.id===id&&v.name===name);
     const v=matches.length===1?matches[0]:{};
-    return {id,name,shortCode,facilities,hire,halls,address:address??v.address??"",contact:contact??[v.contactName,v.contactPhone].filter(Boolean).join(" · ")};
+    return {id,name,shortCode,facilities,hire,halls,hallProfiles,address:address??v.address??"",contact:contact??[v.contactName,v.contactPhone].filter(Boolean).join(" · ")};
    })};
   },create:data=>createPlanningEventFromSheet(env.DB,session,access,data,true)});
  }

@@ -69,6 +69,12 @@ try{
  if(desktop)assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('main').offsetWidth/innerWidth-0.3)<0.002));
  if(!desktop)await page.getByRole('button',{name:'Edit',exact:true}).click();
  await page.getByLabel('Sales notes · private').fill('INTERNAL-CHECK');
+ await click('Venue hire, team, transport, CCLG & insurance');
+ await page.getByLabel('Venue hire confirmed and included by Ragasaan').first().check();
+ await page.getByText('Chargeable additional staff',{exact:true}).first().click();
+ await page.getByLabel('Wine waiter £ per hour').first().fill('25');
+ await page.getByLabel('Wine waiter hours').first().fill('4');
+ await page.getByLabel('Insurance provided by Ragasaan · verified scope and limits').first().fill('QA cover reference');
  await click('Browse the food menu & drinks packages');
  await click('Load available choices');
  await page.getByRole('combobox',{name:'Meal',exact:true}).selectOption({index:1});
@@ -111,6 +117,13 @@ try{
  await click('Browse the food menu & drinks packages');await click('Load available choices');
  await page.getByLabel('Find a dish').fill('Pea');
  await click('+ Add to Starter');await click('Undo');
+ await page.getByLabel('Extra wine waiter count').first().fill('2');
+ await page.getByText('Estimated additional staff · £200.00 incl. VAT',{exact:true}).waitFor();
+ await page.getByLabel('Extra wine waiter count').first().fill('0');
+ await page.getByLabel('Transportation request').first().selectOption('Client to arrange');
+ await page.getByLabel('Transportation request').first().selectOption('');
+ await page.getByText('Data protection · UK GDPR',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Open approved payment link ↗').count(),0);
  await page.getByLabel('Full name as signature').fill('Test Client');
  await page.getByLabel('Email on proposal').fill(d.email);
  await page.getByLabel('I accept').check();await page.getByRole('button',{name:/Sign revision/}).click();
@@ -118,6 +131,8 @@ try{
  await click('Documents');await click('Signed proposal');
  const signed=page.locator('dialog .chargeSummary');
  await signed.getByText('£2,100.00',{exact:true}).waitFor();
+ await page.locator('dialog').getByText('QA cover reference',{exact:true}).waitFor();
+ assert.equal(d.hireVenueId,'v');assert.equal(d.functions[0].hireVenueId,'');
  assert.match(await signed.innerText(),/12 × £25.00 per guest/);
  assert.match(await signed.innerText(),/2 × £50.00 per trip/);
  await fit();

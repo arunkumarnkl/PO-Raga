@@ -92,7 +92,7 @@ test('Three days · one signed contract, one deposit, atomic Planning and shared
  const data={title:'Test booking',client:'QA Patel',email:'qa@example.invalid',date:'2030-02-05',venueId:'a',type:'Wedding',firstFunction:'Sangeet',terms:'QA',media:[],lines:[{title:'Dinner',price:100,qty:1}],sessions:[{name:'Dinner',pax:100}],functions:['Wedding','Reception'].map((name,i)=>({name,venueId:venues[i+1].id,meal:'Dinner',date:'2030-02-0'+(6+i),pax:125+i,price:200})),schedule:[{name:'Deposit',amount:25,due:'2029-01-01'},{name:'Balance',amount:475,due:'2030-01-01'}]};
  data.lines=[{title:'Menu cost',basis:'Per guest',meal:'Dinner',qty:999,price:1},{title:'Optional',qty:1,price:1000,extra:true}];
  data.functions[0].charges=[{title:'Setup cost',basis:'Fixed',qty:20,price:100},{title:'Transportation cost',basis:'Per trip',qty:2,price:50}];
- data.functions[0].price=999;
+ data.functions[0].price=999;data.functions[0].transportPlan='Two buses at noon';
  data.menu={plans:[{session:'Dinner',style:'Buffet',courses:[{course:'Single Menu',style:'Buffet',limit:8}]},{session:'02 · Wedding · Dinner',style:'Mixed',courses:[{course:'Starter',style:'Plated Service',limit:2},{course:'Main Course',style:'Buffet',limit:4}]}],food:[],drinks:[]};
  const save=await call({action:'save',data});success(save);
  db.prepare("UPDATE sales_cases SET id='sample' WHERE id=?").run(save.id);
@@ -109,7 +109,7 @@ test('Three days · one signed contract, one deposit, atomic Planning and shared
  assert.equal(state.events[1].sessions[0].style,'Mixed');
  const sheet=JSON.parse(db.prepare('SELECT payload FROM ops_event_sheet WHERE event_id=?').get(state.events[1].id).payload);
  assert.deepEqual(sheet.eventInfo.sessions[0].courseSelection,[{course:'Starter',style:'Plated Service'},{course:'Main Course',style:'Buffet'}]);
- assert.match(sheet.mealInstructions[0].note,/Starter up to 2/);
+ assert.match(sheet.mealInstructions[0].note,/Starter up to 2/);assert.match(sheet.specialRequests,/Two buses at noon/);
  assert.ok(!state.events[2].sessions[0].style);
  assert.equal(db.prepare('SELECT count(*) n FROM ops_event_sheet').get().n,3);
  const refs=await (await withReferences(Response.json({state,role:'OPM'}),DB)).json();

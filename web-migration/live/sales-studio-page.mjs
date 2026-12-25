@@ -47,6 +47,8 @@ function settingsPage(){
  const terms=fold(main,'Contract & payment templates');terms.open=true;
  field(terms,'Ragasaan terms & conditions',c,'terms','area').rows=8;
  field(terms,'Payment terms',c,'payment','area');
+ field(terms,'Approved payment link · optional, non-Stripe HTTPS',c,'paymentLink','url');
+ el(terms,'small','Leave blank until approved. A saved link appears after signing on proposals saved with this setting.');
  field(terms,'Invitation validity in days (1–365)',c,'validDays','number');
  const plan=fold(main,'Instalment defaults'),rows=el(plan,'div');
  function redraw(){
@@ -113,12 +115,12 @@ async function showSignedCopy(){
   documentPage('Ragasaan · Signed proposal',a=>{
    el(a,'small','R'+s.signature.revision+' · '+s.signature.at);
    el(a,'h2',s.title);p(a,[s.client,s.email,date(s.date),s.venue,s.hall,s.address,s.venueContact].filter(Boolean).join(' · '));p(a,s.intro);
-   functionSummary(a,s,bookingCode);menuSummary(a,s);
+   functionSummary(a,s,bookingCode);menuSummary(a,s);if(s.facilitySummary)hospitality(a,s);
    for(const m of currentFilms.filter(m=>m.kind==='youtube'&&[s.welcome,...s.media,...s.lines.map(l=>l.media)].includes(m.id)))filmCard(a,m,false,true);
    for(const v of s.sessions)p(a,[v.time,v.name,v.hall,v.pax+' guests'].filter(Boolean).join(' · '));
    costSummary(a,s);
    for(const v of s.schedule)p(a,v.name+' · '+date(v.due)+' · '+gbp(v.amount));
-   p(a,s.payment);el(a,'h2','Terms & conditions');p(a,s.terms);
+   p(a,s.payment);el(a,'h2','Terms & conditions');p(a,s.terms);if(s.privacy)privacy(a,s);
    for(const v of s.guestCounts||[])p(a,'Submitted for review · '+v.name+' · '+v.pax+' guests');
    if(s.guests)p(a,'Guest count submitted for review · '+s.guests);
    for(const q of s.requests||[])p(a,[q.text,...q.choices,...(q.selections||[]).map(v=>[v.session,v.name,...(v.items||[])].join(' · ')),q.reply?.message].filter(Boolean).join('\n'));
@@ -128,7 +130,7 @@ async function showSignedCopy(){
 function documents(root,d,r,total){
  const terms=()=>{track('Terms');documentPage('Ragasaan · Terms & conditions',a=>{
   el(a,'small',d.title+' · Settings v'+(d.version||0)+' · Proposal R'+(d.signature?.revision||r.rev));
-  p(a,d.terms);el(a,'h2','Payment terms');p(a,d.payment);
+  p(a,d.terms);privacy(a,d);el(a,'h2','Payment terms');p(a,d.payment);
   for(const v of d.schedule)p(a,v.name+' · '+date(v.due)+' · '+gbp(v.amount));
   if(d.signature)p(a,d.signature.name+' · '+d.signature.at+' · '+d.signature.agreement)
  })};

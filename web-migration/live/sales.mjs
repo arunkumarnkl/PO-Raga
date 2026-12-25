@@ -1,3 +1,4 @@
+import {staffCharge,roles,snapshotHospitality,operationalNotes} from './sales-hospitality.mjs';
 import {proposalReview,clientReviewPage} from './menu-client-review.mjs';
 import {clientCollaborationEnabled,eventArtworkStorageEnabled} from './public/menu-staging-origin.mjs';
 import {charges,bases,quantityFor} from './sales-costs.mjs';
@@ -81,6 +82,7 @@ export function clean(x,opts,profile){
  }
  d.schedule=list(x.schedule,20).map(r=>({name:str(r.name),due:date(r.due),amount:money(r.amount)}));
  money(total(d));reminders(x,d);
+ snapshotHospitality(d,x,opts,check,str);
  d.payment=str(x.payment,5000);d.welcome=str(x.welcome,40);
  d.version=Number.isSafeInteger(x.version)?x.version:0;
  return d;
@@ -229,6 +231,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(!row){
    check(write&&action==='save'&&!x.id,'Not found',404);
    const data=clean(x.data,await options(),profile);
+   const link=(await settings(db)).config.paymentLink;
+   if(link)data.paymentLink=link;
    await includeMenu(db,data,x.data.menu);
    await sql('INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,?,1,?,?,?)',id,actor,'Enquiry',JSON.stringify(data),now()).run();
    return res({ok:true,id});
@@ -331,7 +335,26 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const choices=list(x.choices).map(i=>{check(Number.isInteger(i)&&d.lines[i]?.extra);return i});
    check(new Set(choices).size===choices.length,'Remove repeated extras');
    const selections=await validatePicks(db,d,x);
-   const text=str(x.text,3000);
+   const details=[],seen=new Set();
+   for(const item of list(x.staff||[],100)){
+    const f=[d,...d.functions||[]][item.index],k=item.index+'-'+item.role;
+    check(Number.isInteger(item.index)&&f&&roles.some(([name])=>name===item.role)&&!seen.has(k)&&Number.isInteger(item.qty)&&item.qty>=1&&item.qty<=100,'Check additional staff quantities');
+    const amount=staffCharge(f,item.role,item.qty);
+    seen.add(k);details.push((item.index?f.name:d.firstFunction||d.title)+' · '+item.qty+' × '+item.role+' · chargeable · '+(amount?'estimated £'+(amount/100).toFixed(2)+' incl. VAT':'quote required'));
+   }
+   for(const item of list(x.arrangements||[],60)){
+    const f=[d,...d.functions||[]][item.index],k=item.index+'-'+item.part;
+    check(Number.isInteger(item.index)&&f&&!seen.has(k)&&['Transportation','Waste management','CCLG'].includes(item.part)&&['Please arrange and quote','Client to arrange','Please check with venue'].includes(item.value),'Check arrangement requests');
+    seen.add(k);details.push((item.index?f.name:d.firstFunction||d.title)+' · '+item.part+' · '+item.value);
+   }
+   if(x.services?.length){
+    const options=await proposalServices(db);
+    for(const m of list(x.services,39)){
+     check(!seen.has(m.session)&&options.some(v=>v.id===m.style)&&(d.sessions.some(v=>v.name===m.session)||d.functions?.some((f,i)=>functionMeal(f,i)===m.session)),'Check meal service');
+     seen.add(m.session);details.push(m.session+' · Requested service · '+m.style);
+    }
+   }
+   const text=[...details,str(x.text,3000)].filter(Boolean).join('\n');
    check(text||selections.length||choices.length,'Select an option or enter a change');
    await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
    return res({ok:true,id});
@@ -348,6 +371,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(action==='save'&&write){
    check(!d.signature,'Signed proposals are locked');
    const data=clean(x.data,await options(),row.owner===actor?profile:d.profile);
+   const link=(await settings(db)).config.paymentLink;
+   if(link)data.paymentLink=link;
    await includeMenu(db,data,x.data.menu);
    data.requests=d.requests||[];
    const sameMeals=data.date===d.date&&data.venueId===d.venueId&&data.sessions.length===d.sessions.length&&
@@ -408,9 +433,9 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(row.stage==='Signed'&&!row.event_id,'Already released',409);
    check(d.approval?.actor||(d.schedule[0]?.amount>0&&paid>=d.schedule[0].amount),'Record the full deposit or obtain Director approval before confirmation');
    await persist('Releasing',d);
-   const first={...eventMenu(d,0),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:d.sessions.map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall,...mealService(d,m.name)}))};
+   const first={...eventMenu(d,0),arrangementNotes:operationalNotes(d),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:d.sessions.map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall,...mealService(d,m.name)}))};
    const group=d.functions?.length?[{...first,name:d.firstFunction},...d.functions.map((f,i)=>({...f,eventType:knownEventType(f.name),sessions:[{name:f.meal,hall:f.hall,pax:f.pax,...mealService(d,functionMeal(f,i))}]}))]:null;
-   const result=await create(group?group.map((f,i)=>({...f,...eventMenu(d,i),title:(proposalCode(d)+'-'+String(i+1).padStart(2,'0')+' · '+f.name+' · '+d.title).slice(0,100)})):first);
+   const result=await create(group?group.map((f,i)=>({...f,...eventMenu(d,i),arrangementNotes:operationalNotes(i?d.functions[i-1]:d),title:(proposalCode(d)+'-'+String(i+1).padStart(2,'0')+' · '+f.name+' · '+d.title).slice(0,100)})):first);
    if(!result.ok){
     await sql("UPDATE sales_cases SET stage='Signed' WHERE id=? AND stage='Releasing' AND rev=?",id,row.rev+1).run();
     return res({error:result.message||result.error},result.status||409);

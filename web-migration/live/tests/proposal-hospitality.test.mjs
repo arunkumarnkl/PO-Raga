@@ -1,0 +1,34 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture} from './sales-fixture.mjs';
+import {defaults,validate} from '../sales-studio.mjs';
+test('Venue, hall and hire scope, team, meal service and GDPR text stay with signed terms',async t=>{
+ const {data,staff,api,db}=fixture();t.after(()=>db.close());
+ staff.options=async()=>({eventTypes:['Wedding'],venues:[{id:'v',name:'Palace',hire:'Dry Hire',facilities:['Transport · Provided','Waste management · Limited','Internal only · Note'],hallProfiles:[{name:'Gold',facilities:{Glassware:{status:'Provided',amount:95,note:'secret'}}}]}]});
+ Object.assign(data,{hall:'Gold',staffRates:[{role:'Butler',rate:2500,hours:4}],insurance:'QA reference',liability:'QA agreed terms',paymentLink:'https://invalid.example',hireVenueId:'other'});
+ data.lines.push({title:'Venue hire',charge:'Venue hire',qty:1,price:0});
+ assert.match((await api({action:'save',data})).error,/Confirm venue hire/);
+ data.hireVenueId='v';
+ const {id}=await api({action:'save',data});
+ const {code,link}=await api({action:'share',id,rev:1});
+ const guest=(action,extra={})=>api({action,id,code,token:link.split('/').at(-1),...extra},{});
+ const view=(await guest('open')).data;
+ assert.equal(view.facilitySummary.transport,'Venue provides');assert.equal(view.facilitySummary.waste,'Limited availability');
+ assert.match(JSON.stringify(view.facilitySummary),/Venue provides × 95/);
+ assert.doesNotMatch(JSON.stringify(view),/secret|Internal only|invalid.example/);
+ assert.ok((await guest('sign',{accept:true,name:data.client,email:data.email,rev:2})).ok);
+ const req={rev:3,choices:[],staff:[{index:0,role:'Butler',qty:2,amount:0}],services:[{session:'Dinner',style:'Thali'}],arrangements:[{index:0,part:'Transportation',value:'Client to arrange'}]};
+ assert.ok((await guest('request',{...req,staff:[{index:5,role:'Butler',qty:2}]})).error);
+ assert.ok((await guest('request',{...req,services:[{session:'Dinner',style:'unknown'}]})).error);
+ assert.ok((await guest('request',req)).ok);
+ const updated=(await guest('open')).data;
+ assert.match(updated.requests[0].text,/chargeable · estimated £200.00/);
+ assert.match(updated.requests[0].text,/2 × Butler.*\n.*Transportation.*\n.*Thali/);
+ const signed=(await guest('contract')).snapshot;
+ assert.equal(signed.insurance,'QA reference');assert.equal(signed.hireVenueId,'v');
+ assert.match(signed.privacy,/retention/);assert.deepEqual(signed.schedule,data.schedule);assert.equal(signed.requests,undefined);
+});
+test('Stripe and insecure payment URLs are rejected',()=>{
+ for(const paymentLink of ['https://buy.stripe.com/test','http://example.test','javascript:alert(1)'])assert.throws(()=>validate({...defaults,paymentLink}));
+ assert.ok(validate({...defaults,paymentLink:'https://example.test/pay'}));
+});

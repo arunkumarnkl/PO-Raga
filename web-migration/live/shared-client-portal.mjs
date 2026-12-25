@@ -149,12 +149,14 @@ function eventJourney(hero,r,d,preview){
   const titles=Array.from(main.querySelectorAll('section,details'));
   const byName=name=>titles.find(n=>n.firstElementChild?.textContent===name);
   link('Event details',byName('Booking schedule')||byName('Your event')||hero);
-  link('View costs',main.querySelector('.chargeSummary'));
+
   link('Menu & drinks',document.getElementById('agreed-menu')||document.getElementById('menu-choices'));
+  link('Staff & arrangements',byName('Staff & venue arrangements'));
   link('Confirm guests',byName('Guest numbers'));
   link(d.signature?'Signed agreement':'Terms & signing',byName('Terms & cancellation'));
+  link('View costs',main.querySelector('.chargeSummary'));
   link('Payments & extras',byName('Payment schedule'));
-  link('My documents',byName('Documents'));
+  link('My documents',byName('Final documents')||byName('Documents'));
   link('Plan my event',section,()=>{section.hidden=false});
   if(r.released?.length)section.hidden=false;
   const sign=byName('Sign this proposal');if(sign)link('Sign proposal',sign);

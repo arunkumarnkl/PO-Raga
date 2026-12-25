@@ -55,7 +55,7 @@ function splitEditor(snapshot){
  el(top,'strong','Live client preview');
  const status=el(top,'small','Loading…');
  const view={part:'Overview'};
- const picker=field(top,'Show',view,'part','select',['Overview','Menu & drinks','Cost summary','Payments','Terms & signing']);
+ const picker=field(top,'Show',view,'part','select',['Overview','Menu & drinks','Arrangements','Cost summary','Payments','Terms & signing']);
  const frame=el(pane,'iframe');frame.title='Live client preview';
  let timer,ready=false,last='',next='',cache=new Map();
  const mobile=matchMedia('(max-width:1000px)');
@@ -68,7 +68,7 @@ function splitEditor(snapshot){
  const jump=()=>{
   if(!ready)return;
   const doc=frame.contentDocument,sections=[...doc.querySelectorAll('main>section')];
-  const name={'Payments':'Payment schedule','Terms & signing':'Terms & cancellation'}[view.part];
+  const name={'Arrangements':'Staff & venue arrangements','Payments':'Payment schedule','Terms & signing':'Terms & cancellation'}[view.part];
   const target=view.part==='Cost summary'?doc.querySelector('.chargeSummary'):view.part==='Menu & drinks'?doc.getElementById('agreed-menu')||doc.getElementById('menu-choices'):name?sections.find(x=>x.firstElementChild?.textContent===name):doc.body;
   if(target)frame.contentWindow.scrollTo(0,target.getBoundingClientRect().top+frame.contentWindow.scrollY-10);
  };
@@ -96,7 +96,7 @@ function splitEditor(snapshot){
  function schedule(e){
   const title=e?.target?.closest('section')?.querySelector('h2')?.textContent||'';
   if(e?.type==='input'||e?.type==='change'){
-   next=title==='Food menu & drinks packages'?'Menu & drinks':/charges|Event package|Additional functions/.test(title)?'Cost summary':title==='Payment schedule'?'Payments':title==='Event details'?'Overview':'';
+   next=e.target.closest('[data-venue-plan]')?'Arrangements':title==='Food menu & drinks packages'?'Menu & drinks':/charges|Event package|Additional functions/.test(title)?'Cost summary':title==='Payment schedule'?'Payments':title==='Event details'?'Overview':'';
   }
   clearTimeout(timer);timer=setTimeout(paint,220)
  }
