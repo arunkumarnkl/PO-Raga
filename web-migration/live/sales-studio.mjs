@@ -26,14 +26,18 @@ export function validate(c){
  requireValue(int(c.hour,23)&&int(c.validDays,365)&&c.validDays>0&&typeof c.enabled==='boolean'&&typeof c.escalate==='boolean');
  requireValue(Array.isArray(c.rules)&&c.rules.length===6&&c.rules.every((r,i)=>r.name===campaigns[i]&&typeof r.on==='boolean'&&int(r.lead,730)&&string(r.days,100)&&/^\d{1,3}( *, *\d{1,3})*$/.test(r.days)&&string(r.subject,180)&&r.subject.trim()&&!/[\r\n]/.test(r.subject)&&string(r.body,4000)&&r.body.trim()),'Check reminder days and templates');
  requireValue(Array.isArray(c.translations)&&c.translations.length<=8&&c.translations.every(t=>string(t.name,60)&&t.name.trim()&&/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(t.code)&&Array.isArray(t.words)&&t.words.length===labels.length&&t.words.every(w=>string(w,160))),'Check languages and translations');
+ if(c.layout){
+  const v=c.layout;
+  requireValue(['Teal','Champagne','Ink'].includes(v.palette)&&string(v.heading,120)&&string(v.inclusions,1600)&&typeof v.printPhotos==='boolean'&&['Venue','Cover photo'].includes(v.cover)&&Array.isArray(v.order)&&v.order.slice().sort().join('|')==='Gallery|Menu|Schedule|Services'&&v.order.length===4,'Check the proposal template');
+ }
  return c;
 }
 export async function settings(db){
  const row=await db.prepare('SELECT version,config FROM sales_settings ORDER BY version DESC LIMIT 1').bind().first();
  return row?{version:row.version,config:JSON.parse(row.config)}:{version:0,config:structuredClone(defaults)};
 }
-export function clientConfig({features,social,theme,booking,translations}){
- return {features,social:features.social?social:{},theme,booking:features.appointments?booking:'',translations:features.languages?translations:[]};
+export function clientConfig({layout,features,social,theme,booking,translations}){
+ return {...(layout?{layout}:{}),features,social:features.social?social:{},theme,booking:features.appointments?booking:'',translations:features.languages?translations:[]};
 }
 export function completion(d){
  const picks=(d.requests||[]).flatMap(q=>q.selections||[]);

@@ -685,6 +685,21 @@ async function showProfile(profile){
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
+  if(["food","drinks","soft","alcohol"].includes(workspace)){
+   const button=$(({food:"open-food-recipes",drinks:"open-recipes",soft:"open-soft-packages",alcohol:"open-drinks-packages"})[workspace]);
+   if(button&&!button.hidden){button.click();return}
+   openDashboardHome();say("Catalogue access is unavailable for this role.");return;
+  }
+  if(planningEvent&&["menu","packages","print"].includes(workspace)){
+   openDashboardHome();
+   try{
+    const data=await call("/api/planning");
+    if(signedIn!==profile)return;
+    const e=data.state?.events?.find(v=>v.id===planningEvent);
+    if(e){await openSelectedEventTask(workspace,e);return}
+   }catch{}
+   say("This event task is unavailable for your account.");return;
+  }
   if(workspace==="proposals"){if(profile.proposalAccess){location.assign("/api/sales");return;}say("Your account does not have Sales access. Contact your administrator.");openDashboardHome();return;}
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}return;}
   if(workspace==="finance"&&!$("open-ops-finance").hidden){showTool("ops-finance-workspace");await operations.open("finance",planningEvent||"");return;}

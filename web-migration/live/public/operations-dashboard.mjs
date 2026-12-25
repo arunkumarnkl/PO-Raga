@@ -146,6 +146,20 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
   const term="",venue=$("ops-venue").value,period=$("ops-period").value;
   const now=londonDate(),monday=startOfWeek(now),sunday=dateOffset(monday,6),after30=dateOffset(now,29);
   const week=events.filter(e=>e.date>=monday&&e.date<=sunday);
+  const title=$("dashboard-home")?.querySelector?.(".ops-hero h2");
+  if(title){
+   title.parentElement.querySelector(".weekVolume")?.remove();
+   if(!sourceFailures[0]&&accessible("planning")){
+    const chart=el("div");chart.className="weekVolume";title.after(chart);
+    const counts=Array.from({length:7},(_,i)=>week.filter(e=>e.date===dateOffset(monday,i)).length);
+    counts.forEach((n,i)=>{
+     const cell=el("span",["Mo","Tu","We","Th","Fr","Sa","Su"][i]+" "+n);
+     const meter=el("meter");meter.max=Math.max(1,...counts);meter.value=n;
+     meter.setAttribute("aria-label",dateOffset(monday,i)+" · "+n+" events this week");
+     cell.append(meter);chart.append(cell)
+    })
+   }
+  }
   const relevant=events.filter(e=>{
    const v=e.dashboardVenue||"Venue not set";
    if(venue&&v!==venue)return false;

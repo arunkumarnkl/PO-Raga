@@ -316,7 +316,7 @@ async function route(request,env){
   if(!session)return anonymous();
   const access=await planningAccess(env.DB,session);
   const proposalsEnabled=proposalsAvailable(u.origin,env);
-  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||access.role==="Finance"||access.role==="GM"||!!await teamProfile(env.DB,session.id).catch(()=>null));
+  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||access.role==="Finance"||["GM","OPM"].includes(access.role)||access.role==="Planner"&&!!session.planner_contact_id||!!await teamProfile(env.DB,session.id).catch(()=>null));
   return json({...publicProfile(session),proposalsEnabled,proposalAccess,planningOnly:access.exclusive,planningRole:access.role});
  }
  if(path==="/api/auth/logout"&&method==="POST"){

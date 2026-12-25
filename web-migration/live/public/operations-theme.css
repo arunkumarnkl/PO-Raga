@@ -2899,3 +2899,11 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
 #workspace #ops-event-workspace [data-live-editor]:has(#ops-live-paper-heading) .live-service-times strong{font:600 17px Arial!important;color:#123e36!important}
 }
 @media print{.live-service-times,.live-paper-heading{display:none!important}}
+@media screen{
+body.ops-unified #workspace #dashboard-home .ops-hero{background:linear-gradient(116deg,#fefcf4,#f8efda 54%,#edf5f0);border:1px solid #d5b16a;border-radius:15px;padding:16px;gap:14px;flex-wrap:wrap}
+body.ops-unified #workspace #dashboard-home .ops-hero h2{color:#153e39;font-family:Georgia,serif;font-weight:500;font-size:24px}
+body.ops-unified #workspace #dashboard-home .ops-kpi{border-radius:14px;border-top:3px solid #c69839;box-shadow:0 4px 16px #1939290a}
+.weekVolume{margin-top:9px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;color:#244c44;font-size:11px}
+.weekVolume meter{width:100%;display:block;accent-color:#1b685a;height:12px}
+.weekVolume meter::-webkit-meter-optimum-value{background:#1b685a}
+}

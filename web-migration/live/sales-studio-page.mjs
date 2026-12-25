@@ -40,6 +40,7 @@ function settingsPage(){
  el(main,'small','ADMIN   /   SETTINGS   /   VERSION '+version);
  el(main,'h1','Proposal settings');
  p(main,'Defaults apply to new drafts. Existing terms and instalments stay with each proposal. Reminder rules and appearance apply to current invitations.');
+ templateDesigner(c);
  const company=fold(main,'Company profile · About Ragasaan');company.open=true;
  p(company,'Logo and contact details come from Master Settings.');
  companyCard(company,meta.brand);

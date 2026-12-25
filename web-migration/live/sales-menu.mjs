@@ -28,7 +28,7 @@ function menuSummary(root,d){
  for(const session of new Set([...plans,...food,...drinks].map(x=>x.session))){
   const plan=plans.find(p=>p.session===session),courses=plan?.courses||[];
   const box=el(wrap,'div',null,'reference-menu-column');
-  el(box,'h4',[session,plan?.style].filter(Boolean).join(' · '));
+  el(box,'h4',[session,plan?.packageName,plan?.style].filter(Boolean).join(' · '));
   const dishes=food.filter(x=>x.session===session);
   const rows=[...dishes,...courses.filter(c=>!dishes.some(x=>x.course===c.course)).map(c=>({course:c.course}))];
   for(const group of groupCourses({dishes:rows.map(x=>({...x,service:courses.find(c=>c.course===x.course)?.style}))})){
@@ -52,7 +52,7 @@ function menuSummary(root,d){
   }
   const packs=drinks.filter(x=>x.session===session);
   if(packs.length)el(box,'h5','Drinks packages');
-  for(const x of packs)el(box,'div',[x.name,...x.items].join(' · '),'reference-menu-dish');
+  for(const x of packs)el(box,'div',[x.name,...(x.items.length?x.items:['Package selected · items to confirm'])].join(' · '),'reference-menu-dish');
  }
 }
 function configureMeal(root,d,c,filter,course,editing,refresh){
@@ -70,7 +70,7 @@ function configureMeal(root,d,c,filter,course,editing,refresh){
   rules.replaceChildren();
   if(!style)return;
   const multi=needsCourses(style),names=multi?menuConfig.courseNames:[['Canapé','Live Station'].includes(style)?style:'Single Menu'];
-  el(rules,'small','Include course · Service · Maximum dishes (blank for no course limit)');
+  el(rules,'small','Include course · Service · Maximum dishes per course · required for new catering proposals');
   const controls=buildCourses((tag,text)=>{const node=document.createElement(tag);node.textContent=text||'';return node},rules,saved,style,names,menuConfig.courseServiceModes);
   for(const x of controls){
    const limit=document.createElement('input');limit.type='number';limit.min=1;limit.max=100;limit.placeholder='Max';
@@ -82,7 +82,7 @@ function configureMeal(root,d,c,filter,course,editing,refresh){
   }
   function update(){
    const courses=controls.filter(x=>x.check.checked).map(x=>({course:x.name,style:x.select.value,...(x.limit.value?{limit:Number(x.limit.value)}:{})}));
-   refresh({session,style,courses});
+   refresh({session,style,courses,packageName:plan?.packageName});
   }
   rules.oninput=update;
  }
