@@ -41,7 +41,7 @@ test("Event Sheet remains the existing role-scoped form, and missing Planning da
  assert.match(ops,/<h3>Event Details<\/h3>/);
  assert.doesNotMatch(ops,/Event Type &amp; Menu Card Personalisation/);
  assert.match(ops,/>Sync &amp; Save<\/button>/);assert.doesNotMatch(ops,/Save Event Sheet Draft \(without syncing\)/);
- assert.match(ops,/Planner: Approve Current Revision/);
+ assert.match(ops,/Co-Ordinator: Approve Current Revision/);
  assert.match(ops,/No planning event is available to select/);
  const api=text("../ops-core.mjs");
  assert.ok(api.includes(String.raw`const es=path.match(/^\/api\/ops\/event-sheet\/`));
