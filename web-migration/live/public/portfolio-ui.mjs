@@ -12,7 +12,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
  const roles=["Planner","Operations","Kitchen","Finance","Management"], statuses=["Not started","In progress","Ready for review","Completed","Blocked","Not required"];
  let config=null,events=[],eventId="",view=null,role="",profile=null,epoch=0;
  const targetPresets=["Before handover","Before venue handover","Before event approval","Before printing","1 week before event","3 days before event","48 hours before event","Event week","Event day","Monday 09:00","Tuesday 09:00","Friday 10:00","As changes arise","Per agreement"];
- const options=(values,selected,emptyLabel="")=>(emptyLabel?`<option value="">${esc(emptyLabel)}</option>`:"")+values.map(v=>`<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
+ const options=(values,selected,emptyLabel="")=>(emptyLabel?`<option value="">${esc(emptyLabel)}</option>`:"")+values.map(v=>`<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v==="Planner"?"Co-Ordinator":v)}</option>`).join("");
  const fail=e=>errorPopup(e,$("dashboard-portfolio-root")?.hidden?$("portfolio-admin-status"):$("portfolio-live-status"));
  const targetControl=r=>{
   const known=targetPresets.includes(r.dueLabel);
@@ -44,7 +44,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
     <div class="ops-work-tools"><label for="operations-lead">Operations lead</label><select id="operations-lead" aria-label="Operations lead"><option value="">Operations queue</option>
     ${leads.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u.id?' selected':'')+'>'+esc(u.username)+' · '+(u.portfolioRole==="Admin"?"Operations Manager":"Operations")+'</option>').join("")}</select>
     <button type="button" id="save-operations-lead">Save lead</button></div>
-    <p>Applies to Operations tasks across events. Manual assignments take priority. Planner tasks follow the Planner in Event Planning. This setting changes no permissions.</p>
+    <p>Applies to Operations tasks across events. Manual assignments take priority. Co-Ordinator tasks follow the Co-Ordinator in Event Planning. This setting changes no permissions.</p>
     <p role="status" id="operations-lead-status">${missing?"The previous lead is unavailable. Tasks are in the Operations queue.":!config.lead?.revision?"Until you save a choice, a sole Operations team member is selected automatically.":""}</p></section>
     <div class="ops-work-grid"><table class="ops-portfolio-table"><thead><tr><th>Task</th><th>Owner</th><th>Reviewer</th><th>Target</th><th>Applies when</th><th>On</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <p id="portfolio-admin-status" class="ops-work-note" role="status"></p>
@@ -100,7 +100,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   const heading=document.querySelector("#dashboard-home .ops-events .ops-panel-heading");
   if(!missing?.length||!heading)return;
   const b=document.createElement("button");
-  b.id="planner-queue";b.type="button";b.textContent="Assign planner · "+missing.length+" across all dates";
+  b.id="planner-queue";b.type="button";b.textContent="Assign Co-Ordinator · "+missing.length+" across all dates";
   b.onclick=()=>openWork("overview",missing[0].id);heading.after(b)
  }
  function clear(){
@@ -189,7 +189,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   select.onchange=()=>review.replaceChildren();
   preview.onclick=async()=>{
    const plannerId=select.value;
-   if(!plannerId){review.textContent="Choose a planner first.";return}
+   if(!plannerId){review.textContent="Choose a Co-Ordinator first.";return}
    preview.disabled=select.disabled=true;review.textContent="Checking…";
    try{
     const plan=await call("/api/planning");
@@ -207,7 +207,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
     confirm.onclick=async()=>{
      if(!active()||select.value!==plannerId||!confirm.isConnected)return;
      preview.disabled=select.disabled=confirm.disabled=true;
-     try{await assign({action:"apply",reviewKey:checked.reviewKey});if(active())await open(profile,"overview",event.id)}
+     try{const saved=await assign({action:"apply",reviewKey:checked.reviewKey});if(active()){await open(profile,"overview",event.id);if(saved.mailOutcomes?.length&&$("portfolio-live-status"))$("portfolio-live-status").textContent+=" "+saved.mailOutcomes.map(x=>x.status+" · "+x.message).join(" | ")}}
      catch(err){review.textContent=err.message;preview.disabled=select.disabled=false}
     };
     review.append(confirm)
@@ -279,15 +279,15 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   const percent=total?Math.round(100*count/total):0;
   html+='<section class="workHero"><div><small>EVENT · '+esc(e.no)+'</small><h3>'+esc(e.venue)+'</h3><span>'+esc(date(e.date))+' · '+count+' of '+total+' checks resolved</span></div><div class="estate-score" style="--score:'+percent+'%"><strong>'+percent+'%</strong><progress max="100" value="'+percent+'"></progress></div><label>Choose event<select id="portfolio-event-select">'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===eventId?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select></label></section>';
   const flow=view.workflow,missing=events.filter(x=>x.needsPlanner);
-  if(missing.length)html+='<div class="workTabs"><label>Assign planner queue · '+missing.length+'<select id="workflow-queue"><option value="">Choose event across all dates</option>'+missing.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===e.id?' selected':'')+'>'+esc([x.no,date(x.date),x.venue].join(" · "))+'</option>').join("")+'</select></label></div>';
+  if(missing.length)html+='<div class="workTabs"><label>Assign Co-Ordinator queue · '+missing.length+'<select id="workflow-queue"><option value="">Choose event across all dates</option>'+missing.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===e.id?' selected':'')+'>'+esc([x.no,date(x.date),x.venue].join(" · "))+'</option>').join("")+'</select></label></div>';
   if(flow){
    const next=flow.next;
-   const title=flow.cancelled?"Cancelled":next<0?"Complete":next===0?"Assign planner":"Next · "+flow.stages[next][0];
-   html+='<section class="eventFlow" aria-label="Event workflow"><strong>'+esc(flow.source+" · "+title)+'</strong><ol>'+flow.stages.map(([label,ok,note],i)=>'<li class="'+(ok?'checked':i===next&&!flow.cancelled?'current':'')+'">'+(ok?'✓ ':i+1+'. ')+esc(label)+'<small>'+esc(i===0&&flow.plannerName?flow.plannerName+(ok?'':' · '+note):note)+'</small></li>').join("")+'</ol>';
+   const title=flow.cancelled?"Cancelled":next<0?"Complete":next===0?"Assign Co-Ordinator":"Next · "+flow.stages[next][0];
+   html+='<section class="eventFlow" aria-label="Event workflow"><strong>'+esc(flow.source+" · "+title)+'</strong><ol>'+flow.stages.map(([label,ok,note],i)=>'<li class="'+(ok?'checked':i===next&&!flow.cancelled?'current':'')+'">'+(ok?'✓ ':i+1+'. ')+esc(label==='Planner'?'Co-Ordinator':label)+'<small>'+esc(i===0&&flow.plannerName?flow.plannerName+(ok?'':' · '+note):note)+'</small></li>').join("")+'</ol>';
    if(!flow.cancelled){
     html+='<div class="workTabs">';
-    if(flow.planners?.length)html+='<label>Event planner<select id="workflow-planner"><option value="">Select a linked planner</option>'+flow.planners.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("")+'</select></label><button class="workBtn" id="workflow-preview" type="button">Preview assignment</button><span role="status" id="workflow-review"></span>';
-    else if(flow.planners)html+='<span>No eligible login linked. Check planner contacts.</span>';
+    if(flow.planners?.length)html+='<label>Event Co-Ordinator<select id="workflow-planner"><option value="">Select a linked Co-Ordinator</option>'+flow.planners.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("")+'</select></label><button class="workBtn" id="workflow-preview" type="button">Preview assignment</button><span role="status" id="workflow-review"></span>';
+    else if(flow.planners)html+='<span>No eligible login linked. Check Co-Ordinator contacts.</span>';
     if([0,1].includes(next)&&can(profile,"planning","edit"))html+=button("Edit event",()=>eventWorkspaceTask("edit-event",e));
     if(next===2&&can(profile,"eventSheets"))html+=button("Open Event Sheet",()=>jump(e,"event"));
     if(next===3&&can(profile,"eventSheets"))html+=button("Open menu",()=>jump(e,"menu"));
@@ -310,7 +310,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   if(steps.length)html+='<div class="workTabs">'+steps.map(([label,yes])=>'<span class="workState '+(yes?"good":"attention")+'">'+(yes?"✓ ":label==="Deposit outstanding"?"":"Pending · ")+esc(label)+'</span>').join("")+'</div>';
   html+='<div class="workGroups">'+groups.map(g=>{
    const blocked=g.items.some(t=>t.record.status==="Blocked"),complete=g.resolved===g.items.length;
-   return '<details><summary><strong>'+esc(g.category)+'</strong><span class="workState '+(complete?"good":blocked?"urgent":"attention")+'">'+(blocked?"Blocked · ":"")+g.resolved+' / '+g.items.length+'</span></summary><progress value="'+g.resolved+'" max="'+g.items.length+'"></progress>'+g.items.map(t=>'<div class="workStep"><div>'+esc(t.label)+'<small>'+esc(t.evidence||t.routing||t.record.status)+' · '+esc(t.ownerRole)+'</small></div>'+(route[t.taskKey]?button("Open",()=>jump(e,t.taskKey)):"")+'</div>').join("")+'</details>'
+   return '<details><summary><strong>'+esc(g.category)+'</strong><span class="workState '+(complete?"good":blocked?"urgent":"attention")+'">'+(blocked?"Blocked · ":"")+g.resolved+' / '+g.items.length+'</span></summary><progress value="'+g.resolved+'" max="'+g.items.length+'"></progress>'+g.items.map(t=>'<div class="workStep"><div>'+esc(t.label)+'<small>'+esc(t.evidence||t.routing||t.record.status)+' · '+esc(t.ownerRole==="Planner"?"Co-Ordinator":t.ownerRole)+'</small></div>'+(route[t.taskKey]?button("Open",()=>jump(e,t.taskKey)):"")+'</div>').join("")+'</details>'
   }).join("")+'</div>';
   const renderRow=t=>{
    const rec=t.record,owns=role==="Admin"||role===t.ownerRole,review=role==="Admin"||!!t.reviewerRole&&role===t.reviewerRole;
@@ -318,9 +318,9 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    const allowed=statuses.filter(v=>v!=="Completed"||review||rec.status==="Completed").filter(v=>v!=="Not required"||owns||review);
    const people=role==="Admin"?(config?.accounts||[]).filter(u=>u.portfolioRole===t.ownerRole):[];
    const automaticName=(config?.accounts||[]).find(u=>u.id===t.defaultOwner)?.username;
-   const assignedTo=role==="Admin"?'<select '+(readOnly?'disabled ':'')+'data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Auto · '+esc(automaticName||t.ownerRole+" queue")+'</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(!t.automatic&&u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':t.automatic?"Automatically assigned":rec.assignedUserId?"Assigned team member":esc(t.routing||"Role queue");
+   const assignedTo=role==="Admin"?'<select '+(readOnly?'disabled ':'')+'data-portfolio-assignee="'+esc(t.taskKey)+'"><option value="">Auto · '+esc(automaticName||(t.ownerRole==="Planner"?"Co-Ordinator":t.ownerRole)+" queue")+'</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(!t.automatic&&u.id===rec.assignedUserId?' selected':'')+'>'+esc(u.username)+'</option>').join("")+'</select>':t.automatic?"Automatically assigned":rec.assignedUserId?"Assigned team member":esc(t.routing||"Role queue");
    return `<tr data-portfolio-task="${esc(t.taskKey)}">
-    <td><strong>${esc(t.label)}</strong><small>${esc(t.evidence)}</small></td><td><span>${esc(t.ownerRole)}</span><small>Review: ${esc(t.reviewerRole||"Admin")}</small></td><td>${esc(t.dueLabel)}</td>
+    <td><strong>${esc(t.label)}</strong><small>${esc(t.evidence)}</small></td><td><span>${esc(t.ownerRole==="Planner"?"Co-Ordinator":t.ownerRole)}</span><small>Review: ${esc(t.reviewerRole==="Planner"?"Co-Ordinator":t.reviewerRole||"Admin")}</small></td><td>${esc(t.dueLabel)}</td>
     <td><select data-portfolio-status="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"}>${options(allowed,rec.status)}</select></td>
     <td>${assignedTo}</td><td><input data-portfolio-note="${esc(t.taskKey)}" value="${esc(rec.note)}" maxlength="1000" placeholder="Reason / evidence"${(owns||review)&&!readOnly?"":" disabled"}></td>
     <td><button type="button" data-portfolio-update="${esc(t.taskKey)}"${(owns||review)&&!readOnly?"":" disabled"} aria-label="Save ${esc(t.label)}">Save</button></td></tr>`;
