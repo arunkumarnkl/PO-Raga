@@ -60,6 +60,8 @@ export function hasSessionDemand(row,meal){
 }
 export function usesTableJuice(plan,meal){
  const scopes=plan?.scopes?.filter(s=>s.sessions?.includes(meal))||[];
+ // The single-juice dropdown cannot represent a cleared or multi-juice approval.
+ if(scopes.some(s=>s.beverages?.Juices))return false;
  if(!scopes.some(s=>!s.calculationMode&&!["no-drinks","table-only","standard-soft"].includes(s.packageId)))return true;
  return (plan.items||[]).some(i=>i.kind==="product"&&i.groupId==="table-juice"&&i.sessions?.includes(meal));
 }

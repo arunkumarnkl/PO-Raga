@@ -1,3 +1,4 @@
+import {canonicalServiceStyle,coursePlan,isReception} from "./session-course-plan.mjs";
 import {focusCorrectionField} from "./save-notice.mjs";
 // Shared contract for operational service selections. Display names and enabled
 // options come from the database; supported renderer mappings remain explicit.
@@ -7,6 +8,7 @@ const courseModes=["Buffet","Plated Service","Thali","Bowl Food","Canapé","Live
 // Eligibility follows the stable catalogue IDs, not translated display labels.
 export function counterServiceKind(style,selection=[]){
  if(style==="Other"&&Array.isArray(selection)&&selection.length===1&&selection[0]?.course==="Single Menu"&&selection[0].style==="Buffet")return "buffet";
+ if(style==="Canapé"&&Array.isArray(selection)&&selection.some(c=>c?.course==="Live Station"&&c.style==="Live Station"))return "live";
  if(["Buffet","Buffet Multi","Thali"].includes(style))return "buffet";
  if(style==="Live Station")return "live";
  return "";
@@ -28,28 +30,37 @@ export function refreshCounterInput(input,style,editable=true,selection=[]){
  else if(editable&&!input.value)input.value="1";
 }
 export function normalizeSessionService(row,prior={}){
- const style=row?.style??prior?.style??"";
- const selection=row?.courseSelection??prior?.courseSelection??[];
+ const name=row?.name??prior?.name??"";
+ const rawStyle=row?.style??prior?.style??"";
+ if(typeof rawStyle!=="string")return null;
+ const style=canonicalServiceStyle(rawStyle)||(isReception(name)?"Canapé":"");
+ const supplied=row?.courseSelection??prior?.courseSelection;
+ const selection=supplied??(isReception(name)||style==="Plated Service"?coursePlan(name,style).courses:[]);
+ if(isReception(name)&&Array.isArray(selection)&&selection.some(c=>!["Canapé","Live Station"].includes(c?.course)||c.style!==c.course))return null;
  if(typeof style!=="string"||style.length>60||/[\x00-\x1f<>]/.test(style)||!Array.isArray(selection)||selection.length>12)return null;
  // Older style labels remain available for review until explicitly replaced.
  const names=new Set(),clean=[];
  for(const c of selection){
-  if(!c||typeof c!=="object"||Array.isArray(c)||Object.keys(c).some(k=>!["course","style"].includes(k))||!courses.includes(c.course)||!courseModes.includes(c.style)||names.has(c.course))return null;
-  names.add(c.course);clean.push({course:c.course,style:c.style});
+  if(!c||typeof c!=="object"||Array.isArray(c)||Object.keys(c).some(k=>!["course","style"].includes(k))||!courses.includes(c.course)||!courseModes.includes(canonicalServiceStyle(c.style))||names.has(c.course))return null;
+  names.add(c.course);const courseStyle=canonicalServiceStyle(c.style);
+  if(canonicalServiceStyle(style)==="Plated Service"&&
+    (["Starter","Main Course","Dessert"].includes(c.course)?!["Plated Service","Buffet","Bowl Food","Thali"].includes(courseStyle):
+     !["Canapé","Live Station"].includes(c.course)||courseStyle!==c.course))return null;
+  clean.push({course:c.course,style:courseStyle});
  }
  const counters=counterFields(row,prior);if(!counters)return null;
  const thali=usesThali(style,clean)?row?.thali??prior.thali:undefined;
  if(thali!==undefined&&!validThali(thali))return null;
  return {...(thali?{thali}:{}),...counters,...(style||Object.hasOwn(row||{},"style")||Object.hasOwn(prior||{},"style")?{style}:{}),...(clean.length||Object.hasOwn(row||{},"courseSelection")||Object.hasOwn(prior||{},"courseSelection")?{courseSelection:clean}:{})};
 }
-export const requiresCourseSelection=style=>["Plated Service","Buffet Multi","Mixed","Other"].includes(style);
-export const defaultCourseSelection=style=>requiresCourseSelection(style)?["Starter","Main Course","Dessert"].map(course=>({course,style:style==="Buffet Multi"?"Buffet":style==="Mixed"||style==="Other"?"Other":"Plated Service"})):[];
+export const requiresCourseSelection=style=>["Plated Service","Buffet Multi","Mixed","Other"].includes(canonicalServiceStyle(style));
+export const defaultCourseSelection=(style,name="")=>isReception(name)||canonicalServiceStyle(style)==="Plated Service"?coursePlan(name,style).courses:requiresCourseSelection(style)?["Starter","Main Course","Dessert"].map(course=>({course,style:style==="Buffet Multi"?"Buffet":style==="Mixed"||style==="Other"?"Other":"Plated Service"})):[];
 export function sessionServiceIssues(sessions,catalogue){
  const issues=[],allowed=new Set((catalogue||[]).map(x=>x.id));
  for(const s of sessions||[]){
   if(!s.name||Number(s.pax)<=0)continue;
-  if(!s.style||!allowed.has(s.style))issues.push(s.name+": select service type");
-  else if(requiresCourseSelection(s.style)&&!s.courseSelection?.length)issues.push(s.name+": select courses");
+  if(!s.style||!allowed.has(canonicalServiceStyle(s.style)))issues.push(s.name+": select service type");
+  else if((requiresCourseSelection(s.style)||isReception(s.name))&&!s.courseSelection?.length)issues.push(s.name+": select courses");
   if(!s.hall?.trim())issues.push(s.name+": select hall");
  }
  return issues;
@@ -83,13 +94,25 @@ export function mountSessionCourseEditors(form,{editable=true,catalogue=[]}={}){
  for(const row of form.querySelectorAll("[data-event-session-row]")){
   const style=row.querySelector('[name="eventSessionStyle"]'),store=row.querySelector('[name="eventSessionCourses"]'),button=row.querySelector("[data-course-select]");if(!style||!store||!button)continue;
   const syncThali=mountSheetThali(row,style,editable,el);
-  const refresh=()=>{syncThali();refreshCounterInput(row.querySelector('[name="mealCounters"]'),style.value,editable,readCourseSelection(row));const needed=requiresCourseSelection(style.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
-  style.disabled=!editable;let previousKind=counterServiceKind(style.value,readCourseSelection(row));
-  style.addEventListener("change",()=>{const currentKind=counterServiceKind(style.value,readCourseSelection(row));if(previousKind!==currentKind){const counters=row.querySelector('[name="mealCounters"]');if(counters)counters.value="";}previousKind=currentKind;const prior=readCourseSelection(row);if(prior.length&&requiresCourseSelection(style.value)){store.value=JSON.stringify(prior);}else store.value=JSON.stringify(defaultCourseSelection(style.value));refresh();});
+  const refresh=()=>{syncThali();refreshCounterInput(row.querySelector('[name="mealCounters"]'),style.value,editable,readCourseSelection(row));const needed=requiresCourseSelection(style.value)||isReception(row.querySelector('[name="eventSessionName"]')?.value),selected=readCourseSelection(row);button.textContent=needed?"✎":"—";button.disabled=!editable||!needed;button.title=needed?(selected.length?selected.map(c=>c.course+": "+c.style).join("; "):"Select required courses"):"No separate course selection";button.setAttribute("aria-label",button.title);button.toggleAttribute("data-missing-courses",needed&&!selected.length);updateWarnings();};
+  const name=row.querySelector('[name="eventSessionName"]');
+  if(style.value==="Table Service")style.value="Plated Service";
+  const receptionDefault=()=>{
+   if(!isReception(name?.value)||style.value)return;
+   style.value="Canapé";store.value=JSON.stringify(defaultCourseSelection(style.value,name.value));
+  };
+  receptionDefault();name?.addEventListener("change",()=>{receptionDefault();refresh();});
+  style.disabled=!editable;let previousStyle=canonicalServiceStyle(style.value),previousKind=counterServiceKind(style.value,readCourseSelection(row));
+  style.addEventListener("change",()=>{const currentKind=counterServiceKind(style.value,readCourseSelection(row));if(previousKind!==currentKind){const counters=row.querySelector('[name="mealCounters"]');if(counters)counters.value="";}previousKind=currentKind;const prior=readCourseSelection(row),next=canonicalServiceStyle(style.value);
+   if(previousStyle===next&&prior.length&&(requiresCourseSelection(next)||isReception(name?.value)))store.value=JSON.stringify(prior);
+   else store.value=JSON.stringify(defaultCourseSelection(next,name?.value));
+   previousStyle=next;refresh();});
   button.onclick=()=>{
    if(button.disabled)return;const dialog=el("dialog"),head=el("div"),title=el("strong","Course Select · "+row.querySelector('[name="eventSessionName"]').value),list=el("div"),actions=el("div");
    dialog.className="ops-course-dialog";head.className="ops-arrangement-head";head.append(title);list.className="ops-course-options";actions.className="ops-work-actions";const saved=readCourseSelection(row);
-   const controls=courseControls(el,list,saved,style.value,courseNames,courseServiceModes);
+   const reception=isReception(row.querySelector('[name="eventSessionName"]')?.value);
+   const table=canonicalServiceStyle(style.value)==="Plated Service";
+   const controls=courseControls(el,list,saved,style.value,reception?["Canapé","Live Station"]:table?["Canapé","Live Station","Starter","Main Course","Dessert"]:courseNames,courseServiceModes);
    const apply=el("button","Apply"),cancel=el("button","Cancel");apply.type=cancel.type="button";actions.append(apply,cancel);dialog.append(head,list,actions);form.append(dialog);
    cancel.onclick=()=>dialog.close();apply.onclick=()=>{store.value=JSON.stringify(controls.filter(c=>c.check.checked).map(c=>({course:c.name,style:c.select.value})));dialog.close();previousKind=counterServiceKind(style.value,readCourseSelection(row));refresh();store.dispatchEvent(new doc.defaultView.Event("change",{bubbles:true}));};dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
   };refresh();
@@ -156,5 +179,5 @@ function mountSheetThali(row,style,editable,el){
 
 export function courseControls(el,list,saved,style,names,services){
  return names.map(name=>{const line=el("label"),check=el("input"),label=el("span",name),select=el("select");check.type="checkbox";const found=saved.find(c=>c.course===name);check.checked=!!found;check.setAttribute("aria-label","Include "+name);
-    for(const m of services){const option=el("option",m);option.value=m;select.append(option);}select.value=found?.style||(name==="Canapé"||name==="Live Station"?name:style==="Buffet Multi"?"Buffet":style==="Plated Service"?"Plated Service":"Other");select.disabled=!check.checked;select.setAttribute("aria-label",name+" service type");check.onchange=()=>{select.disabled=!check.checked;};line.append(check,label,select);list.append(line);return {name,check,select};});
+    for(const m of (["Canapé","Live Station"].includes(name)?[name]:canonicalServiceStyle(style)==="Plated Service"?["Plated Service","Buffet","Bowl Food","Thali"]:services)){const option=el("option",m);option.value=m;select.append(option);}select.value=found?.style||(name==="Canapé"||name==="Live Station"?name:style==="Buffet Multi"?"Buffet":style==="Plated Service"?"Plated Service":"Other");select.disabled=!check.checked;select.setAttribute("aria-label",name+" service type");check.onchange=()=>{select.disabled=!check.checked;};line.append(check,label,select);list.append(line);return {name,check,select};});
 }

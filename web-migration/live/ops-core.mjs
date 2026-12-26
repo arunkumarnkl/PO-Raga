@@ -1499,7 +1499,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
      date:event.date,
      title:event.title,
      venue:event.venue,
-     sessions:event.sessions
+     sessions:Array.isArray(data.eventInfo?.sessions)?data.eventInfo.sessions:event.sessions
     },
     source:{
      saved:!!row,

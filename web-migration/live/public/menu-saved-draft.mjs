@@ -145,7 +145,7 @@ export function buildDraftCatalog(masters){
 }
 export function searchDraftCatalog(catalog,query){const q=masterKey(query);const matches=catalog.filter(d=>masterKey([d.name,d.category,d.subcategory].join(' ')).includes(q));return {items:matches.slice(0,80),total:matches.length};}
 export function builderCourses(session){
- if(session?.serviceMode==='Plated Service')return ['Canapé','Live Station','Starter','Main Course','Dessert'];
+ if(session?.serviceMode==='Plated Service')return Array.isArray(session.selectedCourses)?[...session.selectedCourses]:['Canapé','Live Station','Starter','Main Course','Dessert'];
  if(session?.serviceMode==='Canapé')return ['Canapé'];
  if(session?.serviceMode==='Live Station')return ['Live Station'];
  if(['Buffet','Thali','Bowl Food','Other'].includes(session?.serviceMode))return ['Other'];
@@ -156,7 +156,7 @@ export function builderCourseService(session,course,service){
  if(session?.serviceMode!=='Plated Service'||!changeableCourses.includes(course)||!['Plated Service','Buffet','Bowl Food','Thali'].includes(service))throw Error('Unsupported course service');
  return {...session,courseServices:{...(session.courseServices||{}),[course]:service}};
 }
-export const liveStationList=session=>['Live Station','Plated Service'].includes(session?.serviceMode)?(session.liveStations||[{id:'live-1',name:'Live Station 1'}]):[];
+export const liveStationList=session=>['Live Station','Plated Service'].includes(session?.serviceMode)&&(!session.selectedCourses||session.selectedCourses.includes('Live Station'))?(session.liveStations||[{id:'live-1',name:'Live Station 1'}]):[];
 export const liveStationFor=(item,session)=>item.ragaLiveStationId||liveStationList(session)[0]?.id;
 // Manual dishes use the same event-local snapshot and print plan as master dishes.
 export function createManualBuilderDish(entry,session,course,items,uid,liveStationId){
@@ -199,6 +199,7 @@ export function changeDraftMeal(active,rendered,designs,action){
   const used=items.filter(i=>i.sessionId===meal.id);
   if(action.type==='edit-meal'){
    if(!safeName(action.name)||!mealModes.includes(mode)||action.name.trim().toLowerCase()==='reception'||duplicateName(action.name.trim(),meal.id))throw Error('Invalid or duplicate meal section');
+   if(meal.selectedCourses&&mode!==meal.serviceMode)throw Error('Change the service type in the Event Sheet first');
    if(mode!==meal.serviceMode&&used.length&&action.reassign!==true)throw Error('Remove or reassign the dishes before changing the meal service mode');
    meal.name=action.name.trim();meal.time=action.time||'';
    if(mode!==meal.serviceMode){
@@ -276,4 +277,37 @@ export function quickDesignPatch(format,key,value){
  const clean=draftDesigns({[format]:{[key]:value}})[format];
  if(!Object.hasOwn(clean,key))throw Error('Invalid quick design value');
  return clean;
+}
+
+// Reconcile a stale working copy with the current Event Sheet. Existing dishes
+// remain intact. An incompatible course requires review before saving.
+export function syncRecoveredCoursePlans(draft,plans){
+ if(!draft||!Array.isArray(plans))throw Error('Current Event Sheet course selections are unavailable');
+ const next=structuredClone(draft),sessions=next.snapshot.sessions,items=next.snapshot.items;
+ const key=v=>String(v||'').trim().toLowerCase();
+ const tableCourses=['Starter','Main Course','Dessert'];
+ const fail=name=>{throw Error('Course selection changed for '+name+'. Review the Event Sheet and previous menu dishes before saving.');};
+ for(const plan of plans){
+  const reception=key(plan.name)==='reception';
+  const matching=sessions.filter(s=>key(s.name)===key(plan.name)||key(s.name).startsWith(key(plan.name)+' — '));
+  if(reception){
+   const allowed=new Set(plan.courses.map(c=>c.course));
+   for(const s of matching)for(const item of items.filter(i=>i.sessionId===s.id)){
+    if(!allowed.has(item.menuCourse)||s.serviceMode!==item.menuCourse)fail(plan.name);
+   }
+   const used=new Set(matching.map(s=>s.serviceMode));
+   for(const c of plan.courses)if(!used.has(c.course)){
+    let id='sheet-reception-'+(c.course==='Canapé'?'canape':'live-station');
+    if(sessions.some(s=>s.id===id))fail(plan.name);
+    sessions.push({id,name:plan.name+' — '+c.course,serviceMode:c.course,time:'',courseTimes:{},courseServices:{},formatSelection:[]});
+   }
+  }else if(plan.style==='Plated Service'){
+   if(matching.length!==1||matching[0].serviceMode!=='Plated Service')fail(plan.name);
+   const s=matching[0],allowed=plan.courses.map(c=>c.course);
+   if(items.some(i=>i.sessionId===s.id&&!allowed.includes(i.menuCourse)))fail(plan.name);
+   s.selectedCourses=allowed;
+   s.courseServices=Object.fromEntries(plan.courses.filter(c=>tableCourses.includes(c.course)).map(c=>[c.course,c.style]));
+  }else if(matching.some(s=>s.selectedCourses))fail(plan.name);
+ }
+ return normalizeSavedDraft(next,{allowEmpty:true});
 }
