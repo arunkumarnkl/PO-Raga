@@ -6,7 +6,7 @@ export function accountTitle(u){
  if(u.role==='Admin')return 'Operations Manager';
  if(u.planning_role==='GM')return 'Director';
  if(u.planning_role==='Planner')return 'Planning only';
- return u.role==='Standard user'?'Planner + PO':u.role;
+ return u.role==='Standard user'?'Co-Ordinator + PO':u.role;
 }
 export function teamDirectory(users,links){
  const accounts=new Map(users.map(u=>[u.id,u]));
