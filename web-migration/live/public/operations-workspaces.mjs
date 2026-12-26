@@ -12,7 +12,7 @@ import {can as staffingPermission} from "./permissions.mjs";
 import {combineTaskSummaries,sameSummaryScope,taskMatchesStatus} from "./task-overview-summary.mjs";
 function approvalResultMessage(result,fallback){if(result?.status!=="Final")return fallback;const email=result.handover?.email;return "Final Event Sheet approved."+(email?.submitted?" "+email.submitted+" departmental email(s) submitted to Gmail.":"")+(email?.review||email?.reason?" Review departmental email status.":"");}
 import {makeRendererPreviewPackage,validateRendererPreviewPackage} from "./menu-renderer-preview-package.mjs";
-import {recoverMenuDraft} from "./menu-saved-draft.mjs";
+import {recoverMenuDraft,syncRecoveredCoursePlans} from "./menu-saved-draft.mjs";
 import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewMarkup} from "./menu-designer-review.mjs";
 import {publishToProposal,eventMenuSummary,eventMenuSummaryMarkup,approvedSummaryLinks,resolveEventMenuSummary} from "./menu-event-summary.mjs";
@@ -3195,7 +3195,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       const saved=await call(draftPath+"&recover=1");
       if(!active()||saved.sourceRevision!==revision)throw Error("Event Sheet changed. Reopen the selected event.");
       if(saved.locked)throw Error("Editable menu unavailable; reload the event.");
-      const recovered=recoverMenuDraft(saved,revision);
+      let recovered=recoverMenuDraft(saved,revision);
       let recoveryPending=saved.stale===true;
       const handoffPath="/api/ops/menu/designer-handoff?eventId="+encodeURIComponent(id)+"&format=designer-draft&catalog=1";
       let result;
@@ -3208,6 +3208,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
        if(region)region.innerHTML=empty?"":designerReviewMarkup(result);
        if(warning)warning.textContent=empty?"Select dishes and save the menu draft to open Menu Builder.":"Review the meal or dish mapping and save the corrected menu.";
        b.hidden=false;return;
+      }
+      if(saved.stale){
+       if(!result?.coursePlans)throw Error("Reload the current Event Sheet to synchronise course selections.");
+       recovered=syncRecoveredCoursePlans(recovered,result.coursePlans);
       }
       const fresh=recovered||(initialEmptyDraft?validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:revision,snapshot:result.initialSnapshot},{allowEmpty:true}):makeRendererPreviewPackage(result));
       const itinerary=readEventSheetLogistics(root.querySelector('[data-ops-form="event"]')).itinerary;

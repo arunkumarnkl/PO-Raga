@@ -53,7 +53,7 @@ export function validateRendererPreviewPackage(value,{allowEmpty=false}={}){
  const ids=new Set();
  const sessions=s.sessions.map(x=>{
   const id=txt(x.id,100),name=txt(x.name,100);
-  if(!id||!name||ids.has(id)||name.toLowerCase()==='reception'||!modes.includes(x.serviceMode))throw Error('Unsupported or duplicate preview meal');ids.add(id);
+  if(!id||!name||ids.has(id)||(name.toLowerCase()==='reception'&&!['Canapé','Live Station'].includes(x.serviceMode))||!modes.includes(x.serviceMode))throw Error('Unsupported or duplicate preview meal');ids.add(id);
   const courseTimes={};for(const c of courses)if(Object.hasOwn(x.courseTimes||{},c))courseTimes[c]=time(x.courseTimes[c]);
   const courseServices={};
   const supplied=x.courseServices??{};
@@ -71,14 +71,20 @@ export function validateRendererPreviewPackage(value,{allowEmpty=false}={}){
   }
   const stationData=x.serviceMode==='Multi Stations'&&Object.hasOwn(x,'stations')?{stations:stationsOf(x.stations)}:{};
   const liveData=['Live Station','Plated Service'].includes(x.serviceMode)&&Object.hasOwn(x,'liveStations')?{liveStations:stationsOf(x.liveStations)}:{};
+  let selected={};
+  if(Object.hasOwn(x,'selectedCourses')){
+   const c=x.selectedCourses;
+   if(x.serviceMode!=='Plated Service'||!Array.isArray(c)||!c.length||new Set(c).size!==c.length||c.some(v=>!['Canapé','Live Station','Starter','Main Course','Dessert'].includes(v)))throw Error('Invalid selected courses');
+   selected={selectedCourses:[...c]};
+  }
   const heading=Object.hasOwn(x,'printHeading')?{printHeading:menuLabel(x.printHeading,180)}:{};
-  return {id,name,time:time(x.time),serviceMode:x.serviceMode,courseTimes,courseServices,formatSelection:[],...stationData,...liveData,...heading};
+  return {id,name,time:time(x.time),serviceMode:x.serviceMode,courseTimes,courseServices,formatSelection:[],...stationData,...liveData,...selected,...heading};
  });
  const items=s.items.map((x,i)=>{
   const session=sessions.find(row=>row.id===x.sessionId);
   const station=typeof x.menuCourse==='string'&&x.menuCourse.startsWith('station:');
   const courseOkay=station?session?.serviceMode==='Multi Stations'&&session.stations?.some(st=>'station:'+st.id===x.menuCourse):courses.includes(x.menuCourse)&&!(session?.serviceMode==='Multi Stations'&&session.stations);
-  if(!ids.has(x.sessionId)||!courseOkay||!['none','vegan','vegetarian'].includes(x.dietaryType))throw Error('Unsupported course or missing dietary declaration');
+  if(!ids.has(x.sessionId)||!courseOkay||(session.selectedCourses&&!session.selectedCourses.includes(x.menuCourse))||!['none','vegan','vegetarian'].includes(x.dietaryType))throw Error('Unsupported course or missing dietary declaration');
   let liveAssignment={};
   if(x.ragaLiveStationId!==undefined&&x.ragaLiveStationId!==null&&x.ragaLiveStationId!==''){
    if(x.menuCourse!=='Live Station'||!['Live Station','Plated Service'].includes(session.serviceMode))throw Error('Invalid Live Station assignment');

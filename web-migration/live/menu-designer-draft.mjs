@@ -1,3 +1,4 @@
+import {canonicalServiceStyle,coursePlan,isReception,TABLE_COURSES} from "./public/session-course-plan.mjs";
 // Read-only conversion. Never grants print approval or writes a master record.
 const str=x=>typeof x==='string'?x.trim():'';
 const key=x=>str(x).replace(/\s+/g,' ').toLowerCase();
@@ -16,11 +17,22 @@ export function buildDesignerDraft(handoff,masters){
   if(!k||seen.has(k)){issue('INVALID_OR_DUPLICATE_SESSION',{session:name});continue;}
   seen.add(k);
   const courses=rows.filter(r=>key(r.session)===k);
-  const active=courses.filter(r=>r.dishes?.length);
-  if(k==='reception'){
-   excludedSessions.push({name,pax:meal.pax,hall:meal.hall,reason:'Original renderer excludes Reception'});
-   if(active.length)issue('RECEPTION_MENU_REQUIRES_MAPPING',{session:name});
-   continue;
+  const plan=coursePlan(name,meal.style==="Plated"?"Plated Service":meal.style,meal.courseSelection);
+  const reception=isReception(name);
+  const table=!reception&&plan.style==="Plated Service";
+  const controlled=table||reception;
+  const selected=new Map(plan.courses.map(c=>[c.course,canonicalServiceStyle(c.style)]));
+  const active=[];
+  for(const row of courses.filter(r=>r.dishes?.length)){
+   if(!controlled){active.push(row);continue;}
+   const course=courseNames.get(key(row.course));
+   if(!course||!selected.has(course)){
+    issue('COURSE_NOT_SELECTED_IN_EVENT_SHEET',{session:name,course:row.course});continue;
+   }
+   const service=selected.get(course)||(course==='Canapé'||course==='Live Station'?course:'Plated Service');
+   if(key(row.servingType)&&styles.get(key(row.servingType))!==service)
+    mappingNotes.push({session:name,message:'Course service follows the Event Sheet: '+course+' · '+service});
+   active.push({...row,servingType:service});
   }
   // Empty course rows are not food selections. Never let them change a meal's service.
   if(!active.length)continue;
@@ -37,7 +49,7 @@ export function buildDesignerDraft(handoff,masters){
   // Native course-wise mode supports different services for Starter/Main/Dessert.
   // Other combinations remain separate, clearly named sections of the same meal.
   const nativeStyles=new Map();
-  let canUseNative=active.every(nativeCourse);
+  let canUseNative=!reception&&active.every(nativeCourse);
   for(const row of active){const c=courseFor(row),m=modeFor(row);if(nativeStyles.has(c)&&nativeStyles.get(c)!==m)canUseNative=false;nativeStyles.set(c,m);}
   const groups=new Map();
   const addGroup=(groupKey,groupName,mode,groupId,row,course)=>{
@@ -45,7 +57,7 @@ export function buildDesignerDraft(handoff,masters){
    groups.get(groupKey).rows.push({row,course});
   };
   const singleMode=modes.size===1?[...modes][0]:null;
-  if(canUseNative&&(modes.size>1||singleMode==='Plated Service'||active.some(r=>['Starter','Main Course','Dessert'].includes(courseFor(r))))){
+  if(canUseNative&&(table||modes.size>1||singleMode==='Plated Service'||active.some(r=>['Starter','Main Course','Dessert'].includes(courseFor(r))))){
    for(const row of active)addGroup('native',name,'Plated Service',id,row,courseFor(row));
   }else if(singleMode&&active.every(r=>general(r)||singleMode==='Canapé'&&courseFor(r)==='Canapé'||singleMode==='Live Station'&&courseFor(r)==='Live Station')&&singleMode!=='Plated Service'){
    for(const row of active)addGroup('single',name,singleMode,id,row,singleMode==='Canapé'?'Canapé':singleMode==='Live Station'?'Live Station':'Other');
@@ -63,6 +75,10 @@ export function buildDesignerDraft(handoff,masters){
    if(groups.size)mappingNotes.push({session:name,message:'Original renderer uses separately named course/service sections for this meal; Planning sessions remain unchanged.'});
   }
   for(const {session:s,rows:groupRows} of groups.values()){
+   if(table&&s.serviceMode==='Plated Service'){
+    s.selectedCourses=[...selected.keys()];
+    for(const [course,service] of selected)if(TABLE_COURSES.includes(course)&&['Plated Service','Buffet','Bowl Food','Thali'].includes(service))s.courseServices[course]=service;
+   }
    sessions.push(s);
    for(const {row,course} of groupRows){
     const mode=modeFor(row),time=str(row.time);
@@ -91,17 +107,22 @@ export function buildDesignerDraft(handoff,masters){
  // A new saved Event Sheet with no dishes may start the builder, but is not
  // a valid renderer preview or a released menu until dishes have been saved.
  const initialSnapshot=source.saved&&source.status==='Draft'&&issues.length===0&&rows.every(r=>!r.dishes?.length)&&meals.length<=50?(()=>{
-  const initial=meals.filter(m=>key(m.name)!=='reception').map((m,i)=>{
-   const name=str(m.name),matching=rows.filter(r=>key(r.session)===key(name)),configured=Array.isArray(m.courseSelection)?m.courseSelection:[],courseWise=["Buffet Multi","Mixed"].includes(m.style)||m.style==="Other"&&configured.length>1;
-   const mode=styles.get(key(matching[0]?.servingType))||(courseWise?'Plated Service':styles.get(key(m.style)))|| (key(name)==='dinner'?'Plated Service':'Buffet');
-   const courseServices=mode==='Plated Service'?Object.fromEntries(configured.filter(c=>['Starter','Main Course','Dessert'].includes(c.course)&&['Plated Service','Buffet','Bowl Food','Thali'].includes(c.style)).map(c=>[c.course,c.style])):{};
+  const initial=meals.flatMap((m,i)=>{
+   const name=str(m.name),matching=rows.filter(r=>key(r.session)===key(name));
+   const plan=coursePlan(name,m.style==="Plated"?"Plated Service":m.style,m.courseSelection);
+   const configured=plan.courses,courseWise=["Buffet Multi","Mixed"].includes(m.style)||m.style==="Other"&&configured.length>1;
    const time=str(matching.find(r=>r.time)?.time||m.time||m.start);
-   return {id:'initial-meal-'+(i+1),name,serviceMode:mode,time:/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)?time:'',courseTimes:{},courseServices,formatSelection:[]};
+   const common={time:/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)?time:'',courseTimes:{},formatSelection:[]};
+   if(isReception(name))return configured.map((c,j)=>({id:'initial-meal-'+(i+1)+'-'+(j+1),name:configured.length===1?name:name+' — '+c.course,serviceMode:c.course,courseServices:{},...common}));
+   const mode=(plan.style==='Plated Service'?'Plated Service':styles.get(key(matching[0]?.servingType)))||(courseWise?'Plated Service':styles.get(key(plan.style)))||(key(name)==='dinner'?'Plated Service':'Buffet');
+   const courseServices=mode==='Plated Service'?Object.fromEntries(configured.filter(c=>TABLE_COURSES.includes(c.course)&&['Plated Service','Buffet','Bowl Food','Thali'].includes(c.style)).map(c=>[c.course,c.style])):{};
+   return [{id:'initial-meal-'+(i+1),name,serviceMode:mode,courseServices,...common,...(plan.style==='Plated Service'?{selectedCourses:configured.map(c=>c.course)}:{})}];
   });
   return initial.length?{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions:initial,items:[],pageTextSizes:[]}:null;
  })():null;
  if(!sessions.length)issue('NO_SUPPORTED_MEALS',{});
  if(!items.length)issue('NO_MATCHED_DISHES',{});
  if(sessions.length>50||items.length>5000)issue('MENU_PREVIEW_LIMIT_EXCEEDED',{});
- return {ok:true,readyForDesignerDraft:issues.length===0,printApproval:false,issues,excludedSessions,mappingNotes,source,...(initialSnapshot?{initialSnapshot}:{}),personalisation:{brideName:menu.brideName,groomName:menu.groomName,welcomeNote:menu.welcomeNote,logoUrl:menu.logoUrl,printWording:menu.printWording,specialRequests:menu.specialRequests},snapshot:issues.length?null:{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions,items,pageTextSizes:[]}};
+ const coursePlans=meals.map(m=>({name:str(m.name),...coursePlan(m.name,m.style,m.courseSelection)}));
+ return {ok:true,coursePlans,readyForDesignerDraft:issues.length===0,printApproval:false,issues,excludedSessions,mappingNotes,source,...(initialSnapshot?{initialSnapshot}:{}),personalisation:{brideName:menu.brideName,groomName:menu.groomName,welcomeNote:menu.welcomeNote,logoUrl:menu.logoUrl,printWording:menu.printWording,specialRequests:menu.specialRequests},snapshot:issues.length?null:{format:'ragasaan-event-v2',name:event.title||event.no,title:event.title||'',date:event.date,venue:event.venue,partyNo:'',planningEventNo:str(event.no),includeClientSummary:false,sessions,items,pageTextSizes:[]}};
 }
