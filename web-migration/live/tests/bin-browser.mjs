@@ -19,12 +19,20 @@ try{
   const {mountPlanning}=await import("/planning.mjs");
   const state={plans:[{id:"p",start:"2026-12-21",end:"2026-12-27"}],events:[],people:[],venues:[{id:"v1",name:"Test Hall"}],teams:[],suppliers:[],config:{},staff:[],temporaryVenues:[],items:[],stock:[],catalog:[]};
   state.events=["a","b"].map(id=>({...WeeklyPlanning.blankEvent(id,"p","2026-12-23",{}),no:id,title:id==="a"?"Gala":"Wedding",venueId:"v1",calc:{},sessions:id==="a"?[{name:"Lunch",pax:120}]:[{name:"Dinner",pax:150},{name:"Breakfast",pax:100},{name:"Lunch",pax:120}]}));
+  state.events[0].drinkSupplier="Vine & Co";
   window.fetch=async(path,request)=>{if(request?.method==="POST")window.sent=JSON.parse(request.body);
    return Response.json(path==="/api/planning"||request?.method==="POST"?{state,revision:1,role:"OPM",rights:{venueAdd:true,edit:true,delete:true,eventView:true,batchFields:["floorAgency","barAgency","barLead","plannerId"]}}:{revision:1,token:"t",fingerprint:"test",blockers:path.endsWith("/a")?["Issued order"]:[],choices:["sheet","files","linen","finance"].map(key=>({key,label:key}))})};
   await mountPlanning({host:document,workspace:true,initialPlan:"p"});
  });
  const buttons=page.locator("tr[data-plan-row] td:last-child [data-op=remove]");
  assert.equal(await buttons.count(),2);
+ const first=page.locator('tr[data-plan-row]').first();
+ assert.equal(await first.locator('.po-status-cell').count(),5);
+ assert.equal(await first.locator('.po-status-cell .badge[aria-label][title]').count(),5);
+ assert.ok(await first.locator('[data-op=event-dispatch]').isVisible());
+ assert.ok(await first.locator('[data-op=assign-drinks-supplier]').isVisible());
+ assert.equal(await page.locator('[data-op=assign-drinks-supplier]').filter({hasText:"Vine & Co"}).count(),1);
+ console.log("Supplier labels, status controls and visible dispatch verified");
  if(process.env.CHECK_REMOVAL_WARNING){
   await buttons.first().click();
   const reason=page.locator("#drawer-content .bin-blockers p");
