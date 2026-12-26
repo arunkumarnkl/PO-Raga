@@ -6,9 +6,9 @@ export function partitionPlanningAssets(assets){
   (name==="/planning.mjs"?workspace:core)[name]=source;
  }
  const coreEncoded=JSON.stringify(core),workspaceEncoded=JSON.stringify(workspace);
- // Weekly supplier overview measured core 177522, workspace 263649.
+ // Allow the calendar and split agenda inside the embedded Planning workspace.
  // Retain independent finite guards and require the deployment dry-run separately.
- const budgets={core:180000,workspace:265000,total:445000};
+ const budgets={core:185000,workspace:270000,total:455000};
  const sizes={core:coreEncoded.length,workspace:workspaceEncoded.length,total:JSON.stringify(assets).length};
  for(const k of Object.keys(budgets))if(sizes[k]>budgets[k])throw Error("Public Planning assets exceed Worker embedding limit ("+k+": "+sizes[k]+" / "+budgets[k]+" encoded characters)");
  return {coreEncoded,workspaceEncoded,sizes,budgets};
