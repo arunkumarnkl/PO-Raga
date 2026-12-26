@@ -68,3 +68,11 @@ test('Table Service preserves explicitly unticked canapé and live station',()=>
  assert.deepEqual(builderCourses(result.snapshot.sessions[0]),['Starter','Main Course','Dessert']);
  assert.ok(buildDesignerDraft(handoff([{name:'Dinner',...saved}],[menu('Dinner','Canapés','Canapé')]),[dish]).issues.some(x=>x.code==='COURSE_NOT_SELECTED_IN_EVENT_SHEET'));
 });
+
+import {menuCode} from "../sales-menu.mjs";
+test("proposal browser course helpers include their canonical style dependency",()=>{
+ const prefix=menuCode.slice(0,menuCode.indexOf("function menuSummary"));
+ const needs=new Function(prefix+"return needsCourses;")();
+ assert.equal(needs("Table Service"),true);
+ assert.equal(needs("Buffet"),false);
+});

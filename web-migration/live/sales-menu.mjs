@@ -1,4 +1,5 @@
 import {courseControls,courseNames,courseServiceModes,requiresCourseSelection,defaultCourseSelection} from './public/session-service.mjs';
+import {canonicalServiceStyle} from './public/session-course-plan.mjs';
 import {menuCourseGroups,menuAllergenLegend} from './public/menu-event-summary.mjs';
 
 export const menuStyle=`
@@ -17,7 +18,7 @@ export const menuStyle=`
 @media print{.proposalMeals{grid-template-columns:repeat(2,minmax(0,1fr))}.reference-menu-column{print-color-adjust:exact}}
 `;
 // Ship the same controls and course ordering inside the nonce-protected portal.
-export const menuCode='const buildCourses='+courseControls.toString()+',groupCourses='+menuCourseGroups.toString()+
+export const menuCode='const canonicalServiceStyle='+canonicalServiceStyle.toString()+',buildCourses='+courseControls.toString()+',groupCourses='+menuCourseGroups.toString()+
  ',needsCourses='+requiresCourseSelection.toString()+',menuConfig='+JSON.stringify({courseNames,courseServiceModes,menuAllergenLegend,defaults:Object.fromEntries(['Mixed','Other','Plated Service','Buffet Multi'].map(s=>[s,defaultCourseSelection(s)]))})+';'+String.raw`
 function menuSummary(root,d){
  for(const l of d.lines||[])if(l.menuSetup){
