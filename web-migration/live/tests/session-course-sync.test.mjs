@@ -10,7 +10,7 @@ const menu=(session,course,servingType)=>({session,course,servingType,time:'19:0
 const validate=snapshot=>validateRendererPreviewPackage({format:'po-raga-renderer-preview-v1',printApproval:false,sourceRevision:1,snapshot});
 test('Table Service defaults and canonical course styles survive saving',()=>{
  const selection=defaultCourseSelection('Table Service');
- assert.deepEqual(selection.map(x=>x.course),['Starter','Main Course','Dessert']);
+ assert.deepEqual(selection.map(x=>x.course),['Canapé','Live Station','Starter','Main Course','Dessert']);
  assert.equal(normalizeSessionService({name:'Dinner',style:'Table Service',courseSelection:selection}).style,'Plated Service');
  assert.equal(normalizeSessionService({name:'Dinner',style:'Table Service',courseSelection:[{course:'Starter',style:'Canapé'}]}),null);
 });
@@ -40,7 +40,7 @@ test('Reception defaults to canapé; selected live stations remain available',()
  assert.equal(bad.snapshot,null);
  const initial=buildDesignerDraft(handoff([{name:'Reception'},{name:'Dinner',style:'Table Service'}]),[dish]).initialSnapshot;
  assert.equal(initial.sessions[0].serviceMode,'Canapé');
- assert.deepEqual(initial.sessions[1].selectedCourses,['Starter','Main Course','Dessert']);
+ assert.deepEqual(initial.sessions[1].selectedCourses,['Canapé','Live Station','Starter','Main Course','Dessert']);
 });
 import {syncRecoveredCoursePlans} from '../public/menu-saved-draft.mjs';
 test('stale draft adopts current table course services without losing dishes',()=>{
@@ -58,4 +58,13 @@ test('new Reception live station appears in the recovered draft',()=>{
  const updated=syncRecoveredCoursePlans({sourceRevision:2,snapshot:result.snapshot,designs:{}},[{name:'Reception',style:'Canapé',courses:[{course:'Canapé',style:'Canapé'},{course:'Live Station',style:'Live Station'}]}]);
  assert.ok(updated.snapshot.sessions.some(s=>s.serviceMode==='Live Station'));
  assert.equal(updated.snapshot.items.length,1);
+});
+
+test('Table Service preserves explicitly unticked canapé and live station',()=>{
+ const selection=defaultCourseSelection('Table Service').filter(c=>!['Canapé','Live Station'].includes(c.course));
+ const saved=normalizeSessionService({name:'Dinner',style:'Table Service',courseSelection:selection});
+ assert.deepEqual(saved.courseSelection.map(c=>c.course),['Starter','Main Course','Dessert']);
+ const result=buildDesignerDraft(handoff([{name:'Dinner',...saved}],[menu('Dinner','Starter','Plated')]),[dish]);
+ assert.deepEqual(builderCourses(result.snapshot.sessions[0]),['Starter','Main Course','Dessert']);
+ assert.ok(buildDesignerDraft(handoff([{name:'Dinner',...saved}],[menu('Dinner','Canapés','Canapé')]),[dish]).issues.some(x=>x.code==='COURSE_NOT_SELECTED_IN_EVENT_SHEET'));
 });

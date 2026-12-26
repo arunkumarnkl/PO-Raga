@@ -35,7 +35,7 @@ export function normalizeSessionService(row,prior={}){
  if(typeof rawStyle!=="string")return null;
  const style=canonicalServiceStyle(rawStyle)||(isReception(name)?"Canapé":"");
  const supplied=row?.courseSelection??prior?.courseSelection;
- const selection=supplied??(isReception(name)?coursePlan(name,style).courses:[]);
+ const selection=supplied??(isReception(name)||style==="Plated Service"?coursePlan(name,style).courses:[]);
  if(isReception(name)&&Array.isArray(selection)&&selection.some(c=>!["Canapé","Live Station"].includes(c?.course)||c.style!==c.course))return null;
  if(typeof style!=="string"||style.length>60||/[\x00-\x1f<>]/.test(style)||!Array.isArray(selection)||selection.length>12)return null;
  // Older style labels remain available for review until explicitly replaced.
@@ -54,7 +54,7 @@ export function normalizeSessionService(row,prior={}){
  return {...(thali?{thali}:{}),...counters,...(style||Object.hasOwn(row||{},"style")||Object.hasOwn(prior||{},"style")?{style}:{}),...(clean.length||Object.hasOwn(row||{},"courseSelection")||Object.hasOwn(prior||{},"courseSelection")?{courseSelection:clean}:{})};
 }
 export const requiresCourseSelection=style=>["Plated Service","Buffet Multi","Mixed","Other"].includes(canonicalServiceStyle(style));
-export const defaultCourseSelection=(style,name="")=>isReception(name)?coursePlan(name,style).courses:requiresCourseSelection(style)?["Starter","Main Course","Dessert"].map(course=>({course,style:style==="Buffet Multi"?"Buffet":style==="Mixed"||style==="Other"?"Other":"Plated Service"})):[];
+export const defaultCourseSelection=(style,name="")=>isReception(name)||canonicalServiceStyle(style)==="Plated Service"?coursePlan(name,style).courses:requiresCourseSelection(style)?["Starter","Main Course","Dessert"].map(course=>({course,style:style==="Buffet Multi"?"Buffet":style==="Mixed"||style==="Other"?"Other":"Plated Service"})):[];
 export function sessionServiceIssues(sessions,catalogue){
  const issues=[],allowed=new Set((catalogue||[]).map(x=>x.id));
  for(const s of sessions||[]){
