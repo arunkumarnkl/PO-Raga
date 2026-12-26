@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {archiveEventRemoval,inspectEventRemoval,restoreEventRemoval} from "../event-removal.mjs";
+import {publicRemovalPreview,archiveEventRemoval,inspectEventRemoval,restoreEventRemoval} from "../event-removal.mjs";
 const migration=readFileSync(new URL("../migrations/20261217_event_removal_archive.sql",import.meta.url),"utf8");
 function fixture(){
  const sqlite=new DatabaseSync(":memory:");
@@ -269,4 +269,30 @@ test("non-draft drinks and late client invitations block stale removal",async()=
   assert.equal(f.archive(),undefined);
   assert.equal(f.row("ms_client_links").revoked_at,null);
  }
+});
+test("whole-event removal retains approvals, submissions, package and issued PO through recovery",async()=>{
+ const f=portalFixture();
+ f.event.approvedDrinksPackages={lunch:"Gold",dinner:"Premium"};
+ f.sqlite.exec(`UPDATE ops_event_sheet SET status='Client Approved',client_approved_at=123;
+ UPDATE ops_drinks_package_requests SET payload='{"status":"Approved","package":"Gold"}';
+ UPDATE po_orders SET status='Issued';
+ UPDATE ms_events SET status='approved';
+ INSERT INTO ms_design_submissions VALUES('unified-draft:e1');
+ INSERT INTO po_supplier_mail VALUES('po1');
+ INSERT INTO ops_finance_ledger VALUES('e1');`);
+ const info=await f.preview(),p=publicRemovalPreview(info);
+ assert.equal(p.wholeOnly,true);assert.deepEqual(p.blockers,[]);assert.deepEqual(p.choices,[]);
+ const input={revision:p.revision,token:p.token,selected:[],keepEvent:false,confirm:true};
+ const move=x=>archiveEventRemoval(f.db,f.rec,f.event,info,{...input,...x},"actor");
+ await assert.rejects(move({keepEvent:true}),/PROTECTED/);
+ await assert.rejects(move({selected:["sheet"]}),/PROTECTED/);
+ info.blockers.push("Permission required");
+ await assert.rejects(move({}),/PROTECTED/);info.blockers.pop();
+ const tables=["ops_event_sheet","ops_drinks_package_requests","po_orders","ms_events","ms_design_submissions","po_supplier_mail","ops_finance_ledger"];
+ const before=tables.map(f.row);
+ await move({});
+ assert.deepEqual(f.state().data.events,[]);assert.deepEqual(tables.map(f.row),before);
+ assert.ok(f.row("ms_client_links").revoked_at);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
+ assert.deepEqual(f.state().data.events,[f.event]);assert.deepEqual(tables.map(f.row),before);
 });
