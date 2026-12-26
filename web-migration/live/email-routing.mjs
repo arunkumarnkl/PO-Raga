@@ -50,7 +50,7 @@ export async function getLiveMailSettings(env){
  return {...routes,gmailSender,directMail:!!gmailSender};
 }
 export async function sendRoutedMail(env,{kind,dispatchKey,to,cc="",replyTo="",subject,body,htmlBody,attachments,from,actor}){
- if(!["staffing","drinks","cclg"].includes(kind)||!normalizeEmailList(to))throw Error("INVALID_MAIL_ROUTE");
+ if(!["staffing","drinks","cclg","welcome"].includes(kind)||!normalizeEmailList(to))throw Error("INVALID_MAIL_ROUTE");
  if(!from)throw Error("MAILBOX_CONNECTION_REQUIRED");
  const dispatch=await env.DB.prepare("INSERT OR IGNORE INTO po_mail_dispatch(dispatch_key,sender,recipients,actor,state) VALUES(?,?,?,?,'pending')")
   .bind(dispatchKey,from,to,actor).run();
