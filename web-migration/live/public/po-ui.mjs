@@ -1041,7 +1041,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   }
 
   const ice=poDefaults.advisory&&planningContext?.iceReview;
-  if(ice?.halls?.length){const note=el("p",ice.label+" · "+ice.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | ")+". Confirm manual cubed/crushed quantities in Ice PO. Planner to review charges.");note.className="notice warning";note.setAttribute("role","status");host.append(note);}
+  if(ice?.halls?.length){const note=el("p",ice.label+" · "+ice.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | ")+". Confirm manual cubed/crushed quantities in Ice PO. Co-Ordinator to review charges.");note.className="notice warning";note.setAttribute("role","status");host.append(note);}
 
  }
  function renderResult(result){
@@ -2008,7 +2008,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   contactId=e.dayContactId||(!e.dayName?assignedContact?.id:"")||"";autoContact=null;
   $("po-contact-name").value=e.dayName||assignedContact?.name||"";
   $("po-contact-phone").value=e.dayPhone||(!e.dayName||e.dayContactId?assignedContact?.phone:"")||"";
-  $("po-contact-status").textContent=value("po-contact-name")?"Contact prefilled from Planning.":"Select a planner/contact or enter the details manually.";
+  $("po-contact-status").textContent=value("po-contact-name")?"Contact prefilled from Planning.":"Select a Co-Ordinator/contact or enter the details manually.";
   $("po-export-contact").value=contactText();
   const packageRows=eventPackageRows(e);
   const keepDraftChoices=planningContext.order?.status==="Draft"&&!e.approvedDrinksPackages&&!previousPackagePlan;
