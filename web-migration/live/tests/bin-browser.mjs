@@ -33,6 +33,18 @@ try{
  assert.ok(await first.locator('[data-op=assign-drinks-supplier]').isVisible());
  assert.equal(await page.locator('[data-op=assign-drinks-supplier]').filter({hasText:"Vine & Co"}).count(),1);
  console.log("Supplier labels, status controls and visible dispatch verified");
+ for(const width of [390,1440]){
+  await page.setViewportSize({width,height:900});
+  await page.locator('[data-op="estate-mode"][data-id="month"]').click();
+  await page.locator('#active-month').evaluate(el=>{el.value="2026-12";el.dispatchEvent(new Event("change",{bubbles:true}))});
+  assert.equal(await page.locator('.estate-date:enabled').count(),31);
+  await page.locator('[data-op="split-day"][data-id="2026-12-23"]').click();
+  assert.equal(await page.locator('.estate-agenda [data-op="event"]').count(),2);
+  await page.locator('[data-op="split-day"][data-id="2026-12-08"]').click();
+  assert.equal(await page.locator('.estate-agenda [data-op="event"]').count(),0);
+  await page.locator('[data-op="estate-mode"][data-id="week"]').click();
+ }
+ console.log("Month and split calendar QA passed at 390 and 1440");
  if(process.env.CHECK_REMOVAL_WARNING){
   await buttons.first().click();
   const reason=page.locator("#drawer-content .bin-blockers p");
