@@ -269,8 +269,8 @@ dialog:has(#cclg-work){width:min(1200px,98vw)}
 .compact-weekly .session-line b{font-size:11px;color:var(--muted)}
 .compact-weekly .po-status-cell{display:flex;align-items:flex-start;flex-direction:column;gap:2px}
 .compact-weekly .po-status-cell small{font-size:10px;color:var(--muted);white-space:nowrap}
-.compact-weekly.overview-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(8),:nth-child(9),:nth-child(12)){display:none}
-.compact-weekly.staffing-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(10),:nth-child(11),:nth-child(12),:nth-child(13),:nth-child(14)){display:none}
+.compact-weekly.overview-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(8),:nth-child(9)){display:none}
+.compact-weekly.staffing-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(10),:nth-child(11),:nth-child(12),:nth-child(13),:nth-child(14),:nth-child(15)){display:none}
 .compact-weekly.orders-view tr>:is(:nth-child(2),:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-child(8),:nth-child(9)){display:none}
 @media(max-width:1050px){.compact-weekly{min-width:850px!important}.compact-weekly :is(th,td){padding-inline:4px}}
 @media print{
@@ -992,4 +992,49 @@ text-shadow:none!important;
 @media screen{
  :host table{font-variant-numeric:tabular-nums}
  :host tbody tr:focus-within{outline:2px solid #80590e;outline-offset:-2px}
+}
+
+/* Planning overview. Preserve native supplier and order buttons separately. */
+@media screen {
+ #screen#screen .planning-period-bar{
+  background:linear-gradient(105deg,#fffdf5,#f6edd5);border-block:1px solid #c7a55c;padding:10px;gap:8px
+ }
+ #screen#screen .planning-period-bar h1{font:normal 25px Georgia,serif;color:#053f35!important}
+ #screen#screen :is(.planning-view-switch,.planning-period-bar) button.primary{
+  background:#073f35!important;color:white!important;-webkit-text-fill-color:white!important;border-color:#b49350!important
+ }
+ #screen#screen .compact-weekly :is(th,td){border:1px solid #ceba86!important;vertical-align:middle}
+ #screen#screen .compact-weekly thead th{
+  background:#063f34!important;color:#fffbed!important;-webkit-text-fill-color:#fffbed!important;
+  font:600 14px Georgia,serif;padding-block:10px;text-align:center
+ }
+ #screen#screen .compact-weekly tbody tr[data-plan-row]:nth-child(even) td:not(:has(.po-status-cell)){background:#fffaed!important}
+ #screen#screen .compact-weekly .row-title{font:bold 14px Georgia,serif;color:#103a30!important}
+ .planner-caption{display:block;font-size:12px;margin-top:3px}
+ .meal-strip{display:flex;gap:5px;justify-content:space-around}
+ .compact-weekly .meal-strip .session-line{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px}
+ #screen#screen .compact-weekly .po-status-cell{flex-flow:row-reverse nowrap;align-items:center;justify-content:center;gap:1px}
+ #screen#screen .compact-weekly .po-status-cell button{
+  color:var(--status-ink,#183c32)!important;-webkit-text-fill-color:currentColor!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  padding:3px 1px!important;text-align:center;min-height:28px;font-weight:600;overflow-wrap:anywhere
+ }
+ #screen#screen .po-status-cell .quiet{min-width:48px;max-width:140px}
+ #screen#screen .po-status-cell .badge{flex:0 0 25px;align-self:center;font-size:16px}
+ #screen#screen .po-status-cell button:hover{text-decoration:underline}
+ #screen#screen .po-status-cell button:focus-visible{outline:2px solid #093f34;outline-offset:1px}
+ .dispatch-mark{text-align:center}
+ .compact-weekly td:has(.po-status-cell){background:#ffebba}
+ .compact-weekly td:has(.po-status-cell .green){background:#d8ead2}
+ .compact-weekly td:has(.po-status-cell .blue){background:#deebf8}
+ .compact-weekly td:has(.po-status-cell .red){background:#f6dddd}
+ .compact-weekly td:has(.po-status-cell .grey){background:#ece9e0}
+ .supplier-key{display:flex;flex-wrap:wrap;gap:5px;font-size:12px}
+ .supplier-key span{padding:4px 8px;border-radius:4px;color:#192d2b}
+ .supplier-key span:nth-child(1){background:#d8ead2}
+ .supplier-key span:nth-child(2){background:#deebf8}
+ .supplier-key span:nth-child(3){background:#ffebba}
+ .supplier-key span:nth-child(4){background:#f6dddd}
+ .supplier-key span:nth-child(5){background:#ece9e0}
+ @media(min-width:1250px){#screen .planning-view-switch,#screen .supplier-key{display:inline-flex;vertical-align:middle;margin-right:8px}}
 }
