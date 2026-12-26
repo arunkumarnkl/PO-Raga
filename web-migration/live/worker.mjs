@@ -1,3 +1,4 @@
+import {welcomeSettings} from "./coordinator-welcome.mjs";
 import {expireEventBin} from "./event-removal.mjs";
 import {tastingVisible} from './tasting-access.mjs';
 import {tastingPage} from './tasting-page.mjs';
@@ -347,6 +348,7 @@ async function route(request,env){
  if(path==="/api/admin/email-config"||path.startsWith("/api/admin/email-config/")){
   if(!authorized(session,"Admin"))return fault(403,"ADMIN_REQUIRED");
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
+  if(path==="/api/admin/email-config/welcome")return welcomeSettings(request,env,session,{json,body,fault});
   return emailAccountRoute(request,env,session,{json,body,audit});
  }
  if(path==='/api/tastings/kitchen'&&proposalsAvailable(u.origin,env)){
@@ -420,7 +422,7 @@ async function route(request,env){
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   let templates;try{templates=validateManualTemplates(await body(request,12000));}catch{return fault(422,"INVALID_MANUAL_TEMPLATE");}
-  await env.DB.prepare("INSERT INTO manual_whatsapp_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=excluded.templates,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,new Date().toISOString()).run();
+  await env.DB.prepare("INSERT INTO manual_whatsapp_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=CASE WHEN json_type(po_email_templates.templates,'$.welcome')='object' THEN json_set(excluded.templates,'$.welcome',json_extract(po_email_templates.templates,'$.welcome')) ELSE excluded.templates END,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,new Date().toISOString()).run();
   return json({ok:true,templates});
  }
  if(path==="/api/po/email-templates"){
