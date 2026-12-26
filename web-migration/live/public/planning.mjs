@@ -1030,7 +1030,7 @@ function printPlanning(){
   if(!grid)return;
   if(PMode==="five"){if(!fiveVisiblePlans().some(p=>p.id===state.selected))return say("Select a planning period first.");for(const row of grid.querySelectorAll("tbody tr")){if(row.dataset.planRow!==state.selected)row.remove();else row.hidden=false;}if(!grid.querySelector("tbody tr"))grid.querySelector("tbody").innerHTML=empty("No events match this planning period.",15);for(const el of grid.querySelectorAll("[data-five-move]"))el.remove();}
   for(const x of grid.querySelectorAll(".bin-cell,th:nth-child(16)"))x.remove();
-  for(const button of grid.querySelectorAll("button"))button.replaceWith(document.createTextNode(button.classList.contains("column-grip")?"":button.textContent.trim()));
+  for(const button of grid.querySelectorAll("button"))button.replaceWith(document.createTextNode(button.classList.contains("column-grip")?"":button.dataset.print?" "+button.dataset.print:button.textContent.trim()));
   grid.classList.add("print-weekly-clean");
   for(const elem of grid.querySelectorAll("[title]"))elem.removeAttribute("title");
   for(const head of grid.querySelectorAll("th"))head.style.removeProperty("min-width");
@@ -1043,6 +1043,7 @@ function printPlanning(){
 
 const sessionPax=e=>[["B","Breakfast"],["L","Lunch"],["H","Hi Tea"],["D","Dinner"]].map(([c,name])=>{
  const row=(e.sessions||[]).find(x=>M.norm(x.name)===M.norm(name));
+ if(c==="H"&&!row?.pax)return "";
  return `<div class="session-line"><b>${c}</b> <span>${row?html(row.pax):"—"}</span></div>`;
 }).join("");
 const minute=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||"")?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
@@ -1056,18 +1057,22 @@ function floorAt(e,session){
  },0);
 }
 const sessionStaff=e=>["B","L","D"].map(code=>`<div class="session-line"><b>${code}</b> <span>${html(floorAt(e,code))}</span></div>`).join("");
+function compactStatus(message,op,id,kind){
+ const [tone,icon,label]=({Y:["green","✓",op==="event-dispatch"?"Prepared":"Saved"],PE:["blue","➤","Printed / sent"],N:["red","◷","Pending"],"—":["grey","–","Not required"]})[message]||[E.taskTone(message)==="red"?"red":"amber","△",message];
+ const title=html(kind+" · "+label);
+ return button(icon,op,id,"badge button "+tone).replace("<button ",`<button title="${title}" aria-label="${title}" data-print="${html(label)}" `);
+}
 function orderSummary(e,kind){
  const b=kind==="Drinks"?null:e.bookings?.[kind==="CCLG"?"CCG":kind],po=kind==="Drinks"?e.po:kind==="CCLG"?e.cclg:kind==="Linen"?e.linen:kind==="Furniture"?e.furniture:kind==="Ice"?e.ice:null;
  const supplier=kind==="Drinks"?e.drinkSupplier:kind==="Linen"&&!b?.supplierOverridden?(e.bookings?.CCG?.supplier||b?.supplier):b?.supplier;
  const name=b&&bookingLabel(e,kind==="CCLG"?"CCG":kind)==="Not required"&&!po&&!supplier?"Not required":supplier||"Not Assigned";
- const sent=kind==="Drinks"?e.drinkOrder==="Order sent"||po?.status==="Issued":b?.status==="Order sent";
- const saved=kind==="Drinks"?po&&po.status!=="Deleted":po&&(po.finalised||po.deliveries?.length||po.lines);
  const review=po?.status==="Needs review"||!!po?.routingUpdates?.length;
+ const sent=kind==="Drinks"?e.drinkOrder==="Order sent"||po?.status==="Issued":b?.status==="Order sent";
  const mail=e.mailStatus?.[kind];
  const iceReview=kind==="Ice"?E.iceAvailabilityReview(e,E.venueFor(state,e)):null;
- const message=review?"Review PO":iceReview&&!iceReview.ordered&&(iceReview.needsOrder||iceReview.needsCheck)?(iceReview.needsOrder?"Ice order required":"Check ice availability"):mail==="Submitted"?"PE":mail||E.orderCompletion(e,kind);
+ const message=review?"Review PO":iceReview&&!iceReview.ordered&&(iceReview.needsOrder||iceReview.needsCheck)?(iceReview.needsOrder?"Ice order required":"Check ice availability"):mail==="Submitted"?"PE":mail||(sent?"PE":E.orderCompletion(e,kind));
  const where=kind==="Drinks"?e.id:e.id+"|"+(kind==="CCLG"?"CCG":kind);
- return `<div class="po-status-cell">${button(name,kind==="Drinks"?"assign-drinks-supplier":"booking",where,"quiet")}${flag(message,kind==="Drinks"?"drinks-package":"booking",where)}</div>`;
+ return `<div class="po-status-cell">${button(message==="—"&&!supplier?"—":name,kind==="Drinks"?"assign-drinks-supplier":"booking",where,"quiet")}${compactStatus(message,kind==="Drinks"?"drinks-package":"booking",where,kind)}</div>`;
 }
 
 
@@ -1155,7 +1160,7 @@ function planViewV2() {
   const planById=new Map(state.plans.map(x=>[x.id,x])),peopleById=new Map(state.people.map(x=>[x.id,x.name]));
   const monthTotals=new Map();
   if(PMode==="year")for(const e of periodEvents){const key=e.date.slice(0,7),total=monthTotals.get(key)||{count:0,pax:0};total.count++;total.pax+=e.sessions.reduce((a,x)=>a+Number(x.pax||0),0);monthTotals.set(key,total);}
-  const heads=["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","From Unit","Linen","Ice","Furniture"];
+  const heads=["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","Linen","Ice","Furniture","Dispatch"];
   if(rights.delete)heads.push("Delete");
   let previousDay;
   const row=e=>{
@@ -1173,16 +1178,16 @@ function planViewV2() {
     const band=!previousDay?"":previousDay.slice(0,7)!==e.date.slice(0,7)?"month-start":E.periodRange("Mon–Sun",previousDay).start!==E.periodRange("Mon–Sun",e.date).start?"week-start":"";
     previousDay=e.date;
     return `<tr data-plan-row="${html(e.planId)}" class="${band}">${td(drag+html(dateText(e.date))+button(e.bookingCode||e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
-      ${td(button(e.bookingCode||e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)}
-      ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(sessionPax(e))}
-      ${td(sessionStaff(e)+flag([floorReview,barReview].includes("stale")?"Review staffing":e.mailStatus?.Staffing==="Submitted"?"PE":e.mailStatus?.Staffing||E.staffingCompletion(e),"staffing",e.id)+button("Edit floor","staffing",e.id,"quiet"))}
+      ${td(button(e.bookingCode||e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td(((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)+`<small class="planner-caption">${html(plannerName)}</small>`)}
+      ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(`<div class="meal-strip">${sessionPax(e)}</div>`)}
+      ${td(`<div class="meal-strip">${sessionStaff(e)}</div>`+flag([floorReview,barReview].includes("stale")?"Review staffing":e.mailStatus?.Staffing==="Submitted"?"PE":e.mailStatus?.Staffing||E.staffingCompletion(e),"staffing",e.id)+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
       ${td(showCalc?flag(calcLabel,"staff-calc",e.id)+staffShiftSummary(result.shifts):"—","staff-calc-cell")}${td(button(actual==null||actual===""?"—":hour(actual)+" hrs","staff-calc",e.id,"quiet"))}
-      ${td(orderSummary(e,"Drinks")+(e.drinksCommercialStatus?'<span class="sub">'+html(e.drinksCommercialStatus.approval+" · "+e.drinksCommercialStatus.payment)+'</span>':""))}${td(orderSummary(e,"CCLG"))}${td(flag(dispatchLabel,"event-dispatch",e.id))}
-       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}${rights.delete?td(canEditEvent(e)?binButton(e,html):"","bin-cell"):""}</tr>`;
+      ${td(orderSummary(e,"Drinks")+(e.drinksCommercialStatus?'<span class="sub">'+html(e.drinksCommercialStatus.approval+" · "+e.drinksCommercialStatus.payment)+'</span>':""))}${td(orderSummary(e,"CCLG"))}
+       ${td(orderSummary(e,"Linen"))}${td(orderSummary(e,"Ice"))}${td(orderSummary(e,"Furniture"))}${td(compactStatus(dispatchLabel,"event-dispatch",e.id,"Dispatch"),"dispatch-mark")}${rights.delete?td(canEditEvent(e)?binButton(e,html):"","bin-cell"):""}</tr>`;
   };
   const filter=e=>(!venueFilter||e.venueId===venueFilter)&&(!plannerFilter||e.plannerId===plannerFilter);
-  const visibleColumnCount=(planDetailView==="overview"?10:8)+Number(!!rights.delete);
+  const visibleColumnCount=(planDetailView==="overview"?11:8)+Number(!!rights.delete);
   const weekRows=groups.map(w=>{
    const visible=w.plans.map(q=>({q,events:visiblePlanEvents(E.eventList(state,q).filter(filter))}));
    const count=visible.reduce((n,x)=>n+x.events.length,0),closed=collapsedWeeks.has(w.start)||(!count&&!expandedEmptyWeeks.has(w.start)),label=range(w);
@@ -1207,13 +1212,14 @@ function planViewV2() {
    ${PMode==="week"?`<label><input id="browse-days" type="checkbox" ${browse?"checked":""}> By date</label>`:""}
    <label><input id="attention" type="checkbox" ${attention?"checked":""}> Needs attention</label></div>
   <div class="tools planning-view-switch" role="group" aria-label="Planning view">${[["overview","Overview"],["staffing","Staffing Details"],["orders","Orders & Dispatch"]].map(([id,label])=>button(label,"plan-detail",id,planDetailView===id?"primary":"secondary")).join("")}</div>
+  <div class="legend supplier-key" aria-label="Status key"><span>✓ Saved</span><span>➤ Printed / sent</span><span>△ Review</span><span>◷ Pending</span><span>– Not required</span></div>
    <div class="tools compact-plan-filters">${viewFilters(true)}
   ${PMode==="month"?state.plans.filter(x=>x.start<=active.end&&x.end>=active.start).map(x=>button(dateText(x.start)+" – "+dateText(x.end),"jump-week",x.id)).join(""):""}</div>
   <details class="grid-view-options"><summary>Grid view</summary><div class="tools">${select("grid-width","Column width",widths,preferences().width,'id="grid-width" aria-label="Column width"')}${select("grid-spacing","Row spacing",spacings,preferences().spacing,'id="grid-spacing" aria-label="Row spacing"')}${button("Use admin defaults","reset-grid")}</div></details>
   ${PMode==="five"?`<p class="five-week-range">${html(range({start:groups[0].start,end:groups[4].end}))} · Print, email and batch actions: ${fiveVisiblePlans().some(q=>q.id===p.id)?html(range(p)):"select a planning period"}</p>`:PMode!=="week"||browse?`<p class="notice">Date view only. Viewing these events together does not move their stock or purchase orders.</p>`:""}
    ${PMode==="year"?`<section class="annual-overview" aria-label="Annual planning overview">${Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0"),total=monthTotals.get(key)||{count:0,pax:0};return `<div class="annual-month"><strong>${new Intl.DateTimeFormat("en-GB",{month:"short"}).format(new Date(Date.UTC(Number(year),i,1)))}</strong><b>${total.count}</b><span>events</span><small>${hour(total.pax)} guests</small></div>`;}).join("")}</section>`:""}
   ${table(heads,PMode==="five"?weekRows:es.map(row).join("")||empty(role==="Planner"?"No assigned events match this view.":"No events match this view.",visibleColumnCount),"weekly compact-weekly "+planDetailView+"-view"+(PMode==="five"?" five-week-grid":""))}
-  <div class="legend" aria-label="Status key">${["N","Y","PE","—"].map(x=>flag(x)).join("")+" <small>N · Pending / review · Y · Saved · PE · Print or email recorded · — Not required</small>"}</div>`;
+`;
 }
 function bookingV2(e,k) {
   const b=e.bookings[k];if(!b)return;
