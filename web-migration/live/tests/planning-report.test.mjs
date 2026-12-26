@@ -37,7 +37,7 @@ test("Planner, venue and staffing groupings distinguish identities and use only 
  const directory={people:[{id:"1",name:"A Planner"},{id:"2",name:"A Planner"}],venues:[{id:"venue-a",name:"Example Hall"}],teams:[{id:"team-a",name:"Agency A"}]};
  const planners=groupPlanningEvents([a,b,c],"planners",directory);
  assert.deepEqual(planners.map(g=>[g.id,g.label,idList(g)]),[
-  ["id:1","A Planner",["a"]],["id:2","A Planner",["b"]],["missing","Unassigned planner",["c"]]
+  ["id:1","A Planner",["a"]],["id:2","A Planner",["b"]],["missing","Unassigned Co-Ordinator",["c"]]
  ]);
  assert.deepEqual(groupPlanningEvents([a],"planners",directory).flatMap(idList),["a"]);
  assert.deepEqual(groupPlanningEvents([a,b],"venues",directory).map(g=>[g.label,idList(g)]),[["Example Hall",["a","b"]]]);
