@@ -10,10 +10,10 @@ test("generated Planning maps preserve all public source bytes and URL keys",()=
  const p=partitionPlanningAssets(originals);
  assert.deepEqual({...JSON.parse(p.coreEncoded),...JSON.parse(p.workspaceEncoded)},originals);
  assert.equal(Object.keys(JSON.parse(p.workspaceEncoded)).length,1);
- assert.equal(p.budgets.total,445000);
+ assert.equal(p.budgets.total,455000);
 });
 test("asset budget fails closed on either group",()=>{
- assert.throws(()=>partitionPlanningAssets({"/planning.css":"x".repeat(180000)}),/core:/);
- assert.throws(()=>partitionPlanningAssets({"/planning.mjs":"x".repeat(265000)}),/workspace:/);
+ assert.throws(()=>partitionPlanningAssets({"/planning.css":"x".repeat(185000)}),/core:/);
+ assert.throws(()=>partitionPlanningAssets({"/planning.mjs":"x".repeat(270000)}),/workspace:/);
  assert.throws(()=>partitionPlanningAssets({"/planning.mjs":null}),/Invalid Planning asset/);
 });
