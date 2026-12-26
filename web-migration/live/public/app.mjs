@@ -609,7 +609,7 @@ async function returnToSelectedPlanningEvent(){
 }
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Planner");
+ if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
  $("who").textContent=label;
  if(profile.tastingAccess){
   const link=document.createElement('a');link.href='/api/tastings';link.textContent='Food tastings';$("who").append(" · ",link);
@@ -755,9 +755,9 @@ async function showProfile(profile){
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
 const accountAccess={
- "Planner":{role:"Standard user",planningRole:"",description:"Planner with Purchase Orders: view and edit assigned events and manage own POs."},
+ "Planner":{role:"Standard user",planningRole:"",description:"Co-Ordinator with Purchase Orders: view and edit assigned events and manage own POs."},
  "Director":{role:"Standard user",planningRole:"GM",description:"View and edit Planning only."},
- "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"Planner without Purchase Orders: view and edit assigned events. No PO or supplier access."},
+ "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"Co-Ordinator without Purchase Orders: view and edit assigned events. No PO or supplier access."},
  "Finance":{role:"Bartenders",planningRole:"",finance:true,description:"View all staffing, rates and PO history."},
  "Bar Staff":{role:"Bartenders",planningRole:"",description:ROLE_DESCRIPTIONS.Bartenders},
  "Kitchen":{role:"Bartenders",planningRole:"",kitchen:true,description:ROLE_DESCRIPTIONS.Kitchen},
@@ -769,7 +769,7 @@ function accountLevel(user){
  return matched==="Planner · Planning only"?"Planner":matched;
 }
 function accountLevelOptions(select,chosen="Planner"){
- select.replaceChildren(...Object.keys(accountAccess).filter(label=>label!=="Planner · Planning only").map(label=>new Option(label,label)));
+ select.replaceChildren(...Object.keys(accountAccess).filter(label=>label!=="Planner · Planning only").map(label=>new Option(label==='Planner'?'Co-Ordinator':label,label)));
  select.value=chosen;
 }
 let plannerContacts=[];
@@ -793,7 +793,7 @@ async function loadUsers(){
   for(const user of users){
    const row=body.insertRow(),canEdit=user.username!==profile.username,canRole=canEdit&&!user.protected;
    row.insertCell().textContent=user.username;
-   row.insertCell().textContent=accountLevel(user)==="Planner"?"Planner · "+(user.planning_role==="Planner"?"Planning only":"Planning + PO"):accountLevel(user)||user.role;
+   row.insertCell().textContent=accountLevel(user)==="Planner"?"Co-Ordinator · "+(user.planning_role==="Planner"?"Planning only":"Planning + PO"):accountLevel(user)||user.role;
    row.insertCell().textContent=user.must_reset?"Required":"—";
    const actions=row.insertCell(),edit=accountNode("button","Edit"),remove=accountNode("button","Delete user");
    edit.type=remove.type="button";edit.className="secondary";remove.className="secondary po-delete";
@@ -998,7 +998,7 @@ const newPlannerPO=accountNode("input");
 newPlannerPO.type="checkbox";
 newPlannerPO.name="plannerPOAccess";
 newPlannerPO.checked=true;
-newPlannerPO.setAttribute("aria-label","Allow Purchase Orders for new Planner");
+newPlannerPO.setAttribute("aria-label","Allow Purchase Orders for new Co-Ordinator");
 newPlannerPOLabel.append(newPlannerPO);
 newUserForm.elements.role.closest("label")?.insertAdjacentElement("afterend",newPlannerPOLabel);
 function showNewRoleDescription(){
