@@ -1057,3 +1057,6 @@ text-shadow:none!important;
  .estate-agenda button{white-space:normal}
  @media(max-width:950px){.estate-split{display:block}.estate-agenda>div{grid-template-columns:1fr 1fr}.estate-days{gap:1px}.estate-month{padding:6px}.estate-modes button{min-height:40px}}
 }
+
+#screen .cclg-matrix-scroll[data-display="both"] input[data-matrix-key]{display:none!important}
+#screen .cclg-matrix-scroll .matrix-basis{display:block;white-space:normal;line-height:1.4;padding-block:5px;font-size:13px}
