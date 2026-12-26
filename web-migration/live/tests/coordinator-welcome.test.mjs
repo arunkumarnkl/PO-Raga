@@ -31,3 +31,20 @@ test("only new, verified assignments reach the simulated mailbox",async()=>{
  assert.equal(sent.length,1);
  db.close();
 });
+
+import {readFileSync} from "node:fs";
+test("saving order and WhatsApp templates preserves the welcome configuration",()=>{
+ const db=new DatabaseSync(":memory:");
+ const src=readFileSync(new URL("../worker.mjs",import.meta.url),"utf8");
+ for(const table of ["po_email_templates","manual_whatsapp_templates"]){
+  db.exec("CREATE TABLE "+table+"(singleton INTEGER PRIMARY KEY,templates TEXT,updated_by TEXT,updated_at TEXT)");
+  const sql=src.split('prepare("INSERT INTO '+table+'(')[1].split('")')[0];
+  const write=db.prepare("INSERT INTO "+table+"("+sql);
+  write.run(JSON.stringify(table==="po_email_templates"?{welcome:welcomeDefaults}:{}),"admin",1);
+  write.run('{"changed":true}',"admin",2);
+  const value=JSON.parse(db.prepare("SELECT templates FROM "+table).get().templates);
+  assert.equal(value.changed,true);
+  assert.deepEqual(value.welcome,table==="po_email_templates"?welcomeDefaults:undefined);
+ }
+ db.close();
+});
