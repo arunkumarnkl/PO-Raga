@@ -146,7 +146,7 @@ export function eventRegister(root,filters,ctx){
  const draw=()=>{
   selected.clear();
   rows=records.filter(x=>Object.entries(criteria).every(([i,v])=>x.values[i]===v)&&x.search.includes((filters.term||"").trim().toLowerCase()));
-  const heads=["Date","Event title","Venue","BF/L/D","Planner","Event manager","Floor agency","Bar agency","Bar lead","Drinks","CCLG","Linen","Ice","Furniture","Actions"];
+  const heads=["Date","Event title","Venue","BF/L/D","Co-Ordinator","Event manager","Floor agency","Bar agency","Bar lead","Drinks","CCLG","Linen","Ice","Furniture","Actions"];
   if(canChange)heads.unshift("Select");
   let prior="",week="",body="";
   for(const {e,fields,pax} of rows){
@@ -257,7 +257,7 @@ export function openBookings({show,field,$,M,state,select,renderImport}){
    if(!ready.length)throw Error("No worksheet has recognised Event Date and Venue headers.");
    const details=sheets.map((sheet,i)=>({sheet,i,rows:M.supplementalRows(sheet)})).filter(s=>s.rows.length);
    const tabs=$("workbook-tabs");
-      tabs.innerHTML=select("worksheet","Bookings worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i)+select("details","Planner and supplier worksheet",[["","None"],...details.map(x=>[x.i,x.sheet.name])],"");
+      tabs.innerHTML=select("worksheet","Bookings worksheet",ready.map(x=>[x.i,x.sheet.name]),ready[0].i)+select("details","Co-Ordinator and supplier worksheet",[["","None"],...details.map(x=>[x.i,x.sheet.name])],"");
    const primary=tabs.querySelector('[name="worksheet"]'),secondary=tabs.querySelector('[name="details"]');
    const refresh=()=>{
        for(const opt of secondary.options)opt.disabled=opt.value===primary.value;
@@ -388,7 +388,7 @@ function editRegisterRow(tr,{e,fields},ctx,draw){
 }
 
 async function downloadEvents(records,format,period){
- const rows=[["Event ID","Event No","Event Reference","Event Date","Event Title","Venue","Hall","Breakfast","Lunch","Reception","Dinner","Planner","Event Manager","Floor Agency","Bar Agency","Bar Lead","Drinks Supplier","CCLG Supplier","Linen Supplier","Ice Supplier","Furniture Supplier"]];
+ const rows=[["Event ID","Event No","Event Reference","Event Date","Event Title","Venue","Hall","Breakfast","Lunch","Reception","Dinner","Co-Ordinator","Event Manager","Floor Agency","Bar Agency","Bar Lead","Drinks Supplier","CCLG Supplier","Linen Supplier","Ice Supplier","Furniture Supplier"]];
  for(const {e,fields} of records){
   const pax=["Breakfast","Lunch","Reception","Dinner"].map(name=>{
    const list=e.sessions.filter(s=>s.name===name);
@@ -428,7 +428,7 @@ export function reviewBookings(state,requested,proposed,E,form,html,rights){
   const diff=[];
   const compare=(k,x,y)=>{if(String(x??"")!==String(y??""))diff.push(k+" · "+(x??"—")+" → "+(y??"—"));};
   for(const key of ["date","title","hall","arrivalTime","importRef","drinkSupplier","dayName","dayPhone"])compare(key,a[key],b[key]);
-  compare("Planner",name(state.people,a.plannerId),name(state.people,b.plannerId));
+  compare("Co-Ordinator",name(state.people,a.plannerId),name(state.people,b.plannerId));
   compare("Venue",E.venueFor(state,a)?.name,E.venueFor(proposed.state,b)?.name);
   for(const meal of Object.keys(r.counts)){
    const sessions=a.sessions.filter(s=>s.name===meal);
