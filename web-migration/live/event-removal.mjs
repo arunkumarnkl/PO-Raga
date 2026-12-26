@@ -26,7 +26,7 @@ const group=table=>reasons.get(table)||("Protected record · "+table.replace(/^(
 const querySchema="SELECT m.name AS table_name,p.name AS column_name FROM sqlite_schema m JOIN pragma_table_info(m.name) p WHERE m.name <> '_cf_KV' AND m.type='table' AND m.name NOT LIKE 'sqlite_%' AND p.name IN ('event_id','planning_event_id','menu_event_id','order_id','po_order_id','linked_po_id','drinks_po_id')";
 // New event-linked tables are protected by default, rather than implicitly
 // becoming eligible for cascade deletion. A schema inspection failure fails closed.
-export async function removalDependencies(db,includeDraftExtras=false){
+export async function removalDependencies(db,includeDraftExtras=false,tables=null){
  let rows;
  try{rows=await tableRows(db,querySchema);}
  catch{
@@ -49,6 +49,7 @@ export async function removalDependencies(db,includeDraftExtras=false){
   if(!rows.some(r=>r.table_name===required))throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");
  const clauses=new Map();
  for(const {table_name:t,column_name:c} of rows){
+  tables?.add(t);
   if(auditTables.has(t)||managedTables.has(t))continue;
   const col=quote(c),which=c==="event_id"||c==="planning_event_id"?"event_id":c==="menu_event_id"?"menu_id":"po_id";
   const conditions=clauses.get(t)||[];conditions.push("target."+which+" IS NOT NULL AND "+col+"=target."+which);clauses.set(t,conditions);
@@ -57,7 +58,9 @@ export async function removalDependencies(db,includeDraftExtras=false){
   // Clearing the last chef leaves a versioned empty draft. Keep this row for
   // restore. Only the exact empty Kitchen payload is inert, including at write time.
   // Retain reset rows and their revisions. Any subsequent work reinstates the block.
-  const extra=t==="ops_event_task_deadline_override"?
+  const extra=t==="ms_client_links"?(tables?" AND 0":" AND revoked_at IS NULL"):
+   t==="ops_drinks_package_requests"?" AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.status') IS NOT 'Draft' ELSE 1 END":
+   t==="ops_event_task_deadline_override"?
    " AND NOT (mode IS 'inherit' AND due_date IS NULL AND days_before IS NULL)":t==="ops_portfolio_event_tasks"?
    " AND NOT (status IS 'Not started' AND assigned_user_id IS NULL AND note IS '' AND completed_by IS NULL AND completed_at IS NULL AND reviewed_by IS NULL AND reviewed_at IS NULL)":t==="ops_event_venue_visit"?
    " AND NOT (status IS 'not-required' AND visit_date IS NULL AND visit_time IS '' AND note IS '' AND evidence IS '')":t==="ops_finance_extras"&&includeDraftExtras?" AND NOT (client_status IS 'Draft' AND billing_status IS 'Unbilled' AND operational_key IS '')":t==="ops_event_section_release"?" AND state='released'":t==="r22_staffing_plans"?
@@ -101,13 +104,16 @@ function guardExtras(rows,eventId,conditions,args){
 }
 export async function inspectEventRemoval(db,rec,event,finance=false){
  const extras=finance?await tableRows(db,extrasSQL,[event.id]):[];
+ const tables=new Set();
  const [sheet,menus,po,dependencies]=await Promise.all([
   db.prepare(sheetQuery).bind(event.id).first(),
   tableRows(db,menuQuery,[event.id]),
   db.prepare(linkQuery).bind(event.id).first(),
-  removalDependencies(db,finance)
+  removalDependencies(db,finance,tables)
  ]);
  const menu=menus.length===1?menus[0]:null,blockers=[];
+ const links=menu&&tables.has("ms_client_links")?await tableRows(db,"SELECT id FROM ms_client_links WHERE menu_event_id=? AND revoked_at IS NULL ORDER BY id",[menu.id]):null;
+ const drinks=tables.has("ops_drinks_package_requests")?await db.prepare("SELECT revision,payload FROM ops_drinks_package_requests WHERE event_id=?").bind(event.id).first():undefined;
  const add=reason=>{if(!blockers.includes(reason))blockers.push(reason);};
  const sheetData=sheet?parse(sheet.payload):{};
  if(planningEvidence(event))add("Approved package, issued order or prepared dispatch: use its own cancellation workflow.");
@@ -123,11 +129,11 @@ export async function inspectEventRemoval(db,rec,event,finance=false){
  if(po?.status==="Draft")choices.push({key:"po",label:"Linked Drinks PO "+po.po_number});
  for(const key of equipment)if(event[key])choices.push({key,label:({cclg:"CCLG",linen:"Linen",furniture:"Furniture",ice:"Ice"})[key]+" PO draft"});
  if(extras.length&&!blockers.length)choices.push({key:"finance",label:"Unbilled finance drafts ("+extras.length+")"});
- const fingerprint=await digest([extras,event,sheet,menus,po,related.map(r=>r.linked_table).sort()]);
+ const fingerprint=await digest([links,drinks,extras,event,sheet,menus,po,related.map(r=>r.linked_table).sort()]);
  const token=await digest([rec.revision,fingerprint]);
- return {fingerprint,extras,finance,revision:rec.revision,token,choices,blockers,sheet,menu,menus,po,dependencies,args};
+ return {links,drinks,fingerprint,extras,finance,revision:rec.revision,token,choices,blockers,sheet,menu,menus,po,dependencies,args};
 }
-export function publicRemovalPreview(info){return {fingerprint:info.fingerprint,revision:info.revision,token:info.token,choices:info.choices,blockers:info.blockers};}
+export function publicRemovalPreview(info){return {linkWarning:info.links?.length?"Removing the event, Event Sheet or menu permanently revokes existing client links. Restoring requires new links.":"",fingerprint:info.fingerprint,revision:info.revision,token:info.token,choices:info.choices,blockers:info.blockers};}
 const validSelection=(info,selected)=>Array.isArray(selected)&&new Set(selected).size===selected.length&&selected.every(k=>info.choices.some(c=>c.key===k))&&!(selected.includes("sheet")&&selected.includes("files"));
 const activeArchive="EXISTS(SELECT 1 FROM ops_event_removal_archive WHERE id=? AND restored_at IS NULL)";
 function guards(info,event){
@@ -142,6 +148,12 @@ function guards(info,event){
  if(info.po)equal("weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id","l.event_id=? AND l.order_id=? AND l.input_stamp=? AND o.revision=? AND o.status=? AND o.plan_json=? AND o.snapshot_json=?",[event.id,info.po.order_id,info.po.input_stamp,info.po.revision,info.po.status,info.po.plan_json,info.po.snapshot_json],true);
  else equal("weekly_planning_po_links","event_id=?",[event.id],false);
  sql.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+info.dependencies+")");args.push(...info.args);
+ if(info.links){
+  sql.push("(SELECT json_group_array(id) FROM (SELECT id FROM ms_client_links WHERE menu_event_id=? AND revoked_at IS NULL ORDER BY id))=?");
+  args.push(info.menu.id,JSON.stringify(info.links.map(l=>l.id)));
+ }
+ if(info.drinks)equal("ops_drinks_package_requests","event_id=? AND revision=? AND payload=?",[event.id,info.drinks.revision,info.drinks.payload],true);
+ else if(info.drinks===null)equal("ops_drinks_package_requests","event_id=?",[event.id],false);
  if(info.finance)guardExtras(info.extras,event.id,sql,args);
  return {sql:sql.join(" AND "),args};
 }
@@ -176,8 +188,10 @@ export async function archiveEventRemoval(db,rec,event,info,input,actor){
  if(selected.has("menu"))statements.push(db.prepare("UPDATE ms_events SET status='archived',revision=revision+1,updated_at=unixepoch() WHERE id=? AND status='draft' AND revision=? AND "+activeArchive).bind(info.menu.id,info.menu.revision,id));
  if(selected.has("po"))statements.push(db.prepare("UPDATE po_orders SET status='Cancelled',updated_at=unixepoch() WHERE id=? AND status='Draft' AND revision=? AND "+activeArchive).bind(info.po.order_id,info.po.revision,id));
  statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+activeArchive).bind(crypto.randomUUID(),event.id,"event-removal",id,"archived",JSON.stringify({selected:[...selected]}),actor,id));
+ const revoke=info.links?.length&&(!partial||selected.has("menu")||selected.has("sheet"));
+ if(revoke)statements.push(db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE menu_event_id=? AND revoked_at IS NULL AND "+activeArchive).bind(info.menu.id,id));
  const result=await db.batch(statements);
- if(result.some((r,i)=>r.meta?.changes!==(i===2&&selected.has("finance")?info.extras.length:1)))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
+ if(result.some((r,i)=>r.meta?.changes!==(revoke&&i===statements.length-1?info.links.length:i===2&&selected.has("finance")?info.extras.length:1)))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
  return {id,data,revision:rec.revision+1};
 }
 // Legacy planning numbers may repeat on different dates. Never permit an
@@ -228,7 +242,7 @@ export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDat
  const financial=bin?.extras||[];
  const retained=bin?.financeRetained||[];
  if(financial.length||retained.length)guardExtras(retained,event.id,conditions,args);
- const dependencies=await removalDependencies(db,retained.length>0);conditions.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+dependencies+")");args.push(event.id,archive.menu_id,archive.po_id);
+ const dependencies=await removalDependencies(db,retained.length>0,bin?.partial?new Set():null);conditions.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+dependencies+")");args.push(event.id,archive.menu_id,archive.po_id);
  // A new, unique operation token gates every restore write. An old
  // restore or concurrent retry cannot satisfy this transaction's gate.
  const restoreToken=crypto.randomUUID();
