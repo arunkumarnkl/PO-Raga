@@ -221,8 +221,9 @@ export function renderPackagePicker(root,model,initial={}){
    entry.beverageValues.push(()=>enabled()&&edited?[name,structuredClone(rows)]:null);
    function redraw(){
     list.replaceChildren();counter.textContent=rows.length+" selected";
-    if(name==="Juices")list.append(make("small","Table juice quantity is shared equally across selected flavours."));
-    if(entry.session==="Reception")list.append(make("small","Uses Dinner formulas with Reception attendance."));
+    if(name==="Juices")list.append(make("small","Select one juice for the table."));
+    if(name==="Bar Juices")list.append(make("small","Optional additional juice served from the bar on request."));
+    if(entry.session==="Reception")list.append(make("small","Uses Reception attendance."));
     const changeRows=()=>{edited=true;redraw();refreshCategories();root.dispatchEvent?.(new Event("change",{bubbles:true}));};
     for(const row of rows){
      const line=make("div"),label=products.find(x=>x.ref===row.ref)?.label||"Missing product · replace";
@@ -238,7 +239,7 @@ export function renderPackagePicker(root,model,initial={}){
     }
     const available=products.filter(x=>!rows.some(r=>r.ref===x.ref));
     const add=select(list,"Add "+name,[["","Choose product…"],...available.map(x=>[x.ref,x.label])],"");
-    add.disabled=!!model.readOnly||!available.length;
+    add.disabled=!!model.readOnly||!available.length||(["Juices","Bar Juices"].includes(name)&&rows.length>=1);
     add.onchange=()=>{if(!add.value)return;const guide=guides.find(g=>g.ref===add.value)||guides[0];rows.push({ref:add.value,guide:guide.key});changeRows();};
     const reset=make("button","Restore defaults");reset.type="button";reset.disabled=!!model.readOnly||!edited;
     reset.onclick=()=>{rows=structuredClone(defaults);edited=false;redraw();refreshCategories();root.dispatchEvent?.(new Event("change",{bubbles:true}));};

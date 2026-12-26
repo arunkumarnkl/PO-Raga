@@ -50,7 +50,9 @@ export function effectiveMealRules(rules){
  // Older D1 imports divide by the case factor for breakfast and dinner as if the
  // original guest ratios were bottles. Restore their case basis without changing custom rules.
  const legacy={Breakfast:"GST/100/PACK",Dinner:"GST/120/PACK"};
- return rules.map(r=>r.ingredient_id==="TABLE_JUICE"&&String(r.quantity_basis).toLowerCase()==="purchase"&&legacy[r.meal]&&String(r.formula).replace(/\s/g,"").toUpperCase().replace(/UNS/g,"PACK")===legacy[r.meal]
+ return rules.map(r=>r.group==="Mixers"&&String(r.quantity_basis).toLowerCase()==="purchase"&&
+  (r.package==="Regular"&&/^[1-4]$/.test(String(r.ingredient_id))||r.package==="Glass"&&/^2[1-4]$/.test(String(r.ingredient_id)))
+  ?{...r,formula:r.package==="Regular"?"GST/15/PACK":"GST/5/PACK"}:r.ingredient_id==="TABLE_JUICE"&&String(r.quantity_basis).toLowerCase()==="purchase"&&legacy[r.meal]&&String(r.formula).replace(/\s/g,"").toUpperCase().replace(/UNS/g,"PACK")===legacy[r.meal]
   ?{...r,formula:legacy[r.meal].replace("/PACK","")}:r);
 }
 const PACK_GARNISH=[["160",2],["152",4]]; // Strawberry boxes and fresh lemon pieces per 100 guests.
@@ -79,7 +81,7 @@ export function spiritPackRow(header,row){
 }
 export function indexIngredients(rows){return Object.fromEntries(rows.filter(r=>id(r.id)&&r.item).map(r=>[id(r.id),singleBottleSpirit(r)?{...r,"case size":1}:r]));}
 export function recipeMatrix(rows,ingredients){if(!rows||rows.length<3)return {recipes:[],issues:[]};const ids=rows[0].map(id),names=rows[1],issues=[];let category="Uncategorised";const recipes=[];const v3=String(rows[0][0]??"").toLowerCase()==="category",offset=v3?2:1;for(const [ri,row] of rows.slice(2).entries()){if(!Array.isArray(row))continue;const name=String(row[v3?1:0]??"").trim();if(!name)continue;if(v3)category=String(row[0]||"Uncategorised");const ingredientsInRecipe=[];for(let j=offset;j<row.length;j++){const q=n(row[j]);if(!q)continue;const iid=ids[j];const master=ingredients[iid];if(!master){issues.push(name+": unmatched ingredient "+iid);continue;}ingredientsInRecipe.push({id:iid,name:String(master.item||names[j]),qty:q,category:String(master.category||""),unit:String(master.unit||"")});}if(!ingredientsInRecipe.length){if(!v3)category=name;continue;}recipes.push({name,category,ingredients:ingredientsInRecipe,row:ri+3});}return {recipes,issues};}
-export function categoryLabel(master){const c=String(master.category||"").toLowerCase();if(c==="water")return "Water";if(c.includes("juice"))return "Juices";if(c.includes("soft"))return "Soft Beverages";if(c.includes("mixer"))return "Mixers";if(c.includes("wine")||c.includes("champagne")||c.includes("prosecco"))return "Wines";if(c.includes("beer"))return "Beer";if(["whisky","vodka","rum","gin","cognac","tequila","brandy"].some(x=>c.includes(x)))return "Spirits";if(c.includes("liqueur")||c.includes("appretif"))return "Liqueur";if(c.includes("puree")||c.includes("syrup"))return "Puree & Syrups";return "Others";}
+export function categoryLabel(master){const c=String(master.category||"").toLowerCase();if(c==="water")return "Water";if(c.includes("juice"))return "Juices";if(c.includes("soft"))return "Soft Beverages";if(c.includes("mixer"))return "Mixers";if(c.includes("mixer"))return "Mixers";if(c.includes("wine")||c.includes("champagne")||c.includes("prosecco"))return "Wines";if(c.includes("beer"))return "Beer";if(["whisky","vodka","rum","gin","cognac","tequila","brandy"].some(x=>c.includes(x)))return "Spirits";if(c.includes("liqueur")||c.includes("appretif"))return "Liqueur";if(c.includes("puree")||c.includes("syrup"))return "Puree & Syrups";return "Others";}
 // UI ordering is independent of the legacy purchase-order calculation/category rules.
 // Match the master category, even if a row is rerouted to Warehouse.
 export const isSoftPackageProduct=master=>String(master?.category||"").trim().toLowerCase()!=="cocktail juices"&&["Water","Juices","Soft Beverages","Mixers"].includes(categoryLabel({category:String(master?.category||"").trim()}));
@@ -139,6 +141,12 @@ export function beverageCatalogue(data){
    const defaultOn=session!=="Reception"&&!fallback&&["","Any","Regular"].includes(String(rule.package||"Any"))&&
     packageAllows({softPackage:"Regular"},session,rule.group,m);
    guides[session].push({key:String(rule.rule_id),category,ref:"product:"+iid,label:String(m.item),defaultOn});
+  }
+  // Bar juice is an additional, explicitly requested service. The existing
+  // fruit-juice guide uses one case per 200 guests, independently of table juice.
+  for(const product of products.filter(p=>p.category==="Juices")){
+   const iid=product.ref.slice(8);
+   guides[session].push({key:"bar-juice:"+iid,category:"Bar Juices",ref:product.ref,label:product.label,defaultOn:false});
   }
  }
  return {products,guides};
@@ -450,11 +458,24 @@ function applyBeverageEdits(review,data,input,masters,rules,guests,tables){
   const count=reception?input.tables?.Reception??ceil(pax/guestsPerTable(input.guestsPerTable)):tables[meal];
   for(const [category,rows] of Object.entries(scope.beverages)){
    review.details=review.details.filter(line=>line.meal!==session||line.key?.startsWith("small-water:")||
-    ruleCategory(line,masters[line.id])!==category);
+    (category==="Bar Juices"?line.group!=="Bar Juices":category==="Juices"?!line.tableJuice:ruleCategory(line,masters[line.id])!==category));
    for(const {ref,guide} of rows){
     const iid=ref.slice(8),master=masters[iid];
     const source=catalogue.guides[session]?.find(g=>g.key===guide&&g.category===category);
     const rule=source&&rules.find(r=>String(r.rule_id)===guide);
+    if(category==="Bar Juices"){
+     const pack=master&&packFactor(master),size=master&&n(master["case size"]??master["Case Size"]);
+     if(!source||!master||beverageCategory(master)!=="Juices"||!pack||!size){
+      review.issues.push(session+" / Bar Juices: check product and case size "+ref);continue;
+     }
+     if(!pax)continue;
+     const baseUnits=pax*size/200;
+     if(reception){
+      review.receptionSoft[iid]=(review.receptionSoft[iid]||0)+baseUnits;
+      (review.receptionRules??={})[iid]="Reception bar juice · GST/200 cases";
+     }else review.details.push({key:"bar-juice:"+session+":"+iid,id:iid,meal:session,group:"Bar Juices",ingredient:master.item,formula:"GST/200 cases",calculated:round(baseUnits/pack,5),unit:purchaseUnit(master),packFactor:pack,baseUnits});
+     continue;
+    }
     if(!rule||!master||!isSoftPackageProduct(master)||beverageCategory(master)!==(category==="Juice Mixers"?"Juices":category)){
      review.issues.push(session+" / "+category+": review missing product or formula "+ref);continue;
     }
@@ -467,9 +488,7 @@ function applyBeverageEdits(review,data,input,masters,rules,guests,tables){
     const result=mergeHybridMealDetails(calc.details,hybrid,masters,context,packFactor,purchaseUnit);
     review.issues.push(...calc.issues,...result.issues);
     for(const line of result.details){
-     const divisor=category==="Juices"?rows.length:1;
-     line.baseUnits/=divisor;line.calculated=round(line.baseUnits/line.packFactor,5);
-     if(divisor>1)line.formula="("+line.formula+")/"+divisor;
+     line.calculated=round(line.baseUnits/line.packFactor,5);
      line.group=category;
      if(reception){
       review.receptionSoft[iid]=(review.receptionSoft[iid]||0)+line.baseUnits;

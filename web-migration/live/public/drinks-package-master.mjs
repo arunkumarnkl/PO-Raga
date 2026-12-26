@@ -1717,11 +1717,11 @@ export const isMixerGroup=g=>g?.mixerGroup??g?.id==="mixers";
 export function beverageGroups(packageId,session,catalogue){
  const mode=SERVICE_PACKAGE_MODES[packageId];
  if(!["Full","TableOnly"].includes(mode)||!catalogue)return [];
- return ["Juices","Water","Soft Drinks","Mixers","Juice Mixers"].flatMap(name=>{
-  if(mode==="TableOnly"&&!["Juices","Water"].includes(name))return [];
+ return ["Juices","Bar Juices","Water","Soft Drinks","Mixers","Juice Mixers"].flatMap(name=>{
+  if(name==="Juices"&&session==="Reception"||mode==="TableOnly"&&!["Juices","Water"].includes(name))return [];
   const guides=(catalogue.guides[session]||[]).filter(g=>g.category===name);
   if(!guides.length)return [];
-  const products=catalogue.products.filter(p=>p.category===(name==="Juice Mixers"?"Juices":name));
+  const products=catalogue.products.filter(p=>p.category===(["Juice Mixers","Bar Juices"].includes(name)?"Juices":name));
   const defaults=guides.filter(g=>g.defaultOn).map(g=>({ref:g.ref,guide:g.key}));
   return [{name,guides,products,defaults,mixer:name.includes("Mixers")}];
  });
@@ -1731,7 +1731,7 @@ function normalizeBeverages(x,mixersRequired){
  if(!obj(x.beverages)||!["Full","TableOnly"].includes(SERVICE_PACKAGE_MODES[x.packageId]))throw Error("INVALID_BEVERAGE_PACKAGE");
  const beverages={};
  for(const [name,rows] of Object.entries(x.beverages)){
-  if(!["Juices","Water","Soft Drinks","Mixers","Juice Mixers"].includes(name)||!Array.isArray(rows)||rows.length>100||
+  if(!["Juices","Bar Juices","Water","Soft Drinks","Mixers","Juice Mixers"].includes(name)||!Array.isArray(rows)||rows.length>100||["Juices","Bar Juices"].includes(name)&&rows.length>1||
      x.packageId==="table-only"&&!["Juices","Water"].includes(name)||name.includes("Mixers")&&!mixersRequired)throw Error("INVALID_BEVERAGE_CATEGORY");
   beverages[name]=unique(rows.map(row=>{
    if(!obj(row)||typeof row.ref!=="string"||!/^product:.{1,100}$/.test(row.ref)||typeof row.guide!=="string"||!row.guide||row.guide.length>150)throw Error("INVALID_BEVERAGE_RULE");
@@ -1744,6 +1744,7 @@ export function validateBeverages(choice,catalogue){
  const groups=beverageGroups(choice.packageId,choice.session,catalogue);
  for(const [name,rows] of Object.entries(choice.beverages||{})){
   const group=groups.find(g=>g.name===name);
+  if(["Juices","Bar Juices"].includes(name)&&rows.length>1)throw Error("SELECT_ONE_JUICE_PER_SERVICE");
   if(!group)throw Error("INVALID_BEVERAGE_CATEGORY");
   for(const row of rows){
    const own=group.guides.filter(g=>g.ref===row.ref);
@@ -1837,7 +1838,7 @@ export function buildApprovedPackagePlan(selection,packages,sessions,options){
    scopes.at(-1).beverages=choice.beverages;
    for(const [group,rows] of Object.entries(choice.beverages))for(const {ref} of rows){
     const product=options.beverages.products.find(p=>p.ref===ref);
-    items.push({packageId:p.id,groupId:group==="Juices"?"table-juice":"service-"+group.toLowerCase().replaceAll(" ","-"),
+    items.push({packageId:p.id,groupId:group==="Juices"?"table-juice":group==="Bar Juices"?"bar-juice":"service-"+group.toLowerCase().replaceAll(" ","-"),
      group,kind:"product",label:product.label,productName:product.label,category:product.category,ref,sessions:sessionList,formula:{method:"existing-po"}});
    }
   }
