@@ -271,7 +271,7 @@ export function renderPackagePicker(root,model,initial={}){
    const customSlot=customKind&&g.limit!==0&&model.customHosts?make("div"):null;
    if(customSlot){customSlot.className="dp-custom-slot";entry.customSlots[customKind]=customSlot;}
    if(mixer&&automaticMixers){const labels=g.choices.map(c=>c.label);counter.textContent="Regular · included";counter.dataset.complete="yes";const list=make("p",labels.join(", ")||"Regular mixer products need Admin configuration.");list.className="dp-fixed";box.append(list);entry.groups.push({id:g.id,selected:()=>labels,enabled:()=>true});continue;}
-   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with planner");included.className="dp-fixed";if(g.id==="fizzy")fixedFizz={node:included,labels:g.choices.map(c=>c.label)};box.append(included);if(customSlot)box.append(customSlot);continue;}
+   if(g.fixed&&!mixer){counter.textContent="Included";counter.dataset.complete="yes";const included=make("p",g.choices.map(c=>c.label).join(", ")||"Included — confirm details with Co-Ordinator");included.className="dp-fixed";if(g.id==="fizzy")fixedFizz={node:included,labels:g.choices.map(c=>c.label)};box.append(included);if(customSlot)box.append(customSlot);continue;}
    const choices=make("div");choices.className="dp-dropdown-grid";box.append(choices);if(customSlot)box.append(customSlot);
    const labels=[...new Set(g.choices.map(x=>x.label))],previous=labels.filter(label=>Object.hasOwn(old.selected||{},g.id)?old.selected[g.id].includes(label):mixer&&g.fixed?true:old.selected!==undefined?false:g.choices.some(x=>x.label===label&&choiceDefaultForSession(x,entry.session)));
    const limit=g.fixed&&mixer||g.limit===null?labels.length:Math.min(g.limit,labels.length),slots=[];
@@ -290,7 +290,7 @@ export function renderPackagePicker(root,model,initial={}){
     const enabled=()=>!mixer||entry.mixersRequired,count=()=>chosen.size,selected=()=>labels.filter(label=>chosen.has(label));
     const redraw=()=>{counter.textContent=g.limit===null?count()+" selected":count()+" / "+g.limit+" selected"+(g.optional?" (optional)":"");counter.dataset.complete=g.optional||g.limit!==null&&count()===g.limit?"yes":"no";for(const c of controls){c.input.checked=chosen.has(c.label);c.input.disabled=model.readOnly===true||!c.input.checked&&(chosen.size>=limit&&!(fizz&&c.label==="Sprite"&&chosen.has("Lemonade"))||fizz&&c.label==="Lemonade"&&chosen.has("Sprite"));c.line.hidden=!c.label.toLowerCase().includes(search.value.trim().toLowerCase());}updateProgress();};
     search.oninput=redraw;for(const c of controls)c.input.onchange=()=>{if(fizz&&c.input.checked&&c.label==="Sprite")chosen.delete("Lemonade");if(c.input.checked&&chosen.size<limit)chosen.add(c.label);else if(!c.input.checked)chosen.delete(c.label);redraw();};
-    if(!labels.length)list.append(make("p","No approved options configured; ask your planner."));
+    if(!labels.length)list.append(make("p","No approved options configured; ask your Co-Ordinator."));
     updates.push({limit:g.fixed&&mixer?null:g.limit,optional:g.optional,count,enabled});entry.groups.push({id:g.id,selected,enabled});redraw();continue;
    }
    const selected=()=>slots.map(x=>x.value).filter(Boolean);
@@ -331,7 +331,7 @@ export function renderPackagePicker(root,model,initial={}){
    }
    const enabled=()=>!mixer||entry.mixersRequired;
    updates.push({limit:g.fixed&&mixer?null:g.limit,optional:g.optional,count,enabled});
-   if(!labels.length)choices.append(make("p","No approved options configured; ask your planner."));
+   if(!labels.length)choices.append(make("p","No approved options configured; ask your Co-Ordinator."));
    else for(let i=0;i<(g.limit===null||g.fixed&&mixer?Math.min(limit,previous.length+1):limit);i++)addSlot(previous[i]||"");
    box.open=!g.optional&&g.limit!==null&&count()<g.limit&&updates.length===1;
    entry.groups.push({id:g.id,selected,enabled});reconcileSlots();
@@ -411,7 +411,7 @@ export function renderPackagePicker(root,model,initial={}){
  render(alcohol,initialAlcohol||{});refreshCoverage();
  if(alcohol.select.value&&!sessions.some(s=>["Reception","Dinner"].includes(s)))root.append(make("p","Alcohol package requires a Reception or Dinner session for approval."));
  const requestsHost=make("section");requestsHost.className="dp-section";root.append(requestsHost);
- requestsHost.append(make("small","Non Menu Item Requests need planner review and do not add PO quantities."),displaced);
+ requestsHost.append(make("small","Non Menu Item Requests need Co-Ordinator review and do not add PO quantities."),displaced);
  const addRequest=(prior={})=>{
   const row=make("div");row.className="drinks-package-request";displaced.append(row);
   const {packageId,groupId,meal,category}=prior;
@@ -444,7 +444,7 @@ export function renderPackagePicker(root,model,initial={}){
  // Pricing is deliberately outside the client picker and never creates a Finance extra.
 export function mountPlannerPackagePrices({host,packages,initial=[]}){
  const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- const box=make("details");box.className="dp-section dp-price-overrides";box.append(make("summary","Optional agreed price overrides · planner only"),make("p","Keep the catalogue rate unless a different selling price was agreed. Enter the event-specific price per guest excluding VAT, and the reason. It applies to all selected sessions using that package."));
+ const box=make("details");box.className="dp-section dp-price-overrides";box.append(make("summary","Optional agreed price overrides · Co-Ordinator only"),make("p","Keep the catalogue rate unless a different selling price was agreed. Enter the event-specific price per guest excluding VAT, and the reason. It applies to all selected sessions using that package."));
  const list=make("div");box.append(list);host.append(box);
  const rows=[];
  function add(prior={}){
@@ -520,7 +520,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       for(const item of items){
        const line=make("p");line.append(make("strong",item.name+" · "),make("span",item.value));section.append(line);
       }
-      if(!items.length)section.append(make("p","No items listed. Confirm package details with the planner."));
+      if(!items.length)section.append(make("p","No items listed. Confirm package details with the Co-Ordinator."));
       main.append(section);
      }
      for(const g of p.groups){
@@ -543,7 +543,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      for(const p of group){const b=button(list,p.name,()=>{requestedCustomType="";show(p);});buttons.push({id:p.id,button:b});}
      const name=type==="alcohol"?"Custom Alcohol":"Custom Soft Drinks",key="custom-template-"+type;
      const b=button(list,name,()=>{
-      requestedCustomType=type;main.replaceChildren(make("h3",name),make("p","Configured for each event: permitted drink choices, selection limits, mapped mixers, cost and selling price. Final selection and price require the planner's review and client acceptance."));
+      requestedCustomType=type;main.replaceChildren(make("h3",name),make("p","Configured for each event: permitted drink choices, selection limits, mapped mixers, cost and selling price. Final selection and price require the Co-Ordinator's review and client acceptance."));
       for(const x of buttons)x.button.setAttribute("aria-pressed",String(x.id===key));
       if(data.canSelect&&planButton)button(main,"Configure for an event",()=>planButton.click());
      });buttons.push({id:key,button:b});
@@ -582,7 +582,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       const collectExtraLink=mountDrinksExtraLink({host:area,event,packages:data.packages});
       if(event.packageRows?.some(x=>!x.approved&&x.label.includes("Alcohol tier review required")))controls.append(make("p","Existing alcohol booking has no verified tier. Select its actual booked tier or explicitly confirm no alcohol before approval."));
       const status=make("p",event.approved?.draftRevision===event.revision?"Approved":saved.classificationPending?"Private draft · open Event Sheet → Drinks to classify pricing and approve.":saved.status||"Not saved");area.append(status);
-      if(receiptId&&id===requestedEventId)button(area,"Load client request into planner draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){errorPopup(e,status);}});
+      if(receiptId&&id===requestedEventId)button(area,"Load client request into Co-Ordinator draft",async()=>{if(!window.confirm("Replace the current unapproved package draft with the client request?"))return;try{await call("/api/drinks-packages/event/"+encodeURIComponent(id),"POST",{receiptId,expectedRevision:event.revision,masterRevision:data.revision,shareWithClient:share,showPrices:prices});await loadEvent(id);}catch(e){errorPopup(e,status);}});
       const sessionBar=make("div");sessionBar.className="ops-work-actions";area.append(sessionBar);
       let pending=false,edited=false;
       const changed=()=>{edited=true;status.textContent="Unsaved package changes";};
@@ -622,7 +622,7 @@ export async function mountEventPackagePicker({host,eventId,call,active,locked=f
  host.replaceChildren(make("p","Loading event drinks packages…"));
  try{
   const master=await call("/api/drinks-packages");if(!active())return;
-  if(!master.canSelect){host.replaceChildren(make("p","Package selection is available to authorised event planners."));return;}
+  if(!master.canSelect){host.replaceChildren(make("p","Package selection is available to authorised Co-Ordinators."));return;}
   const event=await call(endpoint);if(!active())return;
   const draft=event.draft||{},offer=draft.eventCustomAlcohol,softOffer=draft.eventCustomSoft;
   const globalPackages=master.packages.slice();
@@ -1140,7 +1140,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    body.append(make("p","Approval updates the event package and flags linked POs for review. OPS must confirm recipe servings."));
    close.onclick=()=>dialog.close();accept.onclick=()=>{dialog.close();approve.click();};dialog.append(heading,body,close,accept);(host.closest("#ops-event-workspace")||host).append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
   };
-  const acceptanceCard=make("section"),offline=make("div");acceptanceCard.className="dp-workflow-card";offline.className="ops-work-actions dp-acceptance-actions";acceptanceCard.append(make("h4","Client acceptance & Planner approval"),make("p","Record verified agreement for the exact saved quote before approving. Approval releases the accepted package for PO review."),offline);settings.append(acceptanceCard);
+  const acceptanceCard=make("section"),offline=make("div");acceptanceCard.className="dp-workflow-card";offline.className="ops-work-actions dp-acceptance-actions";acceptanceCard.append(make("h4","Client acceptance & Co-Ordinator approval"),make("p","Record verified agreement for the exact saved quote before approving. Approval releases the accepted package for PO review."),offline);settings.append(acceptanceCard);
   const evidence=make("input");evidence.placeholder="Client agreement reference (email / signed document)";evidence.maxLength=450;evidence.setAttribute("aria-label","Offline client acceptance evidence");
   const recordAcceptance=make("button","Record offline acceptance");recordAcceptance.type="button";
   const showOffline=()=>{
@@ -1211,7 +1211,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      const saved=await call(endpoint,"POST",{selection,customRecipes:collectCustom(),priceOverrides:collectPrices(selection),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,shareWithClient:serviceTerms!==undefined&&share.checked,showPrices:false,...(serviceTerms!==undefined?{commercial:serviceTerms}:{})});
      if(!active())return false;
      event.revision=saved.revision;service.lockEnabled();savedSelection=structuredClone(selection);dirty=false;canApprove=!!saved.commercialSaved;serviceCommercialSaved=!!saved.commercialSaved;host.dataset.packagePending="yes";
-     status.textContent=serviceCommercialSaved?"Alcohol service quotation saved · awaiting verified client acceptance and Planner approval":"Alcohol service draft saved · no Finance posting or PO release";sync();invalidateQuote();
+     status.textContent=serviceCommercialSaved?"Alcohol service quotation saved · awaiting verified client acceptance and Co-Ordinator approval":"Alcohol service draft saved · no Finance posting or PO release";sync();invalidateQuote();
      const updated=await call(endpoint);if(!active())return false;event.commercialQuote=updated.commercialQuote;event.commercialQuoteError=updated.commercialQuoteError;showOffline();return true;
     }
     const confirmNoAlcohol=!!(!event.approved&&event.packageRows?.some(x=>x.label.includes("Alcohol tier review required"))&&!selection.alcohol);
