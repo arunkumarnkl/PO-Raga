@@ -457,7 +457,7 @@ test("Booking review matches the optional details sheet without overriding misma
  const details=M.supplementalRows({rows:[header,["REF-30","Betty Planner","7:15 PM","Local Drinks","Table Drink Package","Ice At Noon"]]});
  const verified=M.reconcileImport(state,rows,details)[0];
  assert.equal(verified.plannerId,"p1");
- assert.match(verified.notices.join(" "),/Planner mismatch/);
+ assert.match(verified.notices.join(" "),/Co-Ordinator mismatch/);
  assert.equal(verified.arrivalTime,"19:15");
  assert.equal(verified.drinkSupplier,"Local Drinks");
  let count=0;const id=prefix=>prefix+(++count);
