@@ -1,9 +1,9 @@
-export const REPORT_VIEWS=[["packages","Drinks package-wise events"],["suppliers","Supplier-wise event allotment"],["planners","Planner-wise event allotment"],["venues","Venue-wise events"],["event-types","Event type-wise events"],["staffing","Staffing agency-wise events"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"],["event-list","Event List"]];
+export const REPORT_VIEWS=[["packages","Drinks package-wise events"],["suppliers","Supplier-wise event allotment"],["planners","Events by Co-Ordinator"],["venues","Venue-wise events"],["event-types","Event type-wise events"],["staffing","Staffing agency-wise events"],["managers","Event Manager shifts"],["agency-labour","Agency staffing hours"],["event-list","Event List"]];
 export const SUPPLIER_SERVICES=["Drinks","CCLG","Linen","Ice","Furniture"];
 const order=new Intl.Collator("en-GB",{numeric:true,sensitivity:"base"});
 const label=value=>String(value??"").trim().replace(/\s+/g," ");
 const key=value=>label(value).toLowerCase();
-const missing={packages:"Package not set",suppliers:"No supplier recorded",planners:"Unassigned planner",venues:"Venue not set",staffing:"No staffing agency assigned","event-types":"Event type not set"};
+const missing={packages:"Package not set",suppliers:"No supplier recorded",planners:"Unassigned Co-Ordinator",venues:"Venue not set",staffing:"No staffing agency assigned","event-types":"Event type not set"};
 const fallback=kind=>[{id:"missing",label:missing[kind]}];
 const group=(name,detail)=>({id:"name:"+key(name),label:label(name),detail});
 function packages(event){
@@ -32,7 +32,7 @@ function suppliers(event,service,directory){
 function assigned(kind,id,lookup){
  if(!id)return fallback(kind);
  return [{id:"id:"+id,label:lookup.get(id)||({
-  planners:"Planner not in directory",venues:"Venue not in directory",staffing:"Agency not in directory"
+  planners:"Co-Ordinator not in directory",venues:"Venue not in directory",staffing:"Agency not in directory"
  })[kind]}];
 }
 export function groupPlanningEvents(events,kind,{people=[],venues=[],teams=[],service="",supplierDirectory=[]}={}){
@@ -69,7 +69,7 @@ export function renderGroupedReport(groups,{kind,html,table,td,dateText,eventLab
     td(html(e.eventType||"—"))+td((["packages","suppliers"].includes(kind)?details:sessions).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+td(statusLabel(e,details).map(s=>"<div>"+html(s)+"</div>").join("")||"—")+"</tr>";
   }).join("");
   return '<section class="report-group"><h2>'+html(label)+' <small>'+rows.length+(rows.length===1?" event":" events")+'</small></h2>'+
-   table(["Date","Event","Venue","Planner","Event type",detail,"Status"],content,"planning-report")+"</section>";
+   table(["Date","Event","Venue","Co-Ordinator","Event type",detail,"Status"],content,"planning-report")+"</section>";
  }).join("")||"<p>No events match this report.</p>";
 }
 
