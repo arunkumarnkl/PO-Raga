@@ -54,7 +54,7 @@ test("correction field reveals its own disclosure, focuses and clears highlight 
 const src=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 test("commercial workflow distinguishes a private draft, quote, sharing and acceptance",()=>{
  const ui=src("../public/drinks-package-ui.mjs"),css=src("../public/operations-theme.css");
- for(const marker of ["Commercial classification & quotation","Client sharing","Client acceptance & Planner approval","Optional agreed price overrides","Contract · included","New add-on · charged","Complimentary · no charge","Save private selection","Save quote & sync Finance"])assert.ok(ui.includes(marker),marker);
+ for(const marker of ["Commercial classification & quotation","Client sharing","Client acceptance & Co-Ordinator approval","Optional agreed price overrides","Contract · included","New add-on · charged","Complimentary · no charge","Save private selection","Save quote & sync Finance"])assert.ok(ui.includes(marker),marker);
  assert.match(ui,/action:"save-selection-draft"[^\n]*shareWithClient:false,showPrices:false/);
  assert.match(ui,/if\(!x.classification.value\)throw correctionError/);
  assert.match(ui,/if\(x.wine&&!x.wine.value\)throw correctionError/);
