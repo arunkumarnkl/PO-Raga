@@ -15,6 +15,25 @@ export function simpleDrinkFormula(base,rate){
  if(Number(amount)!==Number(rate))throw Error("Use up to 8 decimal places or the advanced formula.");
  return base==="fixed"?amount:base+"*"+amount;
 }
+export function explainDrink(raw){
+ const f=String(raw||"").trim().toUpperCase().replace(/\s+/g,"");
+ if(!f)return "No rule set";
+ const m=/^(GST|TBL)(?:([*/])(\d+(?:\.\d+)?))?(?:\/(PACK|UNS))?$/.exec(f);
+ if(m){
+  const unit=m[1]==="GST"?"guest":"table";
+  const how=m[2]==="/"?"1 per "+m[3]+" "+unit+"s":(m[3]||1)+" per "+unit;
+  return how+(/\/(PACK|UNS)$/.test(f)?", then divide by the pack size":"");
+ }
+ if(/^\d+(\.\d+)?$/.test(f))return "Fixed quantity of "+f;
+ return f.replace(/\b(GST|TBL|PACK|UNS|BOTTLE|YIELD|B_GST|L_GST)\b/g,k=>({GST:"Guests",TBL:"Tables",PACK:"Pack size",UNS:"Pack size",BOTTLE:"Bottle size",YIELD:"Yield",B_GST:"Breakfast guests",L_GST:"Lunch guests"})[k]).replaceAll("/"," ÷ ").replaceAll("*"," × ").replaceAll("+"," + ");
+}
+function describeDrink(td,input){
+ const line=document.createElement("strong"),detail=document.createElement("details"),summary=document.createElement("summary");
+ line.style.display="block";summary.textContent="Advanced formula";input.before(line,detail);detail.append(summary,input);
+ const prior=input.oninput;
+ const paint=()=>{line.textContent=explainDrink(input.value)};
+ input.oninput=()=>{prior?.();paint()};paint();
+}
 function drinkRuleBuilder(td,input){
  const details=document.createElement("details"),summary=document.createElement("summary");
  summary.textContent="Build rule";details.append(summary);td.append(details);
@@ -196,13 +215,13 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const paneAllowed=tab=>["alcoholpackages","softpackages"].includes(tab)?getProfile()?.role==="Admin":tab==="staffing"?getProfile()?.role==="Admin"||datasetAllowed("contacts"):["zones","workflow","arrangements"].includes(tab)?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?allowed("menuMaster"):tab==="foodmenus"?allowed("menuMaster"):tab==="menuconfig"?["menuMaster","menuTemplates","menuClients"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue",standaloneAllergens=false;
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
- const roleLabels={"Admin":"Operations Manager","Standard user":"Planner","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
- const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Planner · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
+ const roleLabels={"Admin":"Operations Manager","Standard user":"Co-Ordinator","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
+ const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Co-Ordinator · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
  // Two underlying permission policies remain separate to prevent accidentally
- // upgrading existing planning-only staff when the UI shows one Planner card.
- const roleProfileLabel=el("label","Planner access profile");
+ // upgrading existing planning-only staff when the UI shows one Co-Ordinator card.
+ const roleProfileLabel=el("label","Co-Ordinator access profile");
  const roleProfileSelect=el("select");
- roleProfileSelect.setAttribute("aria-label","Planner access profile");
+ roleProfileSelect.setAttribute("aria-label","Co-Ordinator access profile");
  roleProfileSelect.append(
   new Option("Planning + Purchase Orders","Standard user"),
   new Option("Planning only · no PO","Planner")
@@ -224,7 +243,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const entry=roleSet();if(!entry)return;
   const protectedRole=entry.role==="Admin",cards=$("role-cards");cards.replaceChildren();
   for(const row of roleRows){
-   if(row.role==="Planner")continue; // nested access profile under the single Planner card
+   if(row.role==="Planner")continue; // nested access profile under the single Co-Ordinator card
    const card=el("button");card.type="button";card.className="secondary role-card";
    card.setAttribute("aria-pressed",String(row.role===roleSelected||row.role==="Standard user"&&roleSelected==="Planner"));
    card.append(el("strong",roleLabels[row.role]||planningRoles[row.role]?.name||row.role),el("span",ROLE_DESCRIPTIONS[row.role]||planningRoles[row.role]?.description));
@@ -238,11 +257,11 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const isPlanner=["Standard user","Planner"].includes(roleSelected);
   roleProfileLabel.hidden=!isPlanner;
   if(isPlanner)roleProfileSelect.value=roleSelected;
-  $("role-selected").textContent=isPlanner?"Planner":roleLabels[entry.role]||planningRoles[entry.role]?.name||entry.role;
+  $("role-selected").textContent=isPlanner?"Co-Ordinator":roleLabels[entry.role]||planningRoles[entry.role]?.name||entry.role;
   $("role-scope").textContent=entry.needsRepair?"Unreadable policy. Access stays restricted until repaired.":
    isPlanner?roleSelected==="Planner"?
-   "Restricted Planner profile: applies to planning-only accounts. PO, supplier and master-data access remain blocked.":
-   "Full Planner profile: assigned-event access and own POs, subject to the switches below.":
+   "Restricted Co-Ordinator profile: applies to planning-only accounts. PO, supplier and master-data access remain blocked.":
+   "Full Co-Ordinator profile: assigned-event access and own POs, subject to the switches below.":
    "Changes apply to everyone with this role. PO ownership does not change.";
   const body=$("role-permissions-body");body.replaceChildren();
   for(const module of permissionModuleRows(FEATURES)){
@@ -301,7 +320,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const result=await call("/api/admin/roles","POST",{role,permissions:roleDraft,expectedRevision:entry.revision});
    Object.assign(entry,{revision:result.revision,permissions:result.permissions,needsRepair:false});
    if(role===roleSelected)roleDraft=structuredClone(result.permissions);
-   $("role-status").textContent="Permissions saved for "+(role==="Planner"?"Planner · Planning only":role==="Standard user"?"Planner · Planning + PO":roleLabels[role]||role)+".";
+   $("role-status").textContent="Permissions saved for "+(role==="Planner"?"Co-Ordinator · Planning only":role==="Standard user"?"Co-Ordinator · Planning + PO":roleLabels[role]||role)+".";
   }catch(e){$("role-status").textContent=e.message;}
   finally{updateRoleMatrix();}
  });
@@ -336,7 +355,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  async function fetchMaster(dataset){return call(masterPath(dataset)+(dataset==="ingredients"?"?locations=1":""));}
  let productsUI;
  function makeInput(name,value,opts={}){
-  const label=el("label",name),input=document.createElement("input");
+  const readable=({category:"Category",service:"When served",bottles_per_guide_unit:"Bottles in each guide unit",guide_unit:"Guide unit (e.g. Cases)",quantity_basis:"What the rule counts",ingredient_id:"Product ID"})[name]||(/^[1-7]00$/.test(name)?name+" guests · guide quantity":name);
+  const label=el("label",readable),input=document.createElement("input");
   input.type=opts.type||fieldType(name);input.value=String(value??"");input.name=name;input.autocomplete="off";
   input.maxLength=opts.maxLength||2000;
   if(input.type==="number"){input.step="any";input.min="0";}
@@ -397,6 +417,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  function directoryValue(m,row,key){
   if(m.lookup&&["login","access","proposal"].includes(key))return m.lookup(row[m.headers.indexOf("id")])[key];
   const raw=row[m.headers.indexOf(key)]??"";
+  if(key==="team_role"&&raw==="Planner")return "Co-Ordinator";
   if(m.dataset==="po_supplier_prices"){if(key==="ingredient_id")return m.ingredientNames?.[String(raw).replace(/\.0+$/,"")]||raw;if(key==="Source")return m.priceSuppliers?.find(o=>o.value===raw)?.label||raw;if(key==="net_price")return raw===""?"":Number(raw).toFixed(2);}
   if(key==="planning_types"){
    if(raw)return String(raw).split(/[|,]/).filter(t=>routingTypes.includes(t)).join(" · ");
@@ -705,7 +726,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     }
     if(m.dataset==="contacts"&&name==="team_role"){
      const label=el("label","Role"),select=el("select");
-     for(const choice of ["",...teamRoles])select.append(new Option(choice||"Not set",choice));
+     for(const choice of ["",...teamRoles])select.append(new Option(choice==="Planner"?"Co-Ordinator":choice||"Not set",choice));
      select.value=row[m.headers.indexOf(name)]||"";
      label.append(select);inputs.set(name,select);fields.append(label);continue;
     }
@@ -876,16 +897,16 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   const editable=allowed("formulas","edit");
   function cell(tr,record,field,label,detail,numeric=false,create=null){
    const td=el("td");tr.append(td);
-   if(!record&&!create){td.append(el("span",numeric?label:"Review rule"),el("small",detail));if(!numeric)td.classList.add("formula-needs-review");return;}
+   if(!record&&!create){td.append(el("strong",numeric?label:detail.startsWith("No guide")?"No saved rule":"Open detailed rules"),el("br"),el("small",detail.replace("No guide · ","").replace("No estimate — not zero","Quantity unavailable")));if(!numeric)td.classList.add("formula-needs-review");return;}
    if(create){
     const key="new:"+create.rule_id,input=el("input");input.className="admin-matrix-cell";input.type="text";input.placeholder="Enter formula";input.setAttribute("aria-label",label+" · new individual-unit formula");input.value=drinkEdits.get(key)?.values?.formula||"";
     input.oninput=()=>{const formula=input.value.trim();if(formula)drinkEdits.set(key,{values:{...create,formula}});else drinkEdits.delete(key);td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
-    td.classList.add("formula-needs-review");td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small","No rule · new formula returns individual items"));drinkRuleBuilder(td,input);return;
+    td.classList.add("formula-needs-review");td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small","No rule · new formula returns individual items"));describeDrink(td,input);drinkRuleBuilder(td,input);return;
    }
    const key=record.index+":"+field,input=el("input");input.className="admin-matrix-cell";input.type=numeric?"number":"text";if(numeric){input.min="0";input.step="any";}
    input.value=drinkEdits.has(key)?String(drinkEdits.get(key).value):String(record.fields[field]??"");input.disabled=!editable;input.setAttribute("aria-label",label);
    input.oninput=()=>{const value=numeric?(input.value===""?"":Number(input.value)):input.value.trim();if(String(value)===String(record.fields[field]??""))drinkEdits.delete(key);else drinkEdits.set(key,{index:record.index,field,value});td.dataset.changed=String(drinkEdits.has(key));$("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;};
-   td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small",detail));if(!numeric&&editable)drinkRuleBuilder(td,input);
+   td.dataset.changed=String(drinkEdits.has(key));td.append(input,el("small",detail));if(!numeric){describeDrink(td,input);if(editable)drinkRuleBuilder(td,input);}else{const hint=td.querySelector("small"),prior=input.oninput;input.oninput=()=>{prior();hint.textContent=detail+" · refresh to see saved totals"};}
   }
   let count=0;
   if(alcohol){
@@ -894,7 +915,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    for(const rs of groups.values()){
     const f=rs[0].fields,label=f.category+(f.ingredient_id?" · Product "+f.ingredient_id:"");if(!match(f.category,label))continue;
     const tr=el("tr");tr.append(el("th",label));
-    for(const service of cols){const matching=rs.filter(r=>r.fields.service===service);if(matching.length===1){const r=matching[0];cell(tr,r,pax,label+" · "+service+" · "+pax+" PAX",(r.fields.guide_unit||"Guide units")+" · "+r.fields.bottles_per_guide_unit+" items/unit",true);}else cell(tr,null,pax,matching.length?"Multiple guides":"—",matching.length?"Use full guest-band guide":"Add in full guide");}
+    for(const service of cols){const matching=rs.filter(r=>r.fields.service===service);if(matching.length===1){const r=matching[0];cell(tr,r,pax,label+" · "+service+" · "+pax+" PAX",(r.fields.guide_unit||"Guide units")+" · "+r.fields.bottles_per_guide_unit+" bottles per unit · "+(String(r.fields[pax]??"").trim()&&Number(r.fields.bottles_per_guide_unit)>0?Number(r.fields[pax])*Number(r.fields.bottles_per_guide_unit):"—")+" bottles",true);}else cell(tr,null,pax,matching.length?"Multiple guides":"—",matching.length?"Use full guest-band guide":"Add in full guide");}
     target.append(tr);count++;
    }
   }else{
@@ -904,7 +925,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(prior!==row.category){const group=el("tr"),th=el("th",row.category);th.colSpan=cols.length+1;group.className="admin-category-heading";group.append(th);target.append(group);prior=row.category;}
     const tr=el("tr");tr.append(el("th",row.name+" · "+row.id));
     for(const d of docs){const r=d.rows.find(x=>x.id===row.id),ids=r?.ruleIds||[],record=ids.length===1&&!r.hybridMethod?records.find(x=>String(x.fields.rule_id)===String(ids[0])):null;
-     const qty=r?.quantity?.[pax],detail=(qty==null?"No estimate — not zero":qty+" "+r.unit+" · saved estimate")+(record?" · "+record.fields.quantity_basis:"");
+     const qty=r?.quantity?.[pax],detail=(qty==null?"No estimate — not zero":"For "+pax+" guests: "+qty+" "+r.unit+" (saved)")+(record?" · "+(record.fields.quantity_basis==="Individual"?"rule counts individual items":"rule counts purchase units"):"");
      // A missing projection can mean an inactive, alternate-package or inherited rule. Do not duplicate it.
      const raw=String(row.rawCategory||"").toLowerCase(),group=raw==="water"?"Water":raw==="juices"||raw==="juice"?"Juices":"";
      const hasExisting=records.some(x=>String(x.fields.ingredient_id)===String(row.id)&&(x.fields.meal===d.meal||x.fields.rule_id==="small-water")||group==="Juices"&&x.fields.meal===d.meal&&x.fields.ingredient_id==="TABLE_JUICE");
@@ -914,7 +935,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    }
   }
   $("admin-formula-count").textContent=count+" rows · "+pax+" PAX";
-  $("admin-formula-note").textContent=alcohol?"Edit guide quantities at the selected guest band across services. Existing guide units and pack conversion are unchanged. Add or edit complete guides in Full guest-band guide.":"Edit existing unambiguous meal formulas directly; use GST for guests, TBL for tables. Estimates show saved rules until refreshed. Highlighted cells require review. Eligible water and juice products without any existing rule accept new individual-unit formulas inline. Hybrid, package-specific and multiple rules remain in the detailed view.";
+  $("admin-formula-note").textContent=alcohol?"Edit guide quantities at the selected guest band across services. Existing guide units and pack conversion are unchanged. Add or edit complete guides in Full guest-band guide.":"Choose Build rule for a quantity per guest, per table or a fixed amount. The estimate uses the last saved rule. Save and refresh to recalculate. Missing estimates do not mean zero.";
   $("admin-matrix-save").disabled=!drinkEdits.size||drinkSaving;
  }
  $("admin-matrix-pax").addEventListener("change",()=>{if(isDrinkMatrix())drawDrinkMatrix();});
@@ -1174,6 +1195,40 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const templatePreview=$("admin-email-template-preview"),templateSamples=$("admin-email-template-samples");
  const templateFields=["poSubject","poBody","staffingSubject","staffingBody"];
  function setTemplateValues(values){for(const key of templateFields)templateForm.elements[key].value=values[key];}
+ const welcome=document.createElement("form");
+ welcome.id="welcome-settings";
+ welcome.innerHTML=`<fieldset disabled class="po-appearance-options"><legend>Email triggers &amp; message templates</legend>
+ <h3>Welcome and Co-Ordinator introduction</h3>
+ <p>Send once per event and Co-Ordinator when an assignment is saved. Only a confirmed proposal with one client email and a team contact with a work email qualifies. Existing bookings are not emailed when you turn this on.</p>
+ <label><input type="checkbox" name="enabled"> Send automatically on assignment</label>
+ <label>General Manager’s name<input name="manager" maxlength="100"></label>
+ <label>General Manager’s email<input type="email" name="sender" maxlength="254"></label>
+ <p data-mailbox></p>
+ <label>Subject<input name="subject" required maxlength="180"></label>
+ <label>Message<textarea name="body" required rows="10" maxlength="4000"></textarea></label>
+ <small>Keep {{coordinator}} and {{manager}} in the message. You can also use {{client}}, {{email}} (Co-Ordinator’s work email), {{event}} and {{date}}.</small>
+ <button type="button" data-preview>Preview with sample details</button> <button type="submit">Save welcome settings</button>
+ <pre hidden></pre></fieldset><p role="status"></p>`;
+ templateForm.before(welcome);
+ const wf=welcome.elements,ws=welcome.querySelector('[role="status"]'),welcomePath="/api/admin/email-config/welcome";
+ welcome.querySelector("[data-preview]").onclick=()=>{
+  const values={manager:wf.manager.value||"General Manager",client:"Alex",coordinator:"Sam",email:"sam@example.invalid",event:"100",date:"12 June 2027"};
+  const pre=welcome.querySelector("pre");pre.hidden=false;
+  pre.textContent=(wf.subject.value+"\\n\\n"+wf.body.value).replace(/\\{\\{(\\w+)\\}\\}/g,(m,k)=>Object.hasOwn(values,k)?values[k]:m)
+ };
+ async function welcomeConfig(save=false){
+  const data={enabled:wf.enabled.checked,manager:wf.manager.value,sender:wf.sender.value,subject:wf.subject.value,body:wf.body.value};
+  const box=welcome.querySelector("fieldset");box.disabled=true;ws.textContent=save?"Saving…":"Loading…";
+  welcome.querySelector("pre").hidden=true;
+  try{
+   const r=save?await call(welcomePath,"POST",data):await call(welcomePath);
+   for(const k of ["manager","sender","subject","body"])wf[k].value=r.welcome[k];
+   wf.enabled.checked=r.welcome.enabled;
+   welcome.querySelector("[data-mailbox]").textContent="Connected mailbox: "+(r.gmailSender||"None")+". It must match the General Manager’s address to send.";
+   ws.textContent=(save?"Saved. ":"")+(r.welcome.enabled?"Trigger on":"Trigger off");box.disabled=false;
+  }catch{ws.textContent=save?"Could not save. Check the template fields and connected General Manager mailbox.":"Welcome settings unavailable.";box.disabled=!save;}
+ }
+ welcome.onsubmit=ev=>{ev.preventDefault();void welcomeConfig(true)};
  const manualForm=document.createElement("form");
  manualForm.innerHTML='<fieldset class="po-appearance-options"><legend>WhatsApp templates · manual sending only</legend><p>Keep {{message}} exactly once. It contains all saved order or staffing details. Add your own greeting or closing around it.</p><label>Purchase orders<textarea name="po" rows="4" maxlength="2000" required></textarea></label><label>Staffing<textarea name="staffing" rows="4" maxlength="2000" required></textarea></label><button type="submit" disabled>Save WhatsApp templates</button><p role="status"></p></fieldset>';
  templateForm.after(manualForm);
@@ -1182,7 +1237,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  async function loadManualTemplates(){manualSubmit.disabled=true;try{paintManual((await call("/api/po/whatsapp-templates")).templates);manualStatus.textContent="";manualSubmit.disabled=false;}catch(e){manualStatus.textContent=e.message;}}
  manualForm.onsubmit=async e=>{e.preventDefault();manualSubmit.disabled=true;try{paintManual((await call("/api/po/whatsapp-templates","POST",Object.fromEntries(new FormData(manualForm)))).templates);manualStatus.textContent="WhatsApp templates saved.";}catch(e){manualStatus.textContent=e.message;}finally{manualSubmit.disabled=false;}};
  async function showEmailTemplates(){
-  void loadManualTemplates();
+  void welcomeConfig();void loadManualTemplates();
   templateSubmit.disabled=templatePreview.disabled=true;
   templateSamples.hidden=true;templateStatus.textContent="Loading email templates…";
   try{setTemplateValues((await call("/api/po/email-templates")).templates);
