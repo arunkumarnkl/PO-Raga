@@ -307,7 +307,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   }
   function releaseDetails(parent,s){
    if(s.status!=="Complete"||!s.value)return;
-   const d=el("details");d.append(el("summary","Released planning information"),valueTree(s.value));if(s.reviewNote)d.append(el("p","Planner review note: "+s.reviewNote));parent.append(d);
+   const d=el("details");d.append(el("summary","Released planning information"),valueTree(s.value));if(s.reviewNote)d.append(el("p","Co-Ordinator review note: "+s.reviewNote));parent.append(d);
   }
   for(const p of visible){
    const row=el("details");row.className="ops-progress-row";
@@ -375,7 +375,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
    const success=results.filter(x=>x.status==="fulfilled"&&x.value).map(x=>x.value);
    const failed=views.length-success.length,totals=combineTaskAlerts(success),partial=failed>0||success.some(x=>!x.complete);
    message.textContent=success.length?(partial?"Partial results · ":"")+totals.overdue+" overdue · "+totals.dueToday+" due today · "+totals.upcoming+" due soon":"Task alerts unavailable. Refresh to retry.";
-   for(const v of success){const caption=el("small",(v.view==="finance"?"Finance":"Planner")+" · "+v.range.from+" to "+v.range.to+" · "+v.scanned+"/"+v.totalEvents+" events checked");box.append(caption);}
+   for(const v of success){const caption=el("small",(v.view==="finance"?"Finance":"Co-Ordinator")+" · "+v.range.from+" to "+v.range.to+" · "+v.scanned+"/"+v.totalEvents+" events checked");box.append(caption);}
    if(partial)box.append(el("p","Some task records were not checked. Open Event Planning or Finance for the full overview."));
    for(const task of totals.rows.slice(0,3)){const row=el("div"),button=el("button",task.label+" · "+task.eventNo);button.type="button";button.className="secondary";button.addEventListener("click",()=>{if(active())void selectTask?.(task.workspace,events.find(e=>e.id===task.eventId)||{id:task.eventId,no:task.eventNo});});row.className="ops-panel-row";row.append(el("span",task.severity==="overdue"?"!":"•"),button,el("small",(task.severity==="overdue"?"Overdue":task.severity==="today"?"Due today":"Due soon")+" · "+dateFormat(task.dueDate)));box.append(row);}
    if(totals.total>3){const more=el("button","All notifications");more.type="button";more.onclick=()=>openWork?.("notifications");box.append(more)}
