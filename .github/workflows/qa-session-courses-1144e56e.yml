@@ -1,0 +1,73 @@
+name: Verify session courses and beverages in isolated QA
+on:
+  push:
+    branches: ['qa/session-courses-1144e56e-20261226']
+    paths: ['.github/workflows/qa-session-courses-1144e56e.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-menu-qa-unified-deploy
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: ${{ github.event_name == 'push' && github.event.before == '1144e56e8a3c06d68049f88c72d3c4d3af80a66d' && github.run_attempt == 1 && github.ref == 'refs/heads/qa/session-courses-1144e56e-20261226' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '1144e56e8a3c06d68049f88c72d3c4d3af80a66d'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Validate configuration and run regression tests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '1144e56e8a3c06d68049f88c72d3c4d3af80a66d'
+          node scripts/validate-unified-qa.mjs
+          npm ci
+          npm test
+          npm run build:unified -- production
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          npx --no-install wrangler deploy --dry-run --config wrangler.staging.example.json --outdir "$RUNNER_TEMP/qa-dry-run"
+      - name: Verify isolated resources and unchanged QA version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          export QA_D1_INFO="$RUNNER_TEMP/qa-d1.json" QA_R2_INFO="$RUNNER_TEMP/qa-r2.json" QA_SECRETS="$RUNNER_TEMP/qa-secrets.json"
+          trap 'rm -f "$QA_D1_INFO" "$QA_R2_INFO" "$QA_SECRETS"' EXIT
+          npx --no-install wrangler d1 info MENU_STAGING_DB --json --config wrangler.staging.example.json > "$QA_D1_INFO"
+          npx --no-install wrangler r2 bucket info ragasaan-po-menu-qa-logos-mwxk6db6-89b37287 --json --config wrangler.staging.example.json > "$QA_R2_INFO"
+          npx --no-install wrangler secret list --name ragasaan-po-menu-staging --config wrangler.staging.example.json > "$QA_SECRETS"
+          node scripts/validate-unified-qa.mjs --remote-check
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const {CLOUDFLARE_API_TOKEN:t,CLOUDFLARE_ACCOUNT_ID:a}=process.env;
+          assert.ok(t&&a);
+          const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+a+'/workers/scripts/ragasaan-po-menu-staging/deployments',{headers:{Authorization:'Bearer '+t}});
+          const j=await r.json();assert.ok(r.ok&&j.success);
+          assert.deepEqual(j.result.deployments[0].versions.map(v=>[v.version_id,v.percentage]),[['999444f3-8428-4959-badb-50b26f7fafbe',100]],'QA version changed');
+          NODE
+      - name: Deploy verified candidate to isolated QA only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/validate-unified-qa.mjs
+          npx --no-install wrangler deploy --config wrangler.staging.example.json --keep-vars
+      - name: Verify public QA and protected endpoints
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const host='https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev';
+          for(const [path,status,marker] of [['/',200,'id="ops-global-dispatch-count"'],['/api/auth/me',401],['/api/ops/events',401],['/api/po/orders',401],['/session-course-plan.mjs',200,'DEFAULT_TABLE_COURSES'],['/drinks-package-ui.mjs',200,'Optional additional juice served from the bar on request.']]){
+           const r=await fetch(host+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+           assert.equal(r.status,status,path);if(marker)assert.ok((await r.text()).includes(marker),path);
+          }
+          NODE
