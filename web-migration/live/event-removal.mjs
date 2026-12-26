@@ -81,6 +81,9 @@ async function digest(value){
 }
 const linkQuery="SELECT l.order_id,l.input_stamp,o.status,o.revision,o.plan_json,o.snapshot_json,o.po_number FROM weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id WHERE l.event_id=?";
 const sheetQuery="SELECT event_id,revision,status,payload,planner_approved_at,client_approved_at,updated_by,updated_at FROM ops_event_sheet WHERE event_id=?";
+const menuGuard="(SELECT json_group_array(json_array(id,revision,status)) FROM (SELECT id,revision,status FROM ms_events WHERE planning_event_id=? ORDER BY id))=?";
+const menuSnapshot=menus=>JSON.stringify(menus.map(m=>[m.id,m.revision,m.status]));
+const liveLinks="menu_event_id IN (SELECT id FROM ms_events WHERE planning_event_id=?) AND revoked_at IS NULL";
 const menuQuery="SELECT id,planning_event_id,status,revision,event_json FROM ms_events WHERE planning_event_id=? ORDER BY id";
 function planningEvidence(e){
  return !!(e.approvedDrinksPackages||["Prepared","Printed","Needs reprint"].includes(e.dispatch)||["cclg","linen","furniture","ice"].some(k=>e[k]?.finalised||e[k]?.deliveries?.some(d=>d.sent||d.issued||d.status==="Sent")));
@@ -112,7 +115,7 @@ export async function inspectEventRemoval(db,rec,event,finance=false){
   removalDependencies(db,finance,tables)
  ]);
  const menu=menus.length===1?menus[0]:null,blockers=[];
- const links=menu&&tables.has("ms_client_links")?await tableRows(db,"SELECT id FROM ms_client_links WHERE menu_event_id=? AND revoked_at IS NULL ORDER BY id",[menu.id]):null;
+ const links=tables.has("ms_client_links")?await tableRows(db,"SELECT id FROM ms_client_links WHERE "+liveLinks+" ORDER BY id",[event.id]):null;
  const drinks=tables.has("ops_drinks_package_requests")?await db.prepare("SELECT revision,payload FROM ops_drinks_package_requests WHERE event_id=?").bind(event.id).first():undefined;
  const add=reason=>{if(!blockers.includes(reason))blockers.push(reason);};
  const sheetData=sheet?parse(sheet.payload):{};
@@ -131,26 +134,33 @@ export async function inspectEventRemoval(db,rec,event,finance=false){
  if(extras.length&&!blockers.length)choices.push({key:"finance",label:"Unbilled finance drafts ("+extras.length+")"});
  const fingerprint=await digest([links,drinks,extras,event,sheet,menus,po,related.map(r=>r.linked_table).sort()]);
  const token=await digest([rec.revision,fingerprint]);
- return {links,drinks,fingerprint,extras,finance,revision:rec.revision,token,choices,blockers,sheet,menu,menus,po,dependencies,args};
+ return {protectedCount:blockers.length,links,drinks,fingerprint,extras,finance,revision:rec.revision,token,choices,blockers,sheet,menu,menus,po,dependencies,args};
 }
-export function publicRemovalPreview(info){return {linkWarning:info.links?.length?"Removing the event, Event Sheet or menu permanently revokes existing client links. Restoring requires new links.":"",fingerprint:info.fingerprint,revision:info.revision,token:info.token,choices:info.choices,blockers:info.blockers};}
+export function publicRemovalPreview(info){const wholeOnly=info.protectedCount>0;
+ return {wholeOnly,linkWarning:wholeOnly?"Recycle the entire event including approved packages. Linked records stay on file. Sent orders are not cancelled. Existing client links will be revoked and must be reissued after restore.":info.links?.length?"Removing the event, Event Sheet or menu permanently revokes existing client links. Restoring requires new links.":"",fingerprint:info.fingerprint,revision:info.revision,token:wholeOnly?"whole-"+info.token:info.token,choices:wholeOnly?[]:info.choices,blockers:info.blockers.slice(info.protectedCount)};}
 const validSelection=(info,selected)=>Array.isArray(selected)&&new Set(selected).size===selected.length&&selected.every(k=>info.choices.some(c=>c.key===k))&&!(selected.includes("sheet")&&selected.includes("files"));
 const activeArchive="EXISTS(SELECT 1 FROM ops_event_removal_archive WHERE id=? AND restored_at IS NULL)";
-function guards(info,event){
+function guards(info,event,whole){
  const sql=[],args=[];
  const equal=(table,where,values,row)=>{sql.push((row?"EXISTS":"NOT EXISTS")+"(SELECT 1 FROM "+table+" WHERE "+where+")");args.push(...values);};
+ if(whole){
+  if(info.sheet)equal("ops_event_sheet","event_id=? AND revision=? AND payload=? AND status IS ? AND planner_approved_at IS ? AND client_approved_at IS ?",[event.id,info.sheet.revision,info.sheet.payload,info.sheet.status,info.sheet.planner_approved_at,info.sheet.client_approved_at],true);
+  else equal("ops_event_sheet","event_id=?",[event.id],false);
+  sql.push(menuGuard);args.push(event.id,menuSnapshot(info.menus));
+ }else{
  if(info.sheet)equal("ops_event_sheet","event_id=? AND revision=? AND payload=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL",[event.id,info.sheet.revision,info.sheet.payload],true);
  else equal("ops_event_sheet","event_id=?",[event.id],false);
  if(info.menu){
   equal("ms_events","planning_event_id=? AND id=? AND revision=? AND status='draft' AND event_json=?",[event.id,info.menu.id,info.menu.revision,info.menu.event_json],true);
   equal("ms_events","planning_event_id=? AND id<>?",[event.id,info.menu.id],false);
  }else equal("ms_events","planning_event_id=?",[event.id],false);
+ }
  if(info.po)equal("weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id","l.event_id=? AND l.order_id=? AND l.input_stamp=? AND o.revision=? AND o.status=? AND o.plan_json=? AND o.snapshot_json=?",[event.id,info.po.order_id,info.po.input_stamp,info.po.revision,info.po.status,info.po.plan_json,info.po.snapshot_json],true);
  else equal("weekly_planning_po_links","event_id=?",[event.id],false);
- sql.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+info.dependencies+")");args.push(...info.args);
+ if(!whole){sql.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+info.dependencies+")");args.push(...info.args);}
  if(info.links){
-  sql.push("(SELECT json_group_array(id) FROM (SELECT id FROM ms_client_links WHERE menu_event_id=? AND revoked_at IS NULL ORDER BY id))=?");
-  args.push(info.menu.id,JSON.stringify(info.links.map(l=>l.id)));
+  sql.push("(SELECT json_group_array(id) FROM (SELECT id FROM ms_client_links WHERE "+liveLinks+" ORDER BY id))=?");
+  args.push(event.id,JSON.stringify(info.links.map(l=>l.id)));
  }
  if(info.drinks)equal("ops_drinks_package_requests","event_id=? AND revision=? AND payload=?",[event.id,info.drinks.revision,info.drinks.payload],true);
  else if(info.drinks===null)equal("ops_drinks_package_requests","event_id=?",[event.id],false);
@@ -158,18 +168,19 @@ function guards(info,event){
  return {sql:sql.join(" AND "),args};
 }
 export async function archiveEventRemoval(db,rec,event,info,input,actor){
- if(input?.revision!==rec.revision||input?.token!==info.token)throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
- if(info.blockers.length)throw Error("EVENT_REMOVAL_PROTECTED");
+ const whole=!!info.protectedCount&&input?.token==="whole-"+info.token;
+ if(input?.revision!==rec.revision||(!whole&&input?.token!==info.token))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
+ if(info.blockers.length&&(!whole||info.blockers.length!==info.protectedCount||input.keepEvent!==false||input.selected?.length!==0))throw Error("EVENT_REMOVAL_PROTECTED");
  if(!validSelection(info,input.selected)||input.confirm!==true)throw Error("INVALID_EVENT_REMOVAL_SELECTION");
  const selected=new Set(input.selected),sheetAction=selected.has("sheet")?"sheet":selected.has("files")?"files":"keep";
  const venue=(rec.data.temporaryVenues||[]).find(v=>v.id===event.venueId);
  const plan=rec.data.plans.find(p=>p.id===event.planId);
  if(!plan)throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");
- const id=crypto.randomUUID(),g=guards(info,event),data={...rec.data,events:rec.data.events.filter(e=>e.id!==event.id)};
+ const id=crypto.randomUUID(),g=guards(info,event,whole),data={...rec.data,events:rec.data.events.filter(e=>e.id!==event.id)};
  const partial=input.keepEvent===true;
  if(!partial)for(const key of equipment)if(event[key])selected.add(key);
  if(partial&&!selected.size)throw Error("INVALID_EVENT_REMOVAL_SELECTION");
- const bin={version:1,partial,selected:[...selected],extras:selected.has("finance")?info.extras:[],financeRetained:selected.has("finance")?[]:info.extras.map(({id,revision})=>({id,revision}))};
+ const bin={version:1,whole,menus:whole?menuSnapshot(info.menus):undefined,drinksRevision:whole?info.drinks?.revision:undefined,partial,selected:[...selected],extras:selected.has("finance")?info.extras:[],financeRetained:selected.has("finance")?[]:info.extras.map(({id,revision})=>({id,revision}))};
  if(partial){
   data.events=structuredClone(rec.data.events);
   const live=data.events.find(e=>e.id===event.id);
@@ -189,7 +200,7 @@ export async function archiveEventRemoval(db,rec,event,info,input,actor){
  if(selected.has("po"))statements.push(db.prepare("UPDATE po_orders SET status='Cancelled',updated_at=unixepoch() WHERE id=? AND status='Draft' AND revision=? AND "+activeArchive).bind(info.po.order_id,info.po.revision,id));
  statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+activeArchive).bind(crypto.randomUUID(),event.id,"event-removal",id,"archived",JSON.stringify({selected:[...selected]}),actor,id));
  const revoke=info.links?.length&&(!partial||selected.has("menu")||selected.has("sheet"));
- if(revoke)statements.push(db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE menu_event_id=? AND revoked_at IS NULL AND "+activeArchive).bind(info.menu.id,id));
+ if(revoke)statements.push(db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE "+liveLinks+" AND "+activeArchive).bind(event.id,id));
  const result=await db.batch(statements);
  if(result.some((r,i)=>r.meta?.changes!==(revoke&&i===statements.length-1?info.links.length:i===2&&selected.has("finance")?info.extras.length:1)))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
  return {id,data,revision:rec.revision+1};
@@ -231,18 +242,25 @@ export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDat
  const original=archive.sheet_json?parse(archive.sheet_json):null;
  const conditions=[],args=[];
  const condition=(table,where,values,exists)=>{conditions.push((exists?"EXISTS":"NOT EXISTS")+"(SELECT 1 FROM "+table+" WHERE "+where+")");args.push(...values);};
+ if(bin?.whole){
+  if(original)condition("ops_event_sheet","event_id=? AND revision=? AND status IS ? AND payload=?",[event.id,original.revision,original.status,original.payload],true);
+  else condition("ops_event_sheet","event_id=?",[event.id],false);
+  conditions.push(menuGuard);args.push(event.id,bin.menus);
+  if(bin.drinksRevision!=null)condition("ops_drinks_package_requests","event_id=? AND revision=?",[event.id,bin.drinksRevision],true);
+ }else{
  if(!original||archive.sheet_action==="sheet")condition("ops_event_sheet","event_id=?",[event.id],false);
  else condition("ops_event_sheet","event_id=? AND revision=? AND payload=? AND status='Draft' AND planner_approved_at IS NULL AND client_approved_at IS NULL",[event.id,original.revision+(archive.sheet_action==="files"?1:0),archive.sheet_action==="files"?JSON.stringify({...parse(original.payload),floorAttachments:[]}):original.payload],true);
  if(archive.menu_id){
   condition("ms_events","id=? AND planning_event_id=? AND revision=? AND status=?",[archive.menu_id,event.id,archive.menu_revision+archive.menu_archived,archive.menu_archived?"archived":archive.menu_status],true);
   condition("ms_events","planning_event_id=? AND id<>?",[event.id,archive.menu_id],false);
  }else condition("ms_events","planning_event_id=?",[event.id],false);
+ }
  if(archive.po_id)condition("weekly_planning_po_links l JOIN po_orders o ON o.id=l.order_id","l.event_id=? AND l.order_id=? AND l.input_stamp=? AND o.revision=? AND o.status=?",[event.id,archive.po_id,archive.po_stamp,archive.po_revision,archive.po_archived?"Cancelled":archive.po_status],true);
  else condition("weekly_planning_po_links","event_id=?",[event.id],false);
  const financial=bin?.extras||[];
  const retained=bin?.financeRetained||[];
  if(financial.length||retained.length)guardExtras(retained,event.id,conditions,args);
- const dependencies=await removalDependencies(db,retained.length>0,bin?.partial?new Set():null);conditions.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+dependencies+")");args.push(event.id,archive.menu_id,archive.po_id);
+ if(!bin?.whole){const dependencies=await removalDependencies(db,retained.length>0,bin?.partial?new Set():null);conditions.push("NOT EXISTS(WITH target(event_id,menu_id,po_id) AS (VALUES(?,?,?)) "+dependencies+")");args.push(event.id,archive.menu_id,archive.po_id);}
  // A new, unique operation token gates every restore write. An old
  // restore or concurrent retry cannot satisfy this transaction's gate.
  const restoreToken=crypto.randomUUID();
