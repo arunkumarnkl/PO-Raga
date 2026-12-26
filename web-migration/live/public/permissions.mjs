@@ -2,34 +2,34 @@
 export const ACTIONS=["view","add","edit","delete"];
 export const ROLE_DESCRIPTIONS={
  Admin:"Full access to purchase orders, master records, users and role permissions.",
- "Standard user":"Planner — assigned Planning events, Event Sheets, own purchase orders and Recipe Book. Permissions are configurable.",
+ "Standard user":"Co-Ordinator — assigned Planning events, Event Sheets, own purchase orders and Recipe Book. Permissions are configurable.",
  Bartenders:"Default: browse the read-only Recipe Book.",
- Kitchen:"See approved event calendars, session guest counts, confirmed menus and allergens; prepare Green/Purple kitchen packing quantities. No Planner, Finance or administrative access."
+ Kitchen:"See approved event calendars, session guest counts, confirmed menus and allergens; prepare Green/Purple kitchen packing quantities. No Co-Ordinator, Finance or administrative access."
 };
 export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
-// Planner has two access profiles under one visible role. The planning-only
+// Co-Ordinator has two access profiles under one visible role. The planning-only
 // profile is capped server-side, even if a stale policy tries to grant PO access.
 export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports","batchAssign","batchAssignOverwrite","venueProfiles"];
 export const FEATURES={
- planning:{label:"Event Planning",description:"View, add, edit or delete planning events.",scope:"Planner access stays assignment-scoped",actions:ACTIONS},
+ planning:{label:"Event Planning",description:"View, add, edit or delete planning events.",scope:"Co-Ordinator access stays assignment-scoped",actions:ACTIONS},
  batchAssign:{label:"Weekly Planning · Batch Assign",description:"Preview and apply multiple allocations to selected events; existing event and departmental permissions still apply.",scope:"Assigned-event scope; approved events and locked allocations protected",actions:["view","edit"]},
  batchAssignOverwrite:{label:"Weekly Planning · Batch Assign overwrite",description:"Allow explicit replacement of existing unlocked allocations after preview.",scope:"Requires Batch Assign edit; never overrides approval locks",actions:["view","edit"]},
- reports:{label:"Reports",description:"View and print event-related reports. Planners see allotted events only; staffing reports require Staffing Planner view.",scope:"Planner: strictly assigned events only · no all-event override",actions:["view"]},
- eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Planner only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
- kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Planner, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
+ reports:{label:"Reports",description:"View and print event-related reports. Co-Ordinators see allotted events only; staffing reports require Staffing Planner view.",scope:"Co-Ordinator: strictly assigned events only · no all-event override",actions:["view"]},
+ eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Co-Ordinator only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
+ kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Co-Ordinator, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
  kitchenPacking:{label:"Kitchen · Green/Purple packing",description:"View session-wise quantities, enter manual quantities and review required departments. Porter checks stay on paper.",scope:"Approved events; no Blue Zone purchasing controls",actions:["view","edit"]},
  kitchenStaffing:{label:"Kitchen staffing",description:"View and save independent Chef and Kitchen Porter staffing plans.",scope:"Kitchen team · approved events only",actions:["view","edit"]},
  pettyCash:{label:"Weekly petty cash",description:"View cashbook, enter transactions and reconcile or close weekly accounts.",scope:"Finance and authorised Admin only",actions:["view","edit"]},
  financeStaffing:{label:"Consolidated staffing",description:"View, record actual attendance and finalise labour costs.",scope:"Finance and authorised Admin only",actions:["view","edit"]},
  staffTiming:{label:"Staffing Planner",description:"View or edit staffing headcounts and shifts.",scope:"Existing event scope applies",actions:["view","edit"]},
- orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for Planners, all for Finance and Operations",actions:ACTIONS},
+ orders:{label:"Purchase orders",description:"Create, open, edit, delete or restore drafts.",scope:"Own POs for Co-Ordinators, all for Finance and Operations",actions:ACTIONS},
  word:{label:"Supplier Word orders",description:"Preview and download Word files for saved POs.",scope:"Requires PO view access",actions:["view"]},
  recipeBook:{label:"Recipe Book",description:"Browse ingredients, serving details and images.",scope:"Read only",actions:["view"]},
  recipes:{label:"Recipe Management",description:"Manage the recipe master and recipe images.",scope:"Shared master records",actions:ACTIONS},
  supplierCatalogue:{label:"Supplier CCLG catalogue",description:"Manage supplier offers against existing common product SKUs.",scope:"Admin and authorised Finance; price access separately controlled",actions:["view","edit"]},
  supplierCataloguePrices:{label:"Supplier catalogue commercial rates",description:"View or edit supplier pack prices and price history.",scope:"Requires supplier catalogue access",actions:["view","edit"]},
  ingredients:{label:"Ingredients",description:"Manage ingredients, pack sizes and prices.",scope:"Shared master records",actions:["view","add","edit"]},
- venueProfiles:{label:"Venue Profiles",description:"View, add and edit shared operational venue profiles.",scope:"Admin and Planners; no supplier master or deletion access",actions:["view","add","edit"]},
+ venueProfiles:{label:"Venue Profiles",description:"View, add and edit shared operational venue profiles.",scope:"Admin and Co-Ordinators; no supplier master or deletion access",actions:["view","add","edit"]},
  vendors:{label:"Vendors, venues and contacts",description:"Manage supplier and event contact records.",scope:"Shared master records",actions:ACTIONS},
  prices:{label:"Supplier prices",description:"Manage supplier price records.",scope:"Shared master records",actions:["view","add","edit"]},
  formulas:{label:"Editable calculations",description:"Manage meal rules, alcohol guides and calculation settings.",scope:"Shared rules",actions:["view","add","edit"]},
