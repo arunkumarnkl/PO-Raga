@@ -1038,3 +1038,22 @@ text-shadow:none!important;
  .supplier-key span:nth-child(5){background:#ece9e0}
  @media(min-width:1250px){#screen .planning-view-switch,#screen .supplier-key{display:inline-flex;vertical-align:middle;margin-right:8px}}
 }
+
+@media screen{
+ #screen#screen .planning-period-bar{background:#073e34 url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20500%20126%22%20fill%3D%22none%22%20stroke%3D%22%23e3bf71%22%20stroke-width%3D%221.3%22%3E%3Cdefs%3E%3Cg%20id%3D%22w%22%3E%3Cpath%20d%3D%22M0%200h10v20H0zM5%200v20M0%208h10M-2%2022h14M-2%20-2h14%22%2F%3E%3C%2Fg%3E%3Cg%20id%3D%22wing%22%3E%3Cpath%20d%3D%22M0%200h100v64H0zM-4%200l16%20-16h80l12%2016zM0%204h100M0%2033h100M0%2060h100M15%20-16v-12h7v12M74%20-16v-12h7v12%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2210%22%20y%3D%229%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2210%22%20y%3D%2237%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2233%22%20y%3D%229%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2233%22%20y%3D%2237%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2256%22%20y%3D%229%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2256%22%20y%3D%2237%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2279%22%20y%3D%229%22%2F%3E%3Cuse%20href%3D%22%23w%22%20x%3D%2279%22%20y%3D%2237%22%2F%3E%3C%2Fg%3E%3Cg%20id%3D%22tree%22%3E%3Cpath%20d%3D%22M0%200q-4%20-42%20-1%20-62M4%200L2%20-40l16%20-22M1%20-27l-19%20-26M0%20-17l22%20-22M-5%20-29C-36%20-23%20-44%20-44%20-32%20-53Q-45%20-72%20-24%20-73Q-26%20-92%20-10%20-90Q5%20-113%2017%20-86Q34%20-85%2029%20-63Q51%20-47%2029%20-41Q28%20-24%204%20-31M-32%20-53q14%20-6%2019%207M-25%20-72q15%20-8%2019%207M5%20-74q15%20-5%2019%205M9%20-50q8%20-8%2021%20-6%22%2F%3E%3C%2Fg%3E%3C%2Fdefs%3E%3Cuse%20href%3D%22%23wing%22%20x%3D%2291%22%20y%3D%2247%22%2F%3E%3Cuse%20href%3D%22%23wing%22%20x%3D%22309%22%20y%3D%2247%22%2F%3E%3Cpath%20d%3D%22M191%20111V36l59%20-29%2059%2029v75M185%2036h130M202%2030l48%20-21%2048%2021zM190%2041h120M190%2045h120M232%20109V77a18%2018%200%200%201%2036%200v32M250%2061v47M232%2078h36M186%20111h128M178%20115h144M14%20112h163M323%20112h160M0%20117h500M72%20121h356%22%2F%3E%3Ccircle%20cx%3D%22250%22%20cy%3D%2222%22%20r%3D%225%22%2F%3E%3Cpath%20d%3D%22M196%2045h8v64h-8z%22%2F%3E%3Cpath%20d%3D%22M213%2045h8v64h-8z%22%2F%3E%3Cpath%20d%3D%22M279%2045h8v64h-8z%22%2F%3E%3Cpath%20d%3D%22M296%2045h8v64h-8z%22%2F%3E%3Cuse%20href%3D%22%23tree%22%20x%3D%2250%22%20y%3D%22112%22%2F%3E%3Cuse%20href%3D%22%23tree%22%20x%3D%22450%22%20y%3D%22112%22%2F%3E%3C%2Fsvg%3E") no-repeat 92% center/auto 96%;border-radius:10px;padding:14px}
+ #screen#screen .planning-period-bar h1{color:#fff7de!important;-webkit-text-fill-color:#fff7de!important}
+ #screen#screen .planning-period-toolbar{background:#fffcf3ed;border-radius:6px;padding:6px}
+ .estate-modes{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0}
+ #screen#screen .estate-modes button.primary,#screen#screen button.estate-date.chosen{background:#073e34!important;color:white!important;-webkit-text-fill-color:white!important}
+ .estate-split{display:grid;grid-template-columns:minmax(315px,38%) 1fr;gap:12px}
+ .estate-month,.estate-agenda{background:#fffdf8;border:1px solid #ccb47d;border-radius:10px;padding:12px;min-width:0;margin:10px 0}
+ .estate-month header,.estate-agenda header{display:flex;align-items:center;justify-content:space-between;font:21px Georgia,serif;color:#103e32;margin-bottom:10px}
+ .estate-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+ #screen#screen .estate-days button.estate-date{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;min-height:62px;padding:5px 1px;background:#fffaf0!important;border:1px solid #decda6!important;color:#093d32!important}
+ #screen#screen .estate-days button.estate-date.chosen{background:#073e34!important;color:#fff!important}
+ .estate-date span{font-size:11px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:2px solid #c69940}
+ .estate-month footer{margin-top:10px;padding:10px;background:#073e34;color:#fff3d4;border-radius:6px}
+ .estate-agenda>div{display:grid;grid-template-columns:85px 1fr 1fr 90px;gap:6px;align-items:center;border-top:1px solid #e0cfab;padding:7px 0;overflow-wrap:anywhere}
+ .estate-agenda button{white-space:normal}
+ @media(max-width:950px){.estate-split{display:block}.estate-agenda>div{grid-template-columns:1fr 1fr}.estate-days{gap:1px}.estate-month{padding:6px}.estate-modes button{min-height:40px}}
+}
