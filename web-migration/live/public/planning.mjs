@@ -45,7 +45,7 @@ let eventView="planning",folderEventId="",folderSearch="",folderYear="",folderMo
 function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
 let standaloneOrders=null,standaloneError="",archiveKind=cfg.historyKind?.()||"CCLG",archiveVenue="";
-const labels={OPM:"Operations Manager",GM:"Director",Planner:"Planner",Finance:"Finance"};
+const labels={OPM:"Operations Manager",GM:"Director",Planner:"Co-Ordinator",Finance:"Finance"};
 const readPlanning=planningReads(cfg.getProfile);
 async function api(path="/api/planning",input,method="POST"){
   // Refresh the CSRF token after same-account reauthentication, without replaying writes.
@@ -386,7 +386,7 @@ function sendEventToMenuStudio(e){
 }
 function eventDetails(e) {
   const venue=E.venueFor(state,e),tasks=cfg.eventTasks?.()||{};cfg.onSelectEvent?.({...e,venue:venue?.name||""});
-  show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Planner</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
+  show(eventLabel(e),`${e.cclg?.routingUpdates?.length?'<p class="notice warning">CCLG routing changed. Notify Operations to reprint or review supplier updates.</p>'+(allowed("plan:edit")?button("Review supplier updates","email-cclg",e.id):""):""}<p>${html(dateText(e.date,true))} · ${html(e.title||"")}</p><p><strong>Co-Ordinator</strong> ${html(nameOf(state.people,e.plannerId))}<br><strong>Contact on the day</strong> ${html(contact(e))}</p>
   <h3>Sessions</h3>${table(["Session","Guests","Hall"],e.sessions.map(s=>`<tr>${td(html(s.name))}${td(s.pax)}${td(html(s.hall||e.hall||"—"))}</tr>`).join("")||empty("No sessions added.",3))}${profileHTML(venue)}
   <h3>Unit extras</h3>${e.extras.map(x=>`<p>${html(item(x.itemId)?.name)}${x.variant?" · "+html(x.variant):""} · ${x.qty}${x.hall?" · "+html(x.hall):""}</p>`).join("")||"<p>No extras.</p>"}
   <h3>Event actions</h3><div class="actions event-task-actions">${(tasks.event||!workspaceMode)?(e.id==="62e635a0-27ec-4410-879d-b458f17ccde4"&&String(e.no)==="3"&&e.date==="2030-02-05"&&e.title==="QA TEST 2412 · Proposal workflow · DO NOT BOOK"?button("Sample print studio","sample-print-studio",e.id,"primary"):"")+button("Pro Menu Studio","menu-studio",e.id)+button("Open Event Sheet","open-event-sheet",e.id,"primary")+button("Floor Plan","event-task",e.id+"|floor"):""}${tasks.packages&&canEditEvent(e)?button("Drinks Packages","event-task",e.id+"|packages"):""}${rights.staffView!==false?button("Staffing Planner","staffing",e.id):""}${tasks.finance?button("Open Event Account","event-task",e.id+"|finance"):""}${tasks.kitchen?button("Kitchen","event-task",e.id+"|kitchen"):""}${tasks.dispatch?button("Warehouse Dispatch","event-task",e.id+"|dispatch"):""}${tasks.print?button("Menu / Label Print Studio","event-task",e.id+"|print"):""}${canEditEvent(e)?button("Edit event","edit-event",e.id)+button("Upload event sheet","event-sheet",e.id)+(canCCLG(e)?button("Build CCLG PO","cclg",e.id)+button("Linen PO","match-cclg",e.id+"|Linen")+button("Furniture PO","match-cclg",e.id+"|Furniture")+button("Ice PO","match-cclg",e.id+"|Ice"):""):""}${(role==="OPM"||editOwn(e))&&cfg.plannerPO?button(e.po?"Open Drinks PO":"Create Drinks PO","po",e.id):""}${allowed("plan:manage")?button("Move to another plan","move",e.id):""}${rights.delete&&canEditEvent(e)?button("Remove event","remove",e.id,"danger"):""}</div>`);
@@ -398,8 +398,8 @@ function editEvent(existing) {
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>v.id===x.venueId||!v.archived&&(!v.temporary||v.registered))),...(!existing?[["__new_venue__","New / one-time venue"]]:[])];
   const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
    field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
-   field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Planner",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
-   select("dayContact","Contact on the day · choose planner",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
+   field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Co-Ordinator",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
+   select("dayContact","Contact on the day · choose Co-Ordinator",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
    '<datalist id="hall-options"></datalist><datalist id="session-options"><option>Breakfast</option><option>Lunch</option><option>Reception</option><option>Dinner</option><option>Hi Tea</option><option>Late Night Snack</option></datalist>'+
    (!existing?'<div id="new-venue-entry" hidden>'+field("newVenueName","Venue name","","text",'maxlength="150"')+newVenueRegistrationMarkup({fields:state.fields,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,canRegister:rights.venueAdd===true})+'</div>':"")+
@@ -543,9 +543,9 @@ function staffingControls(e) {
  });
  return '<div class="staff-compact-header"><input type="hidden" name="agency" value="'+html(s.teamId||"")+'">'+
    select("status","Staffing status",workflowOptions("staffing",s.status),s.status)+'</div>'+
-   '<div class="staff-people"><div class="staff-person-head"><strong>Role</strong><strong>Assigned person / agency</strong><strong>Pay shift</strong><span></span></div><div class="entry additional-manager-row staff-person-row"><strong>Planner</strong>'+
-   (role==="OPM"?select("staffingPlanner","Planner",[[ "", "Use assigned Planner · "+nameOf(state.people,e.plannerId)],...lookup(state.people)],s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:"",'aria-label="Staffing Planner"')+
-   select("plannerPayShift","Pay shift",[["","Select shift"],"Single","Double"],s.plannerPay&&(!s.plannerPay.useAssigned||s.plannerPay.plannerId===e.plannerId)?s.plannerPay.shift:e.plannerId?defaultPayShift(e):"",'aria-label="Planner pay shift"'):'<span>'+html(nameOf(state.people,s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:e.plannerId))+'</span><span>'+html(s.plannerPay?.shift||"—")+'</span>')+'</div>'+
+   '<div class="staff-people"><div class="staff-person-head"><strong>Role</strong><strong>Assigned person / agency</strong><strong>Pay shift</strong><span></span></div><div class="entry additional-manager-row staff-person-row"><strong>Co-Ordinator</strong>'+
+   (role==="OPM"?select("staffingPlanner","Co-Ordinator",[[ "", "Use assigned Co-Ordinator · "+nameOf(state.people,e.plannerId)],...lookup(state.people)],s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:"",'aria-label="Staffing Planner"')+
+   select("plannerPayShift","Pay shift",[["","Select shift"],"Single","Double"],s.plannerPay&&(!s.plannerPay.useAssigned||s.plannerPay.plannerId===e.plannerId)?s.plannerPay.shift:e.plannerId?defaultPayShift(e):"",'aria-label="Co-Ordinator pay shift"'):'<span>'+html(nameOf(state.people,s.plannerPay&&!s.plannerPay.useAssigned?s.plannerPay.plannerId:e.plannerId))+'</span><span>'+html(s.plannerPay?.shift||"—")+'</span>')+'</div>'+
    '<div class="entry additional-manager-row staff-person-row"><strong>Event Manager</strong>'+select("manager","Event Manager",[["","Choose manager"],...lookup(state.managers||[])],s.managerId,'aria-label="Event manager"')+
    select("managerShift","Pay shift",["Single","Double"],s.managerId?s.managerShift||defaultPayShift(e):defaultPayShift(e),'aria-label="Manager shift"')+'<span id="manager-rate" class="muted" aria-live="polite"></span></div>'+
    '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+(s.chefAssignments?.length?s.chefAssignments:[{}]).map(x=>'<div class="staff-person-row"><strong>Chef</strong><span>'+html(x.count?[x.name,nameOf(state.teams,x.agencyId||s.teamId),x.count+" staff"].filter(Boolean).join(" · "):"Not assigned")+'</span><span>'+html(x.shift||"—")+'</span><small>Kitchen</small></div>').join("")+'</div><div class="staff-person-actions">'+button("+ Add Event Manager","add-event-manager",e.id)+(role==="OPM"?button("+ Add Chef","add-chef",e.id):"")+'</div><section id="staff-chef-editor" class="staff-chef-editor" hidden></section>'+
@@ -553,7 +553,7 @@ function staffingControls(e) {
 
    '<p class="muted"><span class="staff-inline-key staff-suggested-key">Calculated (italic)</span> · <span class="staff-inline-key staff-saved-key">Saved / edited</span> · Shift qty · Expand Target for role total.</p>'+
    '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Shift / Role","Staff","Opening","Closing","Break (min)","Labour hrs","Description","Floor Staff/Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
-   [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / planner-arranged roles",""]].map(([group,label,add])=>
+   [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / Co-Ordinator-arranged roles",""]].map(([group,label,add])=>
     '<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">'+label+' '+(group==="other"?'<select data-add-other-role aria-label="Add required role" style="border:0;background:transparent">'+options([["","Add role…"],...liveShiftRoles.filter(r=>staffGroup(r)==="other").map(r=>[r,staffRoleLabel(r)])],"")+'</select>':button(add,"add-staff-shift",e.id+"|"+group))+'</th></tr>'+grouped.filter(r=>r.group===group).map(r=>r.markup).join("")+(group==="floor"?'<tr data-floor-inline-control hidden><td colspan="9"><button type="button" data-use-floor-batches class="quiet">Use suggested floor shifts</button> <small data-floor-inline-note></small></td></tr>':"")+'</tbody><tbody id="staff-allocation-'+group+'">'+grouped.filter(r=>r.group===group).map(r=>r.extra).join("")+'</tbody>').join("")+
    (financeStaffRows(e).length?'<tbody class="staff-group"><tr class="staff-group-heading"><th colspan="9">Post-contract staff · separate labour</th></tr>'+financeStaffRows(e).map(r=>staffShiftRow(r,null,r.start&&r.end?"saved":"pending")).join("")+'</tbody>':"")+
    '<tfoot><tr><td colspan="5">Floor hrs / Bar hrs / Standard hrs / Other hrs / Finance extra hrs</td><td colspan="4"><strong id="staff-live-totals" aria-live="polite">0 / 0 / 0 / 0 / 0 hrs</strong></td></tr></tfoot></table></div>';
@@ -974,7 +974,7 @@ function reportBody({active,events,groups}=reportData(),print=false){
  const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only",reportEventType&&"Event type: "+reportEventType,reportStatus&&"Status: "+reportStatus].filter(Boolean).join(" · ");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
  if(reportKind==="event-list"){
-  const heads=["Date / day","Event","Venue","Planner","Event Manager","Floor agency","Bar agency","BF / L / D","Drinks","CCLG"];
+  const heads=["Date / day","Event","Venue","Co-Ordinator","Event Manager","Floor agency","Bar agency","BF / L / D","Drinks","CCLG"];
   const rows=events.map(e=>"<tr>"+[dateText(e.date,true),[e.no,e.title].filter(Boolean).join(" · "),E.venueFor(state,e)?.name||e.venueName,byId(state.people,e.plannerId)?.name,...eventListFields(e,state,roleAgency,E.staffCount)].map(v=>td(html(v||"—"))).join("")+"</tr>").join("");
   return scope+table(heads,rows||empty("No events match these filters.",heads.length),"planning-report compact-matrix");
  }
@@ -1006,10 +1006,10 @@ function dateControls(label){
 }
 function viewFilters(compact=false){
  return select("venue-filter",compact?"Venue":"Filter by venue",[["","All venues"],...lookup(state.venues)],venueFilter,'id="plan-venue-filter"')+
-  (role==="Planner"?"":select("planner-filter",compact?"Planner":"Filter by planner",[["","All planners"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"'));
+  (role==="Planner"?"":select("planner-filter",compact?"Co-Ordinator":"Filter by Co-Ordinator",[["","All Co-Ordinators"],...lookup(state.people)],plannerFilter,'id="plan-planner-filter"'));
 }
 let reportOpened=false;
-const reportDescriptions={"event-list":"Daily events, teams, meal numbers, drinks and CCLG",packages:"Events grouped by selected drinks package",suppliers:"Supplier allocations by service",planners:"Events assigned to each planner",venues:"Event allocation by venue","event-types":"Events grouped by event type",staffing:"Events allocated to staffing agencies",managers:"Single and double manager shifts","agency-labour":"Recorded staffing hours by agency"};
+const reportDescriptions={"event-list":"Daily events, teams, meal numbers, drinks and CCLG",packages:"Events grouped by selected drinks package",suppliers:"Supplier allocations by service",planners:"Events assigned to each Co-Ordinator",venues:"Event allocation by venue","event-types":"Events grouped by event type",staffing:"Events allocated to staffing agencies",managers:"Single and double manager shifts","agency-labour":"Recorded staffing hours by agency"};
 const reportSymbols={packages:"◈",suppliers:"▣",planners:"▤",venues:"⌂","event-types":"◇",staffing:"◎",managers:"♙","agency-labour":"◷"};
 function selectReport(id){
  if(!canReport()||!reportViews().some(([value])=>value===id))return false;
@@ -1084,7 +1084,7 @@ function orderSummary(e,kind){
 
 
 function batchAssign(picked){
- const names={floorAgency:"Floor agency",barAgency:"Bar agency",barLead:"Bar team lead",plannerId:"Planner",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
+ const names={floorAgency:"Floor agency",barAgency:"Bar agency",barLead:"Bar team lead",plannerId:"Co-Ordinator",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
  const fields=rights.batchFields||[];
  if(!fields.length)return;
  const events=picked||visiblePlanEvents(filteredPeriodEvents(viewPeriod())).filter(canEditEvent);
@@ -1093,7 +1093,7 @@ function batchAssign(picked){
  const initialRevision=revision;
  const eventRows=events.map(e=>'<tr>'+td('<input type="checkbox" name="batchEvent" '+(picked?'checked ':'')+'value="'+html(e.id)+'" aria-label="Select event '+html(e.no)+'">')+td(html(dateText(e.date)))+td(html(e.no))+td(html(E.venueFor(state,e)?.name||""))+td(html(byId(state.people,e.plannerId)?.name||"Unassigned"))+'</tr>').join("");
  const markup='<p>Select events in the current filtered planning view (up to 200), then choose one or more allocations. Blank allocation controls leave the field unchanged.</p><div class="tools"><label><input type="checkbox" id="batch-select-all"> Select all visible events</label></div>'+
- table(["Select","Date","Event No","Venue","Planner"],eventRows,"compact-weekly")+
+ table(["Select","Date","Event No","Venue","Co-Ordinator"],eventRows,"compact-weekly")+
  '<h3>Allocation fields</h3>'+fields.map(k=>select("batch_"+k,names[k],[["","No change"],...choices(k)],"")).join("")+
  '<p class="notice">Fill empty allocations only by default. Confirmed bookings, saved supplier POs and approved events are protected.</p>'+
  (rights.batchOverwrite?'<label><input type="checkbox" name="batchOverwrite"> Replace existing unlocked allocations</label>':"");
@@ -1115,7 +1115,7 @@ function batchAssign(picked){
    try{
     const selected=state.selected;
     const saved=await api("/api/planning/batch-assign",{...input,action:"apply",reviewKey:result.reviewKey});
-    load(saved,selected);close();await renderSelected();say(saved.changedEvents+" events updated · "+saved.changedFields+" allocation changes.");changes?.postMessage("planning-updated");
+    load(saved,selected);close();await renderSelected();say(saved.changedEvents+" events updated · "+saved.changedFields+" allocation changes. "+(saved.mailOutcomes||[]).map(x=>x.status+" · "+x.message).join(" | "));changes?.postMessage("planning-updated");
    }catch(e){failure(e.message);}
    finally{busy=false;}
   },{save:"Apply "+result.changedFields+" changes",extra:button("Back to selection","batch-assign")});
@@ -1187,7 +1187,7 @@ function planViewV2() {
   const planById=new Map(state.plans.map(x=>[x.id,x])),peopleById=new Map(state.people.map(x=>[x.id,x.name]));
   const monthTotals=new Map();
   if(PMode==="year")for(const e of periodEvents){const key=e.date.slice(0,7),total=monthTotals.get(key)||{count:0,pax:0};total.count++;total.pax+=e.sessions.reduce((a,x)=>a+Number(x.pax||0),0);monthTotals.set(key,total);}
-  const heads=["Date / event","Event No","Venue / planner","Planner","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","Linen","Ice","Furniture","Dispatch"];
+  const heads=["Date / event","Event No","Venue / Co-Ordinator","Co-Ordinator","PAX","Staff Nos","Bar staff","Staff calc","Actual floor hrs","Drinks","CCLG","Linen","Ice","Furniture","Dispatch"];
   if(rights.delete)heads.push("Delete");
   let previousDay;
   const row=e=>{
@@ -1256,7 +1256,7 @@ function bookingV2(e,k) {
   const explicit=b.userSet||b.status!=="Not required",current=explicit?b.status:M.bookingDefault(state,e,k);
   const note=k==="Furniture"?"Furniture uses a separate supplier and PO. Dry Hire venues do not provide CCLG or furniture.":k==="Linen"?"Linen uses the assigned CCLG supplier by default but keeps its own PO status. Change supplier to override.":k==="Ice"?"Choose Raga-Unit, Venue provided or an ICE supplier. Unit ice is dispatched without a warehouse stock count.":"Check the venue facilities and select the CCLG supplier.";
   const iceReview=k==="Ice"?E.iceAvailabilityReview(e,E.venueFor(state,e)):null;
-  const iceNotice=iceReview?.halls.length?`<p class="notice warning">${html(iceReview.label)} · ${html(iceReview.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | "))}. Enter cubed and crushed ice bags separately in Ice PO; Planner reviews any additional charge.</p>`:"";
+  const iceNotice=iceReview?.halls.length?`<p class="notice warning">${html(iceReview.label)} · ${html(iceReview.halls.map(h=>(h.hall||"Unassigned hall")+": "+h.status).join(" | "))}. Enter cubed and crushed ice bags separately in Ice PO; Co-Ordinator reviews any additional charge.</p>`:"";
   const choices=[["","No supplier"],...(k==="Ice"?[["Warehouse / Unit","Raga-Unit"],["Venue provided","Venue provided"]]:[]),...(k==="Linen"?[["__inherit__","Use CCLG supplier (default)"]]:[]),...M.contactsFor(state,type).map(x=>[x.name,x.name])];
   if(b.supplier&&!choices.some(x=>x[0]===b.supplier))choices.push([b.supplier,b.supplier+" (saved)"]);
   if(!canEditEvent(e)){show(title,`<p>${flag(bookingLabel(e,k))} · ${html(b.supplier||"No supplier assigned")}</p>${profile}<p>${html(note)}</p>${iceNotice}`);return;}
@@ -1682,7 +1682,7 @@ function drinkPackages(e) {
 function eventSheetPanel(preferred) {
   if(!canEditEvent(preferred))return;
   const W=globalThis.WeeklyImport;
-  show("Upload event sheet",'<p>Choose the planner’s Word event sheet to update an existing event.</p>'+
+  show("Upload event sheet",'<p>Choose the Co-Ordinator’s Word event sheet to update an existing event.</p>'+
     fields(field("event-sheet-file","Word event sheet","","file",'id="event-sheet-file" accept=".docx"'))+
     '<div id="event-sheet-review" aria-live="polite"></div>');
   const file=$("event-sheet-file"),view=$("event-sheet-review");
@@ -1763,11 +1763,11 @@ function renderImport(rows){
    ${rows.map((r,i)=>`<section class="panel import-row" data-import-row="${i}"><h3>Row ${r.row} · ${html(r.ref||r.venueText||"Booking")}</h3>
     ${r.notices.length?`<p class="notice warning">${html(r.notices.join(" · "))}</p>`:""}
     ${r.venueSuggestions.length?`<p class="muted">Venue suggestions: ${html(r.venueSuggestions.join(", "))}</p>`:""}
-    ${r.plannerText?`<p class="muted">Original planner: ${html(r.plannerText)}${r.plannerSuggestions.length?" · Suggested: "+html(r.plannerSuggestions.join(", ")):""}</p>`:""}
+    ${r.plannerText?`<p class="muted">Original Co-Ordinator: ${html(r.plannerText)}${r.plannerSuggestions.length?" · Suggested: "+html(r.plannerSuggestions.join(", ")):""}</p>`:""}
     ${fields(field("source-venue","Source venue",r.venueText)+
      select("venue","Match venue",[["","Choose"],...lookup(state.venues.filter(v=>!v.archived&&(!v.temporary||v.registered))),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId)+
      field("date","Event date · original "+r.dateRaw,r.date,"date")+field("hall","Hall",r.hall)+
-     select("planner","Planner",[["","Unassigned"],...lookup(state.people)],r.plannerId)+
+     select("planner","Co-Ordinator",[["","Unassigned"],...lookup(state.people)],r.plannerId)+
      field("title","Client / event name",r.title)+field("arrivalTime","Event arrival time",r.arrivalTime,"time")+
      select("drinkPackage","Dinner drinks package",[["","Unchanged"],...M.importPackages],r.drinkPackage)+
      supplyFields.map(([key,label,type])=>select(key,label,[["","Unchanged"],...M.contactsFor(state,type).map(x=>[x.name,x.name])],r[key])).join("")+Object.entries(r.counts).map(([k,v])=>field(k,k+" guests",v===null?"":v)).join("")+
@@ -1822,8 +1822,8 @@ function renderImport(rows){
 }
 function register(kind){
   if(kind==="Users"){
-    return `<h1>Planning access</h1><p class="notice">Legacy Planner access profiles: Planner with PO access, or Planner restricted to Planning. Planning-only accounts can edit their assigned events but cannot access purchase orders. Use Master Settings → Roles & Permissions to configure the two Planner profiles.</p>`+
-      table(["Account","Existing role","Planning access"],state.users.map(x=>`<tr>${td(html(x.username))}${td(html(x.role))}${td(x.role==="Standard user"?`<select aria-label="Planning role for ${html(x.username)}" data-member="${html(x.id)}">${options([["","Planner · Planning + PO"],["GM","Director · Planning only"],["Planner","Planner · Planning only (no PO)"]],x.planning_role)}</select>`:x.role==="Admin"?"Operations Manager":"No planning access")}</tr>`).join(""));
+    return `<h1>Planning access</h1><p class="notice">Legacy Co-Ordinator access profiles: Co-Ordinator with PO access, or Co-Ordinator restricted to Planning. Planning-only accounts can edit their assigned events but cannot access purchase orders. Use Master Settings → Roles & Permissions to configure the two Co-Ordinator profiles.</p>`+
+      table(["Account","Existing role","Planning access"],state.users.map(x=>`<tr>${td(html(x.username))}${td(html(x.role))}${td(x.role==="Standard user"?`<select aria-label="Planning role for ${html(x.username)}" data-member="${html(x.id)}">${options([["","Co-Ordinator · Planning + PO"],["GM","Director · Planning only"],["Planner","Co-Ordinator · Planning only (no PO)"]],x.planning_role)}</select>`:x.role==="Admin"?"Operations Manager":"No planning access")}</tr>`).join(""));
   }
   if(kind==="Staff"){
     const audit=state.staffingDirectoryAudit||{missingAgencies:[],missingManagers:[],legacy:[]};
@@ -2076,7 +2076,7 @@ function matrixSettings(){
  const transport='<label><input type="checkbox" name="batchEnabled" '+(batch.enabled?"checked":"")+'> Enable floor batch suggestions</label>'+table(["Rule","Value"],batchRows.map(([label,key])=>'<tr>'+td(html(label))+td('<input type="number" min="0" step="any" name="batch'+key+'" value="'+html(batch[key]??"")+'">')+'</tr>').join(""))+table(["Transport","Time=capacity (24:30 means next day)"],["arrivals","departures"].map(key=>'<tr>'+td(html(key))+td('<input name="batch'+key+'" value="'+html(transportText(batch[key]))+'">')+'</tr>').join(""));
  const counterGrid='<h3>Dinner buffet, thali &amp; Live Station</h3><p>Counter staff are included in the floor total. A manual count replaces the suggested number of counters.</p>'+table(["Rule","Default"],[["Guests per counter","counterGuests"],["Staff per counter","counterTeam"],["Live Station staff per counter","liveStationTeam"],["Floor support per extra counter","extraCounterSupport"],["Fixed setup minutes","counterSetupMinutes"],["Fixed clearance minutes","counterClearMinutes"]].map(([label,key])=>"<tr>"+td(label)+td(num(key))+"</tr>").join(""),"compact-matrix");
  const panels=[["requirements","Staff requirements",grid+counterGrid+"<h3>Session ratio choices</h3>"+ratioTable],["timing","Shift & timing",'<p class="muted">Unchecked roles retain their existing timing behaviour. Custom rules affect suggestions only; missing anchors require review. Offsets and limits use 30-minute steps.</p>'+timing],["bands","Bar staffing",bandTable],["transport","Transport & breaks",transport]];
- return '<h2>Staffing calculation matrix</h2><form id="matrix-settings"><div class="tools compact-plan-filters">'+panels.map(([id,label])=>'<button type="button" data-staff-matrix-tab="'+id+'" aria-pressed="'+(staffMatrixTab===id)+'" class="'+(staffMatrixTab===id?"primary":"secondary")+'">'+label+'</button>').join("")+'</div><div class="tools formula-fields"><label>Test PAX <input name="sampleGuests" type="number" min="1" max="100000" value="200" required></label><label>Counters <input name="sampleCounters" type="number" min="1" max="1000" placeholder="Auto"></label><label>Tables <input name="sampleTables" type="number" min="1" max="10000" value="20" required></label><label>Venue tier <select name="sampleTier"><option>Regular</option><option>Premium</option></select></label></div>'+panels.map(([id,label,body])=>'<section class="staff-formula-panel" data-staff-matrix-panel="'+id+'" '+(staffMatrixTab===id?"":"hidden")+'>'+body+'</section>').join("")+'<div id="staff-matrix-preview" aria-live="polite"></div><div class="actions"><button class="primary">Save all formula changes</button></div><p class="muted">Configuration changes do not rewrite saved staffing allocations. Roles without existing automatic headcount rules remain manual.</p></form>';
+ return '<h2>Staffing calculation matrix</h2><form id="matrix-settings"><div class="tools compact-plan-filters">'+panels.map(([id,label])=>'<button type="button" data-staff-matrix-tab="'+id+'" aria-pressed="'+(staffMatrixTab===id)+'" class="'+(staffMatrixTab===id?"primary":"secondary")+'">'+label+'</button>').join("")+'</div><div class="tools formula-fields"><label>Test guest count <input name="sampleGuests" type="number" min="1" max="100000" value="200" required></label><label>Counters <input name="sampleCounters" type="number" min="1" max="1000" placeholder="Auto"></label><label>Tables <input name="sampleTables" type="number" min="1" max="10000" value="20" required></label><label>Venue tier <select name="sampleTier"><option>Regular</option><option>Premium</option></select></label></div>'+panels.map(([id,label,body])=>'<section class="staff-formula-panel" data-staff-matrix-panel="'+id+'" '+(staffMatrixTab===id?"":"hidden")+'>'+body+'</section>').join("")+'<div id="staff-matrix-preview" aria-live="polite"></div><div class="actions"><button class="primary">Save all formula changes</button></div><p class="muted">Configuration changes do not rewrite saved staffing allocations. Roles without existing automatic headcount rules remain manual.</p></form>';
 }
 function readStaffMatrix(form){
  const data=new FormData(form),raw=Object.fromEntries(data),ratioOptions={},timingRules={};
@@ -2142,21 +2142,30 @@ function cclgFormulaSettings(){
  }).join("")+'</tr>').join("")).join("");
  return '<h2>CCLG formula matrix</h2><div class="tools compact-plan-filters">'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
  '<label>Search <input data-matrix-control="search" value="'+html(formulaScope.search)+'" placeholder="Item or code"></label>'+select("matrix-category","Category",[["","All categories"],...cats],formulaScope.category,'data-matrix-control="category"')+
- matrixFilters(formulaScope,select)+'<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Formula + quantity"],["formula","Formula"],["qty","Quantity"]],formulaScope.display,'data-matrix-control="display"')+
- '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Editing a quantity replaces that cell’s rule using the selected scale. Clear to inherit. Whole-meal rules override course totals.</p>'+
+ matrixFilters(formulaScope,select)+'<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Quantity and explanation"],["formula","Advanced formulas"],["qty","Quantity only"]],formulaScope.display,'data-matrix-control="display"')+
+ '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Enter the quantity needed for the guest or table count above. Clear it to restore the default. Whole-meal rules take priority over course quantities. Choose Advanced formulas to edit the calculation directly.</p>'+
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
 }
 
 
 mountMatrixEditor(host,formulaScope,{plateCount:key=>matrixValue(key,effectiveMatrixRules()).quantity});
+function plainEquipment(basis){
+ const raw=String(basis).replace(/^Built-in · /,"").trim();
+ const m=/^(GST|TBL)(?:([+/*X-])(\d+)(%)?)?$/.exec(raw.replace(/\s/g,""));
+ if(!m)return raw==="Built-in service rules"?"Based on meal and service options":raw.replaceAll("GST","Guests").replaceAll("TBL","Tables");
+ const unit=m[1]==="GST"?"guests":"tables",n=m[3];
+ if(!n)return "One per "+unit.slice(0,-1);
+ if(m[4])return (m[2]==="/"?n:Number(100)+(m[2]==="+"?1:-1)*Number(n))+"% of "+unit+", rounded up";
+ return m[2]==="/"?"One per "+n+" "+unit+", rounded up":m[2]==="+"?"One per "+unit.slice(0,-1)+" plus "+n+" extra":n+" per "+unit.slice(0,-1);
+}
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
  let rules;
  try{rules=effectiveMatrixRules();}catch(e){status.textContent=e.message;return;}
  for(const input of area.querySelectorAll("[data-matrix-key]")){
   const key=input.dataset.matrixKey;
-  try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");if(out!==document.activeElement){out.value=String(result.quantity);out.setCustomValidity("");}out.title=result.basis;input.parentElement.querySelector(".matrix-basis").textContent=result.basis;input.parentElement.dataset.changed=String(formulaEdits.has(key));}
+  try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");if(out!==document.activeElement){out.value=String(result.quantity);out.setCustomValidity("");}const words=plainEquipment(result.basis);out.title=words;input.parentElement.querySelector(".matrix-basis").textContent=words+" → "+result.quantity+" needed";input.parentElement.dataset.changed=String(formulaEdits.has(key));}
   catch(e){input.setCustomValidity(e.message);}
  }
  status.textContent=formulaEdits.size+" unsaved formula changes.";
