@@ -42,14 +42,14 @@ export function drinksCard(doc,p,selected,session="",mixers=true){
  return card;
 }
 
-export const drinksCardStyle=`.raga-guest-card,.raga-package-menu-layout .raga-package-menu-main{box-sizing:border-box;min-width:0;overflow-wrap:anywhere;text-align:center;padding:26px 19px!important;background:radial-gradient(ellipse at 85% 0%,#22584d,#073d34 65%,#052d29)!important;color:#fff7de!important;border-radius:13px;outline:1px solid #c4a265;outline-offset:-8px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-.raga-guest-card small,.raga-package-menu-main .raga-package-menu-brand{display:block;color:#eed197!important;letter-spacing:.045em;font:12px/1.5 Arial,sans-serif}
+export const drinksCardStyle=`.raga-guest-card,.raga-package-menu-layout .raga-package-menu-main{box-sizing:border-box;min-width:0;overflow-wrap:anywhere;text-align:center;padding:26px 19px!important;background:#fffaf0!important;color:#30291f!important;border-radius:13px;outline:1px solid #c4a265;outline-offset:-8px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.raga-guest-card small,.raga-package-menu-main .raga-package-menu-brand{display:block;color:#79541c!important;letter-spacing:.045em;font:12px/1.5 Arial,sans-serif}
 .raga-guest-card small:first-child{letter-spacing:3px;font-size:10px}
-.raga-guest-card h3,.raga-package-menu-layout .raga-package-menu-main h3{font:normal 29px/1.2 Georgia,serif!important;color:#fffaeb!important;margin:8px 0!important}
+.raga-guest-card h3,.raga-package-menu-layout .raga-package-menu-main h3{font:normal 29px/1.2 Georgia,serif!important;color:#533914!important;margin:8px 0!important}
 .raga-guest-card section,.raga-package-menu-main .raga-menu-category{background:transparent!important;border:0!important;margin:12px 0 0;padding:0;break-inside:avoid}
-.raga-guest-card section:first-of-type:before{content:"──── ✧ ────";color:#debe7e}
-.raga-guest-card h4,.raga-package-menu-main .raga-menu-category h4{font:italic 19px/1.2 Georgia,serif!important;color:#f4d595!important;margin:9px 0 3px!important;text-align:center}
-.raga-guest-card p,.raga-package-menu-main p,.raga-package-menu-main section strong{font:16px/1.42 Georgia,serif!important;color:#fff7e6!important;margin:4px 0!important}
+.raga-guest-card section:first-of-type:before{content:"──── ✧ ────";color:#977338}
+.raga-guest-card h4,.raga-package-menu-main .raga-menu-category h4{font:italic 19px/1.2 Georgia,serif!important;color:#724c13!important;margin:9px 0 3px!important;text-align:center}
+.raga-guest-card p,.raga-package-menu-main p,.raga-package-menu-main section strong{font:16px/1.42 Georgia,serif!important;color:#30291f!important;margin:4px 0!important}
 .drinks-picker .dp-premium-layout,.raga-sales-drinks{container-type:inline-size;background:#f8f5ee;border:1px solid #e4dac3;border-radius:12px;padding:10px;gap:12px;min-width:0}
 .drinks-picker .dp-premium-layout .dp-premium-main,.drinks-picker .dp-premium-layout .dp-premium-side{min-width:0;background:#fffefa;border:1px solid #e4dac3;border-radius:10px;padding:10px}
 .drinks-picker .dp-premium-main .dp-menu-brand,.raga-sales-drinks>h3{display:block;text-align:center;color:#ffdea0!important;background:linear-gradient(110deg,#07392f,#20594c);padding:16px;border-radius:8px;letter-spacing:.15em;font:16px Georgia,serif;margin:0 0 10px}
@@ -81,7 +81,7 @@ export const drinksCardStyle=`.raga-guest-card,.raga-package-menu-layout .raga-p
 .drinks-picker .dp-next{background:#10483e!important;color:#fff8df!important;padding:10px 16px;border-radius:7px;margin:10px 0}
 @media(max-width:740px){.drinks-picker.dp-client-cards .dp-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.drinks-picker.dp-client-cards .dp-tier-grid .dp-tier strong{font-size:16px}.drinks-picker.dp-client-cards .dp-tier-grid .dp-tier small{display:none}.drinks-picker.dp-client-cards .dp-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-.raga-guest-card>button{background:transparent!important;color:#fff2ca!important;border:1px solid #cfac67!important;padding:8px 16px;border-radius:8px;margin-top:14px;cursor:pointer}
+.raga-guest-card>button{background:transparent!important;color:#533914!important;border:1px solid #cfac67!important;padding:8px 16px;border-radius:8px;margin-top:14px;cursor:pointer}
 .raga-card-print{display:none!important}
 @media print{body:has(>.raga-card-print)>:not(.raga-card-print){display:none!important}body>.raga-card-print{display:block!important;width:100%;max-width:155mm;margin:auto}body:has(>.raga-card-print){overflow:visible!important;height:auto!important}}
 .dp-client-cards>h3{position:relative}.dp-emblem{position:absolute;right:3%;top:50%;transform:translateY(-50%);line-height:0}
@@ -533,7 +533,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      }
      if(p.included?.length){const section=make("section");section.className="raga-menu-category";section.append(make("h4","Included extras"),make("p",p.included.join(" · ")));main.append(section);}
      if(p.notes){const note=make("p",packageTerms(p));note.style.textAlign="center";main.append(note);}
-     button(main,"Print / Save PDF",()=>{const popup=window.open("","_blank");if(!popup){say("Allow pop-ups to print the package.");return;}popup.opener=null;const d=popup.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Drinks package</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}h3,small{display:block;text-align:center}section{break-inside:avoid}h4{margin-bottom:4px}article{padding:12mm;background:#083e35;color:#fff6dd;text-align:center;border:4px double #cca760;print-color-adjust:exact;-webkit-print-color-adjust:exact}h3{font:28pt Georgia}h4{font:italic 16pt Georgia;color:#f4d595}@media print{button{display:none}}</style></head><body></body></html>');d.close();const copy=d.importNode(main,true);copy.querySelectorAll("button").forEach(n=>n.remove());d.body.append(copy);const print=d.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();d.body.append(print);});
+     button(main,"Print / Save PDF",()=>{const popup=window.open("","_blank");if(!popup){say("Allow pop-ups to print the package.");return;}popup.opener=null;const d=popup.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Drinks package</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}h3,small{display:block;text-align:center}section{break-inside:avoid}h4{margin-bottom:4px}article{padding:12mm;background:#fffaf0;color:#30291f;text-align:center;border:4px double #cca760;print-color-adjust:exact;-webkit-print-color-adjust:exact}h3{font:28pt Georgia}h4{font:italic 16pt Georgia;color:#724c13}@media print{button{display:none}}</style></head><body></body></html>');d.close();const copy=d.importNode(main,true);copy.querySelectorAll("button").forEach(n=>n.remove());d.body.append(copy);const print=d.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();d.body.append(print);});
     }
     for(const type of ["alcohol","soft"]){
      if(browseType&&browseType!==type)continue;

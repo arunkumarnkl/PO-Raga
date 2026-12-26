@@ -67,6 +67,7 @@ export function renderDishGrid(rows,{canEdit=false,canDelete=false,onSave,onDele
 
 // Decorative styles do not change menu identity, recipe links or printed allergen rules.
 export const foodCardThemes=[
+ {name:"Ivory & Gold",ink:"#30291f",accent:"#b5904b",paper:"#fffaf0",pattern:"fan"},
  {name:"Peacock",ink:"#125a59",accent:"#ae7b32",paper:"#e9f6f2",pattern:"fan"},
  {name:"Marigold",ink:"#984415",accent:"#d09a2d",paper:"#fff4df",pattern:"petal"},
  {name:"Royal Plum",ink:"#593570",accent:"#b28a51",paper:"#f5edf9",pattern:"arch"},
@@ -74,10 +75,10 @@ export const foodCardThemes=[
  {name:"Rose Garden",ink:"#913f59",accent:"#b28a51",paper:"#fceef0",pattern:"petal"},
  {name:"Olive",ink:"#4e682d",accent:"#b09353",paper:"#f1f5e6",pattern:"arch"}
 ];
-export function foodCardTheme(menu,selection="auto"){
+export function foodCardTheme(menu,selection="Ivory & Gold"){
  const chosen=foodCardThemes.find(t=>t.name===selection);if(chosen)return chosen;
  const key=String(menu.code||menu.id||menu.title||"");let hash=0;for(const char of key)hash=(Math.imul(hash,31)+char.codePointAt(0))>>>0;
- return foodCardThemes[hash%foodCardThemes.length];
+ return foodCardThemes[1+hash%(foodCardThemes.length-1)];
 }
 export function cardDeclaration(row,lookup,workbook){
  const d=lookup.get(row.dishId);
@@ -91,7 +92,7 @@ export function setCardNote(note,value){
  note.replaceChildren();
  const part=(text,color)=>{
   const span=note.ownerDocument.createElement("span");
-  span.style.color=color;span.textContent=text;note.append(span);
+  span.className=color==="#8b1e20"?"food-declared":"food-precaution";span.style.color=color;span.textContent=text;note.append(span);
  };
  part(" · "+main,"#8b1e20");
  if(may.length)part(" · MC: "+may.join(" · MC: "),"#704600");
@@ -169,7 +170,7 @@ export async function linkCardRows(call,code,selected){
 }
 export function mountFoodRecipeBook({call,$,say}){
  let canEdit=false,expanded="",dishAccess={canEdit:false,canDelete:false},loadEpoch=0;
- let dishes=[],menus=[],loaded=false,mode="menus",search="",cardDesign="auto";const openReviews=new Set();
+ let dishes=[],menus=[],loaded=false,mode="menus",search="",cardDesign="Ivory & Gold";const openReviews=new Set();
  const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;};
  const root=()=>$("food-recipe-results");
  const filter=()=>$("food-recipe-filter");
