@@ -422,7 +422,7 @@ async function route(request,env){
   if(method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
   if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   let templates;try{templates=validateManualTemplates(await body(request,12000));}catch{return fault(422,"INVALID_MANUAL_TEMPLATE");}
-  await env.DB.prepare("INSERT INTO manual_whatsapp_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=CASE WHEN json_type(po_email_templates.templates,'$.welcome')='object' THEN json_set(excluded.templates,'$.welcome',json_extract(po_email_templates.templates,'$.welcome')) ELSE excluded.templates END,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,new Date().toISOString()).run();
+  await env.DB.prepare("INSERT INTO manual_whatsapp_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=excluded.templates,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,new Date().toISOString()).run();
   return json({ok:true,templates});
  }
  if(path==="/api/po/email-templates"){
@@ -433,7 +433,7 @@ async function route(request,env){
   let templates;
   const input=await body(request,24576);
   try{templates=validateTemplates(input);}catch{return fault(422,"INVALID_MAIL_TEMPLATE");}
-  await env.DB.prepare("INSERT INTO po_email_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=excluded.templates,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,now()).run();
+  await env.DB.prepare("INSERT INTO po_email_templates(singleton,templates,updated_by,updated_at) VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET templates=CASE WHEN json_type(po_email_templates.templates,'$.welcome')='object' THEN json_set(excluded.templates,'$.welcome',json_extract(po_email_templates.templates,'$.welcome')) ELSE excluded.templates END,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(JSON.stringify(templates),session.id,now()).run();
   return json({ok:true,templates});
  }
  if(path==="/api/po/workspace-settings"){
