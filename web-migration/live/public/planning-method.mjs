@@ -71,7 +71,7 @@ const aliases={eventId:["event id"],
   reception:["heads reception","reception guest nos","reception guests","reception pax","reception"],
   pax:["pax","guests","headcount","guest count","guest numbers","number of guests"],
   ref:["event reference","booking reference","reference","event ref","booking ref"],
-  planner:["planner","planner name","sold by","event planner","contact on the day"],
+  planner:["co-ordinator","coordinator","planner","planner name","sold by","event planner","contact on the day"],
   title:["client name","event name","event title","client"],
   hall:["hall","hall name","room","function room"],
   hire:["venue hire","hire type","venue hire type"],
@@ -128,7 +128,7 @@ function suggest(list,value) {
   const near=list.map(x=>({x,d:distance(key,norm(x.name))})).filter(x=>x.d<=Math.max(1,Math.min(5,Math.floor(key.length*.32)))).sort((a,b)=>a.d-b.d).slice(0,4).map(x=>x.x);
   return {exact:exact.length===1?exact[0]:null,near};
 }
-const supplementalFields={planner:"Planner",arrivalTime:"Arrival time",drinkPackage:"Drinks package",drinkSupplier:"Drinks supplier",iceSupplier:"Ice supplier",linenSupplier:"Linen supplier",ccgSupplier:"CCLG supplier"};
+const supplementalFields={planner:"Co-Ordinator",arrivalTime:"Arrival time",drinkPackage:"Drinks package",drinkSupplier:"Drinks supplier",iceSupplier:"Ice supplier",linenSupplier:"Linen supplier",ccgSupplier:"CCLG supplier"};
 function supplementalRows(sheet){
  const header=sheet.rows.findIndex((row,i)=>{
   if(i>=40)return false;
@@ -174,7 +174,7 @@ function reconcileImport(s,rows,supplement=[]){
   if(v.planner){
    const match=suggest(s.people,v.planner);
    Object.assign(row,{plannerText:v.planner,plannerId:match.exact?.id||"",plannerSuggestions:match.near.map(x=>x.name)});
-   if(!match.exact&&!row.notices.includes("Confirm planner"))row.notices.push("Confirm planner");
+   if(!match.exact&&!row.notices.includes("Confirm Co-Ordinator"))row.notices.push("Confirm Co-Ordinator");
   }
   row.arrivalTime=importedArrival(v.arrivalTime||"");
   if(v.arrivalTime&&!row.arrivalTime)row.notices.push("Check arrival time: "+v.arrivalTime);
@@ -208,7 +208,7 @@ return sheet.rows.slice(header+1).flatMap((r,i)=>{
   if(!venueText)notices.push("Venue missing");
   else if(!vs.exact)notices.push(vs.near.length?"Check venue spelling":"Venue not in database");
   if(!date)notices.push("Correct the event date");
-  if(get("planner")&&!ps.exact)notices.push("Confirm planner");
+  if(get("planner")&&!ps.exact)notices.push("Confirm Co-Ordinator");
   const counts=Object.fromEntries(Object.entries(sessionRaw).map(([k,v])=>{
     const n=pax(v);if(Number.isNaN(n))notices.push("Correct "+k+" guests");
     return [k,Number.isNaN(n)?v:n];
@@ -244,7 +244,7 @@ for(const row of [...approved].sort((a,b)=>a.date.localeCompare(b.date)||a.row-b
   if(!E.parseDay(row.date))failure("enter a valid date.");
   if(!Object.values(row.counts).every(x=>x===null||Number.isInteger(x)&&x>=0&&x<=100000))failure("correct the guest count.");
   if(row.action==="add"&&!Object.values(row.counts).some(x=>x!==null))failure("enter at least one guest count.");
-  if(row.plannerId&&!work.people.some(x=>x.id===row.plannerId))failure("choose a saved planner or leave it unassigned.");
+  if(row.plannerId&&!work.people.some(x=>x.id===row.plannerId))failure("choose a saved Co-Ordinator or leave it unassigned.");
   let v=work.venues.find(x=>x.id===row.venueId);
   if(row.venueId==="__once__"){
     if(!norm(row.venueText))failure("enter the one-time venue name.");
