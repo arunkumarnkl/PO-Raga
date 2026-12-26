@@ -269,7 +269,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    root.querySelector(".workFilter")?.addEventListener("change",ev=>{taskEvent=ev.target.value;renderTasks()});
    return
   }
-  if(!view){html+='<p>No accessible events.</p>';mount();return}
+  if(!view){html+='<section class="estate-empty"><small>EVENT OVERVIEW</small><h3>No accessible events.</h3><p>Department progress and approvals will appear here when an event is assigned to your account.</p>'+button("View my tasks",()=>openWork("tasks"))+'</section>';mount();return}
   const e=view.event;
   const groups=groupPortfolioTasks(tasks);
   const booking=view.booking;
@@ -277,7 +277,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   if(view.dispatch)steps.push(["Current dispatch list printed",view.dispatch==="Printed"]);
   const total=tasks.length+steps.length,count=tasks.filter(done).length+steps.filter(x=>x[1]).length;
   const percent=total?Math.round(100*count/total):0;
-  html+='<section class="workHero"><div><small>EVENT · '+esc(e.no)+'</small><h3>'+esc(e.venue)+'</h3><span>'+esc(date(e.date))+' · '+count+' of '+total+' checks resolved</span></div><div><strong>'+percent+'%</strong><progress max="100" value="'+percent+'"></progress></div><label>Choose event<select id="portfolio-event-select">'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===eventId?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select></label></section>';
+  html+='<section class="workHero"><div><small>EVENT · '+esc(e.no)+'</small><h3>'+esc(e.venue)+'</h3><span>'+esc(date(e.date))+' · '+count+' of '+total+' checks resolved</span></div><div class="estate-score" style="--score:'+percent+'%"><strong>'+percent+'%</strong><progress max="100" value="'+percent+'"></progress></div><label>Choose event<select id="portfolio-event-select">'+events.map(v=>'<option value="'+esc(v.id)+'"'+(v.id===eventId?' selected':'')+'>'+esc(v.no+" · "+date(v.date)+" · "+v.venue)+'</option>').join("")+'</select></label></section>';
   const flow=view.workflow,missing=events.filter(x=>x.needsPlanner);
   if(missing.length)html+='<div class="workTabs"><label>Assign planner queue · '+missing.length+'<select id="workflow-queue"><option value="">Choose event across all dates</option>'+missing.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===e.id?' selected':'')+'>'+esc([x.no,date(x.date),x.venue].join(" · "))+'</option>').join("")+'</select></label></div>';
   if(flow){
