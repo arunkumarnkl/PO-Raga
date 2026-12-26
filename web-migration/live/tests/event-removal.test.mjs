@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {archiveEventRemoval,inspectEventRemoval,restoreEventRemoval} from "../event-removal.mjs";
+import {publicRemovalPreview,archiveEventRemoval,inspectEventRemoval,restoreEventRemoval} from "../event-removal.mjs";
 const migration=readFileSync(new URL("../migrations/20261217_event_removal_archive.sql",import.meta.url),"utf8");
 function fixture(){
  const sqlite=new DatabaseSync(":memory:");
@@ -15,7 +15,7 @@ function fixture(){
  CREATE TABLE ops_event_section_release(event_id TEXT,state TEXT);
  CREATE TABLE ops_operations_audit(id TEXT PRIMARY KEY,event_id TEXT,record_type TEXT,record_id TEXT,action TEXT,payload TEXT,actor_id TEXT);
  CREATE TABLE ops_finance_ledger(event_id TEXT);
- CREATE TABLE ms_client_links(menu_event_id TEXT);
+ CREATE TABLE ms_client_links(id TEXT PRIMARY KEY,menu_event_id TEXT,revoked_at TEXT); CREATE TABLE ms_design_submissions(menu_event_id TEXT);
  CREATE TABLE po_supplier_mail(order_id TEXT);
  `+migration);
  const db={
@@ -69,7 +69,7 @@ test("unselected sheet, menu and PO remain byte-for-byte identical after event-o
  await f.apply([]);assert.deepEqual(tables.map(f.row),before);
  await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");assert.deepEqual(tables.map(f.row),before);
 });
-for(const [name,sql] of [["approved sheet","UPDATE ops_event_sheet SET status='Client Approved'"],["finance","INSERT INTO ops_finance_ledger VALUES('e1')"],["client link","INSERT INTO ms_client_links VALUES('unified-draft:e1')"],["supplier issue","INSERT INTO po_supplier_mail VALUES('po1')"],["release","UPDATE ops_event_section_release SET state='released'"],["unmatched PO","INSERT INTO po_orders VALUES('po2','Draft',1,'{\"planningEventId\":\"e1\"}','{}','RAG-2',0)"]]){
+for(const [name,sql] of [["approved sheet","UPDATE ops_event_sheet SET status='Client Approved'"],["finance","INSERT INTO ops_finance_ledger VALUES('e1')"],["client submission","INSERT INTO ms_design_submissions VALUES('unified-draft:e1')"],["supplier issue","INSERT INTO po_supplier_mail VALUES('po1')"],["release","UPDATE ops_event_section_release SET state='released'"],["unmatched PO","INSERT INTO po_orders VALUES('po2','Draft',1,'{\"planningEventId\":\"e1\"}','{}','RAG-2',0)"]]){
  test("blocks "+name+" instead of silently removing evidence",async()=>{
   const f=fixture();f.sqlite.exec(sql);
   const info=await f.preview();assert.ok(info.blockers.length);await assert.rejects(f.apply([],info),/EVENT_REMOVAL_PROTECTED/);
@@ -241,4 +241,58 @@ test("Reset planning rows survive recycling and later changes block stale remova
  await f.apply([]);
  await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
  assert.equal(f.row("ops_event_task_deadline_override").mode,"inherit");
+});
+function portalFixture(){
+ const f=fixture();
+ f.sqlite.exec(`
+ INSERT INTO ms_client_links VALUES('a','unified-draft:e1',NULL),('b','unified-draft:e1',NULL),('c','other',NULL);
+ CREATE TABLE ops_drinks_package_requests(event_id TEXT PRIMARY KEY,payload TEXT,revision INTEGER);
+ INSERT INTO ops_drinks_package_requests VALUES('e1','{"status":"Draft"}',1);`);
+ return f;
+}
+test("recycle retains drinks draft and revokes only this menu's links, even after restore",async()=>{
+ const f=portalFixture();
+ assert.deepEqual((await f.preview()).blockers,[]);
+ await f.apply(["menu"]);
+ const active=()=>f.sqlite.prepare("SELECT id FROM ms_client_links WHERE revoked_at IS NULL").all().map(x=>x.id);
+ assert.deepEqual(active(),["c"]);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
+ assert.deepEqual(active(),["c"]);
+ assert.equal(f.row("ops_drinks_package_requests").payload,'{"status":"Draft"}');
+});
+test("non-draft drinks and late client invitations block stale removal",async()=>{
+ for(const change of [`UPDATE ops_drinks_package_requests SET payload='{"status":"Approved"}'`,`INSERT INTO ms_client_links VALUES('new','unified-draft:e1',NULL)`]){
+  const f=portalFixture(),preview=await f.preview();
+  f.sqlite.exec(change);
+  if(change.startsWith("UPDATE"))assert.ok((await f.preview()).blockers.length);
+  await assert.rejects(f.apply([],preview),/PREVIEW_CHANGED/);
+  assert.equal(f.archive(),undefined);
+  assert.equal(f.row("ms_client_links").revoked_at,null);
+ }
+});
+test("whole-event removal retains approvals, submissions, package and issued PO through recovery",async()=>{
+ const f=portalFixture();
+ f.event.approvedDrinksPackages={lunch:"Gold",dinner:"Premium"};
+ f.sqlite.exec(`UPDATE ops_event_sheet SET status='Client Approved',client_approved_at=123;
+ UPDATE ops_drinks_package_requests SET payload='{"status":"Approved","package":"Gold"}';
+ UPDATE po_orders SET status='Issued';
+ UPDATE ms_events SET status='approved';
+ INSERT INTO ms_design_submissions VALUES('unified-draft:e1');
+ INSERT INTO po_supplier_mail VALUES('po1');
+ INSERT INTO ops_finance_ledger VALUES('e1');`);
+ const info=await f.preview(),p=publicRemovalPreview(info);
+ assert.equal(p.wholeOnly,true);assert.deepEqual(p.blockers,[]);assert.deepEqual(p.choices,[]);
+ const input={revision:p.revision,token:p.token,selected:[],keepEvent:false,confirm:true};
+ const move=x=>archiveEventRemoval(f.db,f.rec,f.event,info,{...input,...x},"actor");
+ await assert.rejects(move({keepEvent:true}),/PROTECTED/);
+ await assert.rejects(move({selected:["sheet"]}),/PROTECTED/);
+ info.blockers.push("Permission required");
+ await assert.rejects(move({}),/PROTECTED/);info.blockers.pop();
+ const tables=["ops_event_sheet","ops_drinks_package_requests","po_orders","ms_events","ms_design_submissions","po_supplier_mail","ops_finance_ledger"];
+ const before=tables.map(f.row);
+ await move({});
+ assert.deepEqual(f.state().data.events,[]);assert.deepEqual(tables.map(f.row),before);
+ assert.ok(f.row("ms_client_links").revoked_at);
+ await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
+ assert.deepEqual(f.state().data.events,[f.event]);assert.deepEqual(tables.map(f.row),before);
 });

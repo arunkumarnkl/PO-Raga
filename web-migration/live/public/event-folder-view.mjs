@@ -81,11 +81,12 @@ export function binForm(preview,html,form){
   });
   return;
  }
+ if(preview.wholeOnly)return '<p>'+html(preview.linkWarning)+'</p><label><input type="checkbox" required name="event"> Entire event and approved packages · 30-day recovery</label>';
  const group=(label,keys)=>{
   const items=preview.choices.filter(c=>keys.includes(c.key));
   return items.length?'<fieldset><legend>'+label+'</legend>'+items.map(c=>'<label title="'+html(c.label)+'"><input type="checkbox" name="selection" value="'+html(c.key)+'"> '+html(c.key==="finance"?c.label:binNames[c.key].replace(/ PO$/,""))+'</label>').join("")+'</fieldset>':"";
  };
- return '<div class="bin-options"><label><input type="checkbox" name="event"> Event + equipment POs</label>'+
+ return (preview.linkWarning?'<p>'+html(preview.linkWarning)+'</p>':"")+'<div class="bin-options"><label><input type="checkbox" name="event"> Event + equipment POs + approved packages</label>'+
  group("Documents",["sheet","files","menu"])+group("POs",["po",...equipmentKeys])+group("Finance",["finance"])+
  '<small class="auto-recovery">✓ 30-day recovery</small></div>'; 
 }
@@ -202,8 +203,8 @@ function reviewRegisterRemoval(events,ctx){
  if(!rights.eventView||!rights.delete||!events.length)return;
  const url=e=>removalURL+"/"+encodeURIComponent(e.id);
  const label=e=>html(e.date+" · "+(e.bookingCode||e.no||e.id));
- form("Select records · "+events.length+" events",'<p>Review before removal · protected events skipped.</p>'+
- [["event","Event + equipment POs"],["docs","Event Sheet and working menu"],["orders","All eligible POs"],["finance","Unbilled finance drafts"]].map(([k,v])=>'<label><input type="checkbox" name="group" value="'+k+'"> '+v+'</label>').join(""),async f=>{
+ form("Select records · "+events.length+" events",'<p>Review before removal · approved records move with the entire event only.</p>'+
+ [["event","Event + equipment POs + approved packages"],["docs","Event Sheet and working menu"],["orders","All eligible POs"],["finance","Unbilled finance drafts"]].map(([k,v])=>'<label><input type="checkbox" name="group" value="'+k+'"> '+v+'</label>').join(""),async f=>{
   const keys=f.getAll("group"),keepEvent=!keys.includes("event");
   if(!keys.length)throw Error("Select at least one group.");
   const entries=[];
@@ -212,12 +213,12 @@ function reviewRegisterRemoval(events,ctx){
    for(const e of events){
     const p=await api(url(e));
     const selected=p.choices.filter(c=>keys.includes(c.key==="finance"?"finance":c.key==="po"||equipmentKeys.includes(c.key)?"orders":"docs")&&c.key!=="files").map(c=>c.key);
-    const reason=p.blockers.join(" · ")||(keepEvent&&!selected.length?"No matching drafts":"");
+    const reason=p.blockers.join(" · ")||(keepEvent&&p.wholeOnly?"Select the entire event":keepEvent&&!selected.length?"No matching drafts":"");
     entries.push({e,p,selected,reason});
    }
   }finally{setBusy(false);}
   const eligible=entries.filter(x=>!x.reason);
-  const summary=table(["Event","Move to bin","Skip reason"],entries.map(({e,p,selected,reason})=>"<tr>"+td(label(e))+td(reason?"—":html([...(keepEvent?[]:["Event and embedded POs"]),...p.choices.filter(c=>selected.includes(c.key)).map(c=>c.label)].join(", ")))+td(html(reason))+"</tr>").join(""));
+  const summary=table(["Event","Move to bin","Skip reason"],entries.map(({e,p,selected,reason})=>"<tr>"+td(label(e))+td(reason?"—":html([...(keepEvent?[]:["Event and embedded POs"]),...p.choices.filter(c=>selected.includes(c.key)).map(c=>c.label),...(p.linkWarning&&(!keepEvent||selected.includes("sheet")||selected.includes("menu"))?[p.linkWarning]:[])].join(", ")))+td(html(reason))+"</tr>").join(""));
   if(!eligible.length)return show("No eligible events",summary+button("Close","close"));
   form("Review removal",summary+'<p class="auto-recovery">✓ 30-day recovery · '+eligible.length+' events</p>',async ()=>{
    let saved,count=0;
