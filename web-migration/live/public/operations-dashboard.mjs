@@ -107,11 +107,12 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  const closeDialog=d=>{if(d?.open)d.close();};
  function syncMobile(){
   const visible=navButtons().filter(b=>!b.hidden);
-  const first=mobilePrimaryModules(visible.map(b=>b.dataset.opsModule)).map(k=>visible.find(b=>b.dataset.opsModule===k));
+  const preferred=["dashboard","planning","tasks"].map(k=>visible.find(b=>b.dataset.opsModule===k)).filter(Boolean);
+  const first=preferred.length===3?preferred:mobilePrimaryModules(visible.map(b=>b.dataset.opsModule)).map(k=>visible.find(b=>b.dataset.opsModule===k));
   const mirror=(source,mobile=false)=>{
    const b=source.cloneNode(true);b.removeAttribute("id");b.removeAttribute("data-ops-target");b.removeAttribute("data-ops-module");
    b.dataset.mobileModule=source.dataset.opsModule;b.className="ops-mobile-link";
-   if(mobile){const short={dashboard:"Home",planning:"Events",purchaseGroup:"POs",event:"Event Sheet",staffProfiles:"Staff",menuGroup:"Menu",kitchen:"Kitchen",venues:"Venues",stock:"UNIT Prep",admin:"Settings",suppliers:"Suppliers"}[source.dataset.opsModule];if(short){const svg=b.querySelector("svg");b.replaceChildren(svg,document.createTextNode(short));}}
+   if(mobile){const short={tasks:"Tasks",dashboard:"Home",planning:"Events",purchaseGroup:"POs",event:"Event Sheet",staffProfiles:"Staff",menuGroup:"Menu",kitchen:"Kitchen",venues:"Venues",stock:"UNIT Prep",admin:"Settings",suppliers:"Suppliers"}[source.dataset.opsModule];if(short){const svg=b.querySelector("svg");b.replaceChildren(svg,document.createTextNode(short));}}
    b.addEventListener("click",()=>{closeDialog(moreDialog);if(!source.hidden)source.click();});return b;
   };
   mobileNav.replaceChildren(...first.map(b=>mirror(b,true)));
@@ -149,25 +150,76 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   if(detail)body.append(el("small",detail));
   div.append(body);return div;
  };
+ const key=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+ let photos=[],photoURLs=[];
+ function releasePhotos(){
+  for(const url of photoURLs)URL.revokeObjectURL(url);
+  photoURLs=[];photos=[];
+  $("ops-insights")?.remove();
+ }
+ async function venuePhoto(cell,e){
+  const current=profile;
+  const photo=photos.find(p=>p.venue_id&&p.venue_id===e.venueId)||photos.find(p=>!p.venue_id&&key(p.venue)&&key(p.venue)===key(e.dashboardVenue));
+  cell.classList?.add?.("venue-cell");if(!photo||!current?.csrf)return;
+  try{
+   const r=await fetch("/api/sales",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":current.csrf},body:JSON.stringify({action:"media",media:photo.id})});
+   if(!r.ok||!/^image\/(jpeg|webp|png)/i.test(r.headers.get("content-type")))return;
+   const blob=await r.blob();if(current!==profile||!cell.isConnected)return;
+   const img=el("img");img.alt="";img.className="venue-thumb";img.src=URL.createObjectURL(blob);photoURLs.push(img.src);cell.prepend(img);
+  }catch{}
+ }
+ function insights(relevant,week,monday){
+  const home=$("dashboard-home"),grid=home?.querySelector?.(".ops-bottom-grid");
+  if(!grid||!grid.before)return;
+  $("ops-insights")?.remove();
+  const panel=el("div");panel.id="ops-insights";grid.before(panel);
+  const card=(heading,sub)=>{
+   const item=el("section");item.className="estate-panel";item.append(el("h3",heading),el("small",sub));panel.append(item);return item
+  };
+  const chart=card("Weekly schedule",dateFormat(monday)+" – "+dateFormat(dateOffset(monday,6)));
+  const bars=el("div");bars.className="estate-bars";
+  const days=Array.from({length:7},(_,i)=>week.filter(e=>e.date===dateOffset(monday,i)));
+  const max=Math.max(1,...days.map(d=>d.length));
+  if(sourceFailures[0]||!accessible("planning")&&!can(profile,"kitchenDashboard"))chart.append(el("p","Schedule unavailable for this account."));
+  else{
+   days.forEach((list,i)=>{
+    const b=el("button"),bar=el("i"),day=dateOffset(monday,i);
+    b.type="button";b.disabled=!list.length;b.title=dateFormat(day);
+    bar.style.height=Math.round(80*list.length/max)+"px";
+    if(list.length===max)bar.className="peak";
+    b.append(el("strong",list.length),bar,el("span",["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]),el("small",day.slice(-2)));
+    b.onclick=()=>{metricRows.day={title:dateFormat(day),rows:list.map(e=>[e.no,e.dashboardVenue,e.title].filter(Boolean).join(" · ")),eventRows:list,target:accessible("planning")?"open-planning":""};activeMetric="day";renderMetric();$("ops-kpi-detail")?.scrollIntoView?.({block:"nearest"})};
+    bars.append(b)
+   });
+   chart.append(bars);
+   if(!week.length)chart.append(el("p","No bookings visible this week."));
+  }
+  const summary=card("Department readiness",$("ops-period").selectedOptions[0]?.textContent+" · "+relevant.length+" events");
+  const groups=new Map(),ids=new Set(relevant.map(e=>e.id));
+  for(const p of progress)if(ids.has(p.id))for(const section of p.sections||[]){
+   if(!section.label||section.status==="Not required")continue;
+   const g=groups.get(section.label)||[0,0];g[1]++;
+   if(/^(complete|completed|approved|released|ready|final|finalised)$/i.test(section.status))g[0]++;
+   groups.set(section.label,g)
+  }
+  const list=el("div");list.className="estate-readiness";
+  for(const [name,[ready,total]] of groups){
+   const row=el("label"),meter=el("progress");meter.max=total;meter.value=ready;
+   row.append(el("span",name),meter,el("b",ready+"/"+total));list.append(row)
+  }
+  summary.append(list);
+  if(!groups.size)summary.append(el("p",progressError?"Department records unavailable.":"No department checks in this selection."));
+  const stats=el("div");stats.className="estate-totals";
+  const guests=relevant.flatMap(e=>e.sessions||[]).reduce((a,s)=>a+(Number(s.pax)||0),0);
+  stats.append(el("strong",relevant.length+" events"),el("strong",guests?guests.toLocaleString("en-GB")+" meal covers":"Covers —"),el("strong",new Set(relevant.map(e=>e.dashboardVenue).filter(Boolean)).size+" venues"));
+  if(!sourceFailures[0])panel.prepend(stats);
+ }
  function render(){
   if(!profile)return;
+  const pageTitle=$("dashboard-home")?.querySelector?.(".ops-hero h2");if(pageTitle)pageTitle.textContent="Operations dashboard";
   const term="",venue=$("ops-venue").value,period=$("ops-period").value;
   const now=londonDate(),monday=startOfWeek(now),sunday=dateOffset(monday,6),after30=dateOffset(now,29);
-  const week=events.filter(e=>e.date>=monday&&e.date<=sunday);
-  const title=$("dashboard-home")?.querySelector?.(".ops-hero h2");
-  if(title){
-   title.parentElement.querySelector(".weekVolume")?.remove();
-   if(!sourceFailures[0]&&accessible("planning")){
-    const chart=el("div");chart.className="weekVolume";title.after(chart);
-    const counts=Array.from({length:7},(_,i)=>week.filter(e=>e.date===dateOffset(monday,i)).length);
-    counts.forEach((n,i)=>{
-     const cell=el("span",["Mo","Tu","We","Th","Fr","Sa","Su"][i]+" "+n);
-     const meter=el("meter");meter.max=Math.max(1,...counts);meter.value=n;
-     meter.setAttribute("aria-label",dateOffset(monday,i)+" · "+n+" events this week");
-     cell.append(meter);chart.append(cell)
-    })
-   }
-  }
+  const week=events.filter(e=>e.date>=monday&&e.date<=sunday&&(!venue||e.dashboardVenue===venue));
   const relevant=events.filter(e=>{
    const v=e.dashboardVenue||"Venue not set";
    if(venue&&v!==venue)return false;
@@ -190,14 +242,17 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
    menus:{title:"Menus awaiting approval",rows:null,target:accessible("event")?"open-ops-event-sheet":""},
    staff:{title:"Staffing to finalise",rows:incomplete.map(eventLabel),eventRows:incomplete,target:accessible("staffing")?"open-staffing":""}
   };
-  if(activeMetric)renderMetric();
+  if(activeMetric==="day")activeMetric="";
+  insights(relevant,week,monday);
+  renderMetric();
   renderProgress(relevant,monday,sunday,now,after30,term,venue,period);
+  for(const url of photoURLs)URL.revokeObjectURL(url);photoURLs=[];
   const rows=$("ops-upcoming-events");rows.replaceChildren();
   const upcoming=relevant.filter(e=>e.date>=now).slice(0,5);
   if(!upcoming.length){const row=el("tr"),cell=el("td",sourceFailures[0]?"Events unavailable. Refresh to retry.":events.length?"No matching upcoming events.":"No accessible event records.");cell.colSpan=4;row.append(cell);rows.append(row);}
   for(const e of upcoming){
    const row=el("tr"),title=el("td",e.title||"Event "+(e.no||"")),v=el("td",e.dashboardVenue||"—"),date=el("td",dateFormat(e.date));
-   title.className="ops-event-title";
+   title.className="ops-event-title";void venuePhoto(v,e);
    if(selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const button=el("button",title.textContent);button.type="button";button.className="secondary";button.addEventListener("click",()=>profile.portfolioRole&&openWork?openWork("overview",e.id):selectEvent(e));title.replaceChildren(button);}
    const statusCell=el("td"),code=e.sheetStatus==="Final"?"Y":"N",pill=el("span",code);pill.title=e.sheetStatus||"Event Sheet not final";
    pill.className="ops-status-pill "+(code==="Y"?"good":"info");
@@ -335,11 +390,13 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
    can(profile,"menuAdmin")?call("/api/menu/admin/overview"):Promise.resolve(null),
    (accessible("planning")||can(profile,"kitchenDashboard"))?call("/api/ops/event-sections"):Promise.resolve(null)
   ];
+  if(accessible("proposals")&&current.csrf)tasks.push(call("/api/sales","POST",{action:"venuePhotos"}).catch(()=>null));
   const done=await Promise.allSettled(tasks);
   if(profile!==current)return;
+  releasePhotos();photos=done[4]?.value?.photos||[];
   sourceFailures=done.map(x=>x.status==="rejected");let failures=0;
   if(done[0].status==="fulfilled"&&done[0].value){
-   const data=done[0].value.state||{events:done[0].value.events||[]},vs=new Map((data.venues||[]).map(v=>[String(v.id),v.name]));
+   const data=done[0].value.state||{events:done[0].value.events||[]},vs=new Map([...data.venues||[],...data.temporaryVenues||[]].map(v=>[String(v.id),v.name]));
    events=(data.events||[]).map(e=>({...e,dashboardVenue:vs.get(String(e.venueId))||e.venueName||e.venue||""}));
   }else if(done[0].status==="rejected")failures++;
   if(done[1].status==="fulfilled"&&done[1].value){orders=done[1].value.orders||[];ordersHasMore=done[1].value.nextOffset!=null;}
@@ -438,9 +495,9 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {
-  open(next){if(profile!==next){closeDialog(searchDialog);closeDialog(moreDialog);pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;sourceFailures=[];ordersHasMore=false;activeMetric="";metricRows={};renderMetric();resetSearch();for(const id of ["events","orders","menus","staff"]){const n=$("ops-kpi-"+id);n.textContent="";n.classList.add("ops-loading-value");n.setAttribute("aria-label","Loading");}for(const id of ["ops-priority-list","ops-activity-list","ops-event-progress-list"]){const n=el("span");n.className="ops-skeleton";n.setAttribute("aria-label","Loading");$(id).replaceChildren(n);}const tr=el("tr"),td=el("td"),sk=el("span");td.colSpan=4;sk.className="ops-skeleton";sk.setAttribute("aria-label","Loading events");td.append(sk);tr.append(td);$("ops-upcoming-events").replaceChildren(tr);text("ops-progress-count","");}profile=next;applyAccess();refresh();void refreshTaskAlerts();},
+  open(next){if(profile!==next){releasePhotos();closeDialog(searchDialog);closeDialog(moreDialog);pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;sourceFailures=[];ordersHasMore=false;activeMetric="";metricRows={};renderMetric();resetSearch();for(const id of ["events","orders","menus","staff"]){const n=$("ops-kpi-"+id);n.textContent="";n.classList.add("ops-loading-value");n.setAttribute("aria-label","Loading");}for(const id of ["ops-priority-list","ops-activity-list","ops-event-progress-list"]){const n=el("span");n.className="ops-skeleton";n.setAttribute("aria-label","Loading");$(id).replaceChildren(n);}const tr=el("tr"),td=el("td"),sk=el("span");td.colSpan=4;sk.className="ops-skeleton";sk.setAttribute("aria-label","Loading events");td.append(sk);tr.append(td);$("ops-upcoming-events").replaceChildren(tr);text("ops-progress-count","");}profile=next;applyAccess();refresh();void refreshTaskAlerts();},
   refresh,
-  clear(){clearAlerts();closeDialog(searchDialog);closeDialog(moreDialog);resetSearch();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
+  clear(){releasePhotos();clearAlerts();closeDialog(searchDialog);closeDialog(moreDialog);resetSearch();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
   highlight(module,subtitle=""){
    activeModule=module;syncCurrent();
    document.dispatchEvent?.(new CustomEvent("ops:settings-context",{detail:module}));
