@@ -200,6 +200,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<500000);
   const x=await request.json(),action=x.action;
   if(live&&(action==='pay'||action==='check'))return res({error:'Card payments are unavailable'},403);
+  if(action==='venuePhotos'){
+   check(!client&&sales&&accountsEnabled,'Sales access required',403);
+   return res({ok:true,photos:await all("SELECT g.id,g.venue,i.venue_id FROM sales_gallery g JOIN proposal_media_info i ON i.id=g.id WHERE i.archived=0 AND i.kind='image' AND g.course='Venue' ORDER BY g.id")});
+  }
   if(action==='settings'){
    check(admin,'Admin only',403);
    check(Number.isSafeInteger(x.version)&&x.version>=0);
