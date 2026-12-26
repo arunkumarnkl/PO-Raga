@@ -3152,3 +3152,5 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-main .raga-menu
  #workspace#workspace #dashboard-home .ops-kpi{overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr);gap:4px}
  #workspace#workspace #dashboard-home .ops-kpi-arrow{display:none}
 }
+
+#workspace #welcome-settings fieldset{display:grid;gap:10px;padding:16px;border:1px solid #c2a56b}#welcome-settings :is(label,textarea,pre){display:block;white-space:pre-wrap;overflow-wrap:anywhere}#welcome-settings textarea{width:100%;min-height:220px}#admin-formula-grid-body td small,#admin-formula-grid-body td strong{display:block;line-height:1.45;margin:4px 0}#admin-formula-grid-body details summary{font-size:12px;cursor:pointer;padding:5px 0}
