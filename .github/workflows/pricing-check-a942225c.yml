@@ -1,0 +1,28 @@
+name: Pricing integration
+on:
+  push:
+    branches: ['feature/wide-items-271226']
+    paths: ['.github/workflows/pricing-check-a942225c.yml']
+permissions:
+  contents: read
+jobs:
+  pricing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cd web-migration/live
+          node --test tests/pricing-studio.test.mjs tests/sales-pipeline.test.mjs
+      - if: always()
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          cd web-migration/live
+          ln -s "$RUNNER_TEMP/browser/node_modules" tests/node_modules
+          node tests/pricing-browser.mjs
+          node tests/rates-browser.mjs
+          node tests/all-venues-browser.mjs
