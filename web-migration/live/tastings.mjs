@@ -260,7 +260,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    requireThat(!b?.locking,'Payment in progress. Retry payment setup before editing.');
    const privateRequest=x.privateRequest===true;
    if(privateRequest){
-    requireThat(!client&&staff&&!t.exception&&t.eventId&&!b,'Choose an existing event without a tasting.');
+    requireThat(!client&&staff&&!t.exception&&(t.eventId||sales&&t.key.startsWith('s:'))&&!b,'Choose an existing event without a tasting.');
     requireThat(clean(x.requestedCuisine||'',100),'Enter the preferred cuisine.');
     requireThat(t.staffMenu?.trim()||t.menu?.trim()||clean(x.notes||'',3000),'Add the dishes requested by the client.');
    }
