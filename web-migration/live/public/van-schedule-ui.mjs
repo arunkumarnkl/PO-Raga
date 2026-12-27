@@ -25,7 +25,7 @@ export async function mountVanSchedule({host,week,call,active}){
   const travel=input("number",record.travelMinutes,"Travel minutes · "+e.venue);travel.min="0";travel.max="1440";travel.step="1";travel.disabled=!editable;add(travel);
   const date=input("date",record.departureDate,"Manual leaving date · "+e.venue),time=input("time",record.departureTime,"Manual leaving time · "+e.venue);
   date.disabled=time.disabled=!editable;
-  const leave=add(el("strong",when(calc.departureAt)),el("div","Target arrival: "+when(calc.arrivalAt)),date,time);
+  add(el("strong",when(calc.departureAt)),el("div","Target arrival: "+when(calc.arrivalAt)),date,time);
   const chef=input("text",record.chefOverride,"Transport Chef override · "+e.venue),porter=input("text",record.porterOverride,"Transport Porter override · "+e.venue);chef.placeholder="Override (optional)";porter.placeholder="Override (optional)";chef.maxLength=porter.maxLength=300;chef.disabled=porter.disabled=!editable;
   add(el("div",e.chefs.join(", ")||"Not allocated"),chef);add(el("div",e.porters.map(p=>p.name+" × "+p.quantity+(p.shift?" · "+p.shift:"")).join(", ")||"Not allocated"),porter);
   const reviews=[];if(e.stale)reviews.push("Source changed");if(e.driverReview)reviews.push("Driver review");if(calc.status!=="ready")reviews.push(calc.status.replaceAll("_"," "));if(calc.preparationShortfallMinutes>0)reviews.push("Prep shortfall "+calc.preparationShortfallMinutes+" min");if(calc.lateForTarget)reviews.push("Late for target");

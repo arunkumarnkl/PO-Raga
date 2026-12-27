@@ -1,4 +1,4 @@
-import {defaultLayout,validateSeating,validateFloorFixtures} from "./public/event-seating.mjs";
+import {validateSeating,validateFloorFixtures} from "./public/event-seating.mjs";
 const shape=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
 const text=(v,max)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f]/.test(v);
 const req=r=>({seat:r.seat,diet:r.diet,allergy:r.allergy});

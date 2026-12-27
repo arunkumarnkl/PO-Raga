@@ -39,7 +39,7 @@ export function installSales({call,profile,show,root}){
  function sync(){
   const p=profile(),access=p?.proposalAccess&&!p.mustReset;
   group.hidden=!access&&!p?.tastingAccess;heading.hidden=!access;
-  for(const [k,v] of links)if(v.classList.contains('salesChild'))v.hidden=!access;
+  for(const v of links.values())if(v.classList.contains('salesChild'))v.hidden=!access;
   images.hidden=templates.hidden=p?.role!=='Admin'||p.mustReset;
   if(!images.hidden)resources.hidden=admin.hidden=false
  }

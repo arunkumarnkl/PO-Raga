@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {execFileSync} from "node:child_process";
-import crypto from "node:crypto";
+
 
 if(process.env.MENU_MIGRATION_APPROVED!=="2026-11-21-VERIFIED")throw Error("MIGRATION_NOT_APPROVED");
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"ragasaan-menu-transfer-"));

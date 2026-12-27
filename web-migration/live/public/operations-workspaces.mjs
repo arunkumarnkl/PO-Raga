@@ -290,10 +290,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   state.detail=await call("/api/ops/kitchen/event/"+encodeURIComponent(id));
   if(["GREEN","PURPLE"].includes(zone))state.zoneReview=await call("/api/ops/kitchen/zone-review/"+encodeURIComponent(id)+"?zone="+zone).catch(()=>null);
  }
- async function loadCreateOptions(){
-  try{state.createOptions=await call("/api/ops/event-sheet/create/options");}
-  catch{state.createOptions={canCreate:false,venues:[],revision:null};}
- }
+
  async function loadCopySources(query=""){
   const q=String(query||"").slice(0,100);
   const id=state.eventId,profile=getProfile(),epoch=eventLoadEpoch;
@@ -806,9 +803,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<td>'+(fixed?'<span class="ops-timing-lock" title="Mandatory timeline entry" aria-label="Mandatory timeline entry">◆</span>':'<button type="button" data-ops-action="'+(x.timingLink?'toggle-itinerary':'remove-itinerary')+'" data-index="'+i+'" aria-label="'+(x.timingLink?'Toggle linked activity visibility':'Remove itinerary row')+'">'+(x.timingLink?(x.hidden?'◉':'⊘'):'×')+'</button>')+'</td></tr>';});
   // Both the editable and printed Bar table use the same hall grouping.
   const groups=hallSetupGroups(origin,halls,data.eventInfo?.hall||e.hall||"");
-  const hidden=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value??"")+'">';
+
   const hallMarkup='<section class="ops-hall-note-table"><h4>Setup Instructions</h4>'+[...groups].map(([hall,entries])=>hallInstructionGroup(hall,entries.map(x=>({...x,fixed:origin.some(m=>m.name===x.session&&m.hall===x.hall)&&entries.find(r=>r.session===x.session)===x,tableDrinksMarkup:tableDrinksMarkup(data.approvedDrinksPackages,x.session)})))).join("")+'</section>';
-  const timing=source.sharedTiming,timingDisabled=timing?.canSave?"":" disabled";
+  const timing=source.sharedTiming;
   const barControls=(x,meal,primary)=>{
    if(!primary||!meal||Number(meal.pax)<=0)return "";
    const required=barServiceChoice(meal.name,source.barChoices||data.barChoices||{},itinerary,timing);
@@ -1258,7 +1255,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   return out+'</section>';
  }
  function finance(){
-  const events=financeEvents(),ids=new Set(events.map(e=>e.id)),list=(state.finance||[]).filter(e=>ids.has(e.id)),tab=state.financeTab,range=financeRange(),profile=getProfile();
+  const events=financeEvents(),ids=new Set(events.map(e=>e.id)),list=(state.finance||[]).filter(e=>ids.has(e.id)),tab=state.financeTab,profile=getProfile();
   const poAllowed=staffingPermission(profile,"supplierCataloguePrices"),staffAllowed=staffingPermission(profile,"financeStaffing")&&staffingPermission(profile,"planning"),cashAllowed=staffingPermission(profile,"pettyCash");
   const tabs=[["overview","Overview"],["event","Event Finance"],...(poAllowed?[["po","Purchase Orders"]]:[]),...(staffAllowed?[["staff","Staffing"]]:[]),...(cashAllowed?[["cash","Petty Cash"]]:[]),["follow","Follow-ups"],["reports","Reports"],["archive","History"]];
   let out='<div class="ops-work-tools ops-finance-period"><strong>Finance</strong><select aria-label="Finance period type" data-finance-period-mode>'+opt("plan","Operational period",state.financePeriodMode)+opt("month","Monthly",state.financePeriodMode)+'</select>'+
@@ -1416,7 +1413,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   summaryView.onclick=()=>{if(mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return;closer.click();if(mount.firstElementChild)return;}state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();};
   banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
-  let foodBox=null,applyTabVisibility=()=>{},rememberSection=()=>{};
+  let applyTabVisibility=()=>{},rememberSection=()=>{};
   function showSection(which){
    if(!['menu','summary'].includes(which)&&mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}
    if(which==='overview')which='details';if(which==='summary')which='menu';
@@ -1499,7 +1496,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const title=document.createElement('div');title.className='ops-event-document-title';title.dataset.docPage='details';title.textContent='RAGASAAN · EVENT SHEET';
    const mainHeading=main.querySelector(':scope > h3');if(mainHeading)mainHeading.hidden=true;const mainNote=main.querySelector(':scope > p');if(mainNote)mainNote.hidden=true;
    form.prepend(title,info,sessions,itinerary,setup,food,drinks,staff,suppliers,personal,client,tastingBox);
-   foodBox=food;
+
    // Any ungrouped source controls are still available in the Details view.
    for(const n of [...form.children])if(!n.dataset.docPage&&!n.hasAttribute('data-event-floor-only'))n.dataset.docPage='details';
    if(save)form.append(save);
@@ -2045,7 +2042,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     }});}).catch(e=>{if(active())packageHost.textContent=e.message;});
    }
    for(const control of root.querySelectorAll('button[data-ops-action^="print-event-sheet:"],button[data-ops-action^="seating-print-"]')){
-    const label=control.textContent.trim(),kind=control.dataset.opsAction;
+    const label=control.textContent.trim();
     control.title=label+" — open print, PDF and Word options";control.setAttribute("aria-label",control.title);
     control.classList.add("ops-document-icon");
     control.innerHTML=documentIcon("print");
@@ -2242,7 +2239,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    blueBusy=true;
    let remaining=quantity;
    try{for(let i=0;i<halls.length;i++){
-    const hall=halls[i],prior=(line?.halls||[]).filter(h=>h.hall===hall).reduce((n,h)=>n+h.qty,0);
+    const hall=halls[i];
     const input=editor.querySelectorAll("input")[i].value;
     if(!input.trim()||!Number.isSafeInteger(Number(input))||Number(input)<0||Number(input)>remaining){showError(Error("Check the hall split against the packing quantity."));return;}
     const qty=Number(input);remaining-=qty;if(qty)splits.push({hall,qty});
@@ -2541,7 +2538,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(navButton&&m){const readiness=p?.planningReadiness?.sections?.find(s=>s.id===m.id);const sectionState=readiness?readiness.state==='na'?'empty':readiness.state:m.status==='Complete'?'complete':m.contentPresent||m.status!=='Pending'?'progress':'empty';const tile=root.querySelector('[data-tile="'+m.id+'"]');if(tile)tile.dataset.status=({complete:'Complete',progress:'In progress',empty:'Not started'})[sectionState]||'Optional';if(bar.dataset.sectionActions==='sessions'){const prior=navButton.dataset.sectionState;navButton.dataset.sectionState=prior===sectionState?sectionState:'progress';}else navButton.dataset.sectionState=sectionState;}
     const label=document.createElement("strong");label.textContent=m?m.label+" · "+(m.status==="Complete"?"Y":"N"):"Progress unavailable";if(m){const readiness=p?.planningReadiness?.sections?.find(s=>s.id===m.id);label.textContent=readiness?({complete:"Complete",progress:"In progress",empty:"Not started",na:"Optional / not applicable"}[readiness.state]):m.status;label.title=label.textContent;label.dataset.completion=readiness?readiness.state==="complete"?"Y":"N":m.status==="Complete"?"Y":"N";}bar.append(label);
     if(!m||!p.canEdit)continue;
-    const locked=state.sheet?.sheet?.status==="Final";
+
     const names=(m.units||[]).map(u=>u.label+" · "+(u.status==="Complete"?"Y":"N"));
     if(names.length){label.title=m.status+" — "+names.join("; ");label.setAttribute("aria-label",label.title);}
     // Final dual approval already creates departmental handover records. Retain the legacy API for historical releases, not a section-level action.
@@ -3663,7 +3660,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const packageHost=form.querySelector("[data-event-package-picker]");
     if(packageHost?.savePackageDraftIfDirty)await packageHost.savePackageDraftIfDirty();
     await form.querySelector("[data-office-requirements]")?.saveRequirementsIfDirty?.();
-    const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
+    await call("/api/ops/event-sheet/"+encodeURIComponent(state.eventId),"POST",{
      expectedRevision:state.sheet?.sheet?.revision||0,data,...(state.menuApprovalReview?.id===state.eventId&&state.menuApprovalReview?.revision===state.sheet?.sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(syncRequested){
      try{

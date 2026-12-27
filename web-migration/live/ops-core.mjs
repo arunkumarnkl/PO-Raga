@@ -23,7 +23,7 @@ import {labourBasis,actualLabour} from "./review22-finance-actual.mjs";
 import {weeklyLabourReport} from "./weekly-finance-labour.mjs";
 import {financeLabourView} from "./review22-finance-labour.mjs";
 import {planningMailRoute,notifyKitchenAmendments} from "./planning-mail.mjs";
-import {chefProfiles,porterProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,financeStaffingProjection,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
+import {chefProfiles,porterProfiles,kitchenAgencyOptions,cleanKitchenStaffing,legacyKitchenStaffing,hasLegacyKitchenStaffing,kitchenExtraDemand,validateKitchenExtraAllocations} from "./review22-staffing.mjs";
 import {financeExtraPhase,cleanFinanceExtraRules,readFinanceExtraRule,readFinanceExtraRules,saveFinanceExtraRule,readFinanceExtraTasks,financeExtraProjection,assignFinanceExtra} from "./finance-extra-tasks.mjs";
 import {reminderAccount} from "./account-policy.mjs";
 import {cleanReminderInput,readReminder,saveReminder,reminderDigest,reminderMailEnabled} from "./task-email-reminders.mjs";

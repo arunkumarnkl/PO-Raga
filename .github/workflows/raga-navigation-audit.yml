@@ -1,7 +1,7 @@
 name: Raga navigation and code audit
 on:
   push:
-    branches: ['feature/raga-mobile-verified-271226']
+    branches: ['feature/raga-cleanup-271226']
 permissions:
   contents: read
 jobs:

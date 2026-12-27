@@ -1,19 +1,6 @@
 // Dedicated venue editor. Category defaults and item overrides remain separate.
-export function suggestVenueCode(name,used=new Set()){
- const words=String(name||'').normalize('NFKD').toUpperCase().match(/[A-Z]+/g)||[];
- if(!words.length&&!String(name||'').trim())return '';
- const raw=words.join('')||'HALL',initials=words.map(w=>w[0]).join('');
- const prefix=words.length===2?words.map(w=>w.slice(0,2)).join(''):words.length>=3?initials:raw;
- for(const s of [prefix,raw,initials+raw]){
-  const code=s.slice(0,4).padEnd(4,'X');if(!used.has(code))return code
- }
- for(let k=1;k<=4;k++)for(let n=0;n<26**k;n++){
-  let code=prefix.padEnd(4,'X').slice(0,4-k);
-  for(let j=k-1;j>=0;j--)code+=String.fromCharCode(65+Math.floor(n/26**j)%26);
-  if(!used.has(code))return code
- }
- throw Error('No available venue codes')
-}
+import {suggestVenueCode} from './venue-code-suggestion.mjs';
+export {suggestVenueCode};
 const STATES=[["Unknown","—"],["Provided","Y"],["Not provided","N"],["Limited","LTD"]];
 const symbol=Object.fromEntries(STATES);
 const norm=value=>String(value??"").trim().toLowerCase();
@@ -119,7 +106,7 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
    catch(e){info.textContent=e.message;}finally{busy=false;for(const b of dialog.querySelectorAll("button"))b.disabled=false;render();}
   }),button("Cancel",()=>dialog.close()));
   dialog.append(el("h3","Batch edit a column"),info,column,valueHolder,allLabel,list,actions);
-  
+
  }
  function fieldPopup(){
   if(busy||draft||!data.canManageFields)return;
@@ -156,7 +143,7 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
   if(editable)actions.append(button("Apply to row",()=>{if(!dialog.querySelectorAll("input:invalid").length){Object.assign(v,staged);dialog.close();render();}else dialog.querySelector("input:invalid")?.reportValidity();}));
   actions.append(button(editable?"Cancel":"Close",()=>dialog.close()));
   dialog.append(heading,el("h4","Address & contacts"),contacts,el("h4","Facility quantities"),quantities,el("h4","Hall settings"),hallSelect,hallPanel,actions);
-  
+
  }
  async function save(){
   if(busy||!active()||!draft)return;

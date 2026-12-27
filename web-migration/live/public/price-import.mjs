@@ -299,7 +299,7 @@ export function mountPriceImport({call,$,allowed,onSaved}){
   if(working||!chosen.length||chosen.length>PRICE_IMPORT_LIMIT||previewRevision===null)return;
   working=true;apply.disabled=review.disabled=true;
   try{
-   const out=await call("/api/admin/studio/master/po_supplier_prices","POST",{operation:"price-import",rows:chosen,expectedRevision:previewRevision});
+   await call("/api/admin/studio/master/po_supplier_prices","POST",{operation:"price-import",rows:chosen,expectedRevision:previewRevision});
    await onSaved();invalidate();
    saveNotice(status);
   }catch(error){

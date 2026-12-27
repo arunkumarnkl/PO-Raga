@@ -34,11 +34,11 @@ export function cleanVanInput(input,basis,previous=null){
  const travelMinutes=input.travelMinutes??null;
  if(travelMinutes!==null&&(!Number.isInteger(travelMinutes)||travelMinutes<0||travelMinutes>1440))throw Error("INVALID_TRAVEL_MINUTES");
  const departureDate=clean(input.departureDate??"",10),departureTime=clean(input.departureTime??"",5);
- let overrideAt=null;
+
  if(departureDate||departureTime){
   if(!validDate(departureDate)||!departureTime)throw Error("INVALID_MANUAL_DEPARTURE");
   const distance=(Date.parse(departureDate+"T00:00:00Z")-Date.parse(basis.date+"T00:00:00Z"))/86400000;
-  if(!Number.isInteger(distance)||Math.abs(distance)>1||(overrideAt=londonEpoch(departureDate,departureTime))===null)throw Error("INVALID_MANUAL_DEPARTURE");
+  if(!Number.isInteger(distance)||Math.abs(distance)>1||londonEpoch(departureDate,departureTime)===null)throw Error("INVALID_MANUAL_DEPARTURE");
  }
  return {driverId,...(basis.agreedDriverId?{fromKitchen:true}:{}),travelMinutes,departureDate,departureTime,chefOverride:clean(input.chefOverride??"",300),porterOverride:clean(input.porterOverride??"",300),basisFingerprint:basis.fingerprint};
 }

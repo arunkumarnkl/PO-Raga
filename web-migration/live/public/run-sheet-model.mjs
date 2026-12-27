@@ -107,7 +107,7 @@ export function integratedItinerary(rows,sessions,{snapshot=null,menus=[],shared
    for(const k of keys){if(k==="Other"||k==="Single Menu")continue;const label=k.startsWith("station:")?(m.stations||[]).find(x=>"station:"+x.id===k)?.name||k:k;add("course",meal.name,k,m.courseTimes?.[k],"",label+" service",true);}
   }else for(const c of menus.filter(x=>norm(x.session)===norm(meal.name)&&x.course&&!/^(single menu|general|buffet)$/i.test(x.course)))add("course",meal.name,c.course,c.time,"",c.course+" service",true);
  }
- for(const slot of slots){const [kind,,course]=unpackKey(slot.key);let row=out.find(r=>r.timingLink===slot.key);
+ for(const slot of slots){const [kind]=unpackKey(slot.key);let row=out.find(r=>r.timingLink===slot.key);
   if(!row){const matches=out.filter(r=>!r.timingLink&&norm(r.session)===norm(slot.session)&&(kind==="meal"?mealServiceMatches(r,slot.session):kind==="bar"?/^(bar service|bar opening|bar)$/i.test(r.activity||""):[norm(slot.activity),norm(slot.activity.replace(/ service$/,""))].includes(norm(r.activity))));
    if(matches.length===1)row=matches[0];
   }

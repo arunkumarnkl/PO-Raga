@@ -6,7 +6,7 @@ export function mountAdditionalRecordsUI({call,$,say}){
  const root=()=>$("admin-additional-root");
  const choices=(arr,selected)=>arr.map(x=>`<option value="${esc(x)}"${selected===x?" selected":""}>${esc(x)}</option>`).join("");
  const integrated=new Set(["Blue Zone","Purple Zone","Green Zone"]);
- const alert=s=>{const n=$("admin-additional-status");if(n)n.textContent=s;say(s);};
+
  async function open(type=""){
   if(type)selectedType=type;
   if(!root())return;
@@ -51,7 +51,7 @@ export function mountAdditionalRecordsUI({call,$,say}){
    e.preventDefault();const v=Object.fromEntries(new FormData(form).entries());
    const payload={recordType:v.recordType,name:v.name,category:v.category||"",unit:v.unit||"Each",description:v.description||"",scope:"Permanent"};
    const submit=form.querySelector('button[type="submit"]');submit.disabled=true;
-   try{const result=await call("/api/admin/extra-records","POST",payload);await open(selectedType);
+   try{await call("/api/admin/extra-records","POST",payload);await open(selectedType);
     saveNotice($("admin-additional-status"),{anchor:$("admin-additional-form")?.querySelector('button[type="submit"]')});
    }catch(err){errorPopup(err,$("admin-additional-status"));}finally{submit.disabled=false;}
   });

@@ -26,7 +26,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line,openRateLibrary){
  const layout=div(main,'layout'),left=node('aside',layout),middle=node('section',layout),right=node('article',layout);
  node('h2',left,'Pricing library');node('small',left,'Drag into the quote or click + to add.');
  const tabs=node('nav',left),search=input(left,'',s=>{query=s;cards()},'search','Search library');search.placeholder='Search library';search.className='full';
- const stack=div(left),info=div(left,'note','Set each rate before applying. Included items add no charge. The venue band is VAT inclusive.');
+ const stack=div(left);div(left,'note','Set each rate before applying. Included items add no charge. The venue band is VAT inclusive.');
  button(left,'＋ Custom charge',()=>edit(make(tab,'','item'),-1),'full');
  if(r.edit)button(left,'Pricing Library',async()=>{
   try{

@@ -140,13 +140,7 @@ const event = id => byId(state.events,id);
 const item = id => byId(E.itemList(state),id);
 const nameOf = (list,id) => byId(list,id)?.name || "—";
 const workflowOptions=(group,current)=>E.availableStatuses(state.workflow,group,current).map(r=>[r.id,r.label]);
-function workflowFlag(group,status,op="",id=""){
- const [key,...suffix]=status.split(" · ");
- const row=E.workflowRows(state.workflow,group).find(r=>r.id===key);
- if(!row)return flag(status,op,id);
- const label=[row.label,...suffix].join(" · "),color=suffix.includes("Overdue")?"red":row.color;
- return op?button(label,op,id,"badge button "+color):`<span class="badge ${html(color)}">${html(label)}</span>`;
-}
+
 const flag = (label, op = "", e = "") => op
   ? button(label,op,e,"badge button " + E.taskTone(label))
   : `<span class="badge ${E.taskTone(label)}">${html(label)}</span>`;
@@ -452,7 +446,7 @@ function newFivePlan(start){
 }
 function moveToFivePlan(e,target){
  if(!allowed("plan:manage")||!canEditEvent(e)||!target||e.planId===target.id||busy)return;
- const old=byId(state.plans,e.planId);
+
  if(!confirm("Move event to "+range(target)+"? Actual event date "+dateText(e.date,true)+" stays unchanged. Review stock and dispatch for both periods."))return;
  E.moveEvent(state,e.id,target.id);state.selected=target.id;store("Event moved. Actual event date unchanged.",false);
 }
@@ -464,7 +458,7 @@ function move(e) {
     f=>{E.moveEvent(state,e.id,val(f,"plan"));store("Event moved without changing its event date.");},{save:"Move event"});
 }
 function agencyName(staff){return byId(state.teams,staff.teamId)?.name||"";}
-function staffingCounts(staff){return E.staffRoles(staff).flatMap(role=>E.staffCount(staff,role)?[role+" "+E.staffCount(staff,role)]:[]);}
+
 
 function additionalManagerRow(entry={}){
  const people=state.managers||[];
@@ -475,22 +469,8 @@ function additionalManagerRow(entry={}){
  ${select("additionalManagerShift","Pay shift",["Single","Double"],entry.managerShift||"Single")}
  ${entry.financeExtraId?`<small>Linked Finance allocation</small>`:button("Remove","remove-entry")}</div>`;
 }
-function specialistRow(e,role){
- const previous=(e.specialShifts||[]).find(x=>x.role===role),suggest=M.specialistShift(e,role,state.staffMatrix)||{},count=E.staffCount(e.staffing,role);
- return `<div class="specialist-shift-row">
- <strong>${html(role)}</strong><span class="sub">${html(count)} assigned</span>
- <input type="hidden" name="specialRole" value="${html(role)}">
- ${select("specialStart","Specialist start",halfHourChoices(previous?.start),previous?.start||roundShiftClock(suggest.start))}
- ${select("specialEnd","Specialist finish",halfHourChoices(previous?.end),previous?.end||roundShiftClock(suggest.end,true))}
- ${field("specialBreak","Specialist break (mins)",previous?.breakMinutes||0,"number",'min="0" max="1439" step="1"')}
- </div>`;
-}
-function specialistSuggestion(e){
- return M.specialistRoles.map(role=>{
- const x=M.specialistShift(e,role,state.staffMatrix),window=x?.start&&x?.end?x.start+"–"+x.end:x?.reason||"Set Reception/Canapé start";
- return `<tr>${td(html(role))}${td(html(String(x?.count||0)),"num")}${td(html(window))}</tr>`;
- }).join("");
-}
+
+
 
 const staffGroup=role=>["Bar staff","Mixologist"].includes(E.canonicalStaffRole(role))?"bar":role==="Kitchen Porter"?"kitchen":role==="Floor waiter"?"floor":"other";
 function agencyChoices(id,role){
@@ -507,12 +487,7 @@ function roleAgency(staff,role){
  const agency=byId(state.teams,assigned?.agencyId||E.staffAssignment(staff,role))||state.teams.find(t=>assigned?.agency&&M.norm(t.name)===M.norm(assigned.agency));
  return agency&&eligible(agency)?agency.id:"";
 }
-function chefRow(entry={}){
- return '<div class="entry panel additional-manager-row" data-chef-row>'+select("chefAgency","Chef agency",agencyChoices(entry.agencyId,"Chef"),entry.agencyId,'aria-label="Chef agency"')+
-  field("chefName","Chef name (optional)",entry.name||"","text",'maxlength="90" aria-label="Chef name (optional)"')+
-  field("chefCount","Chefs",entry.count??1,"number",'min="1" max="1000" step="1" required aria-label="Chefs"')+
-  select("chefShift","Pay shift",["Single","Double"],entry.shift||"Single",'aria-label="Pay shift"')+button("Remove","remove-entry")+'</div>';
-}
+
 function financeStaffRows(e){
  const demand=(e.financeExtraDemand||[]).filter(x=>x.target==="Staffing"&&liveShiftRoles.includes(x.key.slice(6)));
  const saved=e.financeStaffShifts||[];
@@ -931,7 +906,7 @@ function agencyStaffReport(events){
    put(shift.agencyId||roleAgency(st,E.canonicalStaffRole(shift.role||"Bar staff"))||team,e,"bar",hours([shift]),Number(shift.count)||0);
   else if(bar)for(const role of ["Bar staff","Mixologist"])if(E.staffCount(st,role))put(roleAgency(st,role)||team,e,"bar",0,E.staffCount(st,role));
   for(const x of shifts){
-   const record=byId(state.staffRecords||[],E.staffAssignment(st,x.role));
+
    const target=x.agencyId||roleAgency(st,x.role)||team;
    put(target,e,staffGroup(x.role)==="bar"?"bar":"other",hours([x]),Number(x.count)||0);
   }
@@ -971,7 +946,7 @@ function reportData(){
  return {active,events,groups,types,statuses};
 }
 function reportBody({active,events,groups}=reportData(),print=false){
- const lines=values=>values.filter(Boolean).map(v=>`<div>${html(v)}</div>`).join("")||"—";
+
  const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only",reportEventType&&"Event type: "+reportEventType,reportStatus&&"Status: "+reportStatus].filter(Boolean).join(" · ");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
  if(reportKind==="event-list"){
@@ -1192,7 +1167,7 @@ function planViewV2() {
   if(rights.delete)heads.push("Delete");
   let previousDay;
   const row=e=>{
-    const s=statusRow(e,planById.get(e.planId)||p),v=E.venueFor(state,e),other=PMode==="five"?!E.contains(planById.get(e.planId)||p,e.date):e.planId!==p.id,plannerName=peopleById.get(e.plannerId)||"—";
+    const v=E.venueFor(state,e),other=PMode==="five"?!E.contains(planById.get(e.planId)||p,e.date):e.planId!==p.id,plannerName=peopleById.get(e.plannerId)||"—";
     const result=M.staffCalc(state,e),calcLabel=result.rows.length?(result.incomplete?"Needs input":hour(result.total/60)+" staff hrs"):"Set inputs";
     const actual=e.waiterShifts?.length?result.actual/60:null,staffRec=M.staffingSuggestions(state,e,result);
     const barReview=M.staffingReviewState(e.staffing,staffRec.bar,"bar"),floorReview=M.staffingReviewState(e.staffing,staffRec.floor,"floor");
@@ -1312,29 +1287,7 @@ function batchPlanHTML(state,event){
  (result.shortages.length?'<p class="notice">'+html(result.shortages.map(r=>clock(r.start)+"–"+clock(r.end)+": "+r.missing+" short").join(" · "))+'</p>':"")+
  (result.shifts.length?'<p>Suggested labour: '+html((result.paidMinutes/60).toFixed(2))+' hrs · Saved shifts unchanged.</p>':"");
 }
-function staffTimingProjectionHTML(state,event,ratioExpanded=false){
- const projection=staffTimingProjection(state,event);
- const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
- const calc=M.staffCalc(state,event),sessionRows=projection.sessions.filter(r=>r.name!=="Event"&&(r.start||r.end||calc.rows.some(x=>x.session===r.name)));
- const ratios=calc.rows.filter(r=>r.ratioKey);
- const rowHTML=(r,x)=>{
-  const value=x?event.calc?.[x.ratioKey]||"":"";
-  const available=x?M.sessionStaffRatioOptions(state.staffMatrix,r.name,x.ratioBasis):[];
-  const opts=x?[["","Admin default · "+x.ratioDefault],...available.map(v=>[v,v]),...(value&&!available.includes(value)?[[value,value+" · saved"]]:[])]:[];
-  const ratio=x?'<select name="'+html(x.ratioKey)+'" aria-label="'+html(r.name+" "+x.ratioBasis+" staffing ratio")+'" style="border:0;background:transparent;color:'+(value?'inherit':'#b91c1c')+';font-weight:'+(value?'700':'400')+'">'+options(opts,value)+'</select>':"—";
-  return "<tr>"+td(html(r.name+(x?" · "+x.ratioBasis:"")))+td(clock(r.start))+td(clock(r.end))+td(duration(r.minutes))+
-   '<td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+html(x?x.ratioQuantity+" "+x.ratioBasis:"—")+'</td><td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+ratio+'</td>'+
-   '<td style="color:#b91c1c;text-align:right">'+html(x?.staff??"—")+'</td></tr>';
- };
- return '<div class="tools"><button type="button" data-staff-ratios aria-expanded="'+ratioExpanded+'" class="quiet">'+(ratioExpanded?"Hide ratios":"Ratios ▸")+'</button></div>'+
- '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr><th>Session</th><th>Start</th><th>Finish</th><th>Duration</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Basis</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Staff ratio</th><th>Suggested staff</th></tr></thead><tbody>'+
- sessionRows.map(r=>{const rows=ratios.filter(x=>x.session===r.name);return rows.length?rows.map(x=>rowHTML(r,x)).join(""):rowHTML(r,null);}).join("")+'</tbody></table></div>'+
- batchPlanHTML(state,event)+
- (calc.missing.length?'<p class="muted">'+html(calc.missing.join(" · "))+'</p>':"")+
- (event.waiterShifts?.length&&ratios.some(x=>event.calc?.[x.ratioKey])?'<p class="muted">Ratio override: review saved shifts against updated staffing suggestions.</p>':"")+
 
- '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · "+(r.minutes==null?"Needs timings":hour(r.minutes/60)+" labour hrs"):"No staff count")+'</span>').join("")+'</div>';
-}
 function staffShiftRow(shift={},primary=null,status="saved"){
  const canonical=E.canonicalStaffRole(shift.role),shiftRole=liveShiftRoles.includes(canonical)?canonical:"";
  if(!shiftRole)throw Error("Kitchen or unsupported shift must be managed in its own department.");
@@ -1392,13 +1345,8 @@ function updatePendingStaffRows(frm,e){
   if(row.dataset.agencyEdited!=="yes")staffRowField(row,"Agency").value=frm.elements["roleAgency"+i]?.value||"";
  }
 }
-function staffShifts(f,kind="floor"){
- return readLiveStaffRows(f).filter(r=>!r.financeExtraId).filter(r=>kind==="floor"?r.role==="Floor waiter":liveBarRoles.includes(r.role));
-}
-function financeStaffExtrasHTML(e){
- const rows=(e.financeExtraDemand||[]).filter(x=>x.target==="Staffing");
- return rows.length?'<details open><summary>Post-contract staff extras</summary>'+table(["Role / description","Staff","Booked units","Status"],rows.map(x=>"<tr>"+td(html(x.key.slice(6)+" · "+x.name))+td(x.quantity)+td(x.units)+td(html(x.status))+"</tr>").join(""))+'<p class="muted">Review these additional requirements against existing allocations; no staff are double counted automatically.</p></details>':"";
-}
+
+
 function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
@@ -1422,7 +1370,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       suggestionMarkup(M.staffingSuggestions(state,e))+"<h3>Floor Staff shifts</h3>"+shiftTable(e.waiterShifts||[])+"<h3>Bar Staff shifts</h3>"+shiftTable(e.barShifts||[])+"<h3>Other and kitchen hourly shifts</h3>"+shiftTable(e.specialShifts||[])+"<h3>Chef pay shifts</h3>"+table(["Agency","Chef","Staff","Pay shift"],(s.chefAssignments||[]).map(x=>"<tr>"+td(html(nameOf(state.teams,x.agencyId||s.teamId)))+td(html(x.name||"—"))+td(x.count)+td(html(x.shift))+"</tr>").join("")||empty("No chef shifts recorded.",4)));
     return;
   }
-  const check=(key,label,active)=>`<label><input type="checkbox" name="${key}" ${active?"checked":""}> ${html(label)}</label>`;
+
   let batchDraftApplied=false;
 
   const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&M.usesCounterStaffing(x));
@@ -1898,7 +1846,7 @@ function poList(){
  const slideKinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];
  if(!slideKinds.includes(poSlideKind))poSlideKind=slideKinds[0];
  const slideIndex=slideKinds.indexOf(poSlideKind);
- const docControls='<div class="tools po-document-modes">'+DOCUMENT_VIEWS.map(mode=>button(DOCUMENT_VIEW_LABELS[mode],"po-document-mode",mode,mode===poDocumentMode?"primary":"secondary")).join("")+'</div>'+(poDocumentMode==="slide"?'<div class="tools po-document-steps">'+button("‹ Previous","po-document-step","-1",slideIndex===0?"quiet":"secondary")+'<span>PO '+(slideIndex+1)+' of '+slideKinds.length+'</span>'+select("po-slide-kind","PO section",slideKinds,poSlideKind,'id="po-slide-kind"')+button("Next ›","po-document-step","1",slideIndex===slideKinds.length-1?"quiet":"secondary")+'</div>':"");
+
  const cards=matches.map(({e,venue,ready,missing,types})=>{
   const title=e.title||e.eventType||venue?.name||"Event";
   const actions=types.map(([kind,order,status])=>{
@@ -2318,7 +2266,7 @@ host.addEventListener("click",ev=>{
      $(target)?.insertAdjacentHTML("beforeend",staffShiftRow({...row,role:targetRole,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
      $(target)?.lastElementChild?.querySelector('[name="allocationCount"]')?.focus();refreshStaffLabour(frm);break;
     }
-   
+
 case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.contains("shift-row");node?.remove();if(wasShift)refreshStaffLabour($("active-form"));break;}
    case "move":if(e)move(e);break;
    case "remove":if(e&&rights.delete&&canEditEvent(e))void reviewEventRemoval(e);break;

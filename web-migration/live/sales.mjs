@@ -4,7 +4,7 @@ import {mapOffers,prepareSetups,pendingNotes,planningSessions} from './sales-men
 import {planningMeals} from './planning-meals.mjs';
 import {tastings} from './tastings.mjs';
 import {notifyRelease} from './sales-release-mail.mjs';
-import {applyUpdate,estimate,mealRows,planWrites} from './sales-updates.mjs';
+import {applyUpdate,mealRows,planWrites} from './sales-updates.mjs';
 import {staffCharge,roles,snapshotHospitality,operationalNotes} from './sales-hospitality.mjs';
 import {proposalReview,clientReviewPage} from './menu-client-review.mjs';
 import {clientCollaborationEnabled,eventArtworkStorageEnabled} from './public/menu-staging-origin.mjs';

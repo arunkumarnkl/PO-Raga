@@ -62,13 +62,13 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  const counted=new Set(["Floor waiter","Bar staff","Bartender","Mixologist","Event Manager","Chef"]);
  const special=ev.specialShifts||[];
  for(const row of special){if(Number(row.count)>0){
-  const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,row.role));
+
   addShift(row.agencyId||roleAgency(row.role),row.role,row);counted.add(row.role);
  }}
  for(const role of E.staffRoles(staff)){
   if(counted.has(role))continue;
   const count=E.staffCount(staff,role);
-  if(count){const record=(data.staffRecords||[]).find(r=>r.id===E.staffAssignment(staff,role));addUntimed(roleAgency(role),role,count);}
+  if(count){addUntimed(roleAgency(role),role,count);}
  }
  for(const chef of staff.chefAssignments||[])if(chef.count)add(chef.agencyId||roleAgency("Chef"),"Chef "+chef.count+" · "+chef.shift+" shift"+(chef.name?" · "+chef.name:""),{role:"Chef ("+chef.shift+" shift)",count:chef.count});
  for(const entry of managerEntries){
@@ -80,9 +80,7 @@ export function staffingAgencyAllocations(ev,data,venue,masters={}){
  }
  if(!groups.size&&!warnings.length)warnings.push(shortEvent(ev,venue)+" has no assigned staffing to email.");
  const sessions=ev.sessions.map(s=>s.name+" "+s.pax+" guests"+(s.hall||ev.hall?" · Hall "+(s.hall||ev.hall):"")).join(", ");
- const times=[["arrivalTime","Arrival"],["breakfastStart","Breakfast"],["lunchStart","Lunch"],["receptionStart","Reception"],["canapeStart","Canapés"],["dinnerStart","Dinner"],["dinnerFinish","Dinner finish"],["dessertEnd","Dessert end"],["barClose","Bar close"],["eventFinish","Event finish"]].flatMap(([key,label])=>{
-  const v=key==="arrivalTime"?ev.arrivalTime:ev.calc?.[key];return v?[label+" "+v]:[];
- }).join(" · ");
+
  const header=[sessions,"Planner: "+plannerName,"Event Manager(s): "+(managerNames.join(", ")||"Not assigned")].filter(Boolean);
  const sections=new Map([...groups].map(([id,rows])=>[id,{title:shortEvent(ev,venue),details:header,rows}]));
  return {groups:new Map([...sections].map(([id,section])=>[id,[section.title,...section.details,...section.rows.map(r=>r.line)].join("\n")])),sections,warnings};

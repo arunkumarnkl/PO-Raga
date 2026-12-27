@@ -34,7 +34,7 @@ for(const s of source.design_submissions)if(!eventIds.has(s.event_id)||(s.client
 const sqlVal=v=>v===null||v===undefined?"NULL":typeof v==="number"?Number.isFinite(v)?String(v):"NULL":typeof v==="boolean"?v?"1":"0":"'"+String(v).replaceAll("'","''")+"'";
 const json=v=>JSON.stringify(v);
 const insert=(table,fields,values)=>"INSERT OR IGNORE INTO "+table+" ("+fields.join(",")+") VALUES ("+values.map(sqlVal).join(",")+");";
-const out=[];
+
 const rows=[];
 function stage(section,table,fields,mapper,records){for(const x of records)rows.push({section,sql:insert(table,fields,mapper(x))})}
 stage("01-legacy-users","ms_legacy_users",["id","email","display_name","role","active","created_at","updated_at"],x=>[x.id,x.email,x.display_name,x.role,x.active,x.created_at,x.updated_at],source.users);

@@ -90,7 +90,7 @@ function rowCells(sheet, strings){
 }
  const groups=['Packages','Meals','Rooms','Add-ons'],units=['guest','fixed','room','item','hour','counter','trip','session'],methods=['Per guest','Fixed'],bases=['Inclusive','Exclusive'];
  const headers=[['From guest','To guest','Method','Selling price','VAT basis','VAT rate'],['Category','Name','Unit','Selling price','VAT basis','VAT rate','Cost excl. VAT','Inclusions']];
- const pounds=n=>(n/100).toFixed(2),check=(b,m)=>{if(!b)throw Error(m)};
+ const check=(b,m)=>{if(!b)throw Error(m)};
  function tableData(v){
   return [(v.bands||[]).map((p,i)=>{
    const a=v.bandInputs?.[i]||{inc:true,price:p,tax:2000};

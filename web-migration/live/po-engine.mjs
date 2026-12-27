@@ -349,7 +349,7 @@ export function alcoholDemand(selected,matrix,masters,guests,shares=[0.7,0.3],ta
   const itemRule=iid=>matches.find(rule=>id(rule.ingredient_id)===iid);
   const sharedItems=items.filter(item=>!itemRule(item.iid));
   if(shared.length&&sharedItems.length>2)issues.push(normalized+": more than two variants");
-  for(const [j,{entry,iid}] of items.entries()){
+  for(const {entry,iid} of items){
    const sharedIndex=sharedItems.findIndex(item=>item.iid===iid);
    const rule=itemRule(iid)||shared[Math.min(sharedIndex,shared.length-1)],multiplier=n(rule?.bottles_per_guide_unit);
    const hasBands=rule&&Object.entries(rule).some(([key,value])=>/^\d+$/.test(key)&&Number(key)>0&&String(value??"").trim()!==""&&Number.isFinite(Number(value)));

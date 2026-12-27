@@ -5,7 +5,7 @@ import {menuOriginAllowed} from './menu-staging-origin.mjs';
 import {basicMenuAccess} from './menu-basic-workspace.mjs';
 import {eventSheetPrintDocument,seatingPrintDocument} from './event-seating-ui.mjs';
 import {resolveEventMenuSummary} from './menu-event-summary.mjs';
-import {installDocumentToolbar} from './document-export.mjs';
+import './document-export.mjs';
 import {readSupplierDocuments} from './event-supplier-print.mjs';
 export function printQueueCopies(value){const n=Number(value);if(!Number.isInteger(n)||n<1||n>100)throw Error('Enter a whole print quantity from 1 to 100.');return n;}
 export function repeatSavedDocument(markup,count){
@@ -26,20 +26,7 @@ export function combinedOperationalPrint(entries){
  }
  return '<!doctype html><html lang="en"><meta charset="utf-8"><title>Ragasaan event print batch</title><style>body{font:11px Arial,sans-serif}</style><body>'+parts.join('')+'</body></html>';
 }
-async function readQueueDocuments(call,id,includeSuppliers=false){
- const saved=await call('/api/ops/event-sheet/'+encodeURIComponent(id));
- if(!saved.source||!saved.sheet?.revision||!saved.event)throw Error('Saved Event Sheet with Planner or Admin access required.');
- const sheet=saved.sheet,revision=sheet.revision;
- if(!sheet.menuReview&&sheet.status!=='Final'){
-  try{const menu=await call('/api/ops/menu/saved-draft?eventId='+encodeURIComponent(id));sheet.menuReview=await resolveEventMenuSummary(call,id,revision,menu,{allowSourcePreview:!sheet.plannerApproved&&!sheet.clientApproved});}catch{/* Existing renderer gives explicit unavailable allergen warning. */}
- }
- const docs=[{id:'event',title:'Full Event Sheet',markup:eventSheetPrintDocument('planner',saved.event,sheet),seating:false}];
- const tables=sheet.data?.seating||[],fixtures=sheet.data?.floorFixtures||[];
- if(tables.length||fixtures.length)docs.push({id:'floor',title:'Floor Plan',markup:seatingPrintDocument('floor',tables,saved.event,sheet),seating:true});
- let supplierNotes=[];
- if(includeSuppliers){try{const suppliers=await readSupplierDocuments(call,id);docs.push(...suppliers.docs);supplierNotes=suppliers.notes;}catch(e){supplierNotes=[e.message];}}
- return {revision,docs,supplierNotes};
-}
+
 export const linkedMenuAccess=(profile,can,origin)=>menuOriginAllowed(origin)&&!!profile&&can(profile,'eventSheets','edit')&&(profile.role==='Admin'||profile.policyRole==='Admin'||profile.policyRole==='Planner'||profile.planningRole==='Planner'||profile.planningRole==='OPM');
 export function filterMenuEvents(events,query){const q=String(query||'').trim().toLowerCase();return events.filter(e=>[e.no,e.title,e.venue,e.date,e.planner].join(' ').toLowerCase().includes(q));}
 const handoff=id=>'/api/ops/menu/designer-handoff?eventId='+encodeURIComponent(id)+'&format=designer-draft';

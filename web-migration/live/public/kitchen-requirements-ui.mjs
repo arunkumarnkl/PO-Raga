@@ -21,7 +21,7 @@ export async function mountKitchenRequirements({host,eventId,call,active,readOnl
  const refreshLinked=async()=>{if(!active()||refreshing)return;refreshing=true;try{const latest=await call(path+'?linked=1');if(!active()||latest.eventId!==eventId)return;data.linked=latest.linked||[];renderLinked();}catch(e){if(active())linkedStatus.textContent='Linked PO refresh failed: '+e.message+' — last loaded quantities shown.';}finally{refreshing=false;}};
  const timer=setInterval(()=>{if(!active()){clearInterval(timer);return;}if(d.visibilityState!=='hidden')void refreshLinked();},30000);
  const refresh=el('button','↻');refresh.type='button';refresh.className='ops-floor-icon';refresh.title='Refresh linked PO items';refresh.setAttribute('aria-label','Refresh linked PO items');refresh.onclick=()=>void refreshLinked();if(!zoneFilter)host.append(refresh);
- const list=el('div');list.className='ops-kitchen-inline-scroll';host.append(list);let entryRow=null,entryHeaders=null;
+ const list=el('div');list.className='ops-kitchen-inline-scroll';host.append(list);let entryRow=null;
  const actions=el('div');actions.className='ops-work-actions';host.append(actions);
  const render=()=>{
   if(zoneFilter){

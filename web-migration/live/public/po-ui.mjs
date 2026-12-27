@@ -1110,7 +1110,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(!value("po-delivery-date"))add("event","Choose a delivery date","po-delivery-date");
   if(!deliveryTime())add("event","Choose the delivery time",value("po-delivery-hour")?"po-delivery-minute":"po-delivery-hour");
   if(value("po-venue").trim().length<2)add("event","Select or enter a venue","po-venue");
-  for(const [meal,[guests,tables]] of Object.entries(reviewMealIds)){
+  for(const [guests,tables] of Object.values(reviewMealIds)){
    if(number(guests)>0&&value(tables)===""&&reviewedTables[meal]!==tableStamp(meal))add("event","Review "+meal.toLowerCase()+" table count",tables);
    if(juiceApplies(meal)&&number(guests)>0&&(!value("po-juice-"+meal)||reviewedJuices[meal]!==value("po-juice-"+meal)))add("calc","Review "+meal.toLowerCase()+" table juice","po-juice-"+meal);
   }
