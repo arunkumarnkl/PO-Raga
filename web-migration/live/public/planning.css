@@ -1087,3 +1087,16 @@ dialog.intro-client{width:min(1440px,97vw);max-width:97vw;max-height:95dvh;paddi
 .intro-client :is(input,textarea){width:100%;font:inherit;accent-color:#064c40}
 .intro-client [role=status]{text-align:center}
 @media(max-width:900px){.intro-client .intro-grid{grid-template-columns:1fr}.intro-client .intro-item{grid-template-columns:18px 43px 1fr}.intro-client i{grid-column:3}.intro-client section{padding:12px}}
+
+@media screen {
+ :is(#screen,#drawer-content) label:not([hidden]):not([role=switch]):has(>input:is([type=checkbox],[type=radio]):only-child:not([hidden])){
+  display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;
+  gap:8px!important;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal!important;text-align:left;line-height:1.4;vertical-align:middle;overflow-wrap:anywhere
+ }
+ :is(#screen,#drawer-content) label:not([hidden]):not([role=switch])>input:is([type=checkbox],[type=radio]):only-child:not([hidden]){
+  order:-1;flex:0 0 17px!important;width:17px!important;min-width:17px!important;height:17px!important;min-height:17px!important;margin:0!important;padding:0!important;accent-color:#095648;align-self:center
+ }
+ :is(#screen,#drawer-content) :is(.ops-work-actions,.admin-edit-toolbar,.planning-period-toolbar,.ops-work-tools,.dp-event-package-actions):not([hidden]){flex-wrap:wrap;gap:8px;align-items:center}
+ :is(#screen,#drawer-content) :is(.ops-work-fields,.ops-work-tools,.admin-edit-toolbar,.planning-period-toolbar,.po-form) label{min-width:0;max-width:100%;box-sizing:border-box}
+ :is(#screen,#drawer-content) :is(.ops-work-fields,.ops-work-tools,.admin-edit-toolbar,.planning-period-toolbar,.po-form) select{box-sizing:border-box;max-width:100%;min-width:0;text-overflow:ellipsis}
+}
