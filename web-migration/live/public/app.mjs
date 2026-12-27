@@ -609,7 +609,7 @@ async function returnToSelectedPlanningEvent(){
 }
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
+ if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
  $("who").textContent=label;
  if(profile.tastingAccess){
   const link=document.createElement('a');link.href='/api/tastings';link.textContent='Food tastings';$("who").append(" · ",link);
@@ -663,7 +663,7 @@ async function showProfile(profile){
  $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
  $("open-soft-packages").hidden=$("open-drinks-packages").hidden;
  const kitchenOps=can(profile,"kitchenDashboard");
- const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM";
+ const financeOps=profile.generalManager||adminOps||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM";
  const eventOps=opsAccess&&can(profile,"eventSheets");
  $("open-menu-studio").hidden=!(can(profile,"menuAdmin","view")||(opsAccess&&(basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin))));
  for(const side of document.querySelectorAll('[data-ops-target="open-menu-studio"]'))side.hidden=$("open-menu-studio").hidden;
@@ -755,6 +755,7 @@ async function showProfile(profile){
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
 const accountAccess={
+ "General Manager":{role:"Standard user",planningRole:"",generalManager:true,description:"Planning, portfolio assignments, all zones, menus, recipes, sales and operational approvals. Reports and finance view. Director approval required for introductions."},
  "Planner":{role:"Standard user",planningRole:"",description:"Co-Ordinator with Purchase Orders: view and edit assigned events and manage own POs."},
  "Director":{role:"Standard user",planningRole:"GM",description:"View and edit Planning only."},
  "Planner · Planning only":{role:"Standard user",planningRole:"Planner",description:"Co-Ordinator without Purchase Orders: view and edit assigned events. No PO or supplier access."},
@@ -765,7 +766,7 @@ const accountAccess={
 };
 function accountLevel(user){
  const role=user.role,planningRole=role==="Standard user"?user.planning_role||"":"";
- const matched=Object.entries(accountAccess).find(([,p])=>p.role===role&&p.planningRole===planningRole&&!!p.finance===Boolean(user.finance)&&!!p.kitchen===Boolean(user.kitchen))?.[0]||"";
+ const matched=Object.entries(accountAccess).find(([,p])=>!!p.generalManager===!!user.generalManager&&p.role===role&&p.planningRole===planningRole&&!!p.finance===Boolean(user.finance)&&!!p.kitchen===Boolean(user.kitchen))?.[0]||"";
  return matched==="Planner · Planning only"?"Planner":matched;
 }
 function accountLevelOptions(select,chosen="Planner"){
