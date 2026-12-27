@@ -29,6 +29,7 @@ try{
  await check('qty');
  await press(p.locator('.rbError button'));
  await check('cost');
+ await p.locator('dialog').evaluate(d=>d.close());
  await p.evaluate(()=>{
   document.body.insertAdjacentHTML('beforeend','<form data-ops-form="event"><div class="live-service-times"><button type="button" title="Open itinerary"><small>Dinner start ↗</small><strong>Check itinerary</strong></button></div><section hidden><div style="height:1200px"></div><table><tr data-itinerary-row="0" data-required-timing="bar"><td><input name="itinSession" value="Dinner"><input name="itinStart"></td></tr><tr data-itinerary-row="1" data-required-timing="meal"><td><input name="itinSession" value="Dinner"><input id="dinner" name="itinStart" type="time"></td></tr></table></section></form>');
   document.querySelector('.live-service-times button').onclick=()=>document.querySelector('section').hidden=false;
