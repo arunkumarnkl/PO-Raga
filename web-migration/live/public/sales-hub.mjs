@@ -175,42 +175,67 @@ export function installSales({call,profile,show,root}){
    const main=add(board,'div','','shMain');
       if(page==='Venue pricing'&&sales){
     const init=await api('list');if(turn!==generation)return;
-    const bar=add(main,'div','','shTools'),venues=field(bar,'Venue profile',[['','Choose a venue'],...init.venues.map(v=>[v.id,v.name])],opts.venueId||''),guests=field(bar,'Guests','number',200),panel=add(main,'div','','pricingLayout');
-    guests.min=1;guests.step=1;
+    const shell=add(main,'div','','vp'),bar=add(shell,'div','','vpBar'),venues=field(bar,'Venue profile',[['','Choose a venue'],...init.venues.map(v=>[String(v.id),v.name])],opts.venueId||''),panel=add(shell,'div','','vpLayout');
     const choose=async()=>{
      panel.replaceChildren();const venueId=venues.value;
-     if(!venueId){add(panel,'p','Select a venue to see its current rates and capacity.');return}
+     if(!venueId){add(panel,'p','Select a venue to view its rates.');return}
      const r=await api('rates',{venueId});if(venues.value!==venueId)return;
-     const v=init.venues.find(x=>String(x.id)===venueId),a=add(panel,'div','','pricingBands'),side=add(panel,'div');
-     add(a,'small','SALES RATE LIBRARY   /   '+(r.rev?'REVISION '+r.rev:'NOT SET'));
-     add(a,'h3',r.venue);add(a,'p',[v.address,r.capacity&&'Capacity '+r.capacity,r.mode==='guest'?'Per guest':r.mode==='fixed'?'Fixed package':''].filter(Boolean).join('   ·   '));
-     if(r.edit)button(a,r.rev?'Edit prices & capacity':'Set prices & capacity',()=>rates(venueId,choose));
-     if(!r.capacity){add(a,'p','A Director or General Manager can set sales prices for this venue.');return}
-     const list=add(a,'div','','bandList'),bands=[];
-     for(const [i,amount] of r.bands.entries()){
-      const low=i*100+1,high=Math.min(i*100+100,r.capacity);
-      const b=button(list,'',()=>{guests.value=high;drawPrice()},'bandRow');
-      add(b,'span',low+' – '+high);const graph=add(b,'progress');graph.max=Math.max(...r.bands);graph.value=amount;graph.setAttribute('aria-label','Rate for up to '+high+' guests');
-      add(b,'b',cash(amount));bands.push(b)
+     const v=init.venues.find(x=>String(x.id)===venueId),left=add(panel,'div','','vpLeft'),side=add(panel,'div','','vpRight');
+     const title=add(left,'div','','vpHeading'),meta=add(title,'div');
+     add(meta,'small','VENUE RATE LIBRARY   /   '+(r.rev?'REVISION '+r.rev:'NOT SET'));
+     add(meta,'h3',r.venue);
+     add(meta,'p',[v.address,r.capacity&&'Capacity '+r.capacity+' guests'].filter(Boolean).join('   ·   '));
+     if(r.edit)button(title,r.rev?'Edit rates':'Set rates',()=>rates(venueId,choose));
+     if(!r.capacity){add(left,'p','A Director or General Manager can set sales prices for this venue.');return}
+     const isGuest=r.mode==='guest',box=add(left,'div','','vpAdjust'),row=add(box,'div','','vpFlex'),stepper=add(row,'div','','vpStepper');
+     const minus=button(stepper,'−',()=>setCount(+slider.value-1)),guests=field(stepper,'Guests','number',Math.min(200,r.capacity)),plus=button(stepper,'+',()=>setCount(+slider.value+1));
+     guests.min=1;guests.max=r.capacity;guests.step=1;
+     minus.setAttribute('aria-label','Remove one guest');plus.setAttribute('aria-label','Add one guest');
+     const unit=add(row,'div','','vpUnit'),amount=add(unit,'strong');add(unit,'small',isGuest?'PER GUEST':'PER GUEST · EQUIVALENT');
+     const track=add(box,'div','','vpTrack'),fill=add(track,'progress'),slider=add(track,'input');
+     slider.type='range';slider.min=1;slider.max=r.capacity;slider.step=1;slider.value=guests.value;slider.setAttribute('aria-label','Adjust guest count');
+     fill.max=Math.max(1,r.capacity-1);fill.setAttribute('aria-hidden','true');
+     const ticks=add(box,'div','','vpTicks');
+     const stops=Math.min(5,Math.ceil(r.capacity/100));
+     for(let i=0;i<=stops;i++){const n=i?Math.round(i*r.capacity/stops):1;button(ticks,n,()=>setCount(n))}
+     add(box,'p','Drag the handle, type a number or focus the slider and scroll.','vpHint');
+     const sub=add(left,'div','','vpHeading');add(sub,'h4','Price bands');add(sub,'span',isGuest?'Per guest · VAT included':'Fixed package · VAT included');
+     const choices=add(left,'div','','vpBands'),bands=[];
+     for(const [i,rate] of r.bands.entries()){
+      const lo=i*100+1,hi=Math.min(i*100+100,r.capacity);
+      const b=button(choices,'',()=>setCount(hi));add(b,'small',lo+' – '+hi);add(b,'b',cash(rate));bands.push(b);
+      b.setAttribute('aria-label',lo+' to '+hi+' guests, '+cash(rate)+'. Set '+hi+' guests')
      }
-     add(a,'small','GBP including VAT · Select a band to test its upper limit.');
+     const next=add(left,'p','','vpNext');
+     const ticket=add(side,'div','','vpTicket');
+     add(ticket,'small','PACKAGE ESTIMATE');add(ticket,'h3',v.name);
+     const countLabel=add(ticket,'p');add(ticket,'div','◆','vpGem');
+     const total=add(ticket,'strong');total.setAttribute('aria-live','polite');add(ticket,'small','INCLUDING VAT');
+     const formula=add(ticket,'p','','vpFormula');
      const offer=field(side,'Proposed package total · optional (£)','number');offer.min='0.01';offer.step='0.01';
-     const summary=add(side,'div'),preview=add(side,'div','','clientPrice');
+     const message=add(side,'p','','vpNote');
+     let current=-1;
+     function setCount(n){slider.value=String(Math.max(1,Math.min(n,r.capacity)));guests.value=slider.value;drawPrice()}
      function drawPrice(){
-      const count=+guests.value,i=Math.ceil(count/100)-1;
-      bands.forEach((b,j)=>b.classList.toggle('bandChosen',i===j&&count<=r.capacity));
-      summary.replaceChildren();preview.replaceChildren();
-      if(!Number.isInteger(count)||count<1||count>r.capacity){add(preview,'p','Enter 1 to '+r.capacity+' guests.');return}
-      const base=r.bands[i]*(r.mode==='guest'?count:1),price=offer.value?Math.round(Number(offer.value)*100):base;
-      if(!offer.checkValidity()||!price){add(preview,'p','Check the proposed amount.');return}
-      add(summary,'p',(r.mode==='guest'?count+' × '+cash(r.bands[i]):'Fixed total')+'   ·   '+cash(base));
-      if(price<base)add(summary,'p','Director approval required · '+cash(base-price)+' reduction','shWarn');
-      add(preview,'small','CLIENT PREVIEW   /   DRAFT');add(preview,'h3',v.name);add(preview,'p',count+' guests');add(preview,'strong',cash(price));add(preview,'small','INCLUDING VAT');
-      if(price<base)add(preview,'p','Saving '+cash(base-price)+' · subject to approval');
+      const n=+guests.value,ok=Number.isInteger(n)&&n>=1&&n<=r.capacity,i=ok?Math.floor((n-1)/100):-1;
+      if(current!==i){current=i;bands.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));const b=bands[i];if(b)choices.scrollLeft=b.offsetLeft-(choices.clientWidth-b.offsetWidth)/2}
+      amount.textContent=total.textContent='—';countLabel.textContent=formula.textContent=next.textContent=message.textContent='';
+      if(!ok){next.textContent='Enter a whole number from 1 to '+r.capacity+'.';return}
+      slider.value=n;fill.value=n-1;countLabel.textContent=n+' guests';
+      const rate=r.bands[i],base=rate*(isGuest?n:1),price=offer.value?Math.round(+offer.value*100):base;
+      amount.textContent=cash(base/n);
+      const high=Math.min(100*(i+1),r.capacity);
+      next.textContent=i+1<bands.length?'Next band starts at '+(high+1)+' guests  ·  '+cash(r.bands[i+1])+(isGuest?' per guest':' fixed'):'Final price band  ·  '+(r.capacity-n)+' places remaining';
+      slider.setAttribute('aria-valuetext',n+' guests, '+cash(base/n)+' per guest');
+      if(!offer.checkValidity()||!price){message.textContent='Check the proposed total.';return}
+      total.textContent=cash(price);formula.textContent=offer.value?'Proposed · '+cash(price/n)+' per guest':isGuest?n+' × '+cash(rate)+' per guest':'Fixed rate · up to '+high+' guests';
+      message.textContent=price<base?'Director approval required for a '+cash(base-price)+' reduction.':offer.value?'Standard package · '+cash(base):'Changes here only update this estimate.';
      }
-     offer.oninput=guests.oninput=drawPrice;drawPrice();
+     slider.oninput=()=>setCount(+slider.value);guests.oninput=offer.oninput=drawPrice;
+     slider.addEventListener('wheel',e=>{if(document.activeElement!==slider||!e.deltaY||e.ctrlKey)return;e.preventDefault();setCount(+slider.value-Math.sign(e.deltaY)*(e.shiftKey?10:1))},{passive:false});
+     drawPrice();
      const related=rows.filter(x=>x.venue===r.venue&&x.owner&&open(x)&&x.stage!=='Signed');
-     add(side,'h4','Apply in a saved proposal');
+     add(side,'h4','Open a proposal');
      if(!related.length)add(side,'p','No editable proposals at this venue.');
      for(const row of related)button(side,ref(row)+' · '+row.client,()=>workspace(row,true));
     };
