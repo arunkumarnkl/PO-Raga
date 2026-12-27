@@ -2,6 +2,7 @@ import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from '
 import {cleanReviewedOffers,prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {validPOSource,poLocations,planningWarehouseMatches} from "./warehouse-items.mjs";
+import {displayCode} from './venue-codes.mjs';
 import {loadVenueOverlays} from "./venue-profile.mjs";
 import {venueMatchesName} from "./venue-registration.mjs";
 import {can} from "./public/permissions.mjs";
@@ -21,9 +22,9 @@ export async function loadLookupMasters(db){
  }
  const missing=names.filter(name=>!Array.isArray(tables[name])||!Array.isArray(tables[name][0]));
  let venues=venueOptions(tables.venue||[]);const contacts=contactOptions(tables.contacts||[]);
- let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;venues=venues.map(v=>venueDirectoryOverlay(v,saved.venueProfiles?.[v.id]));}catch{}
+ let profiles=[];try{const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();const saved=JSON.parse(row?.payload||"{}");if(Array.isArray(saved.suppliers))profiles=saved.suppliers;venues=venues.map(v=>({...venueDirectoryOverlay(v,saved.venueProfiles?.[v.id]),shortCode:displayCode(v,saved.venueProfiles?.[v.id])}));}catch{}
  const vendors=records(tables.vendor_data||[]).map(v=>supplierWithPlanningProfile(v,profiles));
- return {venues,contacts,vendors,missing,dates,counts:{venues:venues.length,contacts:contacts.length,vendors:vendors.length}};
+ return {venues:venues.map(v=>({...v,shortCode:displayCode(v)})),contacts,vendors,missing,dates,counts:{venues:venues.length,contacts:contacts.length,vendors:vendors.length}};
 }
 export async function warehouseRecipeGlasses(db,venue,lookup){
  const key=String(venue||"").trim().toLowerCase();
@@ -152,5 +153,5 @@ const eligible=Object.entries(ingredients).filter(([,x])=>{
  return {id:iid,name:x.item,category:sparkling?"Sparkling Wine / Champagne":x.category,categoryKey:cat,services:sparkling?["Reception Only"]:[...new Set(matrix.filter(y=>String(y.category).trim().toLowerCase()===cat&&(!String(y.ingredient_id||"").trim()||String(y.ingredient_id)===iid)).map(y=>y.service))]};
 });const juices=Object.entries(ingredients).filter(([,x])=>String(x.category||"").trim().toLowerCase()==="juices").map(([id,x])=>({id,name:x.item}));const [masterLookups,overlays]=await Promise.all([loadLookupMasters(env.DB),session.role==="Admin"?loadVenueOverlays(env.DB):Promise.resolve({})]);
  const routeChoices=await orderLocations(env.DB,data.ingredients,masterLookups.vendors);
- const venues=masterLookups.venues.map(v=>({...v,...overlays[v.id]}));
+ const venues=masterLookups.venues.map(v=>({...v,...overlays[v.id],shortCode:v.shortCode}));
  return out({ok:true,orderDestinations:orderDestinations(masterLookups.vendors),recipes:recipes.map(x=>({name:x.name,category:x.category})),alcohol:eligible,juices,catalog:Object.entries(ingredients).map(([id,x])=>({id,name:x.item,locations:routeChoices[id]||[],source:x.Source,category:x.category,softPackageProduct:isSoftPackageProduct(x)})).sort((a,b)=>a.name.localeCompare(b.name)),venues,contacts:masterLookups.contacts,masterSync:{...masterLookups.counts,ingredients:Object.keys(ingredients).length,recipes:recipes.length,mealRules:records(data.po_rules).length,alcoholGuides:matrix.length,missing:masterLookups.missing,checkedAt:new Date().toISOString()},defaults:{guestsPerTable:DEFAULT_GUESTS_PER_TABLE,vat:Number(settings.Default_VAT_Percent||20),juiceIds:{Breakfast:String(settings.Breakfast_Juice_ID||""),Lunch:String(settings.Lunch_Juice_ID||""),Dinner:String(settings.Dinner_Juice_ID||"")}}});}
