@@ -1,4 +1,4 @@
-import {introductions} from "./coordinator-welcome.mjs";
+import {welcomeRoute} from "./coordinator-welcome.mjs";
 import {alignHalls} from "./public/session-halls.mjs";
 import {planningMeals} from './planning-meals.mjs';
 import {venueCode} from './event-identity.mjs';
@@ -82,6 +82,7 @@ async function stored(db){
  return {revision:row?.revision||0,data:row?JSON.parse(row.payload):makeEmpty()};
 }
 export async function planningAccess(db,session){
+ if(session.generalManager&&can(session,"planning"))return {role:"OPM",exclusive:false};
  const policy=session.policyRole;
  if(!policy){
   if(session.role==="Admin")return {role:"OPM",exclusive:false};
@@ -1554,7 +1555,7 @@ async function batchAssignRoute(request,db,session,access,env){
  const result=await db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=? WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM ("+lockSQL+") locks WHERE locks.event_id IN (SELECT value FROM json_each(?))) AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id IN (SELECT value FROM json_each(?)))")
   .bind(JSON.stringify(data),session.id,Math.floor(Date.now()/1000),rec.revision,changedIds,drinkIds).run();
  if(!result.meta?.changes)return fail("BATCH_PREVIEW_CHANGED",409);
- return json({...summary,mailOutcomes:await introductions(env,session.id,rec.data.events,[...updates.values()]),applied:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+ return json({...summary,mailOutcomes:[],applied:true,role:access.role,rights:{intro:session.generalManager?"manager":session.policyRole==="GM"?"director":"",edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
 
 async function savedPlanningMail(env,session,rec,data,events){
@@ -1577,12 +1578,16 @@ export async function planningRoute(request,env,session,csrfOkay,access){
  if(method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const admin=access.role==="OPM";
  access={...access,session};
+ if(u.pathname==="/api/planning/introductions"){
+  if(method!=="POST"||!can(session,"planning","edit")||!(session.generalManager||session.policyRole==="GM"))return fail("ROLE_FORBIDDEN",403);
+  return welcomeRoute(env,session,await request.json(),await stored(db),{json,fail});
+ }
  const removalPath=u.pathname.match(/^\/api\/planning\/event-removal(?:\/([a-z0-9-]{1,64})(\/restore)?)?$/i);
  if(removalPath){
   if(!["OPM","GM","Planner"].includes(access.role)||!can(session,"planning","delete"))return fail("ROLE_FORBIDDEN",403);
   const [_,id,restore]=removalPath,rec=await stored(db);
   const owned=e=>access.role!=="Planner"||plannerOwnsEvent(session,e);
-  const response=async saved=>json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:saved.revision,csrf:session.csrf_token,state:await projected(db,saved,access,await masterData(db))});
+  const response=async saved=>json({ok:true,role:access.role,rights:{intro:session.generalManager?"manager":session.policyRole==="GM"?"director":"",edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:saved.revision,csrf:session.csrf_token,state:await projected(db,saved,access,await masterData(db))});
   const equipment=["cclg","linen","furniture","ice"];
   const permitted=key=>key==="finance"?admin:equipment.includes(key)?admin&&can(session,"orders","delete"):key==="po"?can(session,"orders","delete"):can(session,"eventSheets","edit");
   try{
@@ -1872,7 +1877,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    }
    const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
    if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
-   return json({ok:true,mailOutcomes:await introductions(env,session.id,rec.data.events,data.events),role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)},create?201:200);
+   return json({ok:true,mailOutcomes:[],role:access.role,rights:{intro:session.generalManager?"manager":session.policyRole==="GM"?"director":"",edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)},create?201:200);
   }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="PATCH"){
@@ -1904,8 +1909,8 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     const data={...rec.data,events:rec.data.events.map(e=>e.id===old.id?saved:e)};
     const result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,JSON.stringify(data),session.id,masters.splitContext):stateWrite(db,rec,JSON.stringify(data),session.id)).run();
     if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
-    const mailOutcomes=[...await introductions(env,session.id,rec.data.events,[saved]),...await savedPlanningMail(env,session,rec,data,[saved])];
-    return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+    const mailOutcomes=[...await savedPlanningMail(env,session,rec,data,[saved])];
+    return json({ok:true,mailOutcomes,role:access.role,rights:{intro:session.generalManager?"manager":session.policyRole==="GM"?"director":"",edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
    }catch(e){return fail(e.message||"INVALID_EVENT");}
  }
  if(eventPath&&method==="GET"){
@@ -1965,7 +1970,7 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  if(method==="POST"&&(!["OPM","GM"].includes(access.role)||!can(session,"planning","edit")))return fail("ROLE_FORBIDDEN",403);
  const readContext=method==="GET"?{}:null;
  const [rec,masters]=await Promise.all([stored(db),masterData(db,readContext)]);
- if(method==="GET")return json({ok:true,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters,null,readContext)});
+ if(method==="GET")return json({ok:true,role:access.role,rights:{intro:session.generalManager?"manager":session.policyRole==="GM"?"director":"",edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision,csrf:session.csrf_token,state:await projected(db,rec,access,masters,null,readContext)});
  let raw,data,payload,venueChanges=[],venueReview=[],refreshedIds=[];
  try{
   if(!String(request.headers.get("Content-Type")).includes("application/json"))return fail("JSON_REQUIRED",415);
@@ -2040,6 +2045,6 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
   [result]=await db.batch([write,db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),"","venue-master","planning-profiles","profiles-updated",auditPayload,session.id)]);
  }else result=await (masters.splitContext?.validated.size?guardedSplitWrite(db,rec,payload,session.id,masters.splitContext):stateWrite(db,rec,payload,session.id)).run();
  if(!result.meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
- const mailOutcomes=[...await introductions(env,session.id,rec.data.events,data.events),...await savedPlanningMail(env,session,rec,data,data.events)];
- return json({ok:true,mailOutcomes,role:access.role,rights:{edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
+ const mailOutcomes=[...await savedPlanningMail(env,session,rec,data,data.events)];
+ return json({ok:true,mailOutcomes,role:access.role,rights:{intro:session.generalManager?"manager":session.policyRole==="GM"?"director":"",edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
