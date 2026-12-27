@@ -13,8 +13,8 @@ export function pricingWindow(d,r,api,apply,css,calculate,line){
  const labels=['Packages','Meals','Rooms','Add-ons'],units=['guest','fixed','room','item','hour','counter','trip','session'],clone=x=>structuredClone(x);
  const venueId=String(d.venueId),peak=Math.max(1,...d.sessions.map(a=>a.pax||0)),capacity=r.capacity||10000;
  const make=(group,name,unit='guest',price=0)=>({group,name,unit,price,info:'',inc:true,tax:2000,included:false,linked:unit==='guest',qty:1});
- let q=d.studio?.venueId===venueId?clone(d.studio):{venueId,guests:peak,items:[],discount:0,percent:false},tab=0,library=clone(r.library||[]),drag,query='',changed=false;
- const other=d.lines.filter(a=>!a.extra&&!a.title.startsWith('Venue package · ')).reduce((n,a)=>n+a.qty*a.price,0)+(d.functions||[]).reduce((n,f)=>n+f.price,0);
+ let q=d.studio?.venueId===venueId?clone(d.studio):{venueId,guests:peak,items:[],discount:0,percent:false},tab=0,library=clone(r.library||[]),drag,query='';
+ const other=d.lines.filter(a=>!a.extra&&!(a.category==='Venue'&&a.title?.startsWith('Venue package · '))).reduce((n,a)=>n+a.qty*a.price,0)+(d.functions||[]).reduce((n,f)=>n+f.price,0);
  const band=()=>r.bands?.[Math.ceil(q.guests/100)-1]||0;
  const standard=()=>make(0,'Venue rate',r.mode==='fixed'?'fixed':'guest',band());
  const shell=div(shadow,'shell'),head=node('header',shell);
@@ -28,6 +28,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line){
  const stack=div(left),info=div(left,'note','Set each rate before applying. Included items add no charge. The venue band is VAT inclusive.');
  button(left,'＋ Custom charge',()=>edit(make(tab,'','item'),-1),'full');
  if(r.edit)button(left,'Manage venue library',()=>manage(),'full');
+ node('small',left,'Edit a charge by clicking its name. Mark an included service to remove its separate charge.');
  const banner=div(middle,'venue');banner.innerHTML='<div class="cap">01　 /　 Venue & attendance</div><svg viewBox="0 0 340 130" fill="none" stroke="currentColor"><defs><g id=w><path d="M0 0h15v21H0zM7.5 0v21M0 10h15M-2 23h19"/></g><g id=wing><path d="M0 120V55h115v65M0 82h115M-3 51h118L90 32H17zM14 35V20h9v12M0 112h115"/><use href="#w" x="12" y="58"/><use href="#w" x="46" y="58"/><use href="#w" x="81" y="58"/><use href="#w" x="12" y="87"/><use href="#w" x="46" y="87"/><use href="#w" x="81" y="87"/></g></defs><use href="#wing" x="5"/><use href="#wing" transform="translate(335) scale(-1 1)"/><path d="M102 51L170 9l68 42zM113 46l57-32 56 32zM105 55h130M110 58v57h8V58zm24 0v57h8V58zm64 0v57h8V58zm24 0v57h8V58zM154 115V85a16 16 0 0 1 32 0v30zM170 69v46M106 116h128l9 9H96zM0 121h340M170 9V0"/><circle cx="170" cy="34" r="8"/></svg>';
  node('h2',banner,r.venue);node('small',banner,r.capacity?'Capacity '+capacity+' guests':'No published band · bespoke pricing');
  const slider=div(middle,'pad slider'),step=div(slider,'flex');
@@ -62,7 +63,8 @@ export function pricingWindow(d,r,api,apply,css,calculate,line){
  function add(item){
   if(q.items.some(a=>a.name===item.name&&a.group===item.group))return edit(q.items.find(a=>a.name===item.name&&a.group===item.group),q.items.findIndex(a=>a.name===item.name&&a.group===item.group));
   if(!item.group)q.items=q.items.filter(a=>a.group);
-  q.items.push({...item,qty:item.unit==='guest'?(item.group===1?Math.min(q.guests,d.sessions.find(m=>m.name===item.name)?.pax||q.guests):q.guests):1,linked:item.unit==='guest'&&!(item.group===1&&d.sessions.some(m=>m.name===item.name&&m.pax&&m.pax!==q.guests)),included:false,auto:item.name==='Venue rate'});draw()
+  const {cost,...publicItem}=item;
+  q.items.push({...publicItem,qty:item.unit==='guest'?(item.group===1?Math.min(q.guests,d.sessions.find(m=>m.name===item.name)?.pax||q.guests):q.guests):1,linked:item.unit==='guest'&&!(item.group===1&&d.sessions.some(m=>m.name===item.name&&m.pax&&m.pax!==q.guests)),included:false,auto:item.name==='Venue rate'});draw()
  }
  function choices(){return [...(r.capacity?[standard()]:[]),...library,...d.sessions.filter(a=>a.name).map(a=>({...make(1,a.name),qty:a.pax||q.guests})),make(2,'Venue hire','fixed'),make(2,'Ceremony hall','session'),make(2,'Bridal suite','room'),make(3,'Bar package'),make(3,'Live station','counter'),make(3,'Additional staff','hour'),make(3,'Transport','trip')].filter((a,i,arr)=>arr.findIndex(b=>b.name===a.name&&b.group===a.group)===i)}
  function cards(){
