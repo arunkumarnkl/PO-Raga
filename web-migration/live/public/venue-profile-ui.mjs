@@ -23,7 +23,7 @@ export function venueExceptionItems(field,items=[]){
 export function venueCellState(profile,field,items){
  return venueExceptionItems(field,items).some(i=>Object.hasOwn(profile.itemExceptions||{},i.id))?"Ex":profile.facilities?.[field]?.status||"Unknown";
 }
-export async function mountVenueProfiles({root,call,active}){
+export async function mountVenueProfiles({root,call,active,salesRates}){
  const endpoint="/api/planning/venue-profiles";
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
  const button=(label,fn,title=label)=>{const b=el("button",label);b.type="button";b.className="secondary";b.title=title;b.setAttribute("aria-label",title);b.onclick=fn;return b;};
@@ -189,6 +189,7 @@ export async function mountVenueProfiles({root,call,active}){
    }
    if(editing){const address=input("text",p.address);address.maxLength=350;address.placeholder="Address";address.setAttribute("aria-label","Venue address");address.disabled=busy;address.oninput=()=>p.address=address.value;nameCell.append(address);}
    else if(p.address){const address=el("small",p.address);address.className="venue-address";address.title=p.address;address.hidden=!addressToggle.checked;nameCell.append(address);}
+   if(!editing&&salesRates&&!p.archived&&!v.venueIdentityConflict&&v.id)nameCell.append(button('Sales rates',()=>salesRates(v.id)));
    if(!editing&&p.archived)nameCell.append(el("small"," · Archived"));
    if(v.venueIdentityConflict){nameCell.append(el("small"," · Shared ID — review"));nameCell.title="Venue identity requires reconciliation before staffing assignment.";}
    const code=input("text",p.shortCode||"");code.maxLength=3;code.size=3;code.placeholder="ABC";code.style.textTransform="uppercase";valueCell("Code","shortCode",code);
