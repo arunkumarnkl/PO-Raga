@@ -504,7 +504,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
   try{
    const data=await call("/api/drinks-packages");if(token!==serial||profile!==getProfile()||host.hidden)return;
    host.replaceChildren();
-   const actions=make("div"),body=make("div");host.append(actions,body);
+   const actions=make("div"),body=make("div");host.append(actions,body);actions.classList.add("package-nav");
    let requestedCustomType="",planButton=null;
    function browse(){
     body.replaceChildren();const layout=make("div"),main=make("article"),list=make("aside");layout.className="raga-package-menu-layout";main.className="raga-package-menu-main";list.className="raga-package-menu-list";layout.append(list,main);body.append(layout);
@@ -552,7 +552,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
    }
    if(requestedEventId)button(actions,"Package list",browse);
    else if(data.canEdit&&browseType){
-    actions.className="ops-work-actions";
+    actions.classList.add("ops-work-actions");
     const active=()=>token===serial&&profile===getProfile()&&!host.hidden;
     const openMaster=async(review=false)=>{
      if(!active())return;
@@ -566,15 +566,22 @@ export function mountDrinksPackages({call,$,getProfile,say}){
     body.replaceChildren(make("p","Loading assigned events…"));try{
      const x=await call("/api/ops/events");if(token!==serial||profile!==getProfile()||host.hidden)return;body.replaceChildren();
      const eventControl=select(body,"Event",[["","Select event"],...(x.events||[]).map(e=>[e.id,[e.no,e.date,e.venue,e.title].filter(Boolean).join(" · ")])],requestedEventId,loadEvent);
-     const area=make("div");body.append(area);let generation=0;
-     async function loadEvent(id){const turn=++generation;area.replaceChildren();if(!id)return;try{
+     eventControl.parentElement.classList.add("package-event");
+     const fullName=make("small"),area=make("div");
+     fullName.className="package-reference";fullName.setAttribute("aria-live","polite");
+     body.append(fullName,area);let generation=0,observer,fitTitle=()=>{};
+     async function loadEvent(id){
+      const title=id?eventControl.selectedOptions[0]?.textContent||"":"";
+      eventControl.title=title;fullName.textContent=title;fullName.hidden=!title;
+      if(title){const measure=make("span",title);measure.style.cssText="position:absolute;visibility:hidden;white-space:nowrap";measure.style.font=getComputedStyle(eventControl).font;body.append(measure);const width=measure.offsetWidth+44;measure.remove();const fit=()=>{fullName.hidden=eventControl.clientWidth>=width};fit();if(!observer)observer=new ResizeObserver(()=>fitTitle());fitTitle=fit;observer.observe(eventControl)}else fitTitle=()=>{};
+      const turn=++generation;area.replaceChildren();if(!id)return;try{
       const event=await call("/api/drinks-packages/event/"+encodeURIComponent(id));if(turn!==generation||token!==serial||profile!==getProfile()||host.hidden)return;
       const saved=event.draft||{};
       if(saved.eventCustomAlcohol||saved.eventCustomSoft||event.canConfigureCustomAlcohol){
        const active=()=>turn===generation&&token===serial&&profile===getProfile()&&!host.hidden&&area.isConnected;
        await mountEventPackagePicker({host:area,eventId:id,call,active,receiptId:id===requestedEventId?receiptId:"",requestedCustomType,say});return;
       }
-      const controls=make("div"),picker=make("div");area.append(controls,picker);
+      const controls=make("div"),picker=make("div");area.append(controls,picker);controls.className="package-sharing";
       let share=saved.shareWithClient===true,prices=saved.showPrices===true;
       input(controls,"Enable client package selection",share,v=>share=v,"checkbox");input(controls,"Show client prices",prices,v=>prices=v,"checkbox");
       const collect=renderPackagePicker(picker,{beverages:data.options?.beverages,packages:data.packages,sessions:event.event.sessions,requests:data.requests},saved.selection||event.approved?.selection||event.legacySelection||{});
