@@ -5,7 +5,7 @@ import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegist
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {openBookings,reviewBookings,duplicateHints,eventRegister,allocationOptions,binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
-import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress,attachHorizontalSwipe} from "./document-navigator.mjs";
+import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
 import {dayAdvice,staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,roundShiftClock,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
 const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
@@ -13,7 +13,7 @@ import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import {buildEventFloorPlan,editableFloorBatches,validateEditableFloorBatches} from "./multi-session-floor-batches.mjs";
 import "./planning-import.mjs";
-import {duplicateCCLGCategories,items as cclgItems,rules as cclgRules,ruleSessions,ruleCourses,cclgRuleKey,cclgQuantity,explainCCLGRule,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,thaliTypes,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
+import {duplicateCCLGCategories,items as cclgItems,rules as cclgRules,ruleSessions,cclgRuleKey,cclgQuantity,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {eventListFields,REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
 
 export async function mountPlanning(cfg={}) {
