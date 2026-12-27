@@ -27,8 +27,32 @@ test('Sales allocation, private inbox, rate permissions and approval by revision
  const request={action:'journal',id,rev:2,kind:'Requested'};
  assert.ok((await api(request,rep)).ok);
  assert.ok((await api({...request,kind:'Approved'},rep)).error);
- assert.ok((await api({...request,kind:'Approved'},gm)).ok);
+ assert.match((await api({...request,kind:'Approved'},gm)).error,/Director/);
+ assert.ok((await api({...request,kind:'Approved'},dir)).ok);
  assert.equal((await list(rep)).rows[0].approval,'Approved');
  assert.ok((await api({action:'save',id,rev:2,data:draft},rep)).ok);
  assert.match((await api({...share,rev:3},rep)).error,/approval/);
+})
+test('Client sees only the issued venue, approved package and savings',async()=>{
+ const {db,staff,data,api}=fixture();
+ db.exec("CREATE TABLE auth_users(id,username); INSERT INTO auth_users VALUES('rep','Sales'); CREATE TABLE auth_user_deletions(user_id); CREATE TABLE team_login_links(account,sales)");
+ const opts=async()=>({venues:[{id:'v',name:'Manor'},{id:'secret',name:'Private Other Venue'}],eventTypes:['Wedding']});
+ const rep={...staff,options:opts,pipeline:true,profileFor:async(db,id)=>id==='rep'?{display_name:'Sales',email:'sales@example.test',phone:''}:null};
+ const director={...rep,session:{id:'dir',planningRole:'GM'}},gm={...rep,session:{id:'gm',generalManager:true}};
+ for(const venueId of ['v','secret'])assert.ok((await api({action:'saveRates',venueId,capacity:100,mode:'guest',bands:[5500],rev:0},director)).ok);
+ const draft={...data,lead:{source:'Email'},lines:[{category:'Venue',title:'Venue package · Manor',price:400000,qty:1}],discountReason:'internal only'};
+ const {id}=await api({action:'save',data:draft},rep);
+ await api({action:'allocate',rows:[{id,rev:1}],owner:'rep'},director);
+ const x={action:'journal',id,rev:2,kind:'Requested'};
+ assert.ok((await api(x,rep)).ok);
+ assert.ok((await api({...x,kind:'Approved'},gm)).error);
+ assert.ok((await api({...x,kind:'Approved'},director)).ok);
+ const issue=await api({action:'share',id,rev:2},rep);
+ assert.ok(issue.link,JSON.stringify(issue));
+ const token=issue.link.split('/').pop(),code=issue.code;
+ const client=await api({id,token,code,action:'open'},{});
+ assert.equal(client.data?.venue,'Manor',JSON.stringify(client.error));
+ assert.equal(client.data.approvedSavings,40000);
+ assert.doesNotMatch(JSON.stringify(client),/Private Other Venue|internal only|discountReason|"bands"/);
+ assert.ok((await api({id,token,code,action:'rates',venueId:'secret'},{})).error);
 })
