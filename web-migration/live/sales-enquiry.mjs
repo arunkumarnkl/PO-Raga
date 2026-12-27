@@ -1,11 +1,11 @@
 export const enquiryCode=String.raw`
 const importNonce=document.currentScript.nonce;
 const leadColumns=['originalStatus','received','typeId','referral','first','last','telephone','mobile','email','company','line1','line2','town','county','postcode','title','approx','guestNotes','date','allergens','budget','brief','preference','venue1','venue2','venueTown','venueCounty','venuePostcode','secondFirst','secondLast','secondPhone','secondMobile','secondEmail'];
-const sourceOptions=['Web lead','Phone call','Email','Social media','Referral','Other'];
+const sourceOptions=['Web lead','Phone call','Email','Social media','Referral','WhatsApp','Instagram','Facebook','Venue referral','Wedding exhibition','Walk-in','Excel / CSV','Other'];
 const todayUK=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
 function draft(){
  const c=meta.studio.config;
- return {terms:c.terms,payment:c.payment,intro:c.intro,version:meta.studio.version,client:'',title:'',type:meta.types[0],sessions:[{name:'Dinner',pax:0}],media:[],lines:[],schedule:[],lead:{received:todayUK(),status:'Enquiry',manager:meta.profile?.display_name||''}}
+ return {terms:c.terms,payment:c.payment,intro:c.intro,version:meta.studio.version,client:'',title:'',type:meta.types[0],sessions:[{name:'Dinner',pax:0}],media:[],lines:[],schedule:[],lead:{received:todayUK(),status:'Enquiry',manager:meta.pipeline?'':meta.profile?.display_name||''}}
 }
 function readDate(v,epoch){
  if(!v)return '';
@@ -69,7 +69,7 @@ function leadForm(d){
  field(g,'Start time',l,'start','time');
  field(g,'Budget £',l,'budget','money');
  for(const [k,label] of Object.entries({approx:'Approximate guests',dayAdults:'Day adults',dayChildren:'Day children',eveningAdults:'Evening adults',eveningChildren:'Evening children'}))field(g,label,l,k,'number').min=0;
- field(g,'Caterer',l,'caterer');field(g,'Sales manager',l,'manager');
+ field(g,'Caterer',l,'caterer');field(g,'Sales executive',l,'manager').readOnly=!!meta.pipeline;
  const group=(title,fields,kind)=>{
   const body=fold(box,title),g=grid(body);
   for(const [k,t] of Object.entries(fields))field(g,t,l,k,kind||'text');
@@ -122,3 +122,4 @@ function companyCard(root,b){
  p(card,[b.address,[b.phone,b.email,b.website].filter(Boolean).join(' · '),[b.registration&&'Company '+b.registration,b.vat&&'VAT '+b.vat].filter(Boolean).join(' · ')].filter(Boolean).join('\n'))
 }
 `;
+
