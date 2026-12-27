@@ -103,7 +103,7 @@ export function openLibrary(call,drinks=false,tab="media"){
   function edit(r={}){
    b.replaceChildren();add(b,'h3',r.name||'New contact');
    const fields=keys.map((k,i)=>field(b,['Full name','Email','Phone','GDPR · email marketing consent','Evidence · date, source and wording','Notes'][i],r[k]||(k==='status'?'Unknown':''),k==='status'?statuses:k==='notes'?'area':'text'));
-   fields[1].readOnly=!!r.rev;
+   fields[1].readOnly=!!r.rev||!!r.fromSales;if(r.fromSales)add(b,'p','Linked from Sales · confirm details before saving consent.');
    btn(b,'Save contact',async()=>{
     const row=Object.fromEntries(keys.map((k,i)=>[k,fields[i].value.trim()]));row.rev=r.rev;
     const {saved}=await post({op:'crm',rows:[row]});if(!saved)throw Error('Email already exists or record changed. Reopen the contact.');
