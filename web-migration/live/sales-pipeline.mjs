@@ -15,7 +15,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
  await db.prepare("CREATE INDEX IF NOT EXISTS sales_journal_lead ON sales_journal(lead,seq)").run();
  const canRead=r=>manage||sales&&r.owner===actor||r.stage==='Confirmed'&&(manager||planner&&assigned.has(r.event_id));
  const status=async(id,rev)=>(await sql("SELECT kind FROM sales_journal WHERE lead=? AND rev=? AND kind IN ('Requested','Approved','Returned') ORDER BY seq DESC LIMIT 1",id,rev).first())?.kind||'Draft';
- const record=(id,rev,kind,detail='',due='')=>sql("INSERT INTO sales_journal(lead,rev,actor,kind,detail,stamp,due) VALUES(?,?,?,?,?,?,?)",id,rev,actor,kind,detail,now(),due);
+ const record=(id,rev,kind,detail='',due='',stamp=now())=>sql("INSERT INTO sales_journal(lead,rev,actor,kind,detail,stamp,due) VALUES(?,?,?,?,?,?,?)",id,rev,actor,kind,detail,stamp,due);
  const guard=()=>sql("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('conflict') END");
  async function batch(q){try{await db.batch(q)}catch{check(false,'Record changed. Refresh and try again.',409)}}
  const priceReview=async(id,d)=>{
@@ -91,7 +91,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    const ops=[],at=now(),due=new Date(Date.parse(at)+86400000).toISOString();
    for(const r of x.rows){
     check(typeof r.id==='string'&&Number.isInteger(r.rev),'Check the selected enquiries');
-    ops.push(sql(`UPDATE sales_cases SET owner=?,rev=rev+1,updated=?,data=json_set(data,'$.profile',json(?),'$.lead.manager',?),stage='Enquiry',invitation=NULL,expires=NULL WHERE id=? AND rev=? AND owner<>? AND stage IN ('Enquiry','Draft','Shared','Viewed','Changes requested') AND json_extract(data,'$.signature') IS NULL AND coalesce(json_extract(data,'$.lead.status'),'')<>'Cancelled'`,target.id,at,JSON.stringify(target.person),target.name,r.id,r.rev,target.id),guard(),record(r.id,r.rev+1,'Assigned',target.name,due))
+    ops.push(sql(`UPDATE sales_cases SET owner=?,rev=rev+1,updated=?,data=json_set(data,'$.profile',json(?),'$.lead.manager',?),stage='Enquiry',invitation=NULL,expires=NULL WHERE id=? AND rev=? AND owner<>? AND stage IN ('Enquiry','Draft','Shared','Viewed','Changes requested') AND json_extract(data,'$.signature') IS NULL AND coalesce(json_extract(data,'$.lead.status'),'')<>'Cancelled'`,target.id,at,JSON.stringify(target.person),target.name,r.id,r.rev,target.id),guard(),record(r.id,r.rev+1,'Assigned',target.name,due,at))
    }
    await batch(ops);return res({ok:true})
   }
