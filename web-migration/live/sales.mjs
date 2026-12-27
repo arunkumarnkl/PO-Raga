@@ -1,4 +1,3 @@
-import {introductions} from "./coordinator-welcome.mjs";
 import {mapOffers,prepareSetups,pendingNotes,planningSessions} from './sales-menu-extras.mjs';
 import {planningMeals} from './planning-meals.mjs';
 import {tastings} from './tastings.mjs';
@@ -166,7 +165,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(client&&request.method==='GET')return salesPage(true,live);
   const admin=session?.role==='Admin',finance=admin||!!session?.finance||session?.planningRole==='Finance';
   const profile=client?null:profileFor?await profileFor(db,actor):await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
-  const sales=admin||!!profile,director=session?.planningRole==='GM';
+  const sales=admin||!!session?.generalManager||!!profile,director=session?.planningRole==='GM';
   const manager=session?.planningRole==='OPM',planner=session?.planningRole==='Planner'&&!!session.planner_contact_id;
   const reviewer=manager||planner||admin;
   const costing=!client&&(finance||director);
@@ -637,13 +636,6 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     return res({error:result.message||result.error},result.status||409);
    }
    await sql("UPDATE sales_cases SET stage='Confirmed',event_id=?,updated=?,data=? WHERE id=? AND stage='Releasing'",result.id,now(),JSON.stringify(group?{...d,planningIds:result.ids}:d),id).run();
-   if(env.MENU_PRODUCTION_ORIGIN&&!env.MENU_STAGING_DB){
-    try{
-     const ids=new Set(result.ids||[result.id]);
-     const snapshot=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
-     await introductions(env,actor,[],JSON.parse(snapshot.payload).events.filter(e=>ids.has(e.id)));
-    }catch{console.warn("Check welcome email after booking confirmation")}
-   }
    return res({ok:true,id,event:result.id});
   }
   const pending=await sql('SELECT * FROM sales_checkout WHERE case_id=?',id).first();
