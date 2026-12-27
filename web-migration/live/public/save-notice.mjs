@@ -140,7 +140,9 @@ export function installFieldGuide(){
   dock.append(label,button("‹ Previous",()=>go(-1)),button("Next ›",()=>go()),button("×",close));
   dock.lastChild.setAttribute("aria-label","Close field navigation");
   const launch=button("",()=>{current=null;index=0;go();});launch.className="raga-field-start";
-  slot.replaceChildren(launch);
+  const choices=document.createElement("details"),summary=document.createElement("summary");
+  summary.textContent="Choose a field";
+  choices.append(summary);slot.replaceChildren(launch,choices);
   const api={go,close,update(next){
    for(const n of marked){
     const m=marks.get(n);if(m?.owner!==api)continue;
@@ -155,7 +157,13 @@ export function installFieldGuide(){
     marks.set(n,{owner:api,attrs});marked.push(n);
     n.dataset.ragaMissing="";n.setAttribute("aria-invalid","true");n.setAttribute("aria-description",message);n.title=message;
    }
-   slot.hidden=!items.length;launch.textContent=items.length+" to review ›";
+   slot.hidden=!items.length;
+   launch.textContent=items.length===1?items[0].message+" ›":items.length+" to review ›";
+   choices.hidden=items.length<2;
+   choices.replaceChildren(summary,...items.map(({field,message},i)=>{
+    const name=field?.getAttribute("aria-label")||field?.labels?.[0]?.innerText?.trim()||"";
+    return button((i+1)+". "+(name?name+" · ":"")+message,()=>{current=null;index=i;go(0);});
+   }));
    if(!items.length){current=null;index=0;close();}
    else if(active===api){const i=items.findIndex(x=>key(x)===current);if(i>=0)index=i;describe();}
    return items.length;
@@ -163,16 +171,17 @@ export function installFieldGuide(){
   guides.set(slot,api);return api;
  }
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.defaultPrevented)active?.close();});
+ const reachable=n=>!n.closest("[hidden]")||!!n.closest('[role=tabpanel][hidden][aria-labelledby],[data-event-inactive][data-doc-section]');
  const forms=new WeakMap();
  document.addEventListener("invalid",e=>{
-  const form=e.target.form;if(!form||!e.target.willValidate||e.target.closest("[hidden]"))return;
+  const form=e.target.form;if(!form||!e.target.willValidate||!reachable(e.target))return;
   let entry=forms.get(form);
   if(!entry){
    const slot=document.createElement("div");form.prepend(slot);
    const nav=guide(slot,form);
-   const refresh=()=>nav.update([...form.elements].filter(n=>n.willValidate&&!n.validity.valid&&!n.closest("[hidden]")).map(field=>({
+   const refresh=()=>nav.update([...form.elements].filter(n=>n.willValidate&&!n.validity.valid&&reachable(n)).map(field=>({
     field,message:field.validationMessage,
-    reveal:()=>{if(form.id==="po-form"){
+    reveal:()=>{{
      const page=field.closest("[role=tabpanel]");
      if(page?.hidden)document.getElementById(page.getAttribute("aria-labelledby"))?.click();
     }return field;}
@@ -232,6 +241,51 @@ export function installFieldGuide(){
   if(!pending||e.composedPath?.()[0]===pending.from)return;
   const {move}=pending;pending=null;move();
  },true);
+ // Link dynamically rendered warnings to controls that explicitly reference them.
+ const warningSelector='[role=alert],.notice.warning,.ops-warning,.ops-timing-warning,[data-warning-for]';
+ const targets=note=>{
+  const form=note.closest("form");
+  const scope=form||note.closest('dialog,[role=dialog],[id$="-workspace"],main')||document;
+  return [...scope.querySelectorAll('input:not([type=hidden]),select,textarea,[contenteditable=true]')].filter(n=>{
+   if(n.disabled||n.closest('[inert]'))return false;
+   if(note.dataset.warningFor)return n.id===note.dataset.warningFor;
+   if(form&&note.matches("[role=alert]")&&n.form===form&&n.matches('[aria-invalid=true],:invalid')&&reachable(n))return true;
+   return note.id&&["aria-errormessage","aria-describedby"].some(a=>n.getAttribute(a)?.split(/\s+/).includes(note.id));
+  });
+ };
+ function link(note){
+  if(!note.matches(warningSelector)||note.closest("button,a,summary")||note.querySelector("button,a")||!note.textContent.trim()||(!note.id&&!note.dataset.warningFor&&!note.closest("form")))return;
+  const fields=targets(note);
+  for(const [i,n] of fields.entries()){
+   const b=button(fields.length===1?"Review field ›":"Review "+(n.getAttribute("aria-label")||"field "+(i+1))+" ›",()=>{
+    if(!n.isConnected||!note.isConnected)return;
+    const panel=n.closest('[role=tabpanel][hidden]');
+    if(panel)document.getElementById(panel.getAttribute("aria-labelledby"))?.click();
+    const section=n.closest('[data-event-inactive][data-doc-section]');
+    if(section){
+     const k=section.dataset.docSection,tab=({information:"details",sessions:"details",food:"menu"})[k]||k;
+     [...n.closest("form")?.querySelectorAll("[data-ops-pro-tab]")||[]].find(t=>t.dataset.opsProTab===tab)?.click();
+    }
+    requestAnimationFrame(()=>{
+     if(!n.isConnected)return;
+     for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+     n.focus({preventScroll:true});n.scrollIntoView({block:"center"});
+     n.animate?.([{outline:"4px solid #b54708"},{outline:"3px solid #d09b38"}],{duration:2100});
+    });
+   });
+   b.className="raga-field-start";note.append(b);
+  }
+ }
+ if(typeof MutationObserver!=="undefined"&&document.documentElement){
+  const scan=n=>{if(n.nodeType!==1)return;link(n);n.querySelectorAll(warningSelector).forEach(link);};
+  scan(document.documentElement);
+  new MutationObserver(records=>{
+   for(const r of records){
+    if(r.target.nodeType===1)link(r.target);
+    r.addedNodes.forEach(scan);
+   }
+  }).observe(document.documentElement,{childList:true,subtree:true});
+ }
  return guide;
 }
 export const fieldGuide=typeof document==="undefined"?null:installFieldGuide();
@@ -273,4 +327,15 @@ export function mealConfirmation(button,done,hasItems){
  button.setAttribute("aria-label",label);
  button.setAttribute("aria-pressed",String(done));
  button.dataset.poConfirm="true";
+}
+
+// Keep priority order and never combine unrelated alerts with no event ID.
+export function eventAlertGroups(rows){
+ const groups=new Map();
+ for(const row of rows){
+  const id=String(row.eventId??'').trim()||Symbol();
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(row);
+ }
+ return [...groups.values()];
 }
