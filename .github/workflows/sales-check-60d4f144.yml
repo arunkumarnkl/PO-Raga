@@ -1,0 +1,21 @@
+name: Sales integration
+on:
+  push:
+    branches: ['feature/sales-hub-271226']
+    paths: ['.github/workflows/sales-check-60d4f144.yml']
+permissions:
+  contents: read
+jobs:
+  sales:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test web-migration/live/tests/sales-pipeline.test.mjs
+      - run: npm test
+      - run: npm run build:unified -- production
