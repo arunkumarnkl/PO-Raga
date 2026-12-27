@@ -40,6 +40,12 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    if(key.startsWith('book:')&&!v.cancelled&&v.slot)bookings.push(v);
   }
   const slots=schedule(days,config,bookings,now);
+  // Capacity for one staff request only. Never publish a day or change its modes.
+  function privateSession(slot,exclude){
+   if(typeof slot!=='string'||!validDate(slot.slice(0,10)))return;
+   const day={date:slot.slice(0,10),cuisine:'Private',enabled:true,slots:Array.from({length:4},()=>({mode:'Open'}))};
+   return schedule([day],config,bookings.filter(b=>b.id!==exclude),now).find(v=>v.slot===slot);
+  }
   // Keep one source of truth for moves, day changes, print and Word.
   const byDay=new Map(days.map(day=>[day.date,dayCuisine(day)]));
   for(const booking of bookings){
@@ -144,7 +150,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    }
    const slot=slots.find(v=>v.slot===r.slot);
    // Exclude only this booking when rechecking the table it already holds.
-   const available=old.slot===r.slot?schedule(days,config,bookings.filter(v=>v.id!==old.id),now).find(v=>v.slot===r.slot):slot;
+   const available=r.privateRequest?privateSession(r.slot,old.id):old.slot===r.slot?schedule(days,config,bookings.filter(v=>v.id!==old.id),now).find(v=>v.slot===r.slot):slot;
    requireThat(available?.state==='Open'&&available.enabled,'Session closed, full or past cutoff. Decline and request another time.');
    const table=available.free.find(v=>v.size>=r.guests)?.table;
    requireThat(table,'No suitable free table. Request another time.');
@@ -252,7 +258,13 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
   if(b?.doneAt&&['book','cancel'].includes(x.op))requireThat(false,'This tasting is already complete.');
   if(x.op==='book'){
    requireThat(!b?.locking,'Payment in progress. Retry payment setup before editing.');
-   const s=slots.find(v=>v.slot===x.slot),same=b&&b.slot===x.slot;
+   const privateRequest=x.privateRequest===true;
+   if(privateRequest){
+    requireThat(!client&&staff&&!t.exception&&t.eventId&&!b,'Choose an existing event without a tasting.');
+    requireThat(clean(x.requestedCuisine||'',100),'Enter the preferred cuisine.');
+    requireThat(t.staffMenu?.trim()||t.menu?.trim()||clean(x.notes||'',3000),'Add the dishes requested by the client.');
+   }
+   const s=privateRequest?privateSession(x.slot):slots.find(v=>v.slot===x.slot),same=b&&b.slot===x.slot;
    requireThat(s&&(same||s.enabled&&s.state==='Open'&&s.free.length),'Select an open tasting date and session.');
    const requestedCuisine=clean(x.requestedCuisine||x.cuisine||s.cuisine,100)||s.cuisine;
    requireThat(!x.tag,'Use the cuisine request field.');
@@ -264,7 +276,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    requireThat(Number.isInteger(deposit)&&deposit>=0&&deposit<=1000000,'Check deposit');
    const details={key:t.key,slot:s.slot,guests:x.guests,fee:deposit,title:t.title,date:t.date,venue:t.venue,team:t.team,
     type:t.confirmed?'Full':'Express',menu:t.staffMenu||t.menu,notes:clean(x.notes,3000)};
-   return await save(id,{...b,id:id.slice(5),key:t.key,review:{...details,requestedCuisine,status:'Pending',requestedAt:now}});
+   return await save(id,{...b,id:id.slice(5),key:t.key,review:{...details,...(privateRequest?{privateRequest:true}:{}),requestedCuisine,status:'Pending',requestedAt:now}});
   }
   requireThat(b);
   if(x.op==='cancel'){
