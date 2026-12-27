@@ -1267,12 +1267,12 @@ function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,ha
 function sheetVisibleConflict(session,access,event){
  return access.role!=="Planner"||plannerOwnsEvent(session,event);
 }
-export async function salesVenueDirectory(db,venues){
+export async function salesVenueDirectory(db,venues,includeArchived=false){
  const {data}=await stored(db);
  const profiles=[...venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)];
- return profiles.filter(v=>!venueArchived(data,v.id)).map(v=>{
+ return profiles.filter(v=>includeArchived||!venueArchived(data,v.id)).map(v=>{
   const profile=data.venueProfiles?.[v.id];
-  return {id:v.id,name:profile?.name||v.name,shortCode:displayCode(v,profile)}
+  return {id:v.id,name:profile?.name||v.name,shortCode:displayCode(v,profile),archived:venueArchived(data,v.id)}
  })
 }
 export async function eventSheetCreationOptions(db,session,access,forProposal=false){
