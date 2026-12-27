@@ -16,9 +16,9 @@ export function priceStudio(q){
   const tax=a.inc?raw-n:Math.round(n*a.tax/10000);
   net+=n;taxBase+=tax;sums[a.group]+=n;parts.push(n)
  }
- const off=q.percent?Math.round(net*q.discount/10000):q.discount;
+ const off=q.percent?net-Math.round(net*(10000-q.discount)/10000):q.discount;
  ok(off<=net,'Discount exceeds the net amount');
- const vat=net?Math.round(taxBase*(net-off)/net):0;
+ const vat=q.percent?Math.round((net+taxBase)*(10000-q.discount)/10000)-(net-off):net?Math.round(taxBase*(net-off)/net):0;
  const total=net-off+vat;
  ok(total<1e9);
  return {net,off,vat,total,parts,sums,saving:net+taxBase-total}
