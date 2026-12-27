@@ -291,6 +291,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    }
    check(Number.isInteger(capacity)&&capacity>0&&capacity<=10000&&['guest','fixed'].includes(mode)&&Array.isArray(bands)&&bands.length===Math.ceil(capacity/100),'Check venue capacity and pricing method');
    check(bands.every(v=>Number.isSafeInteger(v)&&v>0&&v*(mode==='guest'?capacity:1)<1e9),'Enter a positive price for every band');
+   if(action==='saveRates'&&saved.bandInputs)bandInputs=bands.map((price,i)=>saved.bands[i]===price?saved.bandInputs[i]:{price,inc:true,tax:saved.bandInputs[i]?.tax??2000});
    check(x.rev===(row?.rev||0),'Rates changed. Refresh first.',409);
    const result=await sql('INSERT OR IGNORE INTO sales_venue_rates VALUES(?,?,?,?,?)',venueId,x.rev+1,actor,now(),JSON.stringify({capacity,mode,bands,library,bandInputs})).run();
    check(result.meta.changes,'Rates changed. Refresh first.',409);return res({ok:true})
