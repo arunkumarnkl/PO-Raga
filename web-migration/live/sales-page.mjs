@@ -14,9 +14,9 @@ import {qrScript} from './proposal-qr.mjs';
 import {videoId} from './proposal-video.mjs';
 import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
-export function salesPage(client,live=false,draftFrame=false){
+export function salesPage(client,live=false,draftFrame=false,workspace=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+workspaceCSS+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame||workspace?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const luxCSS='dialog.luxMenu{position:fixed;inset:0;margin:auto;width:98vw;max-width:1680px;height:96dvh;max-height:96dvh;padding:0;border:0;color:#14382e;background:#faf9f4;font:15px/1.4 system-ui;overflow:auto;border-radius:12px}\n.luxMenu::backdrop,.lmPreview::backdrop{background:#092921aa}\ndialog.luxMenu *{box-sizing:border-box}\ndialog.luxMenu :is(header,nav,footer,.lmTitle,.lmFilters,.lmRow){display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;position:static}\ndialog.luxMenu header{background:#063e32;color:#fff}\ndialog.luxMenu header b{color:#edd29b;font:20px Georgia;margin-right:15px}\ndialog.luxMenu :is(header button,footer b,.lmTitle span,.lmTitle small){margin-inline-start:auto}\ndialog.luxMenu :is(button,input,select){font:inherit;min-height:38px;height:auto;padding:7px 11px;color:#14382e;background:white;border:1px solid #cbbd9b;border-radius:6px;cursor:pointer;text-align:left;max-width:100%;white-space:normal;width:auto;margin:0}\ndialog.luxMenu .lmActive,dialog.luxMenu button:hover{background:#05483a;color:white;border-color:#bd9038}\ndialog.luxMenu nav{border-block:1px solid #d5c590}\ndialog.luxMenu nav button{flex:1;text-align:center;font:19px Georgia}\ndialog.luxMenu :is(h2,h3,.lmTitle strong){font:28px Georgia;color:#112f26;margin:5px 0 12px}\ndialog.luxMenu h3{font-size:22px}\ndialog.luxMenu .lmGrid{display:grid;grid-template-columns:21fr 49fr 30fr;gap:14px;padding:14px}\ndialog.luxMenu .lmGrid>:is(aside,article,section){display:block;position:static;min-width:0;background:white;border:1px solid #d7c9a9;border-radius:10px;padding:14px;overflow:auto;height:calc(96dvh - 268px);min-height:380px;width:auto}\ndialog.luxMenu :is(aside,article)>button{width:100%;margin:5px 0;font-weight:600}\ndialog.luxMenu aside button{min-height:55px}\ndialog.luxMenu :is(.lmFilters,.lmTitle,.lmRow){padding:8px 12px}\ndialog.luxMenu input{width:100%}\ndialog.luxMenu .lmRow{border-top:1px solid #e3ddce;padding:7px 0;flex-wrap:nowrap;font-size:14px}\ndialog.luxMenu .lmRow b{flex:1;overflow-wrap:anywhere}\ndialog.luxMenu .lmRow button:first-child{padding:0;border:0;color:#a0721b;font-size:19px}\ndialog.luxMenu .lmOk{background:#deefd6;border:none}\ndialog.luxMenu .lmPhoto img{width:60px;height:48px;object-fit:cover;border-radius:7px}\ndialog.luxMenu [data-rank]{padding:5px 8px;border-bottom:1px solid #ebe4d3;cursor:grab;display:flex;align-items:center}\ndialog.luxMenu [data-rank] button{margin-left:auto;border:0}\ndialog.luxMenu footer{background:white;border-top:2px solid #bca261;position:sticky;bottom:0}\ndialog.luxMenu footer b{margin:0 auto 0 0}\n.lmPreview{width:min(520px,90vw);background:#fffaf0;border:1px solid #ba9755;padding:30px;text-align:center}\n@media(max-width:950px){dialog.luxMenu .lmGrid{grid-template-columns:1fr}dialog.luxMenu .lmGrid>:is(article,section,aside){height:auto;min-height:0;max-height:65vh}dialog.luxMenu aside button{width:auto;margin:3px;min-height:36px}dialog.luxMenu .lmRow{flex-wrap:wrap}dialog.luxMenu footer{position:static}}\n';
 const style=`
@@ -52,6 +52,31 @@ img,video{width:100%;max-height:370px;object-fit:contain;border-radius:7px}figur
 body{overflow-wrap:anywhere}.line>*{min-width:0}figure{min-width:0}
 @media(max-width:540px){header small{float:none;padding:0}main{padding:10px}.hero{padding:24px 12px}.grid{grid-template-columns:minmax(0,1fr)}button,summary{min-height:44px}button{margin-right:0}.actions{position:static}}
 @media print{.proposalPhotos .ribbon{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.proposalPhotos .ribbon figure{padding:4px}.proposalPhotos figure:not(:has(img)){display:none}.cover figure img{max-height:100mm}.hero:has(.cover){padding:0 14px 12px}@page{size:A4;margin:14mm}header small,button,.screen,#notice,video,.actions{display:none!important}body{background:white;font-size:11pt}section,article{border:0;padding:5px}article,figure,.line{break-inside:avoid}h2{background:#efe4cb;padding:6px;break-after:avoid}.hero{padding:90px 0}main{padding:0}img{max-height:250px}}
+`;
+const workspaceCSS=`
+.ragaInside>header{background:#06493d;color:#fff}
+.ragaInside:not(.splitProposal)>header{display:none}
+.ragaInside:not(.splitProposal):not(.savedLayout)>main{margin:0 auto!important;padding:14px!important;width:100%;max-width:none}
+.ragaInside:not(.splitProposal):not(.savedLayout) main>.workspaceTabs{position:static!important;display:flex!important;flex-wrap:wrap!important;width:auto!important;background:#f4efdf!important;padding:6px!important}
+.ragaInside:not(.splitProposal) main>.workspaceTabs:before{display:none!important}
+.ragaInside .quoteRate{display:grid;gap:8px;background:#f8f4e8;padding:14px;border-radius:9px;border-left:4px solid #bc9851}
+.ragaInside .quoteRate strong{font:21px Georgia;color:#13453a}
+.ragaInside .editRail{display:none}
+@media(min-width:820px){
+ body.ragaInside.splitProposal{grid-template-columns:minmax(0,58fr) minmax(0,42fr)}
+ .ragaInside.splitProposal main>.workspaceTabs{display:flex;flex-wrap:wrap;gap:4px}
+ .ragaInside .editJump{position:static}
+}
+@media(min-width:1090px){
+ body.ragaInside.splitProposal{grid-template-columns:185px minmax(0,56fr) minmax(0,44fr)}
+ body.ragaInside.splitProposal>main{grid-column:2;scroll-padding-top:12px}
+ .ragaInside .editRail{display:flex;flex-direction:column;grid-area:3/1;overflow:auto;gap:6px;background:#fcf9ef;padding:12px;border-right:1px solid #d8cba7}
+ .ragaInside .editRail button{text-align:left;font:600 13px/1.45 system-ui;white-space:normal;width:100%;margin:0;padding:11px 8px;background:white;color:#164e40;border:1px solid #ded4b5}
+ .ragaInside .editRail button.chosen{background:#084c3f;color:white}
+ .ragaInside .editJump{display:none}
+ .ragaInside .livePane{grid-area:3/3}
+ .ragaInside main .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))!important;align-items:end;gap:12px!important}
+}
 `;
 const script=String.raw`
 // Wrangler annotates nested functions in the shared helpers embedded above.
@@ -124,6 +149,9 @@ function registerField(row,key,n){
  proposalFields.get(row).set(key,n);
 }
 
+const inRaga=!client&&window.parent!==window&&new URLSearchParams(location.search).has('workspace');
+const backToSales=(page='Enquiries')=>parent.postMessage({ragaSales:page},location.origin);
+if(inRaga){document.body.classList.add('ragaInside');window.ragaDirty=()=>dirty}
 const main=document.querySelector('main'),notice=document.querySelector('#notice');
 let token,code,id='',rev=0,meta={},csrf='',urls=[],dirty=false;
 const returnKey='proposal.checkout.v1';
@@ -322,17 +350,21 @@ async function galleryPage(){
 
 async function home(){
  id='';rev=0;meta=await api('list');clear();el(main,'h1','Event proposals');
- btn(main,'← Dashboard',()=>location.assign('/'),'sub');
+ if(inRaga)btn(main,'← Sales dashboard',()=>backToSales('Sales dashboard'),'sub');
+ else btn(main,'← Dashboard',()=>location.assign('/'),'sub');
+ if(inRaga&&location.search.includes('newLead')){history.replaceState(null,'',location.pathname);return edit(draft())}
+ if(inRaga&&location.search.includes('gallery')){history.replaceState(null,'',location.pathname);return galleryPage()}
  const eventId=new URLSearchParams(location.search).get('planningEvent');
  if(eventId){const linked=await api('linkedBooking',{eventId});history.replaceState(null,'',location.pathname);return openCase(linked.id,eventId)}
- if(location.search&&new URLSearchParams(location.search).get('case')){const key=new URLSearchParams(location.search).get('case');history.replaceState(null,'',location.pathname);return openCase(key)}
+ if(location.search&&new URLSearchParams(location.search).get('case')){const editRequested=inRaga&&location.search.includes('edit=1'),key=new URLSearchParams(location.search).get('case');history.replaceState(null,'',location.pathname);return openCase(key,editRequested?'edit':false)}
  sectionTabs('Enquiries');approvals();pipeline(main,draw);
  if(meta.admin){
 
   if(location.hash==='#settings'){history.replaceState(null,'',location.pathname);settingsPage();return}
  }
- if(meta.sales&&!meta.profile)p(main,'Sharing requires a Sales profile. Link your login to an active contact with an email in Ragasaan Team and enable Sales. Save the draft again after linking.');
+ if(meta.sales&&!meta.pipeline&&!meta.profile)p(main,'Sharing requires a Sales profile. Link your login to an active contact with an email in Ragasaan Team and enable Sales. Save the draft again after linking.');
  if(meta.sales){btn(main,'+ New enquiry',()=>edit(draft()));importBox()}
+ if(inRaga&&location.search.includes('import=1')){const item=main.querySelector('input[type=file]')?.closest('details');if(item)item.open=true}
  if(meta.admin)p(main,'Manage logins and Sales access in Ragasaan Team.');
  const search={},filter=field(main,'Find by event, owner, stage or client',search,'q','search'),rows=el(main,'div');
  function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>inQueue(r,queue)&&JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
@@ -627,6 +659,39 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  field(main,'Payment terms',d,'payment','area');
  field(main,'Contract terms, cancellation policy and exclusions',d,'terms','area');
  const controls=el(main,'div',null,'actions'),sum=el(controls,'strong');
+ let rateInfo,quotePanel,quoteValue,applyRate,rateId,liveAmount;
+ function quote(){
+  if(!quotePanel)return;
+  const key=String(d.venueId||'');
+  if(rateId!==key){
+   rateId=key;rateInfo=null;
+   if(key)api('rates',{venueId:key}).then(r=>{if(rateId===key){rateInfo=r;quote()}}).catch(e=>{if(rateId===key)quoteValue.textContent=e.message})
+  }
+  const count=Math.max(0,...d.sessions.map(m=>Number(m.pax)||0)),r=rateInfo;
+  applyRate.disabled=true;
+  if(liveAmount)liveAmount.textContent=gbp(bookingTotal(d))+' incl. VAT';
+  if(!key||!r?.capacity||!Number.isInteger(count)||count<1||count>r.capacity){
+   quoteValue.textContent=!key?'Choose a venue':!r?.capacity?'No sales rates available':count>r.capacity?'Over capacity · maximum '+r.capacity:'Enter meal guest counts';return
+  }
+  const index=Math.ceil(count/100)-1,rate=r.bands[index],amount=r.mode==='guest'?rate*count:rate;
+  const name='Venue package · '+r.venue;
+  const desc=count+' peak guests · '+(index*100+1)+'–'+Math.min(r.capacity,(index+1)*100)+' band · '+(r.mode==='guest'?gbp(rate)+' per guest':'Fixed package');
+  quoteValue.textContent=gbp(amount)+' incl. VAT · '+desc;
+  applyRate.disabled=false;
+  applyRate.onclick=()=>{
+   const old=d.lines.find(l=>l.category==='Venue'&&l.title?.startsWith('Venue package · '));
+   if(old&&!confirm('Replace the existing venue package?'))return;
+   const item={title:name,category:'Venue',basis:'Fixed',description:desc,qty:1,price:amount,extra:false};
+   if(old)Object.assign(old,item);else d.lines.push(item);
+   dirty=true;redrawLines();summary()
+  }
+ }
+ if(meta.pipeline){
+  quotePanel=el(chargePanel,'div',null,'quoteRate');chargePanel.querySelector('h2').after(quotePanel);
+  el(quotePanel,'small','VENUE PROFILE  /  LIVE ESTIMATE');quoteValue=el(quotePanel,'strong');
+  applyRate=btn(quotePanel,'Apply venue package',()=>{});
+  el(quotePanel,'small','Uses the highest meal guest count for the first function. Apply again if the venue or guest count changes.')
+ }
  function summary(){
   main.querySelectorAll('[data-venue-plan]').forEach(n=>n.refreshVenue());
   main.querySelectorAll('[data-charge-row]').forEach(node=>node.refreshCharge());
@@ -634,7 +699,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   const total=bookingTotal(d),scheduled=d.schedule.reduce((n,l)=>n+l.amount,0);
   costs.replaceChildren();costSummary(costs,d);recost();
   difference.textContent=d.schedule.length&&scheduled!==total?'Schedule is '+gbp(Math.abs(total-scheduled))+(scheduled<total?' short':' over')+'. Adjust instalments or recalculate before sharing.':'';
-  sum.textContent='Package '+gbp(total)+' · Scheduled '+gbp(scheduled)+'  ';
+  quote();sum.textContent='Package '+gbp(total)+' · Scheduled '+gbp(scheduled)+'  ';
  }
  summary();
  if(sharing&&refreshRequired())review.go();
@@ -647,17 +712,29 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  checking=true;
  const mode=sharing;sharing=false;const blocked=refreshRequired();sharing=mode;
  if(blocked){review.go();return}
+ if(meta.pipeline&&rateInfo?.capacity&&Math.max(...d.sessions.map(m=>m.pax))>rateInfo.capacity){alertUser('Guest count exceeds venue capacity. Check the venue and sessions.');return}
  if(id&&!confirm('Save a new draft and close any current invitation?'))return;if(!d.schedule.length&&d.date&&d.lines.some(l=>!l.extra&&l.qty*l.price))calculate();
  if(!d.client)d.client=[d.lead.first,d.lead.last].filter(Boolean).join(' ')||d.lead.company;
  if(d.sessions.length===1&&!d.sessions[0].pax&&d.lead.approx)d.sessions[0].pax=d.lead.approx;
  if(!d.title&&d.client)d.title=[d.client,d.type].filter(Boolean).join(' · ');
  summary();const {staffBudget:budget,...data}=d;const r=await api('save',{data,budget});
+ if(r.unassigned){dirty=false;if(inRaga)return backToSales('Enquiries');await home();return alertUser('Saved to the unassigned enquiry inbox.')}
  if(quick){queue='Enquiry';if(d.lead.status==='Cancelled')queue='Cancelled';await home();alertUser('Saved · '+d.title);return}
  if(portal)return showPortal(r.id);
  await openCase(r.id)
  }
  btn(controls,'Cancel',()=>{if(!dirty||confirm('Discard unsaved changes?'))return home()},'sub');
  splitEditor(draftSnapshot,syncPicker);
+ if(inRaga){
+  const rail=el(document.body,'div',null,'editRail');el(rail,'small','PROPOSAL SECTIONS');
+  const sections=[...main.children].filter(s=>s.matches('section,details')&&s.querySelector('h2,summary'));
+  const nav=sections.map((s,i)=>btn(rail,String(i+1).padStart(2,'0')+'   '+s.querySelector('h2,summary').textContent,()=>{if(s.matches('details'))s.open=true;s.scrollIntoView({block:'start'})}));
+  const mark=()=>{const target=sections.filter(s=>s.getBoundingClientRect().top<=main.getBoundingClientRect().top+90).at(-1)||sections[0];nav.forEach((b,i)=>b.classList.toggle('chosen',sections[i]===target))};
+  main.onscroll=mark;mark();
+  el(rail,'small','PACKAGE TOTAL');liveAmount=el(rail,'strong',gbp(bookingTotal(d))+' incl. VAT');
+  btn(rail,'Preview draft',previewDraft);btn(rail,'Save & review',()=>save(false));
+  const cleanup=closeSplit;closeSplit=()=>{main.onscroll=null;rail.remove();cleanup()}
+ }
  if(focusMeal)syncPicker.open(focusMeal.row,focusMeal.part).catch(alertUser)
 }
 function mealKeys(d){
@@ -925,6 +1002,7 @@ async function showPortal(key){
 }
 async function openCase(key,menu=false){
  id=key;const r=await api('open');rev=r.rev;
+ if(menu==='edit'&&r.write&&!r.data.signature)return edit(structuredClone({...r.data,staffBudget:r.staffBudget}));
  if(menu&&r.write&&!r.data.signature)return edit(structuredClone({...r.data,staffBudget:r.staffBudget}),false,{part:'food'});
  renderCase(r,client);
  if(menu){
@@ -955,7 +1033,7 @@ function renderCase(r,client,back){
  }
  
  btn(controls,'Print / save PDF',()=>print(),'sub');
- if(!preview&&!draftFrame)btn(controls,'Food tasting',()=>client?openTasting(input=>api('tasting',{input})):window.open('/api/tastings?key='+encodeURIComponent('s:'+id),'_blank','noopener'),'sub');
+ if(!preview&&!draftFrame)btn(controls,'Food tasting',()=>client?openTasting(input=>api('tasting',{input})):inRaga?parent.postMessage({ragaSales:'Food tastings',key:'s:'+id},location.origin):window.open('/api/tastings?key='+encodeURIComponent('s:'+id),'_blank','noopener'),'sub');
  languages(controls,preview);
  const intro=design.features.gallery&&d.media.map(key=>r.gallery.find(m=>m.id===key)).find(m=>m?.course==='Company intro'&&['video','youtube'].includes(m.kind));
  if(intro)media(el(main,'div',null,'welcomeFilm'),intro.id,intro.description,intro,true);
@@ -1207,8 +1285,8 @@ function renderCase(r,client,back){
    for(const [i,key] of ids.entries()){
     const name=i?d.functions[i-1].name:d.firstFunction||d.title;
     p(portal,name+' · '+(r.released?.includes(i)?'Event Sheet released':'Event Sheet pending release'));
-    if(r.write||r.canReview)btn(portal,'Event workflow · '+name,()=>location.assign('/?workspace=overview&planningEvent='+encodeURIComponent(key)),'sub');
-    if(r.write||r.canReview)btn(portal,'Event Sheet portal · '+name,()=>location.assign('/?workspace=event-sheet&section=client-portal&planningEvent='+encodeURIComponent(key)),'sub')
+    if(r.write||r.canReview)btn(portal,'Event workflow · '+name,()=>window.top.location.assign('/?workspace=overview&planningEvent='+encodeURIComponent(key)),'sub');
+    if(r.write||r.canReview)btn(portal,'Event Sheet portal · '+name,()=>window.top.location.assign('/?workspace=event-sheet&section=client-portal&planningEvent='+encodeURIComponent(key)),'sub')
    }
    p(portal,'The same invitation opens released sections. Event Sheet permissions apply.')
   }else p(portal,'After confirmation, the same invitation opens released Event Sheet sections.');
@@ -1220,6 +1298,11 @@ function renderCase(r,client,back){
    btn(rules,'Save reminder overrides',()=>act('reminders',{pause:d.pause,muted:d.muted,deadlines:d.deadlines}));
    
    if(!d.profile?.display_name)p(portal,'Sharing unavailable. Link the owner’s Sales profile in Ragasaan Team, then edit and save this draft.');
+   else if(meta.pipeline&&!d.signature&&r.proposalReviewState!=='Approved'){
+    p(portal,'Proposal approval · '+r.proposalReviewState);
+    if(r.proposalReviewState!=='Requested'&&['Draft','Enquiry'].includes(r.stage))btn(portal,'Request approval',async()=>{await api('journal',{kind:'Requested'});await openCase(id)});
+    if(inRaga)btn(portal,'Open review queue',()=>backToSales('Proposals'))
+   }
    else btn(portal,'Create private link',async()=>{
     if(!d.signature&&proposalRequirements(d,true).length){
      edit(structuredClone({...d,staffBudget:r.staffBudget}),false,null,true);return
