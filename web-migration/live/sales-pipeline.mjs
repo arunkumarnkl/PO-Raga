@@ -1,3 +1,4 @@
+import {priceStudio} from './pricing-studio.mjs';
 // Internal sales workflow. No management fields are included in the signed client document.
 export async function pipelineTools({db,sql,all,check,actor,session,profileFor,assigned,manager,planner,finance,director,admin,sales,res,now,ready}){
  const assign=director||!!session.generalManager,manage=admin||assign;
@@ -41,6 +42,11 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
     if(match&&match.title==='Venue package · '+f.venue&&match.qty===1)savings+=standard-amount
    }
    if(!match)reasons.push('Custom package at a venue with published rates')
+  }
+  if(d.studio){
+   const result=priceStudio(d.studio);
+   if(result.saving){reasons.push('Studio discount');savings=result.saving}
+   reasons.push('Review bespoke package, inclusions and VAT')
   }
   if(old){
    if(total<previous)reasons.push('Total reduced since last issue');
