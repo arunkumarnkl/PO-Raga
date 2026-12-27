@@ -136,7 +136,7 @@ export function installFieldGuide(){
    if(row){row.closest("table").classList.add("show-hidden-itinerary");const toggle=scope.querySelector("[data-show-hidden-itinerary]");if(toggle)toggle.checked=true;}
    if(!dock.isConnected)scope.append(dock);
    dock.hidden=false;describe();
-   requestAnimationFrame(()=>{if(active===api&&n.isConnected){n.focus({preventScroll:true});n.scrollIntoView({block:"center",inline:"center"});}});
+   requestAnimationFrame(()=>{if(active===api&&n.isConnected){n.focus({preventScroll:true});n.scrollIntoView({block:"center",inline:"center"});n.animate?.([{outline:"4px solid #b54708"},{outline:"3px solid #d09b38"}],{duration:2800});}});
   }
   dock.append(label,button("‹ Previous",()=>go(-1)),button("Next ›",()=>go()),button("×",close));
   dock.lastChild.setAttribute("aria-label","Close field navigation");
@@ -245,7 +245,22 @@ export function installFieldGuide(){
  // Keep warning destinations within the current record, dialog or form.
  const warningSelector='[role=alert],.notice.warning,.ops-warning,.ops-timing-warning,.ops-blue-warning,.ops-dispatch-compact-alert,.po-row-warning-text,.po-planning-warning,#po-issues,.rbError,[data-warning-for],[data-warning-section],.warning,.error,[data-state=error],[data-error-detail]';
  const controls='input:not([type=hidden],[type=submit],[type=button]),select,textarea,[contenteditable=true]';
- const available=n=>!n.disabled&&!n.closest('[inert]')&&reachable(n);
+ // The live meal shortcut opens the itinerary. Wait for its section switch
+ // before locating the meal row, never the bar row for the same session.
+ document.addEventListener('click',e=>{
+  const shortcut=e.target.closest?.('.live-service-times button[title="Open itinerary"]');
+  const form=shortcut?.closest('form[data-ops-form="event"]');
+  if(!form)return;
+  const meal=shortcut.querySelector('small')?.textContent.replace(/\s+start\s*↗?\s*$/i,'').trim().toLowerCase();
+  if(!meal)return;
+  requestAnimationFrame(()=>{
+   if(!form.isConnected)return;
+   const row=[...form.querySelectorAll('[data-itinerary-row][data-required-timing="meal"]')].find(r=>r.querySelector('[name="itinSession"]')?.value.trim().toLowerCase()===meal);
+   const field=row?.querySelector('[name="itinStart"]');
+   if(field&&!field.disabled)reveal(field);
+  });
+ },true);
+ const available=n=>!n.matches(':disabled')&&!n.closest('[inert]')&&reachable(n);
  function targets(note){
   const source=note.hasAttribute('data-error-detail')?note.correctionSource:note;
   if(!source?.isConnected)return [];
@@ -277,6 +292,7 @@ export function installFieldGuide(){
    }
   }
   const region=local||source.closest('form,dialog,[role=dialog],[id$="-workspace"]');
+  if(source.matches('.ops-warning')&&source.textContent.includes("Final Client + Co-Ordinator Event Sheet approval"))return [];
   const invalid=fields.filter(n=>region?.contains(n)&&n.matches('[aria-invalid=true],:invalid,[data-raga-missing]'));
   if(invalid.length)return invalid;
   if(local&&local.querySelector('table,input,select,textarea,details'))return [local];
@@ -317,7 +333,9 @@ export function installFieldGuide(){
   const b=button(label+' ›',()=>{
    const current=targets(note);
    if(!current.length){b.remove();return;}
-   const n=current[cursor%current.length];
+   const previous=b.lastWarningTarget;
+   cursor=previous&&current.includes(previous)?current.indexOf(previous)+1:0;
+   const n=current[cursor%current.length];b.lastWarningTarget=n;
    if(current.length>1)b.textContent="Next · "+(cursor%current.length+1)+" / "+current.length+" ›";
    cursor++;
    const dialog=note.closest('dialog');
