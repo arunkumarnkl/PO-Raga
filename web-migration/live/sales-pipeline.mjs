@@ -18,6 +18,50 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
  const record=(id,rev,kind,detail='',due='')=>sql("INSERT INTO sales_journal(lead,rev,actor,kind,detail,stamp,due) VALUES(?,?,?,?,?,?,?)",id,rev,actor,kind,detail,now(),due);
  const guard=()=>sql("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('conflict') END");
  async function batch(q){try{await db.batch(q)}catch{check(false,'Record changed. Refresh and try again.',409)}}
+ const priceReview=async(id,d)=>{
+  const last=await sql("SELECT document FROM sales_records WHERE case_id=? AND action='share' ORDER BY rev DESC LIMIT 1",id).first();
+  const old=last?JSON.parse(last.document):null;
+  const lines=x=>(x.lines||[]).filter(l=>!l.extra),value=x=>lines(x).reduce((n,l)=>n+l.price*l.qty,0)+(x.functions||[]).reduce((n,f)=>n+f.price,0);
+  const reasons=[],total=value(d),previous=old?value(old):null;
+  const hasRates=await sql("SELECT 1 FROM sqlite_master WHERE name='sales_venue_rates'").first();
+  const versions=[];let savings=0;
+  for(const [index,f] of [d,...d.functions||[]].entries()){
+   const count=index?f.pax:Math.max(0,...d.sessions.map(s=>s.pax));
+   const item=hasRates&&f.venueId?await sql('SELECT rev,data FROM sales_venue_rates WHERE venue=? ORDER BY rev DESC LIMIT 1',String(f.venueId)).first():null;
+   versions.push([f.venueId||'',item?.rev||0]);
+   if(!item||!count)continue;
+   const r=JSON.parse(item.data);
+   check(count<=r.capacity,'Guest count exceeds venue capacity. Review '+f.venue);
+   const standard=r.bands[Math.ceil(count/100)-1]*(r.mode==='guest'?count:1);
+   const charges=index?f.charges||[]:lines(d);
+   const match=charges.find(l=>l.category==='Venue'&&l.title?.startsWith('Venue package · '));
+   const amount=match?match.price*match.qty:index?f.price:charges.reduce((sum,l)=>sum+l.qty*l.price,0);
+   if(amount<standard){
+    reasons.push('Below venue rate · '+f.venue+' (£'+(standard/100).toFixed(2)+')');
+    if(match&&match.title==='Venue package · '+f.venue&&match.qty===1)savings+=standard-amount
+   }
+   if(!match)reasons.push('Custom package at a venue with published rates')
+  }
+  if(old){
+   if(total<previous)reasons.push('Total reduced since last issue');
+   const remaining=[...lines(d)];
+   for(const line of lines(old)){
+    const i=remaining.findIndex(l=>l.title===line.title&&l.price>=line.price&&l.qty>=line.qty&&l.description===line.description);
+    if(i<0){reasons.push('Charge reduced, changed or removed · '+line.title);break}
+    remaining.splice(i,1)
+   }
+   if(JSON.stringify(old.menu)!==JSON.stringify(d.menu)||JSON.stringify(old.functions)!==JSON.stringify(d.functions)||old.venueId!==d.venueId||JSON.stringify(old.sessions)!==JSON.stringify(d.sessions))reasons.push('Package or service change · check for downgrade')
+  }
+  if(d.discountReason||lines(d).some(l=>/discount|reduction|downgrade|rebate/i.test(l.title)))reasons.push('Discount or downgrade requested');
+  return {reasons,total,previous,savings,versions,reason:d.discountReason||''}
+ };
+ const authorizeIssue=async(id,rev,d)=>{
+  const approval=await sql("SELECT detail FROM sales_journal WHERE lead=? AND rev=? AND kind='Approved' ORDER BY seq DESC LIMIT 1",id,rev).first();
+  check(approval&&await status(id,rev)==='Approved','Request approval for this revision in Sales & CRM before issuing a private link.',409);
+  const decision=JSON.parse(approval.detail),review=await priceReview(id,d);
+  check(JSON.stringify(decision.review)===JSON.stringify(review)&&(!review.reasons.length||decision.director),'Venue pricing changed. Save and submit a new revision for approval.',409);
+  return review.savings
+ };
  async function run(x){
   if(x.action==='pipeline'){
    if(!manage&&!sales&&!planner&&!manager)return res({legacy:true});
@@ -37,7 +81,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
     (SELECT detail FROM sales_journal WHERE lead=s.id AND kind='Checklist' ORDER BY seq DESC LIMIT 1) checklist,
     (SELECT due FROM sales_journal WHERE lead=s.id AND kind IN ('Assigned','Call','Email','Appointment','Follow-up') ORDER BY seq DESC LIMIT 1) due
     FROM sales_cases s WHERE ?=1 OR owner=? OR (stage='Confirmed' AND (?=1 OR event_id IN(SELECT value FROM json_each(?)))) ORDER BY updated DESC`,+manage,sales?actor:'~none',+!!manager,JSON.stringify([...assigned]));
-   const staff=assign?(await team()).map(({id,name})=>({id,name})):[];
+   const staff=assign?(await team()).map(({id,name,person})=>({id,name,email:person.email})):[];
    return res({rows,staff,actor,assign,manage,admin,sales,finance:!!finance})
   }
   if(x.action==='allocate'){
@@ -61,7 +105,9 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
     (SELECT group_concat(json_extract(value,'$.name'),', ') FROM json_each(document,'$.menu.food')) menu FROM sales_records WHERE case_id=? AND action IN ('create','save','share','sign') ORDER BY rev DESC LIMIT 50`,row.id);
    let consent='Unknown';
    if(d.email&&await sql("SELECT 1 FROM sqlite_master WHERE name='studio_records'").first())consent=(await sql("SELECT json_extract(data,'$.status') status FROM studio_records WHERE kind='crm' AND id=?",d.email.toLowerCase()).first())?.status||consent;
-   return res({entries,versions,consent,preferences:d.lead?.preference||'',brief:d.lead?.brief||'',tasting:d.milestones?.tasting||'',signed:!!d.signature})
+   for(const e of entries)if(e.kind==='Approved')e.detail='Proposal approved';
+   const pricing=manage||sales?await priceReview(row.id,d).catch(e=>({reasons:[e.message],blocked:true})):null;
+   return res({pricing,director,entries,versions,consent,preferences:d.lead?.preference||'',brief:d.lead?.brief||'',tasting:d.milestones?.tasting||'',signed:!!d.signature})
   }
   check(row.rev===x.rev,'Refresh the record before making changes',409);
   check(manage||sales&&row.owner===actor,'Sales access required',403);
@@ -71,9 +117,11 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
   if(['Requested','Approved','Returned'].includes(kind)){
    check(row.owner&&['Draft','Enquiry'].includes(row.stage),'Assign the enquiry and save a draft first');
    const state=await status(row.id,row.rev);
+   const review=kind==='Returned'?null:await priceReview(row.id,d);
+   if(kind==='Approved'&&review.reasons.length)check(director,'Director approval required for reductions and package changes',403);
    if(kind==='Requested'){check(['Draft','Returned'].includes(state),'Already submitted');ready(d)}
    else check(manage&&state==='Requested'&&(kind!=='Returned'||detail),'Manager review and a reason for a return are required',403);
-   await batch([same,guard(),sql("INSERT INTO sales_journal(lead,rev,actor,kind,detail,stamp,due) SELECT ?,?,?,?,?,?,'' WHERE coalesce((SELECT kind FROM sales_journal WHERE lead=? AND rev=? AND kind IN ('Requested','Approved','Returned') ORDER BY seq DESC LIMIT 1),'Draft')=?",row.id,row.rev,actor,kind,detail,now(),row.id,row.rev,state),guard()])
+   await batch([same,guard(),sql("INSERT INTO sales_journal(lead,rev,actor,kind,detail,stamp,due) SELECT ?,?,?,?,?,?,'' WHERE coalesce((SELECT kind FROM sales_journal WHERE lead=? AND rev=? AND kind IN ('Requested','Approved','Returned') ORDER BY seq DESC LIMIT 1),'Draft')=?",row.id,row.rev,actor,kind,kind==="Approved"?JSON.stringify({director,review}):detail,now(),row.id,row.rev,state),guard()])
   }else if(kind==='Lost'||kind==='Reopened'){
    check(!d.signature&&row.stage!=='Confirmed'&&(kind!=='Lost'||detail),'Enter a reason for the lost enquiry');
    await batch([sql("UPDATE sales_cases SET data=json_set(data,'$.lead.status',?),stage='Enquiry',updated=?,rev=rev+1,invitation=NULL,expires=NULL WHERE id=? AND rev=?",kind==='Lost'?'Cancelled':'Enquiry',now(),row.id,row.rev),guard(),record(row.id,row.rev+1,kind,detail)])
@@ -83,5 +131,5 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
   }
   return res({ok:true})
  }
- return {run,status,record}
+ return {run,status,record,authorizeIssue}
 }
