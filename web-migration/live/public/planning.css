@@ -1060,3 +1060,30 @@ text-shadow:none!important;
 
 #screen .cclg-matrix-scroll[data-display="both"] input[data-matrix-key]{display:none!important}
 #screen .cclg-matrix-scroll .matrix-basis{display:block;white-space:normal;line-height:1.4;padding-block:5px;font-size:13px}
+
+dialog.intro-client{width:min(1440px,97vw);max-width:97vw;max-height:95dvh;padding:0;border:0;border-radius:12px;background:#faf8f3;color:#102f29;font:15px/1.5 system-ui;overflow:auto}
+.intro-client::backdrop{background:#052c28aa}
+.intro-client :is(header,nav,footer){display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.intro-client header{padding:16px 3%;background:linear-gradient(110deg,#082f29,#15584a);color:white;border-bottom:3px solid #c5a35d}
+.intro-client header b{font:25px Georgia;letter-spacing:6px;color:#efd796}
+.intro-client main{display:block;padding:2.5%}
+.intro-client small{color:#916714;letter-spacing:2px;text-transform:uppercase}
+.intro-client h1,.intro-client h2{font:normal clamp(26px,3.6vw,52px) Georgia;margin:6px 0 14px;color:#0b342b}
+.intro-client h2{font-size:29px}
+.intro-client nav,.intro-client footer,.intro-client .letter{border-top:1px solid #cdb77e;margin-top:15px;padding:16px 0}
+.intro-client nav{font-weight:600;color:#777}
+.intro-client .done{color:#005445}
+.intro-client .intro-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.intro-client section{padding:20px;border:1px solid #e2dacc;background:white;border-radius:12px;box-shadow:0 4px 16px #40280013;overflow-wrap:anywhere}
+.intro-client .intro-item{display:grid;grid-template-columns:20px 50px 1fr auto;gap:10px;align-items:center;border-top:1px solid #ddd6c6;padding:16px 6px}
+.intro-client .current{background:#f3f7ed;outline:1px solid #b38c36;border-radius:7px}
+.intro-client button{font:inherit;color:#103d32;border:1px solid #16594e;background:white;padding:9px 15px;border-radius:6px;cursor:pointer}
+.intro-client .intro-item button{border:none;background:transparent;text-align:left;padding:0}
+.intro-client footer button:last-child{background:#064c40;color:white}
+.intro-client button:disabled{opacity:.65;cursor:default}
+.intro-client i{font:600 12px system-ui;padding:6px;border-radius:5px;background:#ffedca;color:#784900}
+.intro-client i.green{background:#d6eddb;color:#145234}
+.intro-client .letter{white-space:pre-wrap;line-height:1.65}
+.intro-client :is(input,textarea){width:100%;font:inherit;accent-color:#064c40}
+.intro-client [role=status]{text-align:center}
+@media(max-width:900px){.intro-client .intro-grid{grid-template-columns:1fr}.intro-client .intro-item{grid-template-columns:18px 43px 1fr}.intro-client i{grid-column:3}.intro-client section{padding:12px}}
