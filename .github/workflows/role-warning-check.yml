@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,5 +18,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
           cd web-migration/live
           ln -s "$RUNNER_TEMP/browser/node_modules" tests/node_modules
+          node --test tests/sales-pipeline.test.mjs tests/pricing-studio.test.mjs
+          node tests/rates-browser.mjs
           node tests/role-warning-browser.mjs
           node tests/portfolio-browser.mjs
