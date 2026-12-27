@@ -65,6 +65,9 @@ try{
  assert.equal(await root.locator('.workAdvanced[open]').count(),0);
  assert.equal(await root.locator('#portfolio-event-select').inputValue(),'event3');
  assert.match(await root.innerText(),/Assign Co-Ordinator/);
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Deposit outstanding');
+ await root.locator('#workflow-preview').click();
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'workflow-planner');
  await root.locator('#workflow-planner').selectOption('p1');
  await root.locator('#workflow-preview').click();
  await root.locator('#workflow-preview:enabled').waitFor({timeout:3500});
