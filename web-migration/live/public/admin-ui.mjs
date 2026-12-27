@@ -1197,10 +1197,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  function setTemplateValues(values){for(const key of templateFields)templateForm.elements[key].value=values[key];}
  const welcome=document.createElement("form");
  welcome.id="welcome-settings";
- welcome.innerHTML=`<fieldset disabled class="po-appearance-options"><legend>Email triggers &amp; message templates</legend>
+ welcome.innerHTML=`<fieldset disabled class="po-appearance-options"><legend>Email settings &amp; message templates</legend>
  <h3>Welcome and Co-Ordinator introduction</h3>
- <p>Send once per event and Co-Ordinator when an assignment is saved. Only a confirmed proposal with one client email and a team contact with a work email qualifies. Existing bookings are not emailed when you turn this on.</p>
- <label><input type="checkbox" name="enabled"> Send automatically on assignment</label>
+ <p>Manual sending only. Save the sender and template, then open Event Planning → Email clients. The Director must approve each introduction before preview and confirmation.</p>
  <label>General Manager’s name<input name="manager" maxlength="100"></label>
  <label>General Manager’s email<input type="email" name="sender" maxlength="254"></label>
  <p data-mailbox></p>
@@ -1217,15 +1216,15 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   pre.textContent=(wf.subject.value+"\\n\\n"+wf.body.value).replace(/\\{\\{(\\w+)\\}\\}/g,(m,k)=>Object.hasOwn(values,k)?values[k]:m)
  };
  async function welcomeConfig(save=false){
-  const data={enabled:wf.enabled.checked,manager:wf.manager.value,sender:wf.sender.value,subject:wf.subject.value,body:wf.body.value};
+  const data={enabled:false,manager:wf.manager.value,sender:wf.sender.value,subject:wf.subject.value,body:wf.body.value};
   const box=welcome.querySelector("fieldset");box.disabled=true;ws.textContent=save?"Saving…":"Loading…";
   welcome.querySelector("pre").hidden=true;
   try{
    const r=save?await call(welcomePath,"POST",data):await call(welcomePath);
    for(const k of ["manager","sender","subject","body"])wf[k].value=r.welcome[k];
-   wf.enabled.checked=r.welcome.enabled;
+   
    welcome.querySelector("[data-mailbox]").textContent="Connected mailbox: "+(r.gmailSender||"None")+". It must match the General Manager’s address to send.";
-   ws.textContent=(save?"Saved. ":"")+(r.welcome.enabled?"Trigger on":"Trigger off");box.disabled=false;
+   ws.textContent=(save?"Saved. ":"")+"Manual sending only";box.disabled=false;
   }catch{ws.textContent=save?"Could not save. Check the template fields and connected General Manager mailbox.":"Welcome settings unavailable.";box.disabled=!save;}
  }
  welcome.onsubmit=ev=>{ev.preventDefault();void welcomeConfig(true)};
