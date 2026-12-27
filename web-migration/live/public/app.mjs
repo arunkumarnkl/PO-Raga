@@ -422,7 +422,7 @@ async function start(){
   const profile=await call("/api/auth/me");signedIn=profile;return showProfile(profile);
  }catch(e){
   if(e.message!=="Sign in to continue.")return say(e.message);
-  clearGuideCheckpoints();signedIn=null;
+  clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu").forEach(d=>d.close());signedIn=null;
  }
  try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
  catch(e){say(e.message);}
@@ -610,6 +610,7 @@ async function returnToSelectedPlanningEvent(){
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
  if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
+ if($("studio-library"))$("studio-library").hidden=profile.role!=="Admin";
  $("who").textContent=label;
  if(profile.tastingAccess){
   const link=document.createElement('a');link.href='/api/tastings';link.textContent='Food tastings';$("who").append(" · ",link);
@@ -898,14 +899,14 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu").forEach(d=>d.close());signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("ops-main-logout").addEventListener("click",()=>$("logout").click());
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu").forEach(d=>d.close());signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-proposals").addEventListener("click",()=>{if(signedIn?.proposalAccess&&!signedIn.mustReset)location.assign("/api/sales");});
@@ -1178,3 +1179,7 @@ function installInterfaceSounds(){
  }).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open","aria-invalid","hidden"]});
 }
 installInterfaceSounds();
+
+for(const id of ["studio-library","studio-drinks"])$(id)?.addEventListener("click",async()=>{
+ try{const ui=await import("./library-ui.mjs");if(signedIn)ui.openLibrary(call,id==="studio-drinks")}catch(e){alert(e.message)}
+});
