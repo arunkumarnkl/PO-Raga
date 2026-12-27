@@ -33,6 +33,10 @@ class FakeD1 {
  async batch(statements){const output=[];for(const s of statements)output.push(await s.run());return output;}
  async sql(q,a,op){
   if(q.startsWith("SELECT user_id FROM auth_setup"))return this.setup?{user_id:this.setup}:null;
+  if(q.startsWith("CREATE TABLE IF NOT EXISTS general_managers")){this.managers??=new Set();return {success:true}}
+  if(q.startsWith("DELETE FROM general_managers"))return {success:this.managers.delete(a[0])};
+  if(q.startsWith("INSERT OR IGNORE INTO general_managers")){this.managers.add(a[0]);return {success:true}}
+  if(q.startsWith("SELECT user_id FROM general_managers"))return this.managers?.has(a[0])?{user_id:a[0]}:null;
   if(q.startsWith("INSERT INTO auth_users")){if(this.users.some(x=>x.username.toLowerCase()===a[1].toLowerCase()))throw Error("duplicate username");this.users.push({id:a[0],username:a[1],password_hash:a[2],role:a[3],must_reset:a[4],created_at:a[5]});return {success:true};}
   if(q.startsWith("INSERT INTO auth_setup")){if(this.setup)throw Error("duplicate setup");this.setup=a[0];return {success:true};}
   if(q.startsWith("INSERT INTO auth_events")){this.events.push(a);return {success:true};}
