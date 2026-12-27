@@ -956,7 +956,7 @@ async function openVenues(){
  const root=$("venue-profiles-workspace"),profile=signedIn,epoch=++venueLoad;
  const active=()=>!root.hidden&&signedIn===profile&&epoch===venueLoad;
  root.textContent="Loading venues…";
- try{const m=await loadWorkspaceModule("./venue-profile-ui.mjs",()=>import("./venue-profile-ui.mjs"));if(active())await m.mountVenueProfiles({root,call,active,salesRates:profile.proposalAccess?(id)=>salesHub.rates(id):null});}
+ try{const m=await loadWorkspaceModule("./venue-profile-ui.mjs",()=>import("./venue-profile-ui.mjs"));if(active())await m.mountVenueProfiles({root,call,active,salesRates:profile.proposalAccess?(id)=>salesHub.go("Venue pricing",{venueId:String(id)}):null});}
  catch(e){if(active())root.textContent=e.message;}
 }
 $("open-venues").addEventListener("click",openVenues);
