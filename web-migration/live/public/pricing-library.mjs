@@ -312,12 +312,38 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   const index=new Map((await fetchAll()).map(v=>[v.venueId,v])),records=new Map();
   const wide=all(work,'sheet').some(x=>x.getAttribute('name')==='Guest bands');
   const fields=[...keys,'Capacity','Import','Method','VAT basis','VAT rate',...Array.from({length:100},(_,i)=>String((i+1)*100)),'Revision','Profile code'];
-  for(const [i,name] of (wide?[[0,'Guest bands'],[2,'Items']]:tabs.entries())){
+  const matrix=wide&&all(work,'sheet').some(x=>x.getAttribute('name')==='Item settings');
+  const settings=new Map(),prices=new Map(),costs=new Map();
+  const layouts=matrix?[[0,'Guest bands'],[3,'Item settings'],[4,'Items'],[5,'Item costs']]:wide?[[0,'Guest bands'],[2,'Items']]:tabs.entries();
+  for(const [i,name] of layouts){
    const sheet=all(work,'sheet').find(x=>x.getAttribute('name')===name);
    check(sheet,'Missing worksheet '+name+'. Use Export all venues.');
    const path=refs.get([...sheet.attributes].find(x=>x.localName==='id')?.value);
    check(path,'Cannot read '+name);
    const rows=rowCells(parse(await read(path)),strings),cols=wide&&!i?fields:columns[i];
+   if(i===3){
+    const titles=['Category','Name','Unit','VAT basis','VAT rate','Inclusions'];
+    check(titles.every((s,k)=>rows[6]?.[k+1]===s),'Restore the Item settings headers in row 7.');
+    for(const row of rows.slice(7)){
+     if(!row.some(Boolean))continue;
+     const [,group,label,unit,basis,tax,info]=row;
+     check(label&&label.trim()&&!settings.has(label)&&!row[0]&&!row.slice(7).some(Boolean),'Check missing or duplicate item names in Item settings.');
+     settings.set(label,{group,unit,basis,tax,info})
+    }
+    check(settings.size>0&&settings.size<=80,'Use 1 to 80 items in Item settings.');
+    continue
+   }
+   if(i===4||i===5){
+    const table=i===4?prices:costs,names=rows[6]?.slice(3,3+settings.size)||[];
+    check(keys.every((s,k)=>rows[6]?.[k+1]===s)&&names.length===settings.size&&new Set(names).size===settings.size&&names.every(n=>settings.has(n))&&!rows[6].slice(3+names.length).some(Boolean),name+' headers must match Item settings exactly.');
+    for(const [j,row] of rows.slice(7).entries()){
+     if(!row.some(Boolean))continue;
+     const [,id,title]=row;
+     check(records.has(id)&&records.get(id).v.venue===title&&!table.has(id)&&!row[0]&&!row.slice(3+names.length).some(Boolean),name+' row '+(8+j)+' · Check venue ID, name, duplicate rows or unexpected prices.');
+     table.set(id,new Map(names.map((n,k)=>[n,row[3+k]??''])))
+    }
+    continue
+   }
    check(cols.every((s,k)=>rows[6]?.[k+1]===s),'Restore the original headers in row 7 on '+name);
    for(const [j,row] of rows.slice(7).entries()){
     if(!row.some(s=>s.trim()))continue;
@@ -327,10 +353,14 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
     if(!i){
      check(!records.has(id),where+'duplicate venue ID');
      if(wide){
-      check(['Skip','Bands only','Update all'].includes(flag),where+'select Skip, Bands only or Update all.');
+      check(['Skip','Bands only','Update all','Items only'].includes(flag),where+'check the import selection.');
       const bands=[];
       if(flag!=='Skip'){
        check(row[108]===String(v.rev),where+title+' has changed. Export again.');
+       if(flag==='Items only'){
+        check(v.rev&&v.bands?.length,where+'no saved bands. Enter capacity and rates, then choose Update all.');
+        records.set(id,{v,flag,data:[tableData(v)[0],[]]});continue
+       }
        const cap=Number(row[3]),count=Math.ceil(cap/100);
        check(Number.isInteger(cap)&&cap>0&&cap<=10000,where+'enter a capacity between 1 and 10,000.');
        check(!row.slice(8+count,108).some(Boolean),where+'clear prices above capacity.');
@@ -354,10 +384,21 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   const changes=[];
   for(const {v,flag,data} of records.values())if(flag!=='Skip'){
    if(flag==='Bands only')data[1]=tableData(v)[1];
+   else if(matrix){
+    const sell=prices.get(v.venueId),cost=costs.get(v.venueId);
+    check(sell&&cost,v.venue+' needs a row in Items and Item costs.');
+    for(const [name,{group,unit,basis,tax,info}] of settings){
+     const amount=sell.get(name);
+     if(amount==='')continue;
+     check(cost.get(name)!=='',v.venue+' · Enter a cost for '+name+'.');
+     data[1].push([group,name,unit,amount,basis,tax,cost.get(name),info])
+    }
+    check(data[1].length,v.venue+' has no item prices. Use Bands only to keep saved items.');
+   }
    data[0].sort((a,b)=>Number(a[0])-Number(b[0]));
    try{changes.push([v,validate(data,v)])}catch(e){throw Error(v.venue+' · '+e.message)}
   }
-  check(changes.length,wide?'Choose Bands only or Update all for at least one venue on Guest bands.':'Choose Update on the Venues tab for at least one venue.');
+  check(changes.length,wide?'Choose Bands only, Items only or Update all for at least one venue on Guest bands.':'Choose Update on the Venues tab for at least one venue.');
   preview(changes)
  }
  const modal=document.createElement('dialog');modal.className='rateBook';document.body.append(modal);modal.onclose=()=>modal.remove();
@@ -398,7 +439,7 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
  }
  async function home(){
   const venues=await fetchAll();main.replaceChildren();foot.replaceChildren();tools.hidden=false;tools.style.display='';
-  note.textContent='Export all active profiles and private costs. Set Import to Update on the Venues tab for each venue to replace. Leave the others on Skip. Guest bands workbooks also support Bands only to keep existing items.';
+  note.textContent='Export all active profiles and private costs. Set Import to Update on the Venues tab for each venue to replace. Leave the others on Skip. On Guest bands, choose Bands only to keep items or Items only to keep saved bands. Review all sample prices before importing.';
   make(main,'h3','Copy pricing');
   const controls=div(main,'rbTools');
   function select(label,list){
