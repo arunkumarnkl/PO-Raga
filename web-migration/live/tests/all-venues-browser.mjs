@@ -12,8 +12,9 @@ try{
  await p.evaluate(async()=>{
   const {priceBook,allVenues}=await import('/pricing-library.mjs');
   window.writes=[];
-  const venues=Array.from({length:36},(_,i)=>({venueId:'V'+i,venue:'Hall & Rooms '+i,code:'H'+i,rev:0}));
+  const venues=Array.from({length:36},(_,i)=>({venueId:'V'+i,venue:'Hall & Rooms '+i,code:i===0?'ADPL':'TT'+String.fromCharCode(65+Math.floor(i/26),65+i%26),rev:0}));
   Object.assign(venues[0],{rev:2,bands:[9500],mode:'guest',capacity:100,library:[{name:'Lunch',price:800,group:1,cost:300,unit:'guest',inc:false,tax:2000,info:'Fruit'}]});
+  Object.assign(venues[1],{rev:4,bands:[10000,12000],capacity:150,mode:'fixed',bandInputs:[{price:10000,inc:true,tax:0},{price:10000,inc:false,tax:2000}],library:[{name:'Lunch',price:1200,cost:0,unit:'session',group:1,info:'Different',tax:0,inc:true}]});
   await priceBook({edit:true,bulk:allVenues},'',async(action,args)=>{
    if(action==='allVenueRates')return {venues};
    if(action==='saveVenueRates'){writes.push(args);return {ok:true}}
@@ -21,8 +22,38 @@ try{
   },()=>{})
  });
  const click=name=>p.getByRole('button',{name,exact:true}).click();
- const download=p.waitForEvent('download');await click('Export all venues');await(await download).saveAs('/tmp/master.xlsx');
+ const download=p.waitForEvent('download');await click('Export all venues');await(await download).saveAs('/tmp/export.xlsx');
  execFileSync('python3',['-c',`import zipfile,xml.etree.ElementTree as E
+with zipfile.ZipFile('/tmp/export.xlsx') as real,zipfile.ZipFile('/tmp/verify.xlsx','w') as out:
+ for part in real.namelist():
+  xml=real.read(part)
+  E.fromstring(xml)
+  if part.endswith('sheet1.xml'):
+   assert xml.count(b'>Skip<')==36 and b'ADPL' in xml and b'VAT rate 200' in xml
+   xml=xml.replace(b'>Skip<',b'>Update all<',2)
+  if part.endswith('sheet2.xml'):
+   assert b'Lunch [2]' in xml and b'>55<' not in xml and b'>8<' in xml
+  out.writestr(part,xml)
+def basic(rows):
+ ns='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+ root=E.Element(ns+'worksheet')
+ body=E.SubElement(root,ns+'sheetData')
+ for i,row in enumerate(rows,7):
+  r=E.SubElement(body,ns+'row',r=str(i))
+  for j,val in enumerate(row,2):
+   c=E.SubElement(r,ns+'c',r=chr(64+j)+str(i),t='inlineStr')
+   E.SubElement(E.SubElement(c,ns+'is'),ns+'t').text=str(val)
+ return E.tostring(root)
+keys=['Venue ID','Venue name']
+v=['V0','Hall & Rooms 0']
+with zipfile.ZipFile('/tmp/export.xlsx') as z,zipfile.ZipFile('/tmp/master.xlsx','w') as out:
+ for name in z.namelist():
+  data=z.read(name)
+  if name=='xl/workbook.xml':data=data.replace(b'name="Guest bands"',b'name="Venues"').replace(b'name="Items"',b'name="Venue bands"').replace(b'name="Item costs"',b'name="Items"').replace(b'name="Item settings"',b'name="START.HERE"').replace(b'name="START.HERE" sheetId="5"',b'name="Guide" sheetId="5"')
+  if name.endswith('sheet1.xml'):data=basic([keys+['Revision','Import','Profile code'],v+[2,'Skip','ADPL']]+[['V'+str(i),'Hall & Rooms '+str(i),0,'Skip',''] for i in range(1,36)])
+  if name.endswith('sheet2.xml'):data=basic([keys+['From guest','To guest','Method','Selling price','VAT basis','VAT rate'],v+[1,100,'Per guest',95,'Inclusive',0.2]])
+  if name.endswith('sheet3.xml'):data=basic([keys+['Category','Name','Unit','Selling price','VAT basis','VAT rate','Cost excl. VAT','Inclusions'],v+['Meals','Lunch','guest',8,'Exclusive',0.2,3,'Fruit']])
+  out.writestr(name,data)
 with zipfile.ZipFile('/tmp/master.xlsx') as z,zipfile.ZipFile('/tmp/update.xlsx','w',zipfile.ZIP_DEFLATED) as out:
  for name in z.namelist():
   data=z.read(name)
@@ -112,4 +143,12 @@ for key,cost in [('noCost',''),('items','3.50')]:
  assert.deepEqual(a.bands,[9500]);assert.equal(a.capacity,100);
  assert.deepEqual(a.library.map(x=>[x.name,x.price,x.cost,x.inc]),[['Lunch',800,350,false],['Gold',5000,1500,true]]);
  assert.equal(b.library.length,1);assert.equal(b.library[0].price,6000);assert.equal(b.library[0].cost,2500);
+ await click('Back to all venues');
+ await p.locator('input[type=file]').setInputFiles('/tmp/verify.xlsx');
+ await p.waitForFunction(()=>document.querySelector('.rbError').textContent||document.body.innerText.includes('Review changes'));
+ assert.equal(await p.locator('.rbError').textContent(),'');
+ await click('Confirm & save 2 venues');
+ const [v,w]=await p.evaluate(()=>writes[4].changes);
+ assert.equal(v.venueId,'V0');assert.equal(v.library[0].cost,300);assert.equal(w.library[0].name,'Lunch');assert.equal(w.library[0].cost,0);
+ assert.equal(w.library[0].unit,'session');assert.equal(w.bandInputs[1].inc,false);assert.deepEqual(w.bands,[10000,12000]);
 }finally{await browser.close()}
