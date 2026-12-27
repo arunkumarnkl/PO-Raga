@@ -53,3 +53,31 @@
 #sales-hub iframe{display:block;width:100%;height:calc(100dvh - 210px);min-height:540px;border:0;border-radius:10px;background:#fff}
 @media(max-width:1100px){#workspace #sales-hub .shDrawer{position:fixed;inset:8dvh 0 0 auto;width:min(100%,460px);max-height:92dvh;z-index:990;box-shadow:0 0 0 100vw #16372e55}}
 @media(max-width:700px){#sales-hub .shMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}#sales-hub .shSummary{grid-template-columns:1fr}#sales-hub .shFields{grid-template-columns:1fr}#workspace #sales-hub .shMetrics button{padding:8px}}
+#workspace#workspace #ops-sidebar .ops-side-nav button:is(.salesChild,.salesHeading){background:transparent!important;border:none!important;box-shadow:none!important;color:#faf7ee!important;border-radius:6px!important;justify-content:flex-start!important;min-height:33px!important;padding:6px 10px!important;text-align:left!important;line-height:1.25!important}
+#workspace#workspace #ops-sidebar .ops-side-nav button.salesHeading{color:#f1d08a!important;padding-left:4px!important}
+#workspace#workspace #ops-sidebar .ops-side-nav button.salesChild:before{content:'◇';margin-right:8px}
+#workspace#workspace #ops-sidebar .ops-side-nav button.salesChild:hover,#workspace#workspace #ops-sidebar .ops-side-nav .salesGroup button.selectedSales{background:#f5e9c9!important;color:#103f33!important}
+#workspace#workspace #sales-hub .shSummary :is(p,h3,small){color:#fff!important}
+#workspace#workspace #sales-hub .shSummary small{color:#ffdf92!important}
+#workspace#workspace #sales-hub .shWarn:empty{display:none}
+#workspace#workspace #sales-hub .shFields{margin:10px 0;align-items:end}
+#workspace#workspace #sales-hub .shTools label:first-child{min-width:min(250px,100%)!important}
+#workspace#workspace #sales-hub .shOut th{background:#f0ead9!important}
+#workspace#workspace #sales-hub .shOut tr td{border:0!important;border-bottom:1px solid #e9e5d9!important}
+#workspace#workspace #sales-hub .shOut tr td.shWarn{color:#a04626!important}
+#workspace#workspace #sales-hub .pricingLayout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;padding:24px;background:#fff;border:1px solid #dfd6bd;border-radius:14px}
+#sales-hub .pricingBands small{color:#80632b;letter-spacing:.08em;margin-bottom:12px}
+#workspace#workspace #sales-hub .pricingBands h3{font:32px Georgia!important}
+#sales-hub .bandList{margin:18px 0}
+#workspace#workspace #sales-hub button.bandRow{width:100%;display:grid;grid-template-columns:100px 1fr 105px;align-items:center;gap:10px;margin-bottom:9px;min-height:54px;font:14px system-ui!important}
+#workspace#workspace #sales-hub button.bandChosen{background:#f7edcf!important;color:#204a3a!important;border-color:#ac873c!important}
+#sales-hub progress{width:100%;height:10px;appearance:none}
+#sales-hub progress::-webkit-progress-bar{border-radius:8px;background:#ebebe2}
+#sales-hub progress::-webkit-progress-value{background:#216757;border-radius:8px}
+#sales-hub .bandChosen progress::-webkit-progress-value{background:#c29b4a}
+#workspace#workspace #sales-hub .clientPrice{border-radius:13px;background:linear-gradient(140deg,#105b49,#00362c);text-align:center;outline:1px solid #d8b364;outline-offset:-9px;padding:38px 16px}
+#workspace#workspace #sales-hub .clientPrice :is(h3,p,small,strong){color:#fff!important}
+#workspace#workspace #sales-hub .clientPrice h3{font:29px Georgia!important;margin:16px auto}
+#workspace#workspace #sales-hub .clientPrice strong{display:block;font:38px Georgia!important;padding:7px}
+#workspace#workspace #sales-hub .clientPrice small{color:#f5d58e!important;letter-spacing:.13em}
+@media(max-width:850px){#workspace#workspace #sales-hub .pricingLayout{grid-template-columns:1fr;padding:12px}#workspace#workspace #sales-hub button.bandRow{grid-template-columns:82px 1fr 88px;padding:5px;font-size:12px!important}}
