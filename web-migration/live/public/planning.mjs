@@ -36,7 +36,8 @@ const options = (list, selected) => list.map(entry => {
 const field = (name, title, value = "", type = "text", attrs = "") => `<label>${html(title)}<input type="${type}" name="${html(name)}" value="${html(value)}" ${attrs}></label>`;
 const select = (name,title,list,selected,attrs="") => `<label>${html(title)}<select name="${html(name)}" ${attrs}>${options(list,selected)}</select></label>`;
 const byId = (list,id) => list.find(x => x.id === id);
-const lookup = list => list.map(x => [x.id,x.name]);
+const venueLabel=v=>[v?.shortCode,v?.name].filter(Boolean).join(" · ");
+const lookup = list => list.map(x => [x.id,venueLabel(x)]);
 let state, role, rights, revision, csrf, stable, busy=false, tab = cfg.initialTab||"Plan", attention = false, browse = false;
 const href=new URL(location.href);
 const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",cclgformulas:"CCLG formulas",grid:"Grid",workflow:"Workflow"};
@@ -149,7 +150,7 @@ function workflowFlag(group,status,op="",id=""){
 const flag = (label, op = "", e = "") => op
   ? button(label,op,e,"badge button " + E.taskTone(label))
   : `<span class="badge ${E.taskTone(label)}">${html(label)}</span>`;
-const eventLabel = e => `${E.venueFor(state,e)?.name || "Venue not set"} · Event ${e.bookingCode||e.no}`;
+const eventLabel = e => `${venueLabel(E.venueFor(state,e)) || "Venue not set"} · Event ${e.bookingCode||e.no}`;
 const today = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const dateText = (d, withYear = false) => new Intl.DateTimeFormat("en-GB",{weekday:"short", day:"numeric", month:"short", ...(withYear?{year:"numeric"}:{}), timeZone:"UTC"}).format(E.parseDay(d));
 const range = p => `${dateText(p.start)} – ${dateText(p.end,true)}`;
@@ -593,7 +594,7 @@ function stockTable(p,rows,{editable=true,eventIds=null,actions=false,compact=fa
   const es=E.eventList(state,p).filter(e=>(!eventIds||eventIds.has(e.id))&&(actions||rows.some(r=>r.eventNeeds[e.id])));
   const heads=["Item",...es.map(e=>{
     const caption=`<strong>${html(eventLabel(e))}</strong><span class="sub">${html(dateText(e.date))}</span>`;
-    if(compact)return `<strong title="${html(eventLabel(e))}">${html(venueCode(E.venueFor(state,e)?.name))} · ${html(e.no)}</strong><span class="sub">${html(dateText(e.date))}</span>`;
+    if(compact)return `<strong title="${html(eventLabel(e))}">${html((E.venueFor(state,e)?.shortCode||venueCode(E.venueFor(state,e)?.name)))} · ${html(e.no)}</strong><span class="sub">${html(dateText(e.date))}</span>`;
     if(!actions)return caption;
     if(!e.po||e.po.status==="Deleted")return caption+`<div class="stock-event-actions">${button(e.po?"Check saved PO":"Create PO","drinks-package",e.id)}</div>`;
     return caption+`<span class="sub">${html(e.po.number)} · Rev ${e.po.revision}</span><div class="stock-event-actions">${e.po.status!=="Needs review"?button("Allocate","allocate-stock",e.id):""}${button("Open PO","po",e.id)}${printButton("Print PO","print-stock-po",e.id)}</div>`;
@@ -704,7 +705,7 @@ function printStockRequirements(){
  const pages=[];
  for(let i=0;i<events.length;i+=6)pages.push(events.slice(i,i+6));
  $("print-area").innerHTML=pages.map((g,i)=>`<section class="print-page stock-print"><h2>Stock and order requirements</h2><p>${html(range(p))} · ${i+1}/${pages.length} · totals for the whole week</p>
- ${stockTable(p,rows,{editable:false,eventIds:new Set(g.map(e=>e.id)),compact:true})}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join("");
+ ${stockTable(p,rows,{editable:false,eventIds:new Set(g.map(e=>e.id)),compact:true})}<p class="stock-legend">${g.map(e=>html((E.venueFor(state,e)?.shortCode||venueCode(E.venueFor(state,e)?.name))+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join("");
  if(workspaceMode)document.body.classList.add("printing-planning");
  try{window.print();}finally{document.body.classList.remove("printing-planning");}
 }
@@ -723,7 +724,7 @@ const dispatchVenueCode=name=>{
   (words[0]||"VEN").slice(0,3).toUpperCase();
 };
 const dispatchColumnLabel=e=>{
- return String(e.no||e.id||"—").slice(0,12)+" · "+dispatchVenueCode(E.venueFor(state,e)?.name)+" · "+String(e.date||"").slice(8,10)+"/"+String(e.date||"").slice(5,7);
+ return String(e.no||e.id||"—").slice(0,12)+" · "+(E.venueFor(state,e)?.shortCode||dispatchVenueCode(E.venueFor(state,e)?.name))+" · "+String(e.date||"").slice(8,10)+"/"+String(e.date||"").slice(5,7);
 };
 function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
   const body=[];
@@ -777,7 +778,7 @@ function print(kind,e) {
   const title=tag=>`<h2>${html(tag)}</h2><p>Ragasaan Operations · ${html(range(p))}</p>`;
   const chunks=[];
   for(let i=0;i<selected.length;i+=6)chunks.push(selected.slice(i,i+6));
-  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true,true)}<p class="stock-legend">${g.map(e=>html(venueCode(E.venueFor(state,e)?.name)+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false,true,true)}</section>`).join("");
+  $("print-area").innerHTML=kind==="matrix"?chunks.map((g,i)=>`<section class="print-page">${title("Blue Zone weekly packing matrix"+(chunks.length>1?" · "+(i+1)+"/"+chunks.length:""))}${unitEquipmentShortageNotice(p,new Set(g.map(e=>e.id)))}${matrix(g,rows,true,true,true)}<p class="stock-legend">${g.map(e=>html((E.venueFor(state,e)?.shortCode||venueCode(E.venueFor(state,e)?.name))+" "+e.no+" · "+eventLabel(e))).join(" | ")}</p></section>`).join(""):selected.map(x=>`<section class="print-page">${title("Blue Zone · "+eventLabel(x))}${unitEquipmentShortageNotice(p,new Set([x.id]))}${matrix([x],rows,false,true,true)}</section>`).join("");
   window.print();
 }
 function venueView(){return `<div class="bar"><h1>Venue</h1>${button("Open Venue Profiles","open-venue-profiles")}</div><p>Venue management has moved to the Venue module.</p>`;}
@@ -985,7 +986,7 @@ function reportBody({active,events,groups}=reportData(),print=false){
  return scope+'<p><strong>'+html(kind)+'</strong> · '+count+' unique '+(count===1?"event":"events")+'</p>'+renderGroupedReport(displayed,{
   kind:reportKind,html,table,td,dateText,
   eventLabel:e=>{const label=[e.no&&"Event "+e.no,e.title].filter(Boolean).join(" · ")||"Event";return print?html(label):button(label,"event",e.id,"row-title");},
-  venueName:e=>E.venueFor(state,e)?.name||e.venueName||"Venue not set",
+  venueName:e=>venueLabel(E.venueFor(state,e))||e.venueName||"Venue not set",
   plannerName:e=>byId(state.people,e.plannerId)?.name||"Unassigned / unavailable",
   statusLabel:(e,details)=>{
    const s=statusRow(e,byId(state.plans,e.planId)||plan());
@@ -1205,7 +1206,7 @@ function planViewV2() {
     const band=!previousDay?"":previousDay.slice(0,7)!==e.date.slice(0,7)?"month-start":E.periodRange("Mon–Sun",previousDay).start!==E.periodRange("Mon–Sun",e.date).start?"week-start":"";
     previousDay=e.date;
     return `<tr data-plan-row="${html(e.planId)}" class="${band}">${td(drag+html(dateText(e.date))+button(e.bookingCode||e.no,"event",e.id,"row-title")+(other?'<span class="sub">'+(PMode==="five"?"Date outside assigned period":"Other plan")+'</span>':""))}
-      ${td(button(e.bookingCode||e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td(((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(v?.name||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(v?.name||"Not set")}</span>`)+`<small class="planner-caption">${html(plannerName)}</small>`)}
+      ${td(button(e.bookingCode||e.no,"event",e.id,"row-title")+button("Tasks","event",e.id,"quiet")+button("▱ Files","event-folder-open",e.id,"quiet")+eventBadge)}${td(((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(venueLabel(v)||"Not set","open-event-sheet",e.id,"row-title"):`<span class="row-title">${html(venueLabel(v)||"Not set")}</span>`)+`<small class="planner-caption">${html(plannerName)}</small>`)}
       ${td((cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))?button(plannerName,"open-event-sheet",e.id,"row-title"):html(plannerName))}${td(`<div class="meal-strip">${sessionPax(e)}</div>`)}
       ${td(`<div class="meal-strip">${sessionStaff(e)}</div>`+flag([floorReview,barReview].includes("stale")?"Review staffing":e.mailStatus?.Staffing==="Submitted"?"PE":e.mailStatus?.Staffing||E.staffingCompletion(e),"staffing",e.id)+button("Edit floor","staffing",e.id,"quiet"))}
        ${td(button(bar,"bar-staffing",e.id,"quiet")+barBadge+staffShiftSummary(e.barShifts||[]))}
