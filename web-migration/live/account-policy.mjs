@@ -19,6 +19,14 @@ export async function resolveAccountPolicy(db,session,{baseOnly=false}={}){
  }else configured=session.permissions_json;
  try{session.permissions=configured?normalizePermissions(JSON.parse(configured),session.policyRole):defaults(session.policyRole);}
  catch{session.permissions=session.role==="Admin"?defaults("Admin"):session.policyRole==="Planner"?defaults("Planner"):defaults("");}
+ if(session.role==="Standard user"&&!member&&!session.planner_contact_id){
+  try{session.generalManager=!!(await db.prepare("SELECT user_id FROM general_managers WHERE user_id=?").bind(session.id).first())?.user_id}
+  catch(e){if(!/no such table/i.test(e.message))throw e}
+  if(session.generalManager){
+   const full=defaults("Admin");
+   session.permissions=Object.fromEntries(Object.keys(full).map(k=>[k,["planning","batchAssign","batchAssignOverwrite","staffTiming","eventSheets","kitchenDashboard","kitchenPacking","kitchenStaffing","menuEvents","menuClients","menuMaster","recipes","recipeBook","reports","venueProfiles"].includes(k)?full[k].filter(a=>a!=="delete"):["orders","ingredients","pettyCash","financeStaffing"].includes(k)?["view"]:[]]));
+  }
+ }
  return baseOnly?session:applyUserRestriction(db,session);
 }
 export async function reminderAccount(db,userId,view){
