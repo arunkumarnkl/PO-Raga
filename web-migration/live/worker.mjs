@@ -330,7 +330,7 @@ async function route(request,env){
   if(!session)return anonymous();
   const access=await planningAccess(env.DB,session);
   const proposalsEnabled=proposalsAvailable(u.origin,env);
-  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.finance||access.role==="Finance"||["GM","OPM"].includes(access.role)||access.role==="Planner"&&!!session.planner_contact_id||!!await teamProfile(env.DB,session.id).catch(()=>null));
+  const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.generalManager||!!session.finance||access.role==="Finance"||["GM","OPM"].includes(access.role)||access.role==="Planner"&&!!session.planner_contact_id||!!await teamProfile(env.DB,session.id).catch(()=>null));
   const tastingAccess=proposalsEnabled&&!session.must_reset&&await tastingVisible(env.DB,await tastingIdentity(env.DB,session,access.role)).catch(()=>false);
   const kitchenTastings=tastingAccess&&kitchenCalendarAllowed(session)&&await tastingVisible(env.DB,{kitchen:true,manager:true}).catch(()=>false);
   return json({...publicProfile(session),proposalsEnabled,proposalAccess,tastingAccess,kitchenTastings,planningOnly:access.exclusive,planningRole:access.role});
@@ -377,7 +377,7 @@ async function route(request,env){
   const identity=await tastingIdentity(env.DB,session,role);
   const {manager,planner,sales}=identity;
   if(!manager&&!planner&&!sales)return tastingBrowser?tastingLogin():fault(403,'TASTING_ACCESS_REQUIRED');
-  if(method==='GET')return await tastingVisible(env.DB,identity)?tastingPage():tastingBrowser?tastingLogin():fault(403,'TASTING_ACCESS_REQUIRED');
+  if(method==='GET')return await tastingVisible(env.DB,identity)?tastingPage(u.searchParams.has("workspace")):tastingBrowser?tastingLogin():fault(403,'TASTING_ACCESS_REQUIRED');
   if(method!=='POST'||!csrfOkay(request,session))return fault(403,'CSRF_CHECK_FAILED');
   return tastings(env,identity,await body(request,16000),u.origin);
  }
@@ -390,7 +390,7 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
-  return salesRoute(request,env,{accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async()=>{
+  return salesRoute(request,env,{pipeline:true,accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async()=>{
    const options=await eventSheetCreationOptions(env.DB,session,access,true);
    const {venues}=await loadLookupMasters(env.DB);
    const choices=options.ok?options.venues:venues;
