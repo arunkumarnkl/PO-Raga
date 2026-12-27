@@ -123,7 +123,7 @@ export function installSales({call,profile,show,root}){
      if(warn.textContent.startsWith('Possible')&&!confirm('Create a separate enquiry for this client?'))return;
      save.disabled=true;try{
       const config=init.studio.config;
-      await api('save',{data:{title:[client.value,type.value].filter(Boolean).join(' · '),client:client.value,email:email.value,phone:phone.value,type:type.value,date:when.value,venueId:venue.value,terms:config.terms,payment:config.payment,intro:config.intro,version:init.studio.version,lead:{first:client.value,status:'Enquiry',received:new Date().toISOString().slice(0,10),source:source.value,venue1:venue.value?venue.selectedOptions[0].text:'',brief:brief.value,approx:Number(pax.value)},sessions:[{name:'Dinner',pax:Number(pax.value)}],media:[],lines:[],schedule:[]}});
+      await api('save',{data:{title:[client.value,type.value].filter(Boolean).join(' · '),client:client.value,email:email.value,phone:phone.value,type:type.value,date:when.value,venueId:venue.value,terms:config.terms,payment:config.payment,intro:config.intro,version:init.studio.version,lead:{first:client.value,status:'Enquiry',received:new Date().toISOString().slice(0,10),source:source.value,venue1:init.venues.find(x=>String(x.id)===venue.value)?.name||'',brief:brief.value,approx:Number(pax.value)},sessions:[{name:'Dinner',pax:Number(pax.value)}],media:[],lines:[],schedule:[]}});
       await go('Enquiries');add(root.querySelector('.shTop'),'span','Saved · Awaiting assignment')
      }catch(e){warn.textContent=e.message}finally{save.disabled=false}
     };client.focus()
