@@ -50,6 +50,7 @@ export function clean(x,opts,profile){
  const venue=opts.venues.find(v=>v.id===x.venueId);
  const d={title:str(x.title,100),client:str(x.client),email:str(x.email),phone:str(x.phone),date:x.date?date(x.date):'',type:opts.eventTypes.includes(x.type)?x.type:'Other',venueId:venue?.id||'',venue:venue?.name||'',hall:str(x.hall,65),venueContact:str(x.venueContact,500),address:str(x.address,500),intro:str(x.intro,3000),terms:str(x.terms,18000),follow:str(x.follow,10),notes:str(x.notes,3000),profile,media:list(x.media,12).map(i=>str(i,40))};
  if(venue?.shortCode)d.shortCode=venue.shortCode;
+ if(x.discountReason)d.discountReason=str(x.discountReason,400);
  if(x.lead){
   const l=x.lead;
   d.lead={};
@@ -104,7 +105,7 @@ export function ready(d){
  }
  check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
-export function visible({staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+export function visible({discountReason,staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
 function cleanDates(v,end){
  const out={};
  for(const key of ['tasting','menu','final']){
@@ -560,7 +561,11 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    await persist('Draft',data,null,null);return res({ok:true,id});
   }
   if(action==='share'&&write){
-   if(flow&&!d.signature)check(row.owner&&await flow.status(id,row.rev)==='Approved','Request approval for this revision in Sales & CRM before issuing a private link.',409);
+   if(flow&&!d.signature){
+    check(row.owner,'Assign a sales executive first',409);
+    const savings=await flow.authorizeIssue(id,row.rev,d);
+    if(savings)d.approvedSavings=savings;else delete d.approvedSavings
+   }
    check(row.stage!=='Changes requested','Review and save the requested changes first');
    ready(d);
    if(!d.signature&&live&&d.catering)for(const m of mealRows(d))check(d.menu?.plans?.find(p=>p.session===m.name)?.courses.every(c=>c.limit>0),'Set service, courses and dish allowances for '+m.name);
