@@ -1,3 +1,4 @@
+import {pipelineTools} from './sales-pipeline.mjs';
 import {mapOffers,prepareSetups,pendingNotes,planningSessions} from './sales-menu-extras.mjs';
 import {planningMeals} from './planning-meals.mjs';
 import {tastings} from './tastings.mjs';
@@ -151,7 +152,7 @@ export async function stripe(env,path,body,key){
  const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,{headers,method:body?'POST':'GET',body:body?new URLSearchParams(body):undefined});
  check(r.ok,'Stripe test session unavailable');const c=await r.json();check(c.livemode===false);return c;
 }
-export async function salesRoute(request,env,{session,options,create,profileFor,accountsEnabled=false,brand=async()=>({})}={}){
+export async function salesRoute(request,env,{session,options,create,profileFor,pipeline=false,accountsEnabled=false,brand=async()=>({})}={}){
  const {DB:db,EVENT_LOGOS:bucket}=env,url=new URL(request.url),client=!session,actor=client?'Client':session.id;
  const live=url.origin===PRODUCTION_ORIGIN;
  const mediaPrefix=live?'sales/production/':'sales/staging/';
@@ -165,7 +166,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(client&&request.method==='GET')return salesPage(true,live);
   const admin=session?.role==='Admin',finance=admin||!!session?.finance||session?.planningRole==='Finance';
   const profile=client?null:profileFor?await profileFor(db,actor):await sql('SELECT display_name,email,phone FROM sales_profiles WHERE account=? AND active=1',actor).first();
-  const sales=admin||!!session?.generalManager||!!profile,director=session?.planningRole==='GM';
+  const director=session?.planningRole==='GM',supervisor=pipeline&&(director||!!session?.generalManager),sales=admin||!!session?.generalManager||!!profile||supervisor;
   const manager=session?.planningRole==='OPM',planner=session?.planningRole==='Planner'&&!!session.planner_contact_id;
   const reviewer=manager||planner||admin;
   const costing=!client&&(finance||director);
@@ -173,7 +174,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(request.method==='GET'&&url.searchParams.has('draftPreview')){
    check(sales,'Sales access required',403);return salesPage(true,live,true)
   }
-  if(request.method==='GET')return salesPage(false,live);
+  if(request.method==='GET')return salesPage(false,live,false,pipeline&&url.searchParams.has('workspace'));
   check(request.method==='POST'&&request.headers.get('Origin')===url.origin,'Invalid origin',403);
   if(!client&&url.searchParams.has('upload')){
    check(sales&&bucket,'Gallery unavailable',403);
@@ -261,11 +262,29 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,bundles,version:version+1})
   }
   const assigned=planner?new Set((await all("SELECT json_extract(j.value,'$.id') id FROM weekly_planning_state w,json_each(w.payload,'$.events') j WHERE json_extract(j.value,'$.plannerId')=?",session.planner_contact_id)).map(v=>v.id)):new Set();
+  if(pipeline&&!client&&['rates','saveRates'].includes(action)){
+   check(sales,'Sales access required',403);
+   const venueId=str(x.venueId,100);
+   const match=(await options()).venues.filter(v=>String(v.id)===venueId);
+   check(venueId&&match.length===1,'Select one active venue');
+   await db.prepare('CREATE TABLE IF NOT EXISTS sales_venue_rates(venue TEXT,rev INTEGER,actor TEXT,at TEXT,data TEXT,PRIMARY KEY(venue,rev))').run();
+   const row=await sql('SELECT rev,data FROM sales_venue_rates WHERE venue=? ORDER BY rev DESC LIMIT 1',venueId).first();
+   if(action==='rates')return res({ok:true,venue:match[0].name,edit:supervisor,rev:row?.rev||0,...(row?JSON.parse(row.data):{})});
+   check(supervisor,'Director or General Manager required',403);
+   const {capacity,mode,bands}=x;
+   check(Number.isInteger(capacity)&&capacity>0&&capacity<=10000&&['guest','fixed'].includes(mode)&&Array.isArray(bands)&&bands.length===Math.ceil(capacity/100),'Check venue capacity and pricing method');
+   check(bands.every(v=>Number.isSafeInteger(v)&&v>0&&v*(mode==='guest'?capacity:1)<1e9),'Enter a positive price for every band');
+   check(x.rev===(row?.rev||0),'Rates changed. Refresh first.',409);
+   const result=await sql('INSERT OR IGNORE INTO sales_venue_rates VALUES(?,?,?,?,?)',venueId,x.rev+1,actor,now(),JSON.stringify({capacity,mode,bands})).run();
+   check(result.meta.changes,'Rates changed. Refresh first.',409);return res({ok:true})
+  }
+  const flow=pipeline&&!client&&['pipeline','allocate','timeline','journal','share','save','open'].includes(action)?await pipelineTools({db,sql,all,check,actor,session,profileFor,assigned,manager,planner,finance,director,admin,sales,res,now,ready}):null;
+  if(flow&&['pipeline','allocate','timeline','journal'].includes(action))return await flow.run(x);
   if(!client&&action==='linkedBooking'&&(reviewer||sales)){
    const event=str(x.eventId,64);
    const found=await all("SELECT id,owner,event_id FROM sales_cases WHERE stage='Confirmed' AND (event_id=? OR EXISTS(SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 2",event,event);
    const hit=found[0];
-   check(found.length===1&&(admin||manager||assigned.has(hit.event_id)||sales&&hit.owner===actor),'Assigned proposal unavailable',403);
+   check(found.length===1&&(admin||supervisor||manager||assigned.has(hit.event_id)||sales&&hit.owner===actor),'Assigned proposal unavailable',403);
    return res({ok:true,id:hit.id})
   }
   if(!client&&action==='list'){
@@ -277,7 +296,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     +coalesce((SELECT sum(json_extract(a.value,'$.quote.amount')) FROM json_each(s.data,'$.requests') a WHERE json_extract(a.value,'$.quote.status')='accepted'),0) agreed
     FROM sales_cases s,json_each(s.data,'$.requests') q WHERE s.stage IN ('Confirmed','Signed') AND json_type(q.value,'$.change')='object' AND json_extract(q.value,'$.quote.status')='reviewed'
     ORDER BY date,submitted`):[];
-   const rows=await all("SELECT id,stage,rev,updated,json_extract(data,'$.lead.last') last,json_extract(data,'$.shortCode') shortCode,json_extract(data,'$.venue') venue,json_extract(data,'$.lead.status') booking,json_extract(data,'$.lead.source') source,json_extract(data,'$.schedule[0].amount') deposit,json_extract(data,'$.approval.at') approvedAt,(SELECT coalesce(sum(amount),0) FROM sales_receipts WHERE case_id=sales_cases.id) paid,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 OR (?=1 AND stage IN ('Signed','Confirmed')) OR (stage='Confirmed' AND (event_id IN (SELECT value FROM json_each(?)) OR ?=1)) ORDER BY updated DESC LIMIT 500",actor,admin||finance?1:0,director?1:0,JSON.stringify([...assigned]),manager?1:0);
+   const rows=await all("SELECT id,stage,rev,updated,json_extract(data,'$.lead.last') last,json_extract(data,'$.shortCode') shortCode,json_extract(data,'$.venue') venue,json_extract(data,'$.lead.status') booking,json_extract(data,'$.lead.source') source,json_extract(data,'$.schedule[0].amount') deposit,json_extract(data,'$.approval.at') approvedAt,(SELECT coalesce(sum(amount),0) FROM sales_receipts WHERE case_id=sales_cases.id) paid,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 OR (?=1 AND stage IN ('Signed','Confirmed')) OR (stage='Confirmed' AND (event_id IN (SELECT value FROM json_each(?)) OR ?=1)) ORDER BY updated DESC LIMIT 500",actor,admin||finance||supervisor?1:0,director?1:0,JSON.stringify([...assigned]),manager?1:0);
    for(const row of rows){row.bookingCode=proposalCode({...row,lead:{last:row.last}});delete row.last}
    if(accountsEnabled&&rows.length){
     const adjustments=await all("SELECT substr(account,3) id,sum(json_extract(detail,'$.amount')) amount FROM event_account_entries WHERE action IN ('Payment','Refund') AND account IN (SELECT 's:'||value FROM json_each(?)) GROUP BY account",JSON.stringify(rows.map(r=>r.id)));
@@ -288,15 +307,15 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(studio&&!admin)delete studio.config.bundles;
    const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,(SELECT count(*) FROM sales_activity WHERE kind='Film:'||g.id) AS opens,EXISTS(SELECT 1 FROM proposal_video_defaults WHERE media=g.id) AS preferred,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
    for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
-   return res({ok:true,rows,inbox,costing,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
+   return res({ok:true,rows,inbox,pipeline,costing,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
    const proof=await hash(id+':'+str(x.token,70)+':'+str(x.code,50));
    check(row?.invitation===proof&&row.expires>now(),'Invitation unavailable. Check the full link and separate code.',403);
-  }else check(!row||admin||row.owner===actor||finance||(director&&['Signed','Confirmed'].includes(row.stage))||(row.stage==='Confirmed'&&(manager||assigned.has(row.event_id))),'Not assigned',403);
+  }else check(!row||admin||supervisor||row.owner===actor||finance||(director&&['Signed','Confirmed'].includes(row.stage))||(row.stage==='Confirmed'&&(manager||assigned.has(row.event_id))),'Not assigned',403);
   if(client&&action==='tasting'&&row)return tastings(env,{client:'s:'+row.id},x.input,url.origin);
-  const write=sales&&(!row||admin||row.owner===actor),d=row?JSON.parse(row.data):null;
+  const write=sales&&(!row||admin||supervisor||row.owner===actor),d=row?JSON.parse(row.data):null;
   const canReview=!!(row&&reviewer&&(admin||manager||assigned.has(row.event_id)&&(!d.planningIds||d.planningIds.every(id=>assigned.has(id)))));
   const limited=!client&&!sales&&!finance&&!director;
   if(action==='catalogue'&&(sales||client||reviewer)){
@@ -331,6 +350,13 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(live&&data.sessions.length)data.catering=true;
    if(link)data.paymentLink=link;
    await includeMenu(db,data,x.data.menu);
+   if(flow){
+    check((data.email||data.phone||data.lead?.mobile)&&data.lead?.source,'Enter a contact method and enquiry source');
+    data.profile=null;if(data.lead)data.lead.manager='';
+    const at=now(),doc=JSON.stringify(data);
+    await db.batch([sql("INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,'',1,'Enquiry',?,?)",id,doc,at),sql("INSERT INTO sales_records VALUES(?,1,?,'create',?,?)",id,actor,at,doc),flow.record(id,1,'Created')]);
+    return res({ok:true,id,unassigned:true})
+   }
    await sql('INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,?,1,?,?,?)',id,actor,'Enquiry',JSON.stringify(data),now()).run();
    return res({ok:true,id});
   }
@@ -390,7 +416,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(client)for(const item of d.requests||[])if(item.change&&['reviewed','returned'].includes(item.quote.status)){
     item.text='Booking update under internal review';delete item.change;delete item.quote;delete item.reply;
    }
-   return res({ok:true,id,bulletins,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
+   return res({ok:true,id,bulletins,proposalReviewState:flow?await flow.status(id,row.rev):undefined,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client||limited?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client||limited?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
     account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client||limited?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):!sales&&!director&&!finance?{...visible(d),planningIds:d.planningIds}:{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
@@ -517,6 +543,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(action==='save'&&write){
    check(!d.signature,'Signed proposals are locked');
    const data=clean(x.data,await options(),row.owner===actor?profile:d.profile);
+   if(flow&&data.lead)data.lead.manager=data.profile?.display_name||'';
    const {paymentLink:link,layout}=(await settings(db)).config;
    if(layout)data.layout=layout;
    if(live&&data.sessions.length)data.catering=true;
@@ -533,6 +560,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    await persist('Draft',data,null,null);return res({ok:true,id});
   }
   if(action==='share'&&write){
+   if(flow&&!d.signature)check(row.owner&&await flow.status(id,row.rev)==='Approved','Request approval for this revision in Sales & CRM before issuing a private link.',409);
    check(row.stage!=='Changes requested','Review and save the requested changes first');
    ready(d);
    if(!d.signature&&live&&d.catering)for(const m of mealRows(d))check(d.menu?.plans?.find(p=>p.session===m.name)?.courses.every(c=>c.limit>0),'Set service, courses and dish allowances for '+m.name);
