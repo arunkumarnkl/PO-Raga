@@ -150,11 +150,13 @@ function rowCells(sheet, strings){
     return headers[i].map((_,k)=>row[k+1]??'')
    }))
   }
-  validate(tables);return tables
+  validate(tables);return tables.map((rows,i)=>rows.map(row=>row.map((x,k)=>k===3||k===5||(!i&&k<2)||(i&&k===6)?Number(x):x)))
  }
  async function exportBook(v){
   const read=zipEntries(template().buffer),entries={};
   for(const name of ['[Content_Types].xml','_rels/.rels','xl/styles.xml','xl/theme/theme1.xml','xl/sharedStrings.xml','xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/worksheets/sheet1.xml','xl/worksheets/sheet2.xml','xl/worksheets/sheet3.xml'])entries[name]=await read(name);
+  const guide='xl/worksheets/sheet3.xml';
+  entries[guide]=entries[guide].replace('All prices, costs, capacities and VAT rates are examples. Replace them or clear the unused rows.','This export includes saved prices and private costs. Review edits before importing the file.');
   for(const [i,table] of tableData(v).entries()){
    const path='xl/worksheets/sheet'+(i+1)+'.xml',xml=parse(entries[path]);
    for(const c of all(xml,'c')){
@@ -202,10 +204,10 @@ function rowCells(sheet, strings){
   if(!file.files[0])return;
   error.textContent='';
   try{
-   const next=await readBook(file.files[0]);
+   busy=true;const next=await readBook(file.files[0]);
    if(changed()&&!confirm('Replace the unsaved edits with the file preview?'))return;
    data=next;render();notice.textContent='Import preview for '+r.venue+'. Review the complete replacement below. No rates have been saved.'
-  }catch(e){error.textContent=e.message;error.scrollIntoView({block:'center'})}
+  }catch(e){error.textContent=e.message;error.scrollIntoView({block:'center'})}finally{busy=false}
  };
  button(tools,'Reset edits',()=>{if(!changed()||confirm('Discard edits?')){data=structuredClone(original);render()}});
  make(tools,'small','Export includes saved prices and confidential costs.');
@@ -252,7 +254,7 @@ function rowCells(sheet, strings){
   data.forEach((rows,i)=>{
    for(let j=0;j<Math.max(rows.length,original[i].length);j++){
     const before=original[i][j],next=rows[j];
-    if(before&&next&&describeRow(before)===describeRow(next))continue;
+    if(before&&next&&before.every((v,k)=>String(v)===String(next[k])))continue;
     const tr=make(body,'tr');make(tr,'td',(i?'Item ':'Band ')+(j+1));make(tr,'td',before?describeRow(before):'New');make(tr,'td',next?describeRow(next):'Remove')
    }
   });
