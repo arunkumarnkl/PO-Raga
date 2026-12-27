@@ -36,7 +36,7 @@ export async function tastingEvents(db,access,selected){
   sources.push({key,alias,assigned:!!(!client&&planner&&e?.plannerId&&plannerOwnsEvent(session,e)),title:e?.title||d.title||d.client||e?.no,date,confirmed,
    venue:venues.concat(data.temporaryVenues||[]).find(v=>v.id===e?.venueId)?.name||d.venue||e?.venueId,
    team:join(contacts.find(c=>c.id===e?.plannerId)?.name,d.profile?.display_name||d.lead?.manager),
-   charge:!!(own||sales&&!row&&plannerOwnsEvent(session,e)),email:client||access.kitchen?'':d.email||'',eventId:e?.id,proposal:d});
+   charge:!!(own||sales&&!row&&plannerOwnsEvent(session,e)),email:client||access.kitchen?'':d.email||'',eventId:e?.id,...(!client?{reference:e?.bookingCode||e?.no||d.shortCode||key}:{}),proposal:d});
  }
  for(const row of cases)add(row,events.find(e=>e.id===row.event_id));
  const linked=new Set(cases.map(r=>r.event_id));
@@ -50,6 +50,9 @@ export async function tastingEvents(db,access,selected){
   const draft=JSON.parse(menu?.event_json||'{}').draft;
   const linked=draft&&draft.sourceRevision===sheet?.revision?draft.snapshot:null;
   target.menu=client?.startsWith('s:')?choices(target.proposal,{},null):client?choices({}, {},linked):choices(target.proposal,s,linked);
+  if(!client&&!access.kitchen){
+   target.cuisine=[...new Set([...(target.proposal.lines||[]).filter(l=>!l.extra).map(l=>l.cuisine),...(target.proposal.menu?.plans||[]).map(m=>m.cuisine),...(s.menus||[]).map(m=>m.cuisine),s.cuisine,s.eventInfo?.cuisine].filter(v=>typeof v==='string'&&v.trim()))].join(', ');
+  }
   target.staffMenu=choices(target.proposal,s,linked);
   if(!client&&!access.kitchen)target.email||=s.eventInfo?.clientEmail||s.clientEmail||s.clientContact?.email||'';
   if(sheet?.status==='Final')target.confirmed=true;
