@@ -48,7 +48,11 @@ export function openLibrary(call,drinks=false){
   async function load(src,isAI){
    const n=new Image();n.src=src;await n.decode();img=n;ai=isAI;reset()
   }
-  file.onchange=async()=>{if(!file.files.length)return;const url=URL.createObjectURL(file.files[0]);try{await load(url,false)}catch{note.textContent='Choose a valid JPEG, PNG or WebP photo.'}finally{URL.revokeObjectURL(url)}};
+  file.onchange=async()=>{if(!file.files.length)return;const f=file.files[0];img=null;canvas.hidden=true;
+   try{if(!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error();
+    const reader=new FileReader(),src=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f)});
+    if(file.files[0]===f)await load(src,false)
+   }catch{note.textContent='Choose a valid JPEG, PNG or WebP photo.'}};
   btn(a,'Auto-fit',reset);
   const info=()=>({category:category.value,ref:category.value==='Dish'?pick.value:ref.value.trim(),name:category.value==='Dish'?pick.selectedOptions[0]?.text:title.value.trim()});
   async function generate(item){
@@ -61,7 +65,7 @@ export function openLibrary(call,drinks=false){
    let picture;for(const quality of [.85,.72,.55,.4]){picture=canvas.toDataURL('image/jpeg',quality).split(',')[1];if(picture.length<=170000)break}
    return post({...item,op:'upload',ai,picture})
   }
-  const gen=btn(a,'Generate AI preview',()=>generate(info()));
+  const gen=btn(a,'Generate AI preview',()=>{if(confirm('Create a private preview? Generation may use paid Workers AI capacity.'))return generate(info())});
   btn(a,'Save to library',async()=>{await save(info());await media();note.textContent='Saved privately. Review dish photos before publication.'},'lmActive');
   const bulk=btn(a,'Generate missing dish photos',async()=>{
    const missing=dishes.filter(x=>!images.some(i=>i.category==='Dish'&&i.ref===String(x.id)));
