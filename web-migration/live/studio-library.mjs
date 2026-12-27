@@ -45,6 +45,15 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
   if(op==='media')return json({seed,dishes:await all('SELECT id,name FROM ms_dishes WHERE archived=0 ORDER BY name'),images:await all('SELECT id,category,ref,name,ai,published FROM studio_images ORDER BY rowid DESC')});
   if(!['crm','templates'].includes(op))return fault(400,'INVALID_SECTION');
   const rows=(await all('SELECT id,data,rev FROM studio_records WHERE kind=? ORDER BY rowid DESC',op)).map(r=>({...JSON.parse(r.data),id:r.id,rev:r.rev}));
+  if(op==='crm'&&await sql("SELECT 1 FROM sqlite_master WHERE name='sales_cases'").first()){
+   const known=new Set(rows.map(r=>r.email.toLowerCase()));
+   const leads=await all("SELECT json_extract(data,'$.email') email,json_extract(data,'$.client') name,coalesce(nullif(json_extract(data,'$.phone'),''),json_extract(data,'$.lead.mobile')) phone FROM sales_cases ORDER BY updated DESC");
+   for(const r of leads){
+    const key=r.email?.trim().toLowerCase();
+    if(!key||known.has(key))continue;
+    known.add(key);rows.push({name:r.name,email:key,phone:r.phone||'',notes:'',status:'Unknown',evidence:'',fromSales:true})
+   }
+  }
   if(op==='templates'){
    const t=await getMailTemplates(env),cfg=await sql("SELECT json_extract(templates,'$.welcome') config FROM po_email_templates WHERE singleton=1").first();
    for(const k of ['po','staffing','welcome'])if(!rows.some(r=>r.id===k)){
