@@ -663,7 +663,7 @@ async function showProfile(profile){
  $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
  $("open-soft-packages").hidden=$("open-drinks-packages").hidden;
  const kitchenOps=can(profile,"kitchenDashboard");
- const financeOps=profile.generalManager||adminOps||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM";
+ const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM"||profile.generalManager===true;
  const eventOps=opsAccess&&can(profile,"eventSheets");
  $("open-menu-studio").hidden=!(can(profile,"menuAdmin","view")||(opsAccess&&(basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin))));
  for(const side of document.querySelectorAll('[data-ops-target="open-menu-studio"]'))side.hidden=$("open-menu-studio").hidden;
