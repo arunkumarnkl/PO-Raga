@@ -30,7 +30,7 @@ const errors=[];
  await p.evaluate(async()=>{
  document.body.className='ops-unified';const root=document.querySelector('#sales-hub'),ws=document.querySelector('#workspace');
  for(const n of [...document.body.querySelectorAll('section')])if(!ws.contains(n)&&!n.contains(ws))n.hidden=true;
- ws.hidden=false;root.hidden=false;document.querySelector('#ops-sidebar').setAttribute('data-ribbon-pinned','');document.querySelector('#ops-topbar h1').textContent='Sales & CRM';document.querySelector('#ops-topbar p').textContent='Ragasaan   /   Sales operations';
+ document.querySelector('#status').textContent='';ws.hidden=false;root.hidden=false;document.querySelector('#ops-sidebar').setAttribute('data-ribbon-pinned','');document.querySelector('#ops-topbar h1').textContent='Sales & CRM';document.querySelector('#ops-topbar p').textContent='Ragasaan   /   Sales operations';
  document.querySelectorAll('.ops-side-nav button').forEach(b=>b.hidden=false);
  const leadNames=['Priya & Raj','Anjali & Kiran','Simran & Dev','Asha & Neel','Meera & Arun','Kavya & Sam','Riya & Jay','Diya & Josh','Nina & Ravi','Sonia & Ajay','Anita & Vijay','Tanvi & Adi'];
  const rows=leadNames.map((client,i)=>({number:128-i,id:i+'a',rev:2,owner:i%5?'sales':'',title:'Wedding reception',client,email:'events'+i+'@example.com',source:['Web lead','Referral','Instagram','WhatsApp'][i%4],rep:i%5?['Maya','James','Rohan'][i%3]:'',venue:['Addington Palace','Fairmont Windsor','North Mymms Park','Ashridge House'][i%4],stage:['Enquiry','Draft','Shared','Confirmed','Draft','Enquiry','Draft','Shared'][i%8],approval:i%4===1?'Requested':'',pax:150+50*(i%6),amount:i%5?1260000+125000*i:0,received:'2026-12-2'+(7-i%8),date:'2027-0'+(1+i%9)+'-12',due:i%5?'2026-12-'+(24+i%7):'',views:i%4}));
@@ -41,7 +41,7 @@ const errors=[];
  await shot('inbox');await p.getByText('Anjali & Kiran',{exact:true}).click();await shot('client');
  await p.getByText('＋ New enquiry').click();
  await p.getByLabel('Preferred venue').selectOption('v');await p.locator('.shDrawer input[type=number]').fill('150');await shot('capture');assert.match(await p.locator('.shDrawer').innerText(),/12,750/);
- await p.evaluate(()=>hub.rates('v'));await shot('rates');await p.keyboard.press('Escape');
+ await p.evaluate(()=>hub.go('Venue pricing',{venueId:'v'}));await p.getByLabel('Proposed package total',{exact:false}).fill('15500');await shot('rates');
  await p.evaluate(()=>hub.go('Sales dashboard'));await shot('dashboard');
  await p.evaluate(()=>hub.go('Proposals',{path:'/api/sales?case=demo&edit=1'}));
  const editorFrame=p.frameLocator('#sales-hub iframe');
