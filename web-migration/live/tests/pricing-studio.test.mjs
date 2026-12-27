@@ -51,3 +51,21 @@ test('Client sees only the issued venue, approved package and savings',async()=>
  assert.ok((await api({...auth,rev:5,action:'sign'},{})).error);
  assert.equal((await api({action:'open',id},rep)).data.packageSummary.total,360000);
 })
+test('Venue pricing import, manual updates and export are limited to Director and GM',async()=>{
+ const {db,staff,api}=fixture();
+ const actor=(id,more={})=>({...staff,pipeline:true,session:{id,...more},profileFor:async()=>({display_name:'Team'})});
+ const rep=actor('rep'),director=actor('dir',{planningRole:'GM'}),gm=actor('gm',{generalManager:true});
+ const venue=(await api({action:'rates',venueId:'v'},gm)).venue;
+ const payload={action:'savePriceBook',venueId:'v',venue,status:'Ready',rev:0,mode:'guest',capacity:80,bands:[12000],bandInputs:[{price:10000,inc:false,tax:2000}],library:[{...item,cost:1500}]};
+ const exp={action:'exportPriceBook',venueId:'v'};
+ for(const ctx of [rep,actor('admin',{role:'Admin'})]){
+  assert.ok((await api(payload,ctx)).error);assert.ok((await api(exp,ctx)).error)
+ }
+ for(const invalid of [{status:'Sample'},{venue:'Wrong venue'},{library:[...payload.library,...payload.library]},{bands:[101]}])assert.ok((await api({...payload,...invalid},director)).error);
+ assert.ok((await api(payload,gm)).ok);
+ assert.ok((await api(payload,director)).error);
+ assert.equal((await api(exp,director)).library[0].cost,1500);
+ assert.equal((await api({...exp,action:'rates'},rep)).library[0].cost,undefined);
+ assert.ok((await api({...payload,rev:1,mode:'fixed'},director)).ok);
+ assert.equal((await api(exp,gm)).mode,'fixed')
+})
