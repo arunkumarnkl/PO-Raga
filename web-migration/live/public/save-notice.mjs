@@ -264,9 +264,15 @@ export function installFieldGuide(){
   if(source.matches('.rbError')){
    const main=scope.querySelector('.rbMain');
    if(main){
-    const row=note.textContent.match(/(?:item|band|row)\s+(\d+)/i);
-    const rows=main.querySelectorAll('tbody tr');
-    if(row&&rows[+row[1]-1]&&!/excel|sheet|guest bands|items row|item costs/i.test(note.textContent))return [rows[+row[1]-1]];
+    const msg=note.firstChild?.textContent||"";
+    const row=msg.match(/^(?:Check )?(Item|Band) (\d+)\b/i);
+    if(row){
+     const tr=main.querySelectorAll("tbody")[Number(row[1].toLowerCase()==="item")]?.rows[+row[2]-1];
+     if(tr){
+      const col=/cost/i.test(msg)?6:/price/i.test(msg)?3:/VAT/i.test(msg)?5:/name|cover/i.test(msg)?1:-1;
+      return [tr.cells[col]?.querySelector(controls)||tr];
+     }
+    }
     return [main.querySelector(':invalid')||main];
    }
   }
