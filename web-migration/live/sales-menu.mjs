@@ -45,6 +45,13 @@ function menuSummary(root,d){
    if(!items.length)el(box,'div','To be selected','reference-menu-dish');
    for(const x of items){
     const line=el(box,'div',null,'reference-menu-dish');
+    if(x.id&&typeof Image!=='undefined'){
+     const img=new Image();img.alt='';img.width=80;img.height=60;
+     img.onload=()=>{line.prepend(img);if(img.dataset.ai==='yes')el(line,'small','Illustrative image')};
+     const ref=String(x.id);
+     const photos=window.ragaApprovedFoodPhotos??=fetch('/api/studio-library/photos?published=1').then(r=>r.ok?r.json():{}).catch(()=>({}));
+     photos.then(v=>{if(v.photos?.[ref]){img.dataset.ai=v.ai?.includes(ref)?'yes':'no';img.src=v.photos[ref]}});
+    }
     el(line,'strong',x.name);el(line,'b',x.dietary==='vegan'?'  VG':x.dietary==='vegetarian'?'  V':'');
     const allergens=el(line,'div',null,'ops-allergen-line');
     const mark=el(allergens,x.declared?.length?'span':'small',x.declared?.join(', ')||'⚠','ops-menu-declared');if(!x.declared?.length)mark.title='Missing allergen declaration';
