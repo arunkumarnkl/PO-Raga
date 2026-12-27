@@ -246,7 +246,7 @@ function dayHeading(d,wide=false){
  const manage=data.rights.days&&d>=data.now.slice(0,10)?button('day',s?'Edit day':'+ Open day',d,'manage'):'';
  return '<div class="dateHead '+(wide?'wide':'')+'" style="'+(s?.cuisine?cuisineStyle(s.cuisine):'')+'">'+
  (wide?'':button('focusDay',names[(new Date(d).getUTCDay()+6)%7].slice(0,3)+' '+date(d).split(' ').slice(0,2).join(' '),d,'dateLink'+(d===data.now.slice(0,10)?' current':'')))+
- (s?.cuisine?chip(s.cuisine):'<small>No tasting</small>')+(s&&!s.enabled?'<small>Closed</small>':'')+eventFlag(d)+manage+'</div>';
+ (s?.cuisine?chip(s.cuisine):'<small>Closed to clients</small>')+(s&&!s.enabled?'<small>Closed</small>':'')+eventFlag(d)+manage+'</div>';
 }
 function reservation(b,wide){
  const label=(wide?'':'T'+b.table+' · ')+b.title+' · '+b.guests+(wide?' guests':'');
@@ -272,10 +272,17 @@ function timeline(){
   body+='<tr class="'+(start?'start':'tick')+'"><th scope="row">'+(h-12)+' pm</th>';
   for(const d of dates){
    const id=d+'T'+hh,s=data.slots.find(x=>x.slot===id),rows=data.rows.filter(b=>matches(b)&&b.slot===id).sort((a,b)=>a.table-b.table);
-   body+=sessionCell(s,rows,wide);
+   const dow=new Date(d).getUTCDay()||7;
+   const cutoff=dow>=6&&data.now>=add(d,data.config.weekday-dow)+'T'+data.config.time;
+   const eligible=start&&!cutoff&&!client&&data.staff&&id>data.now&&(!s||!['Full','Past','Cutoff'].includes(s.state))&&data.sources.some(t=>t.eventId&&t.rights.request);
+   if(eligible){
+    const full=!s&&data.rows.filter(b=>b.slot===id).length>=seats.length;
+    body+='<td>'+(full?'<span class="session full">Full</span>':button('addTasting','+ Add tasting',id,'session ask')+'<small>'+(s?.state==='Open'?'Open to clients':'Private request')+'</small>')+(wide?'':rows.map(b=>reservation(b,false)).join(''))+'</td>';
+   }else if(!s&&rows.length&&!wide)body+='<td>'+rows.map(b=>reservation(b,false)).join('')+'</td>';
+   else body+=sessionCell(s,rows,wide);
    if(wide)body+=seats.map((size,i)=>{
     const b=rows.find(x=>x.table===i+1);
-    const text=b?reservation(b,true):!s||!size?'':!s.free.some(x=>x.table===i+1)?'<div class="reserved">Reserved</div>':s.state==='Open'?'<span class="vacant">Available</span>':'';
+    const text=b?reservation(b,true):eligible&&size&&(!s||s.free.some(x=>x.table===i+1))&&!data.rows.some(x=>x.slot===id&&x.table===i+1)?button('addTasting','+ Add tasting',id,'session ask'):!s||!size?'':!s.free.some(x=>x.table===i+1)?'<div class="reserved">Reserved</div>':s.state==='Open'?'<span class="vacant">Available</span>':'';
     return '<td>'+text+'</td>';
    }).join('');
   }
@@ -331,7 +338,7 @@ function render(){
  $('h1').textContent=data.kitchenView?'Kitchen · Tasting calendar':'Food tastings';
  $('#actions').innerHTML=button('refresh','Refresh','','gold')+(data.kitchenView?'<span>View only</span>':'')+(data.operations?button('approvals','Tasting approvals ('+data.reviews.filter(r=>r.status==='Pending').length+')','','gold'):'')+(data.rights.days?button('multi','+ Open multiple dates','','gold'):'')+(data.rights.settings?button('settings','Settings','','gold'):'')+(data.accessPolicy?button('access','Access levels','','gold'):'')+((data.rights.exception||data.director||data.requests.length)?button('exceptions',data.director?'Director approvals ('+data.requests.filter(r=>r.canDecide).length+')':'Exceptions ('+data.requests.length+')','','gold'):'')+(client||location.pathname==='/api/tastings/kitchen'?'':'<a class="gold" href="/">Home</a>');
  const event=client?'<strong>'+esc(t.title)+'</strong>':'<select aria-label="Event or proposal" id="event"><option value="">Select event or proposal</option>'+data.sources.map(r=>'<option value="'+esc(r.key)+'" '+(r===t?'selected':'')+'>'+esc(r.title)+(r.exception?' · Director approved':'')+' · '+date(r.date)+'</option>').join('')+'</select>';
- main.innerHTML=requestStatus()+(data.canBook?'<div class="panel flex">'+event+(t?'<span>'+(t.confirmed?'Full':'Express')+' · '+(data.fee?money(data.fee)+' deposit':'No deposit')+'</span>'+(b?button('details',date(b.slot)+' · '+time(b.slot)+' · '+state(b),b.id,'primary'):pending()?'':(t.charge?button('fee','Set deposit'):'')+(!client&&!t.exception&&t.rights.remind?button('remind',data.mail?'Send reminder':'Draft reminder'):'')+(!t.rights.request?'<small>Booking requests disabled</small>':data.slots.some(available)?button('book','Request tasting','','primary'):'<span class="muted">No open tasting dates for this event</span>')):'')+'</div>':data.staff?'<div class="panel flex">No eligible events assigned. '+(data.rights.exception?button('request','Request Director approval'):'')+'</div>':'')+
+ main.innerHTML=requestStatus()+(data.canBook?'<div class="panel flex">'+event+(t?'<span>'+(t.confirmed?'Full':'Express')+' · '+(data.fee?money(data.fee)+' deposit':'No deposit')+'</span>'+(b?button('details',date(b.slot)+' · '+time(b.slot)+' · '+state(b),b.id,'primary'):pending()?'':(t.charge?button('fee','Set deposit'):'')+(!client&&!t.exception&&t.rights.remind?button('remind',data.mail?'Send reminder':'Draft reminder'):'')+(!t.rights.request?'<small>Booking requests disabled</small>':data.slots.some(available)?button('book','Request tasting','','primary'):(data.staff&&t.eventId?'<span class="muted">Select + Add tasting in Day or Week view.</span>':'<span class="muted">No open tasting dates for this event</span>'))):'')+'</div>':data.staff?'<div class="panel flex">No eligible events assigned. '+(data.rights.exception?button('request','Request Director approval'):'')+'</div>':'')+
  '<div class="bar flex"><div class="switch" role="group" aria-label="Calendar view">'+tabs+'</div>'+
  '<button data-act="prev" aria-label="Previous '+(list?(period?'period':'week'):view.toLowerCase())+'">‹</button>'+button('today','Today')+'<button data-act="next" aria-label="Next '+(list?(period?'period':'week'):view.toLowerCase())+'">›</button>'+'<h2>'+heading+'</h2><input aria-label="Choose date" type="date" id="week" value="'+cursor+'">'+
  '<div class="push flex">'+(!client?button('list',list?'Back to calendar':'Weekly kitchen list')+(data.kitchenView&&data.rights.print?button(list?'print':'printCalendar',list?'Print list':'Print calendar','','primary'):'')+(data.rights.export&&(list||view==='Week')?button('print','Print')+button('word','Word','','primary'):''):'')+'</div></div>'+
@@ -359,8 +366,8 @@ function multiDates(){
  dialog('Open multiple dates','<div class="flex"><button type="button" id="prevMonth" aria-label="Previous month">‹</button><strong id="monthName"></strong><button type="button" id="nextMonth" aria-label="Next month">›</button><button type="button" class="push" id="clearDays">Clear</button></div>'+
  '<div class="monthGrid" id="dates"></div><small>Choose dates across months. Grey dates are unavailable. An amber line flags an event.</small><p id="selectedDays"></p>'+
  '<label>Daily cuisine for all selected dates<select name="cuisine" required><option value="">Choose cuisine</option>'+opts(cfg.tags)+'</select></label>'+
- '<div class="modes">'+hours.map((h,i)=>'<label>'+time(h)+'<select name="m'+i+'">'+opts(['Open','Auto','Closed'],['Open','Auto','Auto','Closed'][i])+'</select></label>').join('')+'</div>'+
- '<small>Auto opens once all earlier tables are booked. Edit existing sessions individually.</small>',async v=>{
+ '<div class="modes">'+hours.map((h,i)=>'<label>'+time(h)+'<select name="m'+i+'">'+opts(['Open','Auto','Closed'],'Closed')+'</select></label>').join('')+'</div>'+
+ '<small>Sessions start closed. Choose Auto to open after earlier tables fill. Edit existing sessions individually.</small>',async v=>{
   const dates=[...picked].sort();
   if(!dates.length)throw Error('Select at least one date.');
   await api('openDays',{dates,cuisine:v.cuisine,modes:hours.map((_,i)=>v['m'+i])});
@@ -407,9 +414,9 @@ function sessions(d){
  const tags=prior&&!c.tags.includes(prior)?[prior,...c.tags]:c.tags;
  dialog('Tasting day','<label>Date<input type="date" required id="date" min="'+data.now.slice(0,10)+'" value="'+d+'"></label>'+(data.busy[d]?'<p class="warn">Event booked · Check kitchen availability</p>':'')+
  '<label>Cuisine for the whole day<select name="cuisine" required id="cuisine"><option value="">Choose cuisine</option>'+opts(tags,prior)+'</select></label>'+
- '<label>Booking requests<select name="enabled"><option value="yes">Open this date</option><option value="no" '+(slots[0]?.enabled===false?'selected':'')+'>Close this date</option></select></label>'+
- '<div id="sessionModes">'+hours.map((h,i)=>'<div class="flex"><strong>'+time(h)+'</strong><label><select aria-label="'+time(h)+' availability" name="m'+i+'">'+opts(['Auto','Open','Closed'],slots[i]?.mode||['Open','Auto','Auto','Closed'][i])+'</select></label></div>').join('')+
- '<small>Auto opens once all earlier tables are booked. Open releases the session immediately.</small></div><p>Closing a date keeps existing reservations.</p>'+
+ '<label>Booking requests<select name="enabled"><option value="yes">Open this date</option><option value="no" '+(slots[0]?.enabled!==true?'selected':'')+'>Close this date</option></select></label>'+
+ '<div id="sessionModes">'+hours.map((h,i)=>'<div class="flex"><strong>'+time(h)+'</strong><label><select aria-label="'+time(h)+' availability" name="m'+i+'">'+opts(['Auto','Open','Closed'],slots[i]?.mode||'Closed')+'</select></label></div>').join('')+
+ '<small>Sessions start closed. Choose Auto to open after earlier tables fill. Open releases the session immediately.</small></div><p>Closing a date keeps existing reservations.</p>'+
  '<label hidden id="changeConfirm"><input style="display:inline;width:auto" type="checkbox" name="apply"> Change the day label and keep approved cuisine choices for '+count+' bookings</label>',
  v=>{period=null;go(d);return save('day',{date:d,enabled:v.enabled==='yes',cuisine:v.cuisine,applyToBookings:!!v.apply,slots:hours.map((_,i)=>({mode:v['m'+i]}))})},'Save tasting day');
  const paint=()=>{
@@ -491,6 +498,33 @@ async function bookingDetails(id){
   (review?'<p class="warn">Change awaiting Operations · '+requestDetails(review)+' · '+esc(review.requestedCuisine)+'</p>':'')+
   decisionFields(b,true)+'<div class="flex detailActions">'+(controls||'<small>View only</small>')+'</div>'+
   (canEdit?paymentControls(b,current()):'')+'</div>');
+}
+function addTasting(slot){
+ const candidates=data.sources.filter(r=>r.eventId&&r.rights.request&&(!r.date||r.date>=slot.slice(0,10))&&!data.rows.some(b=>b.key===r.key)&&!data.reviews.some(b=>b.key===r.key&&b.status==='Pending')).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ const heading='<h3>'+date(slot)+' · '+time(slot)+'</h3><p>This request does not release tables to other clients. Operations confirms capacity before booking.</p>';
+ if(!candidates.length)return dialog('Add tasting',heading+'<p>No eligible events. Check assignments, event dates and pending tastings.</p>');
+ let ready='',serial=0;
+ dialog('Add tasting',heading+'<label>Event date · Venue · Reference<select required name="source"><option value="">Choose existing event</option>'+candidates.map(r=>'<option value="'+esc(r.key)+'">'+date(r.date)+' · '+esc(r.venue)+' · '+esc(r.reference||r.key)+' · '+esc(r.title)+'</option>').join('')+'</select></label><div id="linkedTasting"></div>',v=>{
+  if(!ready||ready!==v.source)throw Error('Choose an event and wait for its menu.');
+  return save('book',{key:ready,slot,privateRequest:true,guests:Number(v.guests),requestedCuisine:v.cuisine,notes:v.dishes});
+ },'Submit for approval');
+ const picker=form.elements.source,box=$('#linkedTasting'),submit=form.querySelector('button.primary');
+ submit.disabled=true;
+ picker.onchange=async()=>{
+  const n=++serial,k=picker.value;ready='';submit.disabled=true;$('#error').textContent='';
+  box.textContent=k?'Loading menu…':'';if(!k)return;
+  try{
+   const details=await api('read',{key:k});
+   if(n!==serial||!box.isConnected)return;
+   if(details.rev!==data.rev)throw Error('Calendar changed. Refresh before booking.');
+   const r=details.sources.find(t=>t.key===k);
+   if(!r?.eventId||!r.rights.request)throw Error('Event no longer available.');
+   box.innerHTML='<h3>Selected menu</h3>'+(r.menu?menuBoxes(r.menu):'<p>No saved menu. Enter the client’s preferred cuisine and dishes below.</p>')+
+   '<div class="flex"><label>Preferred cuisine<input required maxlength="100" list="tasteTags" name="cuisine" value="'+esc(r.cuisine||'')+'"></label><datalist id="tasteTags">'+opts(data.config.tags)+'</datalist><label>Guests<input type="number" min="1" max="'+Math.max(...data.config.tables)+'" name="guests" required value="2"></label></div>'+
+   '<label>Client-requested dishes<textarea name="dishes" rows="4" maxlength="3000" '+(r.menu?'':'required')+' placeholder="One dish per line"></textarea></label>'+(details.fee?'<p>Deposit · '+money(details.fee)+'</p>':'');
+   ready=k;submit.disabled=false;
+  }catch(e){if(n===serial)box.textContent=e.message}
+ };
 }
 function edit(slot,moving=false){
  const t=current(),b=booking();
@@ -576,6 +610,7 @@ async function action(a,v){
   return edit(b.slot,a==='move');
  }
  if(a==='withdrawChange')return save('withdrawTasting',{key:v});
+ if(a==='addTasting')return addTasting(v);
  if(a==='book')return edit(v);
  if(a==='refresh')return refresh();
  if(a==='fee')return dialog('Sales deposit',feeField(),v=>save('fee',{amount:Math.round(Number(v.amount)*100)}));
