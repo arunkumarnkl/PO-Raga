@@ -14,7 +14,7 @@ const taskKey=x=>typeof x==="string"&&/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(x);
 const integer=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000;
 const short=(x,max)=>typeof x==="string"&&x.length<=max&&!/[\x00-\x08\x0e-\x1f]/.test(x);
 async function me(db,s){
- if(s.role==="Admin")return "Admin";
+ if(s.generalManager||s.role==="Admin")return "Admin";
  if(s.policyRole==="Kitchen")return "Kitchen";
  if(s.policyRole==="Finance"||s.finance)return "Finance";
  if(s.policyRole==="GM")return "Management";
@@ -121,7 +121,7 @@ async function actor(db,id){
  return "";
 }
 export async function portfolioRoute(request,env,session,csrfOkay){
- const db=env.DB,p=new URL(request.url).pathname,method=request.method,admin=session.role==="Admin";
+ const db=env.DB,p=new URL(request.url).pathname,method=request.method,admin=session.role==="Admin"||session.generalManager&&(method==="GET"||p==="/api/portfolio/task");
  if(method!=="GET"&&!csrfOkay(request,session))return error("CSRF_CHECK_FAILED",403);
  let role;try{role=await me(db,session);}catch(e){return error("PORTFOLIO_SETUP_REQUIRED",503);}
  if(!role)return error("PORTFOLIO_ROLE_NOT_ASSIGNED",403);
