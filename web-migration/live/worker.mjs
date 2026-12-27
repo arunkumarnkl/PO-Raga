@@ -390,7 +390,8 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
-  return salesRoute(request,env,{pipeline:true,accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async()=>{
+  return salesRoute(request,env,{pipeline:true,accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async(includeArchived=false)=>{
+   if(includeArchived===true)return {venues:await salesVenueDirectory(env.DB,(await loadLookupMasters(env.DB)).venues,true)};
    const options=await eventSheetCreationOptions(env.DB,session,access,true);
    const {venues}=await loadLookupMasters(env.DB);
    const choices=options.ok?options.venues:await salesVenueDirectory(env.DB,venues);
