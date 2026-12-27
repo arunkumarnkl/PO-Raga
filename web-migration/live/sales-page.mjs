@@ -432,10 +432,10 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
    });
    if(Math.max(...meals.map(m=>m.pax))!==q.guests)throw Error('At least one meal must match the peak guest count.');
    d.sessions=meals;
-   d.lines=d.lines.filter(a=>a.extra||!a.title.startsWith('Venue package · '));d.lines.push(l);
+   d.lines=d.lines.filter(a=>a.extra||!(a.category==='Venue'&&a.title?.startsWith('Venue package · ')));d.lines.push(l);
    d.studio=q;
    const calc=studioMath(q);
-   d.packageSummary={net:calc.net-calc.off,vat:calc.vat,total:calc.total,items:q.items};
+   d.packageSummary={net:calc.net-calc.off,vat:calc.vat,total:calc.total,items:q.items.map(({name,unit,qty,included,info})=>({name,unit,qty,included,info}))};
    if(plan===1)d.schedule=defaultPlan();
    if(plan===2){
     const total=bookingTotal(d),first=Math.round(total*deposit/100);
@@ -1247,10 +1247,14 @@ function renderCase(r,client,back){
   if(preview)throw Error('Preview only. Open the private invitation to respond.');
   if(client){
    const pendingChoices=request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.packageChoices.length||request.text;
+   if(data.negotiation&&(pendingChoices||request.text.trim()||request.packageChoices.length||request.ratings.length)){
+    if(!confirm('Include your pending choices and comments with this pricing request?'))return;
+    data={...request,negotiation:data.negotiation,text:[request.text,data.text].filter(Boolean).join('\n')}
+   }
    if((action==='guests'&&pendingChoices)||(action==='request'&&guestEdits)){
     if(!inputs.every(x=>x.input.checkValidity()))throw Error('Check the numbers in Guest numbers before sending.');
-    if(!confirm('Send guest numbers and your menu or add-on choices together for Sales review?'))return;
-    action='request';data={...request,guestCounts};
+    if(!confirm(data.negotiation?'Send your guest numbers and price request together for Sales review?':'Send guest numbers and your menu or add-on choices together for Sales review?'))return;
+    action='request';data={...(data.negotiation?data:request),guestCounts};
    }else if(action!=='request'&&action!=='guests'&&(guestEdits||pendingChoices)){
     throw Error('Send or clear your pending choices and guest numbers first.');
    }
@@ -1273,6 +1277,8 @@ function renderCase(r,client,back){
  if(client){
   if(!d.signature){
    const discussion=panel(main,'Discuss your proposal','screen');
+   const priceCard=main.querySelector('.proposalPrice');
+   if(priceCard)priceCard.after(discussion);
    p(discussion,'Ask a question or suggest a budget. Your price stays unchanged until a revised proposal is issued.');
    const offer={kind:'Negotiate price',item:'',offer:0},message={text:''};
    const layout=grid(discussion);
