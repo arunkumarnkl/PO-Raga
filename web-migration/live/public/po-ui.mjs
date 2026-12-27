@@ -97,10 +97,10 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   }
   function open(all=false){
    const query=cleanName(field.value);
-   visible=(items()||[]).filter(item=>all||!query||cleanName([item.name,searchMeta?item.detail:"",item.id||""].join(" ")).includes(query));
+   visible=(items()||[]).filter(item=>all||!query||cleanName([item.name,item.shortCode||"",searchMeta?item.detail:"",item.id||""].join(" ")).includes(query));
    list.replaceChildren();active=-1;field.removeAttribute("aria-activedescendant");
    visible.forEach((item,index)=>{
-    const option=el("div",item.name);option.id=list.id+"-"+index;option.setAttribute("role","option");option.setAttribute("aria-selected","false");
+    const option=el("div",[item.shortCode,item.name].filter(Boolean).join(" · "));option.id=list.id+"-"+index;option.setAttribute("role","option");option.setAttribute("aria-selected","false");
     if(showMeta&&item.detail){const detail=el("small",item.detail);option.append(detail);}
     option.addEventListener("pointerdown",event=>event.preventDefault());
     option.addEventListener("click",()=>select(index));list.append(option);
