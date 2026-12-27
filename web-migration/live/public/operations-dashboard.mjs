@@ -100,7 +100,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   const tastings=document.createElement('button');
   tastings.type='button';tastings.dataset.opsModule='tastings';tastings.hidden=true;
   tastings.innerHTML='<svg class="ops-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 18h20M4 16a8 8 0 0 1 16 0M12 8V5M10 5h4"/></svg>Food tastings';
-  tastings.onclick=()=>document.dispatchEvent(new CustomEvent('raga-tastings'));anchor.after(tastings);
+  tastings.onclick=()=>document.dispatchEvent(new CustomEvent('raga-tastings',{detail:{path:'/api/tastings'}}));anchor.after(tastings);
  }
  const navButtons=()=>[...document.querySelectorAll(".ops-side-nav [data-ops-module]")];
  let activeModule="dashboard";
