@@ -281,7 +281,7 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   for(const name of ['[Content_Types].xml','_rels/.rels','xl/styles.xml','xl/theme/theme1.xml','xl/sharedStrings.xml','xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/worksheets/sheet4.xml'])entries[name]=await read(name);
   for(const [i,rows] of tables.entries()){
    check(rows.length<=9993,'Workbook exceeds 9,993 rows on '+tabs[i]);
-   const path='xl/worksheets/sheet'+(i+1)+'.xml',doc=parse(await read(path)),body=all(doc,'sheetData')[0],patterns=all(body,'row').slice(7);
+   const path='xl/worksheets/sheet'+(i+1)+'.xml',doc=parse(await read(path)),body=all(doc,'sheetData')[0],patterns=all(body,'row').filter(row=>Number(row.getAttribute('r'))>=8);
    patterns.forEach(n=>n.remove());
    for(let j=0;j<Math.min(9993,rows.length+8);j++){
     const row=patterns[j%2].cloneNode(true);
@@ -399,6 +399,6 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   for(const s of ['Venue ID','Venue profile','Code','Revision','Pricing'])make(h,'th',s);
   for(const v of venues){const tr=make(table,'tr');for(const s of [v.venueId,v.venue,v.code,v.rev,summary(v)])make(tr,'td',s)}
  }
- button(tools,'Export all venues',exportAll,'positive');button(tools,'Import all venues',()=>file.click());
+ button(tools,'Export all venues',exportAll,'positive');button(tools,'Import Excel',()=>file.click());
  modal.showModal();await run(home)
 }
