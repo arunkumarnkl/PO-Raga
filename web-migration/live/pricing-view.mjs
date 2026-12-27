@@ -62,7 +62,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line){
  function add(item){
   if(q.items.some(a=>a.name===item.name&&a.group===item.group))return edit(q.items.find(a=>a.name===item.name&&a.group===item.group),q.items.findIndex(a=>a.name===item.name&&a.group===item.group));
   if(!item.group)q.items=q.items.filter(a=>a.group);
-  q.items.push({...item,qty:item.unit==='guest'?q.guests:1,linked:item.unit==='guest',included:false,auto:item.name==='Venue rate'});draw()
+  q.items.push({...item,qty:item.unit==='guest'?(item.group===1?Math.min(q.guests,d.sessions.find(m=>m.name===item.name)?.pax||q.guests):q.guests):1,linked:item.unit==='guest'&&!(item.group===1&&d.sessions.some(m=>m.name===item.name&&m.pax&&m.pax!==q.guests)),included:false,auto:item.name==='Venue rate'});draw()
  }
  function choices(){return [...(r.capacity?[standard()]:[]),...library,...d.sessions.filter(a=>a.name).map(a=>({...make(1,a.name),qty:a.pax||q.guests})),make(2,'Venue hire','fixed'),make(2,'Ceremony hall','session'),make(2,'Bridal suite','room'),make(3,'Bar package'),make(3,'Live station','counter'),make(3,'Additional staff','hour'),make(3,'Transport','trip')].filter((a,i,arr)=>arr.findIndex(b=>b.name===a.name&&b.group===a.group)===i)}
  function cards(){
@@ -154,6 +154,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line){
    if(apply(q,l,plan.selectedIndex,+deposit.value,preview)!==false)host.close()
   }catch(e){alert(e.message)}
  }
+ for(const a of q.items)if(a.name==='Venue rate'&&a.price===band())a.auto=true;
  if(!q.items.length&&band())add(standard());
  draw();host.showModal()
 }
