@@ -69,3 +69,28 @@ test('Venue pricing import, manual updates and export are limited to Director an
  assert.ok((await api({...payload,rev:1,mode:'fixed'},director)).ok);
  assert.equal((await api(exp,gm)).mode,'fixed')
 })
+
+test('All venues use profile identities and reject stale or incomplete batches',async()=>{
+ const {staff,api}=fixture();
+ const ctx=role=>({...staff,pipeline:true,options:async()=>({venues:[{id:'1',name:'A',shortCode:'AP'},{id:'2',name:'B'}]}),session:{id:'rep',...role},profileFor:async()=>({display_name:'Team'})});
+ const gm=ctx({generalManager:true}),dir=ctx({planningRole:'GM'}),rep=ctx({});
+ const list=(who=dir)=>api({action:'allVenueRates'},who);
+ const save=(changes,source,who=gm)=>api({action:'saveVenueRates',changes,source},who);
+ const a={venueId:'1',venue:'A',rev:0,status:'Ready',mode:'guest',capacity:80,bands:[12000],bandInputs:[{price:10000,inc:false,tax:2000}],library:[{...item,cost:1500}]};
+ const b={...a,venueId:'2',venue:'B'};
+ assert.ok((await list(rep)).error);
+ assert.ok((await save([a],null,rep)).error);
+ assert.equal((await list()).venues[0].code,'AP');
+ for(const invalid of [a,{...b,rev:1},{...b,venue:'A'},{...b,venueId:'bad'},{...b,bands:[1]}])assert.ok((await save([a,invalid])).error);
+ assert.deepEqual((await list()).venues.map(v=>v.rev),[0,0]);
+ assert.equal((await save([a,b])).count,2);
+ const before=(await list()).venues[0];
+ assert.ok((await save([{...b,rev:1}],a)).error);
+ assert.ok((await save([{...a,rev:1}],before)).error);
+ const copy=await save([{...b,rev:1}],before,dir);
+ assert.ok(copy.ok,JSON.stringify(copy));
+ const after=(await list(gm)).venues;
+ assert.deepEqual(after[0],before);
+ assert.equal(after[1].rev,2);
+ assert.equal(after[1].library[0].cost,1500)
+})
