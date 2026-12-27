@@ -1110,7 +1110,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
   if(!value("po-delivery-date"))add("event","Choose a delivery date","po-delivery-date");
   if(!deliveryTime())add("event","Choose the delivery time",value("po-delivery-hour")?"po-delivery-minute":"po-delivery-hour");
   if(value("po-venue").trim().length<2)add("event","Select or enter a venue","po-venue");
-  for(const [guests,tables] of Object.values(reviewMealIds)){
+  for(const [meal,[guests,tables]] of Object.entries(reviewMealIds)){
    if(number(guests)>0&&value(tables)===""&&reviewedTables[meal]!==tableStamp(meal))add("event","Review "+meal.toLowerCase()+" table count",tables);
    if(juiceApplies(meal)&&number(guests)>0&&(!value("po-juice-"+meal)||reviewedJuices[meal]!==value("po-juice-"+meal)))add("calc","Review "+meal.toLowerCase()+" table juice","po-juice-"+meal);
   }
@@ -1172,7 +1172,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    field:check.wine?[...document.querySelectorAll("[data-po-wine]")].find(n=>n.dataset.poWine===check.wine):$(check.field),
    reveal:()=>focusCheck(check)
   })));
-  for(const [meal,[guests,tables]] of Object.entries(reviewMealIds)){
+  for(const [guests,tables] of Object.values(reviewMealIds)){
    const ratio=number("po-guests-per-table");
    $(tables).placeholder=number(guests)&&ratio?"Auto: "+Math.ceil(number(guests)/ratio):"Auto";
   }

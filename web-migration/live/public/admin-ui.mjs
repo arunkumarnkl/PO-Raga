@@ -1469,7 +1469,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   }catch(e){status(e.message,true);}
  }
  document.addEventListener("ops:open-related-settings",async event=>{
-  const {pane,dataset,view,standalone}=event.detail||{};
+  const {pane,dataset,view}=event.detail||{};
   if(!panes.includes(pane)||!paneAllowed(pane))return status("You do not have permission to open those settings.",true);
   scope="";search="";
   if(pane==="vendors"&&dataset==="venue"){const link=$("open-venues");if(link&&!link.hidden)link.click();return;}

@@ -5,9 +5,9 @@ import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegist
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
 import {openBookings,reviewBookings,duplicateHints,eventRegister,allocationOptions,binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
-import {DOCUMENT_VIEWS,DOCUMENT_VIEW_LABELS,readDocumentView,writeDocumentView,poProgress} from "./document-navigator.mjs";
+import {DOCUMENT_VIEWS,writeDocumentView,poProgress} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
-import {dayAdvice,staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,roundShiftClock,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
+import {dayAdvice,staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
 const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
@@ -1288,6 +1288,29 @@ function batchPlanHTML(state,event){
  (result.shifts.length?'<p>Suggested labour: '+html((result.paidMinutes/60).toFixed(2))+' hrs · Saved shifts unchanged.</p>':"");
 }
 
+function staffTimingProjectionHTML(state,event,ratioExpanded=false){
+ const projection=staffTimingProjection(state,event);
+ const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
+ const calc=M.staffCalc(state,event),sessionRows=projection.sessions.filter(r=>r.name!=="Event"&&(r.start||r.end||calc.rows.some(x=>x.session===r.name)));
+ const ratios=calc.rows.filter(r=>r.ratioKey);
+ const rowHTML=(r,x)=>{
+  const value=x?event.calc?.[x.ratioKey]||"":"";
+  const available=x?M.sessionStaffRatioOptions(state.staffMatrix,r.name,x.ratioBasis):[];
+  const opts=x?[["","Admin default · "+x.ratioDefault],...available.map(v=>[v,v]),...(value&&!available.includes(value)?[[value,value+" · saved"]]:[])]:[];
+  const ratio=x?'<select name="'+html(x.ratioKey)+'" aria-label="'+html(r.name+" "+x.ratioBasis+" staffing ratio")+'" style="border:0;background:transparent;color:'+(value?'inherit':'#b91c1c')+';font-weight:'+(value?'700':'400')+'">'+options(opts,value)+'</select>':"—";
+  return "<tr>"+td(html(r.name+(x?" · "+x.ratioBasis:"")))+td(clock(r.start))+td(clock(r.end))+td(duration(r.minutes))+
+   '<td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+html(x?x.ratioQuantity+" "+x.ratioBasis:"—")+'</td><td class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>'+ratio+'</td>'+
+   '<td style="color:#b91c1c;text-align:right">'+html(x?.staff??"—")+'</td></tr>';
+ };
+ return '<div class="tools"><button type="button" data-staff-ratios aria-expanded="'+ratioExpanded+'" class="quiet">'+(ratioExpanded?"Hide ratios":"Ratios ▸")+'</button></div>'+
+ '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr><th>Session</th><th>Start</th><th>Finish</th><th>Duration</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Basis</th><th class="staff-ratio-col" '+(ratioExpanded?"":"hidden")+'>Staff ratio</th><th>Suggested staff</th></tr></thead><tbody>'+
+ sessionRows.map(r=>{const rows=ratios.filter(x=>x.session===r.name);return rows.length?rows.map(x=>rowHTML(r,x)).join(""):rowHTML(r,null);}).join("")+'</tbody></table></div>'+
+ batchPlanHTML(state,event)+
+ (calc.missing.length?'<p class="muted">'+html(calc.missing.join(" · "))+'</p>':"")+
+ (event.waiterShifts?.length&&ratios.some(x=>event.calc?.[x.ratioKey])?'<p class="muted">Ratio override: review saved shifts against updated staffing suggestions.</p>':"")+
+
+ '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · "+(r.minutes==null?"Needs timings":hour(r.minutes/60)+" labour hrs"):"No staff count")+'</span>').join("")+'</div>';
+}
 function staffShiftRow(shift={},primary=null,status="saved"){
  const canonical=E.canonicalStaffRole(shift.role),shiftRole=liveShiftRoles.includes(canonical)?canonical:"";
  if(!shiftRole)throw Error("Kitchen or unsupported shift must be managed in its own department.");
@@ -1347,6 +1370,9 @@ function updatePendingStaffRows(frm,e){
 }
 
 
+function staffShifts(f,kind="floor"){
+ return readLiveStaffRows(f).filter(r=>!r.financeExtraId).filter(r=>kind==="floor"?r.role==="Floor waiter":liveBarRoles.includes(r.role));
+}
 function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
@@ -1824,7 +1850,7 @@ function printWeeklyPO(only=null){
   }).join("");
   window.print();
 }
-let poDocumentMode=readDocumentView(cfg.getProfile?.(),"po"),poSlideKind="Drinks";
+let poSlideKind="Drinks";
 let poQueueSearch="",poQueueStatus="ready",poQueueKind=["CCLG","Linen","Furniture","Ice"].includes(tab)?tab:"all";
 function poQueueReadiness(e,venue){
  const missing=[];
@@ -1845,7 +1871,7 @@ function poList(){
  const counts=[["ready","Ready to create",rows.filter(x=>x.ready&&x.pending).length],["review","Draft / review",rows.filter(x=>x.review).length],["waiting","Awaiting inputs",rows.filter(x=>!x.ready&&x.pending).length],["saved","Saved POs",rows.filter(x=>!x.pending&&!x.review).length],["all","All events",rows.length]];
  const slideKinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];
  if(!slideKinds.includes(poSlideKind))poSlideKind=slideKinds[0];
- const slideIndex=slideKinds.indexOf(poSlideKind);
+
 
  const cards=matches.map(({e,venue,ready,missing,types})=>{
   const title=e.title||e.eventType||venue?.name||"Event";
@@ -2171,7 +2197,7 @@ host.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-op]");if(!b||busy)return;
   const op=b.dataset.op, [id,sub]=String(b.dataset.id||"").split("|"), e=event(id);
   switch(op){
-   case "po-document-mode":if(DOCUMENT_VIEWS.includes(id)){poDocumentMode=id;writeDocumentView(cfg.getProfile?.(),"po",id);render();}break;
+   case "po-document-mode":if(DOCUMENT_VIEWS.includes(id)){writeDocumentView(cfg.getProfile?.(),"po",id);render();}break;
    case "po-document-step":{const kinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];const next=kinds[kinds.indexOf(poSlideKind)+Number(id)];if(next){poSlideKind=next;render();}break;}
    case "event-view":if(["planning","folder"].includes(id)||id==="register"&&rights.eventView){setEventView(id);render();}break;
    case "event-folder-open":if(e){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);setEventView("folder");render();}break;

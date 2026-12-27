@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 3
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -97,6 +98,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 3
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -112,6 +114,19 @@ jobs:
           const ts=createRequire(process.env.RUNNER_TEMP+'/check/package.json')('typescript');
           const files=execFileSync('git',['ls-files','web-migration/live']).toString().split('\n').filter(f=>/\.m?js$/.test(f)&&!f.includes('/tests/'));
           const program=ts.createProgram(files,{allowJs:true,checkJs:true,noEmit:true,noUnusedLocals:true,noLib:true,noResolve:true,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext});
+          const base='572fa9cabe05dca0352cf3fa7140c2774a7374f9';
+          const modified=execFileSync('git',['diff','--name-only',base,'HEAD']).toString().split('\n').filter(f=>files.includes(f));
+          const errors=(p,file)=>p.getSemanticDiagnostics(p.getSourceFile(file)).filter(d=>[2304,2552,2448,18004].includes(d.code)).map(d=>ts.flattenDiagnosticMessageText(d.messageText,' '));
+          const options=program.getCompilerOptions(),host=ts.createCompilerHost(options),read=host.readFile;
+          host.readFile=f=>modified.includes(f)?(f.endsWith('/venue-code-suggestion.mjs')?'export {};':execFileSync('git',['show',base+':'+f],{encoding:'utf8',maxBuffer:4000000})):read(f);
+          const before=ts.createProgram(modified,options,host);
+          for(const f of modified){
+           const prior=errors(before,f);
+           for(const msg of errors(program,f)){
+            const index=prior.indexOf(msg);
+            if(index<0){console.error('New reference issue',f,msg);process.exitCode=1;}else prior.splice(index,1);
+           }
+          }
           let imports=0,missing=[],unused=[],copies=new Map(),dupes=[];
           for(const file of files){
            const src=program.getSourceFile(file);

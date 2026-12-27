@@ -3,10 +3,10 @@ import {openIntegratedRenderer} from './menu-renderer-direct.mjs';
 import {normalizeSavedDraft,FORMATS,AI_ART_FORMATS,validFramePng} from './menu-saved-draft.mjs';
 import {menuOriginAllowed} from './menu-staging-origin.mjs';
 import {basicMenuAccess} from './menu-basic-workspace.mjs';
-import {eventSheetPrintDocument,seatingPrintDocument} from './event-seating-ui.mjs';
-import {resolveEventMenuSummary} from './menu-event-summary.mjs';
+import './event-seating-ui.mjs';
+import './menu-event-summary.mjs';
 import './document-export.mjs';
-import {readSupplierDocuments} from './event-supplier-print.mjs';
+import './event-supplier-print.mjs';
 export function printQueueCopies(value){const n=Number(value);if(!Number.isInteger(n)||n<1||n>100)throw Error('Enter a whole print quantity from 1 to 100.');return n;}
 export function repeatSavedDocument(markup,count){
  const n=printQueueCopies(count),match=markup.match(/<body>([\s\S]*)<\/body>/i);if(!match)throw Error('Invalid saved document layout.');
