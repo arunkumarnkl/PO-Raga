@@ -132,7 +132,7 @@ export function renderPackagePicker(root,model,initial={}){
  function previewMenu(){
   const entry=focused;
   const pkg=entry&&available(entry.type).find(x=>x.id===entry.select.value);
-  menuWrap.hidden=!pkg;
+  menuWrap.hidden=true;
   if(!pkg){menuBody.replaceChildren();return;}
   const selected=Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()]));
   const card=drinksCard(doc,pkg,selected,entry.session,entry.mixersRequired);
@@ -151,7 +151,7 @@ export function renderPackagePicker(root,model,initial={}){
   const title=root.querySelector("h3");
   title.textContent="The drinks collection";
   const emblem=make("span");emblem.className="dp-emblem";emblem.innerHTML='<svg viewBox="0 0 300 190" aria-hidden="true" width="106" height="68" fill="none" stroke="#dfbc78" stroke-width="1.2">\n<g opacity=".35"><circle cx="160" cy="95" r="88"/><circle cx="160" cy="95" r="83"/><path d="M0 95H75M245 95H300"/></g>\n<g transform="translate(198 54)"><circle r="31" fill="#9f5c26"/><circle r="27"/><path transform="rotate(0)" d="M0 0V26"/><path transform="rotate(36)" d="M0 0V26"/><path transform="rotate(72)" d="M0 0V26"/><path transform="rotate(108)" d="M0 0V26"/><path transform="rotate(144)" d="M0 0V26"/><path transform="rotate(180)" d="M0 0V26"/><path transform="rotate(216)" d="M0 0V26"/><path transform="rotate(252)" d="M0 0V26"/><path transform="rotate(288)" d="M0 0V26"/><path transform="rotate(324)" d="M0 0V26"/></g>\n<path d="M79 62 Q150 52 221 62 Q211 101 158 110 Q151 111 152 126 L153 151 Q155 158 180 160 Q151 167 120 160 Q145 158 147 151 L148 126 Q149 111 142 110 Q89 101 79 62Z" fill="#093a32"/>\n<path d="M85 72 Q151 80 215 72 Q201 102 150 105 Q98 100 85 72" fill="#bb7545"/><ellipse cx="150" cy="62" rx="71" ry="6"/><path d="M105 73L87 22M93 38Q65 34 69 15Q87 20 93 38M96 46Q92 25 109 18Q110 36 96 46M101 58Q77 59 70 41Q91 41 101 58M113 84Q128 96 147 97" />\n<g fill="#f3d690"><path d="M53 66l3 10 8 3-8 2-3 11-3-11-8-2 8-3zM243 100l2 8 7 2-7 2-2 8-2-8-7-2 7-2z"/><circle cx="175" cy="84" r="2"/><circle cx="169" cy="92" r="1"/><circle cx="165" cy="80" r="1"/></g></svg>';title.append(emblem);
-  root.insertBefore(alcoholArea,layout);sidebar.prepend(menuWrap);
+  root.insertBefore(alcoholArea,layout);if(model.studio)sidebar.prepend(menuWrap);
   const meals=make("details");meals.className="dp-guest-wrap";
   meals.open=menuWrap.open||!initial.alcohol?.packageId;
   meals.append(make("summary","Soft drinks by meal"),mealArea);sidebar.append(meals);
@@ -351,7 +351,7 @@ export function renderPackagePicker(root,model,initial={}){
     const other=[...visible.slice(i+1),...visible.slice(0,i)];
     const dest=other.find(r=>r.counter.dataset.complete!=="yes")||visible[i+1];
     if(dest){dest.button.click();dest.button.focus();dest.button.scrollIntoView({block:"nearest"});}
-    else{previewMenu();menuWrap.open=true;menuWrap.scrollIntoView({block:"center"});}
+    else{next.textContent="Choices complete";}
    };
    content.append(next);
    refreshCategories();
@@ -847,7 +847,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
       if(alcohol?.value)change(alcohol,"");
       change(soft,selected.startsWith("soft:")?selected.slice(5):"");
      }
-     markPending();sync();close();if(selected.startsWith("alcohol:"))open(x,true);
+     markPending();sync();close();
     };
     view.onclick=()=>open(x);
    }
