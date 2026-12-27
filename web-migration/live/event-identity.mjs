@@ -7,7 +7,7 @@ export function venueCode(name){
  return (words.length>=3?initials:words.length===2?words[0].slice(0,2)+words[1][0]+words[0].slice(2):words[0]).padEnd(3,'X').slice(0,3)
 }
 export function eventCode(date,venue,last,override){
- const code=/^[A-Z]{3}$/.test(override)?override:venueCode(venue),surname=String(last||'').normalize('NFKC').trim().toUpperCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
+ const code=/^[A-Z]{3,4}$/.test(override)?override:venueCode(venue),surname=String(last||'').normalize('NFKC').trim().toUpperCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
  return /^\d{4}-\d\d-\d\d$/.test(date)&&code&&surname?date.slice(2).replaceAll('-','')+'-'+code+'-'+surname:''
 }
 export const bookingName=d=>d?.lead?.last?.trim()||d?.client?.trim().split(/\s+/).at(-1)||'';
