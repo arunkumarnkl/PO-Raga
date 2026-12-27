@@ -272,7 +272,7 @@ async function galleryPage(){
  const metaList=await api('list');meta.gallery=metaList.gallery;
  const box=panel(main,'Add photos & films'),g=grid(box),v={course:'Venue',focus:'Centre'};
  const category=field(g,'Category',v,'course','select',galleryCategories);
- const venue=field(g,'Venue profile',v,'venueId','select',[['','All venues'],...meta.venues.map(x=>[x.id,x.name])]);
+ const venue=field(g,'Venue profile',v,'venueId','select',[['','All venues'],...meta.venues.map(x=>[x.id,[x.shortCode,x.name].filter(Boolean).join(" · ")])]);
  const occasion=field(g,'Occasion',v,'occasion','select',[['','All occasions'],...new Set([...meta.types,'Reception','Mehndi','Sangeet','Wedding'])]);
  const style=field(g,'Service type',v,'style','select',[['','All services'],...serviceOptions]);
  const cuisine=field(g,'Cuisine',v,'cuisine'),caption=field(g,'Client-facing caption',v,'description'),focus=field(g,'Keep in frame',v,'focus','select',['Centre','Top','Bottom','Left','Right']);
@@ -466,7 +466,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  const box=panel(main,'Event details'),g=grid(box);
  for(const [key,t] of Object.entries({title:'Event title',client:'Client name',email:'Client email',phone:'Telephone',date:'Event date',follow:'Follow up (internal)'}))field(g,t,d,key,['date','follow'].includes(key)?'date':'text').id=key==='client'?'clientName':'event-'+key;
  const eventType=field(g,'Event type',d,'type','select',meta.types);
- const venue=field(g,'Venue',d,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
+ const venue=field(g,'Venue',d,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,[v.shortCode,v.name].filter(Boolean).join(" · ")])]);
  const halls=new Set();
  function hallField(root,title,row,owner){
   const input=field(root,title,row,'hall');
@@ -642,7 +642,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  field(multi,'First function name (multi-day only)',d,'firstFunction').onchange=()=>{pickMedia();gallery()};
  repeat('Additional functions','functions',{name:'',meal:'Dinner',pax:0,price:0},(card,g,f)=>{
   field(g,'Function name',f,'name').onchange=()=>{syncMeals();pickMedia();gallery()};field(g,'Function date',f,'date','date');
-  const vf=field(g,'Function venue',f,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,v.name])]);
+  const vf=field(g,'Function venue',f,'venueId','select',[['','Choose venue'],...meta.venues.map(v=>[v.id,[v.shortCode,v.name].filter(Boolean).join(" · ")])]);
   const detail=el(card,'small');const showVenue=()=>profileInfo(meta.venues.find(v=>v.id===f.venueId),detail);showVenue();vf.onchange=()=>{refreshHalls(f);showVenue();pickMedia();gallery()};
   hallField(g,'Hall or suite',f,f);mealSelect(g,'Meal or service',f,'meal').onchange=()=>{for(const l of f.charges||[])if(l.basis==='Per guest')l.meal=f.meal;syncMeals()};field(g,'Time',f,'time','time');field(g,'Function guests',f,'pax','number');
   const price=field(g,'Function price £ incl. VAT',f,'price','money');mealActions(card,f);functionCharges(card,f,price,summary);field(card,'Menu, services and inclusions',f,'description','area');editArrangements(card,f,'Function arrangements & insurance')
