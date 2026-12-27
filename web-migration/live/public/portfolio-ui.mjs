@@ -1,5 +1,5 @@
 import {portfolioAlert,deadlineSeverity,combineTaskAlerts,sameSummaryScope} from "./task-overview-summary.mjs";
-import {errorPopup} from "./save-notice.mjs";
+import {errorPopup,eventAlertGroups} from "./save-notice.mjs";
 const CATEGORY_ORDER=["Event Sheet","Menu","Venue","Staffing","Orders","Warehouse","Finance"];
 export function groupPortfolioTasks(tasks){
  const groups=new Map();
@@ -112,7 +112,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
  function updateCount(n){
   const mark=$("notice-count");if(!mark)return;
   mark.textContent=n>99?"99+":String(n);mark.hidden=!n;
-  $("ops-priorities-toggle").setAttribute("aria-label","Notifications · "+n+" actions");
+  $("ops-priorities-toggle").setAttribute("aria-label","Notifications · "+n+" notifications");
  }
  async function load(next){
   const views=[];
@@ -154,7 +154,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
  async function badge(){
   const who=getProfile(),n=++ticket;
   if(!who?.portfolioRole)return;
-  try{const data=await load(who);if(n===ticket&&getProfile()===who){updateCount(data.alerts.length);queue(data)}}
+  try{const data=await load(who);if(n===ticket&&getProfile()===who){updateCount(eventAlertGroups(data.alerts).length);queue(data)}}
   catch{if(n===ticket)updateCount(0)}
  }
  async function open(next=getProfile(),page=mode,selected=""){
@@ -166,7 +166,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   root.hidden=false;root.textContent="Checking event records…";
   try{
    const data=await load(next);if(!active())return;
-   queue(data);events=data.events;role=data.role;deadlines=data.alerts;issues=data.warnings;updateCount(deadlines.length);
+   queue(data);events=data.events;role=data.role;deadlines=data.alerts;issues=data.warnings;updateCount(eventAlertGroups(deadlines).length);
    if(selected&&!events.some(e=>e.id===selected)){root.textContent="This event is unavailable for your account.";return}
    eventId=selected||events.find(e=>e.id===eventId)?.id||events.find(e=>e.date>=today())?.id||events.at(-1)?.id||"";
    if(mode==="overview"){
@@ -245,7 +245,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
     }
     const panel=root.querySelector(".workAdvanced");if(!panel)return;
     panel.open=true;const tr=[...root.querySelectorAll("[data-portfolio-task]")].find(n=>n.dataset.portfolioTask===t.key);
-    (tr||panel).scrollIntoView({block:"center"});tr?.querySelector("select:not(:disabled)")?.focus({preventScroll:true});
+    if(tr)tr.classList.add("raga-correction-target");(tr||panel).scrollIntoView({block:"center"});tr?.querySelector("select:not(:disabled)")?.focus({preventScroll:true});
    }))+'</div></div>'
   };
   if(mode!=="overview"){
@@ -263,7 +263,14 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
     html+='<nav class="workTabs">'+Object.entries(lanes).map(([k,label])=>button(label+" · "+items(k).length,()=>{scope=k;renderTasks()},scope===k)).join("")+'</nav>';
     list=items(scope);
    }
-   const sorted=list.map(t=>taskRow(t,byId.get(t.eventId)||{id:t.eventId,no:t.eventNo,date:t.date||t.dueDate}));
+   const sorted=eventAlertGroups(list).map((group,i)=>{
+    const t=group[0],e=byId.get(t.eventId)||{id:t.eventId,no:t.eventNo,date:t.date};
+    const rows=group.map(x=>taskRow(x,e));
+    if(!e.id)return rows.join("");
+    const title=[e.no||t.eventNo||"Event",e.venue,e.date&&date(e.date)].filter(Boolean).join(" · ");
+    const preview=rows.slice(0,6).join("")+(rows.length>6?'<details><summary>Show '+(rows.length-6)+' more tasks</summary>'+rows.slice(6).join("")+'</details>':"");
+    return '<details class="workEvent"'+(!i?' open':'')+'><summary style="padding:12px;cursor:pointer;background:#f5efdf;color:#154b45;font-weight:600">'+esc(title)+' · '+group.length+(group.length===1?' task':' tasks')+' · '+esc(t.severity||t.status||t.label)+'</summary>'+preview+'</details>';
+   });
    html+='<section class="workList">'+(sorted.slice(0,6).join("")||'<p>'+(mode==="notifications"?"No pending approvals or deadlines due soon or overdue.":"No open items here. Check the other queues for shared work.")+'</p>')+(sorted.length>6?'<details><summary>Show '+(sorted.length-6)+' more</summary>'+sorted.slice(6).join("")+'</details>':'')+'</section>';
    mount();
    root.querySelector(".workFilter")?.addEventListener("change",ev=>{taskEvent=ev.target.value;renderTasks()});
