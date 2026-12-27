@@ -1,5 +1,18 @@
 import {portfolioAlert,deadlineSeverity,combineTaskAlerts,sameSummaryScope} from "./task-overview-summary.mjs";
-import {errorPopup,eventAlertGroups} from "./save-notice.mjs";
+import {errorPopup,eventAlertGroups,focusCorrectionField} from "./save-notice.mjs";
+function pointTo(node){
+ if(!node)return;
+ if(node.tabIndex<0)node.tabIndex=-1;
+ node.focus({preventScroll:true});node.scrollIntoView({block:"center",inline:"nearest"});
+ node.animate?.([{outline:"4px solid #b54708"},{outline:"3px solid #d09b38"}],{duration:2800});
+}
+function correct(node,message,status){
+ if(!focusCorrectionField(node,message,status))return;
+ const link=document.createElement("button");link.type="button";link.textContent="Review field ›";
+ link.onclick=()=>pointTo(node);status.append(" ",link);
+ const clear=()=>{if(link.isConnected)status.replaceChildren()};
+ node.addEventListener("input",clear,{once:true});node.addEventListener("change",clear,{once:true});
+}
 const CATEGORY_ORDER=["Event Sheet","Menu","Venue","Staffing","Orders","Warehouse","Finance"];
 export function groupPortfolioTasks(tasks){
  const groups=new Map();
@@ -71,7 +84,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    const selected=tr.querySelector("[data-portfolio-target-select]").value;
    const dueLabel=(selected==="__custom__"?input("dueLabel").value:selected).trim();
    const ownerRole=input("ownerRole").value,reviewerRole=input("reviewerRole").value;
-   if(!dueLabel)return fail(new Error("Choose a target or enter a custom target before saving."));
+   if(!dueLabel)return correct(selected==="__custom__"?input("dueLabel"):tr.querySelector("[data-portfolio-target-select]"),"Choose a target or enter a custom target before saving.",$("portfolio-admin-status"));
    const payload={taskKey:r.taskKey,ownerRole,reviewerRole,dueLabel,requirement:input("requirement").value,enabled:input("enabled").checked,expectedRevision:r.revision};
    b.disabled=true;try{
     const result=await call("/api/portfolio/config","POST",payload);
@@ -189,7 +202,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   select.onchange=()=>review.replaceChildren();
   preview.onclick=async()=>{
    const plannerId=select.value;
-   if(!plannerId){review.textContent="Choose a Co-Ordinator first.";return}
+   if(!plannerId){correct(select,"Choose a Co-Ordinator first.",review);return}
    preview.disabled=select.disabled=true;review.textContent="Checking…";
    try{
     const plan=await call("/api/planning");
@@ -239,13 +252,15 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    return '<div class="workRow"><span class="workState '+kind+'">'+esc(({today:"Due today",overdue:"Overdue",upcoming:"Due soon",Review:"Approval"})[level]||level)+'</span><div><strong>'+esc(t.label)+'</strong><small>'+esc([e.no,e.venue,date(e.date),t.owner,t.dueDate?"Due "+date(t.dueDate)+(t.dueTime?" "+t.dueTime:""):t.due].filter(Boolean).join(" · "))+'</small></div><div>'+(t.proposal?button("Review proposal",()=>location.assign("/api/sales?case="+encodeURIComponent(t.proposal))):(!t.allocate?button("Open",()=>jump(e,t.workspace||t.key)):"")+button(t.allocate?"Assign":"Details",async()=>{
     await openWork("overview",e.id);
     if(mode!=="overview"||e.id!==eventId)return;
+    if(t.allocate&&$("workflow-planner"))return pointTo($("workflow-planner"));
     if(!t.key&&!t.allocate){
-     root.querySelector(".workHero")?.scrollIntoView({block:"center"});
+     const badge=[...root.querySelectorAll('.workTabs .workState')].find(n=>n.textContent===t.label);
+     pointTo(badge||root.querySelector(".workHero"));
      return;
     }
     const panel=root.querySelector(".workAdvanced");if(!panel)return;
     panel.open=true;const tr=[...root.querySelectorAll("[data-portfolio-task]")].find(n=>n.dataset.portfolioTask===t.key);
-    if(tr)tr.classList.add("raga-correction-target");(tr||panel).scrollIntoView({block:"center"});tr?.querySelector("select:not(:disabled)")?.focus({preventScroll:true});
+    pointTo(tr?.querySelector("select:not(:disabled)")||tr||panel.querySelector("summary"));
    }))+'</div></div>'
   };
   if(mode!=="overview"){
@@ -340,7 +355,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   root.querySelectorAll("[data-portfolio-update]").forEach(b=>b.addEventListener("click",async()=>{
    const t=tasks.find(x=>x.taskKey===b.dataset.portfolioUpdate),tr=b.closest("tr"),current=profile,selected=eventId;
    const status=tr.querySelector("[data-portfolio-status]").value,note=tr.querySelector("[data-portfolio-note]").value;
-   if(["Blocked","Not required"].includes(status)&&!note.trim())return fail(new Error("Add a reason for "+status+"."));
+   if(["Blocked","Not required"].includes(status)&&!note.trim())return correct(tr.querySelector("[data-portfolio-note]"),"Add a reason for "+status+".",$("portfolio-live-status"));
    b.disabled=true; $("portfolio-live-status").textContent="Saving "+t.label+"…";try{
     const payload={eventId,taskKey:t.taskKey,status,note,expectedRevision:t.record.revision};
     if(role==="Admin")payload.assignedUserId=tr.querySelector("[data-portfolio-assignee]").value||null;
