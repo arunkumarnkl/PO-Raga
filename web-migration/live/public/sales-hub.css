@@ -81,3 +81,11 @@
 #workspace#workspace #sales-hub .clientPrice strong{display:block;font:38px Georgia!important;padding:7px}
 #workspace#workspace #sales-hub .clientPrice small{color:#f5d58e!important;letter-spacing:.13em}
 @media(max-width:850px){#workspace#workspace #sales-hub .pricingLayout{grid-template-columns:1fr;padding:12px}#workspace#workspace #sales-hub button.bandRow{grid-template-columns:82px 1fr 88px;padding:5px;font-size:12px!important}}
+:root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar button:is(.salesChild,.salesHeading),:root #workspace#workspace #sales-hub#sales-hub :is(.clientPrice,.shSummary) :is(h3,p,small,strong){color:#fffdf6!important;-webkit-text-fill-color:#fffdf6!important}
+:root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar button.salesHeading,:root #workspace#workspace #sales-hub#sales-hub :is(.clientPrice,.shSummary) small{color:#fbda8a!important;-webkit-text-fill-color:#fbda8a!important}
+:root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar button:is(.salesChild:hover,.selectedSales){color:#06392d!important;-webkit-text-fill-color:#06392d!important}
+:root #workspace#workspace #sales-hub#sales-hub .shDrawer button.active,:root #workspace#workspace #sales-hub#sales-hub .shTop button.active{color:white!important;-webkit-text-fill-color:white!important}
+:root #workspace#workspace #sales-hub#sales-hub .shTop button.active{margin-left:0}
+:root #workspace#workspace #sales-hub .shDrawer summary{cursor:pointer;padding:10px 0;font-weight:600}
+:root #workspace#workspace #sales-hub .shDrawer .shFields label{align-items:end}
+:root body dialog.luxMenu.stLib .stPage :is(label,p,small){color:#28483d!important;-webkit-text-fill-color:#28483d!important}
