@@ -58,7 +58,7 @@ jobs:
               for(const b of links){
                b.scrollIntoView({block:'center',behavior:'instant'});
                const r=b.getBoundingClientRect();
-               if(r.height<44||r.left<0||r.right>innerWidth+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push(b.innerText);
+               if(r.height<44||r.left<0||r.right>innerWidth+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push([b.innerText,r.height,r.left,r.right,r.top,document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.tagName]);
               }
               dialog.close();
              }
@@ -68,7 +68,7 @@ jobs:
               const r=b.getBoundingClientRect(),n=nav.getBoundingClientRect();
               if(r.top<n.top-1||r.bottom>n.bottom+1||r.left<0||r.right>innerWidth+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push(b.innerText.slice(0,24));
              }
-             return {count:buttons.length,bad,width:document.documentElement.scrollWidth};
+             return {count:buttons.length,width:document.documentElement.scrollWidth,bad:bad.slice(0,2)};
             });
             console.log(width,JSON.stringify(result));assert.ok(result.count>=(width<=1050?4:12));if(result.bad.length||result.width>width+1)process.exitCode=1;
            }
