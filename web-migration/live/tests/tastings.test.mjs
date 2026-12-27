@@ -418,3 +418,22 @@ test('Kitchen calendar can be embedded only in the same app and is linked from K
  assert.match(page,/Print calendar/);
  assert.match(page,/Print list/);
 });
+test('Private tasting request uses an assigned event and never publishes availability',async()=>{
+ const {api,db}=setup();
+ const planner={planner:true,session:{id:'staff',planner_contact_id:'p'}};
+ const request={...book,key:'e:event',privateRequest:true,requestedCuisine:'Gujarati'};
+ assert.ok((await api({...request,key:'s:1'},client)).error);
+ assert.ok((await api({...request,requestedCuisine:''},planner)).error);
+ assert.ok((await api({...request,slot:date+'T14:00'},planner)).error);
+ db.exec("UPDATE ops_event_sheet SET payload='{}'");
+ assert.ok((await api({...request,notes:''},planner)).error);
+ const saved=await api(request,planner);
+ assert.ok(saved.ok,saved.error);
+ assert.equal((await api({op:'read'},client)).slots.length,0);
+ await approvePending(api);
+ const result=await api({op:'read'},ops);
+ assert.equal(result.rows[0].cuisine,'Gujarati');
+ assert.equal(result.rows[0].notes,'Paneer tikka');
+ assert.equal(result.slots.length,0);
+ assert.equal((await api({op:'read'},client)).slots.length,0);
+});
