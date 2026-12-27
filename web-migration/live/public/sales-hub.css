@@ -89,3 +89,47 @@
 :root #workspace#workspace #sales-hub .shDrawer summary{cursor:pointer;padding:10px 0;font-weight:600}
 :root #workspace#workspace #sales-hub .shDrawer .shFields label{align-items:end}
 :root body dialog.luxMenu.stLib .stPage :is(label,p,small){color:#28483d!important;-webkit-text-fill-color:#28483d!important}
+.vp{--ink:#0c4238;--gold:#b18a46;--line:#e4dcc8;--paper:#fffefa;color:var(--ink);font:15px/1.45 system-ui;min-width:0}
+.vpBar{max-width:390px;margin:16px 0}
+.vpLayout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:20px}
+.vpLeft,.vpRight{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2vw,32px);min-width:0;box-shadow:0 5px 20px #42320e06}
+.vpHeading,.vpFlex,.vpTicks,.vpStepper{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vpHeading{flex-wrap:wrap}
+.vpHeading span,.vpHeading p,.vpHint,.vpNote{font:13px/1.5 system-ui;color:#53685f;margin:5px 0}
+.vp h4{font:600 16px system-ui;margin:18px 0 12px}
+#workspace #sales-hub .vpHeading h3{font:clamp(28px,2.5vw,39px) Georgia!important;margin:7px 0!important}
+#workspace #sales-hub .vp :is(.vpHeading,.vpUnit) small{font:650 11px system-ui!important;letter-spacing:.15em;color:#886323!important;-webkit-text-fill-color:#886323!important}
+.vpAdjust{border-block:1px solid var(--line);margin:22px 0 6px;padding:24px 0 16px}
+.vpUnit{text-align:right}
+#workspace #sales-hub .vpUnit strong{display:block;color:#07523f;font:40px Georgia!important}
+#workspace #sales-hub .vpStepper button{width:40px;height:40px;border-radius:50%;padding:0;font:22px Georgia;background:#f6f3e9;color:#0b4335;border:1px solid #d6c69e}
+#workspace #sales-hub .vpStepper label{display:flex;flex-direction:column-reverse;align-items:center;font-size:12px;gap:0}
+#workspace #sales-hub .vpStepper input[type=number]{border:0;border-bottom:1px dashed #b18a46;background:none;width:99px;height:51px;text-align:center;padding:0;font:43px Georgia;color:#093d31;appearance:textfield}
+.vpStepper input::-webkit-inner-spin-button{appearance:none}
+.vpTrack{position:relative;height:44px;margin:21px 0 0}
+#workspace #sales-hub .vpTrack input[type=range]{display:block!important;cursor:grab;position:absolute;inset:0;margin:0;padding:0;width:100%;height:44px;appearance:none;background:none!important;box-shadow:none;border:none;touch-action:pan-y}
+#workspace #sales-hub .vpTrack input[type=range]:active{cursor:grabbing}
+.vpTrack input::-webkit-slider-thumb{appearance:none;width:30px;height:30px;border-radius:50%;border:3px solid #fffcf1;outline:2px solid #b38a43;background:radial-gradient(circle,#ffe5a3 0 16%,#064637 19%);box-shadow:0 4px 9px #092a2240}
+.vpTrack input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;border:3px solid #b48e43;background:#064637}
+#workspace #sales-hub .vpTrack progress{display:block;position:absolute;top:17px;left:14px;width:calc(100% - 28px);height:10px;background:#e8e4d8;appearance:none;border:0;border-radius:10px;overflow:hidden}
+.vpTrack progress::-webkit-progress-bar{background:#e8e4d8}
+.vpTrack progress::-webkit-progress-value{background:linear-gradient(90deg,#073e34,#16806a)}
+.vpTrack progress::-moz-progress-bar{background:#146950}
+#workspace #sales-hub .vpTicks button{min-height:28px;font:600 13px system-ui;background:none;border:0;color:#395950;padding:0 5px}
+#workspace #sales-hub .vpTicks button:hover{text-decoration:underline}
+.vpHint{text-align:center}
+.vpBands{display:flex;position:relative;overflow:auto;gap:9px;padding:3px 1px 9px;scrollbar-width:thin}
+#workspace #sales-hub .vpBands button{flex:1 0 108px;min-width:0;display:grid;gap:7px;place-items:center;background:white;border:1px solid #d9d2be;padding:14px 9px;border-radius:12px;color:#143e33}
+#workspace #sales-hub .vpBands button[aria-pressed=true]{background:#f8efd7;border:2px solid #ac833a;padding:13px 8px}
+#workspace #sales-hub .vpBands button b{font:21px Georgia!important}
+.vpNext{border-radius:8px;padding:12px 14px;background:#eff5ef;color:#134739;font-size:14px}
+#workspace #sales-hub .vpTicket{background:radial-gradient(ellipse at top right,#196956,transparent 70%),#043a30;border-radius:15px;outline:1px solid #d5b572;outline-offset:-9px;padding:39px 14px 29px;text-align:center;margin-bottom:22px}
+#workspace#workspace #sales-hub .vpTicket :is(strong,h3,p){display:block;color:white!important;-webkit-text-fill-color:white!important;margin:8px 0!important}
+#workspace#workspace #sales-hub .vpTicket :is(small,.vpGem){display:block;letter-spacing:.18em;color:#f2d79b!important;-webkit-text-fill-color:#f2d79b!important;font:600 11px system-ui}
+#workspace #sales-hub .vpTicket h3{font:28px Georgia!important;margin-top:16px!important}
+#workspace #sales-hub .vpTicket strong{font:clamp(30px,3vw,47px) Georgia!important;overflow-wrap:anywhere}
+.vpGem{margin:20px 0 15px}
+.vpGem:before,.vpGem:after{content:'';display:inline-block;width:17%;height:1px;background:#d5b572;vertical-align:middle;margin:0 12px}
+#workspace #sales-hub .vpTicket p.vpFormula{margin-top:18px!important;font-size:14px}
+@media(max-width:960px){.vpLayout{grid-template-columns:1fr}}
+@media(max-width:520px){.vpFlex{flex-direction:column}.vpUnit{text-align:center}.vpAdjust{margin-top:14px;padding:12px 0}.vpTrack{margin-top:9px}.vpTicks{gap:1px}}
