@@ -31,6 +31,8 @@ jobs:
            const p=await browser.newPage();
            await p.setContent(read('index.html').split('<script')[0]);
            for(const [,file] of read('index.html').matchAll(/href="\.\/([\w-]+\.css)"/g))await p.addStyleTag({content:read(file)});
+           const dash=read('operations-dashboard.mjs');
+           await p.addScriptTag({content:dash.slice(dash.indexOf('export function mobilePrimaryModules'),dash.indexOf(' function applyAccess()')).replaceAll('export function ','function ')+'return syncMobile;} window.rebuild=mountOperationsDashboard({$:id=>document.getElementById(id)});'});
            await p.addScriptTag({content:read('sales-hub.mjs').replaceAll('export function ','function ')+'\ninstallSales({call:()=>{},show:()=>{},profile:()=>({role:"Admin",proposalAccess:true,tastingAccess:true}),root:document.getElementById("sales-hub")});'});
            const a=read('app.mjs');
            await p.addScriptTag({content:'const $=id=>document.getElementById(id);'+a.slice(a.indexOf('const workspaceRoutes='),a.indexOf('function availableTab'))+'window.routes=[...workspaceRoutes];window.controls=[...planningControls];'});
@@ -38,13 +40,28 @@ jobs:
             document.body.classList.add('ops-unified');
             $('workspace').hidden=false;$('dashboard-home').hidden=false;
             document.querySelectorAll('.ops-side-nav [hidden]').forEach(b=>b.hidden=false);
-            return [...routes.flatMap(([id,r])=>[id,r.button]),...controls.map(x=>x[1]),...Array.from(document.querySelectorAll('[data-ops-target]'),b=>b.dataset.opsTarget)].filter(id=>!$(id));
+            rebuild();return [...routes.flatMap(([id,r])=>[id,r.button]),...controls.map(x=>x[1]),...Array.from(document.querySelectorAll('[data-ops-target]'),b=>b.dataset.opsTarget)].filter(id=>!$(id));
            });
            console.log('Missing targets',missing);assert.deepEqual(missing,[]);
-           for(const width of [320,360,390,430,740,768,1366]){
+           for(const width of [320,360,390,430,740,768,1024,1050,1051,1366]){
             await p.setViewportSize({width,height:820});
             const result=await p.evaluate(()=>{
-             const nav=document.querySelector('.ops-side-nav'),bad=[];
+             const small=innerWidth<=1050,bad=[];
+             const nav=document.querySelector(small?'#ops-mobile-nav':'.ops-side-nav');
+             if(small){
+              const more=nav.querySelector('[data-mobile-module=more]');
+              if(!more)throw Error('More missing');
+              more.click();
+              const dialog=$('ops-more-dialog');
+              const links=[...$('ops-more-links').children];
+              if(!links.some(b=>b.textContent.includes('Venue pricing')))bad.push('pricing');
+              for(const b of links){
+               b.scrollIntoView({block:'center',behavior:'instant'});
+               const r=b.getBoundingClientRect();
+               if(r.height<44||r.left<0||r.right>innerWidth+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push(b.innerText);
+              }
+              dialog.close();
+             }
              const buttons=[...nav.querySelectorAll('button')].filter(b=>b.offsetWidth);
              for(const b of buttons){
               b.scrollIntoView({inline:'center',block:'nearest',behavior:'instant'});
@@ -53,7 +70,7 @@ jobs:
              }
              return {count:buttons.length,bad,width:document.documentElement.scrollWidth};
             });
-            console.log(width,JSON.stringify(result));assert.ok(result.count>=12);assert.deepEqual(result.bad,[]);assert.ok(result.width<=width+1);
+            console.log(width,JSON.stringify(result));assert.ok(result.count>=(width<=1050?4:12));if(result.bad.length||result.width>width+1)process.exitCode=1;
            }
           }finally{await browser.close()}
           NODE
@@ -66,6 +83,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Inventory modules, import paths and unused declarations
+        run: |
+          npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund typescript@5.8.3
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import {createRequire} from 'node:module';
+          import {execFileSync} from 'node:child_process';
+          const ts=createRequire(process.env.RUNNER_TEMP+'/check/package.json')('typescript');
+          const files=execFileSync('git',['ls-files','web-migration/live']).toString().split('\n').filter(f=>/\.m?js$/.test(f)&&!f.includes('/tests/'));
+          const program=ts.createProgram(files,{allowJs:true,checkJs:true,noEmit:true,noUnusedLocals:true,noLib:true,noResolve:true,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext});
+          let imports=0,missing=[],unused=[],copies=new Map(),dupes=[];
+          for(const file of files){
+           const src=program.getSourceFile(file);
+           for(const m of src.statements){
+            if(m.moduleSpecifier?.text?.startsWith('.')){
+             imports++;
+             if(!fs.existsSync(path.resolve(path.dirname(file),m.moduleSpecifier.text)))missing.push([file,m.moduleSpecifier.text]);
+            }
+            if(ts.isFunctionDeclaration(m)&&m.body&&m.body.getWidth(src)>300){
+             const code=m.body.getText(src),key=path.basename(file)+'/'+m.name?.text;
+             if(copies.has(code))dupes.push([key,copies.get(code)]);else copies.set(code,key);
+            }
+           }
+           for(const d of program.getSemanticDiagnostics(src))if([6133,6192,6196].includes(d.code))unused.push([path.basename(file),src.getLineAndCharacterOfPosition(d.start).line+1,ts.flattenDiagnosticMessageText(d.messageText,' ').slice(0,70)]);
+          }
+          console.log('AUDIT',JSON.stringify({files:files.length,imports,missing,duplicates:dupes.length,unused:unused.length}));
+          console.log('CANDIDATES',JSON.stringify(unused));console.log('SIMILAR',JSON.stringify(dupes));
+          NODE
       - run: |
           git ls-files -z 'web-migration/live/*.mjs' | xargs -0 -n1 -P4 node --check
           npm ci
