@@ -1,0 +1,215 @@
+<!doctype html><html lang="en-GB"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Ragasaan · Venue pricing</title><style>body{margin:0;background:#f8f6ef;color:#0b4236;font:15px system-ui}body>header{background:#053e34;color:white;display:flex;align-items:center;padding:20px 5vw;gap:22px;border-bottom:2px solid #c5a462;flex-wrap:wrap}header b{letter-spacing:.21em;color:#f6dfa8;font:22px Georgia}header span{margin-left:auto;font-size:12px;letter-spacing:.1em}#workspace{max-width:1260px;margin:12px auto}#sales-hub h1{margin:0;font:39px Georgia}#sales-hub .vpBar{display:flex;max-width:700px;gap:20px;flex-wrap:wrap}#sales-hub .vpBar label{flex:1;min-width:205px!important}#sales-hub .vpTicket small{opacity:1}footer{font-size:13px;margin:14px 2px;color:#506359}#workspace #ops-sidebar .salesChild,#workspace #ops-sidebar .salesHeading{display:flex;width:100%;background:transparent;border:0;text-align:left;color:#fff;justify-content:flex-start;min-height:32px;padding:6px 8px;font-size:13px;line-height:1.3;white-space:normal;align-items:center}
+#workspace #ops-sidebar .salesHeading{color:#f6d98f;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+#workspace #ops-sidebar .salesGroup.folded button:not(.salesHeading),#workspace #ops-sidebar button[hidden]{display:none!important}
+#workspace #ops-sidebar .salesGroup button.selectedSales,#workspace #ops-sidebar .salesChild:hover{background:#f2e4c3!important;color:#123e35!important}
+#workspace #ops-sidebar .salesGroup button[aria-current]:not(.selectedSales){color:white!important;background:transparent!important}
+#workspace #sales-hub{min-width:0;color:#143d34;background:#f8f6ef;padding:clamp(8px,1.35vw,22px);font:14px/1.45 system-ui;box-sizing:border-box;max-width:100%}
+#sales-hub *{box-sizing:border-box}
+#sales-hub :is(.shTop,.shTools,.shTabs){display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+#workspace #sales-hub :is(h2,h3){font:normal 28px/1.25 Georgia;color:#133f36;margin:4px auto 6px 0}
+#workspace #sales-hub h3{font-size:23px}
+#workspace #sales-hub .shTabs{flex-wrap:nowrap;overflow:auto;border-bottom:1px solid #d7c99f;padding:0 0 7px}
+#workspace #sales-hub button{color:#174638;border:1px solid #d8ceaf;border-radius:7px;background:white;font:600 13px/1.45 system-ui;padding:8px 12px;min-height:36px;height:auto;white-space:normal;cursor:pointer;box-shadow:none}
+#workspace #sales-hub .shTabs button{white-space:nowrap;border:0;background:transparent}
+#workspace #sales-hub button:is(.active,:hover){color:white;background:#064c40}
+#sales-hub .shBody{display:flex;align-items:start;gap:14px;position:relative;min-width:0}
+#sales-hub .shMain{flex:1;min-width:0}
+#workspace #sales-hub .shDrawer{flex:0 0 min(385px,34%);position:sticky;top:90px;max-height:calc(100dvh - 110px);overflow:auto;background:white;border:1px solid #d9cda8;border-top:4px solid #c5a359;border-radius:12px;padding:16px;box-shadow:0 6px 24px #2542390c;overflow-wrap:anywhere;z-index:5}
+#sales-hub .shDrawer button{margin:3px 3px 3px 0}
+#sales-hub .shDrawer p{padding-bottom:9px;border-bottom:1px solid #ece9dc}
+#sales-hub .shFields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#workspace #sales-hub label{display:grid;gap:5px;font-size:12px;font-weight:650;min-width:0;color:#405a53;align-content:start}
+#workspace #sales-hub :is(input:not([type=checkbox]),select,textarea){height:39px;width:100%;min-width:0;font:14px system-ui;color:#142f29;border:1px solid #cfc4a1;border-radius:7px;background:white;padding:7px 9px}
+#workspace #sales-hub textarea{height:90px}
+#workspace #sales-hub input[type=checkbox]{width:16px;height:16px;vertical-align:middle;margin:0 6px 0 0;accent-color:#064c40}
+#sales-hub .shTools{align-items:end;margin-block:14px}
+#sales-hub .shTools label:first-child{flex:1;min-width:min(230px,100%)}
+#sales-hub .shMetrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+#workspace #sales-hub .shMetrics button{text-align:left;padding:15px;border-top:3px solid #c0a063}
+#sales-hub small{display:block;font-size:12px;opacity:.85}
+#sales-hub .shMetrics strong{display:block;font:30px Georgia;margin-top:8px}
+#sales-hub .shSummary{display:grid;grid-template-columns:1fr 1fr;gap:14px;background:linear-gradient(125deg,#073a31,#155446);color:#fff;padding:23px;border-radius:12px;margin:16px 0}
+#sales-hub .shSummary p{margin:6px 0;color:#faf7ed}
+#workspace #sales-hub .shSummary h3{color:#fff;font-size:34px;margin:10px 0}
+#sales-hub .shSummary small{color:#ffe5a8;letter-spacing:.13em}
+#sales-hub .shOut{overflow:auto;background:white;border:1px solid #ddd3b8;border-radius:10px;max-height:65dvh}
+#workspace #sales-hub table{border-collapse:collapse;table-layout:auto;width:100%;min-width:925px;font-size:13px}
+#workspace #sales-hub :is(td,th){background:#fff;color:#223e36;padding:13px 10px;white-space:nowrap;text-align:left;border:0;border-bottom:1px solid #ede9df}
+#workspace #sales-hub th{background:#eee7d4;position:sticky;top:0;z-index:1}
+#workspace #sales-hub tr:hover td{background:#faf8f2}
+#workspace #sales-hub button.plain{padding:0;min-height:23px;background:none;border:0;color:#145344;text-align:left}
+#workspace #sales-hub button.plain:hover{text-decoration:underline}
+#workspace #sales-hub button.pill{font-size:12px;border:0;min-height:25px;padding:4px 9px;border-radius:12px;background:#e3eee8;color:#104d3a}
+#workspace #sales-hub :is(button.s0,button.s9,.shWarn){color:#9e4026;background:#fff1ec}
+#workspace #sales-hub :is(button.s4,button.s1){color:#83560d;background:#fff0cb}
+#workspace #sales-hub button.s6{color:#315885;background:#e8eef9}
+#sales-hub .shBoard{display:flex;gap:10px;padding:10px}
+#sales-hub .shBoard>div{flex:0 0 195px;background:#f8f6ef;padding:12px}
+#workspace #sales-hub .shBoard button{display:block;white-space:pre-line;width:100%;text-align:left;margin-bottom:10px}
+#sales-hub .shCalendar{display:grid;grid-template-columns:repeat(7,1fr);min-width:780px}
+#sales-hub .shCalendar>*{border:1px solid #ece8db;padding:7px}
+#sales-hub .shCalendar div{min-height:90px}
+#sales-hub .shCalendar button{display:block;width:100%}
+#sales-hub iframe{display:block;width:100%;height:calc(100dvh - 210px);min-height:540px;border:0;border-radius:10px;background:#fff}
+@media(max-width:1100px){#workspace #sales-hub .shDrawer{position:fixed;inset:8dvh 0 0 auto;width:min(100%,460px);max-height:92dvh;z-index:990;box-shadow:0 0 0 100vw #16372e55}}
+@media(max-width:700px){#sales-hub .shMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}#sales-hub .shSummary{grid-template-columns:1fr}#sales-hub .shFields{grid-template-columns:1fr}#workspace #sales-hub .shMetrics button{padding:8px}}
+#workspace#workspace #ops-sidebar .ops-side-nav button:is(.salesChild,.salesHeading){background:transparent!important;border:none!important;box-shadow:none!important;color:#faf7ee!important;border-radius:6px!important;justify-content:flex-start!important;min-height:33px!important;padding:6px 10px!important;text-align:left!important;line-height:1.25!important}
+#workspace#workspace #ops-sidebar .ops-side-nav button.salesHeading{color:#f1d08a!important;padding-left:4px!important}
+#workspace#workspace #ops-sidebar .ops-side-nav button.salesChild:before{content:'◇';margin-right:8px}
+#workspace#workspace #ops-sidebar .ops-side-nav button.salesChild:hover,#workspace#workspace #ops-sidebar .ops-side-nav .salesGroup button.selectedSales{background:#f5e9c9!important;color:#103f33!important}
+#workspace#workspace #sales-hub .shSummary :is(p,h3,small){color:#fff!important}
+#workspace#workspace #sales-hub .shSummary small{color:#ffdf92!important}
+#workspace#workspace #sales-hub .shWarn:empty{display:none}
+#workspace#workspace #sales-hub .shFields{margin:10px 0;align-items:end}
+#workspace#workspace #sales-hub .shTools label:first-child{min-width:min(250px,100%)!important}
+#workspace#workspace #sales-hub .shOut th{background:#f0ead9!important}
+#workspace#workspace #sales-hub .shOut tr td{border:0!important;border-bottom:1px solid #e9e5d9!important}
+#workspace#workspace #sales-hub .shOut tr td.shWarn{color:#a04626!important}
+#workspace#workspace #sales-hub .pricingLayout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;padding:24px;background:#fff;border:1px solid #dfd6bd;border-radius:14px}
+#sales-hub .pricingBands small{color:#80632b;letter-spacing:.08em;margin-bottom:12px}
+#workspace#workspace #sales-hub .pricingBands h3{font:32px Georgia!important}
+#sales-hub .bandList{margin:18px 0}
+#workspace#workspace #sales-hub button.bandRow{width:100%;display:grid;grid-template-columns:100px 1fr 105px;align-items:center;gap:10px;margin-bottom:9px;min-height:54px;font:14px system-ui!important}
+#workspace#workspace #sales-hub button.bandChosen{background:#f7edcf!important;color:#204a3a!important;border-color:#ac873c!important}
+#sales-hub progress{width:100%;height:10px;appearance:none}
+#sales-hub progress::-webkit-progress-bar{border-radius:8px;background:#ebebe2}
+#sales-hub progress::-webkit-progress-value{background:#216757;border-radius:8px}
+#sales-hub .bandChosen progress::-webkit-progress-value{background:#c29b4a}
+#workspace#workspace #sales-hub .clientPrice{border-radius:13px;background:linear-gradient(140deg,#105b49,#00362c);text-align:center;outline:1px solid #d8b364;outline-offset:-9px;padding:38px 16px}
+#workspace#workspace #sales-hub .clientPrice :is(h3,p,small,strong){color:#fff!important}
+#workspace#workspace #sales-hub .clientPrice h3{font:29px Georgia!important;margin:16px auto}
+#workspace#workspace #sales-hub .clientPrice strong{display:block;font:38px Georgia!important;padding:7px}
+#workspace#workspace #sales-hub .clientPrice small{color:#f5d58e!important;letter-spacing:.13em}
+@media(max-width:850px){#workspace#workspace #sales-hub .pricingLayout{grid-template-columns:1fr;padding:12px}#workspace#workspace #sales-hub button.bandRow{grid-template-columns:82px 1fr 88px;padding:5px;font-size:12px!important}}
+:root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar button:is(.salesChild,.salesHeading),:root #workspace#workspace #sales-hub#sales-hub :is(.clientPrice,.shSummary) :is(h3,p,small,strong){color:#fffdf6!important;-webkit-text-fill-color:#fffdf6!important}
+:root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar button.salesHeading,:root #workspace#workspace #sales-hub#sales-hub :is(.clientPrice,.shSummary) small{color:#fbda8a!important;-webkit-text-fill-color:#fbda8a!important}
+:root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar button:is(.salesChild:hover,.selectedSales){color:#06392d!important;-webkit-text-fill-color:#06392d!important}
+:root #workspace#workspace #sales-hub#sales-hub .shDrawer button.active,:root #workspace#workspace #sales-hub#sales-hub .shTop button.active{color:white!important;-webkit-text-fill-color:white!important}
+:root #workspace#workspace #sales-hub#sales-hub .shTop button.active{margin-left:0}
+:root #workspace#workspace #sales-hub .shDrawer summary{cursor:pointer;padding:10px 0;font-weight:600}
+:root #workspace#workspace #sales-hub .shDrawer .shFields label{align-items:end}
+:root body dialog.luxMenu.stLib .stPage :is(label,p,small){color:#28483d!important;-webkit-text-fill-color:#28483d!important}
+.vp{--ink:#0c4238;--gold:#b18a46;--line:#e4dcc8;--paper:#fffefa;color:var(--ink);font:15px/1.45 system-ui;min-width:0}
+.vpBar{max-width:390px;margin:16px 0}
+.vpLayout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:20px}
+.vpLeft,.vpRight{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2vw,32px);min-width:0;box-shadow:0 5px 20px #42320e06}
+.vpHeading,.vpFlex,.vpTicks,.vpStepper{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vpHeading{flex-wrap:wrap}
+.vpHeading span,.vpHeading p,.vpHint,.vpNote{font:13px/1.5 system-ui;color:#53685f;margin:5px 0}
+.vp h4{font:600 16px system-ui;margin:18px 0 12px}
+#workspace #sales-hub .vpHeading h3{font:clamp(28px,2.5vw,39px) Georgia!important;margin:7px 0!important}
+#workspace #sales-hub .vp :is(.vpHeading,.vpUnit) small{font:650 11px system-ui!important;letter-spacing:.15em;color:#886323!important;-webkit-text-fill-color:#886323!important}
+.vpAdjust{border-block:1px solid var(--line);margin:22px 0 6px;padding:24px 0 16px}
+.vpUnit{text-align:right}
+#workspace #sales-hub .vpUnit strong{display:block;color:#07523f;font:40px Georgia!important}
+#workspace #sales-hub .vpStepper button{width:40px;height:40px;border-radius:50%;padding:0;font:22px Georgia;background:#f6f3e9;color:#0b4335;border:1px solid #d6c69e}
+#workspace #sales-hub .vpStepper label{display:flex;flex-direction:column-reverse;align-items:center;font-size:12px;gap:0}
+#workspace #sales-hub .vpStepper input[type=number]{border:0;border-bottom:1px dashed #b18a46;background:none;width:99px;height:51px;text-align:center;padding:0;font:43px Georgia;color:#093d31;appearance:textfield}
+.vpStepper input::-webkit-inner-spin-button{appearance:none}
+.vpTrack{position:relative;height:44px;margin:21px 0 0}
+#workspace #sales-hub .vpTrack input[type=range]{display:block!important;cursor:grab;position:absolute;inset:0;margin:0;padding:0;width:100%;height:44px;appearance:none;background:none!important;box-shadow:none;border:none;touch-action:pan-y}
+#workspace #sales-hub .vpTrack input[type=range]:active{cursor:grabbing}
+.vpTrack input::-webkit-slider-thumb{appearance:none;width:30px;height:30px;border-radius:50%;border:3px solid #fffcf1;outline:2px solid #b38a43;background:radial-gradient(circle,#ffe5a3 0 16%,#064637 19%);box-shadow:0 4px 9px #092a2240}
+.vpTrack input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;border:3px solid #b48e43;background:#064637}
+#workspace #sales-hub .vpTrack progress{display:block;position:absolute;top:17px;left:14px;width:calc(100% - 28px);height:10px;background:#e8e4d8;appearance:none;border:0;border-radius:10px;overflow:hidden}
+.vpTrack progress::-webkit-progress-bar{background:#e8e4d8}
+.vpTrack progress::-webkit-progress-value{background:linear-gradient(90deg,#073e34,#16806a)}
+.vpTrack progress::-moz-progress-bar{background:#146950}
+#workspace #sales-hub .vpTicks button{min-height:28px;font:600 13px system-ui;background:none;border:0;color:#395950;padding:0 5px}
+#workspace #sales-hub .vpTicks button:hover{text-decoration:underline}
+.vpHint{text-align:center}
+.vpBands{display:flex;position:relative;overflow:auto;gap:9px;padding:3px 1px 9px;scrollbar-width:thin}
+#workspace #sales-hub .vpBands button{flex:1 0 108px;min-width:0;display:grid;gap:7px;place-items:center;background:white;border:1px solid #d9d2be;padding:14px 9px;border-radius:12px;color:#143e33}
+#workspace #sales-hub .vpBands button[aria-pressed=true]{background:#f8efd7;border:2px solid #ac833a;padding:13px 8px}
+#workspace #sales-hub .vpBands button b{font:21px Georgia!important}
+.vpNext{border-radius:8px;padding:12px 14px;background:#eff5ef;color:#134739;font-size:14px}
+#workspace #sales-hub .vpTicket{background:radial-gradient(ellipse at top right,#196956,transparent 70%),#043a30;border-radius:15px;outline:1px solid #d5b572;outline-offset:-9px;padding:39px 14px 29px;text-align:center;margin-bottom:22px}
+#workspace#workspace #sales-hub .vpTicket :is(strong,h3,p){display:block;color:white!important;-webkit-text-fill-color:white!important;margin:8px 0!important}
+#workspace#workspace #sales-hub .vpTicket :is(small,.vpGem){display:block;letter-spacing:.18em;color:#f2d79b!important;-webkit-text-fill-color:#f2d79b!important;font:600 11px system-ui}
+#workspace #sales-hub .vpTicket h3{font:28px Georgia!important;margin-top:16px!important}
+#workspace #sales-hub .vpTicket strong{font:clamp(30px,3vw,47px) Georgia!important;overflow-wrap:anywhere}
+.vpGem{margin:20px 0 15px}
+.vpGem:before,.vpGem:after{content:'';display:inline-block;width:17%;height:1px;background:#d5b572;vertical-align:middle;margin:0 12px}
+#workspace #sales-hub .vpTicket p.vpFormula{margin-top:18px!important;font-size:14px}
+@media(max-width:960px){.vpLayout{grid-template-columns:1fr}}
+@media(max-width:520px){.vpFlex{flex-direction:column}.vpUnit{text-align:center}.vpAdjust{margin-top:14px;padding:12px 0}.vpTrack{margin-top:9px}.vpTicks{gap:1px}}
+</style><body><header><b>R A G A S A A N</b> Sales &amp; CRM<span>DESIGN PREVIEW · SAMPLE RATES</span></header><main id=workspace><section id=sales-hub><h1>Venue pricing</h1></section></main><script>
+const cash=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:2});
+function add(root,tag,label='',cls=''){const n=document.createElement(tag);n.textContent=label??'';n.className=cls;root.append(n);return n}
+function button(root,title,fn,cls=''){const n=add(root,'button',title,cls);n.type='button';n.onclick=async()=>{n.disabled=true;try{await fn(n)}catch(e){alert(e.message)}finally{n.disabled=false}};return n}
+function field(root,label,type='text',value=''){
+ const l=add(root,'label',label),sel=Array.isArray(type),n=add(l,sel?'select':type==='area'?'textarea':'input');
+ if(sel)for(const v of type)n.add(Array.isArray(v)?new Option(v[1],v[0]):new Option(v,v));
+ else if(type!=='area')n.type=type;
+ if(value)n.value=value;return n
+}
+
+(async()=>{
+const main=document.getElementById('sales-hub'),opts={venueId:'v'},init={venues:[{id:'v',name:'Addington Palace',address:'Croydon'},{id:'f',name:'Fairmont Windsor',address:'Windsor'}]};
+const api=async(_,x)=>({venue:init.venues.find(v=>v.id===x.venueId).name,capacity:x.venueId==='v'?500:350,mode:mode.value,rev:2,edit:false,bands:(mode.value==='guest'?[9500,8500,7500,6900,6500]:[900000,1550000,2100000,2600000,3000000]).slice(0,x.venueId==='v'?5:4)});
+    const shell=add(main,'div','','vp'),bar=add(shell,'div','','vpBar'),venues=field(bar,'Venue profile',[['','Choose a venue'],...init.venues.map(v=>[String(v.id),v.name])],opts.venueId||''),panel=add(shell,'div','','vpLayout');
+    const choose=async()=>{
+     panel.replaceChildren();const venueId=venues.value;
+     if(!venueId){add(panel,'p','Select a venue to view its rates.');return}
+     const r=await api('rates',{venueId});if(venues.value!==venueId)return;
+     const v=init.venues.find(x=>String(x.id)===venueId),left=add(panel,'div','','vpLeft'),side=add(panel,'div','','vpRight');
+     const title=add(left,'div','','vpHeading'),meta=add(title,'div');
+     add(meta,'small','VENUE RATE LIBRARY   /   '+(r.rev?'REVISION '+r.rev:'NOT SET'));
+     add(meta,'h3',r.venue);
+     add(meta,'p',[v.address,r.capacity&&'Capacity '+r.capacity+' guests'].filter(Boolean).join('   ·   '));
+     if(r.edit)button(title,r.rev?'Edit rates':'Set rates',()=>rates(venueId,choose));
+     if(!r.capacity){add(left,'p','A Director or General Manager can set sales prices for this venue.');return}
+     const isGuest=r.mode==='guest',box=add(left,'div','','vpAdjust'),row=add(box,'div','','vpFlex'),stepper=add(row,'div','','vpStepper');
+     const minus=button(stepper,'−',()=>setCount(+slider.value-1)),guests=field(stepper,'Guests','number',Math.min(200,r.capacity)),plus=button(stepper,'+',()=>setCount(+slider.value+1));
+     guests.min=1;guests.max=r.capacity;guests.step=1;
+     minus.setAttribute('aria-label','Remove one guest');plus.setAttribute('aria-label','Add one guest');
+     const unit=add(row,'div','','vpUnit'),amount=add(unit,'strong');add(unit,'small',isGuest?'PER GUEST':'PER GUEST · EQUIVALENT');
+     const track=add(box,'div','','vpTrack'),fill=add(track,'progress'),slider=add(track,'input');
+     slider.type='range';slider.min=1;slider.max=r.capacity;slider.step=1;slider.value=guests.value;slider.setAttribute('aria-label','Adjust guest count');
+     fill.max=Math.max(1,r.capacity-1);fill.setAttribute('aria-hidden','true');
+     const ticks=add(box,'div','','vpTicks');
+     const stops=Math.min(5,Math.ceil(r.capacity/100));
+     for(let i=0;i<=stops;i++){const n=i?Math.round(i*r.capacity/stops):1;button(ticks,n,()=>setCount(n))}
+     add(box,'p','Drag the handle, type a number or focus the slider and scroll.','vpHint');
+     const sub=add(left,'div','','vpHeading');add(sub,'h4','Price bands');add(sub,'span',isGuest?'Per guest · VAT included':'Fixed package · VAT included');
+     const choices=add(left,'div','','vpBands'),bands=[];
+     for(const [i,rate] of r.bands.entries()){
+      const lo=i*100+1,hi=Math.min(i*100+100,r.capacity);
+      const b=button(choices,'',()=>setCount(hi));add(b,'small',lo+' – '+hi);add(b,'b',cash(rate));bands.push(b);
+      b.setAttribute('aria-label',lo+' to '+hi+' guests, '+cash(rate)+'. Set '+hi+' guests')
+     }
+     const next=add(left,'p','','vpNext');
+     const ticket=add(side,'div','','vpTicket');
+     add(ticket,'small','PACKAGE ESTIMATE');add(ticket,'h3',v.name);
+     const countLabel=add(ticket,'p');add(ticket,'div','◆','vpGem');
+     const total=add(ticket,'strong');total.setAttribute('aria-live','polite');add(ticket,'small','INCLUDING VAT');
+     const formula=add(ticket,'p','','vpFormula');
+     const offer=field(side,'Proposed package total · optional (£)','number');offer.min='0.01';offer.step='0.01';
+     const message=add(side,'p','','vpNote');
+     let current=-1;
+     function setCount(n){slider.value=String(Math.max(1,Math.min(n,r.capacity)));guests.value=slider.value;drawPrice()}
+     function drawPrice(){
+      const n=+guests.value,ok=Number.isInteger(n)&&n>=1&&n<=r.capacity,i=ok?Math.floor((n-1)/100):-1;
+      if(current!==i){current=i;bands.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));const b=bands[i];if(b)choices.scrollLeft=b.offsetLeft-(choices.clientWidth-b.offsetWidth)/2}
+      amount.textContent=total.textContent='—';countLabel.textContent=formula.textContent=next.textContent=message.textContent='';
+      if(!ok){next.textContent='Enter a whole number from 1 to '+r.capacity+'.';return}
+      slider.value=n;fill.value=n-1;countLabel.textContent=n+' guests';
+      const rate=r.bands[i],base=rate*(isGuest?n:1),price=offer.value?Math.round(+offer.value*100):base;
+      amount.textContent=cash(base/n);
+      const high=Math.min(100*(i+1),r.capacity);
+      next.textContent=i+1<bands.length?'Next band starts at '+(high+1)+' guests  ·  '+cash(r.bands[i+1])+(isGuest?' per guest':' fixed'):'Final price band  ·  '+(r.capacity-n)+' places remaining';
+      slider.setAttribute('aria-valuetext',n+' guests, '+cash(base/n)+' per guest');
+      if(!offer.checkValidity()||!price){message.textContent='Check the proposed total.';return}
+      total.textContent=cash(price);formula.textContent=offer.value?'Proposed · '+cash(price/n)+' per guest':isGuest?n+' × '+cash(rate)+' per guest':'Fixed rate · up to '+high+' guests';
+      message.textContent=price<base?'Director approval required for a '+cash(base-price)+' reduction.':offer.value?'Standard package · '+cash(base):'Changes here only update this estimate.';
+     }
+     slider.oninput=()=>setCount(+slider.value);guests.oninput=offer.oninput=drawPrice;
+     slider.addEventListener('wheel',e=>{if(document.activeElement!==slider||!e.deltaY||e.ctrlKey)return;e.preventDefault();setCount(+slider.value-Math.sign(e.deltaY)*(e.shiftKey?10:1))},{passive:false});
+     drawPrice();
+
+    };
+    const mode=field(bar,'Example pricing method',[['guest','Price per guest'],['fixed','Fixed package']]);
+    mode.onchange=venues.onchange=choose;await choose();
+    add(main,'footer','Illustrative pricing only. No changes are saved or shared with clients.');
+})();
+</script></body></html>
