@@ -25,7 +25,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
   const lines=x=>(x.lines||[]).filter(l=>!l.extra),value=x=>lines(x).reduce((n,l)=>n+l.price*l.qty,0)+(x.functions||[]).reduce((n,f)=>n+f.price,0);
   const reasons=[],total=value(d),previous=old?value(old):null;
   const hasRates=await sql("SELECT 1 FROM sqlite_master WHERE name='sales_venue_rates'").first();
-  const versions=[];let savings=0;
+  const versions=[];let savings=0,standardStudio=false;
   for(const [index,f] of [d,...d.functions||[]].entries()){
    const count=index?f.pax:Math.max(0,...d.sessions.map(s=>s.pax));
    const item=hasRates&&f.venueId?await sql('SELECT rev,data FROM sales_venue_rates WHERE venue=? ORDER BY rev DESC LIMIT 1',String(f.venueId)).first():null;
@@ -34,6 +34,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    const r=JSON.parse(item.data);
    check(count<=r.capacity,'Guest count exceeds venue capacity. Review '+f.venue);
    const standard=r.bands[Math.ceil(count/100)-1]*(r.mode==='guest'?count:1);
+   if(!index&&d.studio?.items.length===1){const a=d.studio.items[0];standardStudio=a.name==='Venue rate'&&a.group===0&&!a.included&&a.inc&&a.tax===2000&&a.unit===r.mode&&a.qty*a.price===standard&&!a.info}
    const charges=index?f.charges||[]:lines(d);
    const match=charges.find(l=>l.category==='Venue'&&l.title?.startsWith('Venue package · '));
    const amount=match?match.price*match.qty:index?f.price:charges.reduce((sum,l)=>sum+l.qty*l.price,0);
@@ -46,7 +47,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
   if(d.studio){
    const result=priceStudio(d.studio);
    if(result.saving){reasons.push('Studio discount');savings=result.saving}
-   reasons.push('Review bespoke package, inclusions and VAT')
+   if(!standardStudio)reasons.push('Review bespoke package, inclusions and VAT')
   }
   if(old){
    if(total<previous)reasons.push('Total reduced since last issue');
