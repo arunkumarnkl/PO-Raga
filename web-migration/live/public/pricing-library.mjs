@@ -350,8 +350,10 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   const bandHeaders=rowCells(bands,[])[6].slice(1,110);
   bandHeaders[108]='Record key';
   for(const k of extras)bandHeaders.push('VAT basis '+(k+1)*100,'VAT rate '+(k+1)*100);
-  const bandRows=data.map(({v,rates})=>[v.code,v.venue,v.capacity,'Skip',rates[0]?.[2]||'Per guest',rates[0]?.[4]||'Inclusive',rates[0]?.[5]??0.2,...Array.from({length:100},(_,k)=>rates[k]?.[3]),v.rev,v.venueId,...extras.flatMap(k=>rates[k]&&(rates[k][4]!==rates[0][4]||rates[k][5]!==rates[0][5])?rates[k].slice(4,6):['',''])]);
-  setText(bands,'B3',venues.length+' active venues  /  GBP  /  '+new Date().toISOString().slice(0,10)+(extras.length?'  /  Different band VAT settings appear after Revision.':''));
+  const bandRows=data.map(({v,rates})=>[v.code,v.venue,v.capacity,v.archived?'Archived':'Skip',rates[0]?.[2]||'Per guest',rates[0]?.[4]||'Inclusive',rates[0]?.[5]??0.2,...Array.from({length:100},(_,k)=>rates[k]?.[3]),v.rev,v.venueId,...extras.flatMap(k=>rates[k]&&(rates[k][4]!==rates[0][4]||rates[k][5]!==rates[0][5])?rates[k].slice(4,6):['',''])]);
+  setText(bands,'B3',venues.length+' venues including '+venues.filter(v=>v.archived).length+' archived  /  GBP  /  '+new Date().toISOString().slice(0,10)+(extras.length?'  /  Different band VAT settings appear after Revision.':''));
+  const flags=all(bands,'dataValidation').find(n=>n.getAttribute('sqref').startsWith('E8:'));
+  if(flags)all(flags,'formula1')[0].textContent='"Skip,Bands only,Items only,Update all,Archived"';
   writeData(bands,7,[bandHeaders,...bandRows],(k,j)=>!j?10:k===0?13:k===1?14:k===6||k>=110&&k%2===0?17:k>=7&&k<107?19:16);
   tableRange(entries,1,bandHeaders,end);
   function width(doc,from,to,w,hidden=false){
@@ -391,7 +393,7 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   writeData(settings,7,[labels,...catalog.map(c=>[c.group,c.label,c.unit,c.basis,c.tax,c.info,...variant?[c.label===c.name?'':c.name]:[]])],(k,j)=>!j?10:k===4?17:k<2?14:26);
   for(const n of all(settings,'dataValidation'))n.setAttribute('sqref',n.getAttribute('sqref').replace(/27$/,String(catalog.length+7)));
   tableRange(entries,4,labels,catalog.length+7);
-  for(const [ref,value] of Object.entries({B3:'Director and General Manager  /  Private pricing export',C5:'Keep venue IDs and revisions unchanged. Each row contains the latest saved values for one active venue.',B9:'4. Guest prices',C9:'Enter selling prices in pounds. Preserve any VAT exceptions after Revision unless the rate has changed.',C12:'Update all replaces bands and items. Check all prices before confirming. Skip leaves the venue untouched.',C16:'Check selling prices. Blank cells remove items when replacing a list. Zero is a price.',B20:'Before saving',C20:'Check the changes in the preview. Do not share internal costs with clients.'}))setText(guide,ref,value);
+  for(const [ref,value] of Object.entries({B3:'Director and General Manager  /  Private pricing export',C5:'Keep venue IDs and revisions unchanged. Archived rows are for reference only and cannot change prices.',B9:'4. Guest prices',C9:'Enter selling prices in pounds. Preserve any VAT exceptions after Revision unless the rate has changed.',C12:'Update all replaces bands and items. Check all prices before confirming. Skip leaves the venue untouched.',C16:'Check selling prices. Blank cells remove items when replacing a list. Zero is a price.',B20:'Before saving',C20:'Check the changes in the preview. Do not share internal costs with clients.'}))setText(guide,ref,value);
   for(let i=1;i<=5;i++)entries[path(i)]=asXML(docs[i]);
   const blob=zipStored(entries),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download='Ragasaan-Venue-Pricing-Matrix.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
@@ -455,6 +457,10 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
     check(v&&v.venue===title&&(!coded||row[109]===id),where+'check the venue ID and name against a fresh export.');
     if(!i){
      check(!records.has(id),where+'duplicate venue ID');
+     if(v.archived||flag==='Archived'){
+      check(flag==='Skip'||flag==='Archived',where+'archived venues cannot be updated.');
+      records.set(id,{v,flag:'Skip',data:[[],[]]});continue
+     }
      if(wide){
       check(['Skip','Bands only','Update all','Items only'].includes(flag),where+'check the import selection.');
       const bands=[];
@@ -551,7 +557,7 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
    for(const [id,title] of list)sel.add(new Option(title,id));return sel
   }
   const choices=vs=>[['','Choose a venue'],...vs.map(v=>[v.venueId,v.venue+' · '+(v.code||v.venueId)])];
-  const from=select('From',choices(venues.filter(v=>v.rev))),to=select('To',choices(venues)),scope=select('Include',[['all','Bands and items'],['bands','Bands only'],['items','Items only']]);
+  const from=select('From',choices(venues.filter(v=>!v.archived&&v.rev))),to=select('To',choices(venues.filter(v=>!v.archived))),scope=select('Include',[['all','Bands and items'],['bands','Bands only'],['items','Items only']]);
   button(controls,'Preview copy',()=>{
    const a=venues.find(v=>v.venueId===from.value),b=venues.find(v=>v.venueId===to.value);
    check(a&&b&&a!==b,'Choose two different venues.');
@@ -561,7 +567,7 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   make(main,'h3',venues.length+' venue profiles');
   const table=make(div(main,'rbGrid'),'table'),h=make(table,'tr');
   for(const s of ['Venue ID','Venue profile','Revision','Pricing'])make(h,'th',s);
-  for(const v of venues){const tr=make(table,'tr');for(const s of [v.code||v.venueId,v.venue,v.rev,summary(v)])make(tr,'td',s)}
+  for(const v of venues){const tr=make(table,'tr');for(const s of [v.code||v.venueId,v.venue,v.rev,v.archived?'Archived · read only':summary(v)])make(tr,'td',s)}
  }
  button(tools,'Export all venues',exportAll,'positive');button(tools,'Import Excel',()=>file.click());
  modal.showModal();await run(home)
