@@ -36,7 +36,7 @@ test('Client sees only the issued venue, approved package and savings',async()=>
  const client=await api({...auth,action:'open'},{});
  assert.equal(client.data.packageSummary.total,400000);
  assert.equal(client.data.studio,undefined);
- const req=await api({...auth,action:'request',rev:3,choices:[],food:[],drinks:[],staff:[],services:[],ratings:[],packageChoices:[],arrangements:[],text:'Can you adjust?',negotiation:{kind:'Negotiate price',item:'Dinner',offer:350000}},{});
+ const req=await api({...auth,action:'request',rev:3,guestCounts:[{name:'Dinner',pax:75}],choices:[],food:[],drinks:[],staff:[],services:[],ratings:[],packageChoices:[],arrangements:[],text:'Can you adjust?',negotiation:{kind:'Negotiate price',item:'Dinner',offer:350000}},{});
  assert.ok(req.ok,JSON.stringify(req));
  const next={...studio,items:[{...item,price:4500}]};
  const save={action:'save',id,rev:4,data:{...draft,studio:next}};
@@ -46,6 +46,8 @@ test('Client sees only the issued venue, approved package and savings',async()=>
  const old=await api({...auth,action:'open'},{});
  assert.equal(old.data.packageSummary.total,400000);
  assert.equal(old.stage,'Revision in progress');
+ assert.equal(old.data.requests.at(-1).offer,350000);
+ assert.equal(old.data.requests.at(-2).kind,'guests');
  assert.ok((await api({...auth,rev:5,action:'sign'},{})).error);
  assert.equal((await api({action:'open',id},rep)).data.packageSummary.total,360000);
 })
