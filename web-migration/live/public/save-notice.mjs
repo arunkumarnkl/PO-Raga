@@ -42,8 +42,8 @@ export function errorPopup(message,status=null){
  const detail=String(message?.message||message||"Unable to complete the action.").trim();
  if(!detail||typeof document==="undefined")return;
  if(status){const note=notices.get(status);if(note){clearTimeout(timers.get(note));note.textContent="";if(note!==status)note.remove();notices.delete(status);}status.textContent="";}
- if((errorDialog?.open&&currentError===detail)||errorQueue.includes(detail))return;
- errorQueue.push(detail);
+ if((errorDialog?.open&&currentError===detail)||errorQueue.some(x=>x.detail===detail))return;
+ errorQueue.push({detail,status});
  if(errorDialog?.open)return;
  showNextError();
 }
@@ -59,7 +59,8 @@ function showNextError(){
   close.onclick=()=>errorDialog.close();errorDialog.append(title,body,close);document.body.append(errorDialog);
   errorDialog.addEventListener("close",()=>{currentError="";showNextError();});
  }
- currentError=errorQueue.shift();errorDialog.querySelector("[data-error-detail]").textContent=currentError;
+ const entry=errorQueue.shift(),body=errorDialog.querySelector("[data-error-detail]");
+ currentError=entry.detail;body.correctionSource=entry.status;body.textContent=currentError;
  errorDialog.showModal();
 }
 
@@ -241,40 +242,84 @@ export function installFieldGuide(){
   if(!pending||e.composedPath?.()[0]===pending.from)return;
   const {move}=pending;pending=null;move();
  },true);
- // Link dynamically rendered warnings to controls that explicitly reference them.
- const warningSelector='[role=alert],.notice.warning,.ops-warning,.ops-timing-warning,[data-warning-for]';
- const targets=note=>{
-  const form=note.closest("form");
-  const scope=form||note.closest('dialog,[role=dialog],[id$="-workspace"],main')||document;
-  return [...scope.querySelectorAll('input:not([type=hidden]),select,textarea,[contenteditable=true]')].filter(n=>{
-   if(n.disabled||n.closest('[inert]'))return false;
-   if(note.dataset.warningFor)return n.id===note.dataset.warningFor;
-   if(form&&note.matches("[role=alert]")&&n.form===form&&n.matches('[aria-invalid=true],:invalid')&&reachable(n))return true;
-   return note.id&&["aria-errormessage","aria-describedby"].some(a=>n.getAttribute(a)?.split(/\s+/).includes(note.id));
-  });
- };
- function link(note){
-  if(!note.matches(warningSelector)||note.closest("button,a,summary")||note.querySelector("button,a")||!note.textContent.trim()||(!note.id&&!note.dataset.warningFor&&!note.closest("form")))return;
-  const fields=targets(note);
-  for(const [i,n] of fields.entries()){
-   const b=button(fields.length===1?"Review field ›":"Review "+(n.getAttribute("aria-label")||"field "+(i+1))+" ›",()=>{
-    if(!n.isConnected||!note.isConnected)return;
-    const panel=n.closest('[role=tabpanel][hidden]');
-    if(panel)document.getElementById(panel.getAttribute("aria-labelledby"))?.click();
-    const section=n.closest('[data-event-inactive][data-doc-section]');
-    if(section){
-     const k=section.dataset.docSection,tab=({information:"details",sessions:"details",food:"menu"})[k]||k;
-     [...n.closest("form")?.querySelectorAll("[data-ops-pro-tab]")||[]].find(t=>t.dataset.opsProTab===tab)?.click();
-    }
-    requestAnimationFrame(()=>{
-     if(!n.isConnected)return;
-     for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
-     n.focus({preventScroll:true});n.scrollIntoView({block:"center"});
-     n.animate?.([{outline:"4px solid #b54708"},{outline:"3px solid #d09b38"}],{duration:2100});
-    });
-   });
-   b.className="raga-field-start";note.append(b);
+ // Keep warning destinations within the current record, dialog or form.
+ const warningSelector='[role=alert],.notice.warning,.ops-warning,.ops-timing-warning,.ops-blue-warning,.ops-dispatch-compact-alert,.po-row-warning-text,.po-planning-warning,#po-issues,.rbError,[data-warning-for],[data-warning-section],.warning,.error,[data-state=error],[data-error-detail]';
+ const controls='input:not([type=hidden],[type=submit],[type=button]),select,textarea,[contenteditable=true]';
+ const available=n=>!n.disabled&&!n.closest('[inert]')&&reachable(n);
+ function targets(note){
+  const source=note.hasAttribute('data-error-detail')?note.correctionSource:note;
+  if(!source?.isConnected)return [];
+  const scope=source.closest('dialog, [role=dialog],form,[id$="-workspace"],main')||document;
+  const local=source.closest('tr,[data-doc-section],.ops-work-panel,.panel,fieldset');
+  const fields=[...scope.querySelectorAll(controls)].filter(available);
+  if(source.dataset.warningFor)return fields.filter(n=>n.id===source.dataset.warningFor);
+  if(source.dataset.warningSection)return [...scope.querySelectorAll('[data-doc-section]')].filter(n=>n.dataset.docSection===source.dataset.warningSection);
+  const refs=fields.filter(n=>source.id&&["aria-errormessage","aria-describedby"].some(a=>n.getAttribute(a)?.split(/\s+/).includes(source.id)));
+  if(refs.length)return refs;
+  if(source.matches('.po-row-warning-text'))return [local?.querySelector('[data-po-cell$="|Order Qty"]:enabled:not([readonly])')||local].filter(Boolean);
+  if(source.matches('#po-issues,#po-live-status')){
+   const rows=[...document.querySelectorAll('#po-output .po-row-warning')];
+   if(rows.length)return rows.map(r=>r.querySelector('[data-po-cell$="|Order Qty"]:enabled:not([readonly])')||r);
   }
+  if(source.matches('.rbError')){
+   const main=scope.querySelector('.rbMain');
+   if(main){
+    const row=note.textContent.match(/(?:item|band|row)\s+(\d+)/i);
+    const rows=main.querySelectorAll('tbody tr');
+    if(row&&rows[+row[1]-1]&&!/excel|sheet|guest bands|items row|item costs/i.test(note.textContent))return [rows[+row[1]-1]];
+    return [main.querySelector(':invalid')||main];
+   }
+  }
+  const region=local||source.closest('form,dialog,[role=dialog],[id$="-workspace"]');
+  const invalid=fields.filter(n=>region?.contains(n)&&n.matches('[aria-invalid=true],:invalid,[data-raga-missing]'));
+  if(invalid.length)return invalid;
+  if(local&&local.querySelector('table,input,select,textarea,details'))return [local];
+  const section=source.closest('section,form,dialog,[role=dialog]');
+  if(section){
+   const table=section.querySelector('table');
+   if(table&&!table.contains(source))return [table];
+   if(section.querySelector(controls))return [section];
+  }
+  return [];
+ }
+ function reveal(n){
+  if(!n?.isConnected)return;
+  const panel=n.closest('[role=tabpanel][hidden]');
+  if(panel)document.getElementById(panel.getAttribute("aria-labelledby"))?.click();
+  const section=n.closest('[data-event-inactive][data-doc-section]');
+  if(section){
+   const k=section.dataset.docSection,tab=({information:"details",sessions:"details",food:"menu"})[k]||k;
+   const root=n.closest('#ops-event-workspace')||n.closest('form');
+   [...root?.querySelectorAll("[data-ops-pro-tab]")||[]].find(t=>t.dataset.opsProTab===tab&&!t.disabled)?.click();
+  }
+  for(let p=n;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+  requestAnimationFrame(()=>{
+   if(!n.isConnected||!n.getClientRects().length)return;
+   if(!n.matches(controls)&&!n.hasAttribute('tabindex')){
+    n.tabIndex=-1;n.addEventListener('blur',()=>n.removeAttribute('tabindex'),{once:true});
+   }
+   n.focus({preventScroll:true});n.scrollIntoView({block:"center",inline:"nearest"});
+   n.animate?.([{outline:"4px solid #b54708"},{outline:"3px solid #d09b38"}],{duration:2800});
+  });
+ }
+ function link(note){
+  if(!note.matches(warningSelector)||note.closest("button,a,summary,label,option,script,style,thead,.raga-field-guide")||note.querySelector("button,a,form,input,textarea,select")||!note.textContent.trim())return;
+  const fields=targets(note);
+  if(!fields.length)return;
+  let cursor=0;
+  const label=fields.length>1?"Review fields":fields[0].matches(controls)?"Review field":fields[0].matches('tr')?"Review row":"Review section";
+  const b=button(label+' ›',()=>{
+   const current=targets(note);
+   if(!current.length){b.remove();return;}
+   const n=current[cursor%current.length];
+   if(current.length>1)b.textContent="Next · "+(cursor%current.length+1)+" / "+current.length+" ›";
+   cursor++;
+   const dialog=note.closest('dialog');
+   if(dialog?.open&&note.hasAttribute('data-error-detail')&&!dialog.contains(n))dialog.close();
+   reveal(n);
+  });
+  b.className="raga-warning-link";b.style.cssText="margin:3px 6px;padding:4px 9px;border:1px solid #b59b59;border-radius:6px;background:#fffaf0;color:#104d44;font-weight:600;cursor:pointer";
+  note.append(b);
  }
  if(typeof MutationObserver!=="undefined"&&document.documentElement){
   const scan=n=>{if(n.nodeType!==1)return;link(n);n.querySelectorAll(warningSelector).forEach(link);};
