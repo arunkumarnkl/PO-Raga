@@ -268,7 +268,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const assigned=planner?new Set((await all("SELECT json_extract(j.value,'$.id') id FROM weekly_planning_state w,json_each(w.payload,'$.events') j WHERE json_extract(j.value,'$.plannerId')=?",session.planner_contact_id)).map(v=>v.id)):new Set();
   if(pipeline&&!client&&['rates','saveRates','saveStudioLibrary','savePriceBook','exportPriceBook','allVenueRates','saveVenueRates'].includes(action)){
    check(sales,'Sales access required',403);
-   const profiles=(await options()).venues;
+   const profiles=(await options(action==='allVenueRates'&&!!supervisor)).venues;
    await db.prepare('CREATE TABLE IF NOT EXISTS sales_venue_rates(venue TEXT,rev INTEGER,actor TEXT,at TEXT,data TEXT,PRIMARY KEY(venue,rev))').run();
    function validatedRate(x,saved,action,name){
    const {capacity,mode,bands}=action==='saveStudioLibrary'?saved:x;
@@ -296,7 +296,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     for(const v of profiles){
      const id=String(v.id),row=rates.get(id);
      check(id&&v.name&&!index.has(id),'Check duplicate or incomplete venue profiles');
-     index.set(id,{...(row?JSON.parse(row.data):{}),venueId:id,venue:v.name,code:v.shortCode||'',rev:row?.rev||0})
+     index.set(id,{...(row?JSON.parse(row.data):{}),venueId:id,archived:!!v.archived,venue:v.name,code:v.shortCode||'',rev:row?.rev||0})
     }
     if(action==='allVenueRates')return res({ok:true,venues:[...index.values()]});
     check(Array.isArray(x.changes)&&x.changes.length&&x.changes.length<=index.size,'Select venues to update');
@@ -309,7 +309,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     }
     for(const change of x.changes){
      const id=change.venueId,v=index.get(id);
-     check(v&&!seen.has(id)&&v.venue===change.venue,'Check venue IDs, names and duplicate destinations');
+     check(v&&!v.archived&&!seen.has(id)&&v.venue===change.venue,'Check venue IDs, names and duplicate destinations');
      seen.add(id);
      check(change.rev===v.rev,v.venue+' rates changed. Export again.',409);
      const data=validatedRate(change,v,'savePriceBook',v.venue);
