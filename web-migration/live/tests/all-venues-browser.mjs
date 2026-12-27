@@ -13,6 +13,7 @@ try{
   const {priceBook,allVenues}=await import('/pricing-library.mjs');
   window.writes=[];
   const venues=Array.from({length:36},(_,i)=>({venueId:'V'+i,venue:'Hall & Rooms '+i,code:i===0?'ADPL':'TT'+String.fromCharCode(65+Math.floor(i/26),65+i%26),rev:0}));
+  venues[4].archived=true;
   Object.assign(venues[0],{rev:2,bands:[9500],mode:'guest',capacity:100,library:[{name:'Lunch',price:800,group:1,cost:300,unit:'guest',inc:false,tax:2000,info:'Fruit'}]});
   Object.assign(venues[1],{rev:4,bands:[10000,12000],capacity:150,mode:'fixed',bandInputs:[{price:10000,inc:true,tax:0},{price:10000,inc:false,tax:2000}],library:[{name:'Lunch',price:1200,cost:0,unit:'session',group:1,info:'Different',tax:0,inc:true}]});
   await priceBook({edit:true,bulk:allVenues},'',async(action,args)=>{
@@ -29,7 +30,7 @@ with zipfile.ZipFile('/tmp/export.xlsx') as real,zipfile.ZipFile('/tmp/verify.xl
   xml=real.read(part)
   E.fromstring(xml)
   if part.endswith('sheet1.xml'):
-   assert xml.count(b'>Skip<')==36 and b'ADPL' in xml and b'VAT rate 200' in xml
+   assert xml.count(b'>Skip<')==35 and xml.count(b'>Archived<')==1 and b'ADPL' in xml and b'VAT rate 200' in xml
    xml=xml.replace(b'>Skip<',b'>Update all<',2)
   if part.endswith('sheet2.xml'):
    assert b'Lunch [2]' in xml and b'>55<' not in xml and b'>8<' in xml
