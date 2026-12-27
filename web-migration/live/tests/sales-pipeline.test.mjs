@@ -1,0 +1,34 @@
+import {fixture} from './sales-fixture.mjs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+test('Sales allocation, private inbox, rate permissions and approval by revision',async()=>{
+ const {db,staff,data,api}=fixture();
+ db.exec("CREATE TABLE auth_users(id,username); INSERT INTO auth_users VALUES('rep','Sales'); CREATE TABLE auth_user_deletions(user_id); CREATE TABLE team_login_links(account,sales)");
+ const actor=(id,more={})=>({...staff,pipeline:true,session:{id,...more},profileFor:async(db,id)=>id==='rep'?{display_name:'Sales',email:'sales@example.test',phone:''}:null});
+ const rep=actor('rep'),dir=actor('dir',{planningRole:'GM'}),gm=actor('gm',{generalManager:true}),ops=actor('ops',{role:'Admin'});
+ const rates={action:'saveRates',venueId:'v',capacity:225,mode:'guest',bands:[3000,2500,2100],rev:0};
+ for(const who of [rep,ops])assert.match((await api(rates,who)).error,/Director/);
+ assert.ok((await api(rates,dir)).ok);
+ assert.ok((await api({...rates,mode:'fixed',rev:1},gm)).ok);
+ assert.equal((await api({action:'rates',venueId:'v'},rep)).mode,'fixed');
+ assert.ok((await api(rates,gm)).error);
+ const draft={...data,lead:{source:'Email',status:'Enquiry'}};
+ const a=await api({action:'save',data:draft},rep);assert.ok(a.unassigned,JSON.stringify(a));
+ const {id}=a;const list=ctx=>api({action:'pipeline'},ctx);
+ assert.equal((await list(rep)).rows.length,0);
+ const inbox=await list(dir);assert.equal(inbox.rows?.length,1,JSON.stringify(inbox));
+ assert.ok((await api({action:'open',id},rep)).error);
+ const assign={action:'allocate',rows:[{id,rev:1}],owner:'rep'};
+ assert.ok((await api(assign,ops)).error);
+ assert.ok((await api(assign,dir)).ok);
+ const lead=(await list(rep)).rows[0];assert.equal(Date.parse(lead.due)-Date.parse(lead.allocated),86400000);
+ assert.ok((await api({action:'timeline',id},rep)).versions.length);
+ const share={action:'share',id,rev:2};assert.match((await api(share,rep)).error,/approval/);
+ const request={action:'journal',id,rev:2,kind:'Requested'};
+ assert.ok((await api(request,rep)).ok);
+ assert.ok((await api({...request,kind:'Approved'},rep)).error);
+ assert.ok((await api({...request,kind:'Approved'},gm)).ok);
+ assert.equal((await list(rep)).rows[0].approval,'Approved');
+ assert.ok((await api({action:'save',id,rev:2,data:draft},rep)).ok);
+ assert.match((await api({...share,rev:3},rep)).error,/approval/);
+})
