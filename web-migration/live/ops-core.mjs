@@ -119,7 +119,7 @@ async function state(db){
  return {data:r?JSON.parse(r.payload):{events:[],plans:[]},revision:r?.revision||0};
 }
 async function kitchenMember(db,session){
- if(session.policyRole==="Kitchen")return true;
+ if(session.generalManager||session.policyRole==="Kitchen")return true;
  const r=await db.prepare("SELECT team_role FROM ops_team_access WHERE user_id=?").bind(session.id).first();
  return r?.team_role==="Kitchen";
 }
@@ -298,7 +298,7 @@ export function kitchenWeekTotals(plan){
  return out;
 }
 async function kitchenStaffingWeek(db,session,access,kitchen,week){
- if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
+ if(!session.generalManager&&!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
  const all=week==="all";
  let end="";
  if(!all){const date=new Date(week+"T12:00:00Z");
@@ -525,7 +525,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   return miseEnPlaceRoute({request,db,session,events:rec.data.events||[],planningRevision:rec.revision,venues:[...(lookup.venues||[]),...(rec.data.temporaryVenues||[])],canEdit:canKitchenEdit(session,access,kitchen),isVisible:(e,sheet)=>allowedEvent(session,access,e,kitchen)&&(!kitchen||["OPM","GM","Finance","Planner"].includes(access.role)||sheet?.status==="Final")});
  }
  if(path==="/api/ops/kitchen/van-schedule"){
-  if(!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
+  if(!session.generalManager&&!["Kitchen","Admin"].includes(session.policyRole||session.role)||!permitted(session,"kitchenStaffing"))return fail("ROLE_FORBIDDEN",403);
   if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
   const week=u.searchParams.get("week")||"",date=new Date(week+"T12:00:00Z");
   if(!/^\d{4}-\d{2}-\d{2}$/.test(week)||!Number.isFinite(+date)||date.toISOString().slice(0,10)!==week||date.getUTCDay()!==1)return fail("INVALID_WEEK");
