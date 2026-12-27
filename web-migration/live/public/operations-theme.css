@@ -3154,3 +3154,30 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-main .raga-menu
 }
 
 #workspace #welcome-settings fieldset{display:grid;gap:10px;padding:16px;border:1px solid #c2a56b}#welcome-settings :is(label,textarea,pre){display:block;white-space:pre-wrap;overflow-wrap:anywhere}#welcome-settings textarea{width:100%;min-height:220px}#admin-formula-grid-body td small,#admin-formula-grid-body td strong{display:block;line-height:1.45;margin:4px 0}#admin-formula-grid-body details summary{font-size:12px;cursor:pointer;padding:5px 0}
+
+@media screen {
+ body.ops-unified #workspace label:not([hidden]):not([role=switch]):has(>input:is([type=checkbox],[type=radio]):only-child:not([hidden])){
+  display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;
+  gap:8px!important;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal!important;text-align:left;line-height:1.4;vertical-align:middle;overflow-wrap:anywhere
+ }
+ body.ops-unified #workspace label:not([hidden]):not([role=switch])>input:is([type=checkbox],[type=radio]):only-child:not([hidden]){
+  order:-1;flex:0 0 17px!important;width:17px!important;min-width:17px!important;height:17px!important;min-height:17px!important;margin:0!important;padding:0!important;accent-color:#095648;align-self:center
+ }
+ body.ops-unified #workspace :is(.ops-work-actions,.admin-edit-toolbar,.planning-period-toolbar,.ops-work-tools,.dp-event-package-actions):not([hidden]){flex-wrap:wrap;gap:8px;align-items:center}
+ body.ops-unified #workspace :is(.ops-work-fields,.ops-work-tools,.admin-edit-toolbar,.planning-period-toolbar,.po-form) label{min-width:0;max-width:100%;box-sizing:border-box}
+ body.ops-unified #workspace :is(.ops-work-fields,.ops-work-tools,.admin-edit-toolbar,.planning-period-toolbar,.po-form) select{box-sizing:border-box;max-width:100%;min-width:0;text-overflow:ellipsis}
+}
+@media screen{
+ #workspace #drinks-package-panel .package-nav:not([hidden]){display:flex;flex-wrap:wrap;gap:9px;margin:4px 0 16px}
+ #workspace #drinks-package-panel .package-nav button{margin:0!important;min-height:36px}
+ #workspace #drinks-package-panel .package-event{display:grid!important;gap:6px;max-width:100%;width:min(100%,760px);min-width:0}
+ #workspace #drinks-package-panel .package-event select{width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;min-height:40px;padding:8px 30px 8px 12px!important;background-color:white!important;border:1px solid #cdbd97!important;border-radius:7px;box-sizing:border-box;text-overflow:ellipsis}
+ #workspace #drinks-package-panel .package-reference:not([hidden]){display:block;overflow-wrap:anywhere;margin-top:5px;color:#425b53;font-size:13px;line-height:1.5}
+ #workspace #drinks-package-panel .package-sharing{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;margin:12px 0 16px}
+ #workspace #drinks-package-panel .package-sharing label{margin:0!important;min-height:36px;width:auto!important;padding:0!important;font-weight:600}
+ #workspace #drinks-package-panel .package-sharing p{flex-basis:100%;box-sizing:border-box;margin:2px 0 0;padding:10px 13px;border-left:3px solid #b48838;background:#fff4dc;color:#65440e;line-height:1.5}
+}
+@media screen and (max-width:560px){
+ #workspace #drinks-package-panel .package-sharing{flex-direction:column;align-items:flex-start;gap:0}
+ #workspace #drinks-package-panel .package-sharing label{min-height:42px}
+}
