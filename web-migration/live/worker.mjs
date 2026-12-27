@@ -159,6 +159,11 @@ function planningAssignment(db,id,planningRole){
  return planningRole?[db.prepare("INSERT INTO weekly_planning_members(user_id,role) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role").bind(id,planningRole)]:
  [db.prepare("DELETE FROM weekly_planning_members WHERE user_id=?").bind(id)];
 }
+async function gmAssignment(db,id,info,role){
+ if(info.generalManager&&(role!=="Standard user"||info.planningRole||info.plannerContactId||info.finance||info.kitchen))throw Error("INVALID_ROLE");
+ await db.prepare("CREATE TABLE IF NOT EXISTS general_managers(user_id TEXT PRIMARY KEY)").run();
+ return db.prepare(info.generalManager===true?"INSERT OR IGNORE INTO general_managers VALUES(?)":"DELETE FROM general_managers WHERE user_id=?").bind(id);
+}
 async function accessAssignment(db,id,info,role){
  const hasFinance=Object.hasOwn(info,"finance"),hasContact=Object.hasOwn(info,"plannerContactId");
  if(!hasFinance&&!hasContact)return [];
@@ -178,7 +183,8 @@ function kitchenAssignment(db,id,info,role,actor){
  return [db.prepare("DELETE FROM ops_team_access WHERE user_id=?").bind(id)];
 }
 async function listUsers(db){
- const result=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,u.created_at,m.role AS planning_role,a.finance,a.planner_contact_id,EXISTS (SELECT 1 FROM ops_team_access k WHERE k.user_id=u.id AND k.team_role='Kitchen') AS kitchen,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=u.id) AS protected FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username COLLATE NOCASE").all();
+ await db.prepare("CREATE TABLE IF NOT EXISTS general_managers(user_id TEXT PRIMARY KEY)").run();
+ const result=await db.prepare("SELECT EXISTS(SELECT 1 FROM general_managers g WHERE g.user_id=u.id) AS generalManager,u.id,u.username,u.role,u.must_reset,u.created_at,m.role AS planning_role,a.finance,a.planner_contact_id,EXISTS (SELECT 1 FROM ops_team_access k WHERE k.user_id=u.id AND k.team_role='Kitchen') AS kitchen,EXISTS (SELECT 1 FROM auth_setup s WHERE s.user_id=u.id) AS protected FROM auth_users u LEFT JOIN weekly_planning_members m ON m.user_id=u.id LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE NOT EXISTS (SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id) ORDER BY u.username COLLATE NOCASE").all();
  const lookup=await loadLookupMasters(db);
  return json({ok:true,users:result.results||[],plannerContacts:lookup.contacts.map(({id,name})=>({id,name}))});
 }
@@ -189,7 +195,7 @@ async function createUser(request,db,session){
   const id=crypto.randomUUID(),assignment=await accessAssignment(db,id,info,role);
   await db.batch([
    db.prepare("INSERT INTO auth_users (id,username,password_hash,role,must_reset,created_at) VALUES (?,?,?,?,?,?)").bind(id,username,await hashPassword(password),role,1,now()),
-   ...planningAssignment(db,id,info.planningRole||undefined),...assignment,...kitchenAssignment(db,id,info,role,session.id),
+   ...planningAssignment(db,id,info.planningRole||undefined),...assignment,await gmAssignment(db,id,info,role),...kitchenAssignment(db,id,info,role,session.id),
    db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_created",now())
   ]);
   return json({ok:true,id,username,role,planning_role:info.planningRole||null,mustReset:true},201);
@@ -213,7 +219,7 @@ async function updateRole(request,db,session,userId){
  try{
   const assignment=await accessAssignment(db,userId,info,role);
   await db.batch([
-   change,...planningAssignment(db,userId,info.planningRole),...assignment,...kitchenAssignment(db,userId,info,role,session.id),
+   change,...planningAssignment(db,userId,info.planningRole),...assignment,await gmAssignment(db,userId,info,role),...kitchenAssignment(db,userId,info,role,session.id),
    db.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(userId),
    db.prepare("INSERT INTO auth_events (id,actor_id,action,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),session.id,"user_role_changed",now())
   ]);
@@ -253,7 +259,7 @@ async function deleteUser(db,session,userId){
  if(!results[0]?.meta?.changes)return fault(404,"USER_NOT_FOUND");
  return json({ok:true});
 }
-const publicProfile=session=>({ok:true,username:session.username,role:session.role,finance:session.finance===true,policyRole:session.policyRole,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.policyRole||session.role)});
+const publicProfile=session=>({ok:true,generalManager:!!session.generalManager,username:session.username,role:session.role,finance:session.finance===true,policyRole:session.policyRole,mustReset:!!session.must_reset,csrf:session.csrf_token,permissions:session.permissions??defaults(session.policyRole||session.role)});
 async function rolePermissions(request,db,session){
  if(request.method==="GET"){
   const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];
@@ -342,6 +348,7 @@ async function route(request,env){
   return anonymous();
  }
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ if(session.generalManager&&method!=="GET"&&(/^\/api\/ops\/(finance|petty-cash|staffing-actual|payroll)/.test(path)||path==="/api/planning/access"))return fault(403,"VIEW_ONLY");
  if(path==="/api/appearance"||path==="/api/appearance/defaults")return appearanceRoute(request,env.DB,session,{json,fault,body,csrfOkay,now});
  if(path==="/api/menu/admin"||path.startsWith("/api/menu/admin/"))return menuAdminRoute(request,env,session,csrfOkay);
  if((path==="/api/menu/food-catalog"||path==="/api/menu/food-collections")&&request.method==="GET")return menuAdminRoute(request,env,session,csrfOkay);
