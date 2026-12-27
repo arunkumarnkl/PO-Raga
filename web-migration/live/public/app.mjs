@@ -136,7 +136,7 @@ function showWorkspaceTabs(group,activeId=""){
  }
  const staff="open-staff-profiles",team="open-resource-team";
  const together=group==="resource"&&!$(staff).hidden&&!$(team).hidden;
- const entries=(group==="resource"?resourceTabs.filter(([id])=>!together||id!==team):group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>!$(id)?.hidden);
+ const entries=(group==="resource"?resourceTabs.filter(([id])=>!together||id!==team):group==="purchase"?purchaseTabs:menuTabs).filter(([id])=>availableTab(id));
  for(const [id,label] of entries){
   if(together&&id===staff&&[staff,team].includes(activeId)){
    const picker=document.createElement("select");
@@ -158,8 +158,41 @@ function showWorkspaceTabs(group,activeId=""){
  nav.hidden=false;
  dashboard.highlight(group==="resource"?"resource":group==="purchase"?"purchaseGroup":"menuGroup",entries.find(([id])=>id===(together&&activeId===team?staff:activeId))?.[1]||"");
 }
- const toolPanels=["sales-hub","dashboard-portfolio-root","dashboard-home","planning-workspace","po-workspace","po-history","recipe-catalogue","admin-studio","menu-workspace","ops-dispatch-workspace","ops-kitchen-workspace","ops-event-workspace","ops-finance-workspace","ops-routing-workspace","ops-basic-menu-workspace","recipe-book-workspace","staff-profiles-workspace","venue-profiles-workspace"];
- const toolButtons=["open-proposals","open-portfolio","open-dashboard","open-planning","open-po","po-history-open","open-recipes","open-admin-studio","open-menu-studio","open-stock","open-ops-kitchen","open-ops-event-sheet","open-ops-finance","open-ops-routing","open-basic-menu","open-recipe-book","open-staff-profiles","open-venues"];
+const workspaceRoutes=new Map([
+ ["sales-hub",{button:"open-proposals",module:"dashboard"}],
+ ["dashboard-portfolio-root",{button:"open-portfolio",module:"dashboard"}],
+ ["dashboard-home",{button:"open-dashboard",module:"dashboard"}],
+ ["planning-workspace",{button:"open-planning",module:"planning"}],
+ ["po-workspace",{button:"open-po",module:"orders"}],
+ ["po-history",{button:"po-history-open",module:"history"}],
+ ["recipe-catalogue",{button:"open-recipes",module:"recipes"}],
+ ["admin-studio",{button:"open-admin-studio",module:"admin"}],
+ ["menu-workspace",{button:"open-menu-studio",module:"menu"}],
+ ["ops-dispatch-workspace",{button:"open-stock",module:"stock"}],
+ ["ops-kitchen-workspace",{button:"open-ops-kitchen",module:"kitchen"}],
+ ["ops-event-workspace",{button:"open-ops-event-sheet",module:"event"}],
+ ["ops-finance-workspace",{button:"open-ops-finance",module:"finance"}],
+ ["ops-routing-workspace",{button:"open-ops-routing",module:"routing"}],
+ ["ops-basic-menu-workspace",{button:"open-basic-menu",module:"event"}],
+ ["recipe-book-workspace",{button:"open-recipe-book",module:"recipeBook"}],
+ ["staff-profiles-workspace",{button:"open-staff-profiles",module:"staffProfiles"}],
+ ["venue-profiles-workspace",{button:"open-venues",module:"venues"}]
+]);
+const toolPanels=[...workspaceRoutes.keys()];
+const planningControls=new Map([
+ ["Plan","open-planning"],["Build","open-po"],["Order history","po-history-open"],
+ ["CCLG","open-cclg"],["Linen","open-linen"],["Furniture","open-furniture"],["Ice","open-ice"],
+ ["Staffing","open-staffing"],["Report","open-planning-report"],["Stock","open-stock"],
+ ["Dispatch","open-dispatch"],["Admin","open-planning-admin"]
+]);
+function markPlanningControl(tab){
+ const current=planningControls.get(tab)||"open-planning";
+ for(const id of planningControls.values()){
+  if(id===current)$(id)?.setAttribute("aria-current","page");
+  else $(id)?.removeAttribute("aria-current");
+ }
+}
+function availableTab(id){return $(id)?.hidden===false;}
  // Header controls delegate to the existing visible controls; no duplicate save path.
  const pageActionSpecs={
   "ops-event-workspace":[["Sync & Save",'button[data-ops-sync="yes"]'],["Re-use",'[data-event-reuse-top]']],
@@ -207,14 +240,14 @@ function showWorkspaceTabs(group,activeId=""){
   if(active!=="venue-profiles-workspace")$("venue-profiles-workspace").replaceChildren();
   if(active!=="po-workspace")poUI.leave();
   if(active!=="recipe-catalogue")drinksPackages.close();
-  toolPanels.forEach((id,i)=>{
+  for(const [id,{button}] of workspaceRoutes){
    $(id).hidden=id!==active;
-   if(id===active)$(toolButtons[i]).setAttribute("aria-current","page");
-   else $(toolButtons[i]).removeAttribute("aria-current");
-  });
-  for(const id of ["open-overview","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-dispatch"])$(id).removeAttribute("aria-current");
+   if(id===active)$(button).setAttribute("aria-current","page");
+   else $(button).removeAttribute("aria-current");
+  }
+  for(const id of ["open-overview","open-staffing","open-planning-admin","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
-  const operation=active==="venue-profiles-workspace"?"venues":active==="staff-profiles-workspace"?"staffProfiles":active==="dashboard-home"?"dashboard":active==="admin-studio"?"admin":active==="menu-workspace"?"menu":active==="ops-basic-menu-workspace"?"event":active==="recipe-catalogue"?"recipes":active==="recipe-book-workspace"?"recipeBook":active==="planning-workspace"?"planning":active==="po-workspace"?"orders":active==="po-history"?"history":active==="ops-dispatch-workspace"?"stock":active==="ops-finance-workspace"?"finance":active==="ops-kitchen-workspace"?"kitchen":active==="ops-event-workspace"?"event":active==="ops-routing-workspace"?"routing":"dashboard";
+  const operation=workspaceRoutes.get(active)?.module||"dashboard";
   dashboard.highlight(operation);
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
@@ -463,7 +496,8 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
  try{
   showTool("planning-workspace");
   $("dashboard-portfolio-root").hidden=true;
-  const poTab=tab==="Build"?"open-po":tab==="CCLG"?"open-cclg":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":"";
+  const control=planningControls.get(tab);
+  const poTab=purchaseTabs.some(([id])=>id===control)?control:"";
   if(poTab){lastPurchaseTab=poTab;showWorkspaceTabs("purchase",poTab);}
   else if(tab==="Staffing")showWorkspaceTabs("staffing","open-staffing");
   if(!planningUI){
@@ -492,7 +526,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,onEventPlanningView:view=>{$("planning-workspace").dataset.eventPlanningView=view;if(!$("planning-workspace").hidden&&!activeWorkspaceGroup)dashboard.highlight("planning",view==="register"?"Event View · Monthly / yearly":String(view).toLowerCase().includes("folder")?"Folder view · Event records":"Planning view · Weekly / monthly / yearly");},
       standaloneCCLG:!signedIn?.planningOnly&&!signedIn?.finance&&can(signedIn,"orders"),
       historyKind:()=>selectedHistoryKind,onDrinksHistory:()=>$("po-history-open").click(),createCCLG:can(signedIn,"orders","add"),editCCLG:can(signedIn,"orders","edit"),
-      onPlanningTab:(next)=>{if(next==="Report"){showWorkspaceTabs(null);showSettingsContext("reports");dashboard.highlight("reports");}else if(next==="Plan"){showWorkspaceTabs(null);showSettingsContext("planning");dashboard.highlight("planning");}$("dashboard-portfolio-root").hidden=true;for(const id of ["open-planning","open-cclg","open-linen","open-furniture","open-ice","open-planning-report"])$(id).removeAttribute("aria-current");$(next==="CCLG"?"open-cclg":next==="Linen"?"open-linen":next==="Furniture"?"open-furniture":next==="Ice"?"open-ice":next==="Report"?"open-planning-report":"open-planning").setAttribute("aria-current","page");},
+      onPlanningTab:(next)=>{if(next==="Report"){showWorkspaceTabs(null);showSettingsContext("reports");dashboard.highlight("reports");}else if(next==="Plan"){showWorkspaceTabs(null);showSettingsContext("planning");dashboard.highlight("planning");}$("dashboard-portfolio-root").hidden=true;markPlanningControl(next);},
       onOpenPO:async(event,options={})=>{
        rememberPlanningEvent(event);
        const context=await call("/api/planning/event/"+encodeURIComponent(event.id));
@@ -518,9 +552,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
   else if(tab==="Report"){showWorkspaceTabs(null);showSettingsContext("reports");dashboard.highlight("reports");}
   else if(tab==="Stock"||tab==="Dispatch"){showWorkspaceTabs(null);showSettingsContext("stock");dashboard.highlight("stock",tab==="Stock"?"Warehouse stock":"Warehouse dispatch");}
   else if(tab==="Admin"){showWorkspaceTabs(null);dashboard.highlight("admin","Planning settings");}
-  const activeButton=tab==="Build"?"open-po":tab==="Staffing"?"open-staffing":tab==="Linen"?"open-linen":tab==="Furniture"?"open-furniture":tab==="Ice"?"open-ice":tab==="Order history"?"po-history-open":tab==="Report"?"open-planning-report":tab==="CCLG"?"open-cclg":tab==="Stock"?"open-stock":tab==="Dispatch"?"open-dispatch":tab==="Admin"?"open-planning-admin":"open-planning";
-  for(const id of ["open-planning","open-staffing","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-stock","open-dispatch","open-planning-admin"])$(id)?.removeAttribute("aria-current");
-  $(activeButton)?.setAttribute("aria-current","page");
+  markPlanningControl(tab);
   setThemeScope(tab==="Staffing"?"staffing":tab==="CCLG"?"cclg":tab==="Linen"?"linen":tab==="Furniture"?"linen":tab==="Ice"?"linen":"planning");
   $("dashboard-portfolio-root").hidden=true;
   if(marker==="fresh-order")planningUI.startOrder?.(tab==="Linen"?"Linen":tab==="Furniture"?"Furniture":tab==="Ice"?"Ice":"CCLG");
@@ -648,7 +680,6 @@ async function showProfile(profile){
  $("admin-studio").hidden=true;
  $("open-admin-studio").hidden=profile.planningOnly||!canManage(profile);
  $("open-admin-studio").textContent=profile.role==="Admin"?"Master Settings":"Manage Records";
- $("open-menu-studio").hidden=!("menuEvents" in (profile.permissions||{}))||!["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
  $("open-staffing").hidden=!can(profile,"staffTiming");
  $("open-staff-profiles").hidden=!staffProfileAccess(profile);
  $("open-venues").hidden=!can(profile,"venueProfiles");
@@ -919,12 +950,12 @@ $("open-overview").onclick=()=>openWork("overview");
 $("open-purchase-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="purchase")return;
  if(can(signedIn,"planning")&&can(signedIn,"orders")&&!signedIn.planningOnly){void openPlanningPanel("Build");return;}
- const target=[lastPurchaseTab,"open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice"].find(id=>!$(id)?.hidden);
+ const target=[lastPurchaseTab,"open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice"].find(availableTab);
  if(target)$(target).click();
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
- const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-recipe-book","open-menu-studio"].find(id=>!$(id)?.hidden);
+ const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-recipe-book","open-menu-studio"].find(availableTab);
  if(target)$(target).click();
 });
 $("open-food-recipes").addEventListener("click",async()=>{
