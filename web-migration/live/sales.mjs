@@ -201,8 +201,9 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    catch(err){await bucket.delete(mediaPrefix+id);throw err}
    return res({ok:true,id});
   }
-  check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<500000);
+  check(request.headers.get('Content-Type')?.startsWith('application/json')&&Number(request.headers.get('Content-Length'))<(supervisor&&!client?8000000:500000));
   const x=await request.json(),action=x.action;
+  check(action==='saveVenueRates'||Number(request.headers.get('Content-Length'))<500000);
   if(live&&(action==='pay'||action==='check'))return res({error:'Card payments are unavailable'},403);
   if(action==='venuePhotos'){
    check(!client&&sales&&accountsEnabled,'Sales access required',403);
@@ -265,23 +266,17 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,bundles,version:version+1})
   }
   const assigned=planner?new Set((await all("SELECT json_extract(j.value,'$.id') id FROM weekly_planning_state w,json_each(w.payload,'$.events') j WHERE json_extract(j.value,'$.plannerId')=?",session.planner_contact_id)).map(v=>v.id)):new Set();
-  if(pipeline&&!client&&['rates','saveRates','saveStudioLibrary','savePriceBook','exportPriceBook'].includes(action)){
+  if(pipeline&&!client&&['rates','saveRates','saveStudioLibrary','savePriceBook','exportPriceBook','allVenueRates','saveVenueRates'].includes(action)){
    check(sales,'Sales access required',403);
-   const venueId=str(x.venueId,100);
-   const match=(await options()).venues.filter(v=>String(v.id)===venueId);
-   check(venueId&&match.length===1,'Select one active venue');
+   const profiles=(await options()).venues;
    await db.prepare('CREATE TABLE IF NOT EXISTS sales_venue_rates(venue TEXT,rev INTEGER,actor TEXT,at TEXT,data TEXT,PRIMARY KEY(venue,rev))').run();
-   const row=await sql('SELECT rev,data FROM sales_venue_rates WHERE venue=? ORDER BY rev DESC LIMIT 1',venueId).first();
-   const saved=row?JSON.parse(row.data):{};
-   if(action==='exportPriceBook')check(supervisor,'Director or General Manager required',403);
-   if(action==='rates'||action==='exportPriceBook')return res({ok:true,venue:match[0].name,edit:supervisor,rev:row?.rev||0,...saved,...(saved.library&&!supervisor?{library:saved.library.map(({cost,...item})=>item)}:{})});
-   check(supervisor,'Director or General Manager required',403);
+   function validatedRate(x,saved,action,name){
    const {capacity,mode,bands}=action==='saveStudioLibrary'?saved:x;
    const full=action==='savePriceBook';
    const library=full||action==='saveStudioLibrary'?validateLibrary(x.library,check):saved.library;
    let bandInputs=action==='saveStudioLibrary'?saved.bandInputs:undefined;
    if(full){
-    check(x.venue===match[0].name&&x.status==='Ready','Verify the venue and mark the workbook Ready');
+    check(x.venue===name&&x.status==='Ready','Verify the venue and mark the workbook Ready');
     check(Array.isArray(x.bandInputs)&&x.bandInputs.length<=100&&Array.isArray(bands)&&x.bandInputs.length===bands.length,'Check the band details');
     bandInputs=x.bandInputs.map(({price,inc,tax},i)=>{
      check(Number.isSafeInteger(price)&&price>0&&price<1e9&&typeof inc==='boolean'&&Number.isInteger(tax)&&tax>=0&&tax<=10000,'Check the venue price and VAT');
@@ -292,8 +287,51 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(Number.isInteger(capacity)&&capacity>0&&capacity<=10000&&['guest','fixed'].includes(mode)&&Array.isArray(bands)&&bands.length===Math.ceil(capacity/100),'Check venue capacity and pricing method');
    check(bands.every(v=>Number.isSafeInteger(v)&&v>0&&v*(mode==='guest'?capacity:1)<1e9),'Enter a positive price for every band');
    if(action==='saveRates'&&saved.bandInputs)bandInputs=bands.map((price,i)=>saved.bands[i]===price?saved.bandInputs[i]:{price,inc:true,tax:saved.bandInputs[i]?.tax??2000});
+    return JSON.stringify({capacity,mode,bands,library,bandInputs})
+   }
+   if(action==='allVenueRates'||action==='saveVenueRates'){
+    check(supervisor,'Director or General Manager required',403);
+    const latest=await all('SELECT venue,rev,data FROM sales_venue_rates AS s WHERE rev=(SELECT MAX(t.rev) FROM sales_venue_rates AS t WHERE t.venue=s.venue)');
+    const rates=new Map(latest.map(row=>[row.venue,row])),index=new Map();
+    for(const v of profiles){
+     const id=String(v.id),row=rates.get(id);
+     check(id&&v.name&&!index.has(id),'Check duplicate or incomplete venue profiles');
+     index.set(id,{...(row?JSON.parse(row.data):{}),venueId:id,venue:v.name,code:v.shortCode||'',rev:row?.rev||0})
+    }
+    if(action==='allVenueRates')return res({ok:true,venues:[...index.values()]});
+    check(Array.isArray(x.changes)&&x.changes.length&&x.changes.length<=index.size,'Select venues to update');
+    const seen=new Set(),at=now(),writes=[];
+    if(x.source){
+     const src=index.get(x.source.venueId);
+     check(src?.rev&&src.rev===x.source.rev&&src.venue===x.source.venue&&x.changes.length===1,'Source changed. Review the copy again.',409);
+     seen.add(src.venueId);
+     writes.push(sql("SELECT CASE WHEN MAX(rev)=? THEN 1 ELSE json('stale') END FROM sales_venue_rates WHERE venue=?",src.rev,src.venueId))
+    }
+    for(const change of x.changes){
+     const id=change.venueId,v=index.get(id);
+     check(v&&!seen.has(id)&&v.venue===change.venue,'Check venue IDs, names and duplicate destinations');
+     seen.add(id);
+     check(change.rev===v.rev,v.venue+' rates changed. Export again.',409);
+     const data=validatedRate(change,v,'savePriceBook',v.venue);
+     writes.push(sql('INSERT INTO sales_venue_rates VALUES(?,?,?,?,?)',id,v.rev+1,actor,at,data))
+    }
+    try{await db.batch(writes)}catch(e){
+     if(/unique constraint|malformed json/i.test(e.message))check(false,'Rates changed. Refresh and review again.',409);
+     throw e
+    }
+    return res({ok:true,count:x.changes.length})
+   }
+   const venueId=str(x.venueId,100);
+   const match=profiles.filter(v=>String(v.id)===venueId);
+   check(venueId&&match.length===1,'Select one active venue');
+   const row=await sql('SELECT rev,data FROM sales_venue_rates WHERE venue=? ORDER BY rev DESC LIMIT 1',venueId).first();
+   const saved=row?JSON.parse(row.data):{};
+   if(action==='exportPriceBook')check(supervisor,'Director or General Manager required',403);
+   if(action==='rates'||action==='exportPriceBook')return res({ok:true,venue:match[0].name,edit:supervisor,rev:row?.rev||0,...saved,...(saved.library&&!supervisor?{library:saved.library.map(({cost,...item})=>item)}:{})});
+   check(supervisor,'Director or General Manager required',403);
+   const data=validatedRate(x,saved,action,match[0].name);
    check(x.rev===(row?.rev||0),'Rates changed. Refresh first.',409);
-   const result=await sql('INSERT OR IGNORE INTO sales_venue_rates VALUES(?,?,?,?,?)',venueId,x.rev+1,actor,now(),JSON.stringify({capacity,mode,bands,library,bandInputs})).run();
+   const result=await sql('INSERT OR IGNORE INTO sales_venue_rates VALUES(?,?,?,?,?)',venueId,x.rev+1,actor,now(),data).run();
    check(result.meta.changes,'Rates changed. Refresh first.',409);return res({ok:true})
   }
   const flow=pipeline&&!client&&['pipeline','allocate','timeline','journal','share','save','open'].includes(action)?await pipelineTools({db,sql,all,check,actor,session,profileFor,assigned,manager,planner,finance,director,admin,sales,res,now,ready}):null;
@@ -325,7 +363,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(studio&&!admin)delete studio.config.bundles;
    const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,(SELECT count(*) FROM sales_activity WHERE kind='Film:'||g.id) AS opens,EXISTS(SELECT 1 FROM proposal_video_defaults WHERE media=g.id) AS preferred,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
    for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
-   return res({ok:true,rows,inbox,pipeline,costing,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
+   return res({ok:true,rows,inbox,pipeline,costing,canManageRates:!!supervisor,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
