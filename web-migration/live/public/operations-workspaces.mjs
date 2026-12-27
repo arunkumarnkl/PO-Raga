@@ -306,7 +306,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const rows=state.createOptions?.venues||[];
   return '<select name="'+name+'" aria-label="Saved venue" '+(optional?"":"required")+'>'+
     opt("",optional?"Choose existing venue or enter a new one":"Choose venue",selected)+
-    rows.map(v=>opt(v.id,v.name+" · "+v.id,selected)).join("")+'</select>';
+    rows.map(v=>opt(v.id,v.name+" · "+(v.shortCode||v.id),selected)).join("")+'</select>';
  };
  const readNewEventForm=(form,{keepBlankSessions=false}={})=>{
   const value=n=>form.elements.namedItem(n)?.value||"";
