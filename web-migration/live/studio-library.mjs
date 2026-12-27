@@ -3,6 +3,7 @@ import {getMailTemplates} from './mail-templates.mjs';
 import {welcomeDefaults} from './coordinator-welcome.mjs';
 export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
  const db=env.DB,u=new URL(req.url),admin=session?.role==='Admin'&&!session.must_reset,post=req.method==='POST';
+ const key=id=>'studio-library/v1/'+id+'.jpg';
  const sql=(q,...a)=>db.prepare(q).bind(...a);
  const all=async(q,...a)=>(await sql(q,...a).all()).results;
  if(u.pathname==='/api/studio-library/photos'&&!post&&req.method==='GET'){
@@ -13,7 +14,9 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
    if(id){
     const row=await sql("SELECT picture FROM studio_images WHERE id=? AND category='Dish' AND published=1",id).first();
     if(!row)return fault(404,'NOT_FOUND');
-    return new Response(Uint8Array.from(atob(row.picture),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cache-Control':'private,no-store'}});
+    const file=await env.EVENT_LOGOS.get(row.picture);
+    if(!file)return fault(404,'NOT_FOUND');
+    return new Response(file.body,{headers:{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cache-Control':'private,no-store'}});
    }
    for(const r of await all("SELECT id,ref,ai FROM studio_images WHERE category='Dish' AND published=1")){
     photos[r.ref]='/api/studio-library/photos?id='+encodeURIComponent(r.id);if(r.ai)ai.push(r.ref)
@@ -32,7 +35,13 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
  'CREATE TABLE IF NOT EXISTS studio_consent(contact TEXT,status TEXT,evidence TEXT,at INTEGER,actor TEXT)'
  ])await db.prepare(q).run();
  if(!post){
-  if(op==='picture')return json(await sql('SELECT picture FROM studio_images WHERE id=?',u.searchParams.get('id')).first()||{});
+  if(op==='picture'){
+   const r=await sql('SELECT picture FROM studio_images WHERE id=?',u.searchParams.get('id')).first();
+   const file=r&&await env.EVENT_LOGOS.get(r.picture);if(!file)return fault(404,'NOT_FOUND');
+   const bytes=new Uint8Array(await file.arrayBuffer());let raw='';
+   for(let i=0;i<bytes.length;i+=4096)raw+=String.fromCharCode(...bytes.subarray(i,i+4096));
+   return json({picture:btoa(raw)})
+  }
   if(op==='media')return json({seed,dishes:await all('SELECT id,name FROM ms_dishes WHERE archived=0 ORDER BY name'),images:await all('SELECT id,category,ref,name,ai,published FROM studio_images ORDER BY rowid DESC')});
   if(!['crm','templates'].includes(op))return fault(400,'INVALID_SECTION');
   const rows=(await all('SELECT id,data,rev FROM studio_records WHERE kind=? ORDER BY rowid DESC',op)).map(r=>({...JSON.parse(r.data),id:r.id,rev:r.rev}));
@@ -59,7 +68,9 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
    }
   }else if(op==='generate')return invalid();
   if(!text(picture,170000)||!picture.startsWith('/9j/')||!/^[a-zA-Z0-9+/]+=*$/.test(picture))return invalid();
-  await sql('INSERT INTO studio_images VALUES(?,?,?,?,?,?,0,?)',crypto.randomUUID(),category,ref,name,picture,Number(x.ai===true),who).run();
+  const id=crypto.randomUUID();
+  await env.EVENT_LOGOS.put(key(id),Uint8Array.from(atob(picture),c=>c.charCodeAt(0)),{httpMetadata:{contentType:'image/jpeg'}});
+  await sql('INSERT INTO studio_images VALUES(?,?,?,?,?,?,0,?)',id,category,ref,name,key(id),Number(x.ai===true),who).run();
   return json({ok:true})
  }
  if(op==='publish'){
@@ -67,7 +78,7 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
   await sql("UPDATE studio_images SET published=CASE WHEN id=? THEN ? ELSE 0 END,actor=? WHERE category='Dish' AND ref=?",x.id,Number(x.publish===true),who,r.ref).run();
   return json({ok:true})
  }
- if(op==='deleteImage'){await sql('DELETE FROM studio_images WHERE id=? AND published=0',x.id).run();return json({ok:true})}
+ if(op==='deleteImage'){const result=await sql('DELETE FROM studio_images WHERE id=? AND published=0',x.id).run();if(result.meta.changes)await env.EVENT_LOGOS.delete(key(x.id));return json({ok:true})}
  if(op==='templates'){
   const {name,subject,body:message}=x;
   if(!text(name,100)||!text(subject,180)||!text(message,5000)||!subject.trim()||!name.trim()||!message.trim()||/[\r\n]/.test(subject)||/[{}]/.test((subject+message).replace(/\{\{(recipient|client|date|venue|coordinator|email|manager|event|details|type|reference)\}\}/g,'')))return invalid();
