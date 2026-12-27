@@ -1034,7 +1034,7 @@ const salesHub=installSales({call,profile:()=>signedIn,root:$("sales-hub"),show:
  showTool("sales-hub");dashboard.highlight("proposals",page);
  const title=$("ops-topbar").querySelector("h1");if(title)title.textContent="Sales & CRM";
 }});
-document.addEventListener('raga-tastings',()=>salesHub.go('Food tastings'));
+document.addEventListener('raga-tastings',event=>salesHub.go('Food tastings',{path:event.detail?.path}));
 $("ops-resource-link").addEventListener("click",()=>{const first=resourceTabs.find(([id])=>!$(id).hidden);if(first)$(first[0]).click();});
 $("open-resource-team").addEventListener("click",()=>{if(can(signedIn,"vendors","view"))document.dispatchEvent(new CustomEvent("ops:open-related-settings",{detail:{pane:"staffing",dataset:"contacts"}}));});
 document.addEventListener("ops:resource-tab",e=>{if(!$("admin-studio").hidden)showWorkspaceTabs("resource",e.detail);});
