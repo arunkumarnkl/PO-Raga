@@ -1,7 +1,7 @@
 name: Raga navigation and code audit
 on:
   push:
-    branches: ['feature/raga-cleanup-271226']
+    branches: ['feature/raga-staffing-audit-271226']
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -114,11 +114,12 @@ jobs:
           const ts=createRequire(process.env.RUNNER_TEMP+'/check/package.json')('typescript');
           const files=execFileSync('git',['ls-files','web-migration/live']).toString().split('\n').filter(f=>/\.m?js$/.test(f)&&!f.includes('/tests/'));
           const program=ts.createProgram(files,{allowJs:true,checkJs:true,noEmit:true,noUnusedLocals:true,noLib:false,noResolve:true,skipLibCheck:true,target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext});
-          const base='572fa9cabe05dca0352cf3fa7140c2774a7374f9';
+          const base='8745bfb356c31a9fb7c19654ec5470fdeae9c3d9';
           const modified=execFileSync('git',['diff','--name-only',base,'HEAD']).toString().split('\n').filter(f=>files.includes(f));
           const errors=(p,file)=>p.getSemanticDiagnostics(p.getSourceFile(file)).filter(d=>[2304,2552,2448,18004].includes(d.code)).map(d=>ts.flattenDiagnosticMessageText(d.messageText,' '));
           const options=program.getCompilerOptions(),host=ts.createCompilerHost(options),read=host.readFile;
-          host.readFile=f=>modified.includes(f)?(f.endsWith('/venue-code-suggestion.mjs')?'export {};':execFileSync('git',['show',base+':'+f],{encoding:'utf8',maxBuffer:4000000})):read(f);
+          const existing=new Set(execFileSync('git',['ls-tree','-r','--name-only',base]).toString().split('\n'));
+          host.readFile=f=>modified.includes(f)?(!existing.has(f)?'export {};':execFileSync('git',['show',base+':'+f],{encoding:'utf8',maxBuffer:4000000})):read(f);
           const before=ts.createProgram(modified,options,host);
           for(const f of modified){
            const prior=errors(before,f);
@@ -142,6 +143,7 @@ jobs:
            }
            for(const d of program.getSemanticDiagnostics(src))if([6133,6192,6196].includes(d.code))unused.push([path.basename(file),src.getLineAndCharacterOfPosition(d.start).line+1,ts.flattenDiagnosticMessageText(d.messageText,' ').slice(0,70)]);
           }
+          if(missing.length||dupes.length)process.exitCode=1;
           console.log('AUDIT',JSON.stringify({files:files.length,imports,missing,duplicates:dupes.length,unused:unused.length}));
           console.log('CANDIDATES',JSON.stringify(unused));console.log('SIMILAR',JSON.stringify(dupes));
           NODE

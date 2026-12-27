@@ -19,7 +19,7 @@ const options=(list,current)=>list.map(entry=>{const [value,label]=Array.isArray
 const deps={E,M,staffingShiftSuggestion,halfHourChoices,defaultPayShift,breakMinuteChoices,buildEventFloorPlan,role:"OPM",nameOf:(list,id)=>list?.find(p=>p.id===id)?.name||"Not assigned",liveShiftRoles,staffGroup,roleAgency:(s,r)=>s.roleAgencies?.[r]||"",html:escapeHTML,td:(x,cls="")=>'<td class="'+cls+'">'+x+'</td>',options,agencyChoices:id=>[["","Default"],["a","Agency A"],["b","Agency B"],...(id&&!["a","b"].includes(id)?[[id,id]]:[])],select:(name,title,list,current)=>'<select name="'+name+'">'+options(list,current)+'</select>' ,lookup:()=>[],state:{teams:[],managers:[],people:[]},workflowOptions:()=>[],additionalManagerRow:()=>"",button:(label,op)=>'<button data-op="'+op+'">'+label+'</button>',chefRow:()=>""};
 const totals={textContent:""};
 const api=Function(...Object.keys(deps),"$","hour",
- extract("function staffRoleLabel(","function staffShifts(")+
+ extract("function staffRoleLabel(","function staffCalcPanel(")+
  extract("function financeStaffRows(","function bindStaffingControls(")+
  extract("function refreshStaffLabour(","function drinkPackages(")+
  "\nreturn {staffTimeSuggestion,staffTimingProjection,staffTimingProjectionHTML,staffRowRecord,readLiveStaffRows,staffShiftRow,staffingControls,staffRowState,updatePendingStaffRows,refreshStaffLabour};"

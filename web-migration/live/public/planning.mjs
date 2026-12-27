@@ -1370,9 +1370,6 @@ function updatePendingStaffRows(frm,e){
 }
 
 
-function staffShifts(f,kind="floor"){
- return readLiveStaffRows(f).filter(r=>!r.financeExtraId).filter(r=>kind==="floor"?r.role==="Floor waiter":liveBarRoles.includes(r.role));
-}
 function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
