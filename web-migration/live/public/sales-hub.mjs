@@ -108,7 +108,7 @@ export function installSales({call,profile,show,root}){
     source.required=true;
     const optional=add(f,'details');optional.open=true;add(optional,'summary','Optional · event and estimate');
     const row=add(optional,'div','','shFields'),when=field(row,'Event date','date'),venue=field(row,'Preferred venue',[['','To agree']]),pax=field(row,'Guests','number'),type=field(row,'Event type',[['','To agree']]),estimate=add(optional,'p','Choose a venue and guest count to see a price.'),brief=field(optional,'Client request','area');
-    const init=await api('list');for(const v of init.venues)venue.add(new Option(v.name,v.id));for(const t of init.types)type.add(new Option(t,t));
+    const init=await api('list');for(const v of init.venues)venue.add(new Option([v.shortCode,v.name].filter(Boolean).join(" · "),v.id));for(const t of init.types)type.add(new Option(t,t));
     let rates;
     function quote(){const guests=+pax.value;
      estimate.textContent=!rates?.capacity?'No saved rate':guests>rates.capacity?'Over capacity · maximum '+rates.capacity:guests>0&&Number.isInteger(guests)?cash(rates.bands[Math.ceil(guests/100)-1]*(rates.mode==='guest'?guests:1))+' incl. VAT · '+(rates.mode==='guest'?'Per guest':'Fixed package'):'Enter guest count'
@@ -175,7 +175,7 @@ export function installSales({call,profile,show,root}){
    const main=add(board,'div','','shMain');
       if(page==='Venue pricing'&&sales){
     const init=await api('list');if(turn!==generation)return;
-    const bar=add(main,'div','','shTools'),venues=field(bar,'Venue profile',[['','Choose a venue'],...init.venues.map(v=>[v.id,v.name])],opts.venueId||''),guests=field(bar,'Guests','number',200),panel=add(main,'div','','pricingLayout');
+    const bar=add(main,'div','','shTools'),venues=field(bar,'Venue profile',[['','Choose a venue'],...init.venues.map(v=>[v.id,[v.shortCode,v.name].filter(Boolean).join(" · ")])],opts.venueId||''),guests=field(bar,'Guests','number',200),panel=add(main,'div','','pricingLayout');
     if(init.canManageRates)button(bar,'All venues',async()=>{
      const {priceBook,allVenues}=await import('./pricing-library.mjs');
      await priceBook({edit:true,bulk:allVenues},'',api,choose)
@@ -187,7 +187,7 @@ export function installSales({call,profile,show,root}){
      const r=await api('rates',{venueId});if(venues.value!==venueId)return;
      const v=init.venues.find(x=>String(x.id)===venueId),a=add(panel,'div','','pricingBands'),side=add(panel,'div');
      add(a,'small','SALES RATE LIBRARY   /   '+(r.rev?'REVISION '+r.rev:'NOT SET'));
-     add(a,'h3',r.venue);add(a,'p',[v.address,r.capacity&&'Capacity '+r.capacity,r.mode==='guest'?'Per guest':r.mode==='fixed'?'Fixed package':''].filter(Boolean).join('   ·   '));
+     add(a,'h3',[v.shortCode,r.venue].filter(Boolean).join(' · '));add(a,'p',[v.address,r.capacity&&'Capacity '+r.capacity,r.mode==='guest'?'Per guest':r.mode==='fixed'?'Fixed package':''].filter(Boolean).join('   ·   '));
      if(r.edit)button(a,'Pricing Library',async()=>{
       const {priceBook}=await import('./pricing-library.mjs');
       priceBook(r,venueId,api,choose)
