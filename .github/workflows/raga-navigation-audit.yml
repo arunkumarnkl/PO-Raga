@@ -1,0 +1,73 @@
+name: Raga navigation and code audit
+on:
+  push:
+    branches: ['feature/raga-navigation-mobile-271226']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check responsive operations ribbon and live module targets
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createRequire} from 'node:module';
+          import assert from 'node:assert/strict';
+          const require=createRequire(process.env.RUNNER_TEMP+'/browser/package.json');
+          const chrome=require('@sparticuz/chromium');
+          const browser=await require('playwright-core').chromium.launch({args:chrome.args,executablePath:await chrome.executablePath()});
+          const dir='web-migration/live/public/';
+          const read=f=>fs.readFileSync(dir+f,'utf8');
+          try{
+           const p=await browser.newPage();
+           await p.setContent(read('index.html').split('<script')[0]);
+           for(const [,file] of read('index.html').matchAll(/href="\.\/([\w-]+\.css)"/g))await p.addStyleTag({content:read(file)});
+           await p.addScriptTag({content:read('sales-hub.mjs').replaceAll('export function ','function ')+'\ninstallSales({call:()=>{},show:()=>{},profile:()=>({role:"Admin",proposalAccess:true,tastingAccess:true}),root:document.getElementById("sales-hub")});'});
+           const a=read('app.mjs');
+           await p.addScriptTag({content:'const $=id=>document.getElementById(id);'+a.slice(a.indexOf('const workspaceRoutes='),a.indexOf('function availableTab'))+'window.routes=[...workspaceRoutes];window.controls=[...planningControls];'});
+           const missing=await p.evaluate(()=>{
+            document.body.classList.add('ops-unified');
+            $('workspace').hidden=false;$('dashboard-home').hidden=false;
+            document.querySelectorAll('.ops-side-nav [hidden]').forEach(b=>b.hidden=false);
+            return [...routes.flatMap(([id,r])=>[id,r.button]),...controls.map(x=>x[1]),...Array.from(document.querySelectorAll('[data-ops-target]'),b=>b.dataset.opsTarget)].filter(id=>!$(id));
+           });
+           console.log('Missing targets',missing);assert.deepEqual(missing,[]);
+           for(const width of [320,360,390,430,740,768,1366]){
+            await p.setViewportSize({width,height:820});
+            const result=await p.evaluate(()=>{
+             const nav=document.querySelector('.ops-side-nav'),bad=[];
+             const buttons=[...nav.querySelectorAll('button')].filter(b=>b.offsetWidth);
+             for(const b of buttons){
+              b.scrollIntoView({inline:'center',block:'nearest',behavior:'instant'});
+              const r=b.getBoundingClientRect(),n=nav.getBoundingClientRect();
+              if(r.top<n.top-1||r.bottom>n.bottom+1||r.left<0||r.right>innerWidth+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push(b.innerText.slice(0,24));
+             }
+             return {count:buttons.length,bad,width:document.documentElement.scrollWidth};
+            });
+            console.log(width,JSON.stringify(result));assert.ok(result.count>=12);assert.deepEqual(result.bad,[]);assert.ok(result.width<=width+1);
+           }
+          }finally{await browser.close()}
+          NODE
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          git ls-files -z 'web-migration/live/*.mjs' | xargs -0 -n1 -P4 node --check
+          npm ci
+          npm test
+          npm run build:unified -- production
