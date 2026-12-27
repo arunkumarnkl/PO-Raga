@@ -54,6 +54,12 @@ body{overflow-wrap:anywhere}.line>*{min-width:0}figure{min-width:0}
 @media print{.proposalPhotos .ribbon{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.proposalPhotos .ribbon figure{padding:4px}.proposalPhotos figure:not(:has(img)){display:none}.cover figure img{max-height:100mm}.hero:has(.cover){padding:0 14px 12px}@page{size:A4;margin:14mm}header small,button,.screen,#notice,video,.actions{display:none!important}body{background:white;font-size:11pt}section,article{border:0;padding:5px}article,figure,.line{break-inside:avoid}h2{background:#efe4cb;padding:6px;break-after:avoid}.hero{padding:90px 0}main{padding:0}img{max-height:250px}}
 `;
 const workspaceCSS=`
+.proposalPrice{margin:20px auto;padding:32px 20px;break-inside:avoid;background:linear-gradient(130deg,#084f41,#002d26);text-align:center;border-radius:12px;outline:1px solid #e2bd73;outline-offset:-8px;print-color-adjust:exact}
+.proposalPrice :is(h2,h3,b,small,span){display:block;color:white!important;margin:10px auto}
+.proposalPrice h3{font:26px Georgia!important}.proposalPrice h2{font:38px Georgia!important}
+.proposalPrice small,.proposalPrice b{color:#f5d79a!important;letter-spacing:.07em}
+.proposalPrice div{display:flex;justify-content:center;gap:15px;flex-wrap:wrap;margin-top:15px}
+.proposalPrice span{margin:0}
 .ragaInside>header{background:#06493d;color:#fff}
 .ragaInside:not(.splitProposal)>header{display:none}
 .ragaInside:not(.splitProposal):not(.savedLayout)>main{margin:0 auto!important;padding:14px!important;width:100%;max-width:none}
@@ -402,7 +408,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
 
   const code=meta.venues.find(v=>v.id===copy.venueId)?.shortCode,last=(copy.lead.last||copy.client.split(/\s+/).at(-1)).normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
   const bookingCode=copy.date&&code&&last?[copy.date.slice(2).replaceAll('-',''),code,last].join('-'):'';
-  delete copy.staffBudget;delete copy.notes;delete copy.lead;delete copy.follow;delete copy.inviteToken;delete copy.approval;
+  delete copy.discountReason;delete copy.staffBudget;delete copy.notes;delete copy.lead;delete copy.follow;delete copy.inviteToken;delete copy.approval;
   return {data:copy,bookingCode,stage:'Unsaved draft',brand:meta.brand,gallery:meta.gallery,design:{...c,booking:c.features.appointments?c.booking:'',translations:c.features.languages?c.translations:[]},done:[],paid:0,supplements:[],receipts:[]}
  }
  function previewDraft(){
@@ -681,7 +687,11 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   applyRate.onclick=()=>{
    const old=d.lines.find(l=>l.category==='Venue'&&l.title?.startsWith('Venue package · '));
    if(old&&!confirm('Replace the existing venue package?'))return;
-   const item={title:name,category:'Venue',basis:'Fixed',description:desc,qty:1,price:amount,extra:false};
+   const custom=quotePanel.querySelector('input').value;
+   const requested=custom?Math.round(Number(custom)*100):amount;
+   if(requested<=0||!Number.isSafeInteger(requested))return alertUser('Enter a positive amount.');
+   if(requested<amount&&!d.discountReason?.trim())return alertUser('Explain the discount for Director review.');
+   const item={title:name,category:'Venue',basis:'Fixed',description:count+' guests · Venue package',qty:1,price:requested,extra:false};
    if(old)Object.assign(old,item);else d.lines.push(item);
    dirty=true;redrawLines();summary()
   }
@@ -689,6 +699,8 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  if(meta.pipeline){
   quotePanel=el(chargePanel,'div',null,'quoteRate');chargePanel.querySelector('h2').after(quotePanel);
   el(quotePanel,'small','VENUE PROFILE  /  LIVE ESTIMATE');quoteValue=el(quotePanel,'strong');
+  const amountInput=field(quotePanel,'Proposed amount £ incl. VAT · optional',{},'amount','number');amountInput.min='0.01';amountInput.step='0.01';
+  field(quotePanel,'Discount or downgrade reason · internal only',d,'discountReason').maxLength=400;
   applyRate=btn(quotePanel,'Apply venue package',()=>{});
   el(quotePanel,'small','Uses the highest meal guest count for the first function. Apply again if the venue or guest count changes.')
  }
@@ -1069,6 +1081,17 @@ function renderCase(r,client,back){
  const request={packageChoices:[],ratings:[],choices:[],food:[],drinks:[],staff:[],services:[],arrangements:[],text:''};let total=bookingTotal(d);
  const agreedMenu=el(main,'div');menuSummary(agreedMenu,d);if(agreedMenu.childNodes.length)agreedMenu.id='agreed-menu';
  const arrangements=d.facilitySummary?hospitality(main,d,client&&(!r.account||r.account.status==='Open'&&!r.account.cancelled)?request:null):null;
+ if(d.venue&&d.lines.some(l=>!l.extra)){
+  const card=el(main,'div',null,'proposalPrice');
+  el(card,'small',draftFrame||r.stage==='Unsaved draft'?'PACKAGE PREVIEW':'YOUR EVENT PACKAGE');
+  el(card,'h3',d.venue);
+  el(card,'h2',gbp(bookingTotal(d)));
+  el(card,'small','Including VAT  ·  '+Math.max(0,...d.sessions.map(m=>m.pax))+' guests');
+  if(d.approvedSavings&&!draftFrame)el(card,'b','Approved saving · '+gbp(d.approvedSavings));
+  const inclusions=el(card,'div');
+  for(const l of d.lines.filter(l=>!l.extra))el(inclusions,'span','✓ '+l.title);
+  for(const f of d.functions||[])el(inclusions,'span','✓ '+f.name);
+ }
  const price=costSummary(main,d);
  const content=el(main,'div');
  for(const [i,l] of d.lines.entries()){
