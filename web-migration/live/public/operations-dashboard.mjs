@@ -112,12 +112,15 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   const first=preferred.length===3?preferred:mobilePrimaryModules(visible.map(b=>b.dataset.opsModule)).map(k=>visible.find(b=>b.dataset.opsModule===k));
   const mirror=(source,mobile=false)=>{
    const b=source.cloneNode(true);b.removeAttribute("id");b.removeAttribute("data-ops-target");b.removeAttribute("data-ops-module");
-   b.dataset.mobileModule=source.dataset.opsModule;b.className="ops-mobile-link";
-   if(mobile){const short={tasks:"Tasks",dashboard:"Home",planning:"Events",purchaseGroup:"POs",event:"Event Sheet",staffProfiles:"Staff",menuGroup:"Menu",kitchen:"Kitchen",venues:"Venues",stock:"UNIT Prep",admin:"Settings",suppliers:"Suppliers"}[source.dataset.opsModule];if(short){const svg=b.querySelector("svg");b.replaceChildren(svg,document.createTextNode(short));}}
-   b.addEventListener("click",()=>{closeDialog(moreDialog);if(!source.hidden)source.click();});return b;
+   b.dataset.mobileModule=source.dataset.opsModule||"action-"+source.textContent.trim();b.className="ops-mobile-link";
+   if(mobile){const short={tasks:"Tasks",dashboard:"Home",planning:"Events",purchaseGroup:"POs",event:"Event Sheet",staffProfiles:"Staff",menuGroup:"Menu",kitchen:"Kitchen",venues:"Venues",stock:"UNIT Prep",admin:"Settings",suppliers:"Suppliers"}[source.dataset.opsModule];if(short){const svg=b.querySelector("svg");b.replaceChildren(...(svg?[svg]:[]),document.createTextNode(short));}}
+   b.addEventListener("click",()=>{closeDialog(moreDialog);if(!source.closest("[hidden]"))source.click();});return b;
   };
   mobileNav.replaceChildren(...first.map(b=>mirror(b,true)));
-  const rest=visible.filter(b=>!first.includes(b));
+  // Sales and library actions have their own role checks and click handlers.
+  // Mirror only visible actions, in the same order as the desktop groups.
+  const rest=[...document.querySelectorAll(".ops-side-nav [data-ops-module],.ops-side-nav button.salesChild")]
+   .filter(b=>!b.closest("[hidden]")&&!first.includes(b));
   $("ops-more-links").replaceChildren(...rest.map(b=>mirror(b)));
   if(rest.length){
    const b=el("button","More");b.type="button";b.className="ops-mobile-link";b.dataset.mobileModule="more";b.setAttribute("aria-haspopup","dialog");b.setAttribute("aria-label","More modules");
