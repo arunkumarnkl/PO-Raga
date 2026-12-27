@@ -45,4 +45,39 @@ with zipfile.ZipFile('/tmp/master.xlsx') as z,zipfile.ZipFile('/tmp/update.xlsx'
  assert.equal(bulk.changes[0].library[0].cost,300);
  assert.equal(copy.source.venueId,'V0');assert.equal(copy.changes[0].venueId,'V35');
  assert.equal(copy.changes[0].bands[0],9500);assert.equal(copy.changes[0].venue,'Hall & Rooms 35')
+ await click('Back to all venues');
+ execFileSync('python3',['-c',`import zipfile,xml.etree.ElementTree as E
+ns='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+def col(n):
+ return (col((n-1)//26) if n>26 else '')+chr(65+(n-1)%26)
+def sheet(rows):
+ root=E.Element(ns+'worksheet')
+ body=E.SubElement(root,ns+'sheetData')
+ for i,row in enumerate(rows,7):
+  r=E.SubElement(body,ns+'row',r=str(i))
+  for j,val in enumerate(row,2):
+   c=E.SubElement(r,ns+'c',r=col(j)+str(i),t='inlineStr')
+   E.SubElement(E.SubElement(c,ns+'is'),ns+'t').text=str(val)
+ return E.tostring(root)
+header=['Venue ID','Venue name','Capacity','Import','Method','VAT basis','VAT rate']+list(range(100,10001,100))+['Revision','Profile code']
+def entry(i,cap,rates):
+ return ['V'+str(i),'Hall & Rooms '+str(i),cap,'Bands only' if not i else 'Update all','Per guest','Exclusive',0.2]+rates+['']*(100-len(rates))+[0 if i else 2,'']
+for token,rates in [('extra',[90,80,70,60]),('missing',[90,80]),('good',[90,80,70])]:
+ with zipfile.ZipFile('/tmp/master.xlsx') as z,zipfile.ZipFile('/tmp/'+token+'.xlsx','w',zipfile.ZIP_DEFLATED) as out:
+  for name in z.namelist():
+   data=z.read(name)
+   if name=='xl/workbook.xml':data=data.replace(b'name="Venues"',b'name="Guest bands"')
+   if name.endswith('sheet1.xml'):data=sheet([header,entry(0,250,rates),entry(35,10000,[50]*100)])
+   if name.endswith('sheet3.xml'):data=data.replace(b'>V0<',b'>V35<').replace(b'Rooms 0<',b'Rooms 35<')
+   out.writestr(name,data)`]);
+ for(const [token,msg] of [['extra','above capacity'],['missing','column 300'],['good','Review changes']]){
+  await p.locator('input[type=file]').setInputFiles('/tmp/'+token+'.xlsx');
+  await p.waitForFunction(s=>document.body.innerText.includes(s),msg);
+  assert.equal(await p.evaluate(()=>writes.length),2)
+ }
+ await click('Confirm & save 2 venues');
+ const [first,last]=await p.evaluate(()=>writes[2].changes);
+ assert.equal(first.capacity,250);assert.deepEqual(first.bands,[10800,9600,8400]);
+ assert.equal(first.library[0].cost,300);assert.equal(last.library[0].name,'Lunch');
+ assert.equal(last.capacity,10000);assert.equal(last.bands.length,100)
 }finally{await browser.close()}
