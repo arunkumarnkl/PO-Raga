@@ -184,6 +184,10 @@ export function installSales({call,profile,show,root}){
      const v=init.venues.find(x=>String(x.id)===venueId),a=add(panel,'div','','pricingBands'),side=add(panel,'div');
      add(a,'small','SALES RATE LIBRARY   /   '+(r.rev?'REVISION '+r.rev:'NOT SET'));
      add(a,'h3',r.venue);add(a,'p',[v.address,r.capacity&&'Capacity '+r.capacity,r.mode==='guest'?'Per guest':r.mode==='fixed'?'Fixed package':''].filter(Boolean).join('   ·   '));
+     if(r.edit)button(a,'Pricing Library',async()=>{
+      const {priceBook}=await import('./pricing-library.mjs');
+      priceBook(r,venueId,api,choose)
+     },'lmActive');
      if(r.edit)button(a,r.rev?'Edit prices & capacity':'Set prices & capacity',()=>rates(venueId,choose));
      if(!r.capacity){add(a,'p','A Director or General Manager can set sales prices for this venue.');return}
      const list=add(a,'div','','bandList'),bands=[];
