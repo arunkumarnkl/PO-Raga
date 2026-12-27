@@ -3181,3 +3181,11 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-main .raga-menu
  #workspace #drinks-package-panel .package-sharing{flex-direction:column;align-items:flex-start;gap:0}
  #workspace #drinks-package-panel .package-sharing label{min-height:42px}
 }
+#workspace .raga-tiles:not([hidden]){display:grid;gap:6px;margin:10px 0}
+#workspace .raga-tiles button{display:flex;justify-content:space-between;align-items:center;width:100%;height:auto;min-height:42px;text-align:left;padding:10px 16px;background:#f6f5f2;border:1px solid #d6cfbf;border-left:5px solid #888;border-radius:7px}
+#workspace .raga-tiles [data-status="Complete"]{background:#e4f4e9;border-left-color:#157049}
+#workspace .raga-tiles [data-status="In progress"]{background:#fff3da;border-left-color:#bf842d}
+#workspace .raga-tiles button[aria-expanded=true]{background:#064938;color:white}
+#workspace .raga-tiles button:after{content:attr(data-status) "   ⌄";font-size:13px}
+#workspace .raga-tiles button[aria-expanded=true]:after{content:attr(data-status) "   ⌃"}
+@media print{#workspace .raga-tiles:not([hidden]){display:none!important}}
