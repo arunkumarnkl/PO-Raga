@@ -1040,7 +1040,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     '<label>Meal / course time *<input name="time" type="time" aria-required="true" aria-label="Meal / course time" value="'+esc(m.time||"")+'"></label>'+
     '<label>Serving type *<select name="servingType" aria-required="true" aria-label="Serving style">'+opt("","Choose serving type",m.servingType||"")+selectOptions(styles,m.servingType)+'</select></label></div>'+
     '<p data-menu-required-note role="status" class="ops-work-note">'+(ready?"":"Complete meal session, time and serving type to select dishes.")+'</p>'+
-    '<fieldset class="ops-menu-course-items" data-menu-items'+(ready?"":" disabled")+'><legend>Selected dishes</legend><textarea name="dishes" rows="3" aria-label="Selected dishes">'+esc(picked)+'</textarea>'+
+    '<fieldset class="ops-menu-course-items" data-menu-items'+(ready?"":" disabled")+'><legend>Selected dishes</legend><button type="button" data-ops-action="lux-menu">Open Menu Builder</button><textarea name="dishes" rows="3" aria-label="Selected dishes">'+esc(picked)+'</textarea>'+
     '<div class="ops-menu-add-dish"><input type="search" data-ops-dish-filter placeholder="Dish name, ID or category…" aria-label="Search Menu Studio master dishes"><select data-ops-dish-select aria-label="Choose master dish">'+menuDishOptions(state.dishCatalog).html+'</select><button type="button" data-ops-action="add-dish" data-index="'+i+'">Add dish</button><small data-ops-dish-count>'+esc(state.dishCatalog.length?"Showing up to 80 of "+state.dishCatalog.length+" dishes. Type to filter.":"No active master dishes — ask Admin to import the master.")+'</small></div></fieldset>'+
     '<div class="ops-work-actions"><button type="button" data-ops-action="remove-menu" data-index="'+i+'">Remove course</button></div></details>';
   });
@@ -1069,7 +1069,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
 
   out+='<section class="ops-work-panel" data-event-main-form><h3>Event Details</h3><p class="ops-work-note">Select the event type to load relevant draft itinerary and hall arrangements. Suggested activities are not confirmed bookings or timings.</p><form data-ops-form="event">'+
    '<div class="ops-work-fields"><label>Event type<select name="eventType" required aria-label="Choose event type">'+opt("","Choose event type",eventType)+EVENT_TYPES.map(t=>opt(t,t,eventType)).join("")+'</select></label>'+
-   '<div class="ops-event-template-controls"><strong data-ops-event-type-desc>'+esc(eventType?eventTypeDescription(eventType):"Select an event type to receive suggested activities")+'</strong>'+
+   '<div class="ops-event-template-controls"'+(d.eventType?' hidden':'')+'><strong data-ops-event-type-desc>'+esc(eventType?eventTypeDescription(eventType):"Select an event type to receive suggested activities")+'</strong>'+
    '<button type="button" data-ops-action="apply-event-template" class="secondary">Apply suggested itinerary &amp; hall setup</button>'+
    '<small>Only itinerary and hall setup rows are replaced. Saved POs, suppliers and staffing are unaffected.</small></div></div>'+
    '<div class="ops-work-fields" data-ops-couple-fields'+(["Wedding","Sangeet","Engagement"].includes(eventType)?"":' hidden')+'><label>Bride name<input name="brideName" maxlength="90" value="'+esc(d.brideName??e.brideName??"")+'"></label>'+
@@ -1539,7 +1539,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(save){const status=document.createElement("span");status.dataset.eventSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");save.prepend(status);const secondary=[...save.querySelectorAll("button")].filter(b=>b.type==="submit"&&!b.dataset.opsSync);if(secondary.length){secondary.forEach(b=>b.remove());}form.addEventListener("invalid",ev=>{status.textContent="Required or invalid field: "+(ev.target.getAttribute("aria-label")||ev.target.name||"Check input")+". Correct it before saving.";},true);}
    const headingFor=(target,caption,colour)=>{if(!target)return;target.classList.add('ops-event-fixed-card');target.style.setProperty('--doc-ink',colour);if(!target.querySelector(':scope > h3')){const h=document.createElement('h3');h.textContent=caption;target.prepend(h);}};
    const action=(target,label,task)=>{if(!target)return;const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsAction='event-workspace-task:'+task;if(canEventTask(task,event())){let actions=target.querySelector(':scope > .ops-event-task-actions');if(!actions){actions=document.createElement('div');actions.className='ops-work-actions ops-event-task-actions';target.append(actions);}actions.append(b);}};
-   action(section('sessions'),'Full package planner','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
+   action(section('drinks'),'Full package planner','packages');action(section('drinks'),'Open Drinks PO','drinks-po');
    action(section('staffing'),'Open Staffing Planner','staffing');
    const extra=(id,title,colour)=>{const n=document.createElement('section');n.dataset.docSection=id;n.className='ops-event-document-section';n.style.setProperty('--doc-ink',colour);const h=document.createElement('h3');h.textContent=title;n.append(h);form.insertBefore(n,save||null);return n;};
    const arrangements=extra('arrangements','Event Arrangements','#92733d'),arrangementHost=document.createElement('div');arrangementHost.dataset.eventArrangements='';arrangements.append(arrangementHost);
@@ -1653,6 +1653,16 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    function updateRibbonGroup(which){const group=groupOf(which);nav.dataset.ribbonGroupActive=group;for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));for(const node of nav.querySelectorAll('[data-ribbon-group]'))node.hidden=node.dataset.ribbonGroup!==group;}
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
+   const tiles=document.createElement("div");tiles.className="raga-tiles";main.before(tiles);
+   const menuSections=['information','sessions','itinerary','setup','food','drinks','staffing','suppliers'];
+   let expanded='';
+   for(const id of menuSections){
+    const node=section(id);if(!node)continue;
+    const tile=document.createElement("button");tile.type='button';tile.dataset.tile=id;
+    tile.textContent=node.querySelector('h3')?.textContent||id;
+    tile.onclick=()=>{const next=expanded===id?'':id;showSection(tabForSection(id));expanded=next;for(const s of sections)if(menuSections.includes(s.dataset.docSection))setInactive(s,s.dataset.docSection!==next);setInactive(compact,![...compact.children].some(n=>!n.hasAttribute("data-event-inactive")));for(const t of tiles.children)t.setAttribute('aria-expanded',String(t.dataset.tile===next))};
+    tiles.append(tile)
+   }
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
     const chosen=tabTargets.get(which);updateRibbonGroup(which);documentPreview?.section(groupOf(which)==='management'?'other':which);
@@ -1660,6 +1670,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     content.removeAttribute('data-event-inactive');
     for(const node of overviewOnly)setInactive(node,which!=='details');
     for(const node of sections)setInactive(node,tabForSection(node.dataset.docSection)!==which);
+    expanded=menuSections.find(k=>tabForSection(k)===which)||'';
+    tiles.hidden=!expanded;
+    if(expanded){for(const s of sections)if(menuSections.includes(s.dataset.docSection))setInactive(s,s.dataset.docSection!==expanded);for(const t of tiles.children)t.setAttribute('aria-expanded',String(t.dataset.tile===expanded))}
     setInactive(floorContent,which!=='floor');
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
     const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
@@ -2525,7 +2538,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    for(const bar of root.querySelectorAll("[data-section-actions]")){
     bar.replaceChildren();const m=p?.sections?.find(s=>s.id===bar.dataset.sectionActions);
     const navButton=root.querySelector('[data-ops-pro-tab="'+({information:'details',sessions:'details',food:'menu'}[bar.dataset.sectionActions]||bar.dataset.sectionActions)+'"]');
-    if(navButton&&m){const readiness=p?.planningReadiness?.sections?.find(s=>s.id===m.id);const sectionState=readiness?readiness.state==='na'?'empty':readiness.state:m.status==='Complete'?'complete':m.contentPresent||m.status!=='Pending'?'progress':'empty';if(bar.dataset.sectionActions==='sessions'){const prior=navButton.dataset.sectionState;navButton.dataset.sectionState=prior===sectionState?sectionState:'progress';}else navButton.dataset.sectionState=sectionState;}
+    if(navButton&&m){const readiness=p?.planningReadiness?.sections?.find(s=>s.id===m.id);const sectionState=readiness?readiness.state==='na'?'empty':readiness.state:m.status==='Complete'?'complete':m.contentPresent||m.status!=='Pending'?'progress':'empty';const tile=root.querySelector('[data-tile="'+m.id+'"]');if(tile)tile.dataset.status=({complete:'Complete',progress:'In progress',empty:'Not started'})[sectionState]||'Optional';if(bar.dataset.sectionActions==='sessions'){const prior=navButton.dataset.sectionState;navButton.dataset.sectionState=prior===sectionState?sectionState:'progress';}else navButton.dataset.sectionState=sectionState;}
     const label=document.createElement("strong");label.textContent=m?m.label+" · "+(m.status==="Complete"?"Y":"N"):"Progress unavailable";if(m){const readiness=p?.planningReadiness?.sections?.find(s=>s.id===m.id);label.textContent=readiness?({complete:"Complete",progress:"In progress",empty:"Not started",na:"Optional / not applicable"}[readiness.state]):m.status;label.title=label.textContent;label.dataset.completion=readiness?readiness.state==="complete"?"Y":"N":m.status==="Complete"?"Y":"N";}bar.append(label);
     if(!m||!p.canEdit)continue;
     const locked=state.sheet?.sheet?.status==="Final";
@@ -3458,6 +3471,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     for(const tab of layout.querySelectorAll("[data-ops-action=\"menu-meal-tab\"]"))tab.setAttribute("aria-pressed",String(tab.dataset.menuMeal===meal));
     for(const panel of layout.querySelectorAll("[data-menu-meal-panel]"))panel.hidden=panel.dataset.menuMealPanel!==meal;
     return;
+   }
+   if(a==="lux-menu"){
+    const form=b.closest('form'),start=b.closest('[data-menu-row]'),read=(row,k)=>row.querySelector('[name="'+k+'"]').value;
+    const plans=[...form.querySelectorAll('[data-menu-row]')].filter(syncMenuCourseGate).map(row=>{
+     const target=row.querySelector('[name="dishes"]');
+     return {session:read(row,"session"),course:read(row,"course"),style:read(row,"servingType"),
+      get:()=>target.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(name=>state.dishCatalog.find(m=>m.name===name)||{name}),
+      set:rows=>{target.value=rows.map(x=>x.name).join("\n");target.dispatchEvent(new Event("input",{bubbles:true}));syncMenuCourseGate(row)}}
+    });
+    const mod=await import("./lux-menu.mjs");
+    mod.luxuryMenu({studio:true,custom:true,plans,dishes:state.dishCatalog,account:getProfile()?.username,meal:read(start,"session"),course:read(start,"course"),context:[event()?.venue,event()?.date,event()?.title].filter(Boolean).join(" · "),save:()=>form.querySelector("[data-ops-sync]")?.click()});return;
    }
    if(a==="add-dish"){
     const form=host().querySelector('[data-ops-form="event"]');
