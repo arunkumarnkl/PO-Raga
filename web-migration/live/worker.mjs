@@ -1,3 +1,4 @@
+import {studioLibrary} from "./studio-library.mjs";
 import {welcomeSettings} from "./coordinator-welcome.mjs";
 import {expireEventBin} from "./event-removal.mjs";
 import {tastingVisible} from './tasting-access.mjs';
@@ -323,6 +324,7 @@ async function route(request,env){
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
  if(path==="/api/admin/email-config/google/callback"&&method==="GET")return googleMailCallback(request,env);
  const session=await sessionFor(request,env.DB,env);
+ if(path==="/api/studio-library"||path==="/api/studio-library/photos")return studioLibrary(request,env,session,{json,body,fault,csrfOkay});
  if(path.startsWith("/api/auth/pin/"))return pinRoute(request,env,session,{json,fault,body,csrfOkay,rateKey,rateStatus,failLogin});
  if(path==="/api/auth/me"&&method==="GET"){
   if(!session)return anonymous();
