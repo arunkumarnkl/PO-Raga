@@ -2,9 +2,10 @@ import chrome from '@sparticuz/chromium';
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+for(const width of [390,1440]){
 const b=await chromium.launch({executablePath:await chrome.executablePath(),args:chrome.args});
 try{
- for(const width of [1440,390]){
+
  const mobile=width===390;
  const p=await b.newPage({viewport:{width,height:850},hasTouch:mobile,isMobile:mobile});
  const press=async locator=>mobile?locator.tap():locator.click();
@@ -36,6 +37,7 @@ try{
  await p.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<form><p data-warning-for="late">Check time</p><details><summary>Service</summary><input id="late"></details></form>'));
  await press(p.locator('[data-warning-for] button'));await check('late');
  console.log('Field visibility, focus and highlight passed',width);
- await p.close();
- }
+
 }finally{await b.close()}
+
+}
