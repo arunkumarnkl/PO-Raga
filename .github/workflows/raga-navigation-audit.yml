@@ -1,7 +1,7 @@
 name: Raga navigation and code audit
 on:
   push:
-    branches: ['feature/raga-navigation-mobile-271226']
+    branches: ['feature/raga-mobile-verified-271226']
 permissions:
   contents: read
 jobs:
@@ -66,12 +66,29 @@ jobs:
              for(const b of buttons){
               b.scrollIntoView({inline:'center',block:'nearest',behavior:'instant'});
               const r=b.getBoundingClientRect(),n=nav.getBoundingClientRect();
-              if(r.top<n.top-1||r.bottom>n.bottom+1||r.left<0||r.right>innerWidth+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push(b.innerText.slice(0,24));
+              if((small&&r.height<44)||r.top<n.top-1||r.bottom>n.bottom+1||r.left<0||r.right>innerWidth+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))bad.push(b.innerText.slice(0,24));
              }
              return {count:buttons.length,width:document.documentElement.scrollWidth,bad:bad.slice(0,2)};
             });
             console.log(width,JSON.stringify(result));assert.ok(result.count>=(width<=1050?4:12));if(result.bad.length||result.width>width+1)process.exitCode=1;
            }
+           await p.setViewportSize({width:390,height:820});
+           await p.evaluate(()=>{
+            const pricing=()=>[...$('ops-more-links').children].find(b=>b.textContent.includes('Venue pricing'));
+            const source=[...document.querySelectorAll('.ops-side-nav button')].find(b=>b.textContent.includes('Venue pricing'));
+            let calls=0;
+            source.addEventListener('click',e=>{e.stopImmediatePropagation();calls++},{capture:true});
+            document.querySelector('[data-mobile-module=more]').click();
+            pricing().click();
+            if(calls!==1||$('ops-more-dialog').open)throw Error('Mobile forwarding failed');
+            source.hidden=true;pricing().click();rebuild();
+            if(calls!==1||pricing())throw Error('Hidden action retained');
+            for(const [tab,id] of controls){
+             markPlanningControl(tab);
+             const active=controls.filter(([,key])=>$(key).getAttribute('aria-current')==='page');
+             if(active.length!==1||active[0][1]!==id)throw Error(tab);
+            }
+           });
           }finally{await browser.close()}
           NODE
   regression:
@@ -83,6 +100,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm ci && npm run build:unified -- production
       - name: Inventory modules, import paths and unused declarations
         run: |
           npm install --prefix "$RUNNER_TEMP/check" --ignore-scripts --no-audit --no-fund typescript@5.8.3
@@ -114,6 +132,5 @@ jobs:
           NODE
       - run: |
           git ls-files -z 'web-migration/live/*.mjs' | xargs -0 -n1 -P4 node --check
-          npm ci
           npm test
           npm run build:unified -- production
