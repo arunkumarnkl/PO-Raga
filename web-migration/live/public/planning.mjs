@@ -1232,7 +1232,7 @@ function planViewV2() {
     ${PMode==="five"?button("‹ Previous","move-five-week","-1")+button("Today","five-today")+button("Next ›","move-five-week","1"):PMode==="week"?button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"):""}
     ${canReport()?button("View report","tab","Report"):""}${printButton("Print planning sheet","print-planning")}
     ${["Finance","OPM"].includes(role)?button("View staffing rates","finance-rates"):""}
-    ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing") :""}${rights.batchFields?.length?button("Batch Assign","batch-assign"):""}${rights.add?button("+ Add event","add-event","","primary"):""}
+    ${allowed("plan:edit")?button("Upload event sheet","event-sheet")+button("Email staffing plan","email-staffing") :""}${rights.intro?button("✉ Email clients","introductions","","primary"):""}${rights.batchFields?.length?button("Batch Assign","batch-assign"):""}${rights.add?button("+ Add event","add-event","","primary"):""}
   </div></div>
   <div class="estate-modes">${["week","month","split","five","year"].map((v,i)=>button(["Week","Month","Split","5 weeks","Year"][i],"estate-mode",v,PMode===v?"primary":"secondary")).join("")}</div>
   <div class="milestones"><strong>Fri · Staffing</strong><strong>Mon · Drinks</strong><strong>Tue · Unit list</strong>
@@ -2255,6 +2255,7 @@ host.addEventListener("click",ev=>{
    case "reset-grid":localView={};try{localStorage.removeItem(localKey);}catch{}render();$("screen").querySelector(".grid-view-options").open=true;break;
    case "edit-plan":editPlan(plan());break;case "new-plan":editPlan();break;
    case "share":share();break;case "add-event":if(rights.add!==false)editEvent();break;
+   case "introductions":void import("./introductions-ui.mjs").then(m=>m.openMail(api,plan().id,range(plan()),rights.intro,html)).catch(e=>failure(e.message));break;
    case "batch-assign":batchAssign();break;
    case "email-staffing":if(e)reviewPlanningMail("staffing",[e]);else emailStaffingPlan();break;
    case "whatsapp-staffing":reviewPlanningWhatsApp("staffing",e?[e]:filteredPeriodEvents(viewPeriod()));break;
