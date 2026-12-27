@@ -1,4 +1,4 @@
-const pages=['Sales dashboard','Enquiries','My leads','Proposals','Follow-ups','Food tastings','Client CRM','Lost & cancelled'];
+const pages=['Sales dashboard','Enquiries','My leads','Proposals','Venue pricing','Follow-ups','Food tastings','Client CRM','Lost & cancelled'];
 const stages=['Unassigned','New','Contacted','Draft','Review','Approved','Shared','Signed','Confirmed','Lost'];
 const stage=r=>r.booking==='Cancelled'?'Lost':r.stage==='Confirmed'?'Confirmed':!r.owner?'Unassigned':r.stage==='Signed'?'Signed':['Shared','Viewed'].includes(r.stage)?'Shared':r.approval==='Requested'?'Review':r.approval==='Approved'?'Approved':r.stage==='Enquiry'?r.contacted?'Contacted':'New':'Draft';
 const cash=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:2});
@@ -77,16 +77,15 @@ export function installSales({call,profile,show,root}){
    const data=await api('pipeline');if(turn!==generation)return;wait.remove();
    if(data.legacy)return embed('/api/sales');
    const {rows,staff,actor,assign,manage,admin,sales}=data;
+   if(links.get('Venue pricing'))links.get('Venue pricing').hidden=!sales;
+   if(!sales)for(const b of tabs.children)if(b.textContent==='Venue pricing')b.hidden=true;
+   if(page==='Venue pricing'&&!sales){add(root,'p','Sales access required');return}
    const refresh=()=>go(page),active=rows.filter(open),mine=rows.filter(r=>r.owner===actor),lost=rows.filter(r=>stage(r)==='Lost'),won=rows.filter(r=>stage(r)==='Confirmed');
    const dueCount=rows.filter(late).length,unassigned=rows.filter(r=>stage(r)==='Unassigned'),requests=rows.filter(r=>stage(r)==='Review');
    const matches=(a,b)=>a.id!==b.id&&((mail(a)&&mail(a)===mail(b))||(tel(a)&&tel(a)===tel(b)));
    const workspace=(r,edit=false)=>go('Proposals',{path:'/api/sales?case='+encodeURIComponent(r.id)+(edit?'&edit=1':'')});
    if(sales)button(top,'＋ New enquiry',()=>capture(),'active');
    if(sales)button(top,'Import leads',()=>go('Enquiries',{path:'/api/sales?import=1'}));
-   if(sales)button(top,'Venue rates',async()=>{
-    const d=drawer('Venue sales rates'),init=await api('list');
-    const select=field(d,'Venue',[['','Select a venue'],...init.venues.map(v=>[v.id,v.name])]);select.onchange=()=>{if(select.value)rates(select.value)}
-   });
    if(page==='Proposals'){
     button(top,'All proposal tools',()=>go(page,{path:'/api/sales'}));
     if(sales)button(top,'Gallery',()=>go(page,{path:'/api/sales?gallery=1'}))
@@ -164,6 +163,49 @@ export function installSales({call,profile,show,root}){
     add(d,'h4','Activity history');for(const e of t.entries)add(d,'p',[date(e.stamp),e.username,e.kind,e.detail,e.due&&'Next '+date(e.due)].filter(Boolean).join(' · '));
    }
    const main=add(board,'div','','shMain');
+      if(page==='Venue pricing'&&sales){
+    const init=await api('list');if(turn!==generation)return;
+    const bar=add(main,'div','','shTools'),venues=field(bar,'Venue profile',[['','Choose a venue'],...init.venues.map(v=>[v.id,v.name])],opts.venueId||''),guests=field(bar,'Guests','number',200),panel=add(main,'div','','pricingLayout');
+    guests.min=1;guests.step=1;
+    const choose=async()=>{
+     panel.replaceChildren();const venueId=venues.value;
+     if(!venueId){add(panel,'p','Select a venue to see its current rates and capacity.');return}
+     const r=await api('rates',{venueId});if(venues.value!==venueId)return;
+     const v=init.venues.find(x=>String(x.id)===venueId),a=add(panel,'div','','pricingBands'),side=add(panel,'div');
+     add(a,'small','SALES RATE LIBRARY   /   '+(r.rev?'REVISION '+r.rev:'NOT SET'));
+     add(a,'h3',r.venue);add(a,'p',[v.address,r.capacity&&'Capacity '+r.capacity,r.mode==='guest'?'Per guest':r.mode==='fixed'?'Fixed package':''].filter(Boolean).join('   ·   '));
+     if(r.edit)button(a,r.rev?'Edit prices & capacity':'Set prices & capacity',()=>rates(venueId,choose));
+     if(!r.capacity){add(a,'p','A Director or General Manager can set sales prices for this venue.');return}
+     const list=add(a,'div','','bandList'),bands=[];
+     for(const [i,amount] of r.bands.entries()){
+      const low=i*100+1,high=Math.min(i*100+100,r.capacity);
+      const b=button(list,'',()=>{guests.value=high;drawPrice()},'bandRow');
+      add(b,'span',low+' – '+high);const graph=add(b,'progress');graph.max=Math.max(...r.bands);graph.value=amount;graph.setAttribute('aria-label','Rate for up to '+high+' guests');
+      add(b,'b',cash(amount));bands.push(b)
+     }
+     add(a,'small','GBP including VAT · Select a band to test its upper limit.');
+     const offer=field(side,'Proposed package total · optional (£)','number');offer.min='0.01';offer.step='0.01';
+     const summary=add(side,'div'),preview=add(side,'div','','clientPrice');
+     function drawPrice(){
+      const count=+guests.value,i=Math.ceil(count/100)-1;
+      bands.forEach((b,j)=>b.classList.toggle('bandChosen',i===j&&count<=r.capacity));
+      summary.replaceChildren();preview.replaceChildren();
+      if(!Number.isInteger(count)||count<1||count>r.capacity){add(preview,'p','Enter 1 to '+r.capacity+' guests.');return}
+      const base=r.bands[i]*(r.mode==='guest'?count:1),price=offer.value?Math.round(Number(offer.value)*100):base;
+      if(!offer.checkValidity()||!price){add(preview,'p','Check the proposed amount.');return}
+      add(summary,'p',(r.mode==='guest'?count+' × '+cash(r.bands[i]):'Fixed total')+'   ·   '+cash(base));
+      if(price<base)add(summary,'p','Director approval required · '+cash(base-price)+' reduction','shWarn');
+      add(preview,'small','CLIENT PREVIEW   /   DRAFT');add(preview,'h3',v.name);add(preview,'p',count+' guests');add(preview,'strong',cash(price));add(preview,'small','INCLUDING VAT');
+      if(price<base)add(preview,'p','Saving '+cash(base-price)+' · subject to approval');
+     }
+     offer.oninput=guests.oninput=drawPrice;drawPrice();
+     const related=rows.filter(x=>x.venue===r.venue&&x.owner&&open(x)&&x.stage!=='Signed');
+     add(side,'h4','Apply in a saved proposal');
+     if(!related.length)add(side,'p','No editable proposals at this venue.');
+     for(const row of related)button(side,ref(row)+' · '+row.client,()=>workspace(row,true));
+    };
+    venues.onchange=()=>choose().catch(e=>alert(e.message));await choose();return
+   }
    if(page==='Sales dashboard'||page==='Enquiries'){
     const metrics=add(main,'div','','shMetrics');
     for(const [name,count,to,f] of [['Open leads',active.length,'Enquiries','Open'],['Unassigned',unassigned.length,'Enquiries','Unassigned'],['Overdue',dueCount,'Follow-ups','Overdue'],['Awaiting approval',requests.length,'Proposals','Review'],['Confirmed',won.length,'Enquiries','Confirmed']]){
@@ -182,13 +224,13 @@ export function installSales({call,profile,show,root}){
    const batch=assign?button(tools,'Assign selected',()=>{if(!selected.size)throw Error('Select up to 20 open enquiries.');alloc([...selected])}):null;
    function draw(){
     out.replaceChildren();modes.replaceChildren();selected.clear();if(batch)batch.textContent='Assign selected';
-    for(const mode of ['List','Board','Calendar'])button(modes,mode,()=>{view=mode;draw()},view===mode?'active':'');
+    for(const mode of ['List','Kanban','Calendar'])button(modes,mode,()=>{view=mode;draw()},view===mode?'active':'');
     let result=page==='My leads'?mine:page==='Lost & cancelled'?lost:page==='Follow-ups'?active.filter(due):page==='Proposals'?rows.filter(r=>r.owner&&stage(r)!=='Lost'):rows;
     result=result.filter(r=>(!filter||filter==='All'||(filter==='Open'?open(r):filter==='Overdue'?late(r):stage(r)===filter))&&[ref(r),r.title,r.venue,r.client,r.phone,r.email,r.date,r.rep,r.source].join(' ').toLowerCase().includes(q.toLowerCase()));
     if(page==='Follow-ups')result.sort((a,b)=>due(a).localeCompare(due(b)));
     if(page==='Sales dashboard')result.sort((a,b)=>Number(late(b))-Number(late(a))||Number(!b.owner)-Number(!a.owner));
     if(page==='Client CRM'){const seen=new Set();result=result.filter(r=>{const k=mail(r)||tel(r)||r.id;if(seen.has(k))return false;seen.add(k);return true})}
-    if(view==='Board'){
+    if(view==='Kanban'){
      const grid=add(out,'div','','shBoard');for(const s of stages){const group=result.filter(r=>stage(r)===s);if(!group.length)continue;const column=add(grid,'div');add(column,'h4',s+' · '+group.length);for(const r of group)button(column,[r.client,r.venue,date(r.date),cash(r.amount)].join('\n'),()=>details(r))}
     }else if(view==='Calendar'){
      const change=i=>{month=new Date(month.getFullYear(),month.getMonth()+i,1);draw()};
@@ -215,7 +257,7 @@ export function installSales({call,profile,show,root}){
    search.oninput=()=>{q=search.value;draw()};sel.onchange=()=>{filter=sel.value;draw()};draw()
   }catch(e){wait.textContent=e.message;if(!wait.isConnected)root.append(wait)}
  }
- async function rates(venueId){
+ async function rates(venueId,after){
   try{
    const r=await api('rates',{venueId:String(venueId)});
    const d=add(document.body,'dialog','','luxMenu stLib');d.onclose=()=>d.remove();
@@ -234,7 +276,7 @@ export function installSales({call,profile,show,root}){
    capacity.oninput=mode.onchange=draw;draw();
    if(r.edit)button(area,'Save rates',async()=>{
     if(!inputs.length||inputs.some(i=>!i.value||!i.checkValidity()))throw Error('Complete the capacity and all prices to two decimal places.');
-    await api('saveRates',{venueId:String(venueId),rev:r.rev,capacity:Number(capacity.value),mode:mode.value,bands:inputs.map(n=>Math.round(Number(n.value)*100))});d.close()
+    await api('saveRates',{venueId:String(venueId),rev:r.rev,capacity:Number(capacity.value),mode:mode.value,bands:inputs.map(n=>Math.round(Number(n.value)*100))});d.close();if(after)await after()
    },'lmActive');else add(area,'p',r.capacity?'View only':'Sales rates have not been set.');
    d.showModal()
   }catch(e){alert(e.message)}
