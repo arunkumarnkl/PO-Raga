@@ -17,7 +17,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line,openRateLibrary){
  let q=d.studio?.venueId===venueId?clone(d.studio):{venueId,guests:peak,items:[],discount:0,percent:false},tab=0,library=clone(r.library||[]),drag,query='';
  const other=d.lines.filter(a=>!a.extra&&!(a.category==='Venue'&&a.title?.startsWith('Venue package · '))).reduce((n,a)=>n+a.qty*a.price,0)+(d.functions||[]).reduce((n,f)=>n+f.price,0);
  const band=()=>r.bands?.[Math.ceil(q.guests/100)-1]||0;
- const standard=()=>make(0,'Venue rate',r.mode==='fixed'?'fixed':'guest',band());
+ const standard=()=>({...make(0,'Venue rate',r.mode==='fixed'?'fixed':'guest',band()),tax:r.bandInputs?.[Math.ceil(q.guests/100)-1]?.tax??2000});
  const shell=div(shadow,'shell'),head=node('header',shell);
  node('strong',head,'RAGASAAN');node('span',head,'Sales & CRM　 /　 Proposals　 /　 Pricing Studio');
  button(head,'Close ×',()=>host.close());
@@ -32,7 +32,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line,openRateLibrary){
   try{
    const fresh=await api('rates',{venueId});
    openRateLibrary(fresh,venueId,api,async()=>{
-    Object.assign(r,await api('rates',{venueId}));library=clone(r.library||[]);draw();
+    const latest=await api('rates',{venueId});library=clone(latest.library||[]);draw();
     alert('Venue library saved. Existing proposal prices stay unchanged. Reopen Pricing Studio to refresh the guest slider.')
    })
   }catch(e){alert(e.message)}
@@ -41,7 +41,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line,openRateLibrary){
  const banner=div(middle,'venue');banner.innerHTML='<div class="cap">01　 /　 Venue & attendance</div><svg viewBox="0 0 340 130" fill="none" stroke="currentColor"><defs><g id=w><path d="M0 0h15v21H0zM7.5 0v21M0 10h15M-2 23h19"/></g><g id=wing><path d="M0 120V55h115v65M0 82h115M-3 51h118L90 32H17zM14 35V20h9v12M0 112h115"/><use href="#w" x="12" y="58"/><use href="#w" x="46" y="58"/><use href="#w" x="81" y="58"/><use href="#w" x="12" y="87"/><use href="#w" x="46" y="87"/><use href="#w" x="81" y="87"/></g></defs><use href="#wing" x="5"/><use href="#wing" transform="translate(335) scale(-1 1)"/><path d="M102 51L170 9l68 42zM113 46l57-32 56 32zM105 55h130M110 58v57h8V58zm24 0v57h8V58zm64 0v57h8V58zm24 0v57h8V58zM154 115V85a16 16 0 0 1 32 0v30zM170 69v46M106 116h128l9 9H96zM0 121h340M170 9V0"/><circle cx="170" cy="34" r="8"/></svg>';
  node('h2',banner,r.venue);node('small',banner,r.capacity?'Capacity '+capacity+' guests':'No published band · bespoke pricing');
  const slider=div(middle,'pad slider'),step=div(slider,'flex');
- const count=n=>{q.guests=Math.max(1,Math.min(capacity,Math.round(n)||1));for(const a of q.items){if(a.linked)a.qty=q.guests;else if(a.unit==='guest')a.qty=Math.min(a.qty,q.guests);if(a.name==='Venue rate'&&a.auto)a.price=band()}draw()};
+ const count=n=>{q.guests=Math.max(1,Math.min(capacity,Math.round(n)||1));for(const a of q.items){if(a.linked)a.qty=q.guests;else if(a.unit==='guest')a.qty=Math.min(a.qty,q.guests);if(a.name==='Venue rate'&&a.auto){a.price=band();a.tax=standard().tax}}draw()};
  button(step,'−',()=>count(q.guests-1),'plus');const guest=input(step,q.guests,()=>{},'number','Guest count');guest.onchange=()=>count(+guest.value);guest.step=1;
  button(step,'+',()=>count(q.guests+1),'plus');
  const track=div(slider,'grow'),range=input(track,1,x=>count(+x),'range','Guest slider');range.min=1;range.max=capacity;
@@ -126,7 +126,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line,openRateLibrary){
     const qty=input(row,a.qty,v=>{a.qty=Number(v);a.linked=false;update()},'number',a.name+' quantity');qty.disabled=a.unit==='fixed';qty.step=1;qty.min=1;qty.onchange=draw;
     const price=input(row,a.price/100,x=>{a.price=pence(x);a.auto=false;update()},'number',a.name+' price');price.disabled=a.included;
     const opts=[...new Set([a.tax,2000,500,0])].flatMap(n=>[n/100+'% inc',n/100+'% ex']);
-    select(row,opts,a.tax/100+(a.inc?'% inc':'% ex'),v=>{a.tax=pence(parseFloat(v));a.inc=v.endsWith('inc');update()});
+    select(row,opts,a.tax/100+(a.inc?'% inc':'% ex'),v=>{a.auto=false;a.tax=pence(parseFloat(v));a.inc=v.endsWith('inc');update()});
     cells.set(i,node('span',row));button(row,'×',()=>{q.items.splice(i,1);draw()})
    })
   });update()
@@ -153,7 +153,7 @@ export function pricingWindow(d,r,api,apply,css,calculate,line,openRateLibrary){
    if(apply(q,l,plan.selectedIndex,+deposit.value,preview)!==false)host.close()
   }catch(e){alert(e.message)}
  }
- for(const a of q.items)if(a.name==='Venue rate'&&a.price===band())a.auto=true;
+ for(const a of q.items)if(a.name==='Venue rate'&&a.inc&&a.tax===standard().tax&&a.price===band()&&a.unit===standard().unit)a.auto=true;
  if(!q.items.length&&band())add(standard());
  draw();host.showModal()
 }
