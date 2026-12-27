@@ -352,6 +352,15 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   for(const k of extras)bandHeaders.push('VAT basis '+(k+1)*100,'VAT rate '+(k+1)*100);
   const bandRows=data.map(({v,rates})=>[v.code,v.venue,v.capacity,v.archived?'Archived':'Skip',rates[0]?.[2]||'Per guest',rates[0]?.[4]||'Inclusive',rates[0]?.[5]??0.2,...Array.from({length:100},(_,k)=>rates[k]?.[3]),v.rev,v.venueId,...extras.flatMap(k=>rates[k]&&(rates[k][4]!==rates[0][4]||rates[k][5]!==rates[0][5])?rates[k].slice(4,6):['',''])]);
   setText(bands,'B3',venues.length+' venues including '+venues.filter(v=>v.archived).length+' archived  /  GBP  /  '+new Date().toISOString().slice(0,10)+(extras.length?'  /  Different band VAT settings appear after Revision.':''));
+  setText(bands,'B5','Enter capacity. For 250 guests, use 100, 200 and 300. Import ignores higher bands automatically.');
+  setText(guide,'C8','For 250 guests, 300 covers 201–250. Import ignores higher bands automatically. Leave their prices in place.');
+  setText(guide,'C7','Grey bands are ignored. Yellow needs a price. Green means a price is entered. Check red prices.');
+  for(const rule of all(bands,'formula')){
+   if(rule.textContent.startsWith('AND(I8<'))rule.textContent='AND($D8<>"",$D8>(COLUMN()-9)*100,'+rule.textContent.slice(4)
+  }
+  for(const rule of all(bands,'formula1')){
+   if(rule.textContent.includes('COLUMN()'))rule.textContent='OR($D8="",$D8<=(COLUMN()-9)*100,'+rule.textContent+')'
+  }
   const flags=all(bands,'dataValidation').find(n=>n.getAttribute('sqref').startsWith('E8:'));
   if(flags)all(flags,'formula1')[0].textContent='"Skip,Bands only,Items only,Update all,Archived"';
   writeData(bands,7,[bandHeaders,...bandRows],(k,j)=>!j?10:k===0?13:k===1?14:k===6||k>=110&&k%2===0?17:k>=7&&k<107?19:16);
@@ -472,7 +481,7 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
        }
        const cap=Number(row[3]),count=Math.ceil(cap/100);
        check(Number.isInteger(cap)&&cap>0&&cap<=10000,where+'enter a capacity between 1 and 10,000.');
-       check(!row.slice(8+count,108).some(Boolean),where+'clear prices above capacity.');
+       // Read only bands that intersect this venue's capacity, including its partial final band.
        for(let k=0;k<count;k++){
         const price=row[8+k];
         check(Number(price)>0,where+'enter the price in column '+(k+1)*100+'.');
