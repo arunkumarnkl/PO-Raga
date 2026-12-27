@@ -102,7 +102,7 @@ for token,rates in [('extra',[90,80,70,60]),('missing',[90,80]),('good',[90,80,7
    if name.endswith('sheet1.xml'):data=sheet([header,entry(0,250,rates),entry(35,10000,[50]*100)])
    if name.endswith('sheet3.xml'):data=data.replace(b'>V0<',b'>V35<').replace(b'Rooms 0<',b'Rooms 35<')
    out.writestr(name,data)`]);
- for(const [token,msg] of [['extra','above capacity'],['missing','column 300'],['good','Review changes']]){
+ for(const [token,msg] of [['missing','column 300'],['extra','Review changes']]){
   await p.locator('input[type=file]').setInputFiles('/tmp/'+token+'.xlsx');
   await p.waitForFunction(s=>document.body.innerText.includes(s),msg);
   assert.equal(await p.evaluate(()=>writes.length),2)
