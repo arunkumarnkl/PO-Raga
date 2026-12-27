@@ -48,3 +48,16 @@ test("saving order and WhatsApp templates preserves the welcome configuration",(
  }
  db.close();
 });
+
+test("staff see the correct guest, pack and table explanations",()=>{
+ const helper=(file,name,end)=>{
+  const src=readFileSync(new URL("../public/"+file,import.meta.url),"utf8");
+  const start=src.indexOf("function "+name+"(");
+  return Function("return "+src.slice(start,src.indexOf("function "+end+"(",start)))();
+ };
+ const drink=helper("admin-ui.mjs","explainDrink","describeDrink");
+ const item=helper("planning.mjs","plainEquipment","compareFormula");
+ assert.equal(drink("GST/180/PACK"),"1 per 180 guests, then divide by the pack size");
+ assert.equal(item("Built-in · GST/5%"),"5% of guests, rounded up");
+ assert.equal(item("TBL+2"),"One per table plus 2 extra");
+});
