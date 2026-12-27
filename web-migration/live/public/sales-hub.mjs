@@ -176,6 +176,10 @@ export function installSales({call,profile,show,root}){
       if(page==='Venue pricing'&&sales){
     const init=await api('list');if(turn!==generation)return;
     const bar=add(main,'div','','shTools'),venues=field(bar,'Venue profile',[['','Choose a venue'],...init.venues.map(v=>[v.id,v.name])],opts.venueId||''),guests=field(bar,'Guests','number',200),panel=add(main,'div','','pricingLayout');
+    if(init.canManageRates)button(bar,'All venues',async()=>{
+     const {priceBook,allVenues}=await import('./pricing-library.mjs');
+     await priceBook({edit:true,bulk:allVenues},'',api,choose)
+    },'lmActive');
     guests.min=1;guests.step=1;
     const choose=async()=>{
      panel.replaceChildren();const venueId=venues.value;
