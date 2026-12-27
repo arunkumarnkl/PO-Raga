@@ -811,7 +811,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
  }
  const drinks=el(list,'div',null,'raga-sales-drinks');
  const drinkTitle=el(drinks,'h3','Drinks packages');
- p(drinks,editing?'Choose a package for this meal. Select items now or leave them for the planner.':'Choose the meal above before adding each package. Sales will confirm availability and price.');
+ p(drinks,editing?'Choose a package for this meal. Choose items later in Event Sheet → Bar, the client portal or the PO.':'Choose the meal above before adding each package. Sales will confirm availability and price.');
  const picks=el(drinks,'div'),packages=el(drinks,'div');
  function picked(){
   picks.replaceChildren();
@@ -832,7 +832,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
    const controls=[];
    if(editing&&later.checked)p(section,'Package only · individual drinks will be selected during Planning.');
    for(const group of m.groups){
-    if(editing&&later.checked&&!group.fixed)continue;
+    if(editing&&!group.fixed)continue;
     const g=fold(chooser,[group.name,serviceLabel(group),group.limit?'Choose up to '+group.limit:''].filter(Boolean).join(' · '));
     if(group.fixed)p(g,group.choices.map(o=>o.label).join(' · '));
     else {
@@ -851,7 +851,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
    }
    restore();refreshCard();
    chooser.addEventListener('change',refreshCard);
-   p(section,'For a package only, leave items blank. Your planner can complete them later.');
+   p(section,'Your Co-Ordinator can complete the drink choices later.');
    btn(section,'Choose package',()=>{
     const groups=[],items=[];
     for(const {inputs,group} of controls){
