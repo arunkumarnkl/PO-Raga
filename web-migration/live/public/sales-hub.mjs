@@ -53,6 +53,9 @@ export function installSales({call,profile,show,root}){
   const a=e.target.closest?.('a[href]');if(!a||a.origin!==location.origin||!['/api/sales','/api/tastings'].includes(a.pathname)||a.search.includes('draftPreview'))return;
   e.preventDefault();go(a.pathname.endsWith('tastings')?'Food tastings':'Proposals',{path:a.pathname+a.search+a.hash})
  });
+ document.addEventListener('click',event=>{
+  if(!root.hidden&&event.target.closest?.('#ops-sidebar button:not(.salesChild):not(.salesHeading):not([data-ops-module="proposals"]):not([data-ops-module="tastings"])')&&!canLeave()){event.preventDefault();event.stopImmediatePropagation()}
+ },true);
  const clear=()=>{generation++;frame=null;root.replaceChildren();q='';filter='';last='';for(const b of links.values())b.classList.remove('selectedSales')};
  async function go(page=pages[0],opts={}){
   if(!canLeave())return;
@@ -84,6 +87,7 @@ export function installSales({call,profile,show,root}){
    const dueCount=rows.filter(late).length,unassigned=rows.filter(r=>stage(r)==='Unassigned'),requests=rows.filter(r=>stage(r)==='Review');
    const matches=(a,b)=>a.id!==b.id&&((mail(a)&&mail(a)===mail(b))||(tel(a)&&tel(a)===tel(b)));
    const workspace=(r,edit=false)=>go('Proposals',{path:'/api/sales?case='+encodeURIComponent(r.id)+(edit?'&edit=1':'')});
+   if(page==='My leads'&&mine.some(r=>r.allocated&&!r.contacted&&open(r)))add(top,'span',mine.filter(r=>r.allocated&&!r.contacted&&open(r)).length+' assignments awaiting contact','shWarn');
    if(sales)button(top,'＋ New enquiry',()=>capture(),'active');
    if(sales)button(top,'Import leads',()=>go('Enquiries',{path:'/api/sales?import=1'}));
    if(page==='Proposals'){
@@ -128,8 +132,9 @@ export function installSales({call,profile,show,root}){
     const d=drawer('Assign sales executive');add(d,'p',items.map(r=>ref(r)+' · '+r.client).join(' / '));
     const owner=field(d,'Sales executive · open enquiries',[['','Select executive'],...staff.map(m=>[m.id,m.name+' · '+active.filter(r=>r.owner===m.id).length+' open'])]);
     add(d,'p','First follow-up due in 24 hours. Reassignment closes any current invitation and requires fresh approval.');
+    const notify=field(d,'Open staff email draft after assignment','checkbox');
     if(!staff.length)add(d,'p','Enable Sales for an active login in Ragasaan Team.');
-    button(d,'Confirm assignment',async()=>{if(!owner.value)throw Error('Select an executive.');await api('allocate',{rows:items.map(({id,rev})=>({id,rev})),owner:owner.value});await refresh()},'active')
+    button(d,'Confirm assignment',async()=>{if(!owner.value)throw Error('Select an executive.');const target=staff.find(m=>m.id===owner.value);await api('allocate',{rows:items.map(({id,rev})=>({id,rev})),owner:owner.value});if(notify.checked&&target?.email)location.href='mailto:'+encodeURIComponent(target.email)+'?subject=New%20sales%20assignment&body='+encodeURIComponent('You have '+items.length+' new sales assignment(s). Please open My leads and follow up within 24 hours. '+location.origin+'/?workspace=proposals');await refresh()},'active')
    };
    async function details(r){
     const d=drawer(r.client);add(d,'p',ref(r)+' · '+r.title+' · '+stage(r));add(d,'p',[r.email,r.phone,r.rep||'Unassigned'].filter(Boolean).join(' · '));
@@ -138,12 +143,17 @@ export function installSales({call,profile,show,root}){
     if(assign&&open(r)&&r.stage!=='Signed')button(d,'Assign',()=>alloc([r]));
     if(p.tastingAccess)button(d,'Tasting',()=>go('Food tastings',{key:'s:'+r.id}));
     const journal=async(kind,detail='',next='')=>{await api('journal',{id:r.id,rev:r.rev,kind,detail,due:next});await refresh()};
+    const t=await api('timeline',{id:r.id});
+    if(t.pricing?.reasons?.length){
+     add(d,'h4','Director review required');for(const message of t.pricing.reasons)add(d,'p',message,'shWarn');
+     if(t.pricing.reason)add(d,'p',t.pricing.reason);
+     if(t.pricing.previous!=null)add(d,'p','Last issued '+cash(t.pricing.previous)+' → '+cash(r.amount))
+    }
     if(stage(r)==='Review'&&manage){
      add(d,'h4','Revision '+r.rev+' · '+cash(r.amount));
-     button(d,'Approve revision',()=>{if(confirm('Approve this saved revision for client issue?'))return journal('Approved')},'active');
+     if(!t.pricing?.blocked&&(!t.pricing?.reasons?.length||t.director))button(d,'Approve revision',()=>{if(confirm('Approve this saved revision for client issue?'))return journal('Approved')},'active');
      button(d,'Return for changes',()=>{const reason=prompt('What needs changing?');if(reason)return journal('Returned',reason)})
     }else if(sales&&r.owner&&['New','Contacted','Draft'].includes(stage(r)))button(d,'Request approval',()=>journal('Requested'));
-    const t=await api('timeline',{id:r.id});
     add(d,'h4','Client profile');add(d,'p',[r.venue,date(r.date),r.pax||r.approx?String(r.pax||r.approx)+' guests':'',t.brief,t.preferences].filter(Boolean).join(' · '));
     add(d,'p','Email marketing consent · '+t.consent+'   /   Portal opens · '+r.views);
     const related=rows.filter(x=>matches(r,x));
