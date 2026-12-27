@@ -194,7 +194,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  const revealHost=()=>showWorkspace(host()?.id);
  const kitchenAllowed=()=>!$("open-ops-kitchen")?.hidden;
  const dispatchAllowed=()=>!$("open-stock")?.hidden;
- const blueAllowed=()=>getProfile()?.role==="Admin"&&!$("open-stock")?.hidden;
+ const blueAllowed=()=>(getProfile()?.generalManager||getProfile()?.role==="Admin")&&!$("open-stock")?.hidden;
  const miseActive=()=>state.mode==="kitchen"&&state.kitchenMise||state.mode==="dispatch"&&!unitZone();
  const kitchenTiles=items=>items.map(([id,label,icon,description,selected])=>'<button type="button" class="ops-kitchen-tile ops-module" data-ops-action="'+id+'" aria-pressed="'+String(selected)+'"><span class="ops-module-icon" aria-hidden="true">'+icon+'</span><strong>'+esc(label)+'</strong><span>'+esc(description)+'</span></button>').join("");
  const tastingTabAllowed=()=>kitchenAllowed()&&getProfile()?.kitchenTastings===true;
