@@ -1,12 +1,12 @@
-import {mealConfirmation,poDefaults,orderedPOMeals,poClock,poProgress,saveNotice,errorPopup} from "./save-notice.mjs";
+import {mealConfirmation,poDefaults,orderedPOMeals,poClock,poProgress,errorPopup} from "./save-notice.mjs";
 import {deliveryHint,firstFloorArrival,deliveryLimit,confirmPODelivery,cclgTableReference,cclgSessionSettings,serviceChoiceKeys,missingServiceChoices} from "./cclg-engine.mjs";
 import {quantityCellState,paintQuantityCell} from "./quantity-cell.mjs";
-import {mountSupplierQuotes,reviewedDelivery,cclgDeliveryKey} from "./cclg-supplier-quote.mjs";
+import {reviewedDelivery,cclgDeliveryKey} from "./cclg-supplier-quote.mjs";
 import "./planning-engine.mjs";
 import {reusableItem,financeCustomDeliveries,cleanFinanceCustomLines,hallRouteDecision,routedHallDeliveries,cleanOrder,deliveryRows,items,rules,cclgQuantity,cclgFacilities,venueFacility,venueItemException,suggestedRoute,reuseWithinHall,unitRoute,venueRoute,isDryHire,defaultCCLGLogistics,renderCCLGPrintDocument,isWarehouseBlueRoute,thaliTypes,defaultKatoriPerThali} from "./cclg-engine.mjs";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const options=(values,current)=>values.map(([value,label,disabled])=>`<option value="${esc(value)}"${value===current?" selected":""}${disabled?" disabled":""}>${esc(label)}</option>`).join("");
-import {cclgVariantLabel,defaultCCLGVariant,cclgRouteAvailable,cclgRouteLabel,resolveThaliProduct,typedCCLGItem,typedCCLGMaterial,explicitTypedCCLGProduct,thaliLineMaterialError,cclgAvailabilityWarnings} from "./cclg-variant-selection.mjs";
+import {cclgVariantLabel,defaultCCLGVariant,cclgRouteLabel,resolveThaliProduct,typedCCLGItem,typedCCLGMaterial,explicitTypedCCLGProduct,thaliLineMaterialError,cclgAvailabilityWarnings} from "./cclg-variant-selection.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
 export {cclgVariantLabel} from "./cclg-variant-selection.mjs";
 const patterns=[/high.?ball|hi.?ball|slim.?jim/i,/white wine/i,/red wine/i,/champagne|flute/i,/lassi/i,/coupe/i,/rock/i,/mule/i,/hurricane/i,/sling/i,/martini/i,/whisk/i,/shot/i,/pint/i];
