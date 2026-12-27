@@ -94,6 +94,7 @@ export function can(profile,feature,action="view"){
  const role=profile.policyRole||(profile.finance?"Finance":profile.role);
  if(!POLICY_ROLES.includes(role))return false;
  if(role==="Planner"&&!PLANNING_ONLY_FEATURES.includes(feature))return false;
+ if(profile.generalManager&&["financeStaffing","pettyCash","kitchenStaffing"].includes(feature))return !!profile.permissions?.[feature]?.includes(action);
  if(["financeStaffing","pettyCash","supplierCatalogue","supplierCataloguePrices"].includes(feature)&&!["Admin","Finance"].includes(role))return false;
  if(feature==="venueProfiles"&&!["Admin","Planner","Standard user"].includes(role))return false;
  if(feature==="kitchenStaffing"&&!["Admin","Kitchen"].includes(role))return false;
