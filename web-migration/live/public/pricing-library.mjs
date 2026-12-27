@@ -310,12 +310,14 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
   const strings=raw?all(parse(raw),'si').map(s=>textOf(s,'t')):[];
   const refs=new Map(all(rel,'Relationship').filter(x=>x.getAttribute('TargetMode')!=='External').map(x=>[x.getAttribute('Id'),relative(x.getAttribute('Target'))]));
   const index=new Map((await fetchAll()).map(v=>[v.venueId,v])),records=new Map();
-  for(const [i,name] of tabs.entries()){
+  const wide=all(work,'sheet').some(x=>x.getAttribute('name')==='Guest bands');
+  const fields=[...keys,'Capacity','Import','Method','VAT basis','VAT rate',...Array.from({length:100},(_,i)=>String((i+1)*100)),'Revision','Profile code'];
+  for(const [i,name] of (wide?[[0,'Guest bands'],[2,'Items']]:tabs.entries())){
    const sheet=all(work,'sheet').find(x=>x.getAttribute('name')===name);
    check(sheet,'Missing worksheet '+name+'. Use Export all venues.');
    const path=refs.get([...sheet.attributes].find(x=>x.localName==='id')?.value);
    check(path,'Cannot read '+name);
-   const rows=rowCells(parse(await read(path)),strings),cols=columns[i];
+   const rows=rowCells(parse(await read(path)),strings),cols=wide&&!i?fields:columns[i];
    check(cols.every((s,k)=>rows[6]?.[k+1]===s),'Restore the original headers in row 7 on '+name);
    for(const [j,row] of rows.slice(7).entries()){
     if(!row.some(s=>s.trim()))continue;
@@ -324,6 +326,22 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
     check(v&&v.venue===title,where+'check the venue ID and name against a fresh export.');
     if(!i){
      check(!records.has(id),where+'duplicate venue ID');
+     if(wide){
+      check(['Skip','Bands only','Update all'].includes(flag),where+'select Skip, Bands only or Update all.');
+      const bands=[];
+      if(flag!=='Skip'){
+       check(row[108]===String(v.rev),where+title+' has changed. Export again.');
+       const cap=Number(row[3]),count=Math.ceil(cap/100);
+       check(Number.isInteger(cap)&&cap>0&&cap<=10000,where+'enter a capacity between 1 and 10,000.');
+       check(!row.slice(8+count,108).some(Boolean),where+'clear prices above capacity.');
+       for(let k=0;k<count;k++){
+        const price=row[8+k];
+        check(Number(price)>0,where+'enter the price in column '+(k+1)*100+'.');
+        bands.push([100*k+1,Math.min(cap,100*(k+1)),row[5],price,row[6],row[7]])
+       }
+      }
+      records.set(id,{v,flag,data:[bands,[]]});continue
+     }
      check(['Skip','Update'].includes(flag),where+'select Update or Skip.');
      if(flag==='Update')check(rev===String(v.rev),where+title+' has changed. Export again.');
      records.set(id,{v,flag,data:[[],[]]})
@@ -334,11 +352,12 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
    }
   }
   const changes=[];
-  for(const {v,flag,data} of records.values())if(flag==='Update'){
+  for(const {v,flag,data} of records.values())if(flag!=='Skip'){
+   if(flag==='Bands only')data[1]=tableData(v)[1];
    data[0].sort((a,b)=>Number(a[0])-Number(b[0]));
    try{changes.push([v,validate(data,v)])}catch(e){throw Error(v.venue+' · '+e.message)}
   }
-  check(changes.length,'Choose Update on the Venues tab for at least one venue.');
+  check(changes.length,wide?'Choose Bands only or Update all for at least one venue on Guest bands.':'Choose Update on the Venues tab for at least one venue.');
   preview(changes)
  }
  const modal=document.createElement('dialog');modal.className='rateBook';document.body.append(modal);modal.onclose=()=>modal.remove();
@@ -379,7 +398,7 @@ export async function allVenues({api,after,zipStored,zipEntries,parse,all,textOf
  }
  async function home(){
   const venues=await fetchAll();main.replaceChildren();foot.replaceChildren();tools.hidden=false;tools.style.display='';
-  note.textContent='Export all active profiles and private costs. Set Import to Update on the Venues tab for each venue to replace. Leave the others on Skip.';
+  note.textContent='Export all active profiles and private costs. Set Import to Update on the Venues tab for each venue to replace. Leave the others on Skip. Guest bands workbooks also support Bands only to keep existing items.';
   make(main,'h3','Copy pricing');
   const controls=div(main,'rbTools');
   function select(label,list){
