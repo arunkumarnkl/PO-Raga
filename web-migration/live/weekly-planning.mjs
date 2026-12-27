@@ -1267,6 +1267,14 @@ function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,ha
 function sheetVisibleConflict(session,access,event){
  return access.role!=="Planner"||plannerOwnsEvent(session,event);
 }
+export async function salesVenueDirectory(db,venues){
+ const {data}=await stored(db);
+ const profiles=[...venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)];
+ return profiles.filter(v=>!venueArchived(data,v.id)).map(v=>{
+  const profile=data.venueProfiles?.[v.id];
+  return {id:v.id,name:profile?.name||v.name,shortCode:displayCode(v,profile)}
+ })
+}
 export async function eventSheetCreationOptions(db,session,access,forProposal=false){
  if(!sheetCanAdd(session,access))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
