@@ -3190,24 +3190,12 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-main .raga-menu
 #workspace .raga-tiles button[aria-expanded=true]:after{content:attr(data-status) "   ⌃"}
 @media print{#workspace .raga-tiles:not([hidden]){display:none!important}}
 
-/* The fixed mobile ribbon has room for one row, including dynamic sales links. */
-@media screen and (max-width:740px){
- body.ops-unified #workspace{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
- body.ops-unified #workspace #ops-sidebar{
-  height:calc(60px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);
-  width:100%;box-sizing:border-box
- }
- body.ops-unified #workspace #ops-sidebar :is(.ops-brand,.ops-nav-heading,.ops-ribbon-pin,.ops-sidebar-footer){display:none!important}
- body.ops-unified #workspace #ops-sidebar .ops-side-nav{
-  display:flex;flex-flow:row nowrap;align-items:center;overflow-x:auto;overflow-y:hidden;
-  overscroll-behavior-x:contain;scrollbar-width:thin;padding:2px 6px;gap:6px
- }
- body.ops-unified #workspace #ops-sidebar .ops-nav-group:not([hidden]){
-  flex:0 0 auto;flex-direction:row;align-items:center;padding:0;margin:0;border:0;gap:4px
- }
- body.ops-unified #workspace #ops-sidebar .ops-side-nav button{
-  flex:0 0 auto;min-height:44px;max-height:50px;white-space:nowrap;line-height:1.2;
-  padding:3px 9px;box-sizing:border-box;align-items:center;justify-content:center
- }
- body.ops-unified #workspace #ops-sidebar .ops-side-nav [hidden]{display:none!important}
+@media screen and (max-width:1050px){
+ body.ops-unified #workspace#workspace{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+ body.ops-unified #workspace #ops-more-dialog{max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;max-width:min(100%,600px)}
+ body.ops-unified #workspace #ops-more-links .ops-mobile-link{min-height:44px;overflow-wrap:anywhere;line-height:1.25}
+ body.ops-unified #workspace#workspace #ops-mobile-nav button[aria-current=page]{background:#f2e4c3!important;color:#113e3a!important}
+}
+@media screen and (max-width:360px){
+ body.ops-unified #workspace #ops-more-links{grid-template-columns:minmax(0,1fr)}
 }
