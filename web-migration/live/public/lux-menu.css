@@ -1,0 +1,43 @@
+dialog.luxMenu{position:fixed;inset:0;margin:auto;width:98vw;max-width:1680px;height:96dvh;max-height:96dvh;padding:0;border:0;color:#14382e;background:#faf9f4;font:15px/1.4 system-ui;overflow:auto;border-radius:12px}
+.luxMenu::backdrop,.lmPreview::backdrop{background:#092921aa}
+dialog.luxMenu *{box-sizing:border-box}
+dialog.luxMenu :is(header,nav,footer,.lmTitle,.lmFilters,.lmRow){display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;position:static}
+dialog.luxMenu header{background:#063e32;color:#fff}
+dialog.luxMenu header b{color:#edd29b;font:20px Georgia;margin-right:15px}
+dialog.luxMenu :is(header button,footer b,.lmTitle span,.lmTitle small){margin-inline-start:auto}
+dialog.luxMenu :is(button,input,select){font:inherit;min-height:38px;height:auto;padding:7px 11px;color:#14382e;background:white;border:1px solid #cbbd9b;border-radius:6px;cursor:pointer;text-align:left;max-width:100%;white-space:normal;width:auto;margin:0}
+dialog.luxMenu .lmActive,dialog.luxMenu button:hover{background:#05483a;color:white;border-color:#bd9038}
+dialog.luxMenu nav{border-block:1px solid #d5c590}
+dialog.luxMenu nav button{flex:1;text-align:center;font:19px Georgia}
+dialog.luxMenu :is(h2,h3,.lmTitle strong){font:28px Georgia;color:#112f26;margin:5px 0 12px}
+dialog.luxMenu h3{font-size:22px}
+dialog.luxMenu .lmGrid{display:grid;grid-template-columns:21fr 49fr 30fr;gap:14px;padding:14px}
+dialog.luxMenu .lmGrid>:is(aside,article,section){display:block;position:static;min-width:0;background:white;border:1px solid #d7c9a9;border-radius:10px;padding:14px;overflow:auto;height:calc(96dvh - 268px);min-height:380px;width:auto}
+dialog.luxMenu :is(aside,article)>button{width:100%;margin:5px 0;font-weight:600}
+dialog.luxMenu aside button{min-height:55px}
+dialog.luxMenu :is(.lmFilters,.lmTitle,.lmRow){padding:8px 12px}
+dialog.luxMenu input{width:100%}
+dialog.luxMenu .lmRow{border-top:1px solid #e3ddce;padding:7px 0;flex-wrap:nowrap;font-size:14px}
+dialog.luxMenu .lmRow b{flex:1;overflow-wrap:anywhere}
+dialog.luxMenu .lmRow button:first-child{padding:0;border:0;color:#a0721b;font-size:19px}
+dialog.luxMenu .lmOk{background:#deefd6;border:none}
+dialog.luxMenu .lmPhoto img{width:60px;height:48px;object-fit:cover;border-radius:7px}
+dialog.luxMenu [data-rank]{padding:5px 8px;border-bottom:1px solid #ebe4d3;cursor:grab;display:flex;align-items:center}
+dialog.luxMenu [data-rank] button{margin-left:auto;border:0}
+dialog.luxMenu footer{background:white;border-top:2px solid #bca261;position:sticky;bottom:0}
+dialog.luxMenu footer b{margin:0 auto 0 0}
+.lmPreview{width:min(520px,90vw);background:#fffaf0;border:1px solid #ba9755;padding:30px;text-align:center}
+@media(max-width:950px){dialog.luxMenu .lmGrid{grid-template-columns:1fr}dialog.luxMenu .lmGrid>:is(article,section,aside){height:auto;min-height:0;max-height:65vh}dialog.luxMenu aside button{width:auto;margin:3px;min-height:36px}dialog.luxMenu .lmRow{flex-wrap:wrap}dialog.luxMenu footer{position:static}}
+dialog.luxMenu.stLib{height:88dvh;max-width:1100px}
+.stLib .stPage{padding:20px}
+.stLib .stGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:18px}
+.stLib .stBox{background:white;border:1px solid #dacfaf;padding:16px;border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.stLib .stScroll{max-height:59vh;overflow:auto}
+dialog.stLib label{display:grid;gap:5px;margin:8px 0;font-weight:600}
+dialog.stLib :is(select,input,textarea){display:block;width:100%;max-width:100%;min-width:0;padding:10px;border:1px solid #cebf9f;border-radius:6px;background:white;color:#193b32}
+dialog.stLib button{margin:3px;white-space:normal;height:auto;overflow-wrap:anywhere}
+.stLib canvas,.stLib img{width:100%;height:auto;border-radius:8px;display:block}
+.stLib pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#f7f4ed;padding:16px}
+.stLib .stNotice{color:#7c361e;background:#fbefd7;padding:10px;position:sticky;top:0;z-index:2}
+.stLib .stNotice:empty{display:none}
+.stLib .stScroll>button{width:96%;text-align:left}
