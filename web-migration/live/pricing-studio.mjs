@@ -39,8 +39,14 @@ export function checkStudio(q,d,check){
 }
 export function validateLibrary(rows,check){
  check(Array.isArray(rows)&&rows.length<=80,'Check the rate library');
+ const keys=new Set();
  return rows.map(({name,unit,group,info,price,inc,tax,cost})=>{
   check(Number.isSafeInteger(cost)&&cost>=0&&cost<1e9,'Check internal cost');
+  check(typeof name==='string'&&name.trim()&&name.trim().toLowerCase()!=='venue rate','Choose a unique item name other than Venue rate');
+  name=name.trim();
+  const key=group+'|'+name.toLowerCase();
+  check(!keys.has(key),'Duplicate rate in the same category');
+  keys.add(key);
   const item={name,unit,group,info,price,inc,tax,cost};
   try{priceStudio({guests:1,discount:0,percent:false,items:[{...item,included:false,qty:1}]})}catch{check(false,'Check the library entry')}
   return item
