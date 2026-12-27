@@ -1,0 +1,92 @@
+import {seed} from './food-seed.mjs';
+import {getMailTemplates} from './mail-templates.mjs';
+import {welcomeDefaults} from './coordinator-welcome.mjs';
+export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
+ const db=env.DB,u=new URL(req.url),admin=session?.role==='Admin'&&!session.must_reset,post=req.method==='POST';
+ const sql=(q,...a)=>db.prepare(q).bind(...a);
+ const all=async(q,...a)=>(await sql(q,...a).all()).results;
+ if(u.pathname==='/api/studio-library/photos'&&!post&&req.method==='GET'){
+  const privateView=admin&&!u.searchParams.has('published');
+  const photos=Object.create(null),ai=[];
+  try{
+   const id=u.searchParams.get('id');
+   if(id){
+    const row=await sql("SELECT picture FROM studio_images WHERE id=? AND category='Dish' AND published=1",id).first();
+    if(!row)return fault(404,'NOT_FOUND');
+    return new Response(Uint8Array.from(atob(row.picture),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cache-Control':'private,no-store'}});
+   }
+   for(const r of await all("SELECT id,ref,ai FROM studio_images WHERE category='Dish' AND published=1")){
+    photos[r.ref]='/api/studio-library/photos?id='+encodeURIComponent(r.id);if(r.ai)ai.push(r.ref)
+   }
+  }catch(e){if(!/no such table/.test(e.message))throw e}
+  if(privateView)for(const [name,data] of Object.entries(seed))photos['name:'+name]='data:image/jpeg;base64,'+data;
+  return json({photos,ai})
+ }
+ if(!admin)return fault(403,'ADMIN_REQUIRED');
+ if(post&&!csrfOkay(req,session))return fault(403,'CSRF_CHECK_FAILED');
+ if(!post&&req.method!=='GET')return fault(405,'METHOD_NOT_ALLOWED');
+ const who=session.id,x=post?await body(req,600000):{},op=x.op||u.searchParams.get('op');
+ for(const q of [
+ 'CREATE TABLE IF NOT EXISTS studio_images(id TEXT PRIMARY KEY,category TEXT,ref TEXT,name TEXT,picture TEXT,ai INTEGER,published INTEGER,actor TEXT)',
+ 'CREATE TABLE IF NOT EXISTS studio_records(kind TEXT,id TEXT,data TEXT,rev TEXT,actor TEXT,PRIMARY KEY(kind,id))',
+ 'CREATE TABLE IF NOT EXISTS studio_consent(contact TEXT,status TEXT,evidence TEXT,at INTEGER,actor TEXT)'
+ ])await db.prepare(q).run();
+ if(!post){
+  if(op==='picture')return json(await sql('SELECT picture FROM studio_images WHERE id=?',u.searchParams.get('id')).first()||{});
+  if(op==='media')return json({seed,dishes:await all('SELECT id,name FROM ms_dishes WHERE archived=0 ORDER BY name'),images:await all('SELECT id,category,ref,name,ai,published FROM studio_images ORDER BY rowid DESC')});
+  if(!['crm','templates'].includes(op))return fault(400,'INVALID_SECTION');
+  const rows=(await all('SELECT id,data,rev FROM studio_records WHERE kind=? ORDER BY rowid DESC',op)).map(r=>({...JSON.parse(r.data),id:r.id,rev:r.rev}));
+  if(op==='templates'){
+   const t=await getMailTemplates(env),cfg=await sql("SELECT json_extract(templates,'$.welcome') config FROM po_email_templates WHERE singleton=1").first();
+   for(const k of ['po','staffing','welcome'])if(!rows.some(r=>r.id===k)){
+    const v=k==='welcome'?JSON.parse(cfg?.config||'null')||welcomeDefaults:{subject:t[k+'Subject'],body:t[k+'Body']};
+    rows.push({id:k,name:k,subject:v.subject,body:v.body})
+   }
+  }
+  return json({rows})
+ }
+ const invalid=()=>fault(422,'INVALID_LIBRARY_ENTRY');
+ const text=(v,n)=>typeof v==='string'&&v.length<=n&&!/[\x00-\x08]/.test(v);
+ if(op==='generate'||op==='upload'){
+  const {category,ref,name,picture}=x;
+  if(!['Dish','Cuisine','Venue','Buffet','Ceremony','Table setup','Counters','Bar setup','Waiter service','Staff'].includes(category)||!text(ref,180)||!ref.trim()||!text(name,200)||!name.trim())return invalid();
+  if(category==='Dish'){
+   const dish=await sql('SELECT name FROM ms_dishes WHERE id=? AND archived=0',ref).first();
+   if(dish?.name!==name)return invalid();
+   if(op==='generate'){
+    const img=await env.MENU_DESIGN_AI.run('@cf/black-forest-labs/flux-1-schnell',{prompt:'Professional catering menu food photography, single dish of '+dish.name+', authentic ingredients, overhead view, white plate centered, soft natural light, no text, no people',steps:4});
+    return img.image?json({image:img.image}):fault(503,'IMAGE_UNAVAILABLE')
+   }
+  }else if(op==='generate')return invalid();
+  if(!text(picture,170000)||!picture.startsWith('/9j/')||!/^[a-zA-Z0-9+/]+=*$/.test(picture))return invalid();
+  await sql('INSERT INTO studio_images VALUES(?,?,?,?,?,?,0,?)',crypto.randomUUID(),category,ref,name,picture,Number(x.ai===true),who).run();
+  return json({ok:true})
+ }
+ if(op==='publish'){
+  const r=await sql("SELECT ref FROM studio_images WHERE id=? AND category='Dish'",x.id).first();if(!r)return invalid();
+  await sql("UPDATE studio_images SET published=CASE WHEN id=? THEN ? ELSE 0 END,actor=? WHERE category='Dish' AND ref=?",x.id,Number(x.publish===true),who,r.ref).run();
+  return json({ok:true})
+ }
+ if(op==='deleteImage'){await sql('DELETE FROM studio_images WHERE id=? AND published=0',x.id).run();return json({ok:true})}
+ if(op==='templates'){
+  const {name,subject,body:message}=x;
+  if(!text(name,100)||!text(subject,180)||!text(message,5000)||!subject.trim()||!name.trim()||!message.trim()||/[\r\n]/.test(subject)||/[{}]/.test((subject+message).replace(/\{\{(recipient|client|date|venue|coordinator|email|manager|event|details|type|reference)\}\}/g,'')))return invalid();
+  const id=x.id||crypto.randomUUID();
+  if(['welcome','staffing','po'].includes(id))return invalid();
+  const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message}),crypto.randomUUID(),who,x.rev||'').run();
+  return out.meta.changes?json({ok:true}):fault(409,'REVISION_CONFLICT')
+ }
+ if(op==='crm'){
+  if(!Array.isArray(x.rows)||!x.rows.length||x.rows.length>40)return invalid();
+  const batch=[];
+  for(const r of x.rows){
+   const {name,email,phone='',status='Unknown',evidence='',notes=''}=r;
+   if(!text(name,150)||!name.trim()||!text(email,254)||!/^\S+@\S+\.\S+$/.test(email)||!text(phone,50)||!text(notes,2000)||!text(evidence,500)||!['Unknown','Granted','Declined','Withdrawn'].includes(status)||status==='Granted'&&!evidence.trim())return invalid();
+   const id=email.toLowerCase(),rev=crypto.randomUUID();
+   batch.push(sql("INSERT INTO studio_records VALUES('crm',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,email,phone,status,evidence,notes}),rev,who,r.rev||''));
+   batch.push(sql("INSERT INTO studio_consent SELECT ?,?,?,unixepoch(),? WHERE changes()=1",id,status,evidence,who))
+  }
+  const out=await db.batch(batch);return json({saved:out.filter((r,i)=>i%2===0&&r.meta.changes).length})
+ }
+ return invalid()
+}
