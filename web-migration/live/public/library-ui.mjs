@@ -1,4 +1,4 @@
-export function openLibrary(call,drinks=false){
+export function openLibrary(call,drinks=false,tab="media"){
  const api='/api/studio-library',read=op=>call(api+'?op='+op),post=data=>call(api,'POST',data);
  function add(p,t,s='',cl=''){const n=document.createElement(t);n.textContent=s;n.className=cl;p.append(n);return n}
  const d=add(document.body,'dialog','','luxMenu stLib'),head=add(d,'header'),note=add(d,'div','','stNotice'),page=add(d,'div','','stPage');
@@ -15,7 +15,7 @@ export function openLibrary(call,drinks=false){
  add(head,'strong','R A G A S A A N');
  if(!drinks){btn(head,'CRM',crm);btn(head,'Email templates',mail)}
  const initial=btn(head,drinks?'Drinks menu cards':'Image Library',drinks?cards:media);
- btn(head,'Close ×',()=>d.close());d.showModal();initial.click();
+ btn(head,'Close ×',()=>d.close());d.showModal();if(!drinks&&tab!=='media')head.querySelectorAll('button')[tab==='crm'?0:1].click();else initial.click();
  async function cards(){
   const p=start('Drinks menu cards'),[{events},{packages},{drinksCard}]=await Promise.all([call('/api/ops/events'),call('/api/drinks-packages'),import('./drinks-package-ui.mjs')]);
   const pick=field(p,'Event','',['']);for(const e of events)pick.add(new Option([e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '),e.id));
