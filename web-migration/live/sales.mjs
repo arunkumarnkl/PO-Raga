@@ -1,3 +1,4 @@
+import {checkStudio,validateLibrary} from './pricing-studio.mjs';
 import {pipelineTools} from './sales-pipeline.mjs';
 import {mapOffers,prepareSetups,pendingNotes,planningSessions} from './sales-menu-extras.mjs';
 import {planningMeals} from './planning-meals.mjs';
@@ -92,6 +93,7 @@ export function clean(x,opts,profile){
  money(total(d));reminders(x,d);
  snapshotHospitality(d,x,opts,check,str);
  d.payment=str(x.payment,5000);d.welcome=str(x.welcome,40);
+ if(x.studio)checkStudio(x.studio,d,check);
  d.version=Number.isSafeInteger(x.version)?x.version:0;
  return d;
 }
@@ -105,7 +107,7 @@ export function ready(d){
  }
  check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
-export function visible({discountReason,staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+export function visible({studio,discountReason,staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
 function cleanDates(v,end){
  const out={};
  for(const key of ['tasting','menu','final']){
@@ -263,20 +265,22 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,bundles,version:version+1})
   }
   const assigned=planner?new Set((await all("SELECT json_extract(j.value,'$.id') id FROM weekly_planning_state w,json_each(w.payload,'$.events') j WHERE json_extract(j.value,'$.plannerId')=?",session.planner_contact_id)).map(v=>v.id)):new Set();
-  if(pipeline&&!client&&['rates','saveRates'].includes(action)){
+  if(pipeline&&!client&&['rates','saveRates','saveStudioLibrary'].includes(action)){
    check(sales,'Sales access required',403);
    const venueId=str(x.venueId,100);
    const match=(await options()).venues.filter(v=>String(v.id)===venueId);
    check(venueId&&match.length===1,'Select one active venue');
    await db.prepare('CREATE TABLE IF NOT EXISTS sales_venue_rates(venue TEXT,rev INTEGER,actor TEXT,at TEXT,data TEXT,PRIMARY KEY(venue,rev))').run();
    const row=await sql('SELECT rev,data FROM sales_venue_rates WHERE venue=? ORDER BY rev DESC LIMIT 1',venueId).first();
-   if(action==='rates')return res({ok:true,venue:match[0].name,edit:supervisor,rev:row?.rev||0,...(row?JSON.parse(row.data):{})});
+   const saved=row?JSON.parse(row.data):{};
+   if(action==='rates')return res({ok:true,venue:match[0].name,edit:supervisor,rev:row?.rev||0,...saved,...(saved.library&&!supervisor?{library:saved.library.map(({cost,...item})=>item)}:{})});
    check(supervisor,'Director or General Manager required',403);
-   const {capacity,mode,bands}=x;
+   const {capacity,mode,bands}=action==='saveStudioLibrary'?saved:x;
+   const library=action==='saveStudioLibrary'?validateLibrary(x.library,check):saved.library;
    check(Number.isInteger(capacity)&&capacity>0&&capacity<=10000&&['guest','fixed'].includes(mode)&&Array.isArray(bands)&&bands.length===Math.ceil(capacity/100),'Check venue capacity and pricing method');
    check(bands.every(v=>Number.isSafeInteger(v)&&v>0&&v*(mode==='guest'?capacity:1)<1e9),'Enter a positive price for every band');
    check(x.rev===(row?.rev||0),'Rates changed. Refresh first.',409);
-   const result=await sql('INSERT OR IGNORE INTO sales_venue_rates VALUES(?,?,?,?,?)',venueId,x.rev+1,actor,now(),JSON.stringify({capacity,mode,bands})).run();
+   const result=await sql('INSERT OR IGNORE INTO sales_venue_rates VALUES(?,?,?,?,?)',venueId,x.rev+1,actor,now(),JSON.stringify({capacity,mode,bands,library})).run();
    check(result.meta.changes,'Rates changed. Refresh first.',409);return res({ok:true})
   }
   const flow=pipeline&&!client&&['pipeline','allocate','timeline','journal','share','save','open'].includes(action)?await pipelineTools({db,sql,all,check,actor,session,profileFor,assigned,manager,planner,finance,director,admin,sales,res,now,ready}):null;
@@ -315,6 +319,14 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const proof=await hash(id+':'+str(x.token,70)+':'+str(x.code,50));
    check(row?.invitation===proof&&row.expires>now(),'Invitation unavailable. Check the full link and separate code.',403);
   }else check(!row||admin||supervisor||row.owner===actor||finance||(director&&['Signed','Confirmed'].includes(row.stage))||(row.stage==='Confirmed'&&(manager||assigned.has(row.event_id))),'Not assigned',403);
+  if(client&&row.stage==='Draft'){
+   check(['open','activity','updates','media'].includes(action),'Sales is revising this proposal. The previous version is read-only.',409);
+   const issued=await sql("SELECT document,rev FROM sales_records WHERE case_id=? AND action='share' ORDER BY rev DESC LIMIT 1",id).first();
+   check(issued,'Proposal unavailable',403);
+   const previous=JSON.parse(issued.document);
+   previous.requests=JSON.parse(row.data).requests||[];
+   row.data=JSON.stringify(previous);row.rev=issued.rev;row.stage='Revision in progress'
+  }
   if(client&&action==='tasting'&&row)return tastings(env,{client:'s:'+row.id},x.input,url.origin);
   const write=sales&&(!row||admin||supervisor||row.owner===actor),d=row?JSON.parse(row.data):null;
   const canReview=!!(row&&reviewer&&(admin||manager||assigned.has(row.event_id)&&(!d.planningIds||d.planningIds.every(id=>assigned.has(id)))));
@@ -527,9 +539,17 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    }
    const ratings=await tasting(db,d,x.ratings);
    for(const v of ratings)details.push('Tasting · '+v.name+(v.score?' · '+v.score+'/5':'')+(v.favourite?' · Favourite':''));
+   if(x.negotiation){
+    check(!d.signature&&['Shared','Viewed','Changes requested'].includes(row.stage),'Price discussion is available on an issued unsigned proposal');
+    const {kind,item,offer}=x.negotiation;
+    check(['Negotiate price','Question','Change inclusions','Request upgrade'].includes(kind),'Check request type');
+    check(!item||[...d.lines,...(d.packageSummary?.items||[])].some(a=>(a.name||a.title)===item),'Check the selected item');
+    check(offer||str(x.text,3000),'Enter a comment or suggested total');
+    details.push(kind+' · '+(item||'Whole proposal')+(offer?' · Suggested total incl. VAT £'+(money(offer)/100).toFixed(2):''));
+   }
    const text=[...details,x.section&&x.section!=='General'?'Regarding '+str(x.section,40):'',str(x.text,3000)].filter(Boolean).join('\n');
    check(text||selections.length||choices.length,'Select an option or enter a change');
-   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(packageChoices.length?{packageChoices}:{}),...(ratings.length?{ratings}:{}),...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
+   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(x.negotiation?.offer?{offer:x.negotiation.offer}:{}),...(packageChoices.length?{packageChoices}:{}),...(ratings.length?{ratings}:{}),...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
    return res({ok:true,id});
   }
   if(action==='reply'&&write){
@@ -558,7 +578,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     data.sessions.every((m,i)=>m.name===d.sessions[i].name&&m.hall===d.sessions[i].hall&&m.pax===d.sessions[i].pax);
    if(sameMeals&&d.guests)data.guests=d.guests;
    if(sameMeals&&d.guestCounts)data.guestCounts=d.guestCounts;
-   await persist('Draft',data,null,null);return res({ok:true,id});
+   if(data.studio&&row.invitation&&data.email===d.email&&data.client===d.client&&data.venueId===d.venueId&&!data.signature&&data.lead?.status!=='Cancelled')await persist('Draft',data);
+   else await persist('Draft',data,null,null);return res({ok:true,id});
   }
   if(action==='share'&&write){
    if(flow&&!d.signature){
