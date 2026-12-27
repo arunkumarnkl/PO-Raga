@@ -691,7 +691,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     (sheet.data?.specialRequests?'<h4>Unallocated special instructions</h4><p class="ops-kitchen-special-requests">'+esc(sheet.data.specialRequests)+'</p>':'')+(sheet.data?.mealInstructions||[]).filter(n=>n.note).map(n=>'<h4>'+esc(n.session)+' · Special instructions</h4><p class="ops-kitchen-special-requests">'+renderRichNote(n.note,n.rich)+'</p>').join('')+'</section>';
    out+=seatingPrintControls(sheet.data?.seating||[],sheet.status);
   }else{
-   out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Co-Ordinator Event Sheet approval is required before Kitchen receives the confirmed menu.</p>';
+   out+='<section class="ops-work-panel"><p class="ops-warning">Final Client + Co-Ordinator Event Sheet approval is required before Kitchen receives the confirmed menu.'+($("open-ops-event-sheet")&&!$("open-ops-event-sheet").hidden?' <button type="button" data-ops-action="review-sheet-approval">Review approval ›</button>':'')+'</p>';
    if(Array.isArray(menus)&&menus.length)out+='<h3>Event Sheet selections · planning only</h3>'+table(["Session","Course","Serving","Dishes"],menus.map(m=>'<tr>'+[m.session,m.course,m.servingType,Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes].map(v=>'<td>'+esc(v||"")+'</td>').join("")+'</tr>'));
    out+='</section>';
   }
@@ -2580,6 +2580,25 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   if(autoSaving)return;
+  if(a==="review-sheet-approval"&&state.mode==="kitchen"){
+   const id=event()?.id;
+   if(!id||!$("open-ops-event-sheet")||$("open-ops-event-sheet").hidden)return;
+   showWorkspace("ops-event-workspace");
+   await open("event",id);
+   if(state.mode!=="event"||state.eventId!==id)return;
+   const target=host()?.querySelector('[data-ops-pro-tab="approval-department-handover"]');
+   if(!target||target.disabled){say("Approval is unavailable for this event or account.");return;}
+   target.click();
+   const panel=Array.from(host().querySelectorAll('h3')).find(h=>h.textContent==="Event Sheet approval / department handover")?.closest("section");
+   const focus=panel?.querySelector('form[data-ops-form="client-approve"] textarea:enabled, form[data-ops-form="client-approve"] input:enabled:not([type=hidden])')||panel?.querySelector("h3")||target;
+   requestAnimationFrame(()=>{
+    if(!focus.isConnected)return;
+    if(focus.tagName==="H3")focus.tabIndex=-1;
+    focus.focus({preventScroll:true});focus.scrollIntoView({block:"center"});
+    focus.animate([{outline:"4px solid #b54708"},{outline:"3px solid #d09b38"}],{duration:3000});
+   });
+   return;
+  }
   if((a==="refresh"||a==="kitchen-tastings"||a==="kitchen-overview"||a.startsWith("kitchen-dispatch:")||a==="kitchen-staffing-expand"||a==="kitchen-staffing-week"||a==="kitchen-van"||a==="kitchen-mise"||a.startsWith("kitchen-staff-period:"))&&state.mode==="kitchen"&&staffingDirty()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))return;
   try{
    if(state.mode==="finance"&&a.startsWith("finance-tab:")){state.financeTab=a.slice(12);await refresh();return;}
