@@ -1,0 +1,28 @@
+name: Sales integration
+on:
+  push:
+    branches: ['feature/sales-hub-271226']
+    paths: ['.github/workflows/sales-ui-0e0e8502.yml']
+permissions:
+  contents: read
+jobs:
+  sales:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          cd web-migration/live
+          ln -s "$RUNNER_TEMP/browser/node_modules" tests/node_modules
+          node tests/hub-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: previews
+          path: /tmp/screens/*.png
