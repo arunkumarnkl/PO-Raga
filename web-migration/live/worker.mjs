@@ -15,7 +15,7 @@ async function proposalBrand(db){
 import {withReferences} from './event-identity.mjs';
 import {accountRoute} from './event-accounts.mjs';
 import {salesRoute} from "./sales.mjs";
-import {eventSheetCreationOptions,createPlanningEventFromSheet} from "./weekly-planning.mjs";
+import {eventSheetCreationOptions,createPlanningEventFromSheet,salesVenueDirectory} from "./weekly-planning.mjs";
 import {stagingEnabled,productionMenuEnabled} from "./public/menu-staging-origin.mjs";
 export function proposalsAvailable(origin,env){
  return !!env.DB?.prepare&&clientCollaborationEnabled(origin,env)&&
@@ -393,7 +393,7 @@ async function route(request,env){
   return salesRoute(request,env,{pipeline:true,accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async()=>{
    const options=await eventSheetCreationOptions(env.DB,session,access,true);
    const {venues}=await loadLookupMasters(env.DB);
-   const choices=options.ok?options.venues:venues;
+   const choices=options.ok?options.venues:await salesVenueDirectory(env.DB,venues);
    return {canCreate:!!options.ok,eventTypes:options.eventTypes||proposalTypes,venues:choices.map(({id,name,shortCode,address,contact,facilities,hire,halls,hallProfiles})=>{
     const matches=venues.filter(v=>v.id===id&&v.name===name);
     const v=matches.length===1?matches[0]:{};
