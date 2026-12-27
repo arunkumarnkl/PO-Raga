@@ -34,7 +34,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    const r=JSON.parse(item.data);
    check(count<=r.capacity,'Guest count exceeds venue capacity. Review '+f.venue);
    const standard=r.bands[Math.ceil(count/100)-1]*(r.mode==='guest'?count:1);
-   if(!index&&d.studio?.items.length===1){const a=d.studio.items[0];standardStudio=a.name==='Venue rate'&&a.group===0&&!a.included&&a.inc&&a.tax===2000&&a.unit===r.mode&&a.qty*a.price===standard&&!a.info}
+   if(!index&&d.studio?.items.length===1){const a=d.studio.items[0];standardStudio=a.name==='Venue rate'&&a.group===0&&!a.included&&a.inc&&a.tax===(r.bandInputs?.[Math.ceil(count/100)-1]?.tax??2000)&&a.unit===r.mode&&a.qty*a.price===standard&&!a.info}
    const charges=index?f.charges||[]:lines(d);
    const match=charges.find(l=>l.category==='Venue'&&l.title?.startsWith('Venue package · '));
    const amount=match?match.price*match.qty:index?f.price:charges.reduce((sum,l)=>sum+l.qty*l.price,0);
