@@ -3193,8 +3193,11 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-main .raga-menu
 @media screen and (max-width:1050px){
  body.ops-unified #workspace#workspace{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
  body.ops-unified #workspace #ops-more-dialog{max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;max-width:min(100%,600px)}
- body.ops-unified #workspace #ops-more-links .ops-mobile-link{min-height:44px;overflow-wrap:anywhere;line-height:1.25}
+ body.ops-unified #workspace#workspace #ops-more-dialog #ops-more-links .ops-mobile-link{min-height:44px!important;height:auto!important;max-height:none!important;overflow-wrap:anywhere;line-height:1.25}
  body.ops-unified #workspace#workspace #ops-mobile-nav button[aria-current=page]{background:#f2e4c3!important;color:#113e3a!important}
+}
+@media screen and (max-width:1050px){
+ body.ops-unified #workspace#workspace #ops-mobile-nav button.ops-mobile-link{min-height:52px!important;height:auto!important;max-height:none!important}
 }
 @media screen and (max-width:360px){
  body.ops-unified #workspace #ops-more-links{grid-template-columns:minmax(0,1fr)}
