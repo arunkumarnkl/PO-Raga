@@ -1,4 +1,19 @@
 // Dedicated venue editor. Category defaults and item overrides remain separate.
+export function suggestVenueCode(name,used=new Set()){
+ const words=String(name||'').normalize('NFKD').toUpperCase().match(/[A-Z]+/g)||[];
+ if(!words.length&&!String(name||'').trim())return '';
+ const raw=words.join('')||'HALL',initials=words.map(w=>w[0]).join('');
+ const prefix=words.length===2?words.map(w=>w.slice(0,2)).join(''):words.length>=3?initials:raw;
+ for(const s of [prefix,raw,initials+raw]){
+  const code=s.slice(0,4).padEnd(4,'X');if(!used.has(code))return code
+ }
+ for(let k=1;k<=4;k++)for(let n=0;n<26**k;n++){
+  let code=prefix.padEnd(4,'X').slice(0,4-k);
+  for(let j=k-1;j>=0;j--)code+=String.fromCharCode(65+Math.floor(n/26**j)%26);
+  if(!used.has(code))return code
+ }
+ throw Error('No available venue codes')
+}
 const STATES=[["Unknown","—"],["Provided","Y"],["Not provided","N"],["Limited","LTD"]];
 const symbol=Object.fromEntries(STATES);
 const norm=value=>String(value??"").trim().toLowerCase();
@@ -192,7 +207,14 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
    if(!editing&&salesRates&&!p.archived&&!v.venueIdentityConflict&&v.id)nameCell.append(button('Sales rates',()=>salesRates(v.id)));
    if(!editing&&p.archived)nameCell.append(el("small"," · Archived"));
    if(v.venueIdentityConflict){nameCell.append(el("small"," · Shared ID — review"));nameCell.title="Venue identity requires reconciliation before staffing assignment.";}
-   const code=input("text",p.shortCode||"");code.maxLength=3;code.size=3;code.placeholder="ABC";code.style.textTransform="uppercase";valueCell("Code","shortCode",code);
+   const code=input("text",p.shortCode||"");code.maxLength=4;code.size=5;code.placeholder="ABCD";code.style.textTransform="uppercase";valueCell("Code","shortCode",code);
+   if(editing){
+    code.readOnly=!!v.fixedCode;code.title=v.fixedCode?"Approved venue code":"Four unique letters. Clear to suggest a new code.";
+    const auto=()=>{p.shortCode=code.value=suggestVenueCode(name.value,new Set([...(data.reservedCodes||[]),...data.venues.map(x=>x.shortCode)]))};
+    name.oninput=()=>{p.name=name.value;if(!p.id&&!p.manualCode)auto()};
+    code.oninput=()=>{p.manualCode=!!code.value;p.shortCode=code.value=code.value.toUpperCase()};
+    code.onblur=()=>{if(!code.value&&!p.id)auto()}
+   }
    valueCell("Hire type","hire",select(data.hireTypes,p.hire));
    valueCell("Staff tier","band",select(["","Regular","Premium"],p.band));
    const halls=el("textarea");halls.value=editing?p.halls:(p.halls||[]).join(", ");halls.rows=1;halls.title="Halls, separated by commas";valueCell("Halls","halls",halls);
