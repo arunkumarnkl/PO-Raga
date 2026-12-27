@@ -1,3 +1,4 @@
+import {pricingSource} from './pricing-view.mjs';
 import {luxuryMenu} from "./public/lux-menu.mjs";
 import {drinksCard,drinksCardStyle,packageTerms} from './public/drinks-package-ui.mjs';
 import {serviceLabel,timedDrinks} from './public/drinks-package-master.mjs';
@@ -16,10 +17,12 @@ import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
 export function salesPage(client,live=false,draftFrame=false,workspace=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+workspaceCSS+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame||workspace?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+workspaceCSS+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney+pricingSource)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame||workspace?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const luxCSS='dialog.luxMenu{position:fixed;inset:0;margin:auto;width:98vw;max-width:1680px;height:96dvh;max-height:96dvh;padding:0;border:0;color:#14382e;background:#faf9f4;font:15px/1.4 system-ui;overflow:auto;border-radius:12px}\n.luxMenu::backdrop,.lmPreview::backdrop{background:#092921aa}\ndialog.luxMenu *{box-sizing:border-box}\ndialog.luxMenu :is(header,nav,footer,.lmTitle,.lmFilters,.lmRow){display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;position:static}\ndialog.luxMenu header{background:#063e32;color:#fff}\ndialog.luxMenu header b{color:#edd29b;font:20px Georgia;margin-right:15px}\ndialog.luxMenu :is(header button,footer b,.lmTitle span,.lmTitle small){margin-inline-start:auto}\ndialog.luxMenu :is(button,input,select){font:inherit;min-height:38px;height:auto;padding:7px 11px;color:#14382e;background:white;border:1px solid #cbbd9b;border-radius:6px;cursor:pointer;text-align:left;max-width:100%;white-space:normal;width:auto;margin:0}\ndialog.luxMenu .lmActive,dialog.luxMenu button:hover{background:#05483a;color:white;border-color:#bd9038}\ndialog.luxMenu nav{border-block:1px solid #d5c590}\ndialog.luxMenu nav button{flex:1;text-align:center;font:19px Georgia}\ndialog.luxMenu :is(h2,h3,.lmTitle strong){font:28px Georgia;color:#112f26;margin:5px 0 12px}\ndialog.luxMenu h3{font-size:22px}\ndialog.luxMenu .lmGrid{display:grid;grid-template-columns:21fr 49fr 30fr;gap:14px;padding:14px}\ndialog.luxMenu .lmGrid>:is(aside,article,section){display:block;position:static;min-width:0;background:white;border:1px solid #d7c9a9;border-radius:10px;padding:14px;overflow:auto;height:calc(96dvh - 268px);min-height:380px;width:auto}\ndialog.luxMenu :is(aside,article)>button{width:100%;margin:5px 0;font-weight:600}\ndialog.luxMenu aside button{min-height:55px}\ndialog.luxMenu :is(.lmFilters,.lmTitle,.lmRow){padding:8px 12px}\ndialog.luxMenu input{width:100%}\ndialog.luxMenu .lmRow{border-top:1px solid #e3ddce;padding:7px 0;flex-wrap:nowrap;font-size:14px}\ndialog.luxMenu .lmRow b{flex:1;overflow-wrap:anywhere}\ndialog.luxMenu .lmRow button:first-child{padding:0;border:0;color:#a0721b;font-size:19px}\ndialog.luxMenu .lmOk{background:#deefd6;border:none}\ndialog.luxMenu .lmPhoto img{width:60px;height:48px;object-fit:cover;border-radius:7px}\ndialog.luxMenu [data-rank]{padding:5px 8px;border-bottom:1px solid #ebe4d3;cursor:grab;display:flex;align-items:center}\ndialog.luxMenu [data-rank] button{margin-left:auto;border:0}\ndialog.luxMenu footer{background:white;border-top:2px solid #bca261;position:sticky;bottom:0}\ndialog.luxMenu footer b{margin:0 auto 0 0}\n.lmPreview{width:min(520px,90vw);background:#fffaf0;border:1px solid #ba9755;padding:30px;text-align:center}\n@media(max-width:950px){dialog.luxMenu .lmGrid{grid-template-columns:1fr}dialog.luxMenu .lmGrid>:is(article,section,aside){height:auto;min-height:0;max-height:65vh}dialog.luxMenu aside button{width:auto;margin:3px;min-height:36px}dialog.luxMenu .lmRow{flex-wrap:wrap}dialog.luxMenu footer{position:static}}\n';
 const style=`
+dialog.pricingModal{position:fixed;inset:0;width:99vw;max-width:1840px;height:98dvh;max-height:98dvh;background:#f6f5f0;padding:0;border:0;margin:auto;overflow:auto;border-radius:15px}dialog.pricingModal::backdrop{background:#002a24aa}
+
 @media screen {
 html body [data-raga-missing][aria-invalid=true]{outline:2px solid #bc3824!important;outline-offset:-2px!important;background-color:#fff2eb!important;color:#672114!important;scroll-margin:95px 12px}
 html body [data-raga-missing]:focus{outline:3px solid #a12712!important;box-shadow:0 0 0 4px #ffcf76!important}
@@ -408,7 +411,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
 
   const code=meta.venues.find(v=>v.id===copy.venueId)?.shortCode,last=(copy.lead.last||copy.client.split(/\s+/).at(-1)).normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
   const bookingCode=copy.date&&code&&last?[copy.date.slice(2).replaceAll('-',''),code,last].join('-'):'';
-  delete copy.discountReason;delete copy.staffBudget;delete copy.notes;delete copy.lead;delete copy.follow;delete copy.inviteToken;delete copy.approval;
+  delete copy.studio;delete copy.discountReason;delete copy.staffBudget;delete copy.notes;delete copy.lead;delete copy.follow;delete copy.inviteToken;delete copy.approval;
   return {data:copy,bookingCode,stage:'Unsaved draft',brand:meta.brand,gallery:meta.gallery,design:{...c,booking:c.features.appointments?c.booking:'',translations:c.features.languages?c.translations:[]},done:[],paid:0,supplements:[],receipts:[]}
  }
  function previewDraft(){
@@ -416,7 +419,32 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   renderCase(draftSnapshot(),true,()=>edit(d,wasDirty))
  }
  const mode=id?'Edit proposal':'Create proposal';
- navigation(mode,[['Enquiries',()=>leave(home)],[mode,()=>{}],['Client portal preview',previewDraft],['Save & open client portal',()=>save(false,true)],['Review',id&&(()=>leave(()=>openCase(id)))],['Settings',meta.admin&&(()=>leave(settingsPage))]]);
+ async function launchPricing(){
+  if(!d.venueId||!d.sessions.length)throw Error('Choose a venue and add a meal session first.');
+  const key=String(d.venueId),r=await api('rates',{venueId:key});
+  if(String(d.venueId)!==key)return;
+  startPricing(d,r,api,(q,l,plan,deposit,preview)=>{
+   if(plan&&!d.date)throw Error('Set the event date before calculating instalments.');
+   const oldPeak=Math.max(...d.sessions.map(m=>m.pax||0));
+   const meals=d.sessions.map(m=>{
+    const a=q.items.find(a=>a.group===1&&a.name===m.name&&a.unit==='guest');
+    return {...m,pax:a?a.qty:m.pax===oldPeak?q.guests:Math.min(q.guests,m.pax||q.guests)}
+   });
+   if(Math.max(...meals.map(m=>m.pax))!==q.guests)throw Error('At least one meal must match the peak guest count.');
+   d.sessions=meals;
+   d.lines=d.lines.filter(a=>a.extra||!a.title.startsWith('Venue package · '));d.lines.push(l);
+   d.studio=q;
+   const calc=studioMath(q);
+   d.packageSummary={net:calc.net-calc.off,vat:calc.vat,total:calc.total,items:q.items};
+   if(plan===1)d.schedule=defaultPlan();
+   if(plan===2){
+    const total=bookingTotal(d),first=Math.round(total*deposit/100);
+    d.schedule=[{name:'Deposit',due:todayUK(),amount:first},{name:'Balance',due:d.date,amount:total-first}]
+   }
+   dirty=true;if(preview)previewDraft();else edit(d,true)
+  },pricingCSS,studioMath,studioCharge)
+ }
+ navigation(mode,[...(meta.pipeline?[['Pricing Studio',launchPricing]]:[]),['Enquiries',()=>leave(home)],[mode,()=>{}],['Client portal preview',previewDraft],['Save & open client portal',()=>save(false,true)],['Review',id&&(()=>leave(()=>openCase(id)))],['Settings',meta.admin&&(()=>leave(settingsPage))]]);
  el(main,'h1',id?'Edit proposal':'New enquiry');
  const guideSlot=el(main,'div',null,'screen'),review=proposalGuide(guideSlot,main);
  let checking=sharing;
@@ -685,6 +713,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   quoteValue.textContent=gbp(amount)+' incl. VAT · '+desc;
   applyRate.disabled=false;
   applyRate.onclick=()=>{
+   if(d.studio)return alertUser('Edit this package in Pricing Studio.');
    const old=d.lines.find(l=>l.category==='Venue'&&l.title?.startsWith('Venue package · '));
    if(old&&!confirm('Replace the existing venue package?'))return;
    const custom=quotePanel.querySelector('input').value;
@@ -701,6 +730,8 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   el(quotePanel,'small','VENUE PROFILE  /  LIVE ESTIMATE');quoteValue=el(quotePanel,'strong');
   const amountInput=field(quotePanel,'Proposed amount £ incl. VAT · optional',{},'amount','number');amountInput.min='0.01';amountInput.step='0.01';
   field(quotePanel,'Discount or downgrade reason · internal only',d,'discountReason').maxLength=400;
+  btn(quotePanel,'Open Pricing Studio',launchPricing);
+  if(d.studio)btn(quotePanel,'Convert to manual pricing',()=>{if(confirm('Keep the current price and detach the calculation?')){delete d.studio;delete d.packageSummary;edit(d,true)}},'sub');
   applyRate=btn(quotePanel,'Apply venue package',()=>{});
   el(quotePanel,'small','Uses the highest meal guest count for the first function. Apply again if the venue or guest count changes.')
  }
@@ -725,7 +756,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  const mode=sharing;sharing=false;const blocked=refreshRequired();sharing=mode;
  if(blocked){review.go();return}
  if(meta.pipeline&&rateInfo?.capacity&&Math.max(...d.sessions.map(m=>m.pax))>rateInfo.capacity){alertUser('Guest count exceeds venue capacity. Check the venue and sessions.');return}
- if(id&&!confirm('Save a new draft and close any current invitation?'))return;if(!d.schedule.length&&d.date&&d.lines.some(l=>!l.extra&&l.qty*l.price))calculate();
+ if(id&&!confirm(d.studio?'Save the pricing draft? Any retained invitation will be read-only until reissue.':'Save a new draft and close any current invitation?'))return;if(!d.schedule.length&&d.date&&d.lines.some(l=>!l.extra&&l.qty*l.price))calculate();
  if(!d.client)d.client=[d.lead.first,d.lead.last].filter(Boolean).join(' ')||d.lead.company;
  if(d.sessions.length===1&&!d.sessions[0].pax&&d.lead.approx)d.sessions[0].pax=d.lead.approx;
  if(!d.title&&d.client)d.title=[d.client,d.type].filter(Boolean).join(' · ');
@@ -1087,6 +1118,10 @@ function renderCase(r,client,back){
   el(card,'h3',d.venue);
   el(card,'h2',gbp(bookingTotal(d)));
   el(card,'small','Including VAT  ·  '+Math.max(0,...d.sessions.map(m=>m.pax))+' guests');
+  if(d.packageSummary){
+   el(card,'small','Venue package · Net '+gbp(d.packageSummary.net)+' · VAT '+gbp(d.packageSummary.vat));
+   for(const a of d.packageSummary.items)el(card,'span','✓ '+a.name+' · '+(a.included?'Included':a.qty+' '+a.unit)+(a.info?' · '+a.info:''))
+  }
   if(d.approvedSavings&&!draftFrame)el(card,'b','Approved saving · '+gbp(d.approvedSavings));
   const inclusions=el(card,'div');
   for(const l of d.lines.filter(l=>!l.extra))el(inclusions,'span','✓ '+l.title);
@@ -1233,8 +1268,20 @@ function renderCase(r,client,back){
   btn(final,'Print signed agreement / save PDF',showSignedCopy);
   btn(final,'Print event summary',()=>print(),'sub');
  }
+ if(client&&r.stage==='Revision in progress'){p(main,'Sales is reviewing your changes. This is your last issued proposal, available to read only.');return}
  if(client&&r.account&&(r.account.cancelled||r.account.status!=='Open')){p(main,'Account '+(r.account.cancelled?'cancelled':r.account.status.toLowerCase())+' · read only');return}
  if(client){
+  if(!d.signature){
+   const discussion=panel(main,'Discuss your proposal','screen');
+   p(discussion,'Ask a question or suggest a budget. Your price stays unchanged until a revised proposal is issued.');
+   const offer={kind:'Negotiate price',item:'',offer:0},message={text:''};
+   const layout=grid(discussion);
+   field(layout,'Request',offer,'kind','select',['Negotiate price','Question','Change inclusions','Request upgrade']);
+   field(layout,'Regarding',offer,'item','select',[['','Whole proposal'],...new Set([...d.lines.map(l=>l.title),...(d.packageSummary?.items||[]).map(a=>a.name)])]);
+   field(layout,'Suggested total including VAT (£) · optional',offer,'offer','money');
+   field(discussion,'Comment for Sales',message,'text','area');
+   if(!preview)btn(discussion,'Send request to Sales',()=>{if(!offer.offer&&!message.text.trim())throw Error('Enter a comment or proposed price.');return act('request',{negotiation:offer,text:message.text,choices:[],food:[],drinks:[],staff:[],services:[],ratings:[],packageChoices:[],arrangements:[]})})
+  }
   const guests=fold(main,'Guest numbers');
   p(guests,'Confirm attendance for each meal. Guests attending more than one meal should appear in each count. Sales will review any changes before updating your booking.');
   const fields=grid(guests);
