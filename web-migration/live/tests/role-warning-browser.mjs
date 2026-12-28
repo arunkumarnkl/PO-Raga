@@ -61,6 +61,7 @@ try{
    await ui.open(profile,'overview','event3');
   },{user,role});
   const root=page.locator('#dashboard-portfolio-root');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+" event overview exceeds viewport "+width);
   assert.equal(await root.locator('#portfolio-event-select').inputValue(),'event3',name);
   await press(root.locator('.workAdvanced summary'));
   const rows=root.locator('[data-portfolio-task]').filter({has:page.locator('[data-portfolio-status]:enabled')});
