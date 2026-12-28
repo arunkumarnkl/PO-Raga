@@ -32,8 +32,7 @@
 #screen .five-week-grid .rp-over th{outline:3px solid #ce9c32;outline-offset:-3px;background:#ffefbc!important}
 @media print{#rp-batch,#rp-all,[data-rp-id]{display:none!important}.rp-shifts span{display:block;font-size:8px}}
 /* Month and Year use a single chronological table with Monday–Sunday dividers. */
-#screen table.compact-weekly tbody tr.rp-week-start[data-week-of]>td,
-#screen .compact-weekly tbody tr.rp-week-start[data-week-of]>td{
+#screen#screen table.compact-weekly tbody tr.rp-week-start[data-week-of]>td{
  border-top:3px solid #b38a40!important;
 }
 #screen .compact-weekly tr[data-week-of]:focus{outline:2px solid #b08a40;outline-offset:-3px}
