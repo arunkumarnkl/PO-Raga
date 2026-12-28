@@ -27,6 +27,7 @@ export function planFloorBatches(input) {
   // Earlier setup can be covered immediately if explicitly assigned.
   const ready=arrival.kind==="additional"&&!arrival.setupRequired?start+briefing:start;
   for(const end of d.keys()){
+   if(end-start<(input.minSpan||0))continue;
    if(end<=ready||end-start>maxSpan)continue;
    const breaks=[];
    if(end-start<=maxContinuous&&end-start<=maxPaid)breaks.push(null);
@@ -40,19 +41,26 @@ export function planFloorBatches(input) {
   }
  }
  const remaining=new Map(demand),counts=new Map();
+ const seats=input.seats||5,filledA=new Map(),filledD=new Map();
  for(let i=0;i<10000;i++){
   if(![...remaining.values()].some(n=>n>0))break;
-  let best=null,bestScore=-Infinity;
+  let best=null,bestScore=-Infinity,bestPressure=-1;
   for(const c of candidates){
    if(a.get(c.start)<=0||d.get(c.end)<=0)continue;
    const gain=c.covers.reduce((n,m)=>n+(remaining.get(m)>0?1:0),0);
    if(!gain)continue;
-   // Coverage per paid minute; no penalty for separate departures.
-   const score=gain*step/c.paidMinutes;
-   if(score>bestScore||(score===bestScore&&(!best||c.end<best.end||(c.end===best.end&&gain>best.covers.filter(m=>remaining.get(m)>0).length)))){bestScore=score;best=c;}
+
+   const loads=Number(!(filledA.get(c.start)%seats))+Number(!(filledD.get(c.end)%seats));
+   const score=gain*step/(c.paidMinutes+(input.groupWeight||0)*loads+(input.personWeight||0));
+   // Equal-cost shifts favour understaffed slots, staggering simultaneous breaks.
+   if(score<bestScore)continue;
+   const pressure=c.covers.reduce((n,m)=>n+remaining.get(m),0);
+   if(score>bestScore||pressure>bestPressure||pressure===bestPressure&&c.end<best.end){bestScore=score;bestPressure=pressure;best=c;}
   }
   if(!best)break;
   a.set(best.start,a.get(best.start)-1);d.set(best.end,d.get(best.end)-1);
+  filledA.set(best.start,(filledA.get(best.start)||0)+1);
+  filledD.set(best.end,(filledD.get(best.end)||0)+1);
   counts.set(best,(counts.get(best)||0)+1);
   for(const m of best.covers)remaining.set(m,Math.max(0,remaining.get(m)-1));
  }
@@ -145,16 +153,18 @@ export function sessionClosingRule({guests,lastCourseMinutes,sessionEndMinutes,c
 // Read-only adapter: derive workload windows from current event requirements.
 export function buildEventFloorPlan(state,event,M){
  const matrix=M.cleanStaffMatrix(state.staffMatrix),settings=matrix.batchSettings;
+ const site=state.venues?.find(v=>v.id===event.venueId),independent=site?.transportArea!=="outside";
  if(!settings?.enabled)return {enabled:false};
  const blocked=(warnings)=>({enabled:true,complete:false,approvalReady:false,shifts:[],warnings,shortages:[]});
- if(!settings.arrivals.length||!settings.departures.length||settings.openingStaff==null)return blocked(["Set Admin transport slots and opening team capacity."]);
+ if(!independent&&(!settings.arrivals.length||!settings.departures.length)||settings.openingStaff==null)return blocked(["Set Admin transport slots and opening team capacity."]);
  const calc=M.staffCalc(state,event),t=M.staffingTimingConfig(event.calc||{}),tasks=[],windows=[],warnings=[];
  const time=v=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
  const roundStart=n=>Math.floor(n/15)*15,roundEnd=n=>Math.ceil(n/15)*15;
  const active=(event.sessions||[]).filter(r=>Number(r.pax)>0);
- const timing={breakfast:[t.breakfastStart,t.breakfastEnd],lunch:[t.lunchStart,t.lunchEnd],reception:[t.receptionStart,t.dinnerStart],dinner:[t.dinnerStart,t.dessertEnd]};
+ const timing={breakfast:[t.breakfastStart,t.breakfastEnd],lunch:[t.lunchStart,t.lunchEnd],reception:[t.receptionStart,t.dinnerStart],dinner:[t.dinnerStart||t.dinnerServiceStart,t.dessertEnd||t.dinnerServiceEnd]};
  for(const s of active){
-  const key=M.norm(s.name),row=calc.rows.find(r=>M.norm(r.session)===key);
+  const key=M.norm(s.name),tea=/^hi(gh)? ?tea$/.test(key),row=calc.rows.find(r=>M.norm(r.session)===key)??(tea&&settings.teaGuests?{staff:Math.max(matrix.minimumFloorStaff,Math.ceil(s.pax/settings.teaGuests))}:null);
+  if(tea)timing[key]=[t.hiTeaStart,t.hiTeaEnd];
   const basis=event.floorBasis?.find(b=>b.session===s.name);
   const pair=row?.liveStation&&basis?.serviceStart&&basis?.serviceEnd?[basis.serviceStart,basis.serviceEnd]:timing[key],start=time(pair?.[0]),rawEnd=time(pair?.[1]);
   if(!row||!Number.isSafeInteger(row.staff)||row.staff<1||start===null||rawEnd===null||rawEnd===start){warnings.push(s.name+": confirm service staffing and timings.");continue;}
@@ -187,7 +197,7 @@ export function buildEventFloorPlan(state,event,M){
   if(key==="breakfast"){
    const base=breakfastOpeningTime(pair[0]).minutes;
    opening=Math.min(base,roundStart(start-setupWork/settings.openingStaff));
-  }else if(key==="lunch"||key==="dinner"){
+  }else if(tea){opening=roundStart(start-Math.max(30,setupWork/settings.openingStaff));}else if(key==="lunch"||key==="dinner"){
    opening=mealOpeningTime({serving:pair[0],style:table?"Table service":"Buffet",setupWorkMinutes:setupWork,availableSetupStaff:settings.openingStaff}).minutes;
   }else{warnings.push(s.name+": confirm separate setup window before optimisation.");continue;}
   if(opening<0||opening>=start){warnings.push(s.name+": confirm opening time.");continue;}
@@ -204,7 +214,12 @@ export function buildEventFloorPlan(state,event,M){
  if(warnings.length||!windows.length)return blocked([...new Set(warnings)]);
  windows.sort((a,b)=>a.opening-b.opening);
  const first=windows[0].opening;
- const arrivals=settings.arrivals.flatMap(a=>{
+ const slots=values=>[...new Set(values)].filter(time=>time>=0&&time<=2850).sort((a,b)=>a-b).map(time=>({time,capacity:1000}));
+ const localSlots=independent?{
+  arrivals:slots(windows.flatMap(w=>[Math.floor(w.opening/30)*30,Math.floor(w.serviceStart/30)*30-30])),
+  departures:slots(windows.flatMap(w=>[Math.ceil(w.serviceEnd/30)*30,Math.ceil(w.finish/30)*30]))
+ }:null;
+ const arrivals=(localSlots||settings).arrivals.flatMap(a=>{
   if(a.time<=first)return [{...a,kind:"opening"}];
   const next=windows.filter(w=>a.time<=w.serviceStart-30).sort((a,b)=>a.serviceStart-b.serviceStart)[0];
   return next?[{...a,kind:"additional",sessionStart:next.serviceStart,setupRequired:a.time<=next.serviceStart-30&&a.time>=next.opening}]:[];
@@ -212,7 +227,11 @@ export function buildEventFloorPlan(state,event,M){
  if(!arrivals.length)return blocked(["No Admin arrival slot covers this event."]);
  // Breaks can fall anywhere in the working window; the solver must retain coverage during them.
  const horizon=Math.max(...windows.map(w=>w.finish));
- const result=planFloorBatches({step:15,tasks,arrivals,departures:settings.departures,breakWindows:[{start:first,end:horizon}],minimumBreak:settings.minimumBreak,maxContinuous:settings.maxContinuous,maxSpan:settings.maxSpan,maxPaid:settings.maxPaid,restConfirmed:false});
+ const config={step:15,tasks,arrivals,departures:(localSlots||settings).departures,breakWindows:[{start:first,end:horizon}],minimumBreak:settings.minimumBreak,maxContinuous:settings.maxContinuous,maxSpan:settings.maxSpan,maxPaid:settings.maxPaid,restConfirmed:false,minSpan:settings.minSpan||0};
+ const staff=event.staffing||{},id=staff.roleAgencies?.["Floor waiter"]||staff.teamId;
+ const team=agencyAtDate(state.teams?.find(t=>t.id===id),event.date);
+ const result=combinedBatches({...config,venue:site,independent},team,settings.preference);
+ if(localSlots)result.localSlots=localSlots;
  if(windows.length===1&&windows[0].limit&&result.staffCount>windows[0].limit){
   result.complete=false;result.approvalReady=false;
   result.warnings.push("Transport or rest constraints exceed the shared team limit. Adjust slots before applying.");
@@ -232,12 +251,12 @@ export function validateEditableFloorBatches(rows,plan,settings,restConfirmed){
  if(!restConfirmed)throw Error("Confirm staff rest and availability before saving the batch plan.");
  if(!plan?.complete||!plan.tasks?.length||!plan.windows?.length||!rows.length||rows.length>50)throw Error("Recalculate the complete floor batch plan.");
  const parse=s=>typeof s==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
- const arrivals=new Map(settings.arrivals.map(r=>[r.time,r.capacity])),departures=new Map(settings.departures.map(r=>[r.time,r.capacity]));
+ const arrivals=new Map((plan.localSlots||settings).arrivals.map(r=>[r.time,r.capacity])),departures=new Map((plan.localSlots||settings).departures.map(r=>[r.time,r.capacity]));
  const coverage=new Map(),first=Math.min(...plan.windows.map(w=>w.opening));
  for(const r of rows){
   const start=parse(r.start),rawEnd=parse(r.end),end=rawEnd<start?rawEnd+1440:rawEnd;
   const count=r.count,pause=r.breakMinutes;
-  if(!Number.isSafeInteger(count)||count<1||![start,end,pause].every(n=>Number.isSafeInteger(n)&&n%30===0)||end<=start||end-start>settings.maxSpan||end-start-pause>settings.maxPaid||pause<0||pause>=end-start)throw Error("Check batch headcounts, shift limits and half-hour timings.");
+  if(!Number.isSafeInteger(count)||count<1||![start,end,pause].every(n=>Number.isSafeInteger(n)&&n%30===0)||end<=start||end-start<(settings.minSpan||0)||end-start>settings.maxSpan||end-start-pause>settings.maxPaid||pause<0||pause>=end-start)throw Error("Check batch headcounts, shift limits and half-hour timings.");
   if((arrivals.get(start)||0)<count||(departures.get(end)||0)<count)throw Error("Batch exceeds available Admin transport capacity.");
   arrivals.set(start,arrivals.get(start)-count);departures.set(end,departures.get(end)-count);
   const next=plan.windows.filter(w=>start<=w.serviceStart-30).sort((a,b)=>a.serviceStart-b.serviceStart)[0];
@@ -320,8 +339,8 @@ export function cleanBatchSettings(raw={}){
    seen.add(time);return {time,capacity};
   }).sort((a,b)=>a.time-b.time);
  };
- const result={enabled:raw.enabled===true,arrivals:slots("arrivals"),departures:slots("departures"),minimumBreak:number("minimumBreak",30,30,60,30),maxContinuous:number("maxContinuous",360,60,720,30),maxSpan:number("maxSpan",720,60,1440,30),maxPaid:number("maxPaid",690,30,1440,30),guestSetupMinutes:number("guestSetupMinutes",null,0,120,0),guestClosingMinutes:number("guestClosingMinutes",null,0,120,0),openingStaff:number("openingStaff",null,1,1000)};
- if(result.maxPaid>result.maxSpan||result.minimumBreak>=result.maxContinuous)throw Error("Check shift and break limits");
+ const result={...(raw.teaGuests?{teaGuests:number("teaGuests",20,1,1000)}:{}),...(raw.minSpan?{minSpan:number("minSpan",0,0,1440,30)}:{}),...(["hours","balanced","journeys"].includes(raw.preference)?{preference:raw.preference}:{}),enabled:raw.enabled===true,arrivals:slots("arrivals"),departures:slots("departures"),minimumBreak:number("minimumBreak",30,30,60,30),maxContinuous:number("maxContinuous",360,60,720,30),maxSpan:number("maxSpan",720,60,1440,30),maxPaid:number("maxPaid",690,30,1440,30),guestSetupMinutes:number("guestSetupMinutes",null,0,120,0),guestClosingMinutes:number("guestClosingMinutes",null,0,120,0),openingStaff:number("openingStaff",null,1,1000)};
+ if(result.minSpan>result.maxSpan||result.maxPaid>result.maxSpan||result.minimumBreak>=result.maxContinuous)throw Error("Check shift and break limits");
  return result;
 }
 
@@ -349,4 +368,85 @@ export function barDemand(e,matrix,bands){
  const lunchCount=lunch>0?lunch<=250?2:3+Math.ceil(Math.max(0,lunch-400)/100):null;
  const eveningCount=qty(evening),count=Math.max(lunchCount||0,eveningCount||0)||null;
  return {count,pax,lunchCount,eveningCount,basis:count==null?"":JSON.stringify([pax,matrix.barStepGuests,...bands.flatMap(b=>[b.max,b.count]),...(lunch?[lunch,evening,lunchCount]:[])])};
+}
+
+// Keep vehicle loads separate by agency, direction and time. Never price missing fares at zero.
+export function floorTravel(shifts,teams=[],fallback=""){
+ const loads=new Map();
+ for(const s of shifts){
+  if(!s.count)continue;
+  const id=s.agencyId||fallback,agency=teams.find(t=>t.id===id);
+  for(const direction of ["start","end"]){
+   const time=s[direction],key=JSON.stringify([id,direction,time]);
+   if(!loads.has(key))loads.set(key,{agencyId:id,direction,time,people:0,seats:agency?.vehicleSeats||5,rate:agency?.vehiclePence});
+   loads.get(key).people+=s.count;
+  }
+ }
+ let runs=0,pence=0,priced=loads.size>0,roundTrips=0;const agencies=new Map();
+ for(const r of loads.values()){
+  r.vehicles=Math.ceil(r.people/r.seats);runs+=r.vehicles;
+  const bucket=agencies.get(r.agencyId)||{start:0,end:0,rate:r.rate};
+  bucket[r.direction]+=r.vehicles;agencies.set(r.agencyId,bucket);
+ }
+ for(const a of agencies.values()){
+  const trips=Math.max(a.start,a.end);roundTrips+=trips;
+  if(!Number.isSafeInteger(a.rate))priced=false;else pence+=trips*a.rate;
+ }
+ return {runs,roundTrips,pence:priced?pence:null,loads:[...loads.values()]};
+}
+export function floorCoverage(tasks,rows){
+ const warnings=[],demand=new Map();
+ for(const t of tasks){
+  const n=t.staff??Math.ceil(t.workMinutes/(t.end-t.start));
+  for(let m=t.start;m<t.end;m+=15)demand.set(m,(demand.get(m)||0)+n);
+ }
+ for(const r of rows)if(r.breakMinutes&&r.breakStart==null)warnings.push("Schedule the break to verify cover.");
+ const gaps=[];
+ for(const [m,n] of demand){
+  const points=new Set([m]);
+  for(const r of rows)for(const t of [r.start,r.end,r.breakStart,r.breakStart==null?null:r.breakStart+r.breakMinutes])if(t>m&&t<m+15)points.add(t);
+  for(const t of points){
+   const available=rows.reduce((v,r)=>v+(t>=r.start&&t<r.end&&!(r.breakStart!=null&&t>=r.breakStart&&t<r.breakStart+r.breakMinutes)?r.count:0),0);
+   if(available<n)gaps.push({time:t,missing:n-available});
+  }
+ }
+ return {gaps,warnings};
+}
+
+export function combinedBatches(config,team,preference="balanced"){
+ const options=[];
+ const seats=team?.vehicleSeats||5;
+ const plans=config.independent?[[0,0],[0,120],[0,1200]]:[[0,0],[45,120],[240,480],[0,1200]];
+ for(const [groupWeight,personWeight] of plans){
+  const plan=planFloorBatches({...config,seats,groupWeight,personWeight});
+  const travel=config.independent?{pence:0,runs:0,roundTrips:0,loads:[]}:floorTravel(plan.shifts,team?[team]:[],team?.id);
+  const pay=staffTravel(config.venue,team,plan.staffCount);
+  if(config.independent)preference="hours";
+  const groups=new Set(plan.shifts.map(r=>r.start+":"+r.end)).size;
+  const value=travel.pence!=null&&team?.hourlyRate>0?travel.pence+(pay??0)+Math.round(plan.paidMinutes*team.hourlyRate*100/60):plan.paidMinutes+travel.runs*180;
+  const score=preference==="journeys"?[travel.roundTrips,travel.runs,groups,plan.paidMinutes]:preference==="hours"?[plan.paidMinutes,travel.runs,groups]:[value,travel.runs,groups];
+  options.push({plan,travel,key:[plan.shortages.reduce((a,x)=>a+x.missing,0),plan.staffCount,...score]});
+ }
+ options.sort((a,b)=>{for(let i=0;i<a.key.length;i++)if(a.key[i]!==b.key[i])return a.key[i]-b.key[i];return 0});
+ const best=options[0];
+ return {...best.plan,travel:best.travel};
+}
+
+// Only one direction earns travel pay. Time and distance are alternative triggers.
+export function staffTravel(venue,team,people){
+ if(!people||venue?.transportArea==="local")return 0;
+ if(venue?.transportArea!=="outside")return null;
+ const mins=venue.travelMinutes,miles=venue.travelMiles;
+ if(!Number.isFinite(mins))return null;
+ if(mins<=60){
+  if(!Number.isFinite(team?.travelThreshold)||!Number.isFinite(miles))return null;
+  if(miles<=team.travelThreshold)return 0;
+ }
+ if(!(team?.hourlyRate>0))return null;
+ return Math.round(team.hourlyRate*100*mins*people/60);
+}
+
+export function agencyAtDate(team,date){
+ const version=team?.travelPayHistory?.filter(([d])=>d<=date).at(-1);
+ return version?{...team,hourlyRate:version[1]==null?null:version[1]/100}:team;
 }

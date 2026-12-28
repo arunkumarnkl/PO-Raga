@@ -3202,3 +3202,19 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-main .raga-menu
 @media screen and (max-width:360px){
  body.ops-unified #workspace #ops-more-links{grid-template-columns:minmax(0,1fr)}
 }
+/* Independently scrolling settings navigation, top-aligned for every editor. */
+#workspace #admin-studio[data-settings-directory]>.workspace-head{grid-row:1;margin:0;padding:4px}
+#workspace #admin-studio[data-settings-directory]>#admin-status{grid-row:2;margin:0}
+#workspace #admin-studio[data-settings-directory]>#admin-status:empty{display:none}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav{grid-row:3/span 2;align-self:start;top:8px;padding:10px;margin:0;flex-direction:column}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav details{display:block;background:none;margin:0;border:0;border-bottom:1px solid #dddcd4;padding:3px 0}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav summary{padding:8px 3px;font-size:13px;font-weight:650;cursor:pointer;color:#14473d}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav button{display:block;width:100%;text-align:left;padding:6px 10px;min-height:32px}
+#workspace #admin-studio[data-settings-directory]>.admin-pane:not([hidden]){grid-column:2;align-self:start;margin:0!important;padding:10px;min-width:0;max-width:100%;overflow:auto}
+#workspace #admin-studio[data-settings-directory]>.admin-pane:not([hidden]):not(.admin-pane:not([hidden])~.admin-pane){grid-row:3}
+#workspace #admin-studio[data-settings-directory]>.admin-pane>:first-child{margin-top:0}
+#workspace #admin-studio[data-settings-directory] :is(.fields,.form-grid,.tools){gap:8px;align-items:end}
+#workspace #admin-studio[data-settings-directory] :is(input:not([type=checkbox],[type=radio]),select){min-width:0;max-width:100%;box-sizing:border-box}
+#workspace #admin-studio[data-settings-directory] :is(input[type=checkbox],input[type=radio]){width:auto;vertical-align:middle;margin:0 6px 0 0}
+body.ops-unified #ops-related-settings:not([hidden]){width:fit-content;margin:2px 12px 2px auto;padding:0;background:none;border:none}
+@media(max-width:760px){#workspace #admin-studio[data-settings-directory]>.admin-group-nav{position:static;max-height:28dvh;margin-bottom:8px}}

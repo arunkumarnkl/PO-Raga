@@ -1354,16 +1354,18 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    for(const [title,keys] of groups){
     const visible=keys.filter(k=>search.trim().toLowerCase().split(/\s+/).every(word=>(title+" "+tabLabels[k]+" "+(keywords[k]||"")).toLowerCase().includes(word)));
     if(!visible.length)continue;
-    list.append(el("strong",title));
+    const section=el("details"),heading=el("summary",title);
+    section.open=!!search||keys.includes(tab)||groups.length===1;section.append(heading);list.append(section);
     for(const key of visible){
      const b=el("button",tabLabels[key]);b.type="button";b.className="secondary";
      if(tab===key)b.setAttribute("aria-current","page");
-     b.onclick=()=>{if(key!==tab&&canLeave())showTab(key);};list.append(b);
+     b.onclick=()=>{if(key!==tab&&canLeave())showTab(key);};section.append(b);
     }
    }
    if(!list.childElementCount)list.append(el("p","No matching settings"));
   }
-  box.oninput=filter;filter();list.querySelector('[aria-current]')?.scrollIntoView({block:"nearest"});
+  box.oninput=filter;filter();const current=list.querySelector('[aria-current]');
+  if(current)groupNav.scrollTop=Math.max(0,current.offsetTop-120);
  }
  function paintAdminNav(tab){
   const studio=$("admin-studio");studio.toggleAttribute("data-settings-directory",!!scope);
