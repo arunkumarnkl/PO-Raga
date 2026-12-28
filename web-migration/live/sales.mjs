@@ -206,7 +206,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const x=await request.json(),action=x.action;
   check(action==='saveVenueRates'||Number(request.headers.get('Content-Length'))<500000);
   if(live&&(action==='pay'||action==='check'))return res({error:'Card payments are unavailable'},403);
-  const web=input=>website({db,sql,all,check,actor,admin,sales,x:input,now,str,catalogue,settings});
+  const web=input=>website({db,sql,all,check,actor,admin,sales,x:input,now,str,catalogue,settings,key:live?env.WEBSITE_VAULT_KEY:null});
   if(['webCards','webSettings','webConfigure','webSave','webArchive'].includes(action)){
    check(!client&&pipeline&&sales,'Sales access required',403);
    return res(await web(x))

@@ -1,7 +1,7 @@
-// Internal only. No outbound transport, public routes or credentials.
+import {configureWebsite,keyReady} from './website-access.mjs';
 const initial={url:'https://ragasaan.com',platform:'Unknown',prices:false};
 const platforms=['Unknown','WordPress','Custom','Other'];
-export async function website({db,sql,all,check,actor,admin,sales,x,now,str,catalogue,settings}){
+export async function website({db,sql,all,check,actor,admin,sales,x,now,str,catalogue,settings,key}){
  check(sales,'Sales access required',403);
  const action=x.action;
  check(action==='webCards'||admin,'Admin only',403);
@@ -16,14 +16,10 @@ export async function website({db,sql,all,check,actor,admin,sales,x,now,str,cata
   return {ok:true,enabled:false,rev:x.rev+1}
  };
  if(action==='webSettings'){
-  const history=await all("SELECT v.stamp,v.rev,coalesce(u.username,'Admin') editor,CASE WHEN v.key='setup' THEN 'Settings' ELSE json_extract(v.data,'$.name') || ' · ' || json_extract(v.data,'$.state') END label FROM sales_web_versions v LEFT JOIN auth_users u ON u.id=v.actor ORDER BY v.rowid DESC LIMIT 30");
-  return {ok:true,enabled:false,config,history,rev:setup?.rev||0}
+  const history=await all("SELECT v.stamp,v.rev,coalesce(u.username,'Admin') editor,CASE WHEN v.key='setup' THEN coalesce(json_extract(v.data,'$.activity'),'Settings') ELSE json_extract(v.data,'$.name') || ' · ' || json_extract(v.data,'$.state') END label FROM sales_web_versions v LEFT JOIN auth_users u ON u.id=v.actor ORDER BY v.rowid DESC LIMIT 30");
+  return {ok:true,enabled:!!config.active,storageReady:keyReady(key),config,history,rev:setup?.rev||0}
  }
- if(action==='webConfigure'){
-  let u;try{u=new URL(str(x.url,250))}catch{}
-  check(u?.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==='/'&&platforms.includes(x.platform),'Use an HTTPS site address without paths or credentials');
-  return save('setup',{url:u.origin,platform:x.platform,prices:x.prices===true})
- }
+ if(action==='webConfigure')return configureWebsite({db,sql,check,x,now,actor,config,setup,key});
  const rows=await all("SELECT key,rev,data FROM sales_web_versions v WHERE key!='setup' AND rev=(SELECT max(rev) FROM sales_web_versions WHERE key=v.key)");
  const cards=rows.map(r=>({...JSON.parse(r.data),id:r.key,rev:r.rev}));
 

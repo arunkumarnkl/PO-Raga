@@ -21,10 +21,23 @@ try{
    const {webPanel}=await import('./sales-hub.mjs');
    window.logs=[];window.show=async page=>{
     const panel=document.getElementById('sales-hub');panel.replaceChildren();
-    await webPanel({panel,admin:true,go:window.show,page,api:async(a,x)=>{window.logs.push([a,x]);return {config:{url:'https://ragasaan.com',platform:'Unknown'},history:[],bundles:[],packages:[{id:'bar',name:'Juices'}],gallery:[],dishes:[{id:'d',name:'Dal'}],cards:[{kind:'Food',name:'Lunch',state:'Approved',sections:[{title:'Main',items:['Dal']}]}]}}})
+    await webPanel({panel,admin:true,go:window.show,page,api:async(a,x)=>{window.logs.push([a,x]);return {storageReady:true,verified:true,config:{url:'https://ragasaan.com',platform:'Unknown'},history:[],bundles:[],packages:[{id:'bar',name:'Juices'}],gallery:[],dishes:[{id:'d',name:'Dal'}],cards:[{kind:'Food',name:'Lunch',state:'Approved',sections:[{title:'Main',items:['Dal']}]}]}}})
    };await window.show('Website integration')
   });
-  await click('Save settings');await click('Preview package cards');
+  await click('Save settings');
+  await p.getByLabel('Platform',{exact:true}).selectOption('WordPress');
+  await p.getByLabel('WordPress username').fill('sample');
+  await p.getByLabel('Application password').fill('sample'.repeat(4));
+  await click('Test connection');
+  await p.getByText('Access verified. Nothing saved or activated.').waitFor();
+  await click('Save credentials');
+  await p.getByLabel('Platform',{exact:true}).selectOption('Custom');
+  await p.getByLabel('Website API token').fill('sample-token-only');
+  assert.ok(await p.getByLabel('Application password').isHidden());
+  p.once('dialog',dialog=>dialog.accept());
+  await click('Save & activate');
+  assert.deepEqual(await p.evaluate(()=>window.logs.filter(([k])=>k==='webConfigure').map(([,x])=>x.mode)),['settings','test','save','activate']);
+  await click('Preview package cards');
   await click('New food card');await p.getByLabel('Card title').fill('Breakfast');await click('Add dish');await click('Save draft');
   await click('New drinks card');await p.getByLabel('Drink package',{exact:true}).selectOption('bar');await click('Approve internally');
   assert.equal(await p.evaluate(()=>window.logs.filter(([k])=>k==='webSave').length),2);

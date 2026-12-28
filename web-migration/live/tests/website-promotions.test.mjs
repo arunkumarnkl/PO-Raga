@@ -64,3 +64,39 @@ test('Promotional sending is opt-in, revision checked, capped, individual and re
  assert.equal(state(),'Withdrawn');assert.equal(mem.prepare('SELECT count(*) n FROM studio_consent').get().n,1);
  assert.equal((await send(msg.to[0])).status,403)
 });
+test('Website credentials stay sealed, offline until verified, scoped and removable',async t=>{
+ const store=memory();
+ store.mem.exec('CREATE TABLE auth_users(id,username)');
+ const requests=[];
+ let response={id:3};
+ t.mock.method(globalThis,'fetch',async(url,init)=>{requests.push([url,init]);return Response.json(response)});
+ const api=(x={},admin=true,key='b'.repeat(64))=>website({...store,actor:'a',admin,sales:true,x:{action:'webSettings',...x},now:()=>new Date().toISOString(),key,check:(v,msg)=>assert.ok(v,msg)});
+ const input={action:'webConfigure',url:'https://ragasaan.com',platform:'WordPress',mode:'save',login:'my-login',secret:'abcd'.repeat(6),rev:0};
+ await assert.rejects(api(input,false));
+ await assert.rejects(api(input,true,null));
+ await assert.rejects(api({...input,url:'https://ragasaan.com.example.net',mode:'activate'}));
+ await assert.rejects(api({...input,secret:'regular-password'}));
+ assert.equal((await api(input)).enabled,false);
+ assert.equal(requests.length,0);
+ const state=await api();
+ const persisted=JSON.stringify([state,store.all('SELECT * FROM sales_web_versions'),store.all('SELECT * FROM sales_web_credentials')]);
+ assert.ok(state.config.saved&&!persisted.includes(input.login)&&!persisted.includes(input.secret));
+ const reuse={...input,mode:'activate',rev:1,login:'',secret:''};
+ await assert.rejects(api({...reuse,url:'https://www.ragasaan.com'}));
+ await assert.rejects(api(reuse,true,'c'.repeat(64)));
+ assert.equal(requests.length,0);
+ assert.ok((await api({...reuse,mode:'test'})).verified);
+ assert.ok(!(await api()).enabled);
+ assert.equal(requests[0][1].redirect,'manual');
+ assert.equal(requests[0][1].headers.Authorization,'Basic '+btoa(input.login+':'+input.secret));
+ response={};await assert.rejects(api(reuse));assert.equal((await api()).rev,1);
+ response={id:1};assert.ok((await api(reuse)).enabled);
+ await assert.rejects(api(reuse));
+ await api({...reuse,mode:'disconnect',rev:2});
+ assert.equal(store.all('SELECT * FROM sales_web_credentials').length,0);
+ assert.ok(!(await api()).config.saved);
+ response={authenticated:true};
+ assert.ok((await api({...input,platform:'Custom',mode:'activate',rev:3})).enabled);
+ assert.equal(requests.at(-1)[0],'https://ragasaan.com/api/raga/connection');
+ assert.equal(requests.at(-1)[1].headers.Authorization,'Bearer '+input.secret)
+});

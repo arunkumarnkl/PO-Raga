@@ -351,24 +351,70 @@ export function installSales({call,profile,show,root}){
 
 export async function webPanel({panel,api,admin,profile,go,page,startLead}){
  const bar=add(panel,'div','','shTop');
- add(bar,'strong','Website offline · internal preview only');
+ const banner=add(bar,'strong','Website offline · internal preview only');
  const change=()=>panel.dataset.webDirty='yes';
  const reload=()=>{delete panel.dataset.webDirty;return go(page)};
  if(page==='Website integration'){
-  const {config,rev,history}=await api('webSettings');
-  const box=add(panel,'div','','webPaper'),g=add(box,'div','','shFields');
-  const url=field(g,'Website address','url',config.url),platform=field(g,'Platform',['Unknown','WordPress','Custom','Other'],config.platform);
-  const prices=field(g,'Show optional prices in preview','checkbox');prices.checked=config.prices;
-  box.oninput=change;
-  for(const label of ['Receive enquiries','Publish food menus','Publish drink packages','Automatic sync'])add(box,'p',label+' · Off');
-  add(box,'p','Access pending. No credentials stored. A website adapter and connection test are needed before activation.');
-  button(box,'Save settings',async()=>{await api('webConfigure',{rev,url:url.value,platform:platform.value,prices:prices.checked});await reload()},'active');
+  const {config,rev,history,storageReady}=await api('webSettings');
+  banner.textContent=config.active?'Website access active · verified '+new Date(config.verifiedAt).toLocaleString('en-GB'):config.saved?'Credentials saved · disconnected':'Website offline · no credentials saved';
+  const box=add(panel,'div','','webPaper');
+  add(box,'h3','Website credentials');
+  const g=add(box,'div','','shFields');
+  const url=field(g,'Website address',['https://ragasaan.com','https://www.ragasaan.com'],config.url),platform=field(g,'Platform',[['Unknown','Choose platform'],'WordPress',['Custom','Custom API'],['Other','Other · setup pending']],config.platform);
+  url.setAttribute('aria-label','Website address');platform.setAttribute('aria-label','Platform');
+  url.disabled=platform.disabled=!!config.saved;
+  const login=field(g,'WordPress username'),password=field(g,'Application password','password'),token=field(g,'Website API token','password');
+  login.autocomplete='off';login.spellcheck=false;
+  for(const n of [password,token]){n.autocomplete='new-password';n.spellcheck=false;n.maxLength=2048}
+  const help=add(box,'p'),status=add(box,'p');status.setAttribute('role','status');
+  const actions=add(box,'div','','shTop');
+  const save=async mode=>{
+   const wp=platform.value==='WordPress',secret=wp?password:token;
+   if(mode==='disconnect'&&!confirm('Remove saved credentials from Raga and disconnect? Revoke the credential on the website separately.'))return;
+   if(mode==='settings'&&(login.value||secret.value))throw Error('Use Save credentials or Save & activate to store these details.');
+   if(mode==='activate'&&!confirm('Verify access to '+url.value+' and activate this connection? Enquiry import and menu publishing will stay off.'))return;
+   const input={mode,rev,url:url.value,platform:platform.value,prices:prices.checked};
+   if(['save','activate','test'].includes(mode)){
+    if(!secret.value&&!config.saved)throw Error('Enter the application password or API token first.');
+    input.login=wp?login.value.trim():'';input.secret=secret.value
+   }
+   status.textContent=mode==='test'||mode==='activate'?'Checking website access…':'Saving…';
+   const lock=[...box.querySelectorAll('button,input,select')].filter(n=>!n.disabled);
+   for(const n of lock)n.disabled=true;
+   try{
+    const result=await api('webConfigure',input);
+    if(!panel.isConnected)return;
+    if(mode==='test'){status.textContent=result.verified?'Access verified. Nothing saved or activated.':'Access could not be verified.';return}
+    login.value=password.value=token.value='';await reload()
+   }catch(e){status.textContent=e.message}
+   finally{for(const n of lock)n.disabled=false}
+  };
+  const offline=button(actions,'Save credentials',()=>save('save'));
+  const test=button(actions,'Test connection',()=>save('test'));
+  const activate=button(actions,'Save & activate',()=>save('activate'),'active');
+  if(config.saved)button(actions,'Disconnect & remove credentials',()=>save('disconnect'));
+  function display(){
+   const wp=platform.value==='WordPress',custom=platform.value==='Custom';
+   login.parentElement.hidden=password.parentElement.hidden=!wp;token.parentElement.hidden=!custom;
+   for(const n of [offline,test,activate])n.disabled=!(wp||custom)||!storageReady;
+   help.textContent=wp?'In WordPress, open Users → Profile → Application Passwords. Create one for Raga. Never enter your normal sign-in password.':custom?'Use a dedicated bearer token. Your developer must support GET /api/raga/connection and return JSON with authenticated set to true for valid access.':'Choose WordPress or Custom API to enter credentials. Ask your developer which platform the website uses.';
+   if(!storageReady)help.textContent+=' Secure storage is unavailable on this deployment.';
+   if(config.saved)help.textContent+=' Leave credential fields blank to reuse saved access. Disconnect first to change platform or address.'
+  }
+  platform.onchange=()=>{login.value=password.value=token.value='';display()};display();
+  box.oninput=()=>{change();status.textContent=''};
+  add(box,'small','Save credentials stores access offline. Test checks access only. Save & activate verifies access before enabling the connection.');
+  add(box,'h3','Menu preview and website sync');
+  const prices=field(box,'Show optional prices in preview','checkbox');prices.checked=config.prices;
+  button(box,'Save settings',()=>save('settings'));
   button(box,'Preview package cards',()=>go('Package cards'));
+  add(box,'p','Enquiry import, menu publishing and automatic sync are off. They require separate website setup.');
   add(box,'h3','Recent changes');
   if(!history.length)add(box,'p','No changes yet.');
   for(const h of history)add(box,'p',new Date(h.stamp).toLocaleString('en-GB')+' · '+h.editor+' · '+h.label);
   return
  }
+ banner.textContent='Internal preview · website publishing off';
  const state=await api('webCards');
  const filter=field(bar,'Show',['All','Food','Drinks']);
  if(admin){

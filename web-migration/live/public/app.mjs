@@ -655,9 +655,11 @@ async function showProfile(profile){
   $("who").append(" · ",proposals);
  }
  $("admin-proposal-settings")?.remove();
+ $("admin-web-settings")?.remove();
  if(profile.proposalAccess&&profile.role==="Admin"&&!profile.mustReset){
   const a=document.createElement("a");a.id="admin-proposal-settings";a.href="/api/sales#settings";a.textContent="Event proposal settings";
-  document.querySelector('[data-admin-pane="company"]')?.append(a);
+  const site=document.createElement("a");site.id="admin-web-settings";site.href="/?workspace=website";site.textContent="Website integration · Credentials";
+  document.querySelector('[data-admin-pane="company"]')?.append(a," · ",site);
  }
  $("self-account").hidden=profile.role==="Admin";
  $(profile.role==="Admin"?"admin-self-account":"self-account").append($("open-password"));
@@ -751,6 +753,7 @@ async function showProfile(profile){
    else{openDashboardHome();say("Your account does not have Food tastings access. Contact your administrator.");}
    return;
   }
+  if(workspace==="website"&&profile.role==="Admin"&&profile.proposalAccess){await salesHub.go("Website integration");return;}
   if(workspace==="proposals"){if(profile.proposalAccess){await salesHub.go();return;}say("Your account does not have Sales access. Contact your administrator.");openDashboardHome();return;}
   if(workspace==="event-sheet"&&!$("open-ops-event-sheet").hidden){showTool("ops-event-workspace");await operations.open("event",planningEvent||"");if(query.get("section")==="menu"&&planningEvent){$("ops-event-workspace").querySelector('[data-ops-pro-tab="menu"]')?.click();}
    if(planningEvent&&query.get("section")==="client-portal"){
