@@ -20,7 +20,7 @@ export function accountPage(){
 }
 const code=String.raw`
 const main=document.querySelector('main'),alertBox=document.querySelector('#alert'),url=location.pathname;
-let csrf,role,a,rows,tab='Overview',busy=false;
+let csrf,role,readOnly=false,a,rows,tab='Overview',busy=false;
 const el=(root,tag,value,cls)=>{const e=document.createElement(tag);if(value!=null)e.textContent=value;if(cls)e.className=cls;root.append(e);return e};
 const money=n=>n==null?'—':(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
@@ -57,7 +57,7 @@ async function api(action,v={}){
 }
 async function load(key){
  busy=true;try{
- const r=await api(key?'open':'list',key?{key}:{});role=r.role;a=r.account;rows=r.rows;
+ const r=await api(key?'open':'list',key?{key}:{});role=r.role;readOnly=r.readOnly===true;a=r.account;rows=r.rows;
  history.replaceState(null,'',url+(a?'?key='+encodeURIComponent(a.key):''));draw()
  }finally{busy=false}
 }
@@ -96,7 +96,7 @@ function download(headers,data){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Event-accounts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 const internal=()=>['OPM','Finance','GM'].includes(role);
-const finance=()=>['OPM','Finance'].includes(role);
+const finance=()=>!readOnly&&['OPM','Finance'].includes(role);
 const showDate=v=>v?new Date(v+'T12:00Z').toLocaleDateString('en-GB',{dateStyle:'medium'}):'Date TBC';
 function dashboard(){
  el(main,'h1','Event Accounts');
@@ -140,7 +140,7 @@ function draw(){
  main.replaceChildren();alertBox.textContent='';window.scrollTo(0,0);
  if(!a){dashboard();return}
  const t=a.totals,open=a.status==='Open',edit=open&&finance(),nav=bar();
- button(nav,'← Accounts',()=>load());button(nav,'Refresh',()=>load(a.key));button(nav,'Print / PDF',()=>print());
+ if(readOnly)el(nav,'strong','View only');button(nav,'← Accounts',()=>load());button(nav,'Refresh',()=>load(a.key));button(nav,'Print / PDF',()=>print());
  if(a.caseId&&!a.limited&&(role!=='GM'||a.stage==='Signed'))link(nav,'Proposal','/api/sales?case='+encodeURIComponent(a.caseId));
  if(a.eventId&&finance())link(nav,'Finance tools','/?workspace=finance&planningEvent='+encodeURIComponent(a.eventId));
  el(main,'small',[a.bookingCode&&'EVENT ID · '+a.bookingCode,a.no&&'No. '+a.no,a.stage,a.status,showDate(a.date)].filter(Boolean).join('   /   '));
@@ -164,11 +164,11 @@ function draw(){
   if(edit&&!a.caseId)form(fold(a.bookingCode?'Correct booking surname':'Create Event ID'),'Identity',[['surname','Booking client last name']],{},'Save Event ID');
   if(edit&&a.canContract)form(main,'Contract',[['ref','Contract reference'],['amount','Amount £','money'],['vat','VAT %',vat],['mode','VAT basis',mode],['due','Due','date']]);
   if(edit&&a.lines.some(l=>l.key))form(fold('Set VAT on existing items · gross unchanged'),'VAT',[['item','Item',a.lines.filter(l=>l.key).map(l=>[l.key,l.label])],['rate','VAT %',vat]],{},'Set VAT');
-  if(internal()){
+  if(internal()&&!readOnly){
    const actions=fold('Reconciliation & closure');
    if(edit)form(actions,'Reconcile',[['reason','Finance reconciliation notes']],{},'Submit for Director approval');
    if(role==='GM'&&a.status==='Reconciled')form(actions,'Close',[['reason','Approval reason']],{},'Approve closure');
-   if(!open&&['OPM','GM'].includes(role))form(actions,'Reopen',[['reason','Reason to reopen']]);
+   if(!readOnly&&!open&&['OPM','GM'].includes(role))form(actions,'Reopen',[['reason','Reason to reopen']]);
    if(edit)form(actions,a.accountCancelled?'Restore':'Cancel',[['reason','Account status reason']],{},a.accountCancelled?'Restore account':'Cancel account only')
   }
  }
@@ -196,7 +196,7 @@ function draw(){
   }
  }
  if(tab==='Extras'){
-  if(open&&a.canRaise){
+  if(!readOnly&&open&&a.canRaise){
    const create=(root,s={})=>form(root,'Extra',[['label','Description','text',s.label||''],['kind','Treatment',['Chargeable','Included','Complimentary',...(internal()?['Internal cost only']:[])]],['qty','Quantity','number',s.qty||1],['rate','Unit £','money',s.rate?s.rate/100:''],['vat','VAT %',vat],['mode','Basis',mode],['due','Due','date',today()]],{},'Raise extra');
    for(const s of a.suggestions)create(fold('Suggested · '+s.label+' × '+s.qty),s);
    const f=create(main);const [kind]=f.querySelectorAll('select'),rate=f.querySelectorAll('input')[2];kind.onchange=()=>{rate.disabled=kind.value!=='Chargeable';rate.required=!rate.disabled};

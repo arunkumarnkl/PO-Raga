@@ -274,7 +274,10 @@ export async function accountRoute(request,env,session,role,sales){
   if(request.method==='GET'&&!url.searchParams.has('file'))return accountPage();
   const file=url.searchParams.get('file');
   const x=file?Object.fromEntries(url.searchParams):await request.json();
-  if(x.action==='list'&&!file)return response({rows:await accounts(db,session,role,'',sales),role});
+  // Planning uses OPM scope for a General Manager. Finance is view only.
+  const readOnly=!!session.generalManager;
+  if(readOnly&&!file)check(['list','open'].includes(x.action),'General Manager accounts are view only',403);
+  if(x.action==='list'&&!file)return response({rows:await accounts(db,session,role,'',sales),role,readOnly});
   const key=asText(x.key);
   const [a]=await accounts(db,session,role,key,sales);
   if(file){
@@ -284,7 +287,7 @@ export async function accountRoute(request,env,session,role,sales){
    return new Response(obj.body,{headers:{'Cache-Control':'private,no-store','Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+a.files.find(v=>v.object===file).name+'"','X-Content-Type-Options':'nosniff'}})
   }
   check(request.method==='POST','Method not allowed',405);
-  if(x.action==='open')return response({account:a,role});
+  if(x.action==='open')return response({account:a,role,readOnly});
   check(x.rev===a.rev&&x.caseRev===a.caseRev&&x.planRev===a.planRev&&x.key===a.key,'Refresh this account before editing',409);
   const save=v=>append(db,a.key,a.rev,session.id,x.action,v,a);
   if(x.action==='Document'){
