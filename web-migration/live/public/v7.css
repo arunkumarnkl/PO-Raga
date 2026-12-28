@@ -99,3 +99,27 @@
  #active-form.v7booking>.actions{max-height:32dvh;overflow:auto}
  #screen .annual-overview{grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr))}
 }
+@media screen {
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root :is(.workHead h2,.workHero h3,.workHero label,.workHero small,.workHero span,.estate-empty h3),
+ body.ops-unified #workspace#workspace #dashboard-home .ops-hero :is(h2,label){
+  color:#fffaf0!important;-webkit-text-fill-color:#fffaf0!important;opacity:1
+ }
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .workHero #portfolio-event-select{
+  width:100%;min-width:0;max-width:100%;color:#173733!important;-webkit-text-fill-color:#173733!important;background-color:#fffdf6!important;border:1px solid #d8c594!important;min-height:36px;padding:5px 9px!important;border-radius:6px
+ }
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .eventFlow :is(strong,li,small){color:#173733!important;-webkit-text-fill-color:#173733!important;opacity:1;line-height:1.4}
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .eventFlow li small{font-size:12px;font-weight:400}
+ body.ops-unified #workspace #venue-profiles-workspace table.venue-inline-table th{overflow-wrap:normal!important;word-break:normal;line-height:1.25;padding:7px 3px!important;hyphens:none}
+ body.ops-unified #workspace #venue-profiles-workspace .ops-work-actions>:is(input[type=search],select){
+  flex:0 1 auto;min-width:0;width:auto;max-width:100%;min-height:36px;box-sizing:border-box;padding:6px 9px!important;background-color:white!important;border:1px solid #c7b994!important;border-radius:6px
+ }
+ body.ops-unified #workspace #venue-profiles-workspace .ops-work-actions>input[type=search]{flex:1 1 235px}
+}
+@media screen and (max-width:600px){
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .workHead nav{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%}
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .workHead nav button{min-width:0;width:100%;font-size:13px;line-height:1.3;white-space:normal;word-break:normal;padding:6px 4px;min-height:42px}
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .workHero{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .workHero label{grid-column:1/-1;width:100%}
+ body.ops-unified #workspace#workspace #dashboard-portfolio-root .workHero h3{font-size:22px!important;overflow-wrap:anywhere}
+ body.ops-unified #workspace #venue-profiles-workspace .ops-work-actions>:is(select,button,input[type=search]){min-height:42px}
+}

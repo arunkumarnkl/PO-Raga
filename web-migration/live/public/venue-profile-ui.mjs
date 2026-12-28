@@ -177,7 +177,7 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
   if(!data||!active())return;
   add.hidden=!data.canAdd;add.disabled=busy;fieldsButton.hidden=!data.canManageFields;fieldsButton.disabled=busy||!!draft;batchButton.hidden=!data.canBatch;batchButton.disabled=busy||!!draft;refresh.disabled=busy;
   const table=el("table");table.className="venue-inline-table";
-  const cols=el("colgroup"),fields=(draft&&!draft.id?data.fields:data.displayFields||data.fields)||[],widths=[200,72,100,85,125,...fields.map(()=>66),155];
+  const cols=el("colgroup"),fields=(draft&&!draft.id?data.fields:data.displayFields||data.fields)||[],widths=[200,72,100,85,125,...fields.map(label=>Math.max(66,...String(label).split(/\s+/).map(word=>word.length*9+14))),155];
   table.style.setProperty("--venue-table-width",widths.reduce((a,b)=>a+b,0)+"px");
   for(const width of widths){const col=el("col");col.style.width=width+"px";cols.append(col);}table.append(cols);
   const head=table.createTHead().insertRow(),body=table.createTBody(),columns=["Venue","Code","Hire type","Staff tier","Halls",...fields,"Actions"];
