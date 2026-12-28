@@ -1,0 +1,54 @@
+name: Issue 93 aggregate master verification
+on:
+  push:
+    branches: [qa/packcheck-06bdb81b]
+permissions:
+  contents: read
+jobs:
+  sample:
+    if: github.event.before == '06bdb81bf0dc75e4910edb498352801f44286ef9' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 06bdb81bf0dc75e4910edb498352801f44286ef9
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare master counts with the bound production database using SELECT only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}) {
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(35000)});
+           const j=await r.json().catch(()=>null);
+           assert.ok(r.ok&&j?.success===true,'Cloudflare check failed: '+path.split('?')[0]+' HTTP '+r.status);
+           return j.result;
+          }
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const settings=await cf('/workers/scripts/'+worker+'/settings');
+          assert.ok(settings.bindings.some(b=>b.type==='d1'&&b.name==='DB'&&(b.id??b.database_id)===db));
+          const read=async sql=>(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql,params:[]})}))[0].results;
+          const qa=JSON.parse(fs.readFileSync('wrangler.staging.example.json','utf8'));
+          const staging=(await cf('/workers/scripts/'+qa.name+'/settings')).bindings.find(b=>b.type==='d1'&&b.name==='MENU_STAGING_DB');
+          const qaId=staging?.id??staging?.database_id;
+          for(const [target,database] of [['production',db],['staging',qaId]]){
+           if(target==='staging')assert.ok(database&&database!==db&&database===qa.d1_databases[0].database_id);
+           const query=async sql=>(await cf('/d1/database/'+database+'/query',{method:'POST',body:JSON.stringify({sql,params:[]})}))[0].results;
+           const rows=await query(`SELECT revision, json_extract(j.value,'$[7]') AS pack, json_extract(j.value,'$[3]') AS volume, json_extract(j.value,'$[9]') AS basis, (SELECT count(*) FROM json_each(json_extract(m.payload,'$[0]')) h WHERE lower(h.value)='sku' AND CAST(json_extract(j.value,'$['||h.key||']') AS TEXT)='200025') AS sku FROM po_master_snapshots m,json_each(m.payload) j WHERE dataset='ingredients' AND CAST(json_extract(j.value,'$[0]') AS TEXT)='974' AND lower(json_extract(j.value,'$[1]')) LIKE '%sambuca%'`);
+           console.log('PACKCHECK',target,rows.length,rows.map(r=>[Number(r.revision),Number(r.pack),Number(r.volume),Number(r.sku),['Single','Pack'].includes(r.basis)?r.basis:'other']));
+           const counts=await query(`SELECT count(*) n, SUM(CASE WHEN json_extract(j.value,'$[3]')='Pack' THEN 1 ELSE 0 END) packs FROM po_master_snapshots m,json_each(m.payload) j WHERE dataset='po_supplier_prices' AND CAST(json_extract(j.value,'$[1]') AS TEXT)='974'`);
+           console.log('PACKRATES',target,Number(counts[0].n),Number(counts[0].packs));
+           const audits=await query(`SELECT revision,before_json,after_json FROM po_master_audit WHERE dataset='ingredients' AND record_key='974' ORDER BY revision DESC LIMIT 10`);
+           console.log('PACKAUDIT',target,audits.length,audits.filter(r=>{const a=JSON.parse(r.before_json||'null'),b=JSON.parse(r.after_json||'null');return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&Number(a[7])===700&&Number(b[7])===1&&a.every((x,i)=>i===7||x===b[i])}).map(r=>Number(r.revision)));
+          }
+          NODE
