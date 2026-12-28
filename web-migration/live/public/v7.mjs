@@ -120,7 +120,7 @@ export async function venueGrid(root,api,open,settings){
  }
  search.oninput=draw;
  act(bar,'Save changes',async()=>{
-  if(!dirty.size||dirty.size>40)throw Error('Select 1–40 edited venues per save.');
+  if(!dirty.size)throw Error('Make a change before saving.');
   const changes=[...dirty].map(v=>{
    const old=data.find(x=>x.venueId===v.venueId),n=Math.ceil(v.capacity/100),bands=[],bandInputs=[];
    const caps=(v.standingCapacity??null)!==(old.standingCapacity??null)||(v.sittingCapacity??null)!==(old.sittingCapacity??null);
@@ -133,13 +133,14 @@ export async function venueGrid(root,api,open,settings){
    }
    return {venueId:v.venueId,venue:v.venue,rev:v.rev,status:'Ready',mode:v.mode,capacity:v.capacity,bands,bandInputs,library:v.library,...(caps?{capacities:{standingCapacity:v.standingCapacity??null,sittingCapacity:v.sittingCapacity??null},wasStanding:old.standingCapacity??null,wasSitting:old.sittingCapacity??null,capacityOnly}:{})}
   });
+  if(changes.length+2*changes.filter(c=>c.capacities).length>100)throw Error('Save fewer capacity updates together. Each capacity update includes two additional checks.');
   if(!confirm('Publish changes to '+changes.length+' venues?\n'+changes.map(x=>x.venue).join(', ')))return;
   wrap.inert=bar.inert=true;
   try{await api('saveVenueRates',{changes});host.replaceChildren();node(host,'p','Saved. Refreshing rates…');await venueGrid(host.parentElement,api,open,settings);host.remove();await open(changes[0])}finally{wrap.inert=bar.inert=false}
  }).className='primary';draw()
 }
 export function bookingFields(x,field,select,fields){
- return '<h3>02 · Package & service</h3>'+fields(field("bookingPackage","Menu package",x.bookingPackage||"","text",'maxlength="100" list="v7packages" placeholder="Choose or enter package"')+select("roomBilling","Room hire",[["Included","Included"],["Charge separately","Charge separately"]],x.roomBilling||"Included"))+'<datalist id="v7packages"><option>Punjabi menu</option><option>Gujarati menu</option><option>Bespoke</option></datalist><small>Choose drinks by session. Select individual items later in Bar, the client portal or the order.</small>'
+ return '<h3>02 · Package & service</h3>'+fields(field("bookingPackage","Menu package",x.bookingPackage||"","text",'maxlength="100" list="v7packages" placeholder="Choose or enter package"')+select("roomBilling","Room hire",[["Included","Included"],["Charge separately","Charge separately"]],x.roomBilling||"Included")+field('bookingRoom','Room rate',x.bookingRoom||'','text','list="v7rooms" maxlength="100" placeholder="Select a venue room"'))+'<datalist id="v7rooms"></datalist>'+'<datalist id="v7packages"><option>Punjabi menu</option><option>Gujarati menu</option><option>Bespoke</option></datalist><small>Choose drinks by session. Select individual items later in Bar, the client portal or the order.</small>'
 }
 export function sessionFields(s,select,E,field){
  const options=a=>a.map(k=>[k,k||'Choose service']);
@@ -160,13 +161,20 @@ export function bookingReview(form,x,api,rights){
  const calc=()=>{
   const peak=Math.max(0,...Array.from(form.querySelectorAll('[name=sessionPax]'),e=>+e.value||0));
   amount.textContent=peak+' peak guests';
-  if(peak&&rate?.capacity)amount.textContent+=peak>rate.capacity?' · Above pricing limit':' · '+cash(rate.bands[Math.ceil(peak/100)-1]*(rate.mode==='guest'?peak:1))+' venue estimate incl. VAT';
+  const room=form.elements.bookingRoom,extra=form.elements.roomBilling.value==='Charge separately';
+  if(room)room.closest('label').hidden=!extra;
+  if(peak&&rate?.capacity){
+   if(peak>rate.capacity){amount.textContent+=' · Above pricing limit';return}
+   const a=extra&&rate.library?.find(v=>v.group===2&&v.name===room?.value&&['fixed','room'].includes(v.unit));
+   const estimate=rate.bands[Math.ceil(peak/100)-1]*(rate.mode==='guest'?peak:1)+(a?a.price+(a.inc?0:Math.round(a.price*a.tax/10000)):0);
+   amount.textContent+=' · '+cash(estimate)+(a?' venue + 1 room':' venue')+' incl. VAT'+(extra&&!a?' · Room unpriced':'')+' · Estimate only'
+  }
  };
  const getRate=async()=>{
-  const id=form.elements.venue.value;if(id===venue)return;venue=id;rate=null;form.querySelector('#v7packages').replaceChildren(new Option('Bespoke','Bespoke'));calc();
+  const id=form.elements.venue.value;if(id===venue)return;if(venue!==undefined&&form.elements.bookingRoom)form.elements.bookingRoom.value='';venue=id;rate=null;form.querySelector('#v7rooms')?.replaceChildren();form.querySelector('#v7packages').replaceChildren(new Option('Bespoke','Bespoke'));calc();
   if(!id||id==='__new_venue__'||!rights.intro)return;
   try{const r=await api('/api/sales',{action:'rates',venueId:id});if(venue!==id||!form.isConnected)return;rate=r;
-   for(const a of r.library||[])if(a.group===0)form.querySelector('#v7packages').append(new Option(a.name,a.name));
+   for(const a of r.library||[])if(a.group===2)form.querySelector('#v7rooms')?.append(new Option(a.name,a.name));else if(a.group===0)form.querySelector('#v7packages').append(new Option(a.name,a.name));
    calc()
   }catch{}
  };
@@ -176,14 +184,15 @@ export function bookingReview(form,x,api,rights){
   reset();form.addEventListener('submit',e=>{
    if(review)return;e.preventDefault();e.stopImmediatePropagation();
    const v=form.elements.venue,summary=node(form,'div','','v7notice v7review');
-   actions.before(summary);summary.textContent=[form.elements.date.value,v.selectedOptions[0]?.textContent,form.elements.title.value,form.elements.bookingPackage.value,form.elements.roomBilling.value,...Array.from(form.querySelectorAll('[name=sessionName]'),(n,i)=>n.value+' '+form.querySelectorAll('[name=sessionTime]')[i].value+' · '+form.querySelectorAll('[name=sessionStyle]')[i].value+' · '+form.querySelectorAll('[name=sessionPax]')[i].value+' guests · '+form.querySelectorAll('[name=sessionPack]')[i].value)].filter(Boolean).join(' / ');
+   actions.before(summary);summary.textContent=[form.elements.date.value,v.selectedOptions[0]?.textContent,form.elements.title.value,form.elements.bookingPackage.value,form.elements.roomBilling.value,form.elements.roomBilling.value==='Charge separately'?form.elements.bookingRoom?.value:'',amount.textContent,...Array.from(form.querySelectorAll('[name=sessionName]'),(n,i)=>n.value+' '+form.querySelectorAll('[name=sessionTime]')[i].value+' · '+form.querySelectorAll('[name=sessionStyle]')[i].value+' · '+form.querySelectorAll('[name=sessionPax]')[i].value+' guests · '+form.querySelectorAll('[name=sessionPack]')[i].value)].filter(Boolean).join(' / ');
    review=true;submit.textContent='Confirm & save';summary.scrollIntoView({block:'nearest'})
   },true)
  }
  calc();getRate()
 }
 export function calendarBadges(e,progress,role,status,html){
- const p=progress?.planningReadiness,pc=p?.progressPercent??p?.percent;
+ const p=progress?.planningReadiness,values=(p?.sections||progress?.sections||[]).filter(s=>s.state!=='na').map(s=>s.state==='complete'||s.status==='Complete'?100:s.percent??0);
+ const pc=p?.progressPercent??p?.percent??(values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):null);
  const badge=(name,value,tone)=>'<span class="v7chip" data-tone="'+tone+'">'+html(name+' '+value)+'</span>';
  const tone=n=>n===100?'ok':n>=70?'info':n>0?'warn':'bad';
  let result=badge('Sheet',pc==null?'—':pc+'%',pc==null?'neutral':tone(pc));
@@ -191,7 +200,7 @@ export function calendarBadges(e,progress,role,status,html){
  if(role==='Planner'||role==='OPM')for(const [id,label] of [['food','Menu'],['drinks','Bar']]){
   const m=progress?.sections?.find(x=>x.id===id),a=p?.sections?.find(x=>x.id===id);
   if(!a&&!m)continue;
-  const v=a?.progressPercent??a?.percent??(m?.status==='Complete'?100:null);
+  const v=a?.state==='na'?null:a?.state==='complete'?100:a?.progressPercent??a?.percent??(m?.status==='Complete'?100:null);
   result+=badge(label,v==null?m?.status||'—':v+'%',v==null?'warn':tone(v))
  }
  return '<span class="v7badges">'+result+'</span>'

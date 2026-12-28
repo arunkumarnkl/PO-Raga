@@ -188,6 +188,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   venueId:key(x.venueId),...(x.brideName||old?.brideName?{brideName:txt(x.brideName??old?.brideName,90)}:{}),...(x.groomName||old?.groomName?{groomName:txt(x.groomName??old?.groomName,90)}:{}),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
   ...(x.bookingPackage||old?.bookingPackage?{bookingPackage:txt(x.bookingPackage??old?.bookingPackage,100)}:{}),
+  ...(x.bookingRoom||old?.bookingRoom?{bookingRoom:txt(x.bookingRoom??old?.bookingRoom,100)}:{}),
   ...(x.roomBilling||old?.roomBilling?{roomBilling:select(x.roomBilling??old?.roomBilling,["Included","Charge separately"],"Included")}:{}),
   hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks"),...(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.sessionTime)?{sessionTime:v.sessionTime}:{}),...(normalizeSessionService(v,old?.sessions?.find(m=>M.norm(m.name)===M.norm(v.name)))||bad("Invalid meal service selection."))})),v=>M.norm(v.name)),
   ...(x.cclg||old?.cclg?{cclg:cleanOrder(x.cclg??old.cclg)}:{}),

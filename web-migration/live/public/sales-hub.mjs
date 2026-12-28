@@ -159,7 +159,7 @@ export function installSales({call,profile,show,root}){
     const journal=async(kind,detail='',next='')=>{await api('journal',{id:r.id,rev:r.rev,kind,detail,due:next});await refresh()};
     const t=await api('timeline',{id:r.id});
     if(assign)button(d,'Discount approvals',()=>approvalProfile(drawer('Booking settings'),api,{booking:r.id},r.client,r.amount||0));
-    if(t.pricing?.route)add(d,'p','Suggested review · '+t.pricing.route.step+' → Director sign-off');
+    if(t.pricing?.route)add(d,'p','Suggested review · '+(t.pricing.route.step==='Director'?'':t.pricing.route.step+' → ')+'Director sign-off');
     if(t.pricing?.reasons?.length){
      add(d,'h4','Director review required');for(const message of t.pricing.reasons)add(d,'p',message,'shWarn');
      if(t.pricing.reason)add(d,'p',t.pricing.reason);
@@ -240,6 +240,7 @@ export function installSales({call,profile,show,root}){
     };
     venues.onchange=()=>choose().catch(e=>alert(e.message));
     if(init.canManageRates){
+     venues.closest('label').hidden=true;
      const area=document.createElement('div');bar.after(area);
      await venueGrid(area,api,async v=>{venues.value=v.venueId;await choose();panel.scrollIntoView({block:'nearest'})},v=>approvalProfile(drawer('Venue settings'),api,{venueId:v.venueId},v.venue))
     }

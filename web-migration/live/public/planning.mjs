@@ -394,7 +394,7 @@ function editEvent(existing) {
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>v.id===x.venueId||!v.archived&&(!v.temporary||v.registered))),...(!existing?[["__new_venue__","New / one-time venue"]]:[])];
   const body='<h3>01 · Booking</h3>'+fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
-   field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
+   field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Client / event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
    field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Co-Ordinator",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
    select("dayContact","Contact on the day · choose Co-Ordinator",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
@@ -413,7 +413,7 @@ function editEvent(existing) {
     const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
     const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
     Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),eventType:val(f,"eventType"),brideName:val(f,"brideName"),groomName:val(f,"groomName"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
-      dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),bookingPackage:val(f,"bookingPackage"),roomBilling:val(f,"roomBilling"),sessions,extras});
+      dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),bookingPackage:val(f,"bookingPackage"),roomBilling:val(f,"roomBilling"),bookingRoom:val(f,"bookingRoom"),sessions,extras});
     if(!existing){
    const choice=val(f,"event-plan");
    if(newVenue){x.planId=choice==="auto"?"":choice;return store("Event and venue saved.",true,false,{event:x,newVenue,autoPlan:choice==="auto"});}

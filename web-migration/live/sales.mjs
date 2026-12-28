@@ -284,7 +284,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   }
   if(pipeline&&!client&&['rates','saveRates','saveStudioLibrary','savePriceBook','exportPriceBook','allVenueRates','saveVenueRates'].includes(action)){
    check(sales,'Sales access required',403);
-   const profiles=(await options(action==='allVenueRates'&&!!supervisor)).venues;
+   const profiles=(await options((action==='allVenueRates'||action==='saveVenueRates')&&!!supervisor)).venues;
    await db.prepare('CREATE TABLE IF NOT EXISTS sales_venue_rates(venue TEXT,rev INTEGER,actor TEXT,at TEXT,data TEXT,PRIMARY KEY(venue,rev))').run();
    function validatedRate(x,saved,action,name){
    const {capacity,mode,bands}=action==='saveStudioLibrary'?saved:x;
@@ -337,7 +337,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
       check(change.wasStanding===(v.standingCapacity??null)&&change.wasSitting===(v.sittingCapacity??null),'Venue capacity changed. Refresh first.',409);
       check(/^[a-z0-9_-]+$/i.test(id),'Check venue reference');
       const path='$.venueProfiles."'+id+'"';
-      writes.push(sql("UPDATE weekly_planning_state SET payload=json_set(payload,?,json_patch(COALESCE(json_extract(payload,?),'{}'),json(?))),revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND json_extract(payload,?) IS ? AND json_extract(payload,?) IS ?",path,path,JSON.stringify(change.capacities),actor,path+'.standingCapacity',change.wasStanding,path+'.sittingCapacity',change.wasSitting));
+      writes.push(sql("UPDATE weekly_planning_state SET payload=json_set(payload,?,json_patch(COALESCE(json_extract(payload,?),'{}'),json(?))),revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND json_extract(payload,?) IS ? AND json_extract(payload,?) IS ?",path,path,JSON.stringify({standingCapacity,sittingCapacity}),actor,path+'.standingCapacity',change.wasStanding,path+'.sittingCapacity',change.wasSitting));
       writes.push(sql("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('stale') END"));
       if(change.capacityOnly)continue;
      }
