@@ -218,6 +218,8 @@ async function reviewedMixerSupplierPlan(env,record){
  }
  return {requestId,tasks,blockers:plan.blockers,directMail:routes.directMail};
 }
+// This remains true after expiry. Only a matching restore reactivates the record.
+const recycledOrder="EXISTS(SELECT 1 FROM ops_operations_audit a WHERE a.record_type='event-removal' AND a.action='archived' AND json_extract(a.payload,'$.order')=po_orders.id AND NOT EXISTS(SELECT 1 FROM ops_operations_audit r WHERE r.record_type=a.record_type AND r.record_id=a.record_id AND r.action='restored'))";
 export async function historyRoute(request,env,session,csrfOkay){
  if(!can(session,"orders"))return refuse("ROLE_FORBIDDEN",403);
  // The Worker routes /api/po/orders; remove only the leading api segment before matching.
@@ -235,15 +237,16 @@ export async function historyRoute(request,env,session,csrfOkay){
   const admin=session.role==="Admin"||session.finance,status=url.searchParams.get("deleted")==="1"?"Cancelled":"Draft";
   const venue=(url.searchParams.get("venue")||"").trim();
   if(venue.length>180)return refuse("INVALID_ARCHIVE_VENUE",422);
-  const where=(admin?"WHERE status=? ":"WHERE created_by=? AND status=? ")+(planner?"AND "+plannerOrderScopeSQL+" ":"");
+  const statusClause=status==="Draft"?"status=? AND NOT "+recycledOrder:"(status=? OR "+recycledOrder+")";
+  const where=(admin?"WHERE ":"WHERE created_by=? AND ")+statusClause+" "+(planner?"AND "+plannerOrderScopeSQL+" ":"");
   const scope=admin?[status]:[session.id,status,...(planner?[planner.id,planner.planner_contact_id||""]:[])];
-  const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at FROM po_orders "+where+(venue?"AND venue COLLATE NOCASE = ? ":"")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
+  const query="SELECT id,po_number,created_by,event_name,event_date,venue,status,revision,created_at,updated_at,(SELECT event_id FROM weekly_planning_po_links WHERE order_id=po_orders.id) AS linked_event,"+recycledOrder+" AS recycled FROM po_orders "+where+(venue?"AND venue COLLATE NOCASE = ? ":"")+"ORDER BY event_date DESC, venue COLLATE NOCASE, id LIMIT 101 OFFSET ?";
   const [page,facets]=await Promise.all([
    env.DB.prepare(query).bind(...scope,...(venue?[venue]:[]),offset).all(),
    url.searchParams.get("facets")==="1"?env.DB.prepare("SELECT DISTINCT venue COLLATE NOCASE AS venue FROM po_orders "+where+"ORDER BY venue COLLATE NOCASE").bind(...scope).all():null
   ]);
   const rows=page.results||[];
-  return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
+  return send({ok:true,orders:rows.slice(0,100).map(r=>({...display(r),...(r.linked_event?{eventLink:r.linked_event}:{}),...(r.recycled?{eventHistory:true}:{})})),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
  }
  if(segments.length===2&&method==="POST"){
   let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422,e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.details:undefined);}
@@ -290,7 +293,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  if(!record)return refuse("NOT_FOUND",404);
  if(!owns(record,session))return refuse("ROLE_FORBIDDEN",403);
  if(planner&&!await plannerMayAccessLinkedPO(env.DB,planner,id))return refuse("ROLE_FORBIDDEN",403);
- if(method!=="GET"&&await env.DB.prepare("SELECT 1 FROM ops_event_removal_archive WHERE po_id=? AND restored_at IS NULL").bind(id).first())return refuse("EVENT_ARCHIVED_RESTORE_FIRST",409);
+ if(method!=="GET"&&await env.DB.prepare("SELECT 1 FROM ops_event_removal_archive WHERE po_id=? AND restored_at IS NULL UNION ALL SELECT 1 FROM po_orders WHERE id=? AND "+recycledOrder).bind(id,id).first())return refuse("EVENT_ARCHIVED_RESTORE_FIRST",409);
  // The linked amendment has been released, but its supplier changes must still be reviewed and reissued. Prevent ordinary edits or dispatch from bypassing that review.
  const reissueHeld=await mixerReissueHeld(env.DB,record);
  if(segments.length===4&&segments[3]==="mixer-reissue"&&["GET","POST"].includes(method)){

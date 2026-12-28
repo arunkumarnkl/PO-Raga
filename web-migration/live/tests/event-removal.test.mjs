@@ -316,3 +316,71 @@ test("single permanent removal requires explicit confirmation, matching snapshot
  await assert.rejects(purge(),/CONFLICT/);
  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM ops_operations_audit WHERE action='purged'").get().n,1);
 });
+async function scoped(f,scope){
+ const rec=f.state(),event=rec.data.events[0],info=await inspectEventRemoval(f.db,rec,event,false);
+ const preview=publicRemovalPreview(info);
+ const data=await archiveEventRemoval(f.db,rec,event,info,{revision:rec.revision,token:preview.token,scope,keepEvent:scope!=="event",selected:scope==="event"?[]:[scope],confirm:true},"actor");
+ return f.sqlite.prepare("SELECT * FROM ops_event_removal_archive WHERE restored_at IS NULL AND json_extract(venue_json,'$.bin.scope')=?").get(scope);
+}
+for(const order of [["sheet","po"],["po","sheet"]])test("independent recovery in order "+order,async()=>{
+ const f=fixture(),original=f.row("po_orders");
+ const sheet=await scoped(f,"sheet");
+ assert.equal(f.row("ops_event_sheet"),undefined);
+ assert.equal(f.row("ms_events").status,"archived");
+ assert.deepEqual(f.row("po_orders"),original);
+ assert.equal(sheet.po_id,null);
+ const po=await scoped(f,"po");
+ assert.equal(f.row("po_orders").status,"Cancelled");
+ assert.equal(po.sheet_json,null);
+ for(const k of order)await restoreEventRemoval(f.db,f.state(),{sheet,po}[k],"actor");
+ assert.equal(f.row("ops_event_sheet").payload,JSON.stringify(f.payload));
+ assert.equal(f.row("ms_events").status,"draft");
+ assert.equal(f.row("po_orders").status,"Draft");
+ assert.deepEqual(f.state().data.events,[f.event]);
+});
+test("sheet scope archives multiple designs without changing issued or posted records",async()=>{
+ const f=portalFixture();
+ f.sqlite.exec("UPDATE ops_event_sheet SET status='Final',client_approved_at=123;INSERT INTO ms_events VALUES('design2','e1','approved',2,'{}',0);INSERT INTO po_supplier_mail VALUES('po1');INSERT INTO ops_finance_ledger VALUES('e1')");
+ const before=f.row("po_orders"),row=await scoped(f,"sheet");
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM ms_events WHERE status='archived'").get().n,2);
+ assert.deepEqual(f.row("po_orders"),before);
+ assert.ok(f.row("ops_finance_ledger"));
+ await restoreEventRemoval(f.db,f.state(),row,"actor");
+ assert.equal(f.row("ops_event_sheet").client_approved_at,123);
+ assert.equal(f.sqlite.prepare("SELECT status FROM ms_events WHERE id='design2'").get().status,'approved');
+});
+test("whole scope includes all draft items and restores them",async()=>{
+ const f=fixture(),row=await scoped(f,"event");
+ assert.equal(f.state().data.events.length,0);
+ assert.equal(f.row("ms_events").status,"archived");
+ assert.equal(f.row("po_orders").status,"Cancelled");
+ assert.equal(f.row("ops_event_sheet"),undefined);
+ await restoreEventRemoval(f.db,f.state(),row,"actor");
+ assert.deepEqual(f.state().data.events,[f.event]);
+});
+test("sheet restore refuses to overwrite a replacement",async()=>{
+ const f=fixture(),arc=await scoped(f,"sheet");
+ f.sqlite.exec("INSERT INTO ops_event_sheet VALUES('e1',8,'Draft','{}',NULL,NULL,'actor',1)");
+ await assert.rejects(restoreEventRemoval(f.db,f.state(),arc,"actor"),/CONFLICT/);
+ assert.equal(f.row("ops_event_sheet").revision,8);
+});
+
+test("scoped whole event keeps issued and posted records in history and reverses visibility on restore",async()=>{
+ const f=portalFixture();
+ f.sqlite.exec("INSERT INTO po_supplier_mail VALUES('po1'); INSERT INTO ops_finance_ledger VALUES('e1')");
+ const before=f.row("po_orders"),row=await scoped(f,"event");
+ const sql=readFileSync(new URL("../po-history.mjs",import.meta.url),"utf8").match(/const recycledOrder="([^"]+)"/)[1];
+ const active=()=>f.sqlite.prepare("SELECT count(*) n FROM po_orders WHERE NOT "+sql).get().n;
+ assert.equal(active(),0);
+ assert.deepEqual(f.row("po_orders"),before);
+ assert.equal(f.row("ops_finance_ledger").event_id,"e1");
+ await restoreEventRemoval(f.db,f.state(),row,"actor");
+ assert.equal(active(),1);
+});
+test("single-order scope rejects cross-selection and sent orders",async()=>{
+ const f=fixture(),p=await f.preview();
+ await assert.rejects(archiveEventRemoval(f.db,f.rec,f.event,p,{scope:"po",selected:["po","sheet"],keepEvent:true,confirm:true,revision:2,token:p.token},"actor"),/SELECTION/);
+ f.sqlite.exec("INSERT INTO po_supplier_mail VALUES('po1')");
+ await assert.rejects(scoped(f,"po"),/SELECTION/);
+ assert.equal(f.row("po_orders").status,"Draft");
+});

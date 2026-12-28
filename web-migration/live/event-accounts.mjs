@@ -24,9 +24,15 @@ export async function accounts(db,session,role,selected='',sales=false){
  const plan=json(planning?.payload),events=plan.events||[],indexed=new Map(events.map(e=>[e.id,e]));
  const allowed=e=>!!(planner&&e?.plannerId&&e.plannerId===session.planner_contact_id);
  const links=await read(db,"SELECT id,event_id,owner,stage,rev,json_extract(data,'$.planningIds') children FROM sales_cases");
- for(const c of links)c.ids=c.children?JSON.parse(c.children):[c.event_id].filter(Boolean);
+ // Leave historical entries untouched. Suppress archived bookings only from the active list.
+ const removed=new Set((await read(db,"SELECT DISTINCT a.event_id FROM ops_operations_audit a WHERE a.record_type='event-removal' AND a.action='archived' AND json_extract(a.payload,'$.scope')='event' AND NOT EXISTS(SELECT 1 FROM ops_operations_audit r WHERE r.record_type=a.record_type AND r.record_id=a.record_id AND r.action='restored')")).map(x=>x.event_id));
+ for(const c of links){
+  const all=c.children?JSON.parse(c.children):[c.event_id].filter(Boolean);
+  c.ids=selected?all:all.filter(id=>!removed.has(id));
+  c.hidden=all.length>0&&!c.ids.length;
+ }
  const linked=new Set(links.flatMap(r=>r.ids));
- const sources=[...links.map(c=>({key:'s:'+c.id,c,e:indexed.get(c.event_id)})),...events.filter(e=>!linked.has(e.id)).map(e=>({key:'e:'+e.id,e}))];
+ const sources=[...links.filter(c=>!c.hidden).map(c=>({key:'s:'+c.id,c,e:indexed.get(c.event_id)})),...events.filter(e=>!linked.has(e.id)).map(e=>({key:'e:'+e.id,e}))];
  const visible=sources.filter(({key,c,e})=>(!selected||selected===key||e&&selected==='e:'+e.id||c?.ids.some(i=>selected==='e:'+i))&&(internal||allowed(e)||c?.ids.some(i=>allowed(indexed.get(i)))||sales&&c?.owner===session.id));
  if(selected)check(visible.length===1,'Account unavailable',404);
  if(!visible.length)return [];

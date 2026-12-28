@@ -501,7 +501,7 @@ export function mountEventDocumentPreview({shell,form,readArrival,readModel,mode
   display(sessions,'across '+rows.length+(rows.length===1?' session':' sessions'));
  };
  const choices=[["live","Live Editor"],["grid","Advanced Editor"],["split","Editor + preview"],["preview","Print Preview"]].map(([key,label])=>{const b=doc.createElement("button");b.type="button";b.textContent=label;b.dataset.eventPreviewMode=key;tools.append(b);b.onclick=()=>{mode=key;onModeChange?.(key);update();};return [key,b];});
- if(canRemove){const b=doc.createElement("button");b.type="button";b.className="ops-event-remove-action";b.dataset.opsAction="event-workspace-task:remove-event";b.textContent="Remove event / sheet";b.title="Review event removal and choose linked drafts to archive";tools.append(b);}
+ if(canRemove){const b=doc.createElement("button");b.type="button";b.className="ops-event-remove-action";b.dataset.opsAction="event-workspace-task:remove-event";b.textContent="Recycle sheet / PO / event";b.title="Select the sheet and designs, one purchase order, or the entire event";tools.append(b);}
  divider.className="ops-event-preview-divider";divider.tabIndex=0;divider.setAttribute("role","separator");divider.setAttribute("aria-orientation","vertical");divider.setAttribute("aria-label","Resize Event Sheet preview");divider.title="Drag to resize · arrow keys adjust · double-click resets";
  shell.before(tools);shell.append(divider,aside);let section="",timer=0,last="",ratio=Number.isFinite(previewFraction)?previewFraction:.43,available=0,min=340,max=340,width=340;
  const eligible=()=>!["menu","floor","prints","other","finance","client","tasting","client-portal","approval-department-handover"].includes(section);

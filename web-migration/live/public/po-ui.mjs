@@ -1714,15 +1714,20 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
  async function archiveChange(item,action,button){
   const purge=action==="purge",cancel=action==="cancel",path=archivePath(item);
   if(purge&&!window.confirm("Permanently delete "+item.number+" and its revision history? This cannot be undone."))return;
-  if(cancel&&!window.confirm("Move "+item.number+" to Deleted POs? You can restore it later."))return;
+  const linked=cancel&&item.eventLink;
+  if(cancel&&!window.confirm(linked?"Move only "+item.number+" to Event Planning → Recycle Bin for 30 days? The booking and other orders will stay.":"Move "+item.number+" to Deleted POs? You can restore it later."))return;
   button.disabled=true;const lookup=lookupSerial;
   try{
-   await call(path+"/"+action,"POST",{expectedRevision:item.revision});
+   if(linked){
+    const url="/api/planning/event-removal/"+encodeURIComponent(linked),p=await call(url);
+    if(p.blockers.length||p.orderId!==item.id||p.orderRevision!==item.revision||!p.individual?.some(x=>x.key==="po"))throw Error("This order is protected or changed. Review the event in Planning.");
+    await call(url,"POST",{scope:"po",selected:["po"],keepEvent:true,confirm:true,revision:p.revision,token:p.token});
+   }else await call(path+"/"+action,"POST",{expectedRevision:item.revision});
    if(lookup===lookupSerial&&!$("po-history").hidden){
     if(archiveItem?.id===item.id)clearArchivePreview();
     await loadHistory(true);
    }
-   say(purge?"PO permanently deleted.":cancel?"PO moved to Deleted POs.":"PO restored to Stored POs.",true);
+   say(linked?"PO moved to Event Planning → Recycle Bin.":purge?"PO permanently deleted.":cancel?"PO moved to Deleted POs.":"PO restored to Stored POs.",true);
   }catch(e){say(e.message);}
   finally{button.disabled=false;}
  }
@@ -1837,7 +1842,8 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    button.dataset.orderId=item.id;button.setAttribute("aria-pressed",String(archiveItem?.id===item.id));
    if(item.eventName!==item.venue)button.title=item.eventName;
    row.append(button);
-   if(permitted("orders","delete")){
+   if(item.eventHistory)row.append(el("small","Archived · see Planning Recycle Bin"));
+   else if(permitted("orders","delete")){
     const label=showDeleted?"Restore":"Delete";
     const archive=archiveButton(label,()=>archiveChange(item,showDeleted?"restore":"cancel",archive));
     archive.setAttribute("aria-label",label+" "+item.number);row.append(archive);

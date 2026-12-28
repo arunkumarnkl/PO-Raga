@@ -4,7 +4,7 @@ import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
-import {openBookings,reviewBookings,duplicateHints,eventRegister,allocationOptions,binButton,binForm,binList,bindPurge,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
+import {openBookings,reviewBookings,duplicateHints,eventRegister,allocationOptions,binButton,binForm,removalScope,binList,bindPurge,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,writeDocumentView,poProgress} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
@@ -223,14 +223,13 @@ async function reviewEventRemoval(e){
   const intro='<p><strong>'+html(eventLabel(e))+'</strong></p>';
   if(preview.blockers.length){show("Event removal blocked",intro+'<p>These linked records prevent removal. Nothing was deleted.</p><div class="bin-options bin-blockers">'+preview.blockers.map(b=>'<p>'+html(b)+'</p>').join("")+'</div>'+button("Close","close"));return;}
   form("Move to Recycle Bin",intro+binForm(preview,html),async f=>{
-   const selected=f.getAll("selection"),keepEvent=!f.has("event");
-   if(keepEvent&&!selected.length)return failure("Select at least one draft or the event.");
-   if(selected.includes("sheet")&&selected.includes("files"))return failure("Choose the Event Sheet or only its attachment references.");
+   const {scope,selected,keepEvent}=removalScope(preview,f.get("scope"));
+   if(!keepEvent&&!confirm("Move the entire event and linked records to the Recycle Bin?"))return;
    busy=true;
-   try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,selected,keepEvent,confirm:true});load(saved,state.selected);close();await renderSelected();say("Moved to Recycle Bin for 30 days.");changes?.postMessage("planning-updated");}
+   try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,scope,selected,keepEvent,confirm:true});load(saved,state.selected);close();await renderSelected();say("Moved to Recycle Bin for 30 days.");changes?.postMessage("planning-updated");}
    catch(error){failure(removalError(error));}finally{busy=false;}
   },{save:"Move to bin"});
-  binForm(null,null,$("active-form"));
+
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
 let removedRevision,removedNumberReviews=new Map();
@@ -245,7 +244,7 @@ async function removedEvents(){
 }
 async function restoreRemovedEvent(id){
  const review=removedNumberReviews.get(id);
- const message=review?"Event "+review.no+" is also used on a different date. Restore "+review.date+" and its selected drafts with the original number? Other events will remain unchanged.":"Restore this event and the selected linked drafts?";
+ const message=review?"Event "+review.no+" is also used on a different date. Restore "+review.date+" and its selected drafts with the original number? Other events will remain unchanged.":"Restore this Recycle Bin entry?";
  if(busy||!window.confirm(message))return;
  busy=true;
  try{const saved=await api(removalURL+"/"+encodeURIComponent(id)+"/restore",{revision:removedRevision,confirm:true,...(review?{keepDifferentDateNumber:true}:{})});load(saved,state.selected);close();await renderSelected();say("Event restored. Review linked drafts before use.");changes?.postMessage("planning-updated");}
@@ -1085,17 +1084,17 @@ async function recyclePicked(rows){
  try{
   for(const e of rows){
    const p=await api(url(e));
-   if(p.blockers.length)throw Error(eventLabel(e)+" · "+p.blockers.join(" · "));
+   if(!p.complete||p.blockers.length)throw Error(eventLabel(e)+" · "+p.blockers.join(" · "));
    checked.push({e,p});
   }
-  form("Review "+rows.length+" events for recycling","<p>Entire events and packages will move to the Recycle Bin for 30 days. Sent orders remain active. Restored client links must be reissued. Each event is processed separately.</p>"+checked.map(({e,p})=>"<p><b>"+html(eventLabel(e))+"</b> "+html(p.linkWarning)+"</p>").join(""),async()=>{
+  form("Review "+rows.length+" events for recycling","<p>Archive bookings, sheets, designs, orders and accounts for 30 days. Issued and posted history stays. Restored client links must be reissued. Each event is processed separately.</p>"+checked.map(({e,p})=>"<p><b>"+html(eventLabel(e))+"</b> "+html(p.linkWarning)+"</p>").join(""),async()=>{
    if(busy)return;
    busy=true;let done=0,message="";
    try{
     for(const {e,p} of checked){
      const latest=await api(url(e));
      if(latest.revision!==revision||latest.fingerprint!==p.fingerprint||latest.blockers.length||latest.wholeOnly!==p.wholeOnly)throw Error("Event changed. Review the remaining events again.");
-     const saved=await api(url(e),{revision:latest.revision,token:latest.token,keepEvent:false,selected:[],confirm:true});
+     const saved=await api(url(e),{revision:latest.revision,token:latest.token,...removalScope(latest,"event"),confirm:true});
      load(saved,state.selected);done++;
     }
    }catch(err){message=removalError(err)}

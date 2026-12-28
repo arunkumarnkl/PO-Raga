@@ -174,6 +174,7 @@ async function settings(request,db,session,csrfOkay,readOnly=false){
   .filter(([,v])=>!denied(session,v.permission)).map(([key,v])=>({key,...v,canEdit:!readOnly&&!denied(session,v.permission,"edit")}))});
 }
 // Legacy menu deletion is reversible and never touches a linked, approved or client-reviewed record.
+const removedBooking="EXISTS(SELECT 1 FROM ops_operations_audit a WHERE a.record_type='event-removal' AND a.event_id=ms_events.planning_event_id AND a.action='archived' AND json_extract(a.payload,'$.scope')='event' AND NOT EXISTS(SELECT 1 FROM ops_operations_audit r WHERE r.record_type=a.record_type AND r.record_id=a.record_id AND r.action='restored'))";
 const legacyMenuGuard="COALESCE(json_extract(event_json,'$.kind'),'') <> 'po-raga-unified-designer-draft-v1'";
 const isolatedLegacyMenu="planning_event_id IS NULL AND NOT EXISTS(SELECT 1 FROM ms_client_links l WHERE l.menu_event_id=ms_events.id) AND NOT EXISTS(SELECT 1 FROM ms_design_submissions d WHERE d.menu_event_id=ms_events.id)";
 const restorableLegacyMenu="EXISTS(SELECT 1 FROM ms_audit_log a WHERE a.menu_event_id=ms_events.id AND a.action='historical-draft-archived' AND json_extract(a.details_json,'$.revision')=ms_events.revision)";
@@ -272,7 +273,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
   if(path==="/api/menu/admin/events"&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
    const url=new URL(request.url),q=safe(url.searchParams.get("q")||"",90),archived=url.searchParams.get("archived")==="1";
-   const list=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at,CASE WHEN status='draft' AND "+isolatedLegacyMenu+" THEN 1 ELSE 0 END AS can_archive,CASE WHEN status='archived' AND "+isolatedLegacyMenu+" AND "+restorableLegacyMenu+" THEN 1 ELSE 0 END AS can_restore FROM ms_events WHERE "+legacyMenuGuard+" AND "+(archived?"status='archived'":"status<>'archived'")+" AND (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
+   const list=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at,CASE WHEN status='draft' AND "+isolatedLegacyMenu+" THEN 1 ELSE 0 END AS can_archive,CASE WHEN status='archived' AND "+isolatedLegacyMenu+" AND "+restorableLegacyMenu+" THEN 1 ELSE 0 END AS can_restore FROM ms_events WHERE "+legacyMenuGuard+" AND "+(archived?"(status='archived' OR "+removedBooking+")":"status<>'archived' AND NOT "+removedBooking)+" AND (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
      .bind(q,"%"+q+"%","%"+q+"%").all();
    return response({ok:true,events:list.results||[],legacyData:true,unmapped:true,readOnly:true,archiveAccess:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","delete"),restoreAccess:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","edit")});
   }

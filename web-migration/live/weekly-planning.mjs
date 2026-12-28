@@ -1647,12 +1647,20 @@ export async function planningRoute(request,env,session,csrfOkay,access){
    if(method==="POST")await expireEventBin(db);
    const info=await inspectEventRemoval(db,rec,event,admin);
    if(await db.prepare("SELECT 1 FROM ops_event_removal_archive WHERE event_id=? AND restored_at IS NULL AND "+currentBin).bind(id).first())info.blockers.push("Restore the existing Recycle Bin entry before removing more items from this event.");
-   if(equipment.some(k=>event[k]&&!permitted(k)))info.blockers.push("An administrator with PO delete permission must review equipment drafts.");
+   const reserved=new Set((await db.prepare("SELECT event_id FROM ops_event_removal_archive WHERE restored_at IS NULL AND event_id IN (?,?,?,?,?,?) AND "+currentBin).bind(...["sheet","po",...equipment].map(k=>id+":"+k)).all()).results.map(r=>r.event_id));
+   const complete=(!info.protectedCount||admin||access.role==="GM")&&info.choices.every(c=>permitted(c.key))&&(!info.menus.length||permitted("menu"))&&(!info.po||permitted("po"));
+   const individual=info.choices.filter(c=>!reserved.has(id+":"+c.key)&&permitted(c.key)&&["sheet","po",...equipment].includes(c.key)&&(!info.protectedCount||admin)&&
+    !(equipment.includes(c.key)&&(event[c.key]?.finalised||event[c.key]?.deliveries?.some(d=>d.sent||d.issued||d.status==="Sent")))&&
+    !(c.key==="po"&&(info.poIssued||!info.po)));
    info.choices=info.choices.filter(c=>permitted(c.key));
-   if(method==="GET")return json({ok:true,...publicRemovalPreview(info)});
+   if(method==="GET")return json({ok:true,...publicRemovalPreview(info),individual,complete,...(individual.some(x=>x.key==="po")?{orderId:info.po.order_id,orderRevision:info.po.revision}:{})});
    const input=await request.json();
    if(input?.eventView&&!eventViewAccess(session,access.role))return fail("ROLE_FORBIDDEN",403);
    if(Array.isArray(input?.selected)&&input.selected.some(k=>!permitted(k)))return fail("ROLE_FORBIDDEN",403);
+   if(!input?.scope)return fail("EVENT_REMOVAL_PREVIEW_CHANGED",409);
+   if(input.scope!=="event"){
+    if(!individual.some(c=>c.key===input.scope))return fail("ROLE_FORBIDDEN",403);
+   }else if(!complete)return fail("ROLE_FORBIDDEN",403);
    return response(await archiveEventRemoval(db,rec,event,info,input,session.id));
   }catch(e){return fail(/^EVENT_|^INVALID_EVENT_REMOVAL/.test(e.message)?e.message:"EVENT_REMOVAL_SCHEMA_REVIEW",409);}
  }

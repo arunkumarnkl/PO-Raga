@@ -61,38 +61,28 @@ export function renderEventFolder({folderSearch,folderEventId,folderYear="",fold
 const equipmentKeys=["cclg","linen","furniture","ice"];
 const binNames={sheet:"Event Sheet",files:"Floor plans",menu:"Menu",po:"Drinks PO",cclg:"CCLG PO",linen:"Linen PO",furniture:"Furniture PO",ice:"Ice PO",finance:"Finance drafts"};
 export function binButton(e,html){
- const title="Delete event or drafts · "+html(e.no||e.id);
+ const title="Recycle event, sheet or individual order · "+html(e.no||e.id);
  return '<button type="button" class="quiet" data-op="remove" data-id="'+html(e.id)+'" title="'+title+'" aria-label="'+title+'"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#9c261c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>';
 }
-export function binForm(preview,html,form){
- if(form){
-  const event=form.elements.namedItem("event"),items=[...form.querySelectorAll('[name="selection"]')];
-  form.addEventListener("change",()=>{
-   for(const item of items){
-    if(equipmentKeys.includes(item.value)){
-     if(event.checked)item.checked=true;
-     item.disabled=event.checked;
-    }
-    if(item.value==="files"){
-     item.disabled=items.some(x=>x.value==="sheet"&&x.checked);
-     if(item.disabled)item.checked=false;
-    }
-   }
-  });
-  return;
- }
- if(preview.wholeOnly)return '<p>'+html(preview.linkWarning)+'</p><label><input type="checkbox" required name="event"> Entire event and approved packages · 30-day recovery</label>';
- const group=(label,keys)=>{
-  const items=preview.choices.filter(c=>keys.includes(c.key));
-  return items.length?'<fieldset><legend>'+label+'</legend>'+items.map(c=>'<label title="'+html(c.label)+'"><input type="checkbox" name="selection" value="'+html(c.key)+'"> '+html(c.key==="finance"?c.label:binNames[c.key].replace(/ PO$/,""))+'</label>').join("")+'</fieldset>':"";
+export function binForm(preview,html){
+ const option=(key,title,note)=>'<label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid #cfbc8d;border-radius:7px;margin:8px 0"><input required type="radio" name="scope" value="'+html(key)+'"><span><strong>'+html(title)+'</strong><br><small>'+html(note)+'</small></span></label>';
+ const one=c=>option(c.key,(c.key==="po"?c.label:(c.key==="sheet"?"Event Sheet + documents & designs":binNames[c.key]))+(c.key==="sheet"?"":" only"),c.key==="sheet"?"Includes documents, floor plans and Menu Studio designs. Keeps the booking, POs and finance. Client links must be reissued.":c.key==="po"||equipmentKeys.includes(c.key)?"Keep the event, Event Sheet and every other order.":"Keep the event and other records.");
+ const section=(title,keys)=>{
+  const rows=(preview.individual||preview.choices).filter(c=>keys.includes(c.key));
+  return rows.length?"<h4>"+title+"</h4>"+rows.map(one).join(""):"";
  };
- return (preview.linkWarning?'<p>'+html(preview.linkWarning)+'</p>':"")+'<div class="bin-options"><label><input type="checkbox" name="event"> Event + equipment POs + approved packages</label>'+
- group("Documents",["sheet","files","menu"])+group("POs",["po",...equipmentKeys])+group("Finance",["finance"])+
- '<small class="auto-recovery">✓ 30-day recovery</small></div>'; 
+ return '<p>Choose one action. Recovery is available for 30 days.</p>'+
+ section("Event documents",["sheet"])+section("Individual purchase orders",["po",...equipmentKeys])+
+ (preview.complete===false?'<p>Additional permissions are required for the whole event.</p>':'<h4>Whole booking</h4>'+option("event","Entire event","Archive the booking, sheet, documents, floor plans, menu designs, orders, packages and event accounts. Issued orders and posted financial history are retained. Client links must be reissued."));
+}
+export function removalScope(preview,key){
+ if(key==="event")return {scope:key,keepEvent:false,selected:[]};
+ if(!(preview.individual||preview.choices).some(c=>c.key===key))throw Error("Choose a removal option.");
+ return {scope:key,keepEvent:true,selected:[key]};
 }
 export function binList(events,{html,td,dateText,button}){
  const day=t=>html(new Date(t*1000).toLocaleDateString("en-GB",{timeZone:"Europe/London",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}));
- return '<p>Restore selected items together before expiry. Times are shown in UK time.</p>'+(events.length?'<div class="table-scroll"><table><thead><tr><th>Event</th><th>Contents</th><th>Removed</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+events.map(e=>'<tr>'+td(html(e.no||"—")+" · "+html(dateText(e.date)))+td(html([...(e.partial?[]:["Event"]),...e.selected.map(k=>binNames[k])].join(", ")))+td(day(e.removedAt))+td(e.expires?day(e.expires):"Legacy entry")+td(e.canRestore?button("Restore","restore-event",e.id)+(e.purgeAllowed?' <button type="button" class="danger" data-purge="'+html(e.id)+'">Delete permanently</button>':""):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>Recycle Bin is empty.</p>')+button("Close","close");
+ return '<p>Restore selected items together before expiry. Times are shown in UK time.</p>'+(events.length?'<div class="table-scroll"><table><thead><tr><th>Event</th><th>Contents</th><th>Removed</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+events.map(e=>'<tr>'+td(html(e.no||"—")+" · "+html(dateText(e.date)))+td(html([...(e.partial?[]:["Entire event"]),...e.selected.map(k=>binNames[k])].join(", ")))+td(day(e.removedAt))+td(e.expires?day(e.expires):"Legacy entry")+td(e.canRestore?button("Restore","restore-event",e.id)+(e.purgeAllowed?' <button type="button" class="danger" data-purge="'+html(e.id)+'">Delete permanently</button>':""):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>Recycle Bin is empty.</p>')+button("Close","close");
 }
 
 export function allocationOptions(state,M,key){
@@ -203,22 +193,21 @@ function reviewRegisterRemoval(events,ctx){
  if(!rights.eventView||!rights.delete||!events.length)return;
  const url=e=>removalURL+"/"+encodeURIComponent(e.id);
  const label=e=>html(e.date+" · "+(e.bookingCode||e.no||e.id));
- form("Select records · "+events.length+" events",'<p>Review before removal · approved records move with the entire event only.</p>'+
- [["event","Event + equipment POs + approved packages"],["docs","Event Sheet and working menu"],["orders","All eligible POs"],["finance","Unbilled finance drafts"]].map(([k,v])=>'<label><input type="checkbox" name="group" value="'+k+'"> '+v+'</label>').join(""),async f=>{
-  const keys=f.getAll("group"),keepEvent=!keys.includes("event");
-  if(!keys.length)throw Error("Select at least one group.");
+ form("Select records · "+events.length+" events",'<p>Choose one action for each selected event. Issued orders and posted financial history are retained.</p>'+
+ [["event","Entire event and linked records"],["sheet","Event Sheet, documents, floor plans and menu designs"],...["po",...equipmentKeys].map(k=>[k,binNames[k]+" only"])].map(([k,v])=>'<label><input type="radio" required name="group" value="'+k+'"> '+v+'</label>').join(""),async f=>{
+  const scope=f.get("group"),keepEvent=scope!=="event";
   const entries=[];
   setBusy(true);
   try{
    for(const e of events){
     const p=await api(url(e));
-    const selected=p.choices.filter(c=>keys.includes(c.key==="finance"?"finance":c.key==="po"||equipmentKeys.includes(c.key)?"orders":"docs")&&c.key!=="files").map(c=>c.key);
-    const reason=p.blockers.join(" · ")||(keepEvent&&p.wholeOnly?"Select the entire event":keepEvent&&!selected.length?"No matching drafts":"");
+    const selected=keepEvent?[scope]:[];
+    const reason=p.blockers.join(" · ")||(!keepEvent?!p.complete?"Additional permissions required":"":!p.individual?.some(c=>c.key===scope)?"Unavailable, protected or already recycled":"");
     entries.push({e,p,selected,reason});
    }
   }finally{setBusy(false);}
   const eligible=entries.filter(x=>!x.reason);
-  const summary=table(["Event","Move to bin","Skip reason"],entries.map(({e,p,selected,reason})=>"<tr>"+td(label(e))+td(reason?"—":html([...(keepEvent?[]:["Event and embedded POs"]),...p.choices.filter(c=>selected.includes(c.key)).map(c=>c.label),...(p.linkWarning&&(!keepEvent||selected.includes("sheet")||selected.includes("menu"))?[p.linkWarning]:[])].join(", ")))+td(html(reason))+"</tr>").join(""));
+  const summary=table(["Event","Move to bin","Skip reason"],entries.map(({e,reason})=>"<tr>"+td(label(e))+td(reason?"—":html(!keepEvent?"Entire event and linked records · client links revoked":scope==="sheet"?"Sheet, attachments and designs · client links revoked":binNames[scope]+" only"))+td(html(reason))+"</tr>").join(""));
   if(!eligible.length)return show("No eligible events",summary+button("Close","close"));
   form("Review removal",summary+'<p class="auto-recovery">✓ 30-day recovery · '+eligible.length+' events</p>',async ()=>{
    let saved,count=0;
@@ -229,7 +218,7 @@ function reviewRegisterRemoval(events,ctx){
      try{
       const fresh=await api(url(e));
       if(!fresh.fingerprint||fresh.fingerprint!==p.fingerprint||fresh.blockers.length){issues.push(label(e)+" · changed, skipped");continue;}
-      saved=await api(url(e),{eventView:true,token:fresh.token,revision:fresh.revision,keepEvent,selected,confirm:true});
+      saved=await api(url(e),{eventView:true,scope,token:fresh.token,revision:fresh.revision,keepEvent,selected,confirm:true});
       count++;
      }catch(err){issues.push(label(e)+" · "+html(err.message)+". Stopped. Refresh before retrying.");break;}
     }
@@ -464,7 +453,7 @@ export function bindPurge(root,list,api,url,refresh,fail){
   const e=list.events.find(x=>x.id===button.dataset.purge);
   button.onclick=async()=>{
    if(pending||!e?.canRestore||!e.purgeAllowed)return;
-   const contents=[...(e.partial?[]:["Event"]),...e.selected.map(k=>binNames[k]||k)].join(", ");
+   const contents=e.partial?e.selected.map(k=>binNames[k]||k).join(", "):"Entire event and linked recovery data";
    if(!window.confirm("Permanently delete the recovery copy for event "+e.no+" · "+e.date+"?\n\n"+contents+"\n\nThis cannot be undone. Active records and stored files will remain."))return;
    pending=true;
    const controls=[...root.querySelectorAll("button[data-purge],button[data-op='restore-event']")];
