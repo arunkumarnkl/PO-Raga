@@ -1,3 +1,4 @@
+import {website} from './website-cards.mjs';
 import {checkStudio,validateLibrary} from './pricing-studio.mjs';
 import {pipelineTools} from './sales-pipeline.mjs';
 import {mapOffers,prepareSetups,pendingNotes,planningSessions} from './sales-menu-extras.mjs';
@@ -205,6 +206,11 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const x=await request.json(),action=x.action;
   check(action==='saveVenueRates'||Number(request.headers.get('Content-Length'))<500000);
   if(live&&(action==='pay'||action==='check'))return res({error:'Card payments are unavailable'},403);
+  const web=input=>website({db,sql,all,check,actor,admin,sales,x:input,now,str,catalogue,settings});
+  if(['webCards','webSettings','webConfigure','webSave','webArchive'].includes(action)){
+   check(!client&&pipeline&&sales,'Sales access required',403);
+   return res(await web(x))
+  }
   if(action==='venuePhotos'){
    check(!client&&sales&&accountsEnabled,'Sales access required',403);
    return res({ok:true,photos:await all("SELECT g.id,g.venue,i.venue_id FROM sales_gallery g JOIN proposal_media_info i ON i.id=g.id WHERE i.archived=0 AND i.kind='image' AND g.course='Venue' ORDER BY g.id")});
@@ -446,8 +452,19 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(flow){
     check((data.email||data.phone||data.lead?.mobile)&&data.lead?.source,'Enter a contact method and enquiry source');
     data.profile=null;if(data.lead)data.lead.manager='';
+    const extra=[];
+    if(x.interest?.length){
+     const {choices}=await web({action:'webCards',choices:true});
+     const picks=list(x.interest,2).map(key=>choices.find(c=>c.id===key));
+     check(picks.every(Boolean)&&new Set(picks.map(c=>c.kind)).size===picks.length,'Check selected packages');
+     extra.push(flow.record(id,1,'Package interest',picks.map(c=>c.kind+' · '+c.name).join(' / ')))
+    }
+    if(x.optIn===true){
+     check(data.email&&str(x.evidence,300),'Record email, date, source and wording for consent');
+     extra.push(flow.record(id,1,'Email opt-in reported',str(x.evidence,300)+' · Verify in CRM before marketing'))
+    }
     const at=now(),doc=JSON.stringify(data);
-    await db.batch([sql("INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,'',1,'Enquiry',?,?)",id,doc,at),sql("INSERT INTO sales_records VALUES(?,1,?,'create',?,?)",id,actor,at,doc),flow.record(id,1,'Created')]);
+    await db.batch([sql("INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,'',1,'Enquiry',?,?)",id,doc,at),sql("INSERT INTO sales_records VALUES(?,1,?,'create',?,?)",id,actor,at,doc),flow.record(id,1,'Created'),...extra]);
     return res({ok:true,id,unassigned:true})
    }
    await sql('INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,?,1,?,?,?)',id,actor,'Enquiry',JSON.stringify(data),now()).run();

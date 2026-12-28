@@ -85,6 +85,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    const rows=await all(`SELECT s.id,s.rowid number,s.rev,s.stage,s.updated,s.owner,s.event_id,
     json_extract(data,'$.client') client,json_extract(data,'$.email') email,coalesce(nullif(json_extract(data,'$.phone'),''),json_extract(data,'$.lead.mobile')) phone,
     json_extract(data,'$.title') title,json_extract(data,'$.date') date,coalesce(nullif(json_extract(data,'$.venue'),''),json_extract(data,'$.lead.venue1')) venue,
+    (SELECT detail FROM sales_journal WHERE lead=s.id AND kind='Package interest' ORDER BY seq DESC LIMIT 1) interest,
     json_extract(data,'$.lead.received') received,json_extract(data,'$.lead.approx') approx,json_extract(data,'$.lead.source') source,
     json_extract(data,'$.lead.status') booking,json_extract(data,'$.profile.display_name') rep,json_extract(data,'$.follow') follow,
     (SELECT max(json_extract(value,'$.pax')) FROM json_each(s.data,'$.sessions')) pax,
@@ -104,6 +105,10 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    }
    if(finance&&!sales&&!manage&&!manager&&!planner)return res({legacy:true,calendar:rows.map(({client,stage,booking,date,owner,due,follow,payment})=>({client,stage,booking,date,owner:!!owner,due,follow,payment}))});
    const staff=assign?(await team()).map(({id,name,person})=>({id,name,email:person.email})):[];
+   if(admin&&await sql("SELECT 1 FROM sqlite_master WHERE name='studio_records'").first()){
+    const statuses=new Map((await all("SELECT id,json_extract(data,'$.status') status FROM studio_records WHERE kind='crm'")).map(r=>[r.id,r.status]));
+    for(const r of rows)r.gdpr=statuses.get(r.email?.trim().toLowerCase())||'Unknown'
+   }
    return res({rows,staff,actor,assign,manage,admin,sales,finance:!!finance})
   }
   if(x.action==='allocate'){

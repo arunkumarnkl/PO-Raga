@@ -1,3 +1,4 @@
+import {unsubscribe} from './promotions.mjs';
 import {studioLibrary} from "./studio-library.mjs";
 import {welcomeSettings} from "./coordinator-welcome.mjs";
 import {expireEventBin} from "./event-removal.mjs";
@@ -566,6 +567,7 @@ export default {
  },
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
+ if(path.startsWith('/unsubscribe/'))return unsubscribe(request,env,path.slice(13));
  if(path.startsWith('/proposal-library/'))return new Response('Not found',{status:404});
  if(path==='/tasting'&&request.method==='GET'&&proposalsAvailable(url.origin,env))return tastingPage();
  if(path==='/tasting-return')return new Response('Return to the tasting calendar and select Check payment to verify your deposit.',{headers:{'Content-Type':'text/plain','Cache-Control':'no-store'}});

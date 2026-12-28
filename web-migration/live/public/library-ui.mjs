@@ -13,7 +13,7 @@ export function openLibrary(call,drinks=false,tab="media"){
  const box=p=>add(p,'div','','stBox'),grid=p=>add(p,'div','','stGrid');
  const start=title=>{page.replaceChildren();add(page,'h2',title);return add(page,'div')};
  add(head,'strong','R A G A S A A N');
- if(!drinks){btn(head,'CRM',crm);btn(head,'Email templates',mail)}
+ if(!drinks){btn(head,'CRM',crm);btn(head,'Email templates',mail);btn(head,'Promotions',marketing)}
  const initial=btn(head,drinks?'Drinks menu cards':'Image Library',drinks?cards:media);
  btn(head,'Close ×',()=>d.close());d.showModal();if(!drinks&&tab!=='media')head.querySelectorAll('button')[tab==='crm'?0:1].click();else initial.click();
  async function cards(){
@@ -98,8 +98,9 @@ export function openLibrary(call,drinks=false,tab="media"){
  }
  async function crm(){
   const p=start('Client profiles'),{rows}=await read('crm'),keys=['name','email','phone','status','evidence','notes'],statuses=['Unknown','Granted','Declined','Withdrawn'];
-  const actions=add(p,'div'),g=grid(p),a=box(g),b=box(g),search=field(a,'Find a client','','search'),list=add(a,'div','','stScroll');
-  function show(){list.replaceChildren();for(const r of rows)if([r.name,r.email,r.phone].join(' ').toLowerCase().includes(search.value.toLowerCase()))btn(list,r.name+' · '+r.status+' — '+r.email,()=>edit(r))}
+  const actions=add(p,'div'),g=grid(p),a=box(g),b=box(g),search=field(a,'Find a client','','search'),status=field(a,'GDPR · email marketing','All statuses',['All statuses',...statuses]),list=add(a,'div','','stScroll');
+  status.onchange=show;
+  function show(){list.replaceChildren();for(const r of rows)if((status.value==='All statuses'||status.value===r.status)&&[r.name,r.email,r.phone].join(' ').toLowerCase().includes(search.value.toLowerCase()))btn(list,r.name+' · '+r.status+' — '+r.email,()=>edit(r))}
   function edit(r={}){
    b.replaceChildren();add(b,'h3',r.name||'New contact');
    const fields=keys.map((k,i)=>field(b,['Full name','Email','Phone','GDPR · email marketing consent','Evidence · date, source and wording','Notes'][i],r[k]||(k==='status'?'Unknown':''),k==='status'?statuses:k==='notes'?'area':'text'));
@@ -140,21 +141,52 @@ export function openLibrary(call,drinks=false,tab="media"){
    const preview=add(b,'div','','stScroll');for(const r of pending)add(preview,'p',[r.name,r.email,r.status,r.evidence].join(' · '))
   })
  }
+ async function marketing(){
+  const p=start('Promotional email'),[cfg,templates,crm]=await Promise.all([post({op:'promoStatus'}),read('templates'),read('crm')]);
+  const g=grid(p),a=box(g),b=box(g);
+  add(a,'h3','Dedicated sender · Resend');
+  add(a,'p',cfg.ready?'Provider key configured. Verify your domain before enabling.':'Offline · verify a sending domain, then configure the MARKETING_RESEND_KEY Worker secret. Do not enter secrets here.');
+  const sender=field(a,'Verified sender at ragasaan.com',cfg.sender,'email'),limit=field(a,'Daily maximum · 0 pauses sending',cfg.limit,'number');
+  limit.min=0;limit.max=500;
+  const mode=field(a,'Promotional sending',cfg.enabled?'Enabled':'Disabled',['Disabled','Enabled']);mode.disabled=!cfg.ready;
+  add(a,'p',cfg.used+' of '+cfg.limit+' attempts today · resets at London midnight. One per contact per day.');
+  add(a,'p','Verify SPF, DKIM and DMARC. Review bounces and complaints before each send.');
+  btn(a,'Save sender settings',async()=>{await post({op:'promoConfig',sender:sender.value.trim(),limit:Number(limit.value),enabled:mode.value==='Enabled',rev:cfg.rev});await marketing();note.textContent='Settings saved. No email sent.'});
+  add(b,'h3','Prepare a promotion');
+  const eligible=crm.rows.filter(c=>c.status==='Granted'&&c.evidence?.trim()),promos=templates.rows.filter(t=>t.promotion);
+  add(b,'p',eligible.length+' contacts with documented permission. Withdrawn, declined and unknown contacts are excluded.');
+  btn(b,'Create or edit promotion',mail);
+  const template=field(b,'Promotion','',['']),to=field(b,'Recipient','',['']),preview=add(b,'pre');
+  for(const t of promos)template.add(new Option(t.name,t.id));
+  for(const c of eligible)to.add(new Option(c.name+' · '+c.email,c.email));
+  const send=btn(b,'Review and send to one recipient',async()=>{
+   const c=eligible.find(v=>v.email===to.value),t=promos.find(v=>v.id===template.value);
+   if(!c||!t||!confirm('Send this promotion from '+cfg.sender+' to '+c.email+' now?'))return;
+   await post({op:'promoSend',email:c.email,template:t.id,contactRev:c.rev,templateRev:t.rev,configRev:cfg.rev,confirm:true});
+   await marketing();note.textContent='Submitted to the email provider.'
+  },'lmActive');
+  function draw(){
+   const c=eligible.find(v=>v.email===to.value),t=promos.find(v=>v.id===template.value);
+   preview.textContent=t&&c?(t.subject+'\n\n'+t.body).replace(/{{(recipient|client)}}/g,()=>c.name)+'\n\nRagasaan Ltd · Promotional email\nUnsubscribe · individual link added automatically':'Choose a template and recipient to preview.';
+   send.disabled=!(c&&t&&cfg.enabled&&cfg.ready&&cfg.limit>cfg.used&&sender.value===cfg.sender&&Number(limit.value)===cfg.limit&&mode.value==='Enabled')
+  }
+  to.onchange=template.onchange=sender.oninput=limit.oninput=mode.onchange=draw;draw()
+ }
  async function mail(){
   const p=start('Email templates'),[{rows},contacts]=await Promise.all([read('templates'),read('crm')]),g=grid(p),a=box(g),b=box(g);
   const all='recipient client date venue coordinator email manager event details type reference',allowed={po:'type reference venue date recipient details',staffing:'recipient date details',welcome:'client coordinator email manager event date'};
-  btn(a,'+ New template',()=>edit());for(const x of rows)btn(a,({po:'Purchase order',staffing:'Staffing plan',welcome:'Co-Ordinator introduction'})[x.id]||x.name,()=>edit(x));
+  btn(a,'+ New template',()=>edit());btn(a,'+ New promotion',()=>edit({promotion:true}));for(const x of rows)btn(a,({po:'Purchase order',staffing:'Staffing plan',welcome:'Co-Ordinator introduction'})[x.id]||(x.promotion?'Promotion · ':'')+x.name,()=>edit(x));
   function edit(r={}){
    b.replaceChildren();const type=r.id,system=Object.hasOwn(allowed,type);
    const name=field(b,'Template name',r.name),subject=field(b,'Subject',r.subject),body=field(b,'Message',r.body,'area');
    name.readOnly=system;let active=body;for(const el of [subject,body])el.onfocus=()=>active=el;
-   add(b,'p',system?(type==='welcome'?'Keep Co-Ordinator and manager in the message. Director approval and manual send still apply.':'Include details once in the message.'):'Custom template · merge and copy for manual use.');
-   for(const key of (system?allowed[type]:all).split(' '))btn(b,key,()=>{active.setRangeText('{{'+key+'}}',active.selectionStart,active.selectionEnd,'end');active.focus();preview()});
+   add(b,'p',system?(type==='welcome'?'Keep Co-Ordinator and manager in the message. Director approval and manual send still apply.':'Include details once in the message.'):r.promotion?'Marketing only · unsubscribe link included automatically.':'Custom template · merge and copy for manual use.');
+   for(const key of (system?allowed[type]:r.promotion?'client recipient':all).split(' '))btn(b,key,()=>{active.setRangeText('{{'+key+'}}',active.selectionStart,active.selectionEnd,'end');active.focus();preview()});
    const client=field(b,'Preview with client','',['']);contacts.rows.forEach((x,i)=>client.add(new Option(x.name+' · '+x.email,i)));
    const out=add(b,'pre');
    function preview(){
     const contact=contacts.rows[client.value],values={client:contact?.name||'Sam',recipient:contact?.name||'Sam',coordinator:'Amal',manager:'Alex',email:'amal@example.com',venue:'Addington Palace',date:'20 June 2027',type:'Drinks',details:'Example order lines',reference:'PO-001',event:'Wedding reception'};
-    out.textContent=(subject.value+'\n\n'+body.value).replace(/\{\{(\w+)\}\}/g,(s,k)=>Object.hasOwn(values,k)?values[k]:s)
+    out.textContent=(subject.value+'\n\n'+body.value).replace(/\{\{(\w+)\}\}/g,(s,k)=>Object.hasOwn(values,k)?values[k]:s)+(r.promotion?'\n\nRagasaan Ltd · Unsubscribe [individual link]':'')
    }
    client.onchange=body.oninput=subject.oninput=preview;preview();
    btn(b,'Save template',async()=>{
@@ -164,11 +196,11 @@ export function openLibrary(call,drinks=false,tab="media"){
      const base=welcome?current.welcome:current.templates,s=welcome?'subject':type+'Subject',m=welcome?'body':type+'Body';
      if(base[s]!==r.subject||base[m]!==r.body)throw Error('Template changed. Reload before editing.');
      await call(url,'POST',{...base,[s]:value.subject,[m]:value.body})
-    }else await post({op:'templates',id:type,rev:r.rev,name:name.value,...value});
+    }else await post({op:'templates',id:type,promotion:!!r.promotion,rev:r.rev,name:name.value,...value});
     await mail();note.textContent='Template saved. No email sent.'
    },'lmActive');
-   btn(b,'Duplicate',()=>edit({name:name.value+' copy',subject:subject.value,body:body.value}));
-   btn(b,'Copy preview',()=>navigator.clipboard.writeText(out.textContent))
+   btn(b,'Duplicate',()=>edit({promotion:!!r.promotion,name:name.value+' copy',subject:subject.value,body:body.value}));
+   if(!r.promotion)btn(b,'Copy preview',()=>navigator.clipboard.writeText(out.textContent))
   }
   edit(rows[0])
  }

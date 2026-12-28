@@ -1,5 +1,5 @@
 import {venueGrid,approvalProfile,salesDate} from './v7.mjs';
-const pages=['Sales dashboard','Enquiries','My leads','Proposals','Venue pricing','Follow-ups','Food tastings','Client CRM','Lost & cancelled'];
+const pages=['Sales dashboard','Enquiries','My leads','Proposals','Venue pricing','Follow-ups','Food tastings','Client CRM','Lost & cancelled','Package cards'];
 const stages=['Unassigned','New','Contacted','Draft','Review','Approved','Shared','Signed','Confirmed','Lost'];
 const stage=r=>r.booking==='Cancelled'?'Lost':r.stage==='Confirmed'?'Confirmed':!r.owner?'Unassigned':r.stage==='Signed'?'Signed':['Shared','Viewed'].includes(r.stage)?'Shared':r.approval==='Requested'?'Review':r.approval==='Approved'?'Approved':r.stage==='Enquiry'?r.contacted?'Contacted':'New':'Draft';
 const cash=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:2});
@@ -36,18 +36,19 @@ export function installSales({call,profile,show,root}){
  const resources=area('Resources',['resource']),finance=area('Finance',['finance','reports']),admin=icons('admin').parentElement;
  admin.querySelector('span').textContent='Administration';admin.before(resources,finance);
  const library=async tab=>(await import('./library-ui.mjs')).openLibrary(call,false,tab);
+ const websiteLink=button(admin,'Website integration',()=>go('Website integration'),'salesChild');
  const images=button(resources,'Image Library',()=>library('media'),'salesChild'),templates=button(admin,'Email templates',()=>library('mail'),'salesChild');
  function sync(){
   const p=profile(),access=p?.proposalAccess&&!p.mustReset;
   group.hidden=!access&&!p?.tastingAccess;heading.hidden=!access;
   for(const v of links.values())if(v.classList.contains('salesChild'))v.hidden=!access;
-  images.hidden=templates.hidden=p?.role!=='Admin'||p.mustReset;
+  websiteLink.hidden=images.hidden=templates.hidden=p?.role!=='Admin'||p.mustReset;
   if(!images.hidden)resources.hidden=admin.hidden=false
  }
  new MutationObserver(sync).observe(anchor,{attributes:true,attributeFilter:['hidden']});sync();
  let generation=0,view='List',q='',filter='',month=new Date(),frame,last='';
  const api=(action,args)=>call('/api/sales','POST',{action,...args});
- const dirty=()=>{try{return frame?.isConnected&&frame.contentWindow.ragaDirty?.()}catch{return false}};
+ const dirty=()=>{try{return !!root.querySelector('[data-web-dirty]')|| frame?.isConnected&&frame.contentWindow.ragaDirty?.()}catch{return false}};
  const canLeave=()=>!dirty()||confirm('Discard unsaved proposal changes?');
  window.addEventListener('message',e=>{if(e.origin===location.origin&&frame?.isConnected&&e.source===frame.contentWindow&&pages.includes(e.data?.ragaSales))go(e.data.ragaSales,{key:e.data.key})});
  document.addEventListener('click',e=>{
@@ -94,6 +95,13 @@ export function installSales({call,profile,show,root}){
     return embed('/api/sales')
    }
    const {rows,staff,actor,assign,manage,admin,sales}=data;
+   links.get('Package cards').hidden=!sales;
+   for(const b of tabs.children)if(b.textContent==='Package cards')b.hidden=!sales;
+   if(page==='Website integration'||page==='Package cards'){
+    if(!sales||page==='Website integration'&&!admin)throw Error('Access denied');
+    const panel=add(root,'section','','webPanel');
+    return await webPanel({panel,api,admin,profile,go,page,startLead:card=>go('Enquiries',{card})})
+   }
    if(links.get('Venue pricing'))links.get('Venue pricing').hidden=!sales;
    if(!sales)for(const b of tabs.children)if(b.textContent==='Venue pricing')b.hidden=true;
    if(page==='Venue pricing'&&!sales){add(root,'p','Sales access required');return}
@@ -115,11 +123,22 @@ export function installSales({call,profile,show,root}){
     board.querySelector('.shDrawer')?.remove();const d=add(board,'div','','shDrawer');const bar=add(d,'div','','shTop');
     add(bar,'h3',title);button(bar,'Close ×',()=>d.remove());d.scrollTop=0;return d
    }
-   async function capture(){
+   if(opts.card)await capture(opts.card);
+   async function capture(card){
     const d=drawer('New enquiry'),f=add(d,'form'),g=add(f,'div','','shFields');
     add(f,'p','Required · client name, source and either phone or email.');f.append(g);
     const client=field(g,'Client name *'),phone=field(g,'Telephone','tel'),email=field(g,'Email','email'),source=field(g,'Source *',[['','Choose source'],'Web lead','Phone call','Email','WhatsApp','Instagram','Facebook','Referral','Venue referral','Wedding exhibition','Walk-in','Other']);
-    source.required=true;
+    source.required=true;if(card)source.value='Web lead';
+    const food=field(g,'Food package',[['','No preference']]),drinks=field(g,'Drinks package',[['','No preference']]);
+    const opt=field(f,'Client actively opted in to Ragasaan Ltd offers by email','checkbox');
+    const evidence=field(f,'Consent evidence · date, source and exact wording');
+    evidence.parentElement.hidden=true;
+    opt.onchange=()=>{evidence.parentElement.hidden=!opt.checked;evidence.required=opt.checked};
+    add(f,'small','Optional. Verify recorded evidence in CRM before sending promotions.');
+    api('webCards',{choices:true}).then(({choices})=>{
+     for(const c of choices)(c.kind==='Food'?food:drinks).add(new Option(c.name,c.id,false,c.id===card?.id))
+    }).catch(()=>add(f,'p','Package choices unavailable. Reopen to retry.'));
+
     const optional=add(f,'details');optional.open=true;add(optional,'summary','Optional · event and estimate');
     const row=add(optional,'div','','shFields'),when=field(row,'Event date','date'),venue=field(row,'Preferred venue',[['','To agree']]),pax=field(row,'Guests','number'),type=field(row,'Event type',[['','To agree']]),estimate=add(optional,'p','Choose a venue and guest count to see a price.'),brief=field(optional,'Client request','area');
     const init=await api('list');for(const v of init.venues)venue.add(new Option([v.shortCode,v.name].filter(Boolean).join(" · "),v.id));for(const t of init.types)type.add(new Option(t,t));
@@ -137,7 +156,7 @@ export function installSales({call,profile,show,root}){
      if(warn.textContent.startsWith('Possible')&&!confirm('Create a separate enquiry for this client?'))return;
      save.disabled=true;try{
       const config=init.studio.config;
-      await api('save',{data:{title:[client.value,type.value].filter(Boolean).join(' · '),client:client.value,email:email.value,phone:phone.value,type:type.value,date:when.value,venueId:venue.value,terms:config.terms,payment:config.payment,intro:config.intro,version:init.studio.version,lead:{first:client.value,status:'Enquiry',received:new Date().toISOString().slice(0,10),source:source.value,venue1:init.venues.find(x=>String(x.id)===venue.value)?.name||'',brief:brief.value,approx:Number(pax.value)},sessions:[{name:'Dinner',pax:Number(pax.value)}],media:[],lines:[],schedule:[]}});
+      await api('save',{interest:[food.value,drinks.value].filter(Boolean),optIn:opt.checked,evidence:evidence.value,data:{title:[client.value,type.value].filter(Boolean).join(' · '),client:client.value,email:email.value,phone:phone.value,type:type.value,date:when.value,venueId:venue.value,terms:config.terms,payment:config.payment,intro:config.intro,version:init.studio.version,lead:{first:client.value,status:'Enquiry',received:new Date().toISOString().slice(0,10),source:source.value,venue1:init.venues.find(x=>String(x.id)===venue.value)?.name||'',brief:brief.value,approx:Number(pax.value)},sessions:[{name:'Dinner',pax:Number(pax.value)}],media:[],lines:[],schedule:[]}});
       await go('Enquiries');add(root.querySelector('.shTop'),'span','Saved · Awaiting assignment')
      }catch(e){warn.textContent=e.message}finally{save.disabled=false}
     };client.focus()
@@ -260,13 +279,19 @@ export function installSales({call,profile,show,root}){
     add(main,'h3','Priority enquiries')
    }
    const tools=add(main,'div','','shTools'),search=field(tools,'Search clients, venues or references','search',q),sel=field(tools,'Stage',['All','Open','Overdue',...stages],filter||'All');
+   const gdpr=admin&&page==='Client CRM'?field(tools,'GDPR · email marketing',['All statuses','Unknown','Granted','Declined','Withdrawn']):null;
+   if(gdpr)gdpr.onchange=()=>draw();
+   const channel=page==='Enquiries'?field(tools,'Source',['All sources','Web lead','Other sources']):null;
+   if(channel)channel.onchange=()=>draw();
    const modes=add(tools,'div'),out=add(main,'div','','shOut'),selected=new Set();
    const batch=assign?button(tools,'Assign selected',()=>{if(!selected.size)throw Error('Select up to 20 open enquiries.');alloc([...selected])}):null;
    function draw(){
     out.replaceChildren();modes.replaceChildren();selected.clear();if(batch)batch.textContent='Assign selected';
     for(const mode of ['List','Kanban','Calendar'])button(modes,mode,()=>{view=mode;draw()},view===mode?'active':'');
     let result=page==='My leads'?mine:page==='Lost & cancelled'?lost:page==='Follow-ups'?active.filter(due):page==='Proposals'?rows.filter(r=>r.owner&&stage(r)!=='Lost'):rows;
-    result=result.filter(r=>(!filter||filter==='All'||(filter==='Open'?open(r):filter==='Overdue'?late(r):stage(r)===filter))&&[ref(r),r.title,r.venue,r.client,r.phone,r.email,r.date,r.rep,r.source].join(' ').toLowerCase().includes(q.toLowerCase()));
+    if(gdpr&&gdpr.value!=='All statuses')result=result.filter(r=>(r.gdpr||'Unknown')===gdpr.value);
+    if(channel&&channel.value!=='All sources')result=result.filter(r=>(channel.value==='Web lead')===/^(web lead|website)$/i.test(r.source||''));
+    result=result.filter(r=>(!filter||filter==='All'||(filter==='Open'?open(r):filter==='Overdue'?late(r):stage(r)===filter))&&[ref(r),r.title,r.venue,r.client,r.phone,r.email,r.date,r.rep,r.source,r.interest].join(' ').toLowerCase().includes(q.toLowerCase()));
     if(page==='Follow-ups')result.sort((a,b)=>due(a).localeCompare(due(b)));
     if(page==='Sales dashboard')result.sort((a,b)=>Number(late(b))-Number(late(a))||Number(!b.owner)-Number(!a.owner));
     if(page==='Client CRM'){const seen=new Set();result=result.filter(r=>{const k=mail(r)||tel(r)||r.id;if(seen.has(k))return false;seen.add(k);return true})}
@@ -286,7 +311,7 @@ export function installSales({call,profile,show,root}){
       const tr=add(body,'tr'),cell=add(tr,'td');
       if(assign&&open(r)&&r.stage!=='Signed'){const tick=add(cell,'input');tick.type='checkbox';tick.setAttribute('aria-label','Select '+r.client);tick.onchange=()=>{if(tick.checked)selected.add(r);else selected.delete(r);batch.textContent='Assign selected · '+selected.size}}
       button(cell,ref(r),()=>details(r),'plain');
-      const name=add(tr,'td');button(name,r.client,()=>details(r),'plain');add(name,'small',[r.source,r.received&&date(r.received)].filter(Boolean).join(' · '));
+      const name=add(tr,'td');button(name,r.client,()=>details(r),'plain');add(name,'small',[r.source,r.received&&date(r.received),r.interest,gdpr&&(r.gdpr||'Unknown')].filter(Boolean).join(' · '));
       add(tr,'td',date(r.date));add(tr,'td',r.venue||'To agree');add(tr,'td',r.pax||r.approx||'—');add(tr,'td',r.rep||'—');
       button(add(tr,'td'),stage(r),()=>!r.owner&&assign&&open(r)?alloc([r]):details(r),'pill s'+stages.indexOf(stage(r)));
       add(tr,'td',page==='Lost & cancelled'?r.loss||'—':due(r)?date(due(r)):'—',late(r)?'shWarn':'');add(tr,'td',cash(r.amount))
@@ -322,4 +347,103 @@ export function installSales({call,profile,show,root}){
   }catch(e){alert(e.message)}
  }
  return {go,clear,sync,canLeave,rates}
+}
+
+export async function webPanel({panel,api,admin,profile,go,page,startLead}){
+ const bar=add(panel,'div','','shTop');
+ add(bar,'strong','Website offline · internal preview only');
+ const change=()=>panel.dataset.webDirty='yes';
+ const reload=()=>{delete panel.dataset.webDirty;return go(page)};
+ if(page==='Website integration'){
+  const {config,rev,history}=await api('webSettings');
+  const box=add(panel,'div','','webPaper'),g=add(box,'div','','shFields');
+  const url=field(g,'Website address','url',config.url),platform=field(g,'Platform',['Unknown','WordPress','Custom','Other'],config.platform);
+  const prices=field(g,'Show optional prices in preview','checkbox');prices.checked=config.prices;
+  box.oninput=change;
+  for(const label of ['Receive enquiries','Publish food menus','Publish drink packages','Automatic sync'])add(box,'p',label+' · Off');
+  add(box,'p','Access pending. No credentials stored. A website adapter and connection test are needed before activation.');
+  button(box,'Save settings',async()=>{await api('webConfigure',{rev,url:url.value,platform:platform.value,prices:prices.checked});await reload()},'active');
+  button(box,'Preview package cards',()=>go('Package cards'));
+  add(box,'h3','Recent changes');
+  if(!history.length)add(box,'p','No changes yet.');
+  for(const h of history)add(box,'p',new Date(h.stamp).toLocaleString('en-GB')+' · '+h.editor+' · '+h.label);
+  return
+ }
+ const state=await api('webCards');
+ const filter=field(bar,'Show',['All','Food','Drinks']);
+ if(admin){
+  button(bar,'New food card',()=>edit({kind:'Food'}),'active');
+  button(bar,'New drinks card',()=>edit({kind:'Drinks'}),'active');
+  button(bar,'Website settings',()=>go('Website integration'))
+ }
+ const gallery=add(panel,'div','','webGallery');filter.onchange=draw;draw();
+ function draw(){
+  gallery.replaceChildren();
+  for(const c of state.cards.filter(c=>filter.value==='All'||filter.value===c.kind)){
+   const wrap=add(gallery,'div','','webWrap'),tools=add(wrap,'div','','shTop');
+   add(tools,'b',c.stale?'Source changed · review needed':c.state+' · Offline');
+   if(admin){
+    button(tools,'Edit',()=>edit(c));
+    button(tools,'Archive',async()=>{if(confirm('Archive this website card? The master package will remain available.')){await api('webArchive',{key:c.id,rev:c.rev});await reload()}})
+   }
+   if(c.stale)continue;
+   const article=add(wrap,'article','','webPaper');
+   add(article,'small','R A G A S A A N   /   '+c.kind.toUpperCase());
+   add(article,'h3',c.name);
+   if(c.photo){
+    const img=add(article,'img');img.alt=c.name;
+    fetch('/api/sales',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':profile().csrf},body:JSON.stringify({action:'media',media:c.photo})}).then(async r=>{
+     if(!r.ok||!/^image\/(jpeg|png|webp)$/.test(r.headers.get('Content-Type')))throw Error();
+     const bytes=new FileReader();bytes.onload=()=>img.src=bytes.result;bytes.readAsDataURL(await r.blob())
+    }).catch(()=>img.replaceWith('Photo unavailable'))
+   }
+   add(article,'p',c.description);
+   if(state.prices&&c.price!=null)add(article,'b','£'+(c.price/100).toFixed(2)+' per guest');
+   if(c.minimum)add(article,'p','Minimum '+c.minimum+' guests');
+   for(const s of c.sections){
+    add(article,'h4',s.title+(s.limit?' · choose up to '+s.limit:''));
+    for(const i of s.items)add(article,'p',i)
+   }
+   add(article,'small','Please discuss allergies and dietary requirements with our team before ordering.');
+   if(c.state==='Approved')button(wrap,'Enquire now',()=>startLead(c),'active');
+   button(wrap,'Print / Save PDF',()=>{
+    const copy=article.cloneNode(true);copy.id='webPrint';document.body.append(copy);
+    try{window.print()}finally{copy.remove()}
+   })
+  }
+  if(!gallery.children.length)add(gallery,'p','No cards in this view.')
+ }
+ async function edit(c){
+  const [cat,init]=await Promise.all([api('catalogue'),api('list')]);
+  if(!panel.isConnected)return;
+  bar.hidden=gallery.hidden=true;
+  const box=add(panel,'div','','webPaper'),g=add(box,'div','','shFields');
+  const food=c.kind==='Food',sources=food?cat.bundles:cat.packages;
+  const source=field(g,food?'Food package':'Drink package',[[ '',food?'Build from dishes':'Choose package'],...sources.map(s=>[s.id,s.name])],c.source);
+  const name=field(g,'Card title','text',c.name),description=field(g,'Description','area',c.description);
+  const photo=field(g,'Gallery photo',[['','No photo'],...init.gallery.filter(i=>i.kind==='image'&&!i.archived).map(i=>[i.id,i.description])],c.photo);
+  const minimum=field(g,'Minimum guests','number',String(c.minimum||0)),order=field(g,'Display order','number',String(c.order||0)),price=field(g,'Optional £ per guest','number',c.price==null?'':(c.price/100).toFixed(2));
+  price.step='0.01';box.oninput=change;
+  let items=[...c.food||[]],paint=()=>{};
+  if(food){
+   const find=field(g,'Search dishes','search'),pick=field(g,'Dish',[]),course=field(g,'Course','text','Starter'),out=add(box,'div');
+   find.oninput=()=>{pick.replaceChildren();for(const d of cat.dishes.filter(d=>d.name.toLowerCase().includes(find.value.toLowerCase())).slice(0,120))pick.add(new Option(d.name,d.id))};find.oninput();
+   paint=()=>{out.replaceChildren();for(const item of items)button(out,item.course+' · '+(cat.dishes.find(d=>String(d.id)===item.id)?.name||'Unavailable')+' ×',()=>{items=items.filter(i=>i!==item);change();paint()})};
+   button(g,'Add dish',()=>{if(!pick.value||!course.value.trim()||items.some(i=>i.id===pick.value))throw Error('Choose a course and a new dish');items.push({id:pick.value,course:course.value.trim()});change();paint()});paint()
+  }
+  source.onchange=()=>{
+   const s=sources.find(s=>s.id===source.value);
+   if(!s)return;
+   if(!name.value)name.value=s.name;
+   if(food){items=(s.menu?.food||[]).map(i=>({id:String(i.id),course:i.course}));paint()}
+   else if(s.minGuests)minimum.value=s.minGuests
+  };
+  add(box,'p','Approval makes this card available to Sales only. Saving a draft removes it from Sales choices.');
+  for(const status of ['Draft','Approved'])button(box,status==='Draft'?'Save draft':'Approve internally',async()=>{
+   if(!price.checkValidity())throw Error('Use a price with up to two decimal places.');
+   await api('webSave',{key:c.id,rev:c.rev||0,kind:c.kind,source:source.value,name:name.value,description:description.value,minimum:+minimum.value,order:+order.value,price:price.value===''?null:Math.round(+price.value*100),photo:photo.value,food:items,state:status});
+   await reload()
+  },status==='Approved'?'active':'');
+  button(box,'Cancel',()=>go(page))
+ }
 }

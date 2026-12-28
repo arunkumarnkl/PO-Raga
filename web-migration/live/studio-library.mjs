@@ -1,3 +1,4 @@
+import {promotions} from './promotions.mjs';
 import {seed} from './food-seed.mjs';
 import {getMailTemplates} from './mail-templates.mjs';
 import {welcomeDefaults} from './coordinator-welcome.mjs';
@@ -63,6 +64,7 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
   }
   return json({rows})
  }
+ if(['promoConfig','promoStatus','promoSend'].includes(op))return promotions({env,who,x,json,fault,url:u});
  const invalid=()=>fault(422,'INVALID_LIBRARY_ENTRY');
  const text=(v,n)=>typeof v==='string'&&v.length<=n&&!/[\x00-\x08]/.test(v);
  if(op==='generate'||op==='upload'){
@@ -91,9 +93,10 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
  if(op==='templates'){
   const {name,subject,body:message}=x;
   if(!text(name,100)||!text(subject,180)||!text(message,5000)||!subject.trim()||!name.trim()||!message.trim()||/[\r\n]/.test(subject)||/[{}]/.test((subject+message).replace(/\{\{(recipient|client|date|venue|coordinator|email|manager|event|details|type|reference)\}\}/g,'')))return invalid();
+  if(x.promotion&&/[{}]/.test((subject+message).replace(/{{(client|recipient)}}/g,'')))return invalid();
   const id=x.id||crypto.randomUUID();
   if(['welcome','staffing','po'].includes(id))return invalid();
-  const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message}),crypto.randomUUID(),who,x.rev||'').run();
+  const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message,...(x.promotion===true?{promotion:true}:{})}),crypto.randomUUID(),who,x.rev||'').run();
   return out.meta.changes?json({ok:true}):fault(409,'REVISION_CONFLICT')
  }
  if(op==='crm'){
