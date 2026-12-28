@@ -47,3 +47,55 @@
 @media(min-width:900px){.v7grid.v7grid tbody tr:not([hidden]) td:nth-child(2){position:sticky;left:0;z-index:1;box-shadow:1px 0 #cdbd8d}}
 @media(max-width:760px){.v7box{padding:7px}.v7tools>*{flex:1 1 130px}.v7tools :is(input,select){width:100%;max-width:100%}:is(.v7tools,.v7grid,.v7booking,.v7fields) :is(button,select,input:not([type=checkbox])){min-height:42px;font-size:16px}#workspace .raga-tiles.raga-tiles:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}#workspace .raga-tiles button[data-percent]{flex-wrap:wrap;font-size:13px}.v7amount{width:100%}}
 }
+/* Keep short editors at the top of the available workspace. */
+@media screen {
+ body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden]){
+  align-content:start!important;grid-auto-rows:max-content;row-gap:5px;min-width:0;max-width:100%;box-sizing:border-box;
+ }
+ #workspace #admin-studio[data-settings-directory]>.admin-group-nav{box-sizing:border-box;min-width:0;max-width:100%;z-index:2}
+ #workspace #admin-studio[data-settings-directory]>.admin-group-nav summary{list-style-position:inside;overflow-wrap:normal}
+ #workspace #admin-studio[data-settings-directory]>.admin-group-nav button{height:auto;line-height:1.35;white-space:normal;word-break:normal}
+ #workspace #admin-studio[data-settings-directory]>.admin-pane:not([hidden]){box-sizing:border-box;align-content:start;scroll-padding:8px}
+ #workspace #admin-studio[data-settings-directory] :is(.admin-edit-toolbar,.admin-subnav,.admin-nav,.tools,.actions):not([hidden]){flex-wrap:wrap;gap:6px;max-width:100%}
+ #workspace #admin-studio[data-settings-directory] :is(.admin-edit-toolbar,.admin-subnav,.tools,.actions) button,
+ body.ops-unified #workspace :is(.ops-work-tools,.ops-work-actions,.shTools) button{height:auto;min-height:32px;line-height:1.3;max-width:100%;white-space:normal;overflow-wrap:normal;word-break:normal}
+ body.ops-unified #workspace :is(.ops-work-tools,.shTools) label:has(input[type=search]){min-width:min(265px,100%);flex:1 1 265px;max-width:440px;overflow-wrap:normal;word-break:normal;gap:6px}
+ body.ops-unified #workspace .ops-work-tools label input[type=search]{min-width:0;width:100%;flex:1 1 160px}
+ body.ops-unified #workspace #admin-studio .admin-directory :is(th,td){word-break:normal;overflow-wrap:normal;vertical-align:middle}
+ body.ops-unified #workspace #admin-studio .admin-directory th:has(.directory-header-filter){min-width:96px}
+ body.ops-unified #workspace #admin-studio .admin-directory th .directory-header-filter summary{white-space:normal;line-height:1.3}
+ body.ops-unified #workspace #admin-studio .v7grid table td input:not([type=checkbox]),body.ops-unified #workspace #admin-studio .v7grid table td select,
+ body.ops-unified #workspace :is(.shTools,.v7tools,.v7fields,.v7grid,.ops-work-tools) :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=file]),select),
+ body.ops-unified #workspace #admin-studio[data-settings-directory] :is(.admin-pane,.admin-group-nav) :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=file],[type=color],[type=submit],[type=button]),select,textarea):not(:disabled),
+ #active-form.v7booking .field-grid label :is(input,select):not(:disabled){
+  border:1px solid #c7b994!important;border-radius:6px!important;box-sizing:border-box;background-color:#fff!important;color:#173733!important;padding:6px 9px!important;min-height:34px;line-height:1.3;
+ }
+ #active-form.v7booking .field-grid label[hidden]{display:none!important}
+ #active-form.v7booking .field-grid label{font-weight:600;color:#244640;overflow-wrap:normal}
+ #active-form.v7booking .field-grid label :is(input,select){font-weight:400}
+ #active-form.v7booking .field-grid :is(input,select):focus-visible,#workspace #admin-studio[data-settings-directory] :is(input,select,button,summary):focus-visible{outline:2px solid #926a19!important;outline-offset:1px}
+ #screen .annual-overview .annual-month{background:#fffdf7!important;border:1px solid #dacfaf;align-content:start}
+ #screen .annual-overview .annual-month :is(b,small,span,strong){color:#18473c!important;-webkit-text-fill-color:#18473c!important;opacity:1}
+ #screen .annual-overview .annual-month :is(small,span){font-size:12px}
+ #screen .weekly thead th{word-break:normal;overflow-wrap:normal}
+ #screen .weekly thead th:last-child{min-width:58px}
+}
+@media screen and (min-width:801px){
+ body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden]){grid-template-rows:min-content min-content auto;grid-template-columns:clamp(188px,18vw,238px) minmax(0,1fr)}
+ #workspace #admin-studio[data-settings-directory]>#studio-library:not([hidden]){grid-row:1;grid-column:1;align-self:center;margin:0;height:auto;white-space:normal;line-height:1.3;max-width:100%;padding:6px}
+ #workspace #admin-studio[data-settings-directory]>.workspace-head{grid-row:1;grid-column:2;margin:0;min-height:0}
+ #workspace #admin-studio[data-settings-directory]>.admin-group-nav:not([hidden]){grid-row:3;align-self:start;top:8px}
+}
+@media screen and (max-width:800px){
+ body.ops-unified #workspace #admin-studio[data-settings-directory]:not([hidden]){display:block!important;padding:6px!important;width:100%;min-height:0!important}
+ #workspace #admin-studio[data-settings-directory]>.admin-group-nav:not([hidden]){position:static;max-height:28dvh;margin:4px 0 8px;padding:6px}
+ #workspace #admin-studio[data-settings-directory]>.admin-group-nav input[type=search]{position:sticky;top:0;z-index:1;margin:0 0 4px}
+ #workspace #admin-studio[data-settings-directory]>.admin-pane:not([hidden]){padding:7px!important;max-width:100%}
+ #workspace #admin-studio[data-settings-directory] :is(.admin-group-nav,.admin-edit-toolbar,.admin-subnav,.tools,.actions) button,body.ops-unified #workspace .ops-work-tools button{min-height:42px!important}
+ body.ops-unified #workspace :is(.ops-work-tools,.shTools) label:has(input[type=search]){flex-basis:100%;max-width:100%}
+ #workspace #admin-studio[data-settings-directory]>.workspace-head{min-height:0;margin:0;padding:2px}
+ #active-form.v7booking .field-grid{padding:7px;grid-template-columns:minmax(0,1fr)}
+ #active-form.v7booking .field-grid label :is(input,select):not(:disabled){min-height:42px;font-size:16px}
+ #active-form.v7booking>.actions{max-height:32dvh;overflow:auto}
+ #screen .annual-overview{grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr))}
+}
