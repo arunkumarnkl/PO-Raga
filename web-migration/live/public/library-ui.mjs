@@ -99,7 +99,7 @@ export function openLibrary(call,drinks=false,tab="media"){
  async function crm(){
   const p=start('Client profiles'),{rows}=await read('crm'),keys=['name','email','phone','status','evidence','notes'],statuses=['Unknown','Granted','Declined','Withdrawn'];
   const actions=add(p,'div'),g=grid(p),a=box(g),b=box(g),search=field(a,'Find a client','','search'),status=field(a,'GDPR · email marketing','All statuses',['All statuses',...statuses]),list=add(a,'div','','stScroll');
-  status.onchange=show;
+  status.setAttribute('aria-label','GDPR · email marketing');status.onchange=show;
   function show(){list.replaceChildren();for(const r of rows)if((status.value==='All statuses'||status.value===r.status)&&[r.name,r.email,r.phone].join(' ').toLowerCase().includes(search.value.toLowerCase()))btn(list,r.name+' · '+r.status+' — '+r.email,()=>edit(r))}
   function edit(r={}){
    b.replaceChildren();add(b,'h3',r.name||'New contact');

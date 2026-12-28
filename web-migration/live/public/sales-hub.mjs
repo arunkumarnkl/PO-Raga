@@ -420,6 +420,7 @@ export async function webPanel({panel,api,admin,profile,go,page,startLead}){
   const box=add(panel,'div','','webPaper'),g=add(box,'div','','shFields');
   const food=c.kind==='Food',sources=food?cat.bundles:cat.packages;
   const source=field(g,food?'Food package':'Drink package',[[ '',food?'Build from dishes':'Choose package'],...sources.map(s=>[s.id,s.name])],c.source);
+  source.setAttribute('aria-label',food?'Food package':'Drink package');
   const name=field(g,'Card title','text',c.name),description=field(g,'Description','area',c.description);
   const photo=field(g,'Gallery photo',[['','No photo'],...init.gallery.filter(i=>i.kind==='image'&&!i.archived).map(i=>[i.id,i.description])],c.photo);
   const minimum=field(g,'Minimum guests','number',String(c.minimum||0)),order=field(g,'Display order','number',String(c.order||0)),price=field(g,'Optional £ per guest','number',c.price==null?'':(c.price/100).toFixed(2));
