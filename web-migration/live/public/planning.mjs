@@ -1322,7 +1322,7 @@ function staffTimingProjection(state,event){
 }
 function batchPlanHTML(state,event){
  let result;try{result=buildEventFloorPlan(state,event,M);}catch(error){return '<p class="notice">'+html(error.message)+'</p>';}
- if(!result.enabled)return journeyReview(event,result);
+ if(!result.enabled)return "";
  const clock=n=>String(Math.floor(n%1440/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")+(n>=1440?" +1d":"");
  return journeyReview(event,result)+'<h4>Suggested floor staff batches</h4>'+
  (result.complete&&result.shifts.length&&!event.waiterShifts?.length?'<button type="button" data-use-floor-batches class="quiet">Use suggested batches</button>':"")+

@@ -201,15 +201,16 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},ratesP
   const whatsapp=field(box,"WhatsApp number",input("tel",p.whatsapp||""));whatsapp.maxLength=45;whatsapp.placeholder="+44… (optional)";
   const communication=field(box,"Communication",select(COMMUNICATION_MODES,p.communicationMode||"Email"));
   const optIn=field(box,"WhatsApp permission recorded",select([["no","No"],["yes","Yes"]],p.whatsappOptIn===true?"yes":"no"));
-  let seats,fare,threshold,role,phone,email,planner,canDrive,vehicle,licence,allowance,roleChecks=[];
+  let seats,fare,threshold,method,role,phone,email,planner,canDrive,vehicle,licence,allowance,roleChecks=[];
   const payFields=[];
   const pay=(key,label,divisor=1)=>{const n=field(box,label,input("number",p[key]==null||p[key]===""?"":Number(p[key])/divisor));n.min="0";n.step=".01";n.disabled=!!old;payFields.push({key,n,divisor});return n;};
   if(kind==="agency"){
    seats=field(box,"Staff per vehicle (excluding driver)",input("number",p.vehicleSeats??5));
    seats.min=1;seats.max=100;seats.step=1;
    fare=field(box,"Transport £ per vehicle · round trip",input("number",p.vehiclePence==null?"":p.vehiclePence/100));
-   threshold=field(box,"One-way pay above miles (or over 60 min)",input("number",p.travelThreshold??""));
-   threshold.min=0;threshold.max=2000;threshold.step="0.1";threshold.placeholder="Set later";
+   threshold=field(box,"One-way pay above miles (or over 60 min)",input("number",p.travelThreshold??30));
+   threshold.min=0;threshold.max=2000;threshold.step="0.1";threshold.placeholder="Default 30";
+   method=field(box,"Travel pay outside Greater London",select([["pending","Awaiting management decision"],["full","Full one-way time at hourly rate"],["excess","Only minutes over 60 at hourly rate"],["none","No additional travel pay"]],p.travelMethod||"pending"));
    fare.placeholder="Unpriced";fare.min=0;fare.step="0.01";fare.max=100000;
    email=field(box,"Agency email group",input("text",p.mailGroup||""));
    const roles=el("fieldset");roles.append(el("legend","Roles supplied"));
@@ -236,7 +237,7 @@ export async function mountStaffProfiles({root,call,active,onSaved=()=>{},ratesP
    const number=normalizeWhatsApp(whatsapp.value);if(number===null){note.textContent="Enter a valid UK mobile or international WhatsApp number.";return;}
    p.name=name.value.trim();p.whatsapp=number;p.communicationMode=communication.value;p.whatsappOptIn=optIn.value==="yes";
    if(kind==="agency"){if(!threshold.checkValidity()||!seats.value||!seats.checkValidity()||!fare.checkValidity()){note.textContent="Check vehicle capacity and transport price.";return}
-    p.travelThreshold=threshold.value===""?null:Number(threshold.value);p.vehicleSeats=Number(seats.value);p.vehiclePence=fare.value===""?null:Math.round(Number(fare.value)*100);p.mailGroup=email.value.trim();p.roles=roleChecks.filter(([,n])=>n.checked).map(([r])=>r);if((p.managerProfiles||[]).length&&!p.roles.includes("Event Manager"))p.roles.push("Event Manager");p.managerProfiles??=[];p.managers??=[];if(!p.roles.length){note.textContent="Select at least one agency role.";return;}}
+    p.travelMethod=method.value;p.travelThreshold=threshold.value===""?30:Number(threshold.value);p.vehicleSeats=Number(seats.value);p.vehiclePence=fare.value===""?null:Math.round(Number(fare.value)*100);p.mailGroup=email.value.trim();p.roles=roleChecks.filter(([,n])=>n.checked).map(([r])=>r);if((p.managerProfiles||[]).length&&!p.roles.includes("Event Manager"))p.roles.push("Event Manager");p.managerProfiles??=[];p.managers??=[];if(!p.roles.length){note.textContent="Select at least one agency role.";return;}}
    if(kind==="manager"&&!(team.roles||[]).includes("Event Manager"))team.roles=[...(team.roles||[]),"Event Manager"];
    if(kind==="staff"){
     if(!role.value){note.textContent="Select a role.";return;}

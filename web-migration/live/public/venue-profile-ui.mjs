@@ -127,7 +127,7 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
   const dialog=inlinePanel(v);dialog.className="venue-inline-editor";dialog.setAttribute("aria-label","Venue details");const staged=structuredClone(v);
   const heading=el("h3",v.name||"New venue"),contacts=el("div"),quantities=el("div"),hallPanel=el("div");contacts.className=quantities.className=hallPanel.className="venue-detail-fields";
   const control=(parent,label,n,change)=>{const wrap=el("label",label);n.disabled=!editable;n.setAttribute("aria-label",label);n.oninput=()=>change(n.value);wrap.append(n);parent.append(wrap);return n;};
-  control(contacts,"Staff transport area",select([["","Confirm area"],["local","London · no transport"],["outside","Outside London · transport"]],staged.transportArea),val=>staged.transportArea=val);
+  control(contacts,"Staff transport area",select([["","Confirm area"],["local","Greater London · no transport"],["outside","Outside Greater London · transport"]],staged.transportArea),val=>staged.transportArea=val);
   for(const [key,label,max,step] of [["travelMiles","One-way miles",2000,0.1],["travelMinutes","One-way travel minutes",1440,1]]){
    const n=control(contacts,label,input("number",staged[key]),v=>staged[key]=v===""?"":Number(v));n.min=0;n.max=max;n.step=step;
   }

@@ -153,7 +153,7 @@ export function sessionClosingRule({guests,lastCourseMinutes,sessionEndMinutes,c
 // Read-only adapter: derive workload windows from current event requirements.
 export function buildEventFloorPlan(state,event,M){
  const matrix=M.cleanStaffMatrix(state.staffMatrix),settings=matrix.batchSettings;
- const site=state.venues?.find(v=>v.id===event.venueId),independent=site?.transportArea!=="outside";
+ const site=state.venues?.find(v=>v.id===event.venueId),independent=site?.transportArea==="local";
  if(!settings?.enabled)return {enabled:false};
  const blocked=(warnings)=>({enabled:true,complete:false,approvalReady:false,shifts:[],warnings,shortages:[]});
  if(!independent&&(!settings.arrivals.length||!settings.departures.length)||settings.openingStaff==null)return blocked(["Set Admin transport slots and opening team capacity."]);
@@ -439,11 +439,13 @@ export function staffTravel(venue,team,people){
  const mins=venue.travelMinutes,miles=venue.travelMiles;
  if(!Number.isFinite(mins))return null;
  if(mins<=60){
-  if(!Number.isFinite(team?.travelThreshold)||!Number.isFinite(miles))return null;
-  if(miles<=team.travelThreshold)return 0;
+  if(!Number.isFinite(miles))return null;
+  if(miles<=(team?.travelThreshold??30))return 0;
  }
- if(!(team?.hourlyRate>0))return null;
- return Math.round(team.hourlyRate*100*mins*people/60);
+ if(team?.travelMethod==="none")return 0;
+ if(!["full","excess"].includes(team?.travelMethod)||!(team?.hourlyRate>0))return null;
+ const paid=team.travelMethod==="full"?mins:Math.max(0,mins-60);
+ return Math.round(team.hourlyRate*100*paid*people/60);
 }
 
 export function agencyAtDate(team,date){

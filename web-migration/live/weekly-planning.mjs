@@ -453,6 +453,7 @@ function cleanStaffDirectory(x,prior){
  const staffRecords=unique(array(x.staffRecords??prior.staffRecords,500).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),agency:txt(r.agency,90),role:select(E.canonicalStaffRole(r.role),[...M.VALID_ROLES,"Planner","Driver"]),...cleanDriverProfileFields(r),...cleanCommunicationProfile(r),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),...cleanProfileArchive(r),...(r.role==="Planner"?{plannerContactId:optionalKey(r.plannerContactId)}:{}),phone:txt(r.phone,35),...(r.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(r.whatsapp)}:{}),...(r.email?{email:normalizeEmailList(txt(r.email,254))?.includes(",")?bad("Enter one staff email address."):normalizeEmailList(r.email)||bad("Enter a valid staff email address.")}:{}),rate:dec(r.rate,10000),agencyId:optionalKey(r.agencyId),singleShiftRate:dec(r.singleShiftRate,10000),doubleShiftRate:dec(r.doubleShiftRate,10000)})));
  const teams=unique(array(x.teams??prior.teams,250).map(r=>({id:key(r.id),name:txt(r.name,90)||bad(),...cleanCommunicationProfile(r),...(r.active!==undefined?{active:cleanProfileActive(r.active)}:{}),...cleanProfileArchive(r),...(r.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(r.whatsapp)}:{}),mailGroup:r.mailGroup?(normalizeEmailList(r.mailGroup)||bad("Enter valid email addresses for the staffing agency.")):"",managers:array(r.managers,100).map(key),
   managerProfiles:unique(array(r.managerProfiles,60).map(m=>({id:key(m.id),name:txt(m.name,90)||bad("Enter an Event Manager name."),...cleanCommunicationProfile(m),...(m.whatsapp!==undefined?{whatsapp:cleanStaffWhatsApp(m.whatsapp)}:{}),...(m.active!==undefined?{active:cleanProfileActive(m.active)}:{}),...cleanProfileArchive(m),singleShiftRate:dec(m.singleShiftRate,100000),doubleShiftRate:dec(m.doubleShiftRate,100000)})),m=>m.id),
+  ...(r.travelMethod!==undefined?{travelMethod:["pending","full","excess","none"].includes(r.travelMethod)?r.travelMethod:bad("Invalid travel pay method.")}:{}),
   ...(r.travelThreshold!==undefined?{travelThreshold:r.travelThreshold===null||Number.isFinite(r.travelThreshold)&&r.travelThreshold>=0&&r.travelThreshold<=2000?r.travelThreshold:bad("Invalid mileage threshold.")}:{}),
   ...(r.vehicleSeats!==undefined?{vehicleSeats:Number.isInteger(r.vehicleSeats)&&r.vehicleSeats>0&&r.vehicleSeats<=100?r.vehicleSeats:bad("Invalid vehicle capacity.")}:{}),
   ...(r.vehiclePence!==undefined?{vehiclePence:r.vehiclePence===null||Number.isSafeInteger(r.vehiclePence)&&r.vehiclePence>=0&&r.vehiclePence<=10000000?r.vehiclePence:bad("Invalid vehicle fare.")}:{}),
@@ -467,7 +468,7 @@ function cleanStaffDirectory(x,prior){
  };
  return {staffRecords:staffRecords.map(p=>retain("staff",p,(prior.staffRecords||[]).find(x=>x.id===p.id))),teams:teams.map(t=>{
   const old=(prior.teams||[]).find(x=>x.id===t.id);
-  for(const field of ["vehicleSeats","vehiclePence","travelThreshold"])if(old&&Object.hasOwn(old,field)&&!Object.hasOwn(t,field))t[field]=old[field];
+  for(const field of ["vehicleSeats","vehiclePence","travelThreshold","travelMethod"])if(old&&Object.hasOwn(old,field)&&!Object.hasOwn(t,field))t[field]=old[field];
   return {...retain("agency",t,old),managerProfiles:t.managerProfiles.map(m=>retain("manager",m,(old?.managerProfiles||[]).find(x=>x.id===m.id)))};
  })};
 }

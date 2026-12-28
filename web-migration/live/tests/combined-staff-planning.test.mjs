@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {floorTravel,staffTravel,agencyAtDate,floorCoverage,combinedBatches,buildEventFloorPlan} from '../public/multi-session-floor-batches.mjs';
-const team={id:'a',hourlyRate:12,vehiclePence:4500};
+const team={travelMethod:'full',id:'a',hourlyRate:12,vehiclePence:4500};
 const venue={id:'v',transportArea:'outside',travelMinutes:90};
 test('combine seats by agency, round up, charge round trip once',()=>{
  const shifts=[{start:450,end:810,count:3},{start:450,end:850,count:2}];
@@ -16,7 +16,12 @@ test('no London charges and only one way of pay beyond threshold',()=>{
  assert.equal(staffTravel({...venue,transportArea:'local'},team,5),0);
  assert.equal(staffTravel({},team,5),null);
  const v={...venue,travelMinutes:60,travelMiles:25};
- assert.equal(staffTravel(v,team,5),null);
+ assert.equal(staffTravel(v,team,5),0);
+ assert.equal(staffTravel({...v,travelMiles:30},team,5),0);
+ assert.equal(staffTravel({...v,travelMiles:31},team,5),6000);
+ assert.equal(staffTravel(venue,{...team,travelMethod:undefined},5),null);
+ assert.equal(staffTravel(venue,{...team,travelMethod:'excess'},5),3000);
+ assert.equal(staffTravel(venue,{...team,travelMethod:'none'},5),0);
  assert.equal(staffTravel(v,{...team,travelThreshold:25},5),0);
  assert.equal(staffTravel(v,{...team,travelThreshold:24},5),6000);
  assert.equal(agencyAtDate({...team,travelPayHistory:[['2027-01-01',1500]]},'2027-01-02').hourlyRate,15);

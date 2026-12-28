@@ -51,11 +51,11 @@ function journeyReview(e,result){
    if(amount==null){pay=null;break}
    pay+=amount;
   }
-  return '<details><summary>'+title+" · "+m.runs+" one-way runs · "+m.roundTrips+" round trips · "+(m.pence==null?"Fare unavailable":money(m.pence)+" estimated")+(pay==null?" · One-way pay pending":" · One-way pay "+money(pay))+(pay!=null&&m.pence!=null?" · Transport total "+money(pay+m.pence):"")+'</summary><small>Round trips use the larger vehicle count of arrivals or returns per agency. Enter agreed costs separately.</small>'+m.loads.map(r=>'<div>'+html(byId(state.teams,r.agencyId)?.name||"Agency required")+" · "+(r.direction==="start"?"Arrive ":"Leave ")+shiftClock(r.time)+" · "+r.people+" staff · "+r.vehicles+" vehicles × "+r.seats+" seats"+(Number.isInteger(r.rate)?" · "+money(r.rate)+" / round trip":"")+'</div>').join("")+'</details>';
+  return '<details><summary>'+title+" · "+m.runs+" one-way runs · "+m.roundTrips+" round trips · "+(m.pence==null?"Fare unavailable":money(m.pence)+" estimated")+(pay==null?" · One-way pay pending · check agency policy, rate and venue journey":" · One-way pay "+money(pay))+(pay!=null&&m.pence!=null?" · Transport total "+money(pay+m.pence):"")+'</summary><small>Round trips use the larger vehicle count of arrivals or returns per agency. Enter agreed costs separately.</small>'+m.loads.map(r=>'<div>'+html(byId(state.teams,r.agencyId)?.name||"Agency required")+" · "+(r.direction==="start"?"Arrive ":"Leave ")+shiftClock(r.time)+" · "+r.people+" staff · "+r.vehicles+" vehicles × "+r.seats+" seats"+(Number.isInteger(r.rate)?" · "+money(r.rate)+" / round trip":"")+'</div>').join("")+'</details>';
  };
  const agreed=(e.staffing?.journeys||[]).filter(r=>r.id.startsWith("agency:"));
  let out=render("Saved floor shifts",saved)+(result.complete?render("Proposed floor shifts",result.shifts):"");
- if(site?.transportArea!=="outside")out+=site?.transportArea==="local"?"<p>London · no staff transport or travel pay.</p>":"<p>Confirm the transport area in Venue details. Travel costs pending.</p>";
+ if(site?.transportArea!=="outside")out+=site?.transportArea==="local"?"<p>Greater London · no staff transport or travel pay.</p>":"<p>Confirm the transport area in Venue details. Travel costs pending.</p>";
  if(site?.transportArea==="outside"&&agreed.length)out+='<p>Recorded agency journey charges · '+money(agreed.reduce((a,r)=>a+(r.agreed??0),0))+(agreed.some(r=>r.agreed==null)?" · Incomplete":"")+' (separate from projections)</p>';
  if(saved.length){
   const {gaps,warnings}=floorCoverage(result.tasks||[],saved);
