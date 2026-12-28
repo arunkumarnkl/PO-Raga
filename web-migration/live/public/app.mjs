@@ -37,9 +37,7 @@ function installTitleEditors(admin){
   if(node.tagName==="LEGEND")node.parentElement.insertBefore(edit,node.nextSibling);else node.after(edit);
  }
 }
-// Keep the existing PO, Staffing, Menu Studio and Recipe Book screens, but present
-// them as grouped application workspaces. Existing draft and saved PO storage
-// remains unchanged; the tabs only select an existing feature view.
+// Group existing workspaces without changing PO storage.
 let activeWorkspaceGroup="",activeWorkspaceTab="",recipeWorkspaceView="drinks";
 let lastPurchaseTab="open-po",lastMenuTab="open-food-recipes";
 const purchaseTabs=[
@@ -108,7 +106,7 @@ function showWorkspaceTabs(group,activeId=""){
   if(active==="dashboard-home"||!active||active==="ops-event-workspace")eventWorkspaceReturnId="";
   $("selected-event-return").hidden=!active||active==="dashboard-home"||(!eventWorkspaceReturnId&&active==="planning-workspace")||!selectedPlanningEvent;
   const returnButton=$("selected-event-return").querySelector("button");
-  if(returnButton)returnButton.textContent=eventWorkspaceReturnId?"← Return to Event Sheet":"← Return to Weekly Planning / selected event";
+  if(returnButton)returnButton.textContent=eventWorkspaceReturnId?"← Return to Event Sheet":"← Return to Event Planning / selected event";
   if(selectedPlanningEvent)$("selected-event-caption").textContent=[selectedPlanningEvent.no,selectedPlanningEvent.date,selectedPlanningEvent.venue].filter(Boolean).join(" · ");
   if(active!=="po-workspace")poUI.leave();
   if(active!=="recipe-catalogue")drinksPackages.close();
@@ -300,12 +298,12 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      }
      if(!shadow.querySelector("#planning-shell")){
       const shell=document.createElement("div");shell.id="planning-shell";
-      shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading weekly planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
+      shell.innerHTML='<span id="role-label" hidden></span><nav id="navigation" aria-label="Planning view"></nav><div id="notice" role="status" aria-live="polite" hidden></div><div id="screen"><p>Loading event planning…</p></div><dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-header"><h2 id="drawer-title"></h2><button type="button" data-op="close">Close</button></div><div id="drawer-content"></div></dialog><section id="print-area" aria-label="Planning print layout"></section>';
       shadow.append(shell);
      }
      const module=await import("./planning.mjs");
      if(epoch!==planningEpoch)return;
-     const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,
+     const mounted=await module.mountPlanning({host:shadow,workspace:true,initialTab:tab,initialPlan:planId,viewAccount:signedIn?.username||"",
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),createDrinks:can(signedIn,"orders","add"),onStandaloneDrinks:()=>poUI.openNew(),
       eventTasks:()=>({event:!$("open-ops-event-sheet").hidden,packages:!$("open-drinks-packages").hidden&&can(signedIn,"eventSheets","edit"),finance:!$("open-ops-finance").hidden,kitchen:!$("open-ops-kitchen").hidden,dispatch:!$("open-stock").hidden,print:!$("open-event-print-studio").hidden}),
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,
@@ -438,7 +436,7 @@ async function showProfile(profile){
   profile.role==="Admin"?loadUsers():Promise.resolve()
  ]);
  if(signedIn!==profile)return;
- // All authenticated roles start with the shared home; access remains server-scoped.
+ // Shared home; server-scoped access.
  if(!openedWorkspace){
   openedWorkspace=true;
   const query=new URL(location.href).searchParams,planningEvent=query.get("planningEvent"),workspace=query.get("workspace");
@@ -462,7 +460,7 @@ async function showProfile(profile){
   else if(workspace==="recipes"&&!$("open-recipes").hidden)$("open-recipes").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
-  // One common landing page for every authenticated role. Explicit deep links remain supported.
+  // Shared landing page; retain deep links.
   else openDashboardHome();
  }
 }
@@ -614,6 +612,7 @@ $("password-form").addEventListener("submit",async(event)=>{
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
+$("ops-main-logout").addEventListener("click",()=>$("logout").click());
 $("logout").addEventListener("click",async()=>{
  try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.removeAttribute("data-po-theme");document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}

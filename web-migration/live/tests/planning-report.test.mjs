@@ -55,6 +55,20 @@ test("Supplier report includes actual ice delivery allocation without duplicate 
 
 test("Reports exclude the duplicate weekly planning overview",()=>{assert.equal(REPORT_VIEWS.length,8);assert.equal(REPORT_VIEWS[0][0],"packages");assert.ok(!REPORT_VIEWS.some(([key])=>key==="overview"));});
 
-import {reportEventIds} from "../weekly-planning.mjs";
+import {reportEventIds,eventPlanningViewEvents} from "../weekly-planning.mjs";
 import {defaults} from "../public/permissions.mjs";
 test("Planner reports are server-scoped to explicit assignments, excluding drafts owned but not allotted",()=>{const rows=[{id:"mine",plannerId:"p"},{id:"other",plannerId:"q",ownerAccountId:"u"},{id:"draft",ownerAccountId:"u"}];const session={id:"u",role:"Standard user",policyRole:"Standard user",planner_contact_id:"p",permissions:defaults("Standard user")};assert.deepEqual(reportEventIds(rows,{role:"Planner",session}),["mine"]);assert.deepEqual(reportEventIds(rows,{role:"Planner",session:{...session,planner_contact_id:""}}),[]);assert.deepEqual(reportEventIds(rows,{role:"Planner",session:{...session,permissions:{...session.permissions,reports:[]}}}),[]);const admin={role:"Admin",policyRole:"Admin",permissions:defaults("Admin")};assert.deepEqual(reportEventIds(rows,{role:"OPM",session:admin}),["mine","other","draft"]);});
+
+test("Both Event Planning views use explicit allocation and existing role permissions",()=>{
+ const rows=[{id:"mine",plannerId:"p"},{id:"other",plannerId:"q",ownerAccountId:"u"},{id:"unallocated",ownerAccountId:"u"}];
+ const planner={id:"u",role:"Standard user",policyRole:"Standard user",planner_contact_id:"p",permissions:defaults("Standard user")};
+ const ids=(role,session)=>eventPlanningViewEvents(rows,{role,session}).map(e=>e.id);
+ assert.deepEqual(ids("Planner",planner),["mine"]);
+ assert.deepEqual(ids("Planner",{...planner,planner_contact_id:""}),[]);
+ assert.deepEqual(ids("Planner",{...planner,permissions:{...planner.permissions,planning:[]}}),[]);
+ for(const [role,policyRole] of [["OPM","Admin"],["GM","GM"],["Finance","Finance"]]){
+  const session={id:"test",role:policyRole==="Admin"?"Admin":"Standard user",policyRole,permissions:defaults(policyRole)};
+  assert.deepEqual(ids(role,session),["mine","other","unallocated"]);
+ }
+ assert.deepEqual(ids(null,{role:"Standard user",policyRole:"Kitchen",permissions:defaults("Kitchen")}),[]);
+});

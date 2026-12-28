@@ -1614,3 +1614,6 @@ body.ops-unified #workspace .ops-event-sheet-layout .ops-event-document-section 
  #workspace .raga-client-preview-hero .raga-portal-cover{display:block;width:100%;max-height:280px;object-fit:cover;border-radius:8px;margin-bottom:12px}
  #workspace .raga-client-preview-hero .raga-portal-logo{display:block;max-width:190px;max-height:65px;object-fit:contain;margin:0 auto 10px}
 }
+
+/* Explicit main-screen session action; uses the existing authenticated logout. */
+body.ops-unified #workspace .ops-top-actions #ops-main-logout{width:auto;min-width:0;white-space:nowrap;padding:0 12px;border-radius:6px;font-size:12px;font-weight:700;}
