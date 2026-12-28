@@ -46,6 +46,10 @@ export const DATASET_FEATURE={
  po_rules:"formulas",po_alcohol_matrix:"formulas",po_settings:"formulas"
 };
 export function defaults(role){
+ if(role==="General Manager"){
+   const full=defaults("Admin");
+   return Object.fromEntries(Object.keys(full).map(k=>[k,["planning","batchAssign","batchAssignOverwrite","staffTiming","eventSheets","kitchenDashboard","kitchenPacking","kitchenStaffing","menuEvents","menuClients","menuMaster","recipes","recipeBook","reports","venueProfiles"].includes(k)?full[k].filter(a=>a!=="delete"):["orders","ingredients","pettyCash","financeStaffing"].includes(k)?["view"]:[]]));
+ }
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(key)?[...feature.actions]:
   role==="Finance"&&["financeStaffing","pettyCash","supplierCatalogue","supplierCataloguePrices"].includes(key)?["view","edit"]:
@@ -73,6 +77,10 @@ export function normalizePermissions(input,role=""){
  if(!Object.hasOwn(input,"reports"))out.reports=out.planning.includes("view")?defaults(role).reports:[];
  if(!Object.hasOwn(input,"batchAssign"))out.batchAssign=out.planning.includes("edit")?defaults(role).batchAssign:[];
  if(!Object.hasOwn(input,"batchAssignOverwrite"))out.batchAssignOverwrite=out.batchAssign.includes("edit")?defaults(role).batchAssignOverwrite:[];
+ if(role==="General Manager"){
+  const limit=defaults(role);
+  for(const [k,actions] of Object.entries(out))if(actions.some(a=>!limit[k].includes(a)))throw Error("INVALID_PERMISSIONS");
+ }
  if(role==="Admin"){
   out.accounts=[...ACTIONS];
   // Preserve full Admin control when loading an older saved policy.

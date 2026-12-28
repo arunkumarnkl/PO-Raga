@@ -22,7 +22,7 @@ const EDITABLE={
 };
 const extraMasterFields={vendor_data:["planning_types","mail_group","whatsapp","communication_mode","whatsapp_opt_in"],contacts:["team_role","team_status","whatsapp","communication_mode","whatsapp_opt_in"],ingredients:["stock_location",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD]};
 const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"];
-const teamRoles=["Planner","Sales","Ops","Kitchen","Warehouse","Staffing","Director","Other","Admin","Management","Finance","Bar staff"];
+const teamRoles=["General Manager","Planner","Sales","Ops","Kitchen","Warehouse","Staffing","Director","Other","Admin","Management","Finance","Bar staff"];
 function masterHeaders(dataset,header){
  return [...header,...(extraMasterFields[dataset]||[]).filter(name=>!header.includes(name))];
 }
@@ -450,8 +450,9 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
    locations[PRODUCT_LOCATION_FIELD]=checkProductLocations(locations[PRODUCT_LOCATION_FIELD],await vendorRowsForProducts(env.DB));
   let changed;
   if(action==="batch"){
-   if(!["po_rules","po_alcohol_matrix","ingredients"].includes(dataset)||!Array.isArray(body.operations)||!body.operations.length||body.operations.length>50)throw Error("INVALID_BATCH");
+   if(!["po_rules","po_alcohol_matrix","ingredients","contacts"].includes(dataset)||!Array.isArray(body.operations)||!body.operations.length||body.operations.length>50)throw Error("INVALID_BATCH");
    if(!body.operations.every(op=>allowed(op?.operation)))return fail("ROLE_FORBIDDEN",403);
+   if(dataset==="contacts"&&body.operations.some(op=>op.operation!=="patch"||!Number.isSafeInteger(op.index)||Object.keys(op.changes||{}).some(k=>!["name","phone","whatsapp","email","communication_mode","team_role","team_status"].includes(k))))throw Error("INVALID_BATCH");
    if(dataset==="ingredients"&&body.operations.some(op=>op.operation!=="patch"||!Number.isSafeInteger(op.index)||Object.keys(op.changes||{}).some(k=>!["item","category","unit","case size","Source",PRODUCT_LOCATION_FIELD,UNIT_INVENTORY_FIELD].includes(k))))throw Error("INVALID_BATCH");
    if(dataset==="ingredients"&&body.operations.some(op=>Object.hasOwn(op.changes||{},PRODUCT_LOCATION_FIELD))){
     const vendors=await vendorRowsForProducts(env.DB);

@@ -23,8 +23,11 @@ export async function resolveAccountPolicy(db,session,{baseOnly=false}={}){
   try{session.generalManager=!!(await db.prepare("SELECT user_id FROM general_managers WHERE user_id=?").bind(session.id).first())?.user_id}
   catch(e){if(!/no such table/i.test(e.message))throw e}
   if(session.generalManager){
-   const full=defaults("Admin");
-   session.permissions=Object.fromEntries(Object.keys(full).map(k=>[k,["planning","batchAssign","batchAssignOverwrite","staffTiming","eventSheets","kitchenDashboard","kitchenPacking","kitchenStaffing","menuEvents","menuClients","menuMaster","recipes","recipeBook","reports","venueProfiles"].includes(k)?full[k].filter(a=>a!=="delete"):["orders","ingredients","pettyCash","financeStaffing"].includes(k)?["view"]:[]]));
+   session.permissions=defaults("General Manager");
+   try{
+    const gm=await db.prepare("SELECT permissions_json FROM general_manager_role_policy WHERE role=?").bind("General Manager").first();
+    if(gm?.permissions_json)session.permissions=normalizePermissions(JSON.parse(gm.permissions_json),"General Manager");
+   }catch(e){if(!/no such table/i.test(e.message))throw e;}
   }
  }
  return baseOnly?session:applyUserRestriction(db,session);

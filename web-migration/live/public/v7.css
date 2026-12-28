@@ -1,0 +1,49 @@
+@media screen {
+:where(.v7box,.v7tools,.v7fields,.v7grid,.v7booking,.shMain,.shTools,.admin-edit-form,.rp-tools,.ops-event-fixed-nav) {box-sizing:border-box; min-width:0;max-width:100%}
+:is(.v7tools,.v7fields,.v7booking,.v7grid,.shTools,.admin-edit-form,.rp-tools,#workspace .actions,#workspace .toolbar,.ops-event-fixed-nav) :is(button,input,select,textarea){box-sizing:border-box;max-width:100%;min-height:34px;font:inherit;line-height:1.25;vertical-align:middle}
+:is(.v7tools,.v7grid,.v7booking,.shTools,.rp-tools,#workspace .toolbar,#workspace .actions) button{height:auto;white-space:normal;word-break:normal;overflow-wrap:normal;flex-shrink:0;padding:6px 10px}
+:is(.v7tools,.v7grid,.v7fields,.v7booking) :is(input,select,button){border:1px solid #c7b783;border-radius:6px;padding:6px 8px;background:white;color:#193832;font-size:14px}
+:is(.v7tools,.v7grid,.v7fields,.v7booking) :is(input,select,button):focus-visible{outline:2px solid #077664;outline-offset:1px}
+:is(.v7tools,.v7grid,.v7booking) input[type=checkbox]{width:17px;min-width:17px;height:17px;min-height:17px;accent-color:#064738}
+:is(.v7tools,.v7grid,.v7booking,.v7box) button.primary{background:#064738;color:white;border-color:#064738}
+.v7box{background:#fffefa;padding:12px;border:1px solid #cdbd8d;border-radius:10px;margin:8px 0;overflow:hidden}
+.v7box h3,.v7booking h3{margin:4px 0 8px;color:#114737;font-size:17px}
+.v7tools,.v7fields,.v7booking>.actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+.v7tools :is(input,select){width:auto;max-width:min(100%,230px)}
+.v7tools input[type=number]{width:112px}
+.v7fields label{display:grid;gap:5px;flex:1 1 160px;min-width:0}
+.v7fields :is(input,select){width:100%;min-width:0}
+.v7grid.v7grid{width:100%;overflow:auto;max-height:55vh;overscroll-behavior-x:contain;border:1px solid #d6c9a5;border-radius:7px;scroll-padding-top:50px}
+.v7grid.v7grid table{table-layout:auto;width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+.v7grid.v7grid table :is(th,td){padding:4px 6px;vertical-align:middle;border:0;border-right:1px solid #e2d9bf;border-bottom:1px solid #e2d9bf;height:auto;white-space:nowrap;background:#fff}
+.v7grid.v7grid table tbody tr:hover td{background:#faf7ea}
+.v7grid.v7grid table thead th{position:sticky;top:0;z-index:3;background:#094637;color:white;text-align:left;padding:7px}
+.v7grid.v7grid table td.v7dirty{background:#fff1bd}
+.v7grid.v7grid table td :is(input:not([type=checkbox]),select){width:155px;min-width:125px}
+.v7grid.v7grid table td input[type=number]{width:95px;min-width:84px;text-align:right}
+.v7grid.v7grid table td input:disabled{background:#e6e8e7;color:#636e6c;opacity:1;border-color:transparent}
+.v7grid.v7grid table td button{margin:0 3px;white-space:nowrap}
+.v7notice,.v7summary{display:block;padding:7px 10px;border-left:3px solid #ad862d;background:#faf5e5;color:#31483e;font-size:14px;margin:7px 0}
+.v7open[open]{width:min(1160px,96vw);max-width:96vw}
+#active-form.v7booking .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:8px;align-items:end;border:1px solid #ddcfab;border-radius:8px;padding:10px;margin-bottom:8px}
+#active-form.v7booking .field-grid label{display:grid;gap:4px;font-size:13px;min-width:0;align-self:end}
+#active-form.v7booking .field-grid :is(input,select){width:100%;min-width:0;height:36px}
+#active-form.v7booking>.actions{position:sticky;bottom:0;background:#fffdf7;padding:9px 0;z-index:3;border-top:1px solid #ceb675}
+.v7amount{margin-right:auto;color:#115744}
+[data-tone=ok]{--wash:#dcf3e7;--ink:#09543e}
+[data-tone=info]{--wash:#e1eefa;--ink:#234c73}
+[data-tone=warn]{--wash:#fff0c9;--ink:#694609}
+[data-tone=bad]{--wash:#fce1df;--ink:#852d24}
+[data-tone=neutral]{--wash:#edf0ee;--ink:#42514c}
+#workspace .raga-tiles.raga-tiles:not([hidden]){grid-template-columns:repeat(auto-fit,minmax(min(100%,212px),1fr));gap:6px}
+#workspace .raga-tiles button[data-percent]{background:var(--wash);color:var(--ink);border-left:3px solid currentColor;padding:8px;gap:5px;white-space:normal}
+#workspace .raga-tiles button[data-percent][aria-expanded=true]{outline:2px solid #936811;outline-offset:0}
+#workspace .raga-tiles button[data-percent][data-tone]::after{content:attr(data-percent) " ⌄";font-weight:700;flex:none}
+#workspace .raga-tiles button[data-percent][aria-expanded=true]::after{content:attr(data-percent) " ⌃"}
+#screen .estate-days button.estate-date,.shCalendar button.v7date{height:auto;max-height:none;white-space:normal;overflow-wrap:anywhere;line-height:1.3;padding:6px;min-width:0}
+#screen .estate-days .estate-date span,.shCalendar button.v7date span{white-space:normal;max-height:none;overflow:visible}
+#screen .estate-date .v7badges,.v7badges{display:flex;flex-wrap:wrap;gap:3px}
+#screen .estate-date .v7chip,.shCalendar .v7date .v7chip{display:inline-block;font-size:12px;line-height:1.3;font-weight:600;padding:2px 5px;border-radius:4px;margin:2px 1px;background:var(--wash);color:var(--ink)}
+@media(min-width:900px){.v7grid.v7grid tbody tr:not([hidden]) td:nth-child(2){position:sticky;left:0;z-index:1;box-shadow:1px 0 #cdbd8d}}
+@media(max-width:760px){.v7box{padding:7px}.v7tools>*{flex:1 1 130px}.v7tools :is(input,select){width:100%;max-width:100%}:is(.v7tools,.v7grid,.v7booking,.v7fields) :is(button,select,input:not([type=checkbox])){min-height:42px;font-size:16px}#workspace .raga-tiles.raga-tiles:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}#workspace .raga-tiles button[data-percent]{flex-wrap:wrap;font-size:13px}.v7amount{width:100%}}
+}

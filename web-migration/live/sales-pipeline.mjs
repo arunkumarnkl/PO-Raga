@@ -60,7 +60,17 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    if(JSON.stringify(old.menu)!==JSON.stringify(d.menu)||JSON.stringify(old.functions)!==JSON.stringify(d.functions)||old.venueId!==d.venueId||JSON.stringify(old.sessions)!==JSON.stringify(d.sessions))reasons.push('Package or service change · check for downgrade')
   }
   if(d.discountReason||lines(d).some(l=>/discount|reduction|downgrade|rebate/i.test(l.title)))reasons.push('Discount or downgrade requested');
-  return {reasons,total,previous,savings,versions,reason:d.discountReason||''}
+  let route;
+  if(reasons.length&&await sql("SELECT 1 FROM sqlite_master WHERE name='sales_review_rules'").first()){
+   const policy=await sql("SELECT target,rev,data FROM sales_review_rules WHERE target IN (?,?) AND json_extract(data,'$.mode')!='inherit' ORDER BY target LIMIT 1",'booking:'+id,'venue:'+d.venueId).first();
+   if(policy){
+    const {mode,low,high}=JSON.parse(policy.data);
+    const base=Math.max(total+savings,previous||0),bps=base?Math.ceil((base-total)*10000/base):0;
+    const direct=mode!=='staged'||!bps||reasons.some(r=>/downgrade/i.test(r));
+    route={step:direct||bps>high?'Director':bps<=low?'Sales':'General Manager',bps,rev:policy.rev,scope:policy.target};
+   }
+  }
+  return {reasons,total,previous,savings,versions,reason:d.discountReason||'',...(route?{route}:{})}
  };
  const authorizeIssue=async(id,rev,d)=>{
   const approval=await sql("SELECT detail FROM sales_journal WHERE lead=? AND rev=? AND kind='Approved' ORDER BY seq DESC LIMIT 1",id,rev).first();
@@ -71,7 +81,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
  };
  async function run(x){
   if(x.action==='pipeline'){
-   if(!manage&&!sales&&!planner&&!manager)return res({legacy:true});
+   if(!manage&&!sales&&!planner&&!manager&&!finance)return res({legacy:true});
    const rows=await all(`SELECT s.id,s.rowid number,s.rev,s.stage,s.updated,s.owner,s.event_id,
     json_extract(data,'$.client') client,json_extract(data,'$.email') email,coalesce(nullif(json_extract(data,'$.phone'),''),json_extract(data,'$.lead.mobile')) phone,
     json_extract(data,'$.title') title,json_extract(data,'$.date') date,coalesce(nullif(json_extract(data,'$.venue'),''),json_extract(data,'$.lead.venue1')) venue,
@@ -87,7 +97,12 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
     (SELECT detail FROM sales_journal WHERE lead=s.id AND kind IN ('Lost','Reopened') ORDER BY seq DESC LIMIT 1) loss,
     (SELECT detail FROM sales_journal WHERE lead=s.id AND kind='Checklist' ORDER BY seq DESC LIMIT 1) checklist,
     (SELECT due FROM sales_journal WHERE lead=s.id AND kind IN ('Assigned','Call','Email','Appointment','Follow-up') ORDER BY seq DESC LIMIT 1) due
-    FROM sales_cases s WHERE ?=1 OR owner=? OR (stage='Confirmed' AND (?=1 OR event_id IN(SELECT value FROM json_each(?)))) ORDER BY updated DESC`,+manage,sales?actor:'~none',+!!manager,JSON.stringify([...assigned]));
+    FROM sales_cases s WHERE ?=1 OR owner=? OR (stage='Confirmed' AND (?=1 OR event_id IN(SELECT value FROM json_each(?)))) ORDER BY updated DESC`,+(manage||finance&&!sales&&!manager&&!planner),sales?actor:'~none',+!!manager,JSON.stringify([...assigned]));
+   if((sales||finance||director)&&rows.length&&await sql("SELECT 1 FROM sqlite_master WHERE name='sales_receipts'").first()){
+    const payments=new Map((await all("SELECT case_id,sum(amount) paid FROM sales_receipts GROUP BY case_id")).map(r=>[r.case_id,r.paid]));
+    for(const r of rows)r.payment=r.amount>0?(payments.get(r.id)||0)>=r.amount?'Paid':payments.get(r.id)>0?'Part paid':'Unpaid':'';
+   }
+   if(finance&&!sales&&!manage&&!manager&&!planner)return res({legacy:true,calendar:rows.map(({client,stage,booking,date,owner,due,follow,payment})=>({client,stage,booking,date,owner:!!owner,due,follow,payment}))});
    const staff=assign?(await team()).map(({id,name,person})=>({id,name,email:person.email})):[];
    return res({rows,staff,actor,assign,manage,admin,sales,finance:!!finance})
   }

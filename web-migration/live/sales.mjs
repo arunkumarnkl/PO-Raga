@@ -266,6 +266,22 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,bundles,version:version+1})
   }
   const assigned=planner?new Set((await all("SELECT json_extract(j.value,'$.id') id FROM weekly_planning_state w,json_each(w.payload,'$.events') j WHERE json_extract(j.value,'$.plannerId')=?",session.planner_contact_id)).map(v=>v.id)):new Set();
+  if(pipeline&&!client&&['reviewPolicy','saveReviewPolicy'].includes(action)){
+   check(supervisor,'Only Directors and General Managers can manage review settings',403);
+   const booking=!!x.booking,ref=str(x.booking||x.venueId,100);
+   check(ref&&(booking?await sql("SELECT id FROM sales_cases WHERE id=?",ref).first():(await options(true)).venues.some(v=>String(v.id)===ref&&!v.archived)),'Select a booking or active venue');
+   const key=(booking?'booking:':'venue:')+ref;
+   await db.prepare("CREATE TABLE IF NOT EXISTS sales_review_rules(target TEXT PRIMARY KEY,rev INTEGER,data TEXT,actor TEXT,stamp TEXT)").run();
+   const old=await sql("SELECT rev,data FROM sales_review_rules WHERE target=?",key).first();
+   if(action==='reviewPolicy')return res({ok:true,rev:old?.rev||0,...(old?JSON.parse(old.data):{})});
+   const {mode,low,high}=x;
+   check(['direct','staged',...(booking?['inherit']:[])].includes(mode)&&Number.isInteger(low)&&Number.isInteger(high)&&low>=0&&low<=high&&high<=10000,'Check the Sales and GM thresholds');
+   check(x.rev===(old?.rev||0),'Review settings changed. Reopen the profile.',409);
+   const data=JSON.stringify({mode,low,high});
+   const result=await (old?sql("UPDATE sales_review_rules SET rev=rev+1,data=?,actor=?,stamp=? WHERE target=? AND rev=?",data,actor,now(),key,x.rev):sql("INSERT OR IGNORE INTO sales_review_rules VALUES(?,1,?,?,?)",key,data,actor,now())).run();
+   check(result.meta.changes,'Review settings changed. Reopen the profile.',409);
+   return res({ok:true,rev:x.rev+1});
+  }
   if(pipeline&&!client&&['rates','saveRates','saveStudioLibrary','savePriceBook','exportPriceBook','allVenueRates','saveVenueRates'].includes(action)){
    check(sales,'Sales access required',403);
    const profiles=(await options(action==='allVenueRates'&&!!supervisor)).venues;
@@ -287,7 +303,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(Number.isInteger(capacity)&&capacity>0&&capacity<=10000&&['guest','fixed'].includes(mode)&&Array.isArray(bands)&&bands.length===Math.ceil(capacity/100),'Check venue capacity and pricing method');
    check(bands.every(v=>Number.isSafeInteger(v)&&v>0&&v*(mode==='guest'?capacity:1)<1e9),'Enter a positive price for every band');
    if(action==='saveRates'&&saved.bandInputs)bandInputs=bands.map((price,i)=>saved.bands[i]===price?saved.bandInputs[i]:{price,inc:true,tax:saved.bandInputs[i]?.tax??2000});
-    return JSON.stringify({capacity,mode,bands,library,bandInputs})
+    const reserve={...(saved.reserve||{})};
+    for(let i=bands.length;i<(saved.bands||[]).length;i++)reserve[i]=saved.bandInputs?.[i]||{price:saved.bands[i],inc:true,tax:2000};
+    for(let i=0;i<bands.length;i++)delete reserve[i];
+    return JSON.stringify({capacity,mode,bands,library,bandInputs,...(Object.keys(reserve).length?{reserve}:{})})
    }
    if(action==='allVenueRates'||action==='saveVenueRates'){
     check(supervisor,'Director or General Manager required',403);
@@ -296,7 +315,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     for(const v of profiles){
      const id=String(v.id),row=rates.get(id);
      check(id&&v.name&&!index.has(id),'Check duplicate or incomplete venue profiles');
-     index.set(id,{...(row?JSON.parse(row.data):{}),venueId:id,archived:!!v.archived,venue:v.name,code:v.shortCode||'',rev:row?.rev||0})
+     index.set(id,{...(row?JSON.parse(row.data):{}),venueId:id,standingCapacity:v.standingCapacity,sittingCapacity:v.sittingCapacity,archived:!!v.archived,venue:v.name,code:v.shortCode||'',rev:row?.rev||0})
     }
     if(action==='allVenueRates')return res({ok:true,venues:[...index.values()]});
     check(Array.isArray(x.changes)&&x.changes.length&&x.changes.length<=index.size,'Select venues to update');
@@ -312,6 +331,16 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
      check(v&&!v.archived&&!seen.has(id)&&v.venue===change.venue,'Check venue IDs, names and duplicate destinations');
      seen.add(id);
      check(change.rev===v.rev,v.venue+' rates changed. Export again.',409);
+     if(change.capacities){
+      const {standingCapacity,sittingCapacity}=change.capacities;
+      for(const value of [standingCapacity,sittingCapacity])check(value===null||Number.isSafeInteger(value)&&value>0&&value<=10000,"Check venue capacity");
+      check(change.wasStanding===(v.standingCapacity??null)&&change.wasSitting===(v.sittingCapacity??null),'Venue capacity changed. Refresh first.',409);
+      check(/^[a-z0-9_-]+$/i.test(id),'Check venue reference');
+      const path='$.venueProfiles."'+id+'"';
+      writes.push(sql("UPDATE weekly_planning_state SET payload=json_set(payload,?,json_patch(COALESCE(json_extract(payload,?),'{}'),json(?))),revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND json_extract(payload,?) IS ? AND json_extract(payload,?) IS ?",path,path,JSON.stringify(change.capacities),actor,path+'.standingCapacity',change.wasStanding,path+'.sittingCapacity',change.wasSitting));
+      writes.push(sql("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('stale') END"));
+      if(change.capacityOnly)continue;
+     }
      const data=validatedRate(change,v,'savePriceBook',v.venue);
      writes.push(sql('INSERT INTO sales_venue_rates VALUES(?,?,?,?,?)',id,v.rev+1,actor,at,data))
     }

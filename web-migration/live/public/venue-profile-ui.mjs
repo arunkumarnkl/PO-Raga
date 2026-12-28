@@ -49,7 +49,7 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
  function start(v){
   if(busy||!data||!active()||v&&!data.canEdit||!v&&!data.canAdd)return;
   if(draft&&!window.confirm("Discard unsaved venue edits?"))return;
-  draft={transportArea:v?.transportArea||"",travelMiles:v?.travelMiles??"",travelMinutes:v?.travelMinutes??"",shortCode:v?.shortCode||"",id:v?.id||"",name:v?.name||"",address:v?.address||"",contactDetails:structuredClone(v?.contactDetails||{}),hire:v?.hire||"",band:v?.band||"",halls:(v?.halls||[]).join(", "),hallProfiles:structuredClone(v?.hallProfiles||[]),facilities:structuredClone(v?.facilities||{}),itemExceptions:structuredClone(v?.itemExceptions||{})};
+  draft={standingCapacity:v?.standingCapacity??"",sittingCapacity:v?.sittingCapacity??"",transportArea:v?.transportArea||"",travelMiles:v?.travelMiles??"",travelMinutes:v?.travelMinutes??"",shortCode:v?.shortCode||"",id:v?.id||"",name:v?.name||"",address:v?.address||"",contactDetails:structuredClone(v?.contactDetails||{}),hire:v?.hire||"",band:v?.band||"",halls:(v?.halls||[]).join(", "),hallProfiles:structuredClone(v?.hallProfiles||[]),facilities:structuredClone(v?.facilities||{}),itemExceptions:structuredClone(v?.itemExceptions||{})};
   notice.textContent="Edit the highlighted row. Save & Sync applies all changes together.";render();
   grid.querySelector("tr[data-editing] input")?.focus();
  }
@@ -128,7 +128,7 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
   const heading=el("h3",v.name||"New venue"),contacts=el("div"),quantities=el("div"),hallPanel=el("div");contacts.className=quantities.className=hallPanel.className="venue-detail-fields";
   const control=(parent,label,n,change)=>{const wrap=el("label",label);n.disabled=!editable;n.setAttribute("aria-label",label);n.oninput=()=>change(n.value);wrap.append(n);parent.append(wrap);return n;};
   control(contacts,"Staff transport area",select([["","Confirm area"],["local","Greater London · no transport"],["outside","Outside Greater London · transport"]],staged.transportArea),val=>staged.transportArea=val);
-  for(const [key,label,max,step] of [["travelMiles","One-way miles",2000,0.1],["travelMinutes","One-way travel minutes",1440,1]]){
+  for(const [key,label,max,step] of [["standingCapacity","Standing capacity",10000,1],["sittingCapacity","Seated capacity",10000,1],["travelMiles","One-way miles",2000,0.1],["travelMinutes","One-way travel minutes",1440,1]]){
    const n=control(contacts,label,input("number",staged[key]),v=>staged[key]=v===""?"":Number(v));n.min=0;n.max=max;n.step=step;
   }
   const address=control(contacts,"Address",input("text",staged.address),val=>staged.address=val);address.maxLength=350;
@@ -155,7 +155,7 @@ export async function mountVenueProfiles({root,call,active,salesRates}){
   const facilities={...v.facilities};for(const f of data.fields)facilities[f]={status:v.facilities[f]?.status||"Unknown",amount:v.facilities[f]?.amount??""};
   if(!v.id&&data.requireCompleteAdd&&(!v.hire||!v.band||!v.halls.trim()||data.fields.some(f=>facilities[f]?.status==="Unknown"))){notice.textContent="Complete hire type, staffing tier, halls and every availability field before registering a shared venue.";return;}
   busy=true;render();
-  try{data=await call(endpoint,"POST",{action:v.id?"edit":"add",venueId:v.id,name:v.name.trim(),revision:data.revision,profile:{transportArea:v.transportArea,travelMiles:v.travelMiles,travelMinutes:v.travelMinutes,shortCode:v.shortCode.trim().toUpperCase(),address:v.address,...(data.canEditContacts?{contactDetails:v.contactDetails}:{}),hire:v.hire,band:v.band,halls:v.halls.split(",").map(x=>x.trim()).filter(Boolean),facilities,hallProfiles:v.hallProfiles,itemExceptions:v.itemExceptions}});if(!active())return;draft=null;notice.textContent="Venue profile saved & synced. "+legend;}
+  try{data=await call(endpoint,"POST",{action:v.id?"edit":"add",venueId:v.id,name:v.name.trim(),revision:data.revision,profile:{standingCapacity:v.standingCapacity,sittingCapacity:v.sittingCapacity,transportArea:v.transportArea,travelMiles:v.travelMiles,travelMinutes:v.travelMinutes,shortCode:v.shortCode.trim().toUpperCase(),address:v.address,...(data.canEditContacts?{contactDetails:v.contactDetails}:{}),hire:v.hire,band:v.band,halls:v.halls.split(",").map(x=>x.trim()).filter(Boolean),facilities,hallProfiles:v.hallProfiles,itemExceptions:v.itemExceptions}});if(!active())return;draft=null;notice.textContent="Venue profile saved & synced. "+legend;}
   catch(e){if(active())notice.textContent=e.message;}finally{busy=false;if(active())render();}
  }
  async function archiveVenue(venue){

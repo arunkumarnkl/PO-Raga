@@ -266,7 +266,8 @@ async function rolePermissions(request,db,session){
   const rows=(await db.prepare("SELECT role,permissions_json,revision FROM auth_role_permissions").all()).results||[];
   try{rows.push(...((await db.prepare("SELECT role,permissions_json,revision FROM po_role_policies").all()).results||[]));}catch(e){if(!/no such table/i.test(e.message))throw e;}
   try{rows.push(...((await db.prepare("SELECT role,permissions_json,revision FROM ops_kitchen_role_policies").all()).results||[]));}catch(e){if(!/no such table/i.test(e.message))throw e;}
-  return json({ok:true,roles:POLICY_ROLES.map(role=>{
+  try{rows.push(...((await db.prepare("SELECT role,permissions_json,revision FROM general_manager_role_policy").all()).results||[]));}catch(e){if(!/no such table/i.test(e.message))throw e;}
+  return json({ok:true,roles:[...POLICY_ROLES,"General Manager"].map(role=>{
    const entry=rows.find(row=>row.role===role);
    if(!entry)return {role,revision:0,permissions:defaults(role)};
 
@@ -277,10 +278,11 @@ async function rolePermissions(request,db,session){
  if(request.method!=="POST")return fault(405,"METHOD_NOT_ALLOWED");
  if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
  const info=await body(request);
- if(!POLICY_ROLES.includes(info.role)||!Number.isSafeInteger(info.expectedRevision)||info.expectedRevision<0)return fault(422,"INVALID_PERMISSIONS");
+ if((info.role!=="General Manager"&&!POLICY_ROLES.includes(info.role))||!Number.isSafeInteger(info.expectedRevision)||info.expectedRevision<0)return fault(422,"INVALID_PERMISSIONS");
  let permissions;try{permissions=normalizePermissions(info.permissions,info.role);}catch(e){return fault(422,e.message);}
  const args=[JSON.stringify(permissions),session.id,now(),info.role,info.expectedRevision];
- const roleTable=info.role==="Kitchen"?"ops_kitchen_role_policies":["Standard user","Bartenders"].includes(info.role)?"auth_role_permissions":"po_role_policies";
+ if(info.role==="General Manager")await db.prepare("CREATE TABLE IF NOT EXISTS general_manager_role_policy(role TEXT PRIMARY KEY,permissions_json TEXT NOT NULL,updated_by TEXT,updated_at INTEGER,revision INTEGER NOT NULL)").run();
+ const roleTable=info.role==="General Manager"?"general_manager_role_policy":info.role==="Kitchen"?"ops_kitchen_role_policies":["Standard user","Bartenders"].includes(info.role)?"auth_role_permissions":"po_role_policies";
  const stmt=info.expectedRevision===0?
   db.prepare("INSERT OR IGNORE INTO "+roleTable+"(permissions_json,updated_by,updated_at,role,revision) VALUES (?,?,?,?,?+1)"):
   db.prepare("UPDATE "+roleTable+" SET permissions_json=?,updated_by=?,updated_at=?,revision=revision+1 WHERE role=? AND revision=?");

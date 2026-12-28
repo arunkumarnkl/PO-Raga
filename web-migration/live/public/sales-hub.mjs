@@ -1,3 +1,4 @@
+import {venueGrid,approvalProfile,salesDate} from './v7.mjs';
 const pages=['Sales dashboard','Enquiries','My leads','Proposals','Venue pricing','Follow-ups','Food tastings','Client CRM','Lost & cancelled'];
 const stages=['Unassigned','New','Contacted','Draft','Review','Approved','Shared','Signed','Confirmed','Lost'];
 const stage=r=>r.booking==='Cancelled'?'Lost':r.stage==='Confirmed'?'Confirmed':!r.owner?'Unassigned':r.stage==='Signed'?'Signed':['Shared','Viewed'].includes(r.stage)?'Shared':r.approval==='Requested'?'Review':r.approval==='Approved'?'Approved':r.stage==='Enquiry'?r.contacted?'Contacted':'New':'Draft';
@@ -78,7 +79,20 @@ export function installSales({call,profile,show,root}){
   const wait=add(root,'p','Loading sales records…');
   try{
    const data=await api('pipeline');if(turn!==generation)return;wait.remove();
-   if(data.legacy)return embed('/api/sales');
+   if(data.legacy){
+    if(data.calendar){
+     const out=add(root,'div','','shMain');
+     const draw=()=>{out.replaceChildren();const change=i=>{month=new Date(month.getFullYear(),month.getMonth()+i,1);draw()};
+     button(out,'‹',()=>change(-1));add(out,'b',month.toLocaleDateString('en-GB',{month:'long',year:'numeric'})+(page==='Follow-ups'?' · Follow-up dates':' · Event dates'));button(out,'›',()=>change(1));
+     const grid=add(out,'div','','shCalendar'),year=month.getFullYear(),m=month.getMonth();
+     for(const day of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])add(grid,'b',day);
+     for(let n=0;n<(new Date(year,m,1).getDay()+6)%7;n++)add(grid,'div');
+     for(let n=1;n<=new Date(year,m+1,0).getDate();n++){const day=add(grid,'div',n),key=new Date(Date.UTC(year,m,n)).toISOString().slice(0,10);for(const r of data.calendar)if((page==='Follow-ups'?due(r):r.date)?.startsWith(key))salesDate(button(day,r.client,()=>go(page,{path:'/api/sales'})),r,stage,due)}
+    };
+     button(top,'Finance calendar',()=>{if(!canLeave())return;frame?.remove();draw()});
+    }
+    return embed('/api/sales')
+   }
    const {rows,staff,actor,assign,manage,admin,sales}=data;
    if(links.get('Venue pricing'))links.get('Venue pricing').hidden=!sales;
    if(!sales)for(const b of tabs.children)if(b.textContent==='Venue pricing')b.hidden=true;
@@ -144,6 +158,8 @@ export function installSales({call,profile,show,root}){
     if(p.tastingAccess)button(d,'Tasting',()=>go('Food tastings',{key:'s:'+r.id}));
     const journal=async(kind,detail='',next='')=>{await api('journal',{id:r.id,rev:r.rev,kind,detail,due:next});await refresh()};
     const t=await api('timeline',{id:r.id});
+    if(assign)button(d,'Discount approvals',()=>approvalProfile(drawer('Booking settings'),api,{booking:r.id},r.client,r.amount||0));
+    if(t.pricing?.route)add(d,'p','Suggested review · '+t.pricing.route.step+' → Director sign-off');
     if(t.pricing?.reasons?.length){
      add(d,'h4','Director review required');for(const message of t.pricing.reasons)add(d,'p',message,'shWarn');
      if(t.pricing.reason)add(d,'p',t.pricing.reason);
@@ -222,7 +238,12 @@ export function installSales({call,profile,show,root}){
      if(!related.length)add(side,'p','No editable proposals at this venue.');
      for(const row of related)button(side,ref(row)+' · '+row.client,()=>workspace(row,true));
     };
-    venues.onchange=()=>choose().catch(e=>alert(e.message));await choose();return
+    venues.onchange=()=>choose().catch(e=>alert(e.message));
+    if(init.canManageRates){
+     const area=document.createElement('div');bar.after(area);
+     await venueGrid(area,api,async v=>{venues.value=v.venueId;await choose();panel.scrollIntoView({block:'nearest'})},v=>approvalProfile(drawer('Venue settings'),api,{venueId:v.venueId},v.venue))
+    }
+    await choose();return
    }
    if(page==='Sales dashboard'||page==='Enquiries'){
     const metrics=add(main,'div','','shMetrics');
@@ -256,7 +277,7 @@ export function installSales({call,profile,show,root}){
      const grid=add(out,'div','','shCalendar'),year=month.getFullYear(),m=month.getMonth();
      for(const day of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])add(grid,'b',day);
      for(let n=0;n<(new Date(year,m,1).getDay()+6)%7;n++)add(grid,'div');
-     for(let n=1;n<=new Date(year,m+1,0).getDate();n++){const day=add(grid,'div',n),key=new Date(Date.UTC(year,m,n)).toISOString().slice(0,10);for(const r of result)if((page==='Follow-ups'?due(r):r.date)?.startsWith(key))button(day,r.client,()=>details(r))}
+     for(let n=1;n<=new Date(year,m+1,0).getDate();n++){const day=add(grid,'div',n),key=new Date(Date.UTC(year,m,n)).toISOString().slice(0,10);for(const r of result)if((page==='Follow-ups'?due(r):r.date)?.startsWith(key))salesDate(button(day,r.client,()=>details(r)),r,stage,due)}
     }else{
      const table=add(out,'table'),head=add(add(table,'thead'),'tr'),body=add(table,'tbody');
      for(const k of ['Ref','Client / enquiry','Event date','Venue','PAX','Sales','Stage',page==='Lost & cancelled'?'Reason':'Follow-up','Value'])add(head,'th',k);

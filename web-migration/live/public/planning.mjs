@@ -1,3 +1,4 @@
+import {bookingFields,sessionFields,mealDraft,bookingReview,calendarBadges} from "./v7.mjs";
 import {combinedFloorUI} from "./combined-floor-ui.mjs";
 import {planningReads,missingMealServices,planningFailure} from "./planning-read.mjs";
 import {mountTravel} from "./vehicle-travel.mjs";
@@ -320,10 +321,10 @@ function editPlan(existing) {
   };
   current.elements.mode.addEventListener("change",update);current.elements.start.addEventListener("change",update);update();
 }
-function sessionRow(s={name:"",pax:0,hall:"",pack:"Full"}) {
+function sessionRow(s={name:"",pax:0,hall:"",pack:"No drinks"}) {
   return `<div class="panel entry"><div class="field-grid">${field("sessionName","Session",s.name,"text",'list="session-options" placeholder="e.g. Dinner" maxlength="36" required')}
   ${field("sessionPax","Guests",s.pax,"number",'min="0" max="100000" step="1" required')}${field("sessionHall","Hall override",s.hall,"text",'list="hall-options" maxlength="65"')}
-  ${""}</div>${button("Remove session","remove-entry","","quiet danger")}</div>`;
+  ${sessionFields(s,select,E,field)}</div>${button("Remove session","remove-entry","","quiet danger")}</div>`;
 }
 const genericPlateType=itemId=>{
  const name=E.itemList(state).find(x=>x.id===itemId)?.name||"";
@@ -392,27 +393,27 @@ function editEvent(existing) {
   const x=existing || E.blankEvent(uid("event-"),plan().id,PMode==="month"?month+"-01":plan().start,state.workflow);
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>v.id===x.venueId||!v.archived&&(!v.temporary||v.registered))),...(!existing?[["__new_venue__","New / one-time venue"]]:[])];
-  const body=fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
+  const body='<h3>01 · Booking</h3>'+fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
    field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
    field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Co-Ordinator",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
    select("dayContact","Contact on the day · choose Co-Ordinator",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
    '<datalist id="hall-options"></datalist><datalist id="session-options"><option>Breakfast</option><option>Lunch</option><option>Reception</option><option>Dinner</option><option>Hi Tea</option><option>Late Night Snack</option></datalist>'+
    (!existing?'<div id="new-venue-entry" hidden>'+field("newVenueName","Venue name","","text",'maxlength="150"')+newVenueRegistrationMarkup({fields:state.fields,hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,canRegister:rights.venueAdd===true})+'</div>':"")+
-   `<div id="event-venue-details"></div><h3>Meals and sessions</h3><div id="session-entries">${(x.sessions.length?x.sessions:[{name:"Dinner",pax:0,hall:"",pack:"Full"}]).map(sessionRow).join("")}</div>${button("+ Add session","add-session")}${allowed("unit:manage")?`<h3>Items to send from the unit</h3><div id="extra-entries">${x.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:""}`;
+   `<div id="event-venue-details"></div>${bookingFields(x,field,select,fields)}<h3>03 · Meals and sessions</h3><div id="session-entries">${(x.sessions.length?x.sessions:[{name:"Dinner",pax:0,hall:"",pack:"No drinks"}]).map(sessionRow).join("")}</div>${button("+ Add session","add-session")}${allowed("unit:manage")?`<h3>Items to send from the unit</h3><div id="extra-entries">${x.extras.map(extraRow).join("")}</div>${button("+ Add accessory","add-extra")}`:""}`;
   form(existing?"Edit event":"Add event",body,f=>{
     const no=val(f,"no"),date=val(f,"date"),isNewVenue=!existing&&val(f,"venue")==="__new_venue__",venueId=isNewVenue?"":val(f,"venue");
     const newVenue=isNewVenue?{...readNewVenueRegistration($("active-form")),name:val(f,"newVenueName")}:null;
     if(!E.parseDay(date)||(!newVenue&&!byId(state.venues,venueId))||(newVenue&&!newVenue.name))throw Error("Enter an event date and venue.");
     if(no&&state.events.some(e=>e.id!==x.id&&e.date===date&&e.manualNo&&e.no.toLowerCase()===no.toLowerCase())) throw Error("That event number already exists for this date.");
     const read=(key,i)=>String(f.getAll(key)[i]??"").trim();
-    const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),pack:x.sessions.find(s=>M.norm(s.name)===M.norm(n))?.pack||"No drinks"}));
+    const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),...mealDraft(x,n,read,i)}));
     if(sessions.some(s=>!s.name||!E.PACKAGES.includes(s.pack)))throw Error("Complete each session or remove the unused row.");
     const extras=readExtraRows(f);
     const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
     const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
     Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),eventType:val(f,"eventType"),brideName:val(f,"brideName"),groomName:val(f,"groomName"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
-      dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),sessions,extras});
+      dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),bookingPackage:val(f,"bookingPackage"),roomBilling:val(f,"roomBilling"),sessions,extras});
     if(!existing){
    const choice=val(f,"event-plan");
    if(newVenue){x.planId=choice==="auto"?"":choice;return store("Event and venue saved.",true,false,{event:x,newVenue,autoPlan:choice==="auto"});}
@@ -424,6 +425,7 @@ function editEvent(existing) {
     store("Event saved."+(!E.contains(assigned,date)?" Its date falls outside the assigned plan’s date range.":""));
   });
   const current=$("active-form");
+  bookingReview(current,x,api,rights);
   const update=()=>{
     const venue=byId(state.venues,current.elements.venue.value);
     const entry=$("new-venue-entry"),creating=!!entry&&current.elements.venue.value==="__new_venue__";
@@ -1185,7 +1187,7 @@ function calendarPanel(es){
  for(let d=start;d<=E.addDays(weekOf(end),6);d=E.addDays(d,1)){
   const list=all.filter(e=>e.date===d),inside=d.startsWith(month);
   const labels=list.map(e=>E.venueFor(state,e)?.name||e.title||e.no);
-  days.push('<button type="button" class="estate-date" data-op="calendar-week" data-id="'+d+'" title="'+html(d+" · "+labels.join(", "))+'" '+(!inside?'disabled':'')+'><b>'+Number(d.slice(-2))+'</b>'+(list.length?'<span>'+list.length+' · '+html(labels[0])+'</span>':'')+'</button>');
+  days.push('<button type="button" class="estate-date" data-op="calendar-week" data-id="'+d+'" title="'+html(d+" · "+labels.join(", "))+'" '+(!inside?'disabled':'')+'><b>'+Number(d.slice(-2))+'</b>'+list.map((e,i)=>'<span>'+html(labels[i])+'</span>'+calendarBadges(e,staffingProgress?.get(e.id),role,statusRow(e,byId(state.plans,e.planId)||plan()),html)).join('')+'</button>');
  }
  const cal='<section class="estate-month"><header>'+button("‹","cal-shift","-1")+'<strong>'+html(title)+'</strong>'+button("›","cal-shift","1")+'</header><div class="estate-days">'+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=>'<small>'+x+'</small>').join("")+days.join("")+'</div><footer>'+all.length+' events · '+new Set(all.map(e=>e.venueId).filter(Boolean)).size+' venues · Select a date to view its week</footer></section>';
  return cal;

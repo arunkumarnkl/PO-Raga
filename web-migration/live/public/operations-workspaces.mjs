@@ -2498,6 +2498,21 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
    if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
    const p=r.events?.[0];state.sectionProgress=p;
+   const scores=[],tiles=root.querySelector('.raga-tiles');
+   for(const tile of tiles?.querySelectorAll('[data-tile]')||[]){
+    const id=tile.dataset.tile;
+    const {percent,label}=sectionProgress(p?.sections?.find(s=>s.id===id),p?.planningReadiness?.sections?.find(s=>s.id===id));
+    const known=Number.isFinite(percent);
+    if(known)scores.push(percent);
+    tile.dataset.percent=known?percent+'%':label;
+    tile.dataset.tone=!known?'neutral':percent===100?'ok':percent>=70?'info':percent>0?'warn':'bad';
+    tile.title=tile.textContent+' · '+tile.dataset.percent+' · '+label;
+   }
+   if(tiles){
+    let summary=tiles.parentElement.querySelector('.v7summary');
+    if(!summary){summary=document.createElement('strong');summary.className='v7summary';tiles.before(summary)}
+    summary.textContent=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length)+'% overall · '+scores.length+' sections scored equally':'Section progress unavailable'
+   }
    const map={details:['information','sessions'],menu:['food','instructions'],itinerary:['itinerary'],setup:['setup'],drinks:['drinks'],staffing:['staffing'],suppliers:['suppliers'],instructions:['instructions']};
    const nav=root.querySelector(".ops-event-fixed-nav");
    for(const button of nav?.querySelectorAll('[data-ops-pro-tab]')||[]){

@@ -187,7 +187,9 @@ function cleanEvent(raw,old,admin,workflow,masters){
  const event={id:key(x.id),ownerAccountId:old?.ownerAccountId||"",planId:key(x.planId),date:cleanDate(x.date),no:txt(x.no,48),manualNo:x.manualNo===true,title:txt(x.title,100),eventType:select(x.eventType??old?.eventType,["",...EVENT_TYPES],""),importRef:txt(x.importRef,90),
   venueId:key(x.venueId),...(x.brideName||old?.brideName?{brideName:txt(x.brideName??old?.brideName,90)}:{}),...(x.groomName||old?.groomName?{groomName:txt(x.groomName??old?.groomName,90)}:{}),plannerId:optionalKey(x.plannerId),dayContactId:optionalKey(x.dayContactId),dayName:txt(x.dayName,80),dayPhone:txt(x.dayPhone,35),
   arrivalTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(x.arrivalTime||"")?x.arrivalTime:"",
-  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks"),...(normalizeSessionService(v,old?.sessions?.find(m=>M.norm(m.name)===M.norm(v.name)))||bad("Invalid meal service selection."))})),v=>M.norm(v.name)),
+  ...(x.bookingPackage||old?.bookingPackage?{bookingPackage:txt(x.bookingPackage??old?.bookingPackage,100)}:{}),
+  ...(x.roomBilling||old?.roomBilling?{roomBilling:select(x.roomBilling??old?.roomBilling,["Included","Charge separately"],"Included")}:{}),
+  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks"),...(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.sessionTime)?{sessionTime:v.sessionTime}:{}),...(normalizeSessionService(v,old?.sessions?.find(m=>M.norm(m.name)===M.norm(v.name)))||bad("Invalid meal service selection."))})),v=>M.norm(v.name)),
   ...(x.cclg||old?.cclg?{cclg:cleanOrder(x.cclg??old.cclg)}:{}),
   ...(x.linen||old?.linen?{linen:cleanOrder(x.linen??old.linen,"Linen")}:{}),
   ...(x.furniture||old?.furniture?{furniture:cleanOrder(x.furniture??old.furniture,"Furniture")}:{}),
@@ -486,8 +488,9 @@ function cleanVenueProfile(r,fields,previous={}){
  const travel={};
  const area=r.transportArea??previous.transportArea;
  if(area){if(!["local","outside"].includes(area))bad("Check staff transport area.");travel.transportArea=area;}
- for(const [k,max] of [["travelMiles",2000],["travelMinutes",1440]]){
+ for(const [k,max] of [["standingCapacity",10000],["sittingCapacity",10000],["travelMiles",2000],["travelMinutes",1440]]){
   const v=r[k]??previous[k];if(v==null||v==="")continue;
+  if(k.endsWith("Capacity")&&(!Number.isSafeInteger(v)||v<1||v>max))bad("Check standing and seated capacities (1–10,000).");
   if(!Number.isFinite(v)||v<0||v>max||k==="travelMinutes"&&!Number.isInteger(v))bad("Check one-way distance and minutes.");
   travel[k]=v;
  }
@@ -1285,7 +1288,7 @@ export async function salesVenueDirectory(db,venues,includeArchived=false){
  const profiles=[...venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)];
  return profiles.filter(v=>includeArchived||!venueArchived(data,v.id)).map(v=>{
   const profile=data.venueProfiles?.[v.id];
-  return {id:v.id,name:profile?.name||v.name,shortCode:displayCode(v,profile),archived:venueArchived(data,v.id)}
+  return {id:v.id,standingCapacity:profile?.standingCapacity,sittingCapacity:profile?.sittingCapacity,name:profile?.name||v.name,shortCode:displayCode(v,profile),archived:venueArchived(data,v.id)}
  })
 }
 export async function eventSheetCreationOptions(db,session,access,forProposal=false){

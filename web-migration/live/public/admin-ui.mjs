@@ -1,3 +1,4 @@
+import {teamGrid} from "./v7.mjs";
 import {teamDirectory,teamControls} from './team-login-ui.mjs';
 import {mountPackageMaster} from "./drinks-package-ui.mjs";
 import {COMMUNICATION_MODES} from "./communication-preferences.mjs";
@@ -206,7 +207,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const ALLOW_ADD=new Set(["vendor_data","venue","contacts","ingredients","recipe","po_rules","po_alcohol_matrix","po_supplier_prices"]);
  const directoryFields={vendor_data:["vendor_name","contact1_name","Address","planning_types","mail_group","whatsapp","communication_mode"],contacts:["name","phone","whatsapp","communication_mode","email","team_role","team_status"]};
  const directoryLabels={vendor_name:"Vendor",contact1_name:"Primary contact",Address:"Address",planning_types:"Supplier categories",name:"Name",phone:"Phone",email:"Email",team_role:"Role",team_status:"Status",stock_location:"Stock locations",mail_group:"PO mail group",whatsapp:"WhatsApp",communication_mode:"Communication",whatsapp_opt_in:"WhatsApp permission recorded"};
- const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["Planner","Sales","Ops","Kitchen","Warehouse","Staffing","Director","Other","Admin","Management","Finance","Bar staff"];
+ const routingTypes=["CCLG","ICE","DRINKS","LINEN","FURNITURE","Warehouse","FOOD","PRODUCTION","TRANSPORT","DJ","DECOR","MUSICIAN","MAGICIAN","ENTERTAINMENT","PHOTOGRAPHER","VIDEOGRAPHER","FLORIST","LIGHTING / AV","CAKE","STAFFING","OTHER"],teamRoles=["General Manager","Planner","Sales","Ops","Kitchen","Warehouse","Staffing","Director","Other","Admin","Management","Finance","Bar staff"];
  const ALLOW_DELETE=new Set(["vendor_data","venue","contacts","recipe"]);
  const el=(tag,text="")=>{const item=document.createElement(tag);item.textContent=String(text??"");return item;};
  const panes=["zones","alcoholpackages","softpackages","arrangements","vendors","ingredients","additional","recipes","formulas","menustudio","foodmenus","menuconfig","users","portfolio","company","email","appearance","staffing","staffmatrix","cclgformulas","workflow","prices"];
@@ -216,7 +217,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue";
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
  const roleLabels={"Admin":"Operations Manager","Standard user":"Co-Ordinator","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
- const planningRoles={GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Co-Ordinator · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
+ const planningRoles={"General Manager":{description:"Planning, team allocation, menus, sales and finance visibility. Director sign-off remains separate."},GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Co-Ordinator · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
  // Two underlying permission policies remain separate to prevent accidentally
  // upgrading existing planning-only staff when the UI shows one Co-Ordinator card.
  const roleProfileLabel=el("label","Co-Ordinator access profile");
@@ -286,7 +287,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(!feature.actions.includes(action)||feature.adminOnly&&!protectedRole){cell.textContent="—";continue;}
     const checkbox=el("input");
     checkbox.type="checkbox";checkbox.checked=(roleDraft[key]||[]).includes(action);
-    checkbox.disabled=feature.adminOnly||roleSelected==="Planner"&&!PLANNING_ONLY_FEATURES.includes(key)||key==="word"&&!roleDraft.orders.includes("view")||key==="staffTiming"&&!roleDraft.planning.includes("view");
+    checkbox.disabled=roleSelected==="General Manager"&&!defaults(roleSelected)[key].includes(action)||feature.adminOnly||roleSelected==="Planner"&&!PLANNING_ONLY_FEATURES.includes(key)||key==="word"&&!roleDraft.orders.includes("view")||key==="staffTiming"&&!roleDraft.planning.includes("view");
     checkbox.setAttribute("aria-label",feature.label+" "+action);
     checkbox.addEventListener("change",()=>{
      const set=new Set(roleDraft[key]);
@@ -508,13 +509,17 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const scope=priceVendorScope,back=el("button","← Suppliers"),heading=el("strong",scope.label+" · Price list");back.type="button";back.onclick=()=>{priceVendorScope=null;$("admin-vendor-dataset").value="vendor_data";showVendorDataset("vendor_data");};
    const bar=el("div");bar.className="supplier-price-scope";bar.append(back,heading);container.prepend(bar);
   }
+  const inline=m.dataset==="contacts"&&datasetAllowed("contacts","edit")?teamGrid({wrap,head,body,m,cols,labels,roles:teamRoles,modes:COMMUNICATION_MODES,save:async operations=>{
+   await call(masterPath(m.dataset),"POST",{operation:"batch",expectedRevision:m.revision,operations});
+   await showDataset(m.dataset,container);status("Team changes saved.");
+  }}):null;
   const rowPanel=(idx,hidden=false)=>{
    const tr=body.insertRow(),cell=tr.insertCell(),panel=el("div");
-   cell.colSpan=cols.length+1;panel.className="admin-edit-form";panel.dataset.editIndex=idx;tr.hidden=hidden;cell.append(panel);
+   cell.colSpan=cols.length+1+Number(!!inline);panel.className="admin-edit-form";panel.dataset.editIndex=idx;tr.hidden=hidden;cell.append(panel);
   };
   const list=()=>{
    body.replaceChildren();
-   rowPanel(-1,true);
+   inline?.reset();rowPanel(-1,true);
    const query=search.value.trim().toLowerCase();
    let found=0;
    m.rows.forEach((row,i)=>{
@@ -554,7 +559,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      actions.append(toggle);
     }
     if(m.dataset==="vendor_data"&&datasetAllowed("po_supplier_prices")){const price=el("button","£ Prices");price.type="button";price.className="secondary";price.setAttribute("aria-label","Price list for "+values[0]);price.onclick=()=>{legacyPriceView="matrix";priceVendorScope={id:String(row[m.headers.indexOf("id")]).replace(/\.0+$/,""),label:values[0]};$("admin-vendor-dataset").value="po_supplier_prices";showVendorDataset("po_supplier_prices");};actions.append(price);}
-    rowPanel(i,true);
+    inline?.row(tr,row,i,editButton);rowPanel(i,true);
    });
    if(!found){const cell=body.insertRow().insertCell();cell.colSpan=cols.length+1;cell.textContent="No matching records.";}
   };
