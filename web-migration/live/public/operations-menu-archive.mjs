@@ -42,6 +42,20 @@ export function mountMenuArchive({call,$,getProfile,can}){
    for(const [label,value] of [["Original event ID",x.id],["Party number",x.partyNo],["Event status",x.status],["Planning mapping",result.mapped?"Linked":"Unmatched — restricted to admin"]])
     meta.append(paragraph(label,value));
    content.append(meta);
+   if(!result.mapped&&can(getProfile(),"menuAdmin","edit")){
+    const box=elt("section");box.append(elt("h4","Link to Weekly Planning"),elt("p","Review same-date, same-venue candidates. Confirm the original event identity; this does not approve or import the menu."));
+    const pick=elt("select"),note=elt("input"),link=elt("button","Confirm historical link"),feedback=elt("p");link.type="button";link.disabled=true;note.placeholder="Verification evidence / reference";note.maxLength=500;pick.setAttribute("aria-label","Matching Planning event");note.setAttribute("aria-label","Historical identity verification evidence");
+    box.append(pick,note,link,feedback);content.append(box);
+    const profile=getProfile(),active=()=>box.isConnected&&!detail.hidden&&allowed()&&getProfile()===profile;
+    const path="/api/ops/menu/historical-link/"+encodeURIComponent(id);
+    try{
+     const review=await call(path);if(!active())return;
+     for(const e of review.candidates||[]){const o=elt("option",[e.date,e.venue,e.title,e.planner,e.referenceMatch?"Reference matches":e.titleMatch?"Title matches":"Verify identity"].filter(Boolean).join(" · "));o.value=e.id;pick.append(o);}
+     if(!pick.options.length)feedback.textContent="No exact date and venue candidate. Retain for manual reconciliation.";
+     link.disabled=!pick.options.length||!!review.linkedEventId;
+     link.onclick=async()=>{if(!active()||link.disabled||note.value.trim().length<10){feedback.textContent="Enter verification evidence before linking.";return;}if(!window.confirm("Link this historical menu to the selected Planning event? No existing menu or approval will be overwritten."))return;link.disabled=true;try{await call(path,"POST",{eventId:pick.value,evidence:note.value,expectedRevision:review.revision,planningRevision:review.planningRevision,confirm:true});if(active())await inspect(id);}catch(e){if(active())feedback.textContent=e.message+" · Refresh before retrying."; }};
+    }catch(e){if(active())feedback.textContent=e.message;}
+   }
    const sessions=Array.isArray(data.sessions)?data.sessions:[];
    const dishes=Array.isArray(data.eventRecords)?data.eventRecords:Array.isArray(data.items)?data.items:[];
    content.append(listGroup("Meal sessions ("+sessions.length+")",sessions,item=>[item.name,item.time,item.serviceMode].filter(Boolean).join(" · ")||"Untitled session"));

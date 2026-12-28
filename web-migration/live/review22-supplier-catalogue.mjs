@@ -1,4 +1,5 @@
 // Supplier offers are a separate commercial catalogue, never a rewrite of PO formula IDs.
+import {productMasterType,supplierMasterTypes} from "./public/products-ui.mjs";
 import {resolveCclgOffer} from "./review22-cclg-identity.mjs";
 import {items} from "./public/cclg-rules.mjs";
 import {records} from "./po-engine.mjs";
@@ -10,17 +11,34 @@ export function catalogueMasters(matrix){
  const products=records(matrix||[]).filter(equipment);
  return products.filter(p=>/^\d+$/.test(String(p.sku||""))&&products.filter(x=>String(x.sku)===String(p.sku)).length===1).map(p=>({sku:String(p.sku),productId:String(p.id),name:String(p.item||""),category:String(p.category),packSize:Number(p["case size"])||1}));
 }
+// The existing CCLG-only projection remains unchanged for CCLG quote callers.
+export function allCatalogueMasters(matrix){
+ const products=records(matrix||[]);
+ const type=p=>equipment(p)?"cclg":productMasterType(p);
+ const counts=new Map();
+ for(const p of products){const sku=String(p.sku||"");counts.set(sku,(counts.get(sku)||0)+1);}
+ return products.filter(p=>/^\d+$/.test(String(p.sku||""))&&counts.get(String(p.sku))===1&&type(p)!=="review")
+  .map(p=>({sku:String(p.sku),productId:String(p.id),name:String(p.item||""),category:String(p.category),masterType:type(p),packSize:Number(p["case size"])||1,unit:String(p.unit||""),size:p["Bottle Size"]??""}));
+}
+export function catalogueSupplier(v){
+ const name=String(v.vendor_name||""),planningTypes=String(v.planning_types||"").split(/[|,]/).map(s=>s.trim()).filter(Boolean);
+ return {id:String(v.id),name,masterTypes:supplierMasterTypes({name,planningTypes})};
+}
 export function cleanSupplierOffer(input,masters,suppliers,offerId){
  if(!input||!suppliers.some(s=>s.id===input.supplierId))throw Error("UNKNOWN_SUPPLIER");
  const masterSku=str(input.masterSku,64),supplierId=str(input.supplierId,64);
  const mapped=resolveCclgOffer({masterSku,supplierId,offerId},masters);
+ const master=masters.find(m=>m.sku===masterSku),supplier=suppliers.find(s=>s.id===supplierId),type=master.masterType||"cclg";
+ // Existing CCLG offers continue to work; new drinks offers require a drinks-routed supplier.
+ if((type==="soft"||type==="alcohol")&&!supplier.masterTypes?.includes(type))throw Error("SUPPLIER_SCOPE_MISMATCH");
+ if(type==="cclg"&&supplier.masterTypes?.length&&!supplier.masterTypes.includes("cclg"))throw Error("SUPPLIER_SCOPE_MISMATCH");
  const calculationCode=input.calculationCode==null||input.calculationCode===""?null:str(input.calculationCode,32);
- if(calculationCode!==null&&(!Object.hasOwn(items,calculationCode)||input.confirmCalculationMapping!==true))throw Error("CALCULATION_MAPPING_REVIEW_REQUIRED");
+ if(calculationCode!==null&&(type!=="cclg"||!Object.hasOwn(items,calculationCode)||input.confirmCalculationMapping!==true))throw Error("CALCULATION_MAPPING_REVIEW_REQUIRED");
  const supplierName=str(input.supplierName),supplierCode=str(input.supplierCode??"",80),variety=str(input.variety??"");
  if(!supplierName)throw Error("SUPPLIER_PRODUCT_NAME_REQUIRED");
  const effectiveDate=input.effectiveDate;
  if(typeof effectiveDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)||!Number.isFinite(Date.parse(effectiveDate+"T00:00:00Z"))||new Date(effectiveDate+"T00:00:00Z").toISOString().slice(0,10)!==effectiveDate)throw Error("INVALID_EFFECTIVE_DATE");
- if(!["hire","purchase"].includes(input.priceBasis)||typeof input.available!=="boolean")throw Error("INVALID_OFFER_STATUS");
+ if(!["hire","purchase"].includes(input.priceBasis)||(type!=="cclg"&&input.priceBasis!=="purchase")||typeof input.available!=="boolean")throw Error("INVALID_OFFER_STATUS");
  return {...mapped,calculationCode,supplierName,supplierCode,variety,packSize:integer(input.packSize,1,100000),minimumQuantity:integer(input.minimumQuantity??0,0,1000000),packPricePence:input.packPricePence==null?null:integer(input.packPricePence,0,1000000000),priceBasis:input.priceBasis,available:input.available,effectiveDate};
 }
 const reply=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store"}});
@@ -29,8 +47,8 @@ export async function supplierCatalogueRoute(request,db,session,editable,mayView
  const method=request.method;
  if(!["GET","POST"].includes(method))return fail("METHOD_NOT_ALLOWED",405);
  const [source,lookup]=await Promise.all([db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'").first(),loadLookupMasters(db)]);
- const masters=catalogueMasters(source?JSON.parse(source.payload):[]);
- const suppliers=lookup.vendors.map(v=>({id:String(v.id),name:String(v.vendor_name||"")})).filter(v=>v.id&&v.name);
+ const masters=allCatalogueMasters(source?JSON.parse(source.payload):[]);
+ const suppliers=lookup.vendors.map(catalogueSupplier).filter(v=>v.id&&v.name);
  const url=new URL(request.url);
  if(method==="GET"){
   const history=url.searchParams.get("history"),supplier=url.searchParams.get("supplier");

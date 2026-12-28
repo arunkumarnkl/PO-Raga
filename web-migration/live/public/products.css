@@ -48,3 +48,5 @@
 .cclg-catalogue-table :is(input,select,button){box-sizing:border-box;min-height:26px;height:26px;margin:0;padding:2px 5px;font-size:12px;width:auto;max-width:170px}
 .cclg-catalogue-table input[type=number]{max-width:86px}
 .cclg-catalogue-table td:last-child button+button{margin-left:4px}
+
+#admin-ingredient-editor tr.product-group-start td:nth-child(3){font-weight:600}#admin-ingredient-editor td.product-variant-name{padding-inline-start:14px;color:inherit;font-weight:400}

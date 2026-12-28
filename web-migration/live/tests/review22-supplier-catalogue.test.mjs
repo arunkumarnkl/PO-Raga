@@ -14,3 +14,16 @@ test("catalogue uses existing numeric product SKUs only",()=>{
  const data=[["id","sku","item","category","case size"],[1,"100001","Dinner plate","Crockery",12],[2,"100002","Wine glass","Glasses",6],[3,"100003","Water","Water",12],[4,"","Fork","Cutlery",1]];
  assert.deepEqual(catalogueMasters(data).map(p=>p.sku),["100001","100002"]);
 });
+
+import {allCatalogueMasters,catalogueSupplier} from "../review22-supplier-catalogue.mjs";
+test("All catalogue masters retain distinct identities and exclude cross-category SKU conflicts",()=>{
+ const rows=[["id","sku","item","category","case size"],[1,"100001","Dinner plate","Crockery",12],[2,"100002","Water","Water",24],[3,"100003","Gin","Gin",6],[4,"100004","Review item","Unknown",1],[5,"100005","Duplicate","Gin",6],[6,"100005","Duplicate","Water",6]];
+ const all=allCatalogueMasters(rows);
+ assert.deepEqual(all.map(p=>[p.sku,p.masterType]),[["100001","cclg"],["100002","soft"],["100003","alcohol"]]);
+ const drinks=catalogueSupplier({id:"1",vendor_name:"Example",planning_types:"DRINKS"}),equipment=catalogueSupplier({id:"2",vendor_name:"Hire",planning_types:"CCLG"});
+ const soft={...input,masterSku:"100002",calculationCode:null,priceBasis:"purchase"};
+ assert.equal(cleanSupplierOffer(soft,all,[drinks,equipment],"a").packSize,12);
+ assert.throws(()=>cleanSupplierOffer({...soft,supplierId:"2"},all,[drinks,equipment],"a"),/SUPPLIER_SCOPE/);
+ assert.throws(()=>cleanSupplierOffer({...soft,priceBasis:"hire"},all,[drinks,equipment],"a"),/INVALID_OFFER_STATUS/);
+ assert.throws(()=>cleanSupplierOffer({...soft,calculationCode:"C103"},all,[drinks,equipment],"a"),/CALCULATION_MAPPING/);
+});

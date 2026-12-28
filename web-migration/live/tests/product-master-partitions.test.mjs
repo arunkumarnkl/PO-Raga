@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {productMasterType} from "../public/products-ui.mjs";
+const tables=[["soft","product_master_soft_beverages"],["alcohol","product_master_alcohol"],["cclg","product_master_cclg"],["review","product_master_classification_review"]];
+const migration=n=>readFileSync(new URL("../migrations/"+n,import.meta.url),"utf8");
+test("Physical product partitions backfill all source rows and track every revision without rewriting originals",()=>{
+ const db=new DatabaseSync(":memory:");
+ try{
+  db.exec(migration("0002_master_snapshots.sql"));db.exec(migration("0004_admin_master_audit.sql"));
+  const header=["sku","item","category","id","case size","available_locations","unit_price"];
+  const rows=[header,["100","Coke","SoftDrinks Plastic Big",1,24,'["vendor:19"]',12],["101","Gin","Gin",2,6,"",30],["102","Dinner plate","Crockery",3,12,"",0],["103","Mystery","Unknown",4,1,"",0],["104","Alcohol-free beer","Beers",5,24,"",0],["105","Trays","Service accessories",6,1,"",0],["106","duplicate A","Water",7,6,"",0],["106","duplicate B","Gin",8,6,"",0],["","missing SKU","Water",9,1,"",0]];
+  const insert=db.prepare("INSERT INTO po_master_snapshots(dataset,payload,row_count,revision) VALUES('ingredients',?,?,?)");
+  insert.run(JSON.stringify(rows),rows.length-1,7);
+  db.exec(migration("20261204a_product_master_partitions.sql"));
+  const read=()=>tables.flatMap(([kind,t])=>db.prepare("SELECT * FROM "+t).all().map(r=>({...r,kind}))).sort((a,b)=>a.source_row-b.source_row);
+  let actual=read();assert.equal(actual.length,rows.length-1);
+  for(const r of actual){assert.deepEqual(JSON.parse(r.row_json),rows[r.source_row]);assert.deepEqual(JSON.parse(r.header_json),header);assert.equal(r.source_revision,7);}
+  assert.deepEqual(actual.map(r=>r.kind),["soft","alcohol","cclg","review","review","cclg","review","review","review"]);
+  for(const r of actual.slice(0,6))assert.equal(r.kind,productMasterType(Object.fromEntries(header.map((k,i)=>[k,rows[r.source_row][i]]))));
+  assert.equal(db.prepare("SELECT payload FROM po_master_snapshots WHERE dataset='ingredients'").get().payload,JSON.stringify(rows));
+  const next=structuredClone(rows);next[1][2]="Gin";next.push(["110","Ice","Ice",10,1,"",0]);
+  db.prepare("UPDATE po_master_snapshots SET payload=?,row_count=?,revision=8 WHERE dataset='ingredients'").run(JSON.stringify(next),next.length-1);
+  actual=read();assert.equal(actual.length,next.length-1);assert.equal(actual[0].kind,"alcohol");assert.ok(actual.every(r=>r.source_revision===8));
+  db.exec("DELETE FROM po_master_snapshots WHERE dataset='ingredients'");assert.equal(read().length,0);
+  insert.run(JSON.stringify(rows),rows.length-1,9);assert.equal(read().length,rows.length-1);
+  assert.equal(db.prepare("SELECT SUM(record_count) AS n FROM product_master_partition_status").get().n,rows.length-1);
+ }finally{db.close();}
+});

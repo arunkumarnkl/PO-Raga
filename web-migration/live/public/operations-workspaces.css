@@ -521,3 +521,14 @@
  .ops-event-fixed-content .ops-event-more-actions{margin:4px 0}
  .ops-event-fixed-content .ops-event-more-actions summary{cursor:pointer;padding:10px 0}
 }
+
+/* Smart routing uses one editable row in the existing saved-rule table. */
+.ops-routing-inline-table td{vertical-align:middle;padding:4px 5px}.ops-routing-inline-table .ops-route-picker{display:flex;flex-direction:column;gap:2px;min-width:145px;font-size:11px}.ops-routing-inline-table :is(input,select){box-sizing:border-box;width:100%;min-height:26px;padding:3px 5px;font-size:12px}.ops-routing-inline-table input[name="priority"]{width:65px}.ops-routing-inline-table td:last-child{white-space:nowrap}.ops-routing-inline-table td:last-child button{padding:3px 7px;min-height:26px;margin:0}.ops-routing-inline-table [data-ops-route-count]{font-size:10px}.ops-routing-inline-table [data-route-inline-editor] td{vertical-align:middle}
+
+.ops-venue-prep-table input{width:100%;min-height:26px;padding:3px 5px;font-size:12px}.ops-venue-prep-table input[name="quantity"]{width:80px}.ops-venue-prep-table td{vertical-align:middle;padding:4px 5px}.ops-venue-prep-table td:last-child button{min-height:26px;padding:3px 7px}
+
+.ops-kitchen-staff-event{border-bottom:1px solid var(--border,#9995);padding:4px 0}.ops-kitchen-staff-expand{display:grid!important;grid-template-columns:minmax(90px,auto) minmax(140px,1fr) auto auto auto;align-items:center;gap:10px;text-align:left;width:100%;background:transparent!important;border:0!important;padding:6px!important}.ops-kitchen-staff-body{padding:4px 8px 10px}.ops-kitchen-staff-body .ops-work-grid td{padding:4px}.ops-kitchen-staff-body .ops-work-grid input,.ops-kitchen-staff-body .ops-work-grid select{min-height:26px}.ops-kitchen-staff-expand[aria-expanded=true]{font-weight:600}@media(max-width:650px){.ops-kitchen-staff-expand{grid-template-columns:1fr 2fr}.ops-kitchen-staff-expand span:last-child{display:none}}
+
+/* Keep one original live summary visible; the saved projection is the fallback. */
+.ops-event-document-section[data-doc-section="food"]:has([data-native-editor-ready]) .ops-saved-menu-summary{display:none!important}
+.ops-event-document-section[data-doc-section="food"] [data-ops-pro-editor]{min-width:0;width:100%}

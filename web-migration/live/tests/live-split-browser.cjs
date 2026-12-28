@@ -18,7 +18,7 @@ const options={venues:[{name:"Sample Hall",address:"Sample Hall, 14 Sample Road,
  juices:[{id:"70",name:"Tropical Juice"},{id:"72",name:"Orange Juice"}],
  catalog:[{id:"54",name:"Still Water",source:"Supplier",category:"Water",softPackageProduct:true,locations:availableDrinkLocations},{id:"55",name:"Other Water",source:"Supplier",category:"Water",softPackageProduct:true},{id:"72",name:"Orange Juice",source:"Supplier",category:"Juices",softPackageProduct:true,locations:availableDrinkLocations}],defaults:{juiceIds:{Breakfast:"72",Lunch:"70",Dinner:"70"}}};
 let accountPatch=null;
-let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name"],[19,"Example Drinks Ltd"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
+let companyProfile={companyName:"Sample Company"}, directory={vendor_data:{rows:[["id","vendor_name","planning_types"],[19,"Example Drinks Ltd","DRINKS"]],revision:1},contacts:{rows:[["id","name","phone","email"],[11,"Event Lead","07700000011","lead@example.test"]],revision:1}};
 let emailSettings={revision:0,gmailAddress:"test.person@gmail.com",gmailSetup:false,gmailConnected:false,
  outlookAddress:"kumar@ragasaan.com",outlookSetup:false,internalTo:""};
 let companyLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAFCAIAAAD+GJp4AAAAxElEQVR4AQG5AEb/AF4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thl4thgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0IAXi2GXi2GXi2GxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCxJdCAF4thl4thl4thsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQsSXQgBeLYZeLYZeLYbEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0LEl0KHu1OtCRCxGQAAAABJRU5ErkJggg==";
@@ -383,7 +383,8 @@ async function verifyPlanningHandoff(page,base){
  for(const [id,value] of Object.entries({"po-event-no":"WP-21","po-date":"2026-11-21","po-venue":"Sample Hall","po-contact-name":"Event Lead","po-contact-phone":"07700000011",
   "po-b":"75","po-l":"90","po-d":"130","po-hall-Lunch":"Garden","po-hall-Reception":"Terrace","po-alcohol-enabled":"yes","po-alcohol-guests":"110","po-soft-Breakfast":"yes","po-soft-Lunch":"yes","po-table-only-Dinner":"yes"}))
   assert.equal(await page.locator("#"+id).inputValue(),value,id);
- assert.match(await page.locator("#po-planning-context").innerText(),/Reception · 110 pax/);
+ assert.doesNotMatch(await page.locator("#po-planning-context").innerText(),/Planning headcounts|Shared package selection|CCLG to order|Back to this planning period/);
+ assert.match(await page.locator("#po-package-session-summary").textContent(),/Reception · 110 guests/);
  assert.deepEqual(plannedCalculation.mealPackages,{Breakfast:"Full",Lunch:"Full",Dinner:"TableOnly"});
  assert.equal(plannedCalculation.planningInputStamp,"current-test-stamp");
 
@@ -445,7 +446,8 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByLabel("Kitchen Porter",{exact:true}).check();
  await agency.getByLabel("Chef",{exact:true}).check();
  await agency.getByLabel("Agency hourly rate (£)",{exact:true}).fill("15.50");
- await agency.getByLabel("Chef single shift (£)",{exact:true}).fill("150");
+ await agency.getByLabel("Kitchen Porter single shift (£)",{exact:true}).fill("80");
+ await agency.getByLabel("Kitchen Porter double shift (£)",{exact:true}).fill("150");
  assert.equal(await agency.getByLabel("Bartender",{exact:true}).count(),0);
  await agency.getByRole("button",{name:"Save",exact:true}).click();
  await page.getByText("Staffing contact saved.",{exact:true}).waitFor();
@@ -787,8 +789,7 @@ async function verify(){
   assert.equal(await $('[data-po-summary="Breakfast"]').textContent(),"Breakfast · 140 guests · 14 tables");
   assert.equal(await $("#po-review-popout").isVisible(),false);
   assert.equal(await $("#po-review-inline").getByText("Review breakfast table juice",{exact:true}).count(),1);
-  // Calculation inputs are intentionally collapsed by default in the current UI.
-  // Use the actual review link to reveal and focus the unresolved juice input.
+  // The input pane remains visible on opening; review links focus the existing field.
   await $("#po-review-inline").getByRole("button",{name:"Review breakfast table juice",exact:true}).click();
   assert.equal(await $("#po-calc-input-panel").isVisible(),true);
   assert.equal(await $("#po-juice-Breakfast").evaluate(el=>el===document.activeElement),true);
@@ -959,14 +960,16 @@ async function verify(){
   assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1,
    "At laptop width, supplier groups stack to preserve readable product names beside the operations sidebar");
   await page.setViewportSize({width:1650,height:900});
+  assert.equal(await $(".po-calculation-layout").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+  assert.ok(await $("#po-calc-input-panel").evaluate(el=>el.contains(document.getElementById("po-manual-qty"))));
   // The calculation-first unified table has four editable meal columns,
-  // calculated total, order quantity, unit and actions. Keep each supplier
-  // group full-width rather than squeezing two 790px tables beside the sidebar.
+  // order quantity, unit and actions. Keep each supplier group full-width
+  // within the right-hand calculation pane.
   assert.equal(await $("#po-order-table").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),1,
    "Calculation-first supplier tables remain full width at wide desktop sizes");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,
    "Full-width calculation tables must not introduce document horizontal overflow");
-  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=790)),
+  assert.ok(await $("#po-order-table .po-unified-table").evaluateAll(tables=>tables.every(t=>t.getBoundingClientRect().width>=690)),
    "Supplier calculation tables retain readable minimum width");
   await page.setViewportSize({width:1100,height:900});
   assert.equal(await $("#po-build-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
@@ -1082,7 +1085,9 @@ async function verify(){
   await page.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
   await page.locator('[data-workspace-target="open-recipes"]').click();
   await $("#recipe-catalogue").waitFor();
-  await $("#recipe-results details").first().waitFor();
+  await $("#recipe-results .recipe-card").first().waitFor();
+  assert.equal(await $("#recipe-results details").count(),0,"Menu Card must not expose recipe ingredients");
+  assert.equal(await page.locator('[data-workspace-target="open-menu-studio"],[data-workspace-target="open-event-print-studio"]').count(),0,"Menu Card must not contain Studio tabs");
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
   assert.equal(await $("#po-workspace").isVisible(),false);
@@ -1168,16 +1173,17 @@ async function verify(){
   assert.equal(removedUser,true);
   await adminPage.locator('[data-admin-tab="ingredients"]').click();
   const productEditor=adminPage.locator("#admin-ingredient-editor");
-  await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).waitFor();
+  await productEditor.getByRole("columnheader",{name:"Warehouse",exact:true}).waitFor();
+  assert.equal(await productEditor.getByRole("columnheader",{name:"Warehouse-ALC",exact:true}).count(),0);
   await productEditor.getByRole("columnheader",{name:"Example Drinks Ltd",exact:true}).waitFor();
   assert.equal(await adminPage.getByRole("button",{name:"Warehouse Items",exact:true}).count(),0);
   await productEditor.getByRole("button",{name:"Edit Still Water",exact:true}).click();
-  await productEditor.getByLabel("Warehouse-ALC",{exact:true}).check();
+  await productEditor.getByLabel("Warehouse",{exact:true}).check();
   await productEditor.getByLabel("Example Drinks Ltd",{exact:true}).check();
   adminPage.once("dialog",d=>d.accept());
   await productEditor.getByRole("button",{name:"Save changes",exact:true}).click();
-  await productEditor.getByRole("cell",{name:"Warehouse-ALC available",exact:true}).waitFor();
-  assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse-alc"]'});
+  await productEditor.getByRole("cell",{name:"Warehouse available",exact:true}).waitFor();
+  assert.deepEqual(lastProductEdit.changes,{available_locations:'["vendor:19","warehouse"]'});
   assert.equal(productRows[1][5],"Supplier");
   assert.equal(await productEditor.getByRole("button",{name:"+ Add warehouse item",exact:true}).count(),0,
    "There must be no hard-coded warehouse product shortcuts");
@@ -1248,14 +1254,10 @@ async function verify(){
   await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
   await adminPage.locator('[data-workspace-target="open-recipes"]').click();
   const card=adminPage.locator(".recipe-card").filter({hasText:"Virgin Mojito"});
-  await card.getByText("Glassware",{exact:true}).waitFor();
-  await card.getByText("Garnish",{exact:true}).waitFor();
-  assert.equal(await card.locator(".recipe-serving-footer .recipe-serving-line").count(),2);
-  assert.equal(await card.locator("details").getAttribute("open"),"");
-  await card.getByText("Hide ingredients",{exact:true}).click();
-  assert.equal(await card.locator("details").getAttribute("open"),null);
-  await card.getByText("Show ingredients (0)",{exact:true}).click();
-  assert.equal(await card.locator("details").getAttribute("open"),"");
+  await card.waitFor();
+  assert.equal(await card.getByText("Glassware",{exact:true}).count(),0);
+  assert.equal(await card.getByText("Garnish",{exact:true}).count(),0);
+  assert.equal(await card.locator(".recipe-serving-footer,details").count(),0,"Public presentation does not show recipe preparation details");
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
   await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();

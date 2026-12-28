@@ -227,7 +227,7 @@ export function mountFoodRecipeBook({call,$,say}){
     }
     const joined=await call("/api/menu/food-collections");
     if(ticket!==loadEpoch)return;
-    dishes=fresh;dishAccess={canEdit:first.dishAccess?.canEdit===true,canDelete:first.dishAccess?.canDelete===true};menus=joined.menus||[];canEdit=joined.canEdit;
+    dishes=fresh;dishAccess={canEdit:first.dishAccess?.canEdit===true,canDelete:first.dishAccess?.canDelete===true};menus=joined.menus||[];canEdit=false; // Menu Card is a presentation-only workspace.
     loaded=true;
    }catch(e){say("Food Dish Master: "+e.message);text("food-recipe-count","Cannot load the linked Food Dish Master.");return;}
   }

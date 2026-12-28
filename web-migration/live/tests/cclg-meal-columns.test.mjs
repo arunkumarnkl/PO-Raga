@@ -100,3 +100,10 @@ test("Linen PO retains its existing single-session quantity editor",async()=>{
  assert.match(ui.html,/Session qty/);
  assert.doesNotMatch(ui.html,/Required total/);
 });
+
+test("Calculated quantities are visible in the editable field and zero is retained as a manual override",async()=>{
+ const ui=fixture();await ui.press("data-step",{step:"2"});
+ assert.match(ui.html,/data-quantity-mode="suggested"[^>]*data-i="0" data-qty="SG14" value="[0-9]+"/);
+ ui.input("SG14",0,0);await ui.press("data-save");assert.equal(ui.saved.sessions.Breakfast.qty.SG14,0);
+ ui.input("SG14",0,"");await ui.press("data-save");assert.equal(Object.hasOwn(ui.saved.sessions.Breakfast.qty,"SG14"),false);
+});

@@ -49,10 +49,10 @@ const normalized=x=>String(x??"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
 const rowsAsRecords=rows=>(rows?.slice(1)||[]).filter(Array.isArray).map(row=>Object.fromEntries(rows[0].map((name,i)=>[name,row[i]])));
 export function productLocationColumns(vendorRows){
  const vendors=new Map();
- for(const {id,vendor_name} of rowsAsRecords(vendorRows)){
+ for(const {id,vendor_name,planning_types} of rowsAsRecords(vendorRows)){
   const key="vendor:"+sku(id),name=String(vendor_name??"").trim();
   if(!/^vendor:\d{1,24}$/.test(key)||!name||["ragasaanunit","warehouseunit","warehouse","warehousealc","supplier","suppliers"].includes(normalized(name)))continue;
-  vendors.set(key,{key,name});
+  vendors.set(key,{key,name,...(planning_types&&planning_types!=="-"?{planningTypes:String(planning_types).split(/[|,]/).filter(Boolean)}:{})});
  }
  return [...stores,...[...vendors.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key))];
 }

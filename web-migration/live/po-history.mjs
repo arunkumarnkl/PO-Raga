@@ -1,3 +1,4 @@
+import {prepareReviewedOffers} from "./po-reviewed-offers.mjs";
 import {supplierRevision,supplierMailHistory,stageSupplierMailSnapshot} from "./supplier-mail-revisions.mjs";
 import {resolvePOPackagePolicy} from "./po-package-policy.mjs";
 import {sha256Hex} from "./auth.mjs";
@@ -13,7 +14,7 @@ import {masterText,masterSelection} from "./po-master-options.mjs";
 import {calculateOrder,records,indexIngredients,resolveHalls} from "./po-engine.mjs";
 import {createSupplierDocx,supplierDocxFilename,validExportFields,exportSuppliers,supplierExportTable} from "./supplier-docx.mjs";
 const send=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
-const refuse=(code,status)=>send({ok:false,error:code},status);
+const refuse=(code,status,details)=>send({ok:false,error:code,...(Array.isArray(details)&&details.length?{details:details.filter(x=>typeof x==="string").slice(0,200).map(x=>x.slice(0,500))}:{})},status);
 const clock=()=>Math.floor(Date.now()/1000);
 const year=()=>Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric"}).format(new Date()));
 export function validMetadata(input){
@@ -175,7 +176,8 @@ export async function calculateSnapshot(env,input,session=null){const plan=valid
  const contact=masterSelection(lookup.contacts,meta.contactOnDayName,meta.contactOnDayPhone,meta.contactOnDayId);
  if(await warehouseRecipeGlasses(env.DB,meta.venue,lookup))plan.warehouseRecipeGlasses=true;
  validateOrderLocations(plan,data.ingredients,await orderLocations(env.DB,data.ingredients,lookup.vendors));
- Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED");const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
+ await prepareReviewedOffers(env.DB,data,plan,meta.eventDate);
+ Object.assign(meta,{contactOnDayId:lookup.contacts.some(x=>x.id===meta.contactOnDayId)?meta.contactOnDayId:"",contactOnDayName:contact.name,contactOnDayPhone:contact.phone,deliveryAddress:meta.deliveryAddress||venue?.address||""});const result=calculateOrder(data,plan);if(result.unresolvedGuides.length)throw Error("MANUAL_GUIDE_QUANTITY_REQUIRED");if(result.issues.length)throw Object.assign(Error("CALCULATION_WARNINGS_MUST_BE_RESOLVED"),{details:result.issues});const vat=result.meta.vat;result.totals.vat=Math.round(result.totals.net*vat)/100;result.totals.gross=Math.round((result.totals.net+result.totals.vat)*100)/100;return {plan:{...plan,...meta},snapshot:result};}
 // Auto-send only to an exact previously submitted source/vendor pair.
 export function drinksAmendmentLogistics(previous,saved,oldSaved,record){
  const p=previous.logistics||{},changed=k=>JSON.stringify(saved[k]??"")!==JSON.stringify(oldSaved[k]??"");
@@ -246,7 +248,7 @@ export async function historyRoute(request,env,session,csrfOkay){
   return send({ok:true,orders:rows.slice(0,100).map(display),nextOffset:rows.length>100?offset+100:null,...(facets?{venues:(facets.results||[]).map(x=>x.venue)}:{})});
  }
  if(segments.length===2&&method==="POST"){
-  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422,e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.details:undefined);}
   if(!calculated.snapshot.order.length)return refuse("EMPTY_PURCHASE_ORDER",422);
   const id=crypto.randomUUID();
   let link=null,planningSync=null,planningStatements=[];
@@ -354,6 +356,7 @@ export async function historyRoute(request,env,session,csrfOkay){
    const locations=await orderLocations(env.DB,data.ingredients);
    validateOrderLocations({sourceOverrides:Object.fromEntries(Object.entries(changes).filter(([,x])=>x.warehouseQty>0).map(([id])=>[id,"Unit"]))},data.ingredients,locations);
    if(saved.warehouseRecipeGlasses===true)updatedPlan.warehouseRecipeGlasses=true;
+   await prepareReviewedOffers(env.DB,data,updatedPlan,saved.eventDate);
    snapshot=calculateOrder(data,updatedPlan);
   }catch(e){return refuse(e?.status===503||e.message==="PRODUCT_NOT_AVAILABLE_AT_LOCATION"?e.message:"INVALID_SOURCE_ALLOCATION",e?.status===503?503:422);}
   if(snapshot.issues.length||snapshot.unresolvedGuides.length)
@@ -514,7 +517,7 @@ export async function historyRoute(request,env,session,csrfOkay){
  }
  if(segments.length===3&&method==="PATCH"){
   if(record.status!=="Draft")return refuse("ONLY_DRAFTS_CAN_BE_EDITED",409);
-  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422);}
+  let input,calculated;try{input=await readJSON(request);if(!Number.isInteger(input.expectedRevision)||input.expectedRevision!==record.revision)return refuse("REVISION_CONFLICT",409);const previous=JSON.parse(record.plan_json);if(previous.packagePolicy&&!input.planningEventId&&!input.standalonePackageSelection)return refuse("PACKAGE_SELECTION_REQUIRED",409);if(previous.standalonePackageSelection&&!input.standalonePackageSelection&&!input.planningEventId)return refuse("PACKAGE_SELECTION_REQUIRED",409);calculated=await calculateSnapshot(env,input,session);}catch(e){if(e?.status===503||e?.status===409)return refuse(e.message,e.status);return refuse(["CALCULATION_WARNINGS_MUST_BE_RESOLVED","MANUAL_GUIDE_QUANTITY_REQUIRED","INVALID_DELIVERY_TIME","INVALID_DELIVERY_DATE","PRODUCT_NOT_AVAILABLE_AT_LOCATION"].includes(e.message)?e.message:"INVALID_DRAFT",422,e.message==="CALCULATION_WARNINGS_MUST_BE_RESOLVED"?e.details:undefined);}
   const warehouseChanged=warehouseAllocationChanged(JSON.parse(record.snapshot_json),calculated.snapshot);
   let linked=null;
    if(input.planningEventId&&input.planningInputStamp){

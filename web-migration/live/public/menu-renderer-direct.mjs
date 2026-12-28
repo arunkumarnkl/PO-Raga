@@ -71,9 +71,9 @@ export async function openIntegratedRenderer(load,w=window,save=null,options={})
  const fullscreen=options.printStudio===true||!mount;
  const dialog=options.printStudio===true?d.createElement('dialog'):d.createElement(mount?'div':'dialog');dialog.className=fullscreen?'ops-menu-integrated-dialog ops-menu-full-view':'ops-menu-inline-frame';if(fullscreen)dialog.setAttribute('aria-label','Menu Studio full view');
  const bar=d.createElement('div');bar.className='ops-menu-integrated-bar';
- const title=d.createElement('strong');title.textContent=options.printStudio===true?(options.printReviewOnly===true?'Print Studio · Approved snapshot / print proof':'Print Studio · Styling & Graphics'):options.printReviewOnly===true?'Pro Menu Studio · Approved snapshot / print review':options.standalone===true?'Basic Menu Studio · Standalone draft':'Pro Menu Studio · Linked event draft';
+ const title=d.createElement('strong');title.textContent=options.printStudio===true?(options.printReviewOnly===true?'Print Studio · Approved snapshot / print proof':'Print Studio · Styling & Graphics'):options.printReviewOnly===true?'Pro Menu Studio · Approved snapshot / print review':options.temporaryMenu===true?'Pro Menu Studio · Temporary draft':options.standalone===true?'Basic Menu Studio · Standalone draft':'Pro Menu Studio · Linked event draft';
  const close=d.createElement('button');close.type='button';close.textContent=options.returnLabel==='Return to Menu Studio'?'Return to Menu Studio':'Return to Event Sheet';
- if(mount){close.dataset.opsCloseEditor='';close.textContent=options.printStudio===true?'Back to event selection':'Back to saved summary';}
+ if(mount){close.dataset.opsCloseEditor='';close.textContent=options.temporaryMenu===true?'Back to Print Studio':options.printStudio===true?'Back to event selection':'Back to saved summary';}
  const frame=d.createElement('iframe');frame.title='Isolated Menu Studio draft editor';frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
  const productionPrint=productionPrintAllowed(w.location.origin,options.printReviewOnly===true);
  const proof=options.summaryOnly!==true&&(productionPrint||stagingProofAllowed(w.location.origin,options.printReviewOnly===true));

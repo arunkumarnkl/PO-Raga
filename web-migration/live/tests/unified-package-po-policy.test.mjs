@@ -29,3 +29,19 @@ test("Calculation and saved snapshots use the server-owned package resolver",()=
  assert.match(policy,/raw\.masterRevision!==master\.revision/);
  assert.match(policy,/if\(!approved&&body\.standalonePackageSelection\)/);
 });
+
+test("Combined alcohol package table juice belongs to dinner, not reception; genuine reception bar quantities remain editable",()=>{
+ const p={scopes:[{type:"alcohol",packageId:"gold",sessions:["Reception","Dinner"]}],items:[
+ {kind:"product",groupId:"table-juice",packageId:"gold",ref:"product:1",label:"Orange",sessions:["Reception","Dinner"],formula:{method:"existing-po"}},
+ {kind:"product",groupId:"bar-juice",packageId:"gold",ref:"product:2",label:"Apple",sessions:["Reception"],formula:{method:"existing-po"}}
+ ]};
+ const dinner={id:"1",meal:"Dinner",baseUnits:10};
+ const first=reconcilePackageMeals(p,[dinner],master,{});
+ assert.deepEqual(first.details,[dinner]);
+ assert.deepEqual(first.manual,[{iid:"2",session:"Reception"}]);
+ assert.deepEqual(first.issues,["Apple / Reception: enter selected package quantity (purchase units)."]);
+ assert.deepEqual(reconcilePackageMeals(p,[dinner],master,{mealColumnOverrides:{"2":{Reception:1}}}).issues,[]);
+ const missing=reconcilePackageMeals({...p,items:[p.items[0]]},[],master,{});
+ assert.deepEqual(missing.manual,[{iid:"1",session:"Dinner"}]);
+ assert.equal(missing.issues.length,1);
+});
