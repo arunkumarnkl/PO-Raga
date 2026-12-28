@@ -273,8 +273,11 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
   if(path==="/api/menu/admin/events"&&request.method==="GET"){
    if(denied(session,"menuAdmin"))return fail("ROLE_FORBIDDEN",403);
    const url=new URL(request.url),q=safe(url.searchParams.get("q")||"",90),archived=url.searchParams.get("archived")==="1";
-   const list=await env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at,CASE WHEN status='draft' AND "+isolatedLegacyMenu+" THEN 1 ELSE 0 END AS can_archive,CASE WHEN status='archived' AND "+isolatedLegacyMenu+" AND "+restorableLegacyMenu+" THEN 1 ELSE 0 END AS can_restore FROM ms_events WHERE "+legacyMenuGuard+" AND "+(archived?"(status='archived' OR "+removedBooking+")":"status<>'archived' AND NOT "+removedBooking)+" AND (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
+   const loadList=async legacyMenuGuard=>env.DB.prepare("SELECT id,name,event_date,venue,party_no,status,revision,updated_at,CASE WHEN status='draft' AND "+isolatedLegacyMenu+" THEN 1 ELSE 0 END AS can_archive,CASE WHEN status='archived' AND "+isolatedLegacyMenu+" AND "+restorableLegacyMenu+" THEN 1 ELSE 0 END AS can_restore FROM ms_events WHERE "+legacyMenuGuard+" AND "+(archived?"status='archived'":"status<>'archived'")+" AND (?='' OR name LIKE ? OR venue LIKE ?) ORDER BY event_date DESC,updated_at DESC LIMIT 100")
      .bind(q,"%"+q+"%","%"+q+"%").all();
+   // Standalone historical Menu Studio databases may predate planning.
+   const history=await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ops_operations_audit'").first();
+   const list=await loadList(legacyMenuGuard+(history&&!archived?" AND NOT "+removedBooking:""));
    return response({ok:true,events:list.results||[],legacyData:true,unmapped:true,readOnly:true,archiveAccess:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","delete"),restoreAccess:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","edit")});
   }
   const eventMatch=/^\/api\/menu\/admin\/events\/([a-zA-Z0-9:_-]{1,128})$/.exec(path);
