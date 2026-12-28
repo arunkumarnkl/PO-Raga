@@ -1,0 +1,48 @@
+name: Issue 93 aggregate master verification
+on:
+  push:
+    branches: [qa/mastercounts-06bdb81b]
+permissions:
+  contents: read
+jobs:
+  sample:
+    if: github.event.before == '06bdb81bf0dc75e4910edb498352801f44286ef9' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 06bdb81bf0dc75e4910edb498352801f44286ef9
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare master counts with the bound production database using SELECT only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}) {
+           const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(35000)});
+           const j=await r.json().catch(()=>null);
+           assert.ok(r.ok&&j?.success===true,'Cloudflare check failed: '+path.split('?')[0]+' HTTP '+r.status);
+           return j.result;
+          }
+          const worker='ragasaan-po-live',db='ba8051c4-259d-4c0c-aacd-cfc596653bef',bucket='ragasaan-po-menu-live-assets';
+          const settings=await cf('/workers/scripts/'+worker+'/settings');
+          assert.ok(settings.bindings.some(b=>b.type==='d1'&&b.name==='DB'&&(b.id??b.database_id)===db));
+          const read=async sql=>(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql,params:[]})}))[0].results;
+          const {createHash}=await import('node:crypto');
+          for(const r of await read("SELECT dataset,revision,row_count,json_array_length(payload)-CASE WHEN dataset='recipe' THEN 2 ELSE 1 END AS actual FROM po_master_snapshots WHERE dataset IN ('ingredients','vendor_data','recipe')")){
+           const buf=fs.readFileSync('database/'+r.dataset+'.json');
+           console.log('COUNTS',r.dataset,Number(r.revision),Number(r.row_count),Number(r.actual),JSON.parse(buf).rows.length-(r.dataset==='recipe'?2:1),createHash('sha256').update(buf).digest('hex'));
+          }
+          const [result]=await read(`WITH items AS (SELECT j.value AS rowdata,m.payload AS data FROM po_master_snapshots m,json_each(m.payload) j WHERE dataset='ingredients' AND j.key>0), products AS (SELECT json_extract(rowdata,'$[0]') AS id,json_extract(rowdata,'$[7]') AS pack,json_extract(rowdata,'$[3]') AS volume,json_extract(rowdata,'$[8]') AS price,json_extract(rowdata,'$[9]') AS basis,json_extract(rowdata,'$[2]') AS category FROM items WHERE json_extract(data,'$[0][0]')='id' AND json_extract(data,'$[0][7]')='case size' AND json_extract(data,'$[0][8]')='unit_price' AND json_extract(data,'$[0][9]')='price_basis') SELECT count(*) checked,sum(cast(id as text)='974') matches,sum(CASE WHEN cast(id as text)='974' AND cast(pack as real)=1 AND cast(volume as real)=700 THEN 1 ELSE 0 END) corrected,sum(CASE WHEN cast(id as text) IN ('10015','10016') AND cast(price as real)>0 THEN 1 ELSE 0 END) costs,sum(CASE WHEN lower(category) IN ('vodka','gin','whisky','whiskey','rum','liqueur','liqueurs','spirits','brandy','tequila') AND lower(basis)='pack' AND cast(pack as real)>1 AND cast(price as real)>0 THEN 1 ELSE 0 END) review FROM products`);
+          console.log('TOTALS',JSON.stringify(result));
+          NODE
