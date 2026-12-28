@@ -1,0 +1,40 @@
+name: Synthetic workspace visual checks
+on:
+  push:
+    branches: [qa/layout-40dcf54b]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 40dcf54bf992c602a2793d779b664aa82a74a3f5
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          cd web-migration/live
+          ln -s "$RUNNER_TEMP/browser/node_modules" tests/node_modules
+          python - <<'PY'
+          from pathlib import Path
+          for src,needle,tag in [('role-warning',"await press(root.locator('.workAdvanced summary'));","name.replaceAll(' ','')"),('bin',"assert.equal(await page.locator('.estate-date:enabled').count(),31);","'Planning'")]:
+            p=Path('tests/'+src+'-browser.mjs')
+            s=p.read_text()
+            assert needle in s
+            p.write_text(s.replace(needle,'''{
+             const tag='QA'+'''+tag+'''+width;
+             const stats=await page.evaluate(()=>[innerWidth,document.documentElement.scrollWidth,[...document.querySelectorAll('button,th,summary')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+3).length]);
+             console.log('SIZE',tag,...stats);
+             const shot=(await page.screenshot({type:'jpeg',quality:48,clip:{x:0,y:0,width,height:width===390?640:425}})).toString('base64');
+             for(const chunk of shot.match(/.{1,4000}/g))console.log(tag+'!'+chunk)
+            }
+            '''+needle))
+          PY
+          node tests/role-warning-browser.mjs
+          node tests/bin-browser.mjs
