@@ -42,7 +42,8 @@ with ZipFile('/tmp/sample.xlsx') as src,ZipFile('/tmp/new.xlsx','w',compression=
   await click('Review & save');
   const link=p.locator('.rbError .raga-warning-link');
   if(width===390)await link.tap();else await link.click();
-  await p.waitForFunction(label=>{const n=document.activeElement,r=n.getBoundingClientRect();return n.getAttribute('aria-label')===label&&r.top>=0&&r.bottom<=innerHeight&&parseFloat(getComputedStyle(n).outlineWidth)>=3},label);
+  await input.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
+  assert.ok(await input.evaluate(n=>{const r=n.getBoundingClientRect();return n===document.activeElement&&r.top>=0&&r.bottom<=innerHeight&&parseFloat(getComputedStyle(n).outlineWidth)>=3}),label);
   await input.fill(before);
  };
  await invalid('Selling price band 1','0');
