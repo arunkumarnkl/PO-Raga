@@ -86,7 +86,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   // the login view also sets these links, but this filter previously hid them again.
   if(module==="event")return can(profile,"eventSheets");
   if(module==="kitchen")return profile.role==="Admin"||can(profile,"kitchenDashboard")||can(profile,"kitchenPacking");
-  if(module==="finance")return (profile.generalManager===true&&can(profile,"planning"))||profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM";
+  if(module==="finance")return profile.role==="Admin"||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM"||(profile.generalManager===true&&can(profile,"planning"));
   if(module==="routing")return profile.role==="Admin";
   if(module==="stock")return (profile.role==="Admin"&&can(profile,"planning"))||(profile.generalManager===true&&can(profile,"kitchenPacking"));
   if(module==="suppliers")return can(profile,"vendors","view");
