@@ -1,0 +1,47 @@
+name: Synthetic workspace visual checks
+on:
+  push:
+    branches: [qa/screen-check-8f14e1aa]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8f14e1aa88d1ff9af023511ea0f299e73407181e
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          cd web-migration/live
+          ln -s "$RUNNER_TEMP/browser/node_modules" tests/node_modules
+          mkdir -p /tmp/screens
+          python - <<'PY'
+          from pathlib import Path
+          capture="""async function capture(p,tag){
+            const old=p.viewportSize();
+            for(const width of [390,1440]){
+              await p.setViewportSize({width,height:860});
+              const shot=(await p.screenshot({type:'jpeg',quality:42,clip:{x:0,y:0,width,height:width===390?620:420}})).toString('base64');
+              console.log('SIZE QA'+tag+width,await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]));
+              for(const chunk of shot.match(/.{1,4000}/g))console.log('QA'+tag+width+'!'+chunk)
+            }
+            await p.setViewportSize(old)
+          }
+          """
+          def edit(n,fn):
+            p=Path('tests/'+n+'-browser.mjs')
+            p.write_text(capture+fn(p.read_text()))
+          edit('hub',lambda s:s.replace('await p.screenshot({path:',"await capture(p,name);await p.screenshot({path:").replace('await card.waitFor();',"await card.waitFor();await capture(p,'clientView');"))
+          edit('library',lambda s:s.replace("await page.click('[data-do=\"save\"]')","await capture(page,'Menu');await page.click('[data-do=\"save\"]')").replace("await page.getByText('Save to library')","await capture(page,'Images');await page.getByText('Save to library')").replace("await page.getByText('Email templates')","await capture(page,'CRM');await page.getByText('Email templates')"))
+          edit('estate',lambda s:s.replace('if(full){await page.locator','if(full){if(width===1440)await capture(page,"Home");await page.locator'))
+          PY
+          node tests/estate-browser.mjs
+          node tests/library-browser.mjs
+          node tests/hub-browser.mjs
