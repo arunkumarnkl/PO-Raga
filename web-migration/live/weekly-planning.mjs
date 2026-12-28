@@ -12,7 +12,7 @@ function allocateVenueCode(profile,v,data,masters){
 }
 import {sheetClocks} from "./sheet-clocks.mjs";
 import {travelRates,travelRows} from "./public/vehicle-travel.mjs";
-import {currentBin,expireEventBin,restoreNumberStatus,inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
+import {purgeEventBin,currentBin,expireEventBin,restoreNumberStatus,inspectEventRemoval,publicRemovalPreview,archiveEventRemoval,restoreEventRemoval} from "./event-removal.mjs";
 import {protectedPO,protectedEvent,assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 import {readOfficeWarehouseDemand,officeDispatchRows,officeBlueAllocation,officeEquipmentStockDemand} from "./office-warehouse-demand.mjs";
 import {normalizeSessionService,counterServiceKind} from "./public/session-service.mjs";
@@ -1612,7 +1612,7 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   if(method!=="POST"||!can(session,"planning","edit")||!(session.generalManager||session.policyRole==="GM"))return fail("ROLE_FORBIDDEN",403);
   return welcomeRoute(env,session,await request.json(),await stored(db),{json,fail});
  }
- const removalPath=u.pathname.match(/^\/api\/planning\/event-removal(?:\/([a-z0-9-]{1,64})(\/restore)?)?$/i);
+ const removalPath=u.pathname.match(/^\/api\/planning\/event-removal(?:\/([a-z0-9-]{1,64})(\/(?:restore|purge))?)?$/i);
  if(removalPath){
   if(!["OPM","GM","Planner"].includes(access.role)||!can(session,"planning","delete"))return fail("ROLE_FORBIDDEN",403);
   const [_,id,restore]=removalPath,rec=await stored(db);
@@ -1623,9 +1623,9 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   try{
    if(!id&&method==="GET"){
     const scope=access.role==="Planner"?" AND ((COALESCE(json_extract(event_json,'$.plannerId'),'')<>'' AND json_extract(event_json,'$.plannerId')=?) OR (COALESCE(json_extract(event_json,'$.plannerId'),'')='' AND json_extract(event_json,'$.ownerAccountId')=?))":"";
-    const query=db.prepare("SELECT id,event_json,removed_at,sheet_action,menu_archived,po_archived,json_extract(venue_json,'$.bin.partial') partial,json_extract(venue_json,'$.bin.selected') selections FROM ops_event_removal_archive WHERE restored_at IS NULL AND "+currentBin+scope+" ORDER BY removed_at DESC");
+    const query=db.prepare("SELECT id,event_json,removed_at,sheet_action,menu_archived,po_archived,json_extract(venue_json,'$.bin.version') binVersion,json_extract(venue_json,'$.bin.partial') partial,json_extract(venue_json,'$.bin.selected') selections FROM ops_event_removal_archive WHERE restored_at IS NULL AND "+currentBin+scope+" ORDER BY removed_at DESC");
     const rows=(await (scope?query.bind(session.planner_contact_id||"",session.id):query).all()).results||[];
-    return json({ok:true,revision:rec.revision,events:rows.filter(r=>owned(JSON.parse(r.event_json))).map(r=>{const e=JSON.parse(r.event_json);return {id:r.id,no:e.no,date:e.date,removedAt:r.removed_at,partial:!!r.partial,expires:r.selections?r.removed_at+2592000:null,selected:JSON.parse(r.selections||"[]").filter(permitted),...(admin&&can(session,"planning","edit")&&restoreNumberStatus(rec.data.events,e)==="different-date"?{differentDateNumber:true}:{}),canRestore:JSON.parse(r.selections||"[]").every(permitted)&&(r.sheet_action==="keep"||permitted("sheet"))&&(!r.menu_archived||permitted("menu"))&&(!r.po_archived||permitted("po"))};})});
+    return json({ok:true,revision:rec.revision,events:rows.filter(r=>owned(JSON.parse(r.event_json))).map(r=>{const e=JSON.parse(r.event_json);return {id:r.id,no:e.no,date:e.date,removedAt:r.removed_at,partial:!!r.partial,expires:r.selections?r.removed_at+2592000:null,selected:JSON.parse(r.selections||"[]").filter(permitted),...(admin&&can(session,"planning","edit")&&restoreNumberStatus(rec.data.events,e)==="different-date"?{differentDateNumber:true}:{}),purgeAllowed:admin&&r.binVersion===1,canRestore:JSON.parse(r.selections||"[]").every(permitted)&&(r.sheet_action==="keep"||permitted("sheet"))&&(!r.menu_archived||permitted("menu"))&&(!r.po_archived||permitted("po"))};})});
    }
    if(!id||method!=="GET"&&method!=="POST"||restore&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
    if(restore){
@@ -1635,6 +1635,11 @@ export async function planningRoute(request,env,session,csrfOkay,access){
     if(row.sheet_action!=="keep"&&!permitted("sheet")||row.menu_archived&&!permitted("menu")||row.po_archived&&!permitted("po"))return fail("ROLE_FORBIDDEN",403);
     const input=await request.json();
     if(input?.revision!==rec.revision||input?.confirm!==true)return fail("EVENT_RESTORE_CONFLICT",409);
+    if(restore.toLowerCase()==="/purge"){
+     if(!admin)return fail("ROLE_FORBIDDEN",403);
+     await purgeEventBin(db,rec,row,session.id,input);
+     return json({ok:true});
+    }
     return response(await restoreEventRemoval(db,rec,row,session.id,{keepDifferentDateNumber:admin&&can(session,"planning","edit")&&input.keepDifferentDateNumber===true}));
    }
    const event=rec.data.events.find(e=>e.id===id);

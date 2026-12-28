@@ -92,7 +92,7 @@ export function binForm(preview,html,form){
 }
 export function binList(events,{html,td,dateText,button}){
  const day=t=>html(new Date(t*1000).toLocaleDateString("en-GB",{timeZone:"Europe/London",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}));
- return '<p>Restore selected items together before expiry. Times are shown in UK time.</p>'+(events.length?'<div class="table-scroll"><table><thead><tr><th>Event</th><th>Contents</th><th>Removed</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+events.map(e=>'<tr>'+td(html(e.no||"—")+" · "+html(dateText(e.date)))+td(html([...(e.partial?[]:["Event"]),...e.selected.map(k=>binNames[k])].join(", ")))+td(day(e.removedAt))+td(e.expires?day(e.expires):"Legacy entry")+td(e.canRestore?button("Restore","restore-event",e.id):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>Recycle Bin is empty.</p>')+button("Close","close");
+ return '<p>Restore selected items together before expiry. Times are shown in UK time.</p>'+(events.length?'<div class="table-scroll"><table><thead><tr><th>Event</th><th>Contents</th><th>Removed</th><th>Expires</th><th>Action</th></tr></thead><tbody>'+events.map(e=>'<tr>'+td(html(e.no||"—")+" · "+html(dateText(e.date)))+td(html([...(e.partial?[]:["Event"]),...e.selected.map(k=>binNames[k])].join(", ")))+td(day(e.removedAt))+td(e.expires?day(e.expires):"Legacy entry")+td(e.canRestore?button("Restore","restore-event",e.id)+(e.purgeAllowed?' <button type="button" class="danger" data-purge="'+html(e.id)+'">Delete permanently</button>':""):"Permission required")+'</tr>').join("")+'</tbody></table></div>':'<p>Recycle Bin is empty.</p>')+button("Close","close");
 }
 
 export function allocationOptions(state,M,key){
@@ -456,4 +456,24 @@ export function reviewBookings(state,requested,proposed,E,form,html,rights){
  form.addEventListener("input",()=>{form.reviewed=null;section.remove();form.querySelector("button[type=submit]").textContent="Review changes";},{once:true});
  section.scrollIntoView({block:"center"});
  return false;
+}
+
+export function bindPurge(root,list,api,url,refresh,fail){
+ let pending=false;
+ for(const button of root.querySelectorAll("button[data-purge]")){
+  const e=list.events.find(x=>x.id===button.dataset.purge);
+  button.onclick=async()=>{
+   if(pending||!e?.canRestore||!e.purgeAllowed)return;
+   const contents=[...(e.partial?[]:["Event"]),...e.selected.map(k=>binNames[k]||k)].join(", ");
+   if(!window.confirm("Permanently delete the recovery copy for event "+e.no+" · "+e.date+"?\n\n"+contents+"\n\nThis cannot be undone. Active records and stored files will remain."))return;
+   pending=true;
+   const controls=[...root.querySelectorAll("button[data-purge],button[data-op='restore-event']")];
+   controls.forEach(b=>b.disabled=true);
+   try{
+    await api(url+"/"+encodeURIComponent(e.id)+"/purge",{revision:list.revision,removedAt:e.removedAt,confirm:true});
+    if(root.contains(button)){button.closest("tr")?.remove();if(root.closest("dialog")?.open)await refresh();}
+   }catch(error){fail(error)}
+   finally{pending=false;controls.forEach(b=>b.disabled=false)}
+  };
+ }
 }

@@ -296,3 +296,23 @@ test("whole-event removal retains approvals, submissions, package and issued PO 
  await restoreEventRemoval(f.db,f.state(),f.archive(),"actor");
  assert.deepEqual(f.state().data.events,[f.event]);assert.deepEqual(tables.map(f.row),before);
 });
+
+import {purgeEventBin} from "../event-removal.mjs";
+test("single permanent removal requires explicit confirmation, matching snapshot and active timed archive",async()=>{
+ const f=fixture();
+ await f.apply(["sheet","menu","po"]);
+ const row=f.archive(),rec=f.state(),input={revision:rec.revision,removedAt:row.removed_at,confirm:true};
+ const purge=(patch={})=>purgeEventBin(f.db,rec,row,"actor",{...input,...patch});
+ for(const patch of [{confirm:false},{revision:0},{removedAt:1}])await assert.rejects(purge(patch),/CONFLICT/);
+ for(const change of ["restored_at=1","venue_json='{}'","removed_at=1"]){
+  f.sqlite.exec("UPDATE ops_event_removal_archive SET "+change);
+  await assert.rejects(purge(),/CONFLICT/);
+  f.sqlite.prepare("UPDATE ops_event_removal_archive SET removed_at=?,venue_json=?,restored_at=NULL").run(row.removed_at,row.venue_json);
+ }
+ await purge();
+ assert.equal(f.archive(),undefined);
+ assert.deepEqual(f.state(),rec);
+ assert.ok(f.row("po_orders"));
+ await assert.rejects(purge(),/CONFLICT/);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM ops_operations_audit WHERE action='purged'").get().n,1);
+});

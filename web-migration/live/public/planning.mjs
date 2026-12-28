@@ -4,7 +4,7 @@ import {mountTravel} from "./vehicle-travel.mjs";
 import {mountMatrixEditor,matrixColumns,matrixFilters} from "./cclg-matrix-ui.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
 import {manualWhatsAppControls,manualStatusControls} from "./whatsapp-contact.mjs";
-import {openBookings,reviewBookings,duplicateHints,eventRegister,allocationOptions,binButton,binForm,binList,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
+import {openBookings,reviewBookings,duplicateHints,eventRegister,allocationOptions,binButton,binForm,binList,bindPurge,renderEventFolder,defaultEventPlanningView} from "./event-folder-view.mjs";
 import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,writeDocumentView,poProgress} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
@@ -240,6 +240,7 @@ async function removedEvents(){
   const list=await api(removalURL);removedRevision=list.revision;
   removedNumberReviews=new Map(list.events.filter(e=>e.differentDateNumber).map(e=>[e.id,e]));
   show("Recycle Bin",binList(list.events,{html,td,dateText,button}));
+  bindPurge($("drawer-content"),list,api,removalURL,removedEvents,e=>failure(removalError(e)));
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
 async function restoreRemovedEvent(id){

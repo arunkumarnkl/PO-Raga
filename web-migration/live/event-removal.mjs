@@ -285,3 +285,13 @@ export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDat
  if(result.some((r,i)=>r.meta?.changes!==(i===2&&financial.length?financial.length:1)))throw Error("EVENT_RESTORE_CONFLICT");
  return {data,revision:rec.revision+1};
 }
+
+// Early expiry of a single timed recovery copy. Never touch live records.
+export async function purgeEventBin(db,rec,row,actor,input){
+ if(input?.confirm!==true||input.revision!==rec.revision||input.removedAt!==row.removed_at)throw Error("EVENT_RESTORE_CONFLICT");
+ const [deleted]=await db.batch([
+  db.prepare("DELETE FROM ops_event_removal_archive WHERE id=? AND event_id=? AND removed_at=? AND restored_at IS NULL AND "+stamp+" AND "+currentBin+" AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(row.id,row.event_id,row.removed_at,rec.revision),
+  db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,'event-removal',?,'purged','{}',? WHERE changes()=1").bind(crypto.randomUUID(),row.event_id,row.id,actor)
+ ]);
+ if(deleted.meta.changes!==1)throw Error("EVENT_RESTORE_CONFLICT");
+}
