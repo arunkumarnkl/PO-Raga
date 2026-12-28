@@ -1,0 +1,64 @@
+name: Synthetic workspace visual checks
+on:
+  push:
+    branches: [qa/navcheck-06bdb81b]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 06bdb81bf0dc75e4910edb498352801f44286ef9
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+          cd web-migration/live
+          ln -s "$RUNNER_TEMP/browser/node_modules" tests/node_modules
+          cat > tests/audit-shell.mjs <<'ENDCODE'
+          import chromium from '@sparticuz/chromium';
+          import {chromium as pw} from 'playwright-core';
+          import assert from 'node:assert/strict';
+          import {readFileSync,existsSync} from 'node:fs';
+          const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
+          import {defaults} from '../public/permissions.mjs';
+          let fails=0;const page=await browser.newPage();
+          try {
+          for(const [name,policy,portfolio] of [['Operations Manager','Admin','Admin'],['Director','GM','Management'],['General Manager','General Manager','Admin'],['Co-Ordinator','Standard user','Planner'],['Planning only','Planner','Planner'],['Finance','Finance','Finance'],['Kitchen','Kitchen','Kitchen'],['Operations','Bartenders','Operations'],['Bar Staff','Bartenders',''],['Sales','Standard user','']]){
+           const role=['Kitchen','Finance','Bartenders'].includes(policy)?'Bartenders':policy==='Admin'?'Admin':'Standard user';
+           const profile={username:'QA',id:'qa',role,policyRole:policy,permissions:defaults(policy),finance:policy==='Finance',generalManager:name==='General Manager',planningOnly:policy==='Planner',planningRole:policy==='GM'?'GM':'',proposalAccess:['Operations Manager','Director','General Manager','Sales'].includes(name),tastingAccess:name==='Sales'};
+           for(const width of [390,1440]){
+           await page.setViewportSize({width,height:860});
+           page.setDefaultTimeout(3500);
+           let errors=[];
+           page.on('pageerror',e=>errors.push(e.message.slice(0,100)));
+           await page.route('**/*',route=>{
+           const url=new URL(route.request().url()),path=url.pathname;
+           if(url.origin!=='https://qa.test')return route.abort();
+           if(path==='/')return route.fulfill({contentType:'text/html',body:readFileSync('public/index.html')});
+           if(/^\/[\w-]+\.(mjs|css)$/.test(path)&&existsSync('public'+path))return route.fulfill({contentType:path.endsWith('css')?'text/css':'application/javascript',body:readFileSync('public'+path)});
+           if(path==='/api/auth/me')return route.fulfill({json:profile});
+           if(path.startsWith('/api/'))return route.fulfill({json:{role:portfolio,events:[],state:{events:[],plans:[]},alerts:[],rows:[],tasks:[],orders:[],items:[],settings:{}}});
+           return route.abort();
+           });
+           await page.goto('https://qa.test/',{waitUntil:'domcontentloaded',timeout:15000});
+           try{
+           await page.locator('#workspace').waitFor({state:'visible'});
+           await page.waitForFunction(()=>document.querySelector('#ops-mobile-nav:not([hidden])')||document.querySelector('#ops-sidebar button')?.getClientRects().length,null,{timeout:1500}).catch(()=>{});
+           const data=await page.evaluate(()=>({width:document.documentElement.scrollWidth,modules:[...document.querySelectorAll('#ops-sidebar button,#ops-mobile-nav button,#ops-mobile-nav a,#ops-mobile-nav select')].filter(x=>x.getClientRects().length).map(e=>e.innerText.trim().replace(/\s+/g,' ')||e.title)}));
+           console.log('SHELL',name,width,JSON.stringify(data),JSON.stringify(errors));
+           if(data.width>width+1||errors.length||!data.modules.length)fails++;
+           }catch(e){console.log('FAILED',name,width,e.message.slice(0,95),errors);fails++}
+           await page.goto('about:blank');await page.unrouteAll({behavior:'wait'});page.removeAllListeners('pageerror');
+           }
+          }
+          }finally{await browser.close()}
+          assert.equal(fails,0);
+          ENDCODE
+          node tests/audit-shell.mjs
