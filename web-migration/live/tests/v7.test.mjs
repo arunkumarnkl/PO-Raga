@@ -13,7 +13,7 @@ test('General Manager can reduce but cannot grant account administration',()=>{
 test('Event session start and drinks selection stay independent of item choices',()=>{
  const x={sessions:[{name:'Dinner',style:'Buffet',courseSelection:[{}]}]};
  const m=mealDraft(x,'Dinner',k=>({sessionTime:'18:30',sessionStyle:'Buffet',sessionPack:'No drinks'})[k],0);
- assert.deepEqual(m,{sessionTime:'18:30',style:'Buffet',pack:'No drinks'});
+ assert.deepEqual(m,{sessionTime:'18:30',courseSelection:[{}],style:'Buffet',pack:'No drinks'});
  assert.throws(()=>mealDraft(x,'Dinner',()=>'',0))
 });
 test('Readiness distinguishes unscored from incomplete sessions',()=>{

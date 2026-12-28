@@ -148,7 +148,8 @@ export function sessionFields(s,select,E,field){
 export function mealDraft(x,name,read,i){
  const prev=x.sessions.find(s=>s.name.toLowerCase()===String(name).toLowerCase()),style=read('sessionStyle',i);
  if(prev?.courseSelection?.length&&style!==(prev.style||''))throw Error('Edit existing courses in the Event Sheet.');
- return {sessionTime:read('sessionTime',i),pack:read('sessionPack',i)||'No drinks',...(style!== (prev?.style||'')?{style,...(prev?.courseSelection?.length?{courseSelection:[]}:{} )}:prev?.style?{style}: {})}
+ const time=read('sessionTime',i),{name:oldName,hall,pax,pack,sessionTime,...extra}=prev||{};
+ return {pack:read('sessionPack',i)||'No drinks',...(time?{sessionTime:time}:{}),...(style===(prev?.style||'')?extra:{style})}
 }
 export function bookingReview(form,x,api,rights){
  form.classList.add("v7booking");form.closest('dialog')?.classList.add('v7open');
