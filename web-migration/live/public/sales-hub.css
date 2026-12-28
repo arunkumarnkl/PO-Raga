@@ -101,7 +101,7 @@ dialog.rateBook{position:fixed;inset:0;margin:auto;width:min(1290px,97vw);max-wi
 .webPaper h4{margin:16px 0 6px;break-after:avoid}
 .webPaper p{white-space:pre-line;margin:6px 0;break-inside:avoid}
 .webPaper img{width:100%;max-height:230px;object-fit:cover;border-radius:6px}
-#sales-hub .webPanel [hidden]{display:none!important}
+#workspace #sales-hub label[hidden],#sales-hub .webPanel [hidden]{display:none!important}
 #sales-hub .webPanel .shFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px}
 #sales-hub .webPanel :is(input,select,textarea,label){min-width:0;max-width:100%}
 @media print{body:has(>#webPrint)>:not(#webPrint){display:none!important}body:has(>#webPrint){height:auto!important;overflow:visible!important;display:block!important}body>#webPrint{display:block!important;font:12pt Georgia}}

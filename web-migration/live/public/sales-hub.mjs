@@ -395,7 +395,7 @@ export async function webPanel({panel,api,admin,profile,go,page,startLead}){
   if(config.saved)button(actions,'Disconnect & remove credentials',()=>save('disconnect'));
   function display(){
    const wp=platform.value==='WordPress',custom=platform.value==='Custom';
-   login.parentElement.hidden=password.parentElement.hidden=!wp;token.parentElement.hidden=!custom;
+   login.disabled=password.disabled=login.parentElement.hidden=password.parentElement.hidden=!wp;token.disabled=token.parentElement.hidden=!custom;
    for(const n of [offline,test,activate])n.disabled=!(wp||custom)||!storageReady;
    help.textContent=wp?'In WordPress, open Users → Profile → Application Passwords. Create one for Raga. Never enter your normal sign-in password.':custom?'Use a dedicated bearer token. Your developer must support GET /api/raga/connection and return JSON with authenticated set to true for valid access.':'Choose WordPress or Custom API to enter credentials. Ask your developer which platform the website uses.';
    if(!storageReady)help.textContent+=' Secure storage is unavailable on this deployment.';
