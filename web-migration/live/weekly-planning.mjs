@@ -1092,7 +1092,7 @@ export async function syncPlanningEventFromSheet(db,session,access,input){
     "Planning event details synchronized."};
  }catch(error){return {ok:false,error:error.message||"INVALID_EVENT_DETAILS",status:422};}
 }
-export async function createPlanningEventFromSheet(db,session,access,input){
+export async function createPlanningEventFromSheet(db,session,access,input,options={}){
  if(!sheetCanAdd(session,access))return {ok:false,error:"ROLE_FORBIDDEN",status:403};
  try{
   const rec=await stored(db);
@@ -1125,17 +1125,24 @@ export async function createPlanningEventFromSheet(db,session,access,input){
   next.ownerAccountId=session.id;
   for(let n=1;!next.no;n++)if(!data.events.some(e=>e.no===String(n)))next.no=String(n);
   data.events=[...data.events,next];
-  const result=await stateWrite(db,rec,JSON.stringify(data),session.id).run();
-  if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
   const initialSheet={eventType:next.eventType||"",eventInfo:{
    date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",
    hall:next.hall||"",arrivalTime:next.arrivalTime||"",dayName:next.dayName||"",
    dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack}))
   }};
+  const planningStatement=stateWrite(db,rec,JSON.stringify(data),session.id);
+  const sheetStatement=db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,updated_by) VALUES(?,1,'Draft',?,?) ON CONFLICT(event_id) DO NOTHING")
+   .bind(next.id,JSON.stringify(initialSheet),session.id);
+  if(options.commit){
+   await options.commit({next,planningRevision:rec.revision,planningStatement,sheetStatement});
+   return {ok:true,id:next.id,eventNo:next.no,date:next.date,venueId:next.venueId,sheetReady:true,
+    message:"Planning event and draft Event Sheet created.",duplicateAcknowledged:!!conflicts.length};
+  }
+  const result=await planningStatement.run();
+  if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
   let sheetReady=false;
   try{
-   const saved=await db.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,updated_by) VALUES(?,1,'Draft',?,?) ON CONFLICT(event_id) DO NOTHING")
-    .bind(next.id,JSON.stringify(initialSheet),session.id).run();
+   const saved=await sheetStatement.run();
    sheetReady=!!saved.meta?.changes;
   }catch{
    // The canonical Planning event was created; allow the user to retry draft save.
