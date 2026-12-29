@@ -1132,7 +1132,7 @@ function renderCase(r,client,back){
  const cover=design.features.gallery&&(((d.layout||design.layout)?.cover==='Venue'&&gallery.find(m=>m.course==='Venue'&&m.venue===d.venue&&m.kind==='image'))||gallery.find(m=>m.course==='Cover photo')||gallery.find(m=>m.course==='Venue'&&m.venue===d.venue&&m.kind==='image'));
  if(cover)media(el(hero,'div',null,'cover'),cover.id,cover.description,cover);
  companyCard(hero,r.brand);
- el(hero,'small','EVENT PROPOSAL   ·   '+(r.bookingCode||id.slice(0,8).toUpperCase()||'DRAFT')+'   /   R'+rev);
+ el(hero,'small','EVENT PROPOSAL   ·   Event ref '+(r.bookingCode||id.slice(0,8).toUpperCase()||'DRAFT')+'   /   R'+rev);
  el(hero,'h1',d.title);p(hero,d.client+'   ·   '+date(d.date));el(hero,'h3',d.venue);el(hero,'small',r.stage+(r.event?' · Planning event created':''));
  
  dashboard(hero,d,r);
@@ -1203,7 +1203,7 @@ function renderCase(r,client,back){
   el(payments,'h3','My Account · '+r.account.status+(r.account.cancelled?' · Cancelled':''));
   line(payments,'Original proposal',gbp(bookingTotal(d)));
   line(payments,'Revised total',gbp(total));line(payments,'Received after refunds',gbp(r.paid));
-  for(const x of r.account.invoices)btn(payments,'Invoice '+x.ref,()=>documentPage('Invoice '+x.ref,a=>{companyCard(a,r.brand);p(a,d.title+' · '+d.client);p(a,date(x.date)+' · '+gbp(x.gross));p(a,'Account summary · not a VAT invoice')}),'sub');
+  for(const x of r.account.invoices)btn(payments,'Invoice '+x.ref,()=>documentPage('Invoice '+x.ref,a=>{companyCard(a,r.brand);p(a,'Event ref '+(r.bookingCode||id.slice(0,8).toUpperCase()));p(a,d.title+' · '+d.client);p(a,date(x.date)+' · '+gbp(x.gross));p(a,'Account summary · not a VAT invoice')}),'sub');
   for(const x of r.account.extras.filter(v=>v.status!=='Accepted')){
    const box=el(payments,'article');line(box,x.label+' · '+x.status,gbp(x.gross));
    if(x.status==='Offered'&&client&&!preview&&r.account.status==='Open'&&!r.account.cancelled){

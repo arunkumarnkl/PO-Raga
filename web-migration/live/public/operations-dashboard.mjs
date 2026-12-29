@@ -3,6 +3,7 @@ import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 // Navigation-owned heading: one source of truth for the active workspace.
 const headings={overview:["Event Overview","Readiness by department"],tasks:["My Tasks","Assignments and reviews"],notifications:["Notifications","Actions and deadlines"],resource:["Resource","Directories"],
  dashboard:["Operations Studio","Unified planning, purchase orders & menu operations"],
+ takeaway:["Takeaway orders","Orders · Director approval · Weekly kitchen menu"],
  planning:["Event Planning","Weekly planning · Event requirements · Folder view"],
  purchaseGroup:["Purchase Orders","Drinks · CCLG · Linen · Furniture · Ice"],
  orders:["Purchase Orders","Drinks PO"],history:["Purchase Orders","Saved POs"],

@@ -17,14 +17,24 @@ export async function withReferences(response,db){
  const result=await response.clone().json();
  const events=result?.state?.events;
  if(!events?.length||!['OPM','Finance','GM','Planner'].includes(result.role))return response;
+ const refs=await bookingReferences(db,events,result.state.venues);
+ for(const e of events)e.bookingCode=refs.get(e.id)||'';
+ return Response.json(result,{headers:{'Cache-Control':'private,no-store'}})
+}
+
+export async function bookingReferences(db,events,venues=[]){
+ const refs=new Map();
+ if(!events.length)return refs;
+ try{
  const ids=JSON.stringify(events.map(x=>x.id));
  const rows=(await db.prepare("SELECT event_id,json_extract(data,'$.planningIds') children, json_extract(data,'$.date') date,json_extract(data,'$.shortCode') shortCode,json_extract(data,'$.venue') venue,json_extract(data,'$.lead.last') last,json_extract(data,'$.client') client FROM sales_cases WHERE event_id IS NOT NULL").all()).results;
  const names=(await db.prepare("SELECT substr(account,3) id,json_extract(detail,'$.surname') surname FROM event_account_entries WHERE action='Identity' AND substr(account,3) IN (SELECT value FROM json_each(?)) ORDER BY revision").bind(ids).all()).results;
  const codes=new Map(rows.map(r=>[r.event_id,proposalCode({...r,lead:{last:r.last}})])),direct=new Map(names.map(r=>[r.id,r.surname]));
- for(const r of rows)if(r.children)JSON.parse(r.children).forEach((id,i)=>codes.set(id,proposalCode({...r,lead:{last:r.last}})+'-'+String(i+1).padStart(2,'0')));
+ for(const r of rows)if(r.children&&codes.get(r.event_id))JSON.parse(r.children).forEach((id,i)=>codes.set(id,proposalCode({...r,lead:{last:r.last}})+'-'+String(i+1).padStart(2,'0')));
  for(const e of events){
-  const venue=result.state.venues?.find(v=>v.id===e.venueId);
-  e.bookingCode=codes.get(e.id)||eventCode(e.date,venue?.name,direct.get(e.id),venue?.shortCode)
+  const venue=venues?.find(v=>v.id===e.venueId);
+  const code=codes.get(e.id)||eventCode(e.date,venue?.name,direct.get(e.id),venue?.shortCode);if(code)refs.set(e.id,code)
  }
- return Response.json(result,{headers:{'Cache-Control':'private,no-store'}})
+ }catch(e){if(!/no such table: (sales_cases|event_account_entries)/i.test(e.message))throw e}
+ return refs
 }

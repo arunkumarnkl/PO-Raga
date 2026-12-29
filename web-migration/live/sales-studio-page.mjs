@@ -114,7 +114,7 @@ function documentPage(title,render){
 async function showSignedCopy(){
   const {snapshot:s,bookingCode}=await api('contract');
   documentPage('Ragasaan · Signed proposal',a=>{
-   el(a,'small','R'+s.signature.revision+' · '+s.signature.at);
+   el(a,'small','Event ref '+(bookingCode||id.slice(0,8).toUpperCase())+' · R'+s.signature.revision+' · '+s.signature.at);
    el(a,'h2',s.title);p(a,[s.client,s.email,date(s.date),s.venue,s.hall,s.address,s.venueContact].filter(Boolean).join(' · '));p(a,s.intro);
    functionSummary(a,s,bookingCode);menuSummary(a,s);if(s.facilitySummary)hospitality(a,s);
    for(const m of currentFilms.filter(m=>m.kind==='youtube'&&[s.welcome,...s.media,...s.lines.map(l=>l.media)].includes(m.id)))filmCard(a,m,false,true);
@@ -130,7 +130,7 @@ async function showSignedCopy(){
 }
 function documents(root,d,r,total){
  const terms=()=>{track('Terms');documentPage('Ragasaan · Terms & conditions',a=>{
-  el(a,'small',d.title+' · Settings v'+(d.version||0)+' · Proposal R'+(d.signature?.revision||r.rev));
+  el(a,'small',d.title+' · Event ref '+(r.bookingCode||id.slice(0,8).toUpperCase())+' · Settings v'+(d.version||0)+' · Proposal R'+(d.signature?.revision||r.rev));
   p(a,d.terms);privacy(a,d);el(a,'h2','Payment terms');p(a,d.payment);
   for(const v of d.schedule)p(a,v.name+' · '+date(v.due)+' · '+gbp(v.amount));
   if(d.signature)p(a,d.signature.name+' · '+d.signature.at+' · '+d.signature.agreement)
@@ -141,14 +141,14 @@ function documents(root,d,r,total){
  btn(centre,'Terms & conditions',terms,'sub');if(!d.signature)btn(centre,'Print draft',()=>print(),'sub');
  else btn(centre,'Signed proposal',showSignedCopy,'sub');
  btn(centre,'Pro forma invoice',()=>documentPage('Ragasaan · Pro forma invoice',a=>{
-  p(a,d.title+' · '+d.client+' · '+(r.bookingCode||id)+' · R'+r.rev);
+  p(a,d.title+' · '+d.client+' · Event ref '+(r.bookingCode||id.slice(0,8).toUpperCase())+' · R'+r.rev);
   functionSummary(a,d,r.bookingCode);
   costSummary(a,d,false);
   for(const v of r.supplements)p(a,v.name+' · '+gbp(v.amount));
   p(a,'Total incl. VAT '+gbp(total)+' · Outstanding '+gbp(total-r.paid));p(a,liveProposal?'Not a VAT invoice':'Staging preview · Not a VAT invoice')
  }),'sub');
  r.receipts.forEach((v,i)=>btn(centre,'Receipt '+(i+1)+' · '+gbp(v.amount),()=>documentPage(v.amount<0?'Ragasaan · Refund receipt':liveProposal?'Ragasaan · Payment receipt':'Ragasaan · Receipt preview',a=>{
-  p(a,d.title+' · '+d.client+' · '+(r.bookingCode||id));p(a,date(v.stamp)+' · '+v.method+' · '+gbp(v.amount));if(!liveProposal)p(a,'Staging only')
+  p(a,d.title+' · '+d.client+' · Event ref '+(r.bookingCode||id.slice(0,8).toUpperCase()));p(a,date(v.stamp)+' · '+v.method+' · '+gbp(v.amount));if(!liveProposal)p(a,'Staging only')
  }),'sub'))
 }
 function dashboard(hero,d,r){

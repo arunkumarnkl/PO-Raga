@@ -228,6 +228,10 @@ function availableTab(id){return $(id)?.hidden===false;}
   refreshHeaderActions();
  }
  function showTool(active){
+  const ta=$('takeaway-page');
+  ta.hidden=active!=='takeaway-page';
+  if(ta.hidden){ta.firstElementChild?.cleanup?.();ta.replaceChildren()}
+
   const direct=$("direct-event");
   direct.hidden=!["po-workspace","menu-workspace","ops-basic-menu-workspace","recipe-catalogue","ops-finance-workspace","ops-kitchen-workspace"].includes(active)||!can(signedIn,"planning","add");
   direct.onclick=async()=>{
@@ -253,7 +257,7 @@ function availableTab(id){return $(id)?.hidden===false;}
   }
   for(const id of ["open-overview","open-staffing","open-planning-admin","open-cclg","open-linen","open-furniture","open-ice","open-planning-report","open-dispatch"])$(id).removeAttribute("aria-current");
   if(active!=="admin-studio")$("admin").hidden=true;
-  const operation=workspaceRoutes.get(active)?.module||"dashboard";
+  const operation=active==="takeaway-page"?"takeaway":workspaceRoutes.get(active)?.module||"dashboard";
   dashboard.highlight(operation);
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
@@ -463,7 +467,7 @@ async function start(){
   const profile=await call("/api/auth/me");signedIn=profile;return showProfile(profile);
  }catch(e){
   if(e.message!=="Sign in to continue.")return say(e.message);
-  clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu,dialog.takeaway,dialog.sheet-history").forEach(d=>d.close());signedIn=null;
+  clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu,dialog.sheet-history").forEach(d=>d.close());signedIn=null;
  }
  try{const status=await call("/api/setup/status");show(status.needsSetup?"setup":"login");}
  catch(e){say(e.message);}
@@ -755,7 +759,7 @@ async function showProfile(profile){
    say("This event task is unavailable for your account.");return;
   }
   if(workspace==="takeaway"){
-   openDashboardHome();if(profile.takeaway)await takeawayDialog("","");return;
+   openDashboardHome();if(profile.takeaway)await takeawayPage("","");return;
   }
   if(workspace==="tastings"){
    if(profile.tastingAccess)await salesHub.go("Food tastings",{key:query.get("key")});
@@ -944,14 +948,14 @@ $("password-form").addEventListener("submit",async(event)=>{
  if(values.newPassword!==values.confirmation)return say("Passwords do not match.");
  buttonBusy(form,true);try{
   await call("/api/auth/password","POST",{currentPassword:values.currentPassword,newPassword:values.newPassword});
-  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu,dialog.takeaway,dialog.sheet-history").forEach(d=>d.close());signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
+  showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();foodBook.invalidate();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu,dialog.sheet-history").forEach(d=>d.close());signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;form.reset();say("Password updated. Please sign in again.",true);show("login");
  }catch(e){say(e.message);}finally{buttonBusy(form,false);}
 });
 $("cancel-password").addEventListener("click",()=>{if(signedIn&&!signedIn.mustReset)show("workspace");});
 $("open-password").addEventListener("click",()=>{say("");show("password");});
 $("ops-main-logout").addEventListener("click",()=>$("logout").click());
 $("logout").addEventListener("click",async()=>{
- try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu,dialog.takeaway,dialog.sheet-history").forEach(d=>d.close());signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
+ try{await call("/api/auth/logout","POST",{});showTool(null);dashboard.clear();portfolioUI.clear();resetPlanningWorkspace();poUI.reset();cachedRecipes=null;installTitleEditors(false);showTitles();clearGuideCheckpoints();document.querySelectorAll("dialog.luxMenu,dialog.sheet-history").forEach(d=>d.close());signedIn=null;accountAppearance=null;appearanceSettings=null;themeScope="workspace";document.documentElement.dataset.poTheme="gold";document.documentElement.removeAttribute("data-po-density");document.documentElement.style.removeProperty("--review-accent");selectedPlanningEvent=null;openedWorkspace=false;say("Signed out.",true);show("login");}
  catch(e){say(e.message);}
 });
 $("open-proposals").addEventListener("click",()=>{if(signedIn?.proposalAccess&&!signedIn.mustReset)salesHub.go();});
@@ -1236,7 +1240,7 @@ for(const id of ["studio-library","studio-drinks"])$(id)?.addEventListener("clic
 function takeawayButton(root,week='',zone=''){
  if(!signedIn?.takeaway)return;
  const button=document.createElement('button');button.type='button';button.className='secondary';
- button.textContent=week?'Weekly takeaways':'Takeaway orders';button.onclick=()=>takeawayDialog(week,zone);
+ button.textContent=week?'Weekly takeaways':'Takeaway orders';button.onclick=()=>takeawayPage(week,zone);
  root.append(button);
  if(!week)return;
  const profile=signedIn;
@@ -1245,21 +1249,25 @@ function takeawayButton(root,week='',zone=''){
   for(const d of orders){
    const items=d.lines.filter(l=>!zone||zone===l.zone);
    if(!items.length)continue;
-   const row=document.createElement('p');row.textContent=['TA-'+d.id,d.eventNo,d.due,d.time,...items.map(l=>l.name+' × '+l.qty+' '+l.unit)].filter(Boolean).join(' · ');root.append(row);
+   const row=document.createElement('p');row.textContent=['TA-'+d.id,(d.bookingCode||d.eventNo)&&'Event ref '+(d.bookingCode||d.eventNo),d.bookingCode&&d.eventNo,d.due,d.time,...items.map(l=>l.name+' × '+l.qty+' '+l.unit)].filter(Boolean).join(' · ');root.append(row);
   }
  }).catch(()=>{button.textContent='Takeaways · reload'});
 }
-document.addEventListener('raga-takeaway',()=>{if(signedIn?.takeaway)takeawayDialog('','')});
+document.addEventListener('raga-takeaway',()=>{if(signedIn?.takeaway)takeawayPage('','')});
 document.addEventListener('takeaway-week',e=>takeawayButton(e.target,e.detail.week,e.detail.zone));
-async function takeawayDialog(week,zone){
- document.querySelector('dialog.takeaway')?.close();
- const dialog=document.createElement('dialog');dialog.className='takeaway';dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+async function takeawayPage(week,zone){
+ if(!signedIn?.takeaway)return;
+ const page=$('takeaway-page');
+ if(page.hidden)page.returnTo=toolPanels.find(id=>!$(id).hidden);
+ const dialog=document.createElement('div');dialog.className='takeaway';
+ page.firstElementChild?.cleanup?.();page.replaceChildren(dialog);showTool('takeaway-page');
+ function leave(){if(page.returnTo&&['planning-workspace','ops-kitchen-workspace'].includes(page.returnTo))showTool(page.returnTo);else openDashboardHome()}
  const path='/api/takeaway',money=n=>'£'+(n/100).toFixed(2);
  function add(r,tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;r.append(n);return n}
  const bar=add(dialog,'div',null,'taBar'),msg=add(dialog,'p'),root=add(dialog,'div');
  msg.role='alert';
  function button(r,title,action){
-  const b=add(r,'button',title);b.type='button';b.onclick=async()=>{msg.textContent='';b.disabled=true;try{await action()}catch(e){msg.textContent=e.message;dialog.scrollTop=0}finally{b.disabled=false}};return b
+  const b=add(r,'button',title);b.type='button';b.onclick=async()=>{msg.textContent='';b.disabled=true;try{await action()}catch(e){msg.textContent=e.message;msg.scrollIntoView({block:'nearest'})}finally{b.disabled=false}};return b
  }
  function input(r,label,row,key,type='text',opts=[]){
   const l=add(r,'label',label),n=add(l,type==='select'?'select':'input');
@@ -1275,9 +1283,9 @@ async function takeawayDialog(week,zone){
  }
  async function list(){
   const {rights,orders}=await call(path+(week?'?week='+encodeURIComponent(week):''));
-  root.oninput=null;root.replaceChildren();bar.replaceChildren();
+  dialog.cleanup?.();root.oninput=null;root.replaceChildren();bar.replaceChildren();
   add(bar,'h2',week?'Weekly kitchen menu · '+week:'Takeaway orders');
-  button(bar,'Close',()=>dialog.close());
+  button(bar,'← Back',leave);
   if(rights.create)button(bar,'New takeaway',()=>edit());
   if(rights.finance&&!week){
    const approved=orders.filter(d=>d.state==='Approved');
@@ -1288,15 +1296,15 @@ async function takeawayDialog(week,zone){
   if(week){
    button(bar,'All orders',()=>{week='';zone='';return list()});
    const date=input(bar,'Week starting',{week},'week','date');
-   date.onchange=()=>{if(date.value)takeawayDialog(date.value,zone)};
+   date.onchange=()=>{if(date.value)takeawayPage(date.value,zone)};
    const filter=input(bar,'Kitchen zone',{zone},'zone','select',[['','Both'],'GREEN','PURPLE']);
-   filter.onchange=()=>takeawayDialog(week,filter.value);
-   button(bar,'Print kitchen menu',()=>{dialog.classList.add('taPrint');try{window.print()}finally{dialog.classList.remove('taPrint')}});
+   filter.onchange=()=>takeawayPage(week,filter.value);
+   button(bar,'Print kitchen menu',()=>{const copy=dialog.cloneNode(true);copy.classList.add('taPrint');document.body.append(copy);try{window.print()}finally{copy.remove()}});
   }
   for(const d of orders){
    const lines=d.lines.filter(l=>!zone||zone===l.zone);if(!lines.length)continue;
    const card=add(root,'article');
-   add(card,'h3',['TA-'+d.id,d.eventNo,d.due,d.time,d.pax+' PAX',d.state].filter(Boolean).join(' · '));
+   add(card,'h3',['TA-'+d.id,(d.bookingCode||d.eventNo)&&'Event ref '+(d.bookingCode||d.eventNo),d.bookingCode&&d.eventNo,d.due,d.time,d.pax+' PAX',d.state].filter(Boolean).join(' · '));
    for(const l of lines)add(card,'p',l.zone+' · '+l.qty+' '+l.unit+' × '+l.name+' · Allergens '+(l.allergens||'none listed')+' · May contain '+(l.traces||'none listed'));
    if(week||rights.kitchen)continue;
    add(card,'strong',d.client+' · '+d.contact+' · '+d.reason);
@@ -1321,48 +1329,137 @@ async function takeawayDialog(week,zone){
   if(!root.children.length)add(root,'p','No orders to display.');
  }
  async function edit(existing){
-  const {events,items}=await call(path+'?new');
+  const {events,items}=await call(path+'?new');if(!dialog.isConnected)return;
   const d=existing?structuredClone(existing):{lines:[],pax:1,eventId:'',billing:'Complimentary',reason:'Goodwill'};
   bar.replaceChildren();root.replaceChildren();add(bar,'h2',existing?'Revise TA-'+d.id:'New takeaway');button(bar,'Back',list);
-  const g=add(root,'div',null,'taGrid');
+  function group(name){const section=add(root,'article');add(section,'h3',name);return add(section,'div',null,'taGrid')}
+  const g=group('1 · Event & collection');
   const event=input(g,'Event reference',d,'eventId','select',[['','Standalone'],...events.map(e=>[e.id,[e.no,e.date,e.title].join(' · ')])]);
   const client=input(g,'Client',d,'client'),contact=input(g,'Contact',d,'contact');
-  input(g,'Collection date',d,'due','date');input(g,'Time',d,'time','time');input(g,'PAX',d,'pax','number');
+  input(g,'Collection date',d,'due','date');input(g,'Time',d,'time','time');const pax=input(g,'PAX',d,'pax','number');pax.min=1;pax.required=true;
+  const charges=group('2 · Reason & billing');
   const reasons=['Goodwill','Service recovery','Reduced PAX','Reduced package','Service shortfall','Staffing shortfall','Compensation','Custom'];
-  const reason=input(g,'Reason',{reason:reasons.includes(d.reason)?d.reason:'Custom'},'reason','select',reasons);
-  const custom=input(g,'Custom reason',d,'reason');custom.parentElement.hidden=reason.value!=='Custom';
+  const reason=input(charges,'Reason',{reason:reasons.includes(d.reason)?d.reason:'Custom'},'reason','select',reasons);
+  const custom=input(charges,'Custom reason',d,'reason');custom.parentElement.hidden=reason.value!=='Custom';
   reason.onchange=()=>{custom.parentElement.hidden=reason.value!=='Custom';d.reason=custom.value=reason.value==='Custom'?'':reason.value};
-  const billing=input(g,'Billing',d,'billing','select',['Complimentary','Chargeable','Part chargeable']);
-  const waiver=input(g,'Waive £',d,'waiver','money');billing.onchange=draw;
-  const search=input(g,'Search dishes',{},'q','search'),suggested=add(root,'div'),matches=add(root,'div'),rows=add(root,'div'),total=add(root,'strong');
-  function pick(r,l){button(r,l.name,()=>{if(!d.lines.some(j=>j.id===l.id))d.lines.push({...l,qty:d.pax,price:0,cost:0});draw()})}
-  search.oninput=()=>{matches.replaceChildren();if(search.value.trim())for(const l of items.filter(l=>l.name.toLowerCase().includes(search.value.trim().toLowerCase())).slice(0,30))pick(matches,l)};
+  const billing=input(charges,'Billing',d,'billing','select',['Complimentary','Chargeable','Part chargeable']);
+  const waiver=input(charges,'Waive £',d,'waiver','money');billing.onchange=draw;
+  const menu=add(root,'article',null,'taMenu'),tools=add(menu,'div',null,'taBar');
+  add(tools,'h3','3 · Menu items');
+  const suggested=add(tools,'span'),filter=add(tools,'select');
+  filter.setAttribute('aria-label','Dish source');
+  filter.add(new Option('All dishes','all'));filter.add(new Option('Event menu','event'));filter.hidden=true;
+  const scroll=add(menu,'div',null,'taScroll'),table=add(scroll,'table'),head=table.createTHead(),rows=table.createTBody();
+  const notes=add(menu,'div',null,'taNotes'),zones=add(menu,'div',null,'taGrid'),summary=add(root,'article',null,'taBar'),total=add(summary,'strong');
+  const matches=add(dialog,'div',null,'taMatches');matches.hidden=true;matches.role='listbox';
+  const byId=new Map(items.map(x=>[x.id,x]));
+  let menuIds=new Set(),active=null,loading=false;
+  const complimentary=()=>d.billing==='Complimentary';
+  function close(){
+   if(active){active.input.value=active.line?.name||'';active.input.setAttribute('aria-expanded','false')}
+   active=null;matches.hidden=true
+  }
+  function choose(item,index){
+   const duplicate=d.lines.findIndex(x=>x.id===item.id);
+   if(duplicate>=0)index=duplicate;
+   else d.lines[index]={...item,qty:d.lines[index]?.qty||d.pax||1,cost:0,price:0};
+   draw();const n=rows.rows[index].querySelector('input[type=number]');n.focus();n.select()
+  }
+  function place(){
+   if(!active)return;
+   const r=active.input.getBoundingClientRect(),below=innerHeight-r.bottom-8,up=below<190&&r.top>below;
+   Object.assign(matches.style,{width:Math.max(175,r.width)+'px',left:Math.max(0,Math.min(innerWidth-178,r.left))+'px',maxHeight:Math.max(70,Math.min(245,up?r.top-10:below))+'px'});
+   matches.style.top=(up?r.top-matches.offsetHeight-2:r.bottom+2)+'px'
+  }
+  const listener=new AbortController();
+  dialog.cleanup=()=>listener.abort();
+  for(const type of ['resize','scroll'])window.addEventListener(type,ev=>{if(ev.target!==matches)place()},{capture:true,signal:listener.signal});
+  document.addEventListener('pointerdown',ev=>{if(!matches.contains(ev.target)&&ev.target!==active?.input)close()},{signal:listener.signal});
+  function picker(cell,line,index){
+   const box=add(cell,'div',null,'taName'),q=add(box,'input');
+   q.value=line?.name||'';q.placeholder='＋ Search dish';q.title=q.value||q.placeholder;
+   q.autocomplete='off';q.role='combobox';q.setAttribute('aria-label','Dish row '+(index+1));q.setAttribute('aria-expanded','false');
+   if(line)button(box,'ⓘ',()=>{notes.textContent=line.name+' · Allergens: '+(line.allergens||'none listed')+' · May contain: '+(line.traces||'none listed')}).setAttribute('aria-label','Allergens for '+line.name);
+   let current=-1;
+   function show(term=''){
+    if(active?.input!==q)close();active={input:q,line};q.setAttribute('aria-expanded','true');
+    const v=term.trim().toLowerCase();matches.replaceChildren();current=-1;
+    const results=items.filter(x=>(filter.value==='all'||menuIds.has(x.id))&&(x.name+' '+x.id).toLowerCase().includes(v))
+     .sort((a,b)=>Number(b.name.toLowerCase().startsWith(v))-Number(a.name.toLowerCase().startsWith(v))||Number(menuIds.has(b.id))-Number(menuIds.has(a.id)));
+    for(const x of results.slice(0,60)){
+     const at=d.lines.findIndex(y=>y.id===x.id);
+     const option=button(matches,x.name,()=>choose(x,index));option.tabIndex=-1;option.role='option';
+     add(option,'small',[x.id,x.unit,menuIds.has(x.id)&&'Event menu',at>=0&&'Row '+(at+1)].filter(Boolean).join(' · '));
+    }
+    if(!results.length)add(matches,'small','No matches');
+    if(results.length>60)add(matches,'small','Type more to narrow the results');
+    matches.hidden=false;matches.scrollTop=0;place()
+   }
+   q.onfocus=()=>{show();q.select()};q.onclick=()=>{if(active?.input!==q)show();q.select()};
+   q.oninput=()=>show(q.value);
+   q.onkeydown=e=>{
+    if(['Tab','Escape'].includes(e.key)){close();return}
+    if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;
+    e.preventDefault();if(!active)show();
+    const options=[...matches.querySelectorAll('button')];if(!options.length)return;
+    if(e.key==='Enter')return options[Math.max(0,current)].click();
+    current=(current+(e.key==='ArrowUp'?(current<0?-2:-1):1)+options.length)%options.length;
+    options.forEach((n,i)=>n.setAttribute('aria-selected',String(current===i)));options[current].scrollIntoView({block:'nearest'})
+   }
+  }
   async function selectEvent(fill){
-   suggested.replaceChildren();const id=d.eventId;
-   if(!id){if(fill)client.value=d.client=contact.value=d.contact='';return}
-   const data=await call(path+'?source='+encodeURIComponent(id));if(id!==d.eventId)return;
-   if(fill){client.value=d.client=data.client||'';contact.value=d.contact=data.contact||''}
-   add(suggested,'p','Event menu · select dishes');
-   for(const l of items)if(data.names.includes(l.name.replace(/\s*\([^()]+\)\s*$/,'').trim().toLowerCase()))pick(suggested,l);
+   close();menuIds.clear();filter.value='all';filter.hidden=true;suggested.textContent='';
+   const id=d.eventId;loading=!!id;
+   if(fill)client.value=d.client=contact.value=d.contact='';
+   if(!id)return;
+   try{
+    const data=await call(path+'?source='+encodeURIComponent(id));if(id!==d.eventId)return;
+    if(fill){client.value=d.client=data.client||'';contact.value=d.contact=data.contact||''}
+    for(const l of items)if(data.names.includes(l.name.replace(/\s*\([^()]+\)\s*$/,'').trim().toLowerCase()))menuIds.add(l.id);
+    suggested.textContent=menuIds.size+' event dishes';filter.hidden=!menuIds.size;
+   }finally{if(id===d.eventId)loading=false}
   }
   event.onchange=()=>selectEvent(true).catch(e=>msg.textContent=e.message);
   function totals(){
    const sum=k=>d.lines.reduce((n,l)=>n+l[k]*l.qty,0);
-   total.textContent='Cost '+money(sum('cost'))+' · Client '+money(d.billing==='Complimentary'?0:sum('price')-(d.billing==='Part chargeable'?d.waiver||0:0));
+   total.textContent='Internal cost '+money(sum('cost'))+' · Client '+money(complimentary()?0:sum('price')-(d.billing==='Part chargeable'?d.waiver||0:0));
+   d.lines.forEach((l,i)=>{const cells=rows.rows[i].cells;cells[4].textContent=money(l.qty*l.cost);if(cells[6]?.className==='taLine')cells[6].textContent=money(l.qty*l.price)})
   }
+  button(tools,'Use PAX for all',()=>{if(d.pax>0){for(const l of d.lines)l.qty=d.pax;draw()}});
+  button(tools,'＋ Add row',()=>rows.lastElementChild.querySelector('input').focus());
+  const expand=button(tools,'All prices',()=>{expand.textContent=menu.classList.toggle('wide')?'Compact':'All prices'});expand.className='taExpand';
   function draw(){
-   waiver.parentElement.hidden=d.billing!=='Part chargeable';rows.replaceChildren();
-   for(const l of d.lines){
-    const card=add(rows,'article');add(card,'strong',l.name+' · Allergens '+(l.allergens||'none listed')+' · May contain '+(l.traces||'none listed'));
-    const g=add(card,'div',null,'taGrid');
-    input(g,'Qty',l,'qty','number');input(g,'Unit',l,'unit');input(g,'Zone',l,'zone','select',[['','Choose'],'GREEN','PURPLE']);input(g,'Unit cost £',l,'cost','money');
-    if(d.billing!=='Complimentary')input(g,'Unit price £',l,'price','money');
-    button(g,'Remove',()=>{d.lines=d.lines.filter(i=>i!==l);draw()});
-   }
+   close();expand.hidden=complimentary();waiver.parentElement.hidden=d.billing!=='Part chargeable';rows.replaceChildren();head.replaceChildren();notes.replaceChildren();zones.replaceChildren();
+   const titles=['Item name','Qty','Unit','Cost £','Line cost',...complimentary()?[]:['Price £','Client £'],''];
+   const h=head.insertRow();for(const title of titles)add(h,'th',title);
+   d.lines.forEach((l,i)=>{
+    const tr=rows.insertRow();picker(tr.insertCell(),l,i);
+    function field(key,type){
+     const cell=tr.insertCell(),n=input(cell,'',l,key,type);n.setAttribute('aria-label',titles[cell.cellIndex]+' for '+l.name);n.required=true;
+     if(key==='qty'){n.min=1;n.max=10000}
+     if(type==='money')n.value=(l[key]/100).toFixed(2);
+     return n
+    }
+    field('qty','number');field('unit','text').maxLength=24;field('cost','money');tr.insertCell().className='taLine';
+    if(!complimentary()){field('price','money');tr.insertCell().className='taLine'}
+    button(tr.insertCell(),'×',()=>{d.lines.splice(i,1);draw()}).setAttribute('aria-label','Remove '+l.name);
+    if(!byId.has(l.id))add(zones,'span',l.name+' unavailable. Replace this dish.');
+    else if(!byId.get(l.id).zone)input(zones,'Kitchen assignment required · '+l.name,l,'zone','select',[['','Choose'],'GREEN','PURPLE']).required=true
+   });
+   const next=rows.insertRow();picker(next.insertCell(),null,d.lines.length);
+   const hint=next.insertCell();hint.colSpan=titles.length-1;hint.textContent='Choose a dish to fill this row';
    totals()
   }
-  root.oninput=totals;draw();await selectEvent(false);
-  button(root,'Submit for Director approval',()=>send('submit',d,d));
+  root.oninput=totals;draw();
+  button(summary,'Submit for Director approval',async()=>{
+   if(loading)throw Error('Wait for the event menu to load.');
+   if(!d.lines.length)throw Error('Choose at least one dish.');
+   if(!d.client?.trim()||!d.contact?.trim()||!d.reason?.trim()||!d.due||!d.time)throw Error('Complete the client, collection and reason fields.');
+   const invalid=root.querySelector(':invalid');if(invalid){invalid.reportValidity();return}
+   await send('submit',d,d)
+  });
+  await selectEvent(false);
+
  }
- try{await list()}catch(e){dialog.close();say(e.message)}
+ try{await list()}catch(e){leave();say(e.message)}
 }

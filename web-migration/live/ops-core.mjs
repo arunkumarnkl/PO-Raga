@@ -1,3 +1,4 @@
+import {bookingReferences} from './event-identity.mjs';
 import {alignHalls} from "./public/session-halls.mjs";
 import {normalizeSessionService,sessionServiceIssues,validServiceCatalogue,counterFields,counterServiceKind} from "./public/session-service.mjs";
 import {validRichNote} from "./public/rich-instructions.mjs";
@@ -271,9 +272,11 @@ function sheetPlanningSource(found){
   suppliers:[...new Set(names)].sort((a,b)=>a.localeCompare(b))};
 }
 
-async function details(db,event){
+async function details(db,event,includeReference=false){
  const [refs,rec]=await Promise.all([loadLookupMasters(db),state(db)]);
- return evMeta(event,[...(refs.venues||[]),...(rec.data.temporaryVenues||[])],refs.contacts||[]);
+ const venues=[...(refs.venues||[]),...(rec.data.temporaryVenues||[])];
+ const code=includeReference&&(await bookingReferences(db,[event],venues)).get(event.id);
+ return {...evMeta(event,venues,refs.contacts||[]),...(code?{bookingCode:code}:{})};
 }
 const isManager=a=>["OPM","GM"].includes(a.role);
 const isFinance=a=>["OPM","Finance"].includes(a.role);
@@ -352,6 +355,7 @@ async function eventQueue(db,session,access,kitchen){
  const {data}=await state(db),lookup=await loadLookupMasters(db);
  const events=(data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen));
  const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
+ const codes=await bookingReferences(db,events,venues);
  const canStaff=permitted(session,"staffTiming"),sheets=new Map(),timings=new Map();
  for(let i=0;i<events.length;i+=50){
   const ids=events.slice(i,i+50).map(e=>e.id),q=ids.map(()=>"?").join(",");
@@ -365,7 +369,7 @@ async function eventQueue(db,session,access,kitchen){
  return reply({ok:true,canCreate:["OPM","Planner"].includes(access.role)&&permitted(session,"eventSheets","add"),events:events.map(e=>{
   const meta=evMeta(e,venues,people),sheet=sheets.get(e.id),timing=timings.get(e.id);
   const final=sheet?.status==="Final"&&!!sheet.planner_approved_at&&!!sheet.client_approved_at;
-  return {id:e.id,planId:e.planId||"",date:meta.date,title:meta.title,eventType:meta.eventType,venue:meta.venue,planner:meta.planner,assigned:!!e.plannerId,sessions:meta.sessions.map(s=>({name:s.name,pax:s.pax})),sheetStatus:final?"Final approved":sheet?sheet.status==="Final"?"Approval review":sheet.planner_approved_at||sheet.client_approved_at?"Awaiting approval":"Draft":"Not started",revision:sheet?.revision||0,canEdit:canPlannerEdit(session,access,e),...(canStaff?{staffing:eventQueueStaffing(e,Number(timing?.count||0),timing?.latest??null)}:{})};
+  return {id:e.id,reference:codes.get(e.id)||meta.no,planId:e.planId||"",date:meta.date,title:meta.title,eventType:meta.eventType,venue:meta.venue,planner:meta.planner,assigned:!!e.plannerId,sessions:meta.sessions.map(s=>({name:s.name,pax:s.pax})),sheetStatus:final?"Final approved":sheet?sheet.status==="Final"?"Approval review":sheet.planner_approved_at||sheet.client_approved_at?"Awaiting approval":"Draft":"Not started",revision:sheet?.revision||0,canEdit:canPlannerEdit(session,access,e),...(canStaff?{staffing:eventQueueStaffing(e,Number(timing?.count||0),timing?.latest??null)}:{})};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.venue.localeCompare(b.venue))});
 }
 async function readSessionServiceCatalogue(db){const row=await db.prepare("SELECT options FROM ops_session_service_catalogue WHERE singleton=1").first();const options=row&&JSON.parse(row.options);if(!validServiceCatalogue(options))throw Error("INVALID_SERVICE_CATALOGUE");return options;}
@@ -1095,7 +1099,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const [,id,kind]=documentPrintPath,found=await eventContext(db,session,access,id,false);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const sheet=await db.prepare("SELECT * FROM ops_event_sheet WHERE event_id=?").bind(id).first();
-  const doc=await finalEventDocument(kind,found.event,await details(db,found.event),sheet);
+  const doc=await finalEventDocument(kind,found.event,await details(db,found.event,true),sheet);
   if(!doc)return fail("FINAL_EVENT_APPROVAL_REQUIRED",409);
   const previous=await db.prepare("SELECT fingerprint,document_revision AS documentRevision,sheet_revision AS sheetRevision,printed_at AS printedAt FROM ops_event_document_prints WHERE event_id=? AND kind=?").bind(id,kind).first();
   const nextVersion=previous?previous.documentRevision+(previous.fingerprint===doc.fingerprint?0:1):1;
@@ -1149,9 +1153,12 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const ids=[...editors];
    for(let i=0;i<ids.length;i+=40){const chunk=ids.slice(i,i+40),q=chunk.map(()=>"?").join(",");const r=await db.prepare("SELECT event_id,kind,fingerprint,document_revision,printed_at FROM ops_event_document_prints WHERE event_id IN ("+q+")").bind(...chunk).all();receipts.push(...(r.results||[]));}
    const byEvent=new Map(visible.map(e=>[e.id,e]));
+   const refs=receipts.length?await loadLookupMasters(db):null;
+   const venues=[...refs?.venues||[],...rec.data.temporaryVenues||[]];
+   const codes=await bookingReferences(db,visible.filter(e=>receipts.some(r=>r.event_id===e.id)),venues);
    const documents=await Promise.all(eventsWithPrints.map(async p=>{
     const printed=receipts.filter(r=>r.event_id===p.id);if(!printed.length)return p;
-    const event=byEvent.get(p.id),meta=await details(db,event),sheet=maps.sheets.get(p.id);
+    const event=byEvent.get(p.id),meta={...evMeta(event,venues,refs.contacts||[]),bookingCode:codes.get(event.id)},sheet=maps.sheets.get(p.id);
     const documentPrints=await Promise.all(printed.filter(r=>eventDocumentKinds.includes(r.kind)).map(async r=>{
      const doc=await finalEventDocument(r.kind,event,meta,sheet);
      return {kind:r.kind,status:printDocumentStatus(r,doc),documentRevision:r.document_revision,printedAt:r.printed_at};
@@ -1763,7 +1770,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(kitchen&&!["OPM","GM","Finance","Planner"].includes(access.role)){
     const {menus=[],mealSetup={},courses=[],specialRequests="",mealInstructions=[],seating=[]}=raw;
     if(prev&&prev.status!=="Final")return fail("FINAL_EVENT_APPROVAL_REQUIRED",403);
-    return reply({ok:true,event:await details(db,found.event),sheet:prev?{revision:prev.revision,updatedAt:prev.updated_at,status:prev.status,data:{menus,mealSetup,courses,specialRequests,mealInstructions,seating:withoutGuestNames(seating)},menuReview:menuReview?.approvalStatus==="Final"?menuReview:null}:null});
+    return reply({ok:true,event:await details(db,found.event,true),sheet:prev?{revision:prev.revision,updatedAt:prev.updated_at,status:prev.status,data:{menus,mealSetup,courses,specialRequests,mealInstructions,seating:withoutGuestNames(seating)},menuReview:menuReview?.approvalStatus==="Final"?menuReview:null}:null});
    }
    const projected=prev?.status==="Draft"&&!prev.planner_approved_at&&!prev.client_approved_at?
     alignHalls(sheetData(raw),raw,found.event):{...sheetData(raw)};
@@ -1801,7 +1808,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.clientContactName=clean(found.event.clientContactName,80);source.clientContactPhone=clean(found.event.clientContactPhone,35);
     source.supplierDirectory=eventSupplierDirectory(lookup,found.data,{includeAgencyEmail:session.role==="Admin"});
    }
-   return reply({ok:true,event:await details(db,found.event),source,sheet:prev?{revision:prev.revision,updatedAt:prev.updated_at,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
+   return reply({ok:true,event:await details(db,found.event,true),source,sheet:prev?{revision:prev.revision,updatedAt:prev.updated_at,status:prev.status,data:projected,plannerApproved:!!prev.planner_approved_at,clientApproved:!!prev.client_approved_at,menuReview}:null});
   }
   if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
@@ -1997,7 +2004,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     const data=JSON.parse(prev.payload);
     return new Response(venuePrepDocx({...found.event,venue:venue.name},prev.revision,data.lines||[]),{headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","Content-Disposition":'attachment; filename="Venue-Mis-en-place-DRAFT-r'+prev.revision+'.docx"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
    }
-   return reply({ok:true,event:await details(db,found.event),canIssue,canEdit:canPlannerEdit(session,access,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
+   return reply({ok:true,event:await details(db,found.event,true),canIssue,canEdit:canPlannerEdit(session,access,found.event),fullHire:(venue.hire||venue.hireType)==="Full Hire",
     calculated:proposed,sheet:prev?{revision:prev.revision,data:JSON.parse(prev.payload),status:prev.status,recipient:prev.recipient_email,sentAt:prev.sent_at}:null,
     canSend:false});
   }

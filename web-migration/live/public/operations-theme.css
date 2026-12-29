@@ -3238,9 +3238,9 @@ dialog.takeaway::backdrop{background:#001e2080}
 .takeaway :is(label,input,select){min-width:0;width:100%;box-sizing:border-box}
 .takeaway button,#who button{margin:4px;padding:7px 10px;white-space:normal}
 @media print{
- body:has(dialog.taPrint)>:not(dialog.taPrint),dialog.taPrint :is(button,label){display:none!important}
- body:has(dialog.taPrint),dialog.taPrint[open]{display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;width:100%!important}
- dialog.taPrint article{break-inside:avoid}
+ body:has(.taPrint)>:not(.taPrint),.taPrint :is(button,label){display:none!important}
+ body:has(.taPrint),.taPrint{display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;width:100%!important}
+ .taPrint article{break-inside:avoid}
 }
 @media(max-width:650px){
  #workspace #admin-studio .role-matrix{min-width:0;table-layout:fixed;font-size:12px}
@@ -3255,4 +3255,72 @@ dialog.takeaway::backdrop{background:#001e2080}
  body:has(dialog.sheet-history[open])>:not(dialog.sheet-history),dialog.sheet-history button{display:none!important}
  body:has(dialog.sheet-history[open]),dialog.sheet-history[open]{display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;width:100%!important}
  dialog.sheet-history tr{break-inside:avoid}
+}
+#takeaway-page{min-width:0;width:100%;padding:8px;box-sizing:border-box;overflow-wrap:anywhere}
+#takeaway-page .taBar{gap:8px}
+#takeaway-page :is(h2,h3){color:#17483d;margin:4px auto 8px 0}
+#takeaway-page label{color:#344f48;font-size:12px}
+#takeaway-page :is(input,select){height:34px;min-height:0;background:white;color:#143d36;font-size:13px;border:1px solid #cfbd8d;border-radius:4px;padding:4px 6px}
+#takeaway-page .taBar strong{margin-right:auto}
+#takeaway-page [role=alert]{color:#982e21}
+#takeaway-page :is(.taGrid,.taNotes,[role=alert]):empty{display:none}
+#takeaway-page .taScroll{overflow-x:auto}
+#takeaway-page table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:0}
+#takeaway-page :is(td,th){display:table-cell;vertical-align:middle;text-align:right;border:1px solid #d2bd86;padding:4px;white-space:nowrap;font-size:13px}
+#takeaway-page tr{display:table-row}
+#takeaway-page th{background:#104c41;color:white;padding-block:8px}
+#takeaway-page th:first-child{width:34%;text-align:left}
+#takeaway-page th:nth-child(2){width:8%}
+#takeaway-page th:last-child{width:38px}
+#takeaway-page td :is(input,label){margin:0;padding-block:0;height:30px;display:block}
+#takeaway-page td input[type=number]{appearance:textfield;text-align:right}
+#takeaway-page td input::-webkit-inner-spin-button{display:none}
+#takeaway-page td button{background:none;color:#185244;padding:1px;margin:0;border:0;font-size:18px;min-width:22px;min-height:26px}
+#takeaway-page td:last-child{text-align:center}
+#takeaway-page .taName{display:flex;align-items:center;gap:3px}
+#takeaway-page .taName input{font-weight:600;text-overflow:ellipsis;flex:1}
+#takeaway-page tr:focus-within{background:#fff5d6}
+#takeaway-page .taMatches{position:fixed;z-index:5000;background:white;overflow:auto;border:1px solid #c89e41;box-shadow:0 8px 25px #132f2540}
+#takeaway-page .taMatches button{display:block;width:100%;text-align:left;padding:7px;margin:0;color:#153e35;background:white;border:0;border-radius:0;border-bottom:1px solid #e0d4b1;font-size:13px;overflow-wrap:anywhere}
+#takeaway-page .taMatches small{display:block;font-weight:400;font-size:11px;color:#53655e}
+#takeaway-page .taMatches button:is(:hover,[aria-selected=true]){background:#fff2ce}
+#takeaway-page .taExpand{display:none}
+#takeaway-page .taLine{overflow:auto}
+@media(max-width:950px){
+ #takeaway-page{padding:0}
+ #takeaway-page .taMenu{padding:4px}
+ #takeaway-page .taExpand{display:inline-block}
+ #takeaway-page .taMenu:not(.wide) :is(td,th):nth-child(n+5):not(:last-child){display:none}
+ #takeaway-page .wide table{min-width:730px}
+ #takeaway-page .taMenu:not(.wide) th:first-child{width:auto}
+ #takeaway-page .taMenu:not(.wide) th:nth-child(2){width:12%}
+ #takeaway-page .taMenu:not(.wide) th:nth-child(3){width:18%}
+ #takeaway-page .taMenu:not(.wide) th:nth-child(4){width:19%}
+ #takeaway-page th:last-child{width:26px}
+ #takeaway-page :is(td,th,td input){padding:2px;font-size:12px}
+ #takeaway-page td[colspan]{white-space:normal}
+}
+body #workspace #takeaway-page .takeaway :is(article,p,small,span,strong,label){color:#183c35!important}
+body #workspace #takeaway-page .takeaway :is(input,select){width:100%!important;max-width:100%!important;min-width:0!important;height:34px!important;border:1px solid #cabe9d!important;background:white!important;padding:3px 5px!important;box-sizing:border-box!important}
+body #workspace #takeaway-page .taName input{width:0!important;flex:1 1 0!important}
+body #workspace #takeaway-page .takeaway td button{background:none!important;color:#175c49!important;padding:0!important;width:20px!important;min-width:18px!important;border:0!important;margin:0!important}
+body #workspace #takeaway-page .takeaway table{width:100%!important;display:table!important;table-layout:fixed!important}
+body #workspace #takeaway-page .takeaway th{background:#154e42!important;color:white!important}
+body #workspace #takeaway-page .takeaway .taMatches button{width:100%!important;text-align:left!important;color:#173e36!important;background:white!important}
+body #workspace #takeaway-page .takeaway .taMatches button:is(:hover,[aria-selected=true]){background:#fff1ce!important}
+body #workspace #takeaway-page .takeaway td label{height:auto!important;width:100%!important;max-width:none!important}
+body #workspace #takeaway-page .takeaway [role=alert]{color:#942c1f!important}
+@media(max-width:950px){
+ body #workspace #takeaway-page .takeaway .taMenu:not(.wide) :is(td,th):nth-child(n+5):not(:last-child){display:none!important}
+ body #workspace #takeaway-page .takeaway td input{font-size:12px!important;padding:1px!important}
+ body #workspace #takeaway-page .takeaway .wide table{min-width:730px!important}
+}
+@media(max-width:950px){
+ body #workspace #takeaway-page .taMenu:not(.wide) table th:first-child{width:43%!important}
+ body #workspace #takeaway-page .taMenu:not(.wide) table th:last-child{width:8%!important}
+ body #workspace #takeaway-page .taMenu:not(.wide) table th:nth-child(4){width:19%!important}
+ body #workspace #takeaway-page .taMenu:not(.wide) table th:nth-child(3){width:18%!important}
+ body #workspace #takeaway-page .taMenu:not(.wide) table th:nth-child(2){width:12%!important}
+ body #workspace #takeaway-page .taMenu:not(.wide) td[colspan]{display:none!important}
+ body #workspace #takeaway-page .taMenu:not(.wide) .taName{gap:1px}
 }

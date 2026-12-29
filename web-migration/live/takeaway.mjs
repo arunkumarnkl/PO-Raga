@@ -1,3 +1,5 @@
+import {bookingReferences} from './event-identity.mjs';
+import {loadLookupMasters} from './po-api.mjs';
 import {kitchenCatalogue} from './kitchen-catalog.mjs';
 import {plannerOwnsEvent} from './weekly-planning.mjs';
 import {can} from './public/permissions.mjs';
@@ -47,7 +49,7 @@ export function orderData(x,items,event){
  const gross=number(lines.reduce((n,l)=>n+l.qty*l.price,0)),cost=number(lines.reduce((n,l)=>n+l.qty*l.cost,0));
  const waiver=x.billing==='Part chargeable'?number(x.waiver,1,gross-1):0;
  requireValue(x.billing==='Complimentary'||gross>waiver,'Enter a selling price');
- return {eventNo:event?.no||'',client:value(x.client),contact:value(x.contact),reason:value(x.reason,600),pax:number(x.pax,1,10000),time:x.time,lines,cost,billing:x.billing,gross,waiver,total:gross-waiver,paid:0,invoice:'',receipts:[]};
+ return {...(event?.bookingCode?{bookingCode:event.bookingCode}:{}),eventNo:event?.no||'',client:value(x.client),contact:value(x.contact),reason:value(x.reason,600),pax:number(x.pax,1,10000),time:x.time,lines,cost,billing:x.billing,gross,waiver,total:gross-waiver,paid:0,invoice:'',receipts:[]};
 }
 export function kitchenView(r,d){
  return {id:r.id,due:r.due,state:r.state,eventNo:d.eventNo,time:d.time,pax:d.pax,lines:d.lines.map(({name,unit,qty,zone,allergens,traces})=>({name,unit,qty,zone,allergens,traces}))};
@@ -59,13 +61,18 @@ export async function takeaway(request,db,identity,role,{json,body,csrfOkay,faul
  const query=new URL(request.url).searchParams,sql=(q,...a)=>db.prepare(q).bind(...a);
  async function sources(){
   const row=await db.prepare('SELECT payload FROM weekly_planning_state WHERE singleton=1').first();
-  return (JSON.parse(row?.payload||'{}').events||[]).filter(e=>operations||director||plannerOwnsEvent(session,e)||identity.sales&&e.ownerAccountId===uid);
+  const state=JSON.parse(row?.payload||'{}');
+  const events=(state.events||[]).filter(e=>operations||director||plannerOwnsEvent(session,e)||identity.sales&&e.ownerAccountId===uid);
+  if(!events.length)return [];
+  const {venues}=await loadLookupMasters(db);
+  const refs=await bookingReferences(db,events,[...venues,...state.temporaryVenues||[]]);
+  return events.map(e=>({...e,bookingCode:refs.get(e.id)}));
  }
  try{
   if(request.method==='GET'){
    if(query.has('new')){
     requireValue(create||rights.revise,'ROLE_FORBIDDEN',403);
-    const events=(await sources()).map(e=>({id:e.id,no:e.no,date:e.date,title:e.title,client:e.dayName||e.title,contact:e.dayPhone||''}));
+    const events=(await sources()).map(e=>({id:e.id,no:[e.bookingCode,e.no].filter(Boolean).join(" · "),date:e.date,title:e.title,client:e.dayName||e.title,contact:e.dayPhone||''}));
     return json({ok:true,events,items:await catalogue(db)});
    }
    if(query.has('source')){

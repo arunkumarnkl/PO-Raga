@@ -82,3 +82,20 @@ test('Operations Manager (Admin) inherits takeaway on legacy profiles, honours s
  assert.equal((await request()).status,403);
  assert.throws(()=>normalizePermissions({...defaults('Kitchen'),takeaway:['view','add']},'Kitchen'));
 });
+test('Takeaway looks up multi-function booking references without changing the daily number or kitchen projection',async()=>{
+ const {env:{DB},db}=fixture();
+ db.exec(sql('20261229b_takeaway'));
+ db.exec("ALTER TABLE po_master_snapshots ADD COLUMN row_count; ALTER TABLE po_master_snapshots ADD COLUMN imported_at; CREATE TABLE event_account_entries(account,detail,action,revision); CREATE TABLE weekly_planning_state(singleton,payload); CREATE TABLE ops_event_sheet(event_id,payload)");
+ const data={date:'2027-05-01',venue:'Addington Palace',lead:{last:'Shah'},planningIds:['a','b']};
+ db.prepare("INSERT INTO sales_cases(id,owner,rev,stage,data,updated,event_id) VALUES('ref','rep',1,'Confirmed',?,'now','a')").run(JSON.stringify(data));
+ db.prepare("INSERT INTO weekly_planning_state VALUES(1,?)").run(JSON.stringify({events:[{id:'b',no:'7',title:'Dinner',date:'2027-05-02'}]}));
+ const session={id:'op',policyRole:'Admin',role:'Admin'};
+ const req=(x,suffix='')=>takeaway(new Request('https://example.test/api/takeaway'+suffix,{method:x?'POST':'GET'}),DB,{session,operations:true},'OPM',{json:o=>o,body:()=>x,csrfOkay:()=>true,fault:(status,message)=>({status,message})});
+ assert.equal((await req(null,'?new')).events[0].no,'270501-ADP-SHAH-02 · 7');
+ assert.ok((await req({...sample,eventId:'b'})).ok);
+ const [order]=(await req()).orders;
+ assert.equal(order.bookingCode,'270501-ADP-SHAH-02');assert.equal(order.eventNo,'7');
+ db.exec("UPDATE takeaway_orders SET state='Approved',revision=2");
+ const [kitchen]=(await req(null,'?week=2027-03-29')).orders;
+ assert.equal(kitchen.eventNo,'7');assert.equal(kitchen.bookingCode,undefined);
+});

@@ -1447,7 +1447,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
    const time=data.deliveryTime||fallbackTime;
    if(time)target.append(el("p","Delivery time: "+time));
    if(warehouseSource(source))target.append(el("p","Event No: "+(eventNumber||"Not entered")));
-   else if(supplier)target.append(el("p","Supplier: "+supplier));
+   else {if(eventNumber)target.append(el("p","Event ref "+eventNumber));if(supplier)target.append(el("p","Supplier: "+supplier));}
    const table=el("table"),head=el("thead"),heading=el("tr");
    const locations=data.locations?.length?data.locations:[];
    if(locations.length)table.classList.add("po-word-locations");

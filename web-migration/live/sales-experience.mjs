@@ -71,7 +71,7 @@ function experience(d,r,hero,sections,controls){
  const tasks=[['Proposal',d.signature?'Signed':r.stage],['Menu',d.menu?.plans?.length?d.menu.plans.filter(x=>d.menu.food.some(i=>i.session===x.session)).length+' / '+d.menu.plans.length+' meals started':'Awaiting selection'],['Planning',r.event?'Confirmed':'Awaiting confirmation'],['Changes',(d.requests||[]).filter(x=>!x.reply||['offered','reviewed'].includes(x.quote?.status)).length+' pending']];
  for(const [name,state] of tasks){const block=el(steps,'div');el(block,'strong',name);el(block,'span',state)}
  btn(controls,'Compact quotation',()=>documentPage('Event quotation',a=>{
-  companyCard(a,r.brand);p(a,d.title+' · '+d.client+' · '+date(d.date)+' · R'+r.rev+' · '+r.stage);
+  companyCard(a,r.brand);p(a,'Event ref '+(r.bookingCode||id.slice(0,8).toUpperCase()));p(a,d.title+' · '+d.client+' · '+date(d.date)+' · R'+r.rev+' · '+r.stage);
   functionSummary(a,d,r.bookingCode);costSummary(a,d);
   for(const x of r.supplements)p(a,x.name+' · '+gbp(x.amount));
   el(a,'h2','Total incl. VAT · '+gbp(bookingTotal(d)+r.supplements.reduce((n,x)=>n+x.amount,0)));

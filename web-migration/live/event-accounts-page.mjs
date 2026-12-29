@@ -130,7 +130,7 @@ function dashboard(){
    cards(summary,[['Supplier balance',money(sum(live,'supplierDue'))],['Deposits outstanding',money(sum(list.filter(r=>r.signed&&!test(r)&&r.stage!=='Cancelled'),'depositDue'))],['Next 30 days',money(sum(live,'next30'))],['Draft pipeline',money(sum(list.filter(r=>draft(r)&&!test(r)&&r.stage!=='Cancelled').map(r=>r.totals),'gross'))]]);
   }
   const headers=['Event','Date','Venue','Status','Revenue','Received','Balance',...(internal()?['Actual cost','Profit','Margin']:[])];
-  const data=list.map(r=>{const t=r.totals;return [[r.bookingCode||r.no&&'#'+r.no,r.title].filter(Boolean).join(' · '),showDate(r.date),r.venue,r.status==='Open'?r.stage:r.status,money(t.gross),money(t.paid),money(t.balance),...(internal()?[money(t.actual),money(t.profit),t.margin==null?'—':t.margin.toFixed(1)+'%']:[])]});
+  const data=list.map(r=>{const t=r.totals;return [[(r.bookingCode||r.no)&&'Event ref '+(r.bookingCode||r.no),r.title].filter(Boolean).join(' · '),showDate(r.date),r.venue,r.status==='Open'?r.stage:r.status,money(t.gross),money(t.paid),money(t.balance),...(internal()?[money(t.actual),money(t.profit),t.margin==null?'—':t.margin.toFixed(1)+'%']:[])]});
   const tools=el(result,'div',null,'bar');el(tools,'strong',list.length+' accounts');button(tools,'Excel CSV',()=>download(headers,data));
   table(result,headers,data.map((r,i)=>[td=>button(td,r[0],()=>{tab='Overview';return load(list[i].key)}),...r.slice(1)]))
  }
@@ -143,7 +143,7 @@ function draw(){
  if(readOnly)el(nav,'strong','View only');button(nav,'← Accounts',()=>load());button(nav,'Refresh',()=>load(a.key));button(nav,'Print / PDF',()=>print());
  if(a.caseId&&!a.limited&&(role!=='GM'||a.stage==='Signed'))link(nav,'Proposal','/api/sales?case='+encodeURIComponent(a.caseId));
  if(a.eventId&&finance())link(nav,'Finance tools','/?workspace=finance&planningEvent='+encodeURIComponent(a.eventId));
- el(main,'small',[a.bookingCode&&'EVENT ID · '+a.bookingCode,a.no&&'No. '+a.no,a.stage,a.status,showDate(a.date)].filter(Boolean).join('   /   '));
+ el(main,'small',[(a.bookingCode||a.no)&&'Event ref '+(a.bookingCode||a.no),a.bookingCode&&a.no&&'No. '+a.no,a.stage,a.status,showDate(a.date)].filter(Boolean).join('   /   '));
  el(main,'h1',a.title);info([a.client,a.venue,a.planner&&'Planner · '+a.planner,a.sales&&'Sales · '+a.sales].filter(Boolean).join('   ·   '));
  for(const f of a.functions||[])info([f.code,f.name,showDate(f.date),f.venue,money(f.price),internal()?'Actual costs '+money(f.actual):''].filter(Boolean).join(' · '));
  if(a.bookingCode)document.title=a.bookingCode+' · Event Accounts';

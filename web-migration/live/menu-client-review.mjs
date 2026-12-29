@@ -1,3 +1,4 @@
+import {bookingReferences} from './event-identity.mjs';
 import {openTasting} from './tasting-page.mjs';
 import {tastings} from './tastings.mjs';
 import {notifyRelease} from './sales-release-mail.mjs';
@@ -480,6 +481,11 @@ async function respondToReview(db,row,x,artworkBucket,tastingEnv,origin){
  }
  if(x?.action==='view'&&model.portal)model.portal.branding=await portalBrandingImages(db,artworkBucket,row.planning_event_id,label.branding,model.permissions);
  if(x?.action==='view'&&label.paymentScope){try{const payments=await readClientPaymentSummary(db,row.planning_event_id,label);if(payments)model.payments=payments;}catch{/* fail closed: never substitute unscoped Finance data */}}
+ if(x?.action==='view'&&model.event&&row.planning_event_id){
+  const e={id:row.planning_event_id,venueId:'venue',date:model.event.date};
+  const refs=await bookingReferences(db,[e],[{id:'venue',name:model.event.venue}]);
+  if(refs.has(e.id))model.event.eventNo=refs.get(e.id)
+ }
  if(x?.action==='view')return json({ok:true,...model,submitted:!!prior,expiresAt:row.expires_at,...(model.portal&&!prior?{clientDraft:draft?{revision:draft.revision,note:draft.note,input:draft.input,savedAt:draft.savedAt}:null}:{})});
  if(x?.action==='save-section-progress'){
   if(prior||!model.acceptanceSections||x.sheetRevision!==model.sheetRevision||x.menuRevision!==model.menuRevision||Object.keys(x).some(k=>!['action','accessCode','sheetRevision','menuRevision','expectedSectionRevision','sections'].includes(k)))return error('CLIENT_SECTION_REVIEW_CONFLICT');
@@ -634,7 +640,7 @@ export function clientReviewPage(request,embedded=false){
   const event=model.event,portal=model.portal,hero=add(c,'section','','portal-hero'),branding=portal?.branding;
   const brand=$('portal-brand');if(branding?.logo){const img=document.createElement('img');img.className='portal-company-logo';img.src=branding.logo;img.alt='Ragasaan';brand.replaceChildren(img);}else brand.textContent='RAGASAAN';
   if(branding?.cover){const img=document.createElement('img');img.className='portal-cover';img.src=branding.cover;img.alt='Event cover photograph';hero.append(img);}
-  add(hero,'small','YOUR EVENT');add(hero,'h1',event.title||'Your event');add(hero,'p',[event.date,event.venue].filter(Boolean).join(' · '));
+  add(hero,'small','YOUR EVENT');add(hero,'h1',event.title||'Your event');add(hero,'p',[event.eventNo&&'Event ref '+event.eventNo,event.date,event.venue].filter(Boolean).join(' · '));
   if(branding?.welcome||portal?.personalisation?.welcome)add(hero,'p',branding?.welcome||portal.personalisation.welcome);
   const nav=add(c,'nav','','portal-nav');nav.setAttribute('aria-label','Event sections');
   const links=[['portal-details','Event details'],...(visible('guests')?[['portal-guests','Meal sessions']]:[]),...(portal?.itinerary?[['portal-itinerary','Itinerary']]:[]),...(portal?.hallSetup?[['portal-setup','Hall setup']]:[]),...(portal?.floorPlan?[['portal-floor','Floor plan']]:[]),...(portal?.dietaryTables?.length?[['portal-dietary','Dietary']]:[]),...(model.menuDesign?[['portal-menu-design','Menu Card Design']]:[]),...(visible('food')?[['portal-food','Food menu']]:[]),...(model.drinks?[['portal-drinks','Drinks packages']]:[]),...(model.iceCharge?[['portal-ice','Ice Charges']]:[]),...(!model.submitted?[['response','Review & respond']]:[])];

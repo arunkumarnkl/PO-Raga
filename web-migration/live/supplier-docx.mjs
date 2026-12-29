@@ -168,6 +168,7 @@ export function createSupplierDocx({order,snapshot,source,vendor,delivery,master
   ...(eventName!==venue?[["Event",eventName,"",""]]:[])
  ]:[
   ["PO Number",number,"Supplier",supplierName],
+  ...(delivery.eventNumber?[["Event ref",delivery.eventNumber,"",""]]:[]),
   ["Event",eventName,"Venue",venue],
   ["Delivery Address",delivery.deliveryAddress,"Delivery Date",delivery.deliveryDate],
   ["Delivery Contact",delivery.deliveryContact,"Delivery Time",delivery.deliveryTime]
