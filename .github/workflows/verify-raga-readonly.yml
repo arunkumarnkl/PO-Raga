@@ -1,0 +1,91 @@
+name: Raga Hub read-only validation
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Read-only validation to run
+        required: true
+        type: choice
+        options: [staging-public, backup]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ragasaan-po-verified-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: 64a31232834d0cbdc52326429643e9d6da9d8d93
+      SOURCE_DIR: ${{ github.workspace }}/candidate
+      SNAPSHOT_PATH: /tmp/raga-backup/snapshot.json
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 64a31232834d0cbdc52326429643e9d6da9d8d93
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify live ancestry, bindings and complete migration history
+        run: |
+          if [ "${{ inputs.mode }}" = staging-public ]; then
+            node control/scripts/raga-hub-release-check.mjs inspect-stage
+          else
+            node control/scripts/raga-hub-release-check.mjs pre-backup
+          fi
+      - name: Install tools
+        working-directory: candidate
+        run: npm ci
+      - name: Check public staging on desktop and mobile
+        if: inputs.mode == 'staging-public'
+        working-directory: candidate
+        run: |
+          npm install --no-save --package-lock=false playwright@1.55.1
+          npx playwright install --with-deps chromium
+          node ../control/scripts/raga-hub-public-browser.mjs
+      - name: Export and verify encrypted production database backup
+        if: inputs.mode == 'backup'
+        working-directory: candidate
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.RAGA_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "${#BACKUP_PASSPHRASE}" -ge 32 || { echo "RAGA_BACKUP_PASSPHRASE must be configured with at least 32 characters"; exit 1; }
+          cp wrangler.production.example.toml wrangler.production.toml
+          mkdir -p /tmp/raga-backup
+          trap 'rm -f /tmp/raga-backup/database.sql "$RUNNER_TEMP/"*.tar "$RUNNER_TEMP/export.log"' EXIT
+          node ../control/scripts/raga-hub-release-check.mjs backup-snapshot
+          npx --no-install wrangler d1 export DB --remote --config wrangler.production.toml --output /tmp/raga-backup/database.sql >"$RUNNER_TEMP/export.log" 2>&1 || { echo "D1 export failed"; exit 1; }
+          node ../control/scripts/raga-hub-release-check.mjs snapshot-after
+          python3 ../control/scripts/raga-hub-verify-backup.py /tmp/raga-backup/database.sql "$SNAPSHOT_PATH"
+          tar -C /tmp/raga-backup -cf "$RUNNER_TEMP/backup.tar" database.sql snapshot.json
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output /tmp/raga-backup/backup.tar.gpg "$RUNNER_TEMP/backup.tar"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt /tmp/raga-backup/backup.tar.gpg >"$RUNNER_TEMP/verified.tar"
+          cmp "$RUNNER_TEMP/backup.tar" "$RUNNER_TEMP/verified.tar"
+          sha256sum /tmp/raga-backup/backup.tar.gpg | cut -d' ' -f1 >/tmp/raga-backup/backup.sha256
+          echo "Encrypted backup restored and verified"
+      - name: Store verified encrypted backup
+        if: inputs.mode == 'backup'
+        uses: actions/upload-artifact@v4
+        with:
+          name: raga-production-backup-${{ github.run_id }}
+          path: |
+            /tmp/raga-backup/backup.tar.gpg
+            /tmp/raga-backup/backup.sha256
+          if-no-files-found: error
+          retention-days: 7
