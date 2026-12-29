@@ -1872,6 +1872,7 @@ async function verifySingleMenuEditor(context){
 
 async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
+ page.on("pageerror",e=>console.log("Event acceptance browser error:",e.message));
  if(counterOnly){page.on("console",m=>{if(m.type()==="error"&&/Content Security Policy|event-sheet-reference/.test(m.text()))console.log("Preview console:",m.text());});page.on("requestfailed",r=>{if(r.url().includes("event-sheet-reference"))console.log("Preview stylesheet failed:",r.failure());});}
  try{
   await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",...(counterOnly?{headers:{"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}}:{}),body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css">'+(counterOnly?'<link rel="stylesheet" href="/operations-theme.css">':'')+'</head><body'+(counterOnly?' class="ops-unified"':'')+'><main id="workspace"><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></main></body></html>'}));
