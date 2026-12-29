@@ -2136,7 +2136,7 @@ host.addEventListener("click",ev=>{
  else if(t.hasAttribute("data-band-add")){const body=$("staff-band-body"),last=body.lastElementChild;if(body.children.length>=30)return;body.insertAdjacentHTML("beforeend",staffBandRow({max:Math.min(100000,Number(last.querySelector("[data-band-max]").value)+100),count:Number(last.querySelector("[data-band-count]").value)},body.children.length));compareStaffMatrix();}
  else if(t.hasAttribute("data-band-remove")){const row=t.closest("[data-staff-band]");if(row.parentElement.children.length<=2)return say("Keep at least two bar bands.");row.remove();compareStaffMatrix();}
 });
-const formulaScope={style:"Buffet",search:"",category:"",display:"both",scale:"guests",period:"main",course:"",type:"Steel",pax:200,tables:20,optional:false};
+const formulaScope={style:"Buffet",search:"",category:"",qtyFilter:"all",display:"qty",scale:"guests",period:"main",course:"",type:"Steel",pax:200,tables:20,optional:false};
 let formulaEdits=new Map(),formulaBaseRevision=null;
 function effectiveMatrixRules(){
  const merged={...state.cclgRules};
@@ -2151,25 +2151,90 @@ function matrixValue(key,rules){
  const [style,session,course,id]=key.split("|"),[meal,settings]=matrixContext(style,session);
  return cclgQuantity(id,meal,settings,rules,course||null);
 }
+const compactMatrixStyle=`<style>
+#cclg-compact{width:100%;min-width:0;box-sizing:border-box}
+#cclg-compact :is(.tools,.actions){display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:4px 0;padding:0}
+#cclg-compact label{display:inline-flex;align-items:center;gap:4px;margin:0;font-size:12px;min-width:0}
+#cclg-compact :is(input,button,select){box-sizing:border-box;min-width:0!important;min-height:0!important;height:26px;padding:2px 5px!important;font-size:12px!important;margin:0}
+#cclg-compact .tools :is(input,select){width:auto;max-width:145px}
+#cclg-compact .tools input[type=number]{width:70px}
+#cclg-compact #cclg-matrix-scroll{display:block;width:100%;max-height:none!important;overflow:visible!important}
+#cclg-matrix-scroll table{width:100%!important;table-layout:fixed;min-width:0!important}
+#cclg-compact #cclg-matrix-scroll :is(td,th){width:auto!important;min-width:0!important;padding:2px 4px!important;font-size:12px!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.2;vertical-align:middle}
+#cclg-compact #cclg-matrix-scroll th:first-child{width:27%!important}
+#cclg-compact tr[hidden]{display:none!important}
+#cclg-compact td>input{display:inline-block!important;width:calc(100% - 44px)!important;max-width:100%!important;height:24px}
+#cclg-compact td>.matrix-rule-builder{display:inline-block!important;width:38px;height:24px;margin-left:3px}
+#cclg-compact :is([data-display=qty],[data-display=both]) td>.matrix-cell,
+#cclg-compact [data-display=formula] td>[data-matrix-result],
+#cclg-compact :is([data-display=qty],[data-display=formula]) .matrix-basis{display:none!important}
+#cclg-compact .matrix-basis{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+#cclg-compact .matrix-builder-fields{min-width:0!important}
+#cclg-compact .matrix-builder-fields :is(input,select){max-width:100%}
+#cclg-compact td[data-changed=true]{background:#fef1b6!important}
+#cclg-compact .actions{font-size:12px}
+#cclg-compact .actions span:first-of-type{font-weight:bold}
+@media(max-width:650px){#cclg-compact td>input{width:100%!important}#cclg-compact td>.matrix-rule-builder{margin:1px 0}}
+</style>`;
+function fitMatrix(area,move=0,reveal=null){
+ const box=area.closest("#cclg-compact"),body=area.querySelector("tbody");
+ const rows=Array.from(body.rows),filter=formulaScope.qtyFilter;
+ const current=reveal?.closest("tr");
+ const matches=rows.filter(row=>{
+  const positive=Array.from(row.querySelectorAll("[data-matrix-result],output")).some(el=>Number(el.value)>0);
+  return filter==="all"||positive===(filter==="yes")||row===current||!!row.querySelector("input:invalid");
+ });
+ const counter=box.querySelector("[data-range]");
+ counter.textContent=matches.length?"1–"+matches.length+" of "+matches.length:"No matching items";
+ for(const row of rows)row.hidden=false;
+ const height=Math.max(1,...rows.map(row=>row.getBoundingClientRect().height));
+ const available=window.innerHeight-body.getBoundingClientRect().top-box.querySelector(".actions").getBoundingClientRect().height-38;
+ const size=Math.max(1,Math.floor(available/height));
+ const target=matches.indexOf(current);
+ const last=Math.max(0,Math.ceil(matches.length/size)-1);
+ const page=Math.max(0,Math.min(last,target>=0?Math.floor(target/size):Number(area.dataset.page||0)+move));
+ area.dataset.page=page;
+ const start=page*size,visible=new Set(matches.slice(start,start+size));
+ for(const row of rows)row.hidden=!visible.has(row);
+ if(matches.length)counter.textContent=(start+1)+"–"+(start+visible.size)+" of "+matches.length;
+ box.querySelector("[data-step='-1']").disabled=!page;
+ box.querySelector("[data-step='1']").disabled=page===last;
+}
+host.addEventListener("click",ev=>{
+ const step=ev.target.closest("#cclg-compact [data-step]");
+ if(step)fitMatrix($("cclg-matrix-scroll"),Number(step.dataset.step));
+});
+host.addEventListener("focusout",ev=>{
+ if(!ev.target.closest("#cclg-matrix-scroll")||formulaScope.qtyFilter==="all")return;
+ requestAnimationFrame(()=>{
+  const area=$("cclg-matrix-scroll");
+  if(area)fitMatrix(area,0,area.contains(document.activeElement)?document.activeElement:null);
+ });
+});
+window.addEventListener("resize",()=>{
+ const area=$("cclg-matrix-scroll");
+ if(area)fitMatrix(area,0,area.contains(document.activeElement)?document.activeElement:null);
+},{signal:lifecycle.signal});
 function cclgFormulaSettings(){
  if(!allowed("plan:manage"))return "";
- const columns=matrixColumns(formulaScope),all=Object.entries(cclgItems),cats=[...new Set(all.map(([,r])=>r[0]))];
- const rows=all.filter(([id,r])=>(formulaScope.style!=="Thali"||["THALI","KATORI"].includes(id))&&(!formulaScope.category||r[0]===formulaScope.category)&&[id,r[1],r[0]].join(" ").toLowerCase().includes(formulaScope.search.toLowerCase()));
- const grouped=Object.groupBy(rows,([,r])=>r[0]);
+ const columns=matrixColumns(formulaScope),all=Object.entries(cclgItems).filter(([,r])=>r[0]!=="Ice"),cats=[...new Set(all.map(([,r])=>r[0]))];
+ const rows=all.filter(([id,r])=>(!formulaScope.category||r[0]===formulaScope.category)&&[id,r[1],r[0]].join(" ").toLowerCase().includes(formulaScope.search.toLowerCase()));
+ if(formulaScope.style==="Thali")rows.sort(([a],[b])=>Number(["THALI","KATORI"].includes(b))-Number(["THALI","KATORI"].includes(a)));
  const saved=state.cclgRules||{};
- const body=Object.entries(grouped).map(([category,entries])=>'<tr class="section"><th colspan="'+(columns.length+1)+'">'+html(category)+'</th></tr>'+entries.map(([id,r])=>'<tr><th scope="row">'+html(r[1])+'</th>'+columns.map(col=>{
+ const body=rows.map(([id,r])=>'<tr><th scope="row" title="'+html(r[0]+" · "+id)+'">'+html(r[1])+'</th>'+columns.map(col=>{
   const key=cclgRuleKey(col.style,col.session,col.course,id),value=formulaEdits.has(key)?formulaEdits.get(key):matrixFormulaText(saved[key]),base=matrixValue(key,{...saved,[key]:undefined});
   if(id==="BOWLFORK")return '<td>Manual on PO</td>';
-  return '<td><input type="number" min="0" max="1000000" step="1" data-matrix-result="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label+" quantity")+'"><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small><button type="button" class="matrix-rule-builder" data-matrix-build>Build rule</button></td>';
- }).join("")+'</tr>').join("")).join("");
- return '<h2>CCLG formula matrix</h2><div class="tools compact-plan-filters">'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
+  if(col.style.startsWith("Thali:")&&!["THALI","KATORI"].includes(id))return '<td><output data-inherited="'+html(key)+'"></output> · Buffet</td>';
+  return '<td><input type="number" min="0" max="1000000" step="1" data-matrix-result="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label+" quantity")+'"><input class="matrix-cell" data-matrix-key="'+html(key)+'" aria-label="'+html(r[1]+" "+col.label)+'" value="'+html(value)+'" placeholder="'+html(base.basis.replace(/^Built-in · /,""))+'"><button type="button" class="matrix-rule-builder" data-matrix-build title="Build rule" aria-label="Build rule for '+html(r[1]+" "+col.label)+'">Rule</button><small class="matrix-basis">'+html(saved[key]?"D1 override":"Inherited · "+base.basis)+'</small></td>';
+ }).join("")+'</tr>').join("");
+ return compactMatrixStyle+'<section id="cclg-compact"><div class="tools compact-plan-filters"><strong>CCLG formula matrix</strong>'+[...Object.keys(cclgRules),"Thali"].map(style=>button(style,"cclg-matrix-style",style,style===formulaScope.style?"primary":"secondary")).join("")+'</div><div class="tools compact-plan-filters">'+
  '<label>Search <input data-matrix-control="search" value="'+html(formulaScope.search)+'" placeholder="Item or code"></label>'+select("matrix-category","Category",[["","All categories"],...cats],formulaScope.category,'data-matrix-control="category"')+
+ select("matrix-qty","Qty",[["all","All"],["yes","Yes"],["no","No"]],formulaScope.qtyFilter,'data-matrix-control="qtyFilter" title="Yes means a positive quantity in any displayed meal"')+
  matrixFilters(formulaScope,select)+'<label>Test PAX <input type="number" min="0" max="10000" data-matrix-control="pax" value="'+formulaScope.pax+'"></label><label>Tables <input type="number" min="0" max="10000" data-matrix-control="tables" value="'+formulaScope.tables+'"></label>'+select("matrix-display","Display",[["both","Quantity and explanation"],["formula","Advanced formulas"],["qty","Quantity only"]],formulaScope.display,'data-matrix-control="display"')+
- '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional service inputs</label></div><p class="muted">Enter the quantity needed for the guest or table count above. Clear it to restore the default. Whole-meal rules take priority over course quantities. Choose Advanced formulas to edit the calculation directly.</p>'+
+ '<label><input type="checkbox" data-matrix-control="optional" '+(formulaScope.optional?"checked":"")+'> Optional inputs</label><details><summary>Help</summary>Qty Yes includes any positive displayed meal. Thali inherits Buffet for other items. Enter the quantity needed for the guest or table count above. Clear it to restore the default. Whole-meal rules take priority over course quantities. Choose Advanced formulas to edit the calculation directly. Saved orders stay unchanged. Quantities are individual items before pack rounding.</details></div>'+
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
- '<div class="actions">'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div><p class="muted">Saved purchase orders are not recalculated. Quantities are individual items before supplier pack rounding.</p>';
+ '<div class="actions"><button type="button" data-step="-1">Previous</button><span data-range aria-live="polite"></span><button type="button" data-step="1">Next</button>'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div></section>';
 }
-
 
 mountMatrixEditor(host,formulaScope,{plateCount:key=>matrixValue(key,effectiveMatrixRules()).quantity});
 function plainEquipment(basis){
@@ -2184,17 +2249,19 @@ function plainEquipment(basis){
 function compareFormula(){
  const area=$("cclg-matrix-scroll"),status=$("cclg-matrix-status");if(!area||!status)return;
  let rules;
- try{rules=effectiveMatrixRules();}catch(e){status.textContent=e.message;return;}
+ try{rules=effectiveMatrixRules();}catch(e){status.textContent=e.message;fitMatrix(area,0,area.contains(document.activeElement)?document.activeElement:null);return;}
  for(const input of area.querySelectorAll("[data-matrix-key]")){
   const key=input.dataset.matrixKey;
   try{input.setCustomValidity("");const result=matrixValue(key,rules),out=input.parentElement.querySelector("[data-matrix-result]");if(out!==document.activeElement){out.value=String(result.quantity);out.setCustomValidity("");}const words=plainEquipment(result.basis);out.title=words;input.parentElement.querySelector(".matrix-basis").textContent=words+" → "+result.quantity+" needed";input.parentElement.dataset.changed=String(formulaEdits.has(key));}
   catch(e){input.setCustomValidity(e.message);}
  }
- status.textContent=formulaEdits.size+" unsaved formula changes.";
+ for(const out of area.querySelectorAll("[data-inherited]"))out.value=matrixValue(out.dataset.inherited,rules).quantity;
+ if(!area.querySelector("input:invalid"))status.textContent=formulaEdits.size+" unsaved formula changes.";
+ fitMatrix(area,0,area.contains(document.activeElement)?document.activeElement:null);
 }
 async function saveFormulaMatrix(){
  if(busy||!allowed("plan:manage")||!formulaEdits.size)return;
- const invalid=$("cclg-matrix-scroll")?.querySelector("input:invalid");if(invalid){invalid.reportValidity();return;}
+ const invalid=$("cclg-matrix-scroll")?.querySelector("input:invalid");if(invalid){fitMatrix($("cclg-matrix-scroll"),0,invalid);invalid.reportValidity();return;}
  try{
   const rules=effectiveMatrixRules();busy=true;
   const saved=await api("/api/planning/cclg-formulas",{revision:formulaBaseRevision??revision,rules});
@@ -2234,7 +2301,7 @@ function render() {
    const root=$("inline-staff-directory"),active=()=>!!root?.isConnected&&tab==="Staff"&&!lifecycle.signal.aborted;
    void import("./staff-profile-ui.mjs").then(m=>{if(active())return m.mountStaffProfiles({root,active,title:"Agencies & independent staff",call:(path,method="GET",input)=>api(path,method==="GET"?undefined:input,method),onSaved:async()=>{refreshNeeded=true;changes?.postMessage("staff-directory-saved");const selected=state.selected,prior=revision;try{const latest=await api();if(active()&&!busy&&revision===prior){load(latest,selected);refreshNeeded=false;}else if(!lifecycle.signal.aborted)void refreshPlanning(selected);}catch{/* Keep the saved directory visible; reload planning on the next refresh. */}}});}).catch(e=>{if(active())root.textContent=e.message;});
   }
-  if(tab==="CCLG formulas")compareFormula();
+  if(tab==="CCLG formulas"){compareFormula();requestAnimationFrame(()=>{const area=$("cclg-matrix-scroll");if(area)fitMatrix(area);});}
   if(tab==="Matrix")compareStaffMatrix();
 }
 host.addEventListener("dragstart",ev=>{const b=ev.target.closest("[data-five-move]");if(!b||tab!=="Plan"||PMode!=="five"||!allowed("plan:manage")||busy)return;ev.dataTransfer.setData("application/x-raga-event",b.dataset.fiveMove);ev.dataTransfer.effectAllowed="move";});
