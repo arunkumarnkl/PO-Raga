@@ -1,3 +1,4 @@
+import {renderRagaHub} from "./raga-hub.mjs";
 import {eventAlertGroups} from "./save-notice.mjs";
 import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 // Navigation-owned heading: one source of truth for the active workspace.
@@ -151,7 +152,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   }
   for(const group of document.querySelectorAll(".ops-nav-group"))group.hidden=!group.querySelector("button:not([hidden])");
   const initial=String(profile?.username||"RS").trim().slice(0,2).toUpperCase();
-  text("ops-user-menu",initial||"RS");syncMobile();
+  text("ops-user-menu",initial||"RS");syncMobile();renderRagaHub($("dashboard-home"),profile);
  }
  const status=(txt)=>text("ops-sync-status",txt);
  const card=(symbol,title,detail)=>{
@@ -513,7 +514,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  return {
   open(next){if(profile!==next){releasePhotos();closeDialog(searchDialog);closeDialog(moreDialog);pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;sourceFailures=[];ordersHasMore=false;activeMetric="";metricRows={};renderMetric();resetSearch();for(const id of ["events","orders","menus","staff"]){const n=$("ops-kpi-"+id);n.textContent="";n.classList.add("ops-loading-value");n.setAttribute("aria-label","Loading");}for(const id of ["ops-priority-list","ops-activity-list","ops-event-progress-list"]){const n=el("span");n.className="ops-skeleton";n.setAttribute("aria-label","Loading");$(id).replaceChildren(n);}const tr=el("tr"),td=el("td"),sk=el("span");td.colSpan=4;sk.className="ops-skeleton";sk.setAttribute("aria-label","Loading events");td.append(sk);tr.append(td);$("ops-upcoming-events").replaceChildren(tr);text("ops-progress-count","");}profile=next;applyAccess();refresh();void refreshTaskAlerts();},
   refresh,
-  clear(){releasePhotos();clearAlerts();closeDialog(searchDialog);closeDialog(moreDialog);resetSearch();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
+  clear(){renderRagaHub($("dashboard-home"),null);releasePhotos();clearAlerts();closeDialog(searchDialog);closeDialog(moreDialog);resetSearch();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
   highlight(module,subtitle=""){
    activeModule=module;syncCurrent();
    document.dispatchEvent?.(new CustomEvent("ops:settings-context",{detail:module}));
