@@ -1,7 +1,7 @@
 /* Draft-only Event Sheet suggestions. No supplier bookings, PO quantities or
    confirmed times are invented here. Planning always owns event master details. */
 export const EVENT_TYPES=Object.freeze([
- "Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party",
+ "Wedding","Wedding reception","Sangeet","Gala Dinner","Corporate Event","Corporate dinner","Birthday","Birthday Party",
  "Business Lunch","House Party","Engagement","Awards Ceremony",
  "Anniversary","Private Dining","Festival / Cultural Event","Other"
 ]);
@@ -59,13 +59,18 @@ const patterns={
   schedule:["Crew access / set-up","Guest arrival","Food and beverage service","Programme / entertainment","Event close / clear-down"]
  }
 };
+patterns["Wedding reception"]={layout:"Round tables",stage:"Speeches and dancing – confirm requirements",schedule:["Crew access and set-up","Guest welcome / reception","Dinner service","Speeches and entertainment","Event close / clear-down"]};
+patterns["Corporate dinner"]={layout:"Banquet",stage:"Confirm speaker and AV requirements",schedule:["Crew access and set-up","Guest reception","Dinner service","Speeches / networking","Event close / clear-down"]};
+patterns.Birthday=patterns["Birthday Party"];
 export function knownEventType(value){return EVENT_TYPES.includes(value)?value:"Other";}
 export function eventTypeDescription(type){
- return type==="Wedding"?"Ceremony, reception, dinner, speeches and entertainment":
+ return type==="Wedding reception"?"Guest reception, dining, speeches and entertainment":
+  type==="Corporate dinner"?"Guest reception, dinner and networking":
+  type==="Wedding"?"Ceremony, reception, dinner, speeches and entertainment":
   type==="Sangeet"?"Stage, performances, DJ and food service":
   type==="Gala Dinner"?"Reception, formal dining, speeches and awards":
   type==="Corporate Event"?"Registration, presentations, breaks and networking":
-  type==="Birthday Party"?"Decorations, entertainment, cake and dining":
+  (type==="Birthday Party"||type==="Birthday")?"Decorations, entertainment, cake and dining":
   type==="Business Lunch"?"Meeting setup, lunch service and close":
   type==="House Party"?"Access, protection, bar, food and entertainment":
   "Suggested activities are editable and should be confirmed";
