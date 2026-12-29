@@ -1,166 +1,203 @@
-name: Deploy Raga Hub
+name: Raga Hub verified release
 on:
   workflow_dispatch:
     inputs:
+      candidate_sha:
+        description: Full SHA of the reviewed live-based Hub candidate
+        required: true
+        type: string
       mode:
-        description: "Validate only or deploy to the live Raga Worker"
+        description: Stage, verify backup, or release an already tested candidate
         type: choice
-        options:
-          - validate
-          - deploy
-        default: validate
+        options: [stage, verify, production]
+        default: stage
         required: true
-      staging_verified:
-        description: "Staging acceptance and production R2 recovery have been verified"
-        type: boolean
-        default: false
-        required: true
+      staging_run_id:
+        description: Successful staging run ID (production only)
+        type: string
+        required: false
       confirmation:
-        description: "For deployment, type DEPLOY_RAGA_HUB"
+        description: Type DEPLOY_VERIFIED_RAGA for production
         type: string
         required: false
 
 permissions:
   contents: read
-
+  actions: read
 concurrency:
-  group: ragasaan-po-internal-live
+  group: ragasaan-po-verified-release
   cancel-in-progress: false
 
 jobs:
-  release:
+  staging:
+    if: inputs.mode == 'stage'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
+      CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
+      RECEIPT_PATH: /tmp/raga-stage-receipt.json
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      MODE: ${{ inputs.mode }}
-      STAGING_VERIFIED: ${{ inputs.staging_verified }}
-      CONFIRMATION: ${{ inputs.confirmation }}
-      CONFIG: wrangler.production.example.toml
     steps:
-      - name: Check release selection
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/main
-          if [ "$MODE" = deploy ]; then
-            test "$STAGING_VERIFIED" = true
-            test "$CONFIRMATION" = DEPLOY_RAGA_HUB
-          else
-            test "$MODE" = validate
-          fi
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          test -n "$CLOUDFLARE_API_TOKEN"
-          umask 077
-          mkdir -p "$RUNNER_TEMP/hub-release"
-
+      - name: Require trusted workflow branch
+        run: test "$GITHUB_REF" = refs/heads/main
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: PO-Raga-Menu-Staging-Candidate
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: npm
+          node-version: 24
+      - name: Verify production ancestry and unchanged migrations
+        run: node control/scripts/raga-hub-release-check.mjs local
       - name: Test and build
+        working-directory: PO-Raga-Menu-Staging-Candidate
         run: |
-          set -euo pipefail
           npm ci
           npm test
-          npm run build:unified -- production
+          git diff --exit-code
+      - name: Verify live and isolated staging identities and complete histories
+        run: node control/scripts/raga-hub-release-check.mjs pre-stage
+      - name: Prepare and dry-run staging only
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          cp wrangler.staging.example.json wrangler.staging.json
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          npm run build:unified -- staging
+          npx --no-install wrangler deploy --config wrangler.staging.json --dry-run --keep-vars
+      - name: Recheck targets before staging deploy
+        run: node control/scripts/raga-hub-release-check.mjs pre-stage
+      - name: Deploy staging only
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: npx --no-install wrangler deploy --config wrangler.staging.json --keep-vars --message "Raga Hub staging $CANDIDATE_SHA"
+      - name: Verify staging identity and capture version
+        run: node control/scripts/raga-hub-release-check.mjs post-stage
+      - name: Install browser for authenticated staging checks
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          npm install --no-save --package-lock=false playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Check desktop and mobile on staging
+        env:
+          STAGING_ORIGIN: https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          STAGE_USERNAME: ${{ secrets.RAGA_STAGE_USERNAME }}
+          STAGE_PASSWORD: ${{ secrets.RAGA_STAGE_PASSWORD }}
+        run: node control/scripts/raga-hub-browser.mjs
+      - name: Publish successful staging receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: raga-stage-receipt-${{ github.run_id }}
+          path: /tmp/raga-stage-receipt.json
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Verify live bindings and migration history
-        shell: bash
+  release_gate:
+    if: inputs.mode == 'verify' || inputs.mode == 'production'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      MODE: ${{ inputs.mode }}
+      SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
+      RECEIPT_PATH: /tmp/raga-receipt/raga-stage-receipt.json
+      SNAPSHOT_PATH: /tmp/raga-backup/snapshot.json
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Require explicit production selection and successful trusted staging run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CONTROL_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
-          python3 scripts/hub-release-guard.py capture
-          ./node_modules/.bin/wrangler d1 execute DB --remote --config "$CONFIG" \
-            --command "SELECT name FROM d1_migrations ORDER BY name" --json \
-            > "$RUNNER_TEMP/hub-release/migrations.json" 2> "$RUNNER_TEMP/hub-release/query.log"
-          python3 scripts/hub-release-guard.py migrations
-          ./node_modules/.bin/wrangler deploy --config "$CONFIG" --keep-vars --dry-run \
-            --outdir "$RUNNER_TEMP/hub-release/build"
-
-      - name: Create and verify encrypted D1 backup
-        if: inputs.mode == 'deploy'
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ && "$STAGING_RUN_ID" =~ ^[0-9]+$ ]]
+          if [ "$MODE" = production ]; then test "$CONFIRMATION" = DEPLOY_VERIFIED_RAGA; fi
+          gh api "repos/$REPO/actions/runs/$STAGING_RUN_ID" > "$RUNNER_TEMP/stage-run.json"
+          jq -e --arg sha "$CONTROL_SHA" '.conclusion=="success" and .event=="workflow_dispatch" and .head_branch=="main" and .head_sha==$sha and (.path|startswith(".github/workflows/deploy-raga-hub.yml"))' "$RUNNER_TEMP/stage-run.json" >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: PO-Raga-Menu-Staging-Candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: raga-stage-receipt-${{ inputs.staging_run_id }}
+          path: /tmp/raga-receipt
+          run-id: ${{ inputs.staging_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify ancestry, build and test
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          node ../control/scripts/raga-hub-release-check.mjs local
+          npm ci
+          npm test
+          git diff --exit-code
+          cp wrangler.production.example.toml wrangler.production.toml
+          npm run build:unified -- production
+          npx --no-install wrangler deploy --config wrangler.production.toml --dry-run --keep-vars
+      - name: Verify receipt, live version, bindings and complete migration history
+        run: node control/scripts/raga-hub-release-check.mjs pre-prod
+      - name: Export and verify encrypted database backup
+        working-directory: PO-Raga-Menu-Staging-Candidate
         env:
-          BACKUP_KEY: ${{ secrets.RAGA_BACKUP_PASSPHRASE }}
-        shell: bash
+          BACKUP_PASSPHRASE: ${{ secrets.RAGA_BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
           umask 077
-          test "${#BACKUP_KEY}" -ge 32
-          command -v gpg >/dev/null
-          dir="$RUNNER_TEMP/hub-release"
-          curl -fsS --retry 3 \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/ba8051c4-259d-4c0c-aacd-cfc596653bef/time_travel/bookmark" \
-            > "$dir/bookmark.json" 2> "$dir/curl.log"
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["success"] and d["result"]["bookmark"]' "$dir/bookmark.json"
-          ./node_modules/.bin/wrangler d1 export DB --remote --config "$CONFIG" \
-            --output "$dir/database.sql" > "$dir/export.log" 2>&1
-          test -s "$dir/database.sql"
-          grep -qi 'CREATE TABLE' "$dir/database.sql"
-          printf '%s\n' "$GITHUB_SHA" > "$dir/commit.txt"
-          tar -C "$dir" -cf "$dir/backup.tar" database.sql bookmark.json baseline.json commit.txt
-          printf '%s' "$BACKUP_KEY" | gpg --batch --yes --pinentry-mode loopback \
-            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
-            --output "$dir/backup.tar.gpg" "$dir/backup.tar" 2> "$dir/gpg.log"
-          printf '%s' "$BACKUP_KEY" | gpg --batch --yes --pinentry-mode loopback \
-            --passphrase-fd 0 --decrypt --output "$dir/verify.tar" "$dir/backup.tar.gpg" 2>> "$dir/gpg.log"
-          cmp "$dir/backup.tar" "$dir/verify.tar"
-          rm -f "$dir/database.sql" "$dir/backup.tar" "$dir/verify.tar" "$dir/export.log" "$dir/gpg.log"
-          echo "Encrypted backup verified."
-
-      - name: Retain encrypted recovery package
-        if: inputs.mode == 'deploy'
+          test "${#BACKUP_PASSPHRASE}" -ge 32
+          mkdir -p "/tmp/raga-backup"
+          trap 'rm -f "/tmp/raga-backup/"*.sql "$RUNNER_TEMP/"*.tar "$RUNNER_TEMP/verified.tar" "$RUNNER_TEMP/"*.log' EXIT
+          node ../control/scripts/raga-hub-release-check.mjs snapshot
+          npx --no-install wrangler d1 export DB --remote --config wrangler.production.toml --output "/tmp/raga-backup/database.sql" >"$RUNNER_TEMP/export.log" 2>&1 || { echo "D1 export failed"; exit 1; }
+          node ../control/scripts/raga-hub-release-check.mjs snapshot-after
+          python3 ../control/scripts/raga-hub-verify-backup.py "/tmp/raga-backup/database.sql" "$SNAPSHOT_PATH"
+          tar -C "/tmp/raga-backup" -cf "$RUNNER_TEMP/backup.tar" database.sql snapshot.json
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "/tmp/raga-backup/backup.tar.gpg" "$RUNNER_TEMP/backup.tar"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt "/tmp/raga-backup/backup.tar.gpg" > "$RUNNER_TEMP/verified.tar"
+          cmp "$RUNNER_TEMP/backup.tar" "$RUNNER_TEMP/verified.tar"
+          sha256sum "/tmp/raga-backup/backup.tar.gpg" | cut -d' ' -f1 > "/tmp/raga-backup/backup.sha256"
+          rm -f "/tmp/raga-backup/database.sql"
+      - name: Store verified encrypted backup before deployment
         uses: actions/upload-artifact@v4
         with:
-          name: raga-hub-encrypted-backup-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hub-release/backup.tar.gpg
+          name: raga-production-backup-${{ github.run_id }}
+          path: |
+            /tmp/raga-backup/backup.tar.gpg
+            /tmp/raga-backup/backup.sha256
           if-no-files-found: error
           retention-days: 7
-
-      - name: Apply approved migrations and deploy
-        if: inputs.mode == 'deploy'
-        shell: bash
+      - name: Recheck live version and staging receipt
+        run: node control/scripts/raga-hub-release-check.mjs pre-prod
+      - name: Deploy verified production code
+        if: inputs.mode == 'production'
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: npx --no-install wrangler deploy --config wrangler.production.toml --keep-vars --message "Verified Raga Hub $CANDIDATE_SHA"
+      - name: Verify production bindings, history and access
+        if: inputs.mode == 'production'
         run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/hub-release"
-          python3 scripts/hub-release-guard.py unchanged
-          ./node_modules/.bin/wrangler d1 execute DB --remote --config "$CONFIG" \
-            --command "SELECT name FROM d1_migrations ORDER BY name" --json \
-            > "$dir/migrations.json" 2> "$dir/query.log"
-          python3 scripts/hub-release-guard.py migrations
-          if [ "$(cat "$dir/migration-state")" = pending ]; then
-            ./node_modules/.bin/wrangler d1 migrations apply DB --remote --config "$CONFIG" \
-              > "$dir/migrate.log" 2>&1 || { echo "Migration failed. Inspect D1 history before retrying."; exit 1; }
-          fi
-          ./node_modules/.bin/wrangler d1 execute DB --remote --config "$CONFIG" \
-            --command "SELECT name FROM d1_migrations ORDER BY name" --json \
-            > "$dir/migrations.json" 2> "$dir/query.log"
-          python3 scripts/hub-release-guard.py migrations
-          test "$(cat "$dir/migration-state")" = applied
-          python3 scripts/hub-release-guard.py unchanged
-          ./node_modules/.bin/wrangler deploy --config "$CONFIG" --keep-vars \
-            --message "Raga Hub $GITHUB_SHA" > "$dir/deploy.log" 2>&1 \
-            || { echo "Deployment failed. Check Cloudflare deployment status before retrying."; exit 1; }
-
-      - name: Verify live Hub and authentication
-        if: inputs.mode == 'deploy'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/hub-release-guard.py deployed
-          host=https://ragasaan-po-live.arunkumarnkl.workers.dev
-          curl -fsSL --retry 5 --retry-delay 3 "$host/raga-hub-ui.mjs" \
-            > "$RUNNER_TEMP/hub-release/hub-ui.js"
-          grep -q 'mountRagaHub' "$RUNNER_TEMP/hub-release/hub-ui.js"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' "$host/api/hub/records")
+          node control/scripts/raga-hub-release-check.mjs post-prod
+          curl --fail --silent --show-error https://ragasaan-po-live.arunkumarnkl.workers.dev/app.mjs >/dev/null
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' https://ragasaan-po-live.arunkumarnkl.workers.dev/api/takeaway)
           test "$code" = 401
-          echo "Hub asset and unauthenticated API checks passed. Signed-in smoke testing remains necessary."
-
-      - name: Clean temporary recovery data
-        if: always()
-        shell: bash
-        run: rm -rf "$RUNNER_TEMP/hub-release"
