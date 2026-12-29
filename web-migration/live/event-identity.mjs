@@ -38,3 +38,23 @@ export async function bookingReferences(db,events,venues=[]){
  }catch(e){if(!/no such table: (sales_cases|event_account_entries)/i.test(e.message))throw e}
  return refs
 }
+
+// Only pass events already filtered by the calling workflow's access checks.
+export async function searchDetails(db,events,venues){
+ const result=new Map();
+ if(!events.length)return result;
+ const codes=await bookingReferences(db,events,venues);
+ const ids=JSON.stringify(events.map(e=>e.id));
+ const sheets=await db.prepare(`SELECT event_id,
+ json_extract(payload,'$.brideName') bride,json_extract(payload,'$.groomName') groom,
+ json_extract(payload,'$.eventInfo.venueName') venue
+ FROM ops_event_sheet WHERE event_id IN (SELECT value FROM json_each(?))`).bind(ids).all();
+ const byId=new Map(sheets.results.map(s=>[s.event_id,s]));
+ const places=new Map(venues.map(v=>[v.id,v.name]));
+ for(const e of events){
+  const s=byId.get(e.id);
+  result.set(e.id,{bookingCode:codes.get(e.id)||e.bookingCode||'',number:e.no||'',importRef:e.importRef||'',
+   venue:places.get(e.venueId)||s?.venue||e.venue||'',brideName:s?.bride||e.brideName||'',groomName:s?.groom||e.groomName||''});
+ }
+ return result
+}

@@ -1,3 +1,4 @@
+import {eventSearch} from './event-search.mjs';
 import {installEventClock} from "./staffing-summary.mjs";
 installEventClock(document);
 import {applyPODefaults,routineSaveMessage,saveNotice,errorPopup,errorMessage,loadWorkspaceModule} from "./save-notice.mjs";
@@ -1335,6 +1336,7 @@ async function takeawayPage(week,zone){
   function group(name){const section=add(root,'article');add(section,'h3',name);return add(section,'div',null,'taGrid')}
   const g=group('1 · Event & collection');
   const event=input(g,'Event reference',d,'eventId','select',[['','Standalone'],...events.map(e=>[e.id,[e.no,e.date,e.title].join(' · ')])]);
+  event.setAttribute('aria-label','Event reference');eventSearch(event,events);
   const client=input(g,'Client',d,'client'),contact=input(g,'Contact',d,'contact');
   input(g,'Collection date',d,'due','date');input(g,'Time',d,'time','time');const pax=input(g,'PAX',d,'pax','number');pax.min=1;pax.required=true;
   const charges=group('2 · Reason & billing');

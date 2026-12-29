@@ -437,3 +437,20 @@ test('Private tasting request uses an assigned event and never publishes availab
  assert.equal(result.slots.length,0);
  assert.equal((await api({op:'read'},client)).slots.length,0);
 });
+
+test('Staff event search covers names, venue, booking code, daily number and UK date without client exposure',async()=>{
+ const {api,db}=setup();
+ const {eventSearch}=await import('../public/event-search.mjs');
+ db.exec(`UPDATE sales_cases SET event_id='event',data=json_set(data,'$.brideName','Élodie','$.groomName','Kumar','$.lead.last','Shah') WHERE id='1';
+ UPDATE weekly_planning_state SET payload=json_set(payload,'$.events[0].no','REF-990');
+ UPDATE ops_event_sheet SET payload=json_set(payload,'$.groomName','Arjun');
+ CREATE TABLE event_account_entries(account,detail,action,revision);`);
+ const staff=await api({op:'read'});
+ const find=eventSearch(null,staff.sources);
+ for(const search of ['Elodie','Arjun','north arjun','10/1/2032','10 Jan 2032','REF990','320915-NMP-SHAH','Arjun 10.01.2032']){
+  assert.deepEqual(find(search).map(r=>r.key),['s:1'],search);
+ }
+ assert.deepEqual(find('unknown hotel'),[]);
+ const limited=await api({op:'read'},client);
+ for(const k of ['brideName','groomName','reference','number','importRef'])assert.ok(!(k in limited.sources[0]));
+});

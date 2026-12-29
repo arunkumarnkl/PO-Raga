@@ -1,3 +1,4 @@
+import {eventSearch} from './public/event-search.mjs';
 // Client windows call the invitation page over a private channel. No invitation
 // credentials in the calendar URL, storage, server logs or payment redirect.
 export const openTasting=String.raw`
@@ -133,12 +134,21 @@ header{padding-block:14px}h1{font-size:31px}.bar{margin:13px 0}.bar h2{font-size
  .printingCalendar .monthDate{min-height:86px;font-size:8pt;padding:3px}.printingCalendar .dateHead{gap:2px;padding:3px}
  .printingCalendar .dateHead .dateLink{font-size:10pt}.printingCalendar .monthBoard .cuisineChip{margin:2px 0}
 }
+.eventSearch{min-width:0;width:100%;max-width:100%;flex:1 1 330px;position:relative}
+.eventSearch :is(input,select,label){display:block;max-width:100%;width:100%;min-width:0}
+.eventSearch .eventQuery{margin:0 0 4px}
+.eventSearch .eventCount:empty,.eventSearch .eventResults[hidden]{display:none!important}
+.eventSearch .eventResults{max-height:195px;overflow:auto;overscroll-behavior:contain}
+.eventSearch .eventResults .eventChoice,#workspace #takeaway-page .eventSearch .eventResults button.eventChoice{display:block;width:100%!important;max-width:none!important;text-align:left!important;padding:7px!important;margin:0!important;border:1px solid #d6c69b!important;border-radius:3px!important;background:white!important;color:#154336!important;font-size:13px;overflow-wrap:anywhere;white-space:normal!important;height:auto!important}
+.eventSearch .eventChoice small{display:block;font-weight:400}
+.eventSearch .eventResults button.eventChoice:is(:hover,.picked),#workspace #takeaway-page .eventSearch .eventResults button.eventChoice:is(:hover,.picked){background:#fff1cc!important}
 </style>
 <header><div><small>R A G A S A A N　 /　 Dining</small><h1>Food tastings</h1></div><div class="push flex" id="actions"></div></header>
 <div role="alert" id="alert"></div><main>Loading calendar…</main>
 <dialog><div class="flex"><h2 id="title"></h2><button id="close" class="push" aria-label="Close">×</button></div><div id="error" role="alert"></div><form></form></dialog>
 <script nonce="`+nonce+String.raw`">
 'use strict';
+const attachEventSearch=(${eventSearch.toString()});
 const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog'),form=$('form');
 const client=location.pathname==='/tasting',hours=['13:00','15:00','17:00','19:00'],names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 let data,week,key=new URLSearchParams(location.search).get('key')||'',port,csrf,list=false,working=false;
@@ -346,6 +356,7 @@ function render(){
  '<div class="legend flex">'+(view==='Month'&&!list?'<span>Open times shown · Select a date for table availability</span>':list?'':'<span class="open">Available</span><span class="reservedKey">Booked</span><span class="full">Full</span>')+(!client?'<span class="warn">◆ Event booked</span><b>'+shown.length+' reservation'+(shown.length===1?'':'s')+'　·　'+guests+' guest'+(guests===1?'':'s')+'</b>':'')+'<span class="push">Weekend cutoff · '+names[c.weekday-1]+' '+c.time+' London time</span></div>'+
  (list?'':'<div class="noPrint calendarPrint"><h2 class="printHeading">Food tastings · '+heading+(person?' · '+esc(person):'')+'</h2>'+(view==='Month'?monthView():timeline())+'</div>')+
  '<div class="list'+(data.rights.export||data.rights.print?'':' noExport')+'" '+(list?'':'style="display:none"')+'>'+shown.sort((a,b)=>a.slot.localeCompare(b.slot)||a.table-b.table).map(b=>card(b)).join('')+'</div>';
+ if(!client&&$('#event'))attachEventSearch($('#event'),data.sources);
  if(list&&!$('.list').children.length)$('.list').textContent='No matching bookings for these dates.';
 }
 function dialog(title,html,submit,label='Save'){
@@ -512,6 +523,7 @@ function addTasting(slot){
   return save('book',{key:ready,slot:v.tasteDate+'T'+v.tasteTime,privateRequest:true,guests:Number(v.guests),requestedCuisine:v.cuisine,notes:v.dishes});
  },'Submit for approval');
  const picker=form.elements.source,box=$('#linkedTasting'),submit=form.querySelector('button.primary');
+ attachEventSearch(picker,candidates);
  submit.disabled=true;
  picker.onchange=async()=>{
   const n=++serial,k=picker.value;ready='';submit.disabled=true;$('#error').textContent='';

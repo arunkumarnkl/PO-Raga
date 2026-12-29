@@ -1,3 +1,4 @@
+import {proposalCode,searchDetails} from './event-identity.mjs';
 import {plannerOwnsEvent} from './weekly-planning.mjs';
 import {loadLookupMasters} from './po-api.mjs';
 
@@ -41,6 +42,17 @@ export async function tastingEvents(db,access,selected){
  for(const row of cases)add(row,events.find(e=>e.id===row.event_id));
  const linked=new Set(cases.map(r=>r.event_id));
  for(const e of events)if(!linked.has(e.id))add(null,e);
+ if(!client&&!access.kitchen){
+  const allowed=new Set(sources.map(r=>r.eventId).filter(Boolean));
+  const details=await searchDetails(db,events.filter(e=>allowed.has(e.id)),venues.concat(data.temporaryVenues||[]));
+  for(const r of sources){
+   const info=details.get(r.eventId),d=r.proposal;
+   r.reference=info?.bookingCode||proposalCode(d)||r.reference;
+   r.number=info?.number;r.importRef=info?.importRef;r.shortCode=d.shortCode;
+   r.brideName=info?.brideName||d.brideName||'';r.groomName=info?.groomName||d.groomName||'';
+   r.venue=info?.venue||r.venue;
+  }
+ }
  const target=sources.find(r=>[r.key,r.alias].includes(client||selected));
  if(target){
   const id=target.eventId;

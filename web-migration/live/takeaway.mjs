@@ -1,4 +1,4 @@
-import {bookingReferences} from './event-identity.mjs';
+import {bookingReferences,searchDetails} from './event-identity.mjs';
 import {loadLookupMasters} from './po-api.mjs';
 import {kitchenCatalogue} from './kitchen-catalog.mjs';
 import {plannerOwnsEvent} from './weekly-planning.mjs';
@@ -59,20 +59,25 @@ export async function takeaway(request,db,identity,role,{json,body,csrfOkay,faul
  const {create,director,finance,operations,kitchen}=rights;
  if(!rights.read)return fault(403,'ROLE_FORBIDDEN');
  const query=new URL(request.url).searchParams,sql=(q,...a)=>db.prepare(q).bind(...a);
- async function sources(){
+ async function sources(search=false){
   const row=await db.prepare('SELECT payload FROM weekly_planning_state WHERE singleton=1').first();
   const state=JSON.parse(row?.payload||'{}');
   const events=(state.events||[]).filter(e=>operations||director||plannerOwnsEvent(session,e)||identity.sales&&e.ownerAccountId===uid);
   if(!events.length)return [];
   const {venues}=await loadLookupMasters(db);
-  const refs=await bookingReferences(db,events,[...venues,...state.temporaryVenues||[]]);
+  const allVenues=venues.concat(state.temporaryVenues||[]);
+  if(search){
+   const details=await searchDetails(db,events,allVenues);
+   return events.map(e=>({...e,...details.get(e.id)}));
+  }
+  const refs=await bookingReferences(db,events,allVenues);
   return events.map(e=>({...e,bookingCode:refs.get(e.id)}));
  }
  try{
   if(request.method==='GET'){
    if(query.has('new')){
     requireValue(create||rights.revise,'ROLE_FORBIDDEN',403);
-    const events=(await sources()).map(e=>({id:e.id,no:[e.bookingCode,e.no].filter(Boolean).join(" · "),date:e.date,title:e.title,client:e.dayName||e.title,contact:e.dayPhone||''}));
+    const events=(await sources(true)).map(e=>({id:e.id,venue:e.venue,importRef:e.importRef,brideName:e.brideName,groomName:e.groomName,no:[e.bookingCode,e.no].filter(Boolean).join(" · "),date:e.date,title:e.title,client:e.dayName||e.title,contact:e.dayPhone||''}));
     return json({ok:true,events,items:await catalogue(db)});
    }
    if(query.has('source')){
