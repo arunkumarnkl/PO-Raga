@@ -24,6 +24,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 concurrency:
   group: ragasaan-po-verified-release
   cancel-in-progress: false
@@ -56,6 +57,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Require successful candidate CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash control/scripts/raga-hub-ci-check.sh
       - name: Verify production ancestry and unchanged migrations
         run: node control/scripts/raga-hub-release-check.mjs local
       - name: Test and build
@@ -150,6 +156,11 @@ jobs:
           path: /tmp/raga-receipt
           run-id: ${{ inputs.staging_run_id }}
           github-token: ${{ github.token }}
+      - name: Require successful candidate CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash control/scripts/raga-hub-ci-check.sh
       - name: Verify ancestry, build and test
         working-directory: PO-Raga-Menu-Staging-Candidate
         run: |
