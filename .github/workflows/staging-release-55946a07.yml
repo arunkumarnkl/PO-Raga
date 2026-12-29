@@ -1,0 +1,176 @@
+name: Raga staging release 55946a07
+on:
+  push:
+    branches: ['release/staging-55946a07']
+    paths: ['.github/workflows/staging-release-55946a07.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ragasaan-po-live-staging-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: PO-Raga-Menu-Staging-Candidate
+          ref: 55946a07ffe29fbe03c459fc9c819e0c796eaa3f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and test pinned app
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "55946a07ffe29fbe03c459fc9c819e0c796eaa3f"
+          npm ci
+          npm test
+          git diff --exit-code
+          cp wrangler.staging.example.json wrangler.staging.json
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          npm run build:unified -- staging
+          npx --no-install wrangler deploy --config wrangler.staging.json --dry-run --keep-vars
+      - name: Check identity, schema and recovery point
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}){
+            const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(20000)});
+            const j=await r.json().catch(()=>null);
+            assert.ok(r.ok&&j?.success,'Check failed for '+path+' HTTP '+r.status);
+            return j.result;
+          }
+          const files=fs.readdirSync('web-migration/live/migrations').filter(n=>n.endsWith('.sql')).sort();
+          const name='ragasaan-po-menu-staging',db='1df63a46-8d9f-4062-a3ba-49b82d43743b',bucket='ragasaan-po-menu-qa-logos-mwxk6db6-89b37287',binding='MENU_STAGING_DB';
+          const path='/workers/scripts/'+name;
+          const live=async()=> (await cf(path+'/deployments')).deployments[0];
+          const status=async()=>{
+           const {bindings}=await cf(path+'/settings');
+           assert.deepEqual(bindings.filter(b=>b.type==='d1').map(b=>[b.name,b.id??b.database_id]),[[binding,db]]);
+           assert.deepEqual(bindings.filter(b=>b.type==='r2_bucket').map(b=>b.bucket_name),[bucket]);
+           const info=await cf('/d1/database/'+db);
+           assert.equal(info.uuid,db);assert.equal(info.version,'production');
+           const rows=(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql:'SELECT name FROM d1_migrations ORDER BY name',params:[]})}))[0].results;
+           const applied=rows.map(r=>r.name);
+           assert.ok(applied.every(f=>files.includes(f)),'Unexpected schema changes');
+           return files.filter(f=>!applied.includes(f));
+          };
+          const version=async()=>{const d=await live();assert.equal(d.versions.length,1);assert.equal(d.versions[0].percentage,100);return d.versions[0].version_id};
+          const remain=await status();assert.deepEqual(remain,['20261224_event_accounts.sql', '20261224b_proposal_gallery.sql', '20261224c_intro_film.sql', '20261225_food_tasting.sql', '20261225_tasting_import.sql', '20261225z_po_wizard.sql', '20261229_event_history.sql', '20261229b_takeaway.sql']);
+          assert.equal(await version(),'620275e2-e1f1-4112-a7c5-5f864e288677');
+          const checkpoint=new Date(Date.now()-60000).toISOString();
+          const travel='/d1/database/'+db+'/time_travel/bookmark?timestamp='+encodeURIComponent(checkpoint);
+          const a=await cf(travel),b=await cf(travel);
+          assert.ok(typeof a.bookmark==='string'&&a.bookmark.length>6&&a.bookmark===b.bookmark);
+          console.log('Verified restore point',checkpoint,'pending',remain.length);
+          NODE
+      - name: Apply verified additive migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no-install wrangler d1 migrations apply MENU_STAGING_DB --remote --config wrangler.staging.json
+      - name: Recheck the version after migration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}){
+            const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(20000)});
+            const j=await r.json().catch(()=>null);
+            assert.ok(r.ok&&j?.success,'Check failed for '+path+' HTTP '+r.status);
+            return j.result;
+          }
+          const files=fs.readdirSync('web-migration/live/migrations').filter(n=>n.endsWith('.sql')).sort();
+          const name='ragasaan-po-menu-staging',db='1df63a46-8d9f-4062-a3ba-49b82d43743b',bucket='ragasaan-po-menu-qa-logos-mwxk6db6-89b37287',binding='MENU_STAGING_DB';
+          const path='/workers/scripts/'+name;
+          const live=async()=> (await cf(path+'/deployments')).deployments[0];
+          const status=async()=>{
+           const {bindings}=await cf(path+'/settings');
+           assert.deepEqual(bindings.filter(b=>b.type==='d1').map(b=>[b.name,b.id??b.database_id]),[[binding,db]]);
+           assert.deepEqual(bindings.filter(b=>b.type==='r2_bucket').map(b=>b.bucket_name),[bucket]);
+           const info=await cf('/d1/database/'+db);
+           assert.equal(info.uuid,db);assert.equal(info.version,'production');
+           const rows=(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql:'SELECT name FROM d1_migrations ORDER BY name',params:[]})}))[0].results;
+           const applied=rows.map(r=>r.name);
+           assert.ok(applied.every(f=>files.includes(f)),'Unexpected schema changes');
+           return files.filter(f=>!applied.includes(f));
+          };
+          const version=async()=>{const d=await live();assert.equal(d.versions.length,1);assert.equal(d.versions[0].percentage,100);return d.versions[0].version_id};
+          assert.deepEqual(await status(),[]);
+          assert.equal(await version(),'620275e2-e1f1-4112-a7c5-5f864e288677');
+          NODE
+      - name: Deploy pinned app
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no-install wrangler deploy --config wrangler.staging.json --keep-vars --message 'Raga staging 55946a07ffe29fbe03c459fc9c819e0c796eaa3f'
+      - name: Check deployed assets and access
+        id: check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const token=process.env.CLOUDFLARE_API_TOKEN,account=process.env.CLOUDFLARE_ACCOUNT_ID;
+          assert.ok(token&&account,'Cloudflare credentials required');
+          const base='https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account);
+          async function cf(path,opts={}){
+            const r=await fetch(base+path,{...opts,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(20000)});
+            const j=await r.json().catch(()=>null);
+            assert.ok(r.ok&&j?.success,'Check failed for '+path+' HTTP '+r.status);
+            return j.result;
+          }
+          const files=fs.readdirSync('web-migration/live/migrations').filter(n=>n.endsWith('.sql')).sort();
+          const name='ragasaan-po-menu-staging',db='1df63a46-8d9f-4062-a3ba-49b82d43743b',bucket='ragasaan-po-menu-qa-logos-mwxk6db6-89b37287',binding='MENU_STAGING_DB';
+          const path='/workers/scripts/'+name;
+          const live=async()=> (await cf(path+'/deployments')).deployments[0];
+          const status=async()=>{
+           const {bindings}=await cf(path+'/settings');
+           assert.deepEqual(bindings.filter(b=>b.type==='d1').map(b=>[b.name,b.id??b.database_id]),[[binding,db]]);
+           assert.deepEqual(bindings.filter(b=>b.type==='r2_bucket').map(b=>b.bucket_name),[bucket]);
+           const info=await cf('/d1/database/'+db);
+           assert.equal(info.uuid,db);assert.equal(info.version,'production');
+           const rows=(await cf('/d1/database/'+db+'/query',{method:'POST',body:JSON.stringify({sql:'SELECT name FROM d1_migrations ORDER BY name',params:[]})}))[0].results;
+           const applied=rows.map(r=>r.name);
+           assert.ok(applied.every(f=>files.includes(f)),'Unexpected schema changes');
+           return files.filter(f=>!applied.includes(f));
+          };
+          const version=async()=>{const d=await live();assert.equal(d.versions.length,1);assert.equal(d.versions[0].percentage,100);return d.versions[0].version_id};
+          assert.deepEqual(await status(),[]);
+          const v=await version();assert.notEqual(v,'620275e2-e1f1-4112-a7c5-5f864e288677');console.log('Deployed version',v);
+          let ok=false;
+          for(let attempt=0;attempt<8&&!ok;attempt++){
+           try{
+            const get=url=>fetch('https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev'+url,{redirect:'manual',signal:AbortSignal.timeout(12000)});
+            const app=await get('/app.mjs?release=55946a07');assert.equal(app.status,200);
+            assert.ok((await app.text()).includes('/api/takeaway'));
+            const home=await get('/');assert.equal(home.status,200);assert.ok((await home.text()).includes('direct-event'));
+            const auth=await get('/api/auth/me');assert.equal(auth.status,401);
+            const ta=await get('/api/takeaway');assert.equal(ta.status,401);
+            const login=await get('/api/setup/status');assert.equal(login.status,200);assert.equal((await login.json()).needsSetup,false);
+            ok=true;
+           }catch(e){console.log('Check',attempt+1,e.message.slice(0,90));await new Promise(resolve=>setTimeout(resolve,6000))}
+          }
+          assert.ok(ok,'Release smoke check failed');console.log('Release checks passed for ragasaan-po-menu-staging');
+          NODE
+    defaults:
+      run:
+        working-directory: PO-Raga-Menu-Staging-Candidate
