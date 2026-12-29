@@ -1,3 +1,4 @@
+import {installViewDensity} from "./public/view-density.mjs";
 import {compactFields} from "./compact-fields.mjs";
 export function accountPage(){
  const nonce=crypto.randomUUID();
@@ -17,7 +18,7 @@ export function accountPage(){
  #alert:not(:empty){background:#fff1cf;padding:11px;position:sticky;top:0;z-index:2}nav{border-bottom:1px solid #c7a95d;padding-bottom:10px}
  @media(max-width:600px){.metrics{grid-template-columns:1fr 1fr}nav{gap:5px}button,.link{padding:8px}td{min-width:90px}td:first-child{min-width:130px}input,select{font-size:16px}}
  @media print{body{background:white}header,button,.link,form,nav,#alert,.bar{display:none}main{width:100%;padding:0}.scroll{overflow:visible}table{font-size:10px}td,th{padding:4px;white-space:normal!important}tr{break-inside:avoid}@page{size:A4 landscape;margin:10mm}}
- ${compactFields}</style><header><b>ragasaan</b><a href="/">Dashboard</a></header><div id="alert" role="status"></div><main>Loading event accounts…</main><script nonce="${nonce}">${code}</script></html>`,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store, private','Content-Security-Policy':"default-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ ${compactFields}</style><header><b>ragasaan</b><a href="/">Dashboard</a></header><div id="alert" role="status"></div><main>Loading event accounts…</main><script nonce="${nonce}">(${installViewDensity.toString()})(document.querySelector('header'));${code}</script></html>`,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store, private','Content-Security-Policy':"default-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const code=String.raw`
 const main=document.querySelector('main'),alertBox=document.querySelector('#alert'),url=location.pathname;

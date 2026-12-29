@@ -66,6 +66,8 @@ const $=id=>document.getElementById(id);
   scan(root);new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)scan(node);}).observe(root,{childList:true,subtree:true});
  }
  installWorkspaceHelp($('workspace'));
+import {installViewDensity} from './view-density.mjs';
+installViewDensity($("ops-user-menu").parentElement,$("ops-user-menu"));
 const topbar=$("ops-topbar");new ResizeObserver(()=>topbar.parentElement.style.setProperty("--ops-header-height",topbar.offsetHeight+"px")).observe(topbar);
 const modulePin=$("ops-module-pin"),moduleRibbon=$("ops-sidebar");
 function pinModules(pinned){moduleRibbon.toggleAttribute("data-ribbon-pinned",pinned);modulePin.setAttribute("aria-pressed",String(pinned));const label=pinned?"Auto-hide module ribbon":"Keep module ribbon expanded";modulePin.setAttribute("aria-label",label);modulePin.title=label;modulePin.querySelector("span").textContent=pinned?"Auto-hide":"Pin modules";}

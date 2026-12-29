@@ -52,4 +52,62 @@ export const compactFields=String.raw`
   }
  }
 }
+@media screen {
+ :root[data-raga-view=compact],:host([data-raga-view=compact]){
+  --rg-row:32px;--rg-pad:3px 7px;--rg-gap:6px;--rg-btn:24px;--rg-font:12px;--rg-x:8px;--rg-panel:8px;--rg-input:25px;
+ }
+ :root[data-raga-view=standard],:host([data-raga-view=standard]){
+  --rg-row:48px;--rg-pad:6px 12px;--rg-gap:12px;--rg-btn:34px;--rg-font:14px;--rg-x:12px;--rg-panel:14px;--rg-input:32px;
+ }
+ @media(max-width:680px),(pointer:coarse){
+  :root[data-raga-view=compact],:host([data-raga-view=compact]){
+   --rg-row:44px;--rg-btn:36px;--rg-pad:3px 5px;--rg-input:36px;
+  }
+  :root[data-raga-view=standard],:host([data-raga-view=standard]){
+   --rg-row:56px;--rg-btn:42px;--rg-pad:6px 8px;--rg-input:40px;
+  }
+ }
+ @layer ragaFields {
+  :root[data-raga-view=standard] :is(.field-grid,.ops-work-fields,.po-grid,.admin-fields,.taGrid),:host([data-raga-view=standard]) .field-grid{gap:12px!important}
+  #raga-density{
+   flex:0 0 auto!important;width:103px!important;max-width:100%!important;min-width:0!important;
+   background:#fff9e9!important;color:#15433a!important;border:1px solid #cfb774!important;
+   padding:2px 5px!important;font:600 12px system-ui!important;appearance:auto!important;
+   height:30px!important;border-radius:6px!important;margin:0 3px!important;
+  }
+  @media(max-width:680px),(pointer:coarse){#raga-density{height:38px!important;width:96px!important}}
+  :root[data-raga-view],:host([data-raga-view]){
+   & :is(#workspace,#planning-shell,main,dialog,.panel,.grid,.scroll,.tools):not(.print-page,.po-document,.luxMenu) {
+    & :is(.scroll,.taScroll,.ops-work-grid,.tablewrap,.grid,.staff-live-table-wrap)>table:not(.print-table,.print-page *,#print-area *)>thead>tr:only-child>th{
+     position:sticky;top:0;z-index:1;
+    }
+    & table:not(.print-table,.po-word-preview *,.print-page *,.ops-print-page *,.po-document *,.taPrint *,.luxMenu *,.proposalPreview *,#print-area *,[data-seating-editor] *,[role=presentation]) {
+     & :is(td,th):not([hidden]){
+      padding:var(--rg-pad)!important;height:var(--rg-row)!important;box-sizing:border-box!important;
+      line-height:1.24!important;font-size:var(--rg-font)!important;
+      font-variant-numeric:tabular-nums;
+     }
+     & td:is(.num,.numeric,.qty,.money,.actions):not([colspan]):not(:has(input,select,textarea)){width:1%;white-space:nowrap}
+     & td:has(>input:is([type=number],[type=date],[type=time]):only-child):not([colspan]){padding-inline:3px!important}
+     & td:has(>button:only-child):not([colspan]){padding-inline:4px!important}
+     & td :is(input:not([type]),input:is([type=text],[type=number],[type=search],[type=time],[type=date],[type=email],[type=tel]),select:not([size],[multiple])):not([hidden]){
+      height:var(--rg-input)!important;min-height:0!important;padding-block:2px!important;font-size:var(--rg-font)!important;
+     }
+     & tbody tr:hover{box-shadow:inset 3px 0 #b79748}
+    }
+    & :is(td,th,.tools,.ops-work-tools,.ops-work-actions,.po-live-actions,.admin-form-actions,.ops-menu-archive-toolbar,.ops-kitchen-nav,.admin-subnav,.taBar,.bar,.actions,.admin-edit-toolbar,.ops-event-menu-tabs,.ops-menu-workspace-actions,.staff-workbench-links,form,.toolbar) button:not([hidden],.eventChoice,.taMatches *,.ops-module,.po-category-add,.po-category-toggle,.po-row-reset,.po-icon,.print-page *,.luxMenu *,.po-document *,[data-seating-editor] *,[role=option],.day *,:has(img,svg,small,div)){
+     min-height:var(--rg-btn)!important;height:auto!important;padding:2px var(--rg-x)!important;
+     line-height:1.25!important;font-size:var(--rg-font)!important;box-sizing:border-box!important;margin-block:0!important;
+    }
+    & :is(.ops-work-tools,.ops-work-actions,.po-live-actions,.admin-form-actions,.ops-menu-archive-toolbar,.ops-kitchen-nav,.admin-subnav,.admin-edit-toolbar,.tools,.bar,.actions,.taBar,.ops-menu-workspace-actions,.toolbar,.ops-event-menu-tabs,.ops-work-layout,.staff-workbench-links){
+     gap:var(--rg-gap)!important;row-gap:var(--rg-gap)!important;
+    }
+    & :is(.ops-work-panel,.takeaway article,.admin-edit-form,.po-ribbon-block):not([hidden]){
+     padding:var(--rg-panel)!important;margin-block:var(--rg-gap)!important;
+    }
+   }
+  }
+ }
+}
+@media print{#raga-density{display:none!important}}
 `;
