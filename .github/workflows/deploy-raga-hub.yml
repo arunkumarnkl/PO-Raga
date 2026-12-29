@@ -61,7 +61,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: bash control/scripts/raga-hub-ci-check.sh
+        run: bash control/scripts/raga-hub-ci-check.sh staging
       - name: Verify production ancestry and unchanged migrations
         run: node control/scripts/raga-hub-release-check.mjs local
       - name: Test and build
@@ -160,7 +160,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: bash control/scripts/raga-hub-ci-check.sh
+        run: bash control/scripts/raga-hub-ci-check.sh "$MODE"
       - name: Verify ancestry, build and test
         working-directory: PO-Raga-Menu-Staging-Candidate
         run: |
