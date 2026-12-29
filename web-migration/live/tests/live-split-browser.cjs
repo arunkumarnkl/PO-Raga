@@ -1969,10 +1969,15 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
    await name.fill("QA event");
-   // Session controls are in their own expandable Event Details section.
-   await page.locator('.raga-tiles [data-tile="sessions"]').click();
+   const details=page.locator('[data-ops-pro-tab="details"]');
+   if(await details.count())await details.evaluate(n=>n.click());
    const mirror=page.locator(".ops-meal-session-table [data-event-package-mirror]");
-   await mirror.waitFor({state:"visible"});
+   try{await mirror.waitFor({state:"visible"});}catch(e){
+    console.log("Session navigation diagnostics",await mirror.evaluate(n=>{
+     const parents=[];for(let p=n;p&&parents.length<12;p=p.parentElement)parents.push({tag:p.tagName,cls:p.className,section:p.dataset.docSection,inactive:p.hasAttribute("data-event-inactive"),hidden:p.hidden,display:getComputedStyle(p).display});
+     return {parents,tabs:[...document.querySelectorAll("[data-ops-pro-tab],[data-tile]")].map(b=>({tab:b.dataset.opsProTab,tile:b.dataset.tile,hidden:b.hidden}))};
+    }));throw e;
+   }
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("QA soft package · Draft — not approved"));
    await mirror.selectOption("soft:qa-alternate");
    await page.waitForFunction(()=>{const h=document.querySelector(".ops-event-live-preview iframe")?.srcdoc||"";return h.includes("QA alternate")&&h.includes("QA cola")&&!h.includes("QA lemonade");});
