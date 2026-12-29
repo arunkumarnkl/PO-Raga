@@ -1,0 +1,16 @@
+.raga-hub-panel{border:1px solid #d5c7a4;border-radius:12px;padding:16px;margin:0 0 16px;background:var(--surface,#fff);color:inherit}
+.raga-hub-panel h2,.raga-hub-panel p{margin:0 0 8px}
+.raga-hub-links{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.raga-hub-dialog{width:min(720px,94vw);max-height:88vh;overflow:auto;border:1px solid #c6b68c;border-radius:12px;padding:18px;background:#fff;color:#20252a}
+.raga-hub-dialog::backdrop{background:#17202b77}
+.raga-hub-dialog-head,.raga-hub-list article{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.raga-hub-dialog-head h2{margin:0}
+.raga-hub-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.raga-hub-form label{display:grid;gap:4px;font-size:.9rem}
+.raga-hub-form input,.raga-hub-form select,.raga-hub-form textarea,.raga-hub-dialog>input{min-width:0;width:100%;box-sizing:border-box;padding:8px;border:1px solid #aeb5bc;border-radius:5px;background:#fff;color:#20252a}
+.raga-hub-list article{padding:10px 0;border-bottom:1px solid #ddd;flex-wrap:wrap}
+.raga-hub-dialog>input{margin:10px 0}
+@media(max-width:520px){.raga-hub-form{grid-template-columns:1fr}.raga-hub-dialog{padding:12px}}
+
+.raga-hub-sessions{grid-column:1/-1;display:grid;gap:8px}
+.raga-hub-sessions>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));align-items:end;gap:8px;padding:8px;border:1px solid #ddd;border-radius:6px}

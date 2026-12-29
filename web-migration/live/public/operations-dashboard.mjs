@@ -1,8 +1,10 @@
+import {mountRagaHub} from "./raga-hub-ui.mjs";
 import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 import {linkedMenuAccess} from "./menu-linked-library.mjs";
 // Operations dashboard — reads only role-filtered existing Planning / PO API results.
 // Never builds its own cross-role list or displays invented metrics.
 export function mountOperationsDashboard({call,$,can,navigate,selectEvent,selectTask,getProfile=null}){
+ const hub=mountRagaHub({call,$,can,getProfile});
  let profile=null,events=[],orders=[],menu=null,progress=[],progressError=false,pending=false,activeMetric="",metricRows={};
  const el=(tag,label)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=String(label);return n;};
  const londonDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -227,9 +229,9 @@ export function mountOperationsDashboard({call,$,can,navigate,selectEvent,select
  $("ops-user-menu").addEventListener("click",()=>document.getElementById("open-password")?.click());
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {
-  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();refresh();void refreshTaskAlerts();},
+  open(next){if(profile!==next){pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();}profile=next;applyAccess();hub.open(next);refresh();void refreshTaskAlerts();},
   refresh,
-  clear(){clearAlerts();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
+  clear(){hub.clear();clearAlerts();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},
   highlight(module){for(const b of document.querySelectorAll(".ops-side-nav [data-ops-module]"))b.setAttribute("aria-current",String(b.dataset.opsModule===module?"page":"false"));}
  };
 }
