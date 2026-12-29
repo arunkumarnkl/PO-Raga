@@ -32,7 +32,7 @@ try{
   await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
  });
  await page.goto('https://example.test/api/sales');
- const click=name=>page.getByText(name,{exact:true}).click();
+ const click=name=>page.getByText(name,{exact:true}).filter({visible:true}).click();
  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  if(page.viewportSize().width>=820)assert.ok(await page.locator('.workspaceTabs').evaluate(n=>n.getBoundingClientRect().right<innerWidth*.3));
  await click('Settings');
@@ -43,9 +43,12 @@ try{
   await click('Read leads');await click('Review enquiry');
  }else{
   await click('Create proposal');
+  await page.locator('.step>summary').first().waitFor();
+  await page.locator('details.step').evaluateAll(nodes=>nodes.forEach(n=>{if(n.querySelector(':scope >section'))n.open=true}));
+  await page.getByLabel('Client cost breakdown').selectOption('Detailed');
   await page.getByLabel('Client email').fill('sample@example.test');
   await page.getByRole('combobox',{name:'Venue',exact:true}).selectOption('v');
-  await page.getByLabel('Guests',{exact:true}).fill('10');
+  await page.getByLabel('Total PAX',{exact:true}).fill('10');
   await page.getByLabel('Client name').fill('A Sample');
   await page.getByLabel('Event date').fill('2030-07-02');
  }
@@ -68,7 +71,7 @@ try{
  await page.getByLabel('Function price £ incl. VAT').fill('700');
  await click('Add charge');
  await page.getByLabel('Unit price £ incl. VAT').last().fill('25');
- await page.getByLabel('Guests',{exact:true}).fill('12');
+ await page.getByLabel('Total PAX',{exact:true}).fill('12');
  await click('Itemise function charges');
  await page.getByRole('combobox',{name:'Charge type'}).last().selectOption('Transportation cost');
  await page.getByLabel('Unit price £ incl. VAT').last().fill('50');
@@ -129,7 +132,7 @@ try{
   assert.doesNotMatch(await draft.locator('body').innerText(),/INTERNAL-CHECK|estimated profit|profitability/);
   if(process.env.QA_SHOT)await page.screenshot({path:process.env.QA_SHOT});
  }
- await fit();await click('Save & preview');
+ await fit();await click('Save & review');
  await page.getByText('About Ragasaan',{exact:true}).waitFor();
  await fit();
  if(desktop){
