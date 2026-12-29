@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 const BASE='5059f67b55536daf37120f3cae662d17a611a7b5';
-const APPROVED='77f928d210051d3f06262b6b10cb06fa28bf125d';
+const APPROVED='6292eccfbc1b88b9145a520bcaaba955efc3ce51';
 const LIVE='c55befe9-e638-4643-b7bd-dd62e435f09c';
 const OLD_STAGE='581470cf-3da8-4d29-a07a-5e37103770f6';
 const DB='ba8051c4-259d-4c0c-aacd-cfc596653bef',STAGE_DB='1df63a46-8d9f-4062-a3ba-49b82d43743b';
@@ -16,7 +16,7 @@ assert.equal(git('rev-parse','HEAD'),sha,'Checkout does not match candidate');
 git('merge-base','--is-ancestor',BASE,sha);
 const allowed=new Set(['web-migration/live/public/sales-hub.mjs','web-migration/live/public/operations-workspaces.mjs','web-migration/live/public/operations-dashboard.mjs',
  'web-migration/live/public/raga-hub.mjs','web-migration/live/public/raga-hub.css',
- 'web-migration/live/scripts/embed-static.mjs','web-migration/live/tests/raga-hub.test.mjs','web-migration/live/tests/reference_oracle.py','web-migration/live/tests/live-split-browser.cjs']);
+ 'web-migration/live/scripts/embed-static.mjs','web-migration/live/tests/raga-hub.test.mjs','web-migration/live/tests/reference_oracle.py','web-migration/live/tests/live-split-browser.cjs','web-migration/live/tests/resource-product-browser.cjs']);
 const changed=git('diff','--name-only','--no-renames',BASE,sha).split('\n').filter(Boolean);
 assert.ok(changed.length>0&&changed.every(p=>allowed.has(p)),'Unexpected candidate changes: '+changed.filter(p=>!allowed.has(p)).join(','));
 assert.equal(git('diff','--name-only',BASE,sha,'--','web-migration/live/migrations'),'','Migration changes are forbidden for this UI release');
