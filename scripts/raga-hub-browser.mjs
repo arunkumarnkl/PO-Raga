@@ -18,7 +18,7 @@ try{
   const hub=page.locator('#raga-hub');
   if(!state){
    const form=page.locator('#login-form');
-   if(!await form.isVisible())await page.locator('#pin-login-toggle').click();
+   await form.waitFor({state:'visible',timeout:45000});
    await form.locator('[name=username]').fill(process.env.STAGE_USERNAME);
    await form.locator('[name=password]').fill(process.env.STAGE_PASSWORD);
    await form.locator('button[type=submit]').click();
