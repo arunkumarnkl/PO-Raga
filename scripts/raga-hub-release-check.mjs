@@ -84,7 +84,7 @@ else if(mode==='post-stage'){
  fs.writeFileSync(process.env.RECEIPT_PATH,JSON.stringify({candidate:sha,base:BASE,production:live,staging:stage,run_id:process.env.GITHUB_RUN_ID}),{mode:0o600});
 }
 else if(mode==='inspect-stage'){
- assert.equal(live,LIVE);assert.equal(stage,'581470cf-3da8-4d29-a07a-5e37103770f6','Staging version changed');
+ assert.equal(live,LIVE);assert.equal(stage,'9eed708a-1146-44b9-8be3-7c67d8ab8f38','Staging version changed');
 }
 else if(mode==='pre-backup'||mode==='backup-snapshot'){
  assert.equal(live,LIVE);
