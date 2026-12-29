@@ -155,6 +155,8 @@ ${compactFields}</style>
 <dialog><div class="flex"><h2 id="title"></h2><button id="close" class="push" aria-label="Close">×</button></div><div id="error" role="alert"></div><form></form></dialog>
 <script nonce="`+nonce+String.raw`">
 'use strict';
+// Bundled functions serialized below may contain esbuild name annotations.
+function __name(fn){return fn}
 const attachEventSearch=(${eventSearch.toString()});
 const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog'),form=$('form');
 const client=location.pathname==='/tasting',hours=['13:00','15:00','17:00','19:00'],names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
