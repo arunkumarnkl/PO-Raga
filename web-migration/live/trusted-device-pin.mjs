@@ -6,7 +6,7 @@ const clock=()=>Math.floor(Date.now()/1000);
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
 export const pinEnabled=env=>typeof env.AUTH_PIN_SECRET==="string"&&env.AUTH_PIN_SECRET.length>=32;
 export function validPin(pin){return typeof pin==="string"&&/^\d{4}$/.test(pin)&&!/^([0-9])\1{3}$/.test(pin)&&!"01234567890123456789".includes(pin)&&!"98765432109876543210".includes(pin)&&!["1212","1122","1234","2580","0852","2000"].includes(pin);}
-const allowedFeatures=new Set(["planning","reports","eventSheets","staffTiming","orders","word","recipeBook","menuEvents","kitchenDashboard","kitchenPacking","kitchenStaffing"]);
+const allowedFeatures=new Set(["takeaway","planning","reports","eventSheets","staffTiming","orders","word","recipeBook","menuEvents","kitchenDashboard","kitchenPacking","kitchenStaffing"]);
 export function pinEligible(s){return !!s&&!s.must_reset&&!s.finance&&["Standard user","Planner","Bartenders","Kitchen"].includes(s.policyRole)&&["Standard user","Bartenders"].includes(s.role)&&Object.entries(s.permissions||{}).every(([key,v])=>!v?.length||allowedFeatures.has(key));}
 async function identity(db,id){
  const row=await db.prepare("SELECT u.id,u.username,u.role,u.must_reset,u.password_hash,p.permissions_json,a.finance,a.planner_contact_id FROM auth_users u LEFT JOIN auth_role_permissions p ON p.role=u.role LEFT JOIN auth_staff_access a ON a.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_user_deletions d WHERE d.user_id=u.id)").bind(id).first();

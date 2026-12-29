@@ -15,6 +15,7 @@ export const PERMISSION_MODULES=Object.freeze([
    "batchAssignOverwrite"
   ]
  ],
+ ["takeaway","Takeaway orders",["takeaway"]],
  [
   "staffing",
   "Staffing",

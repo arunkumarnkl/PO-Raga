@@ -1302,7 +1302,7 @@ async function takeawayDialog(week,zone){
    add(card,'strong',d.client+' · '+d.contact+' · '+d.reason);
    add(card,'p',[d.billing,'Internal cost '+money(d.cost),'Waived '+money(d.waiver),'Client '+money(d.total),d.invoice&&'Invoice '+d.invoice,d.invoice&&'Balance '+money(d.total-d.paid),d.note].filter(Boolean).join(' · '));
    for(const p of d.receipts)add(card,'small',p.reference+' · '+money(p.amount));
-   if(d.own&&d.state==='Returned')button(card,'Revise',()=>edit(d));
+   if(rights.revise&&d.own&&d.state==='Returned')button(card,'Revise',()=>edit(d));
    if(rights.director&&!d.own&&d.state==='Pending'){
     button(card,'Approve',()=>send('approve',d));
     button(card,'Return for changes',()=>{const note=prompt('Reason for return');if(note)return send('return',d,{note})});

@@ -9,9 +9,13 @@ for(const item of kitchenCatalogue){
 }
 export function takeawayAccess(identity,role){
  const {session,kitchen,operations,director,planner,sales}=identity;
- const create=!session.generalManager&&!kitchen&&(sales||planner&&can(session,'eventSheets','edit'));
- const finance=!session.generalManager&&role==='Finance'&&can(session,'financeStaffing','edit');
- return {create,finance,director:director&&!session.generalManager,read:!!(create||finance||director||operations||kitchen),kitchen,operations};
+ const permitted=action=>!session.generalManager&&can(session,'takeaway',action);
+ const author=!kitchen&&(operations||sales||planner&&can(session,'eventSheets','edit'));
+ const accounts=role==='Finance'&&can(session,'financeStaffing','edit');
+ const read=!!(permitted('view')&&(author||accounts||director||operations||kitchen));
+ return {read,create:!!(author&&permitted('add')),revise:!!(author&&permitted('edit')),
+  director:!!(director&&permitted('edit')),finance:accounts&&permitted('edit'),
+  allOrders:!!(operations||director||accounts),kitchen,operations};
 }
 function requireValue(condition,message='Check order details',status=400){
  if(!condition)throw Object.assign(new Error(message),{status});
@@ -60,12 +64,12 @@ export async function takeaway(request,db,identity,role,{json,body,csrfOkay,faul
  try{
   if(request.method==='GET'){
    if(query.has('new')){
-    requireValue(create,'ROLE_FORBIDDEN',403);
+    requireValue(create||rights.revise,'ROLE_FORBIDDEN',403);
     const events=(await sources()).map(e=>({id:e.id,no:e.no,date:e.date,title:e.title,client:e.dayName||e.title,contact:e.dayPhone||''}));
     return json({ok:true,events,items:await catalogue(db)});
    }
    if(query.has('source')){
-    requireValue(create,'ROLE_FORBIDDEN',403);
+    requireValue(create||rights.revise,'ROLE_FORBIDDEN',403);
     const event=(await sources()).find(e=>e.id===query.get('source'));requireValue(event,'Access denied',403);
     const sheet=await sql('SELECT payload FROM ops_event_sheet WHERE event_id=?',event.id).first();
     const d=JSON.parse(sheet?.payload||'{}'),info=d.eventInfo||{};
@@ -73,8 +77,8 @@ export async function takeaway(request,db,identity,role,{json,body,csrfOkay,faul
    }
    const week=query.get('week'),production=kitchen||!!week;
    if(week)requireValue(/^\d{4}-\d{2}-\d{2}$/.test(week),'Invalid week');
-   let where=production?"state='Approved'":director||operations||finance?'1':'owner=?',args=where==='owner=?'?[uid]:[];
-   if(week&&!kitchen&&!operations&&!director&&!finance){where+=' AND owner=?';args.push(uid)}
+   let where=production?"state='Approved'":rights.allOrders?'1':'owner=?',args=where==='owner=?'?[uid]:[];
+   if(week&&!kitchen&&!rights.allOrders){where+=' AND owner=?';args.push(uid)}
    if(week){where+=" AND due>=? AND due<date(?,'+7 days')";args.push(week,week)}
    if(query.has('history')&&!production){
     const {results}=await sql('SELECT l.revision,l.state,l.saved,u.username FROM takeaway_log l LEFT JOIN auth_users u ON u.id=l.actor WHERE l.order_id IN (SELECT id FROM takeaway_orders WHERE '+where+' AND id=?) ORDER BY l.revision DESC',...args,query.get('history')).all();
@@ -91,7 +95,7 @@ export async function takeaway(request,db,identity,role,{json,body,csrfOkay,faul
   requireValue(!x.id||r&&r.revision===x.revision,'Order changed. Reload before continuing.',409);
   let d=r&&JSON.parse(r.payload),state=r?.state,receipt=null;
   if(x.action==='submit'){
-   requireValue(create&&(!r||r.owner===uid&&state==='Returned'),'Cannot submit',403);
+   requireValue(r?rights.revise&&r.owner===uid&&state==='Returned':create,'Cannot submit',403);
    const event=x.eventId&&(await sources()).find(e=>e.id===x.eventId);
    requireValue(!x.eventId||event,'Event unavailable',403);
    d=orderData(x,await catalogue(db),event);state='Pending';

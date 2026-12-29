@@ -9,12 +9,13 @@ export const ROLE_DESCRIPTIONS={
 export const POLICY_ROLES=["Admin","Standard user","Bartenders","GM","Planner","Finance","Kitchen"];
 // Co-Ordinator has two access profiles under one visible role. The planning-only
 // profile is capped server-side, even if a stale policy tries to grant PO access.
-export const PLANNING_ONLY_FEATURES=["planning","eventSheets","staffTiming","reports","batchAssign","batchAssignOverwrite","venueProfiles"];
+export const PLANNING_ONLY_FEATURES=["takeaway","planning","eventSheets","staffTiming","reports","batchAssign","batchAssignOverwrite","venueProfiles"];
 export const FEATURES={
  planning:{label:"Event Planning",description:"View, add, edit or delete planning events.",scope:"Co-Ordinator access stays assignment-scoped",actions:ACTIONS},
  batchAssign:{label:"Weekly Planning · Batch Assign",description:"Preview and apply multiple allocations to selected events; existing event and departmental permissions still apply.",scope:"Assigned-event scope; approved events and locked allocations protected",actions:["view","edit"]},
  batchAssignOverwrite:{label:"Weekly Planning · Batch Assign overwrite",description:"Allow explicit replacement of existing unlocked allocations after preview.",scope:"Requires Batch Assign edit; never overrides approval locks",actions:["view","edit"]},
  reports:{label:"Reports",description:"View and print event-related reports. Co-Ordinators see allotted events only; staffing reports require Staffing Planner view.",scope:"Co-Ordinator: strictly assigned events only · no all-event override",actions:["view"]},
+ takeaway:{label:"Takeaway orders",description:"Add creates an order. Edit revises your own returned orders, reviews orders for Directors or manages invoices for Finance.",scope:"Operations Manager (Admin), Co-Ordinators and linked Sales users can create. Kitchen sees approved dishes only.",actions:["view","add","edit"]},
  eventSheets:{label:"Event Sheets",description:"Create, reuse and edit Event Sheets, with assigned-event scope and safe Planning handoff.",scope:"Co-Ordinator only sees their assigned events; Admin manages approvals",actions:["view","add","edit"]},
  kitchenDashboard:{label:"Kitchen · Approved event dashboard",description:"Read confirmed event calendar, assigned Co-Ordinator, meals, pax, menus and allergen summary.",scope:"Only final-approved Event Sheets; no client finance data",actions:["view"]},
  kitchenPacking:{label:"Kitchen · Green/Purple packing",description:"View session-wise quantities, enter manual quantities and review required departments. Porter checks stay on paper.",scope:"Approved events; no Blue Zone purchasing controls",actions:["view","edit"]},
@@ -51,6 +52,7 @@ export function defaults(role){
    return Object.fromEntries(Object.keys(full).map(k=>[k,["planning","batchAssign","batchAssignOverwrite","staffTiming","eventSheets","kitchenDashboard","kitchenPacking","kitchenStaffing","menuEvents","menuClients","menuMaster","recipes","recipeBook","reports","venueProfiles"].includes(k)?full[k].filter(a=>a!=="delete"):["orders","ingredients","pettyCash","financeStaffing"].includes(k)?["view"]:[]]));
  }
  return Object.fromEntries(Object.entries(FEATURES).map(([key,feature])=>[key,role==="Admin"?[...feature.actions]:
+  key==="takeaway"&&POLICY_ROLES.includes(role)?role==="Kitchen"?["view"]:["view","add","edit"]:
   role==="Kitchen"&&["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(key)?[...feature.actions]:
   role==="Finance"&&["financeStaffing","pettyCash","supplierCatalogue","supplierCataloguePrices"].includes(key)?["view","edit"]:
   key==="venueProfiles"&&["Planner","Standard user"].includes(role)?["view","add","edit"]:
@@ -64,6 +66,7 @@ export function defaults(role){
 export function normalizePermissions(input,role=""){
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("INVALID_PERMISSIONS");
  const out=defaults("");
+ if(!Object.hasOwn(input,"takeaway"))out.takeaway=defaults(role).takeaway;
  if(!Object.hasOwn(input,"venueProfiles"))out.venueProfiles=defaults(role).venueProfiles;
  if(!Object.hasOwn(input,"planning"))out.planning=defaults(role).planning;
  if(!Object.hasOwn(input,"eventSheets"))out.eventSheets=defaults(role).eventSheets;
@@ -90,7 +93,7 @@ export function normalizePermissions(input,role=""){
  if(out.batchAssignOverwrite.length&&!out.batchAssign.includes("edit"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.reports.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(out.staffTiming.length&&!out.planning.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
- if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&!["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(feature)))throw Error("INVALID_PERMISSIONS");
+ if(role==="Kitchen"&&Object.entries(out).some(([feature,actions])=>actions.length&&(feature==="takeaway"?actions.some(a=>a!=="view"):!["kitchenDashboard","kitchenPacking","kitchenStaffing"].includes(feature))))throw Error("INVALID_PERMISSIONS");
  if((out.kitchenPacking?.length||out.kitchenStaffing?.length)&&!out.kitchenDashboard?.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
  if(role==="Planner"&&Object.entries(out).some(([feature,actions])=>actions.length&&!PLANNING_ONLY_FEATURES.includes(feature)))throw Error("PLANNING_ONLY_ACCESS_RESTRICTED");
  if(out.word.length&&!out.orders.includes("view"))throw Error("VIEW_PERMISSION_REQUIRED");
@@ -107,7 +110,7 @@ export function can(profile,feature,action="view"){
  if(feature==="venueProfiles"&&!["Admin","Planner","Standard user"].includes(role))return false;
  if(feature==="kitchenStaffing"&&!["Admin","Kitchen"].includes(role))return false;
  const matrix=profile.permissions??defaults(role);
- const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["eventSheets","reports","batchAssign","batchAssignOverwrite","venueProfiles"].includes(feature)?defaults(role)[feature]:[];
+ const allowed=Object.hasOwn(matrix,feature)?matrix[feature]:["takeaway","eventSheets","reports","batchAssign","batchAssignOverwrite","venueProfiles"].includes(feature)?defaults(role)[feature]:[];
  return allowed.includes("view")&&allowed.includes(action)&&(feature!=="supplierCataloguePrices"||can(profile,"supplierCatalogue",action))&&(feature!=="word"||matrix.orders?.includes("view"))&&(feature!=="kitchenStaffing"||can(profile,"kitchenDashboard"))&&(feature!=="reports"||can(profile,"planning"))&&(feature!=="batchAssign"||can(profile,"planning",action))&&(feature!=="batchAssignOverwrite"||can(profile,"batchAssign","edit"));
 }
 export const canManage=profile=>["supplierCatalogue","recipes","ingredients","vendors","prices","formulas","menuMaster","menuTemplates","menuClients","menuAdmin","accounts"].some(feature=>can(profile,feature));

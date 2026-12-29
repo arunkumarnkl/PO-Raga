@@ -216,7 +216,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const paneAllowed=tab=>["alcoholpackages","softpackages"].includes(tab)?getProfile()?.role==="Admin":tab==="staffing"?getProfile()?.role==="Admin"||datasetAllowed("contacts"):["zones","workflow","arrangements"].includes(tab)?getProfile()?.role==="Admin":tab==="prices"?datasetAllowed("po_supplier_prices"):["company","email","appearance","staffing","staffmatrix","cclgformulas","portfolio","additional"].includes(tab)?getProfile()?.role==="Admin":tab==="menustudio"?allowed("menuMaster"):tab==="foodmenus"?allowed("menuMaster"):tab==="menuconfig"?["menuMaster","menuTemplates","menuClients"].some(f=>allowed(f)):tab==="vendors"?allowed("vendors")||allowed("prices"):tab==="ingredients"?allowed("ingredients")||allowed("supplierCatalogue"):allowed(({ingredients:"ingredients",recipes:"recipes",formulas:"formulas",users:"accounts",permissions:"accounts"})[tab]);
  let roleRows=[],roleSelected="Standard user",roleDraft=null,menuMasterUI=null,activeProductView="catalogue";
  const roleSet=()=>roleRows.find(row=>row.role===roleSelected);
- const roleLabels={"Admin":"Operations Manager","Standard user":"Co-Ordinator","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
+ const roleLabels={"Admin":"Operations Manager (Admin)","Standard user":"Co-Ordinator","Bartenders":"Bar Staff","Kitchen":"Kitchen Team"};
  const planningRoles={"General Manager":{description:"Planning, team allocation, menus, sales and finance visibility. Director sign-off remains separate."},GM:{name:"Director",description:"Planning only, with edit access."},Planner:{name:"Co-Ordinator · Restricted profile",description:"Edit assigned events without PO, supplier or master-data access."},Finance:{name:"Finance",description:"Read all staffing and PO history."}};
  // Two underlying permission policies remain separate to prevent accidentally
  // upgrading existing planning-only staff when the UI shows one Co-Ordinator card.
@@ -255,7 +255,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    roleSelected=row.role;roleDraft=structuredClone(row.permissions);$("role-status").textContent="";updateRoleMatrix();
   };
   cards.append(roles);
-  const allowed=(key,feature)=>feature.actions.filter(action=>!feature.adminOnly&&(roleSelected!=="General Manager"||defaults(roleSelected)[key].includes(action))&&(roleSelected!=="Planner"||PLANNING_ONLY_FEATURES.includes(key)));
+  const allowed=(key,feature)=>feature.actions.filter(action=>!(key==="takeaway"&&roleSelected==="Kitchen"&&action!=="view")&&!feature.adminOnly&&(roleSelected!=="General Manager"||defaults(roleSelected)[key].includes(action))&&(roleSelected!=="Planner"||PLANNING_ONLY_FEATURES.includes(key)));
   const isPlanner=["Standard user","Planner"].includes(roleSelected);
   roleProfileLabel.hidden=!isPlanner;
   if(isPlanner)roleProfileSelect.value=roleSelected;
@@ -306,7 +306,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(!feature.actions.includes(action)||feature.adminOnly&&!protectedRole){cell.textContent="—";continue;}
     const checkbox=el("input");
     checkbox.type="checkbox";checkbox.checked=(roleDraft[key]||[]).includes(action);
-    checkbox.disabled=roleSelected==="General Manager"&&!defaults(roleSelected)[key].includes(action)||feature.adminOnly||roleSelected==="Planner"&&!PLANNING_ONLY_FEATURES.includes(key)||key==="word"&&!roleDraft.orders.includes("view")||key==="staffTiming"&&!roleDraft.planning.includes("view");
+    checkbox.disabled=!allowed(key,feature).includes(action)||roleSelected==="General Manager"&&!defaults(roleSelected)[key].includes(action)||feature.adminOnly||roleSelected==="Planner"&&!PLANNING_ONLY_FEATURES.includes(key)||key==="word"&&!roleDraft.orders.includes("view")||key==="staffTiming"&&!roleDraft.planning.includes("view");
     checkbox.setAttribute("aria-label",feature.label+" "+action);
     checkbox.addEventListener("change",()=>{
      const set=new Set(roleDraft[key]);

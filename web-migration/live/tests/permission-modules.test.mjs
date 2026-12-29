@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {FEATURES,defaults,normalizePermissions,can} from "../public/permissions.mjs";
 import {permissionModuleRows} from "../public/permission-modules.mjs";
-test("all 17 groups show every existing capability exactly once",()=>{
- const groups=permissionModuleRows(FEATURES);assert.equal(groups.length,17);
+test("all 18 groups show every existing capability exactly once",()=>{
+ const groups=permissionModuleRows(FEATURES);assert.equal(groups.length,18);
  const keys=groups.flatMap(m=>m.entries.map(([k])=>k));
  assert.deepEqual(keys.sort(),Object.keys(FEATURES).sort());
  assert.equal(new Set(keys).size,keys.length);
