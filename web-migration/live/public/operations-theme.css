@@ -3250,3 +3250,9 @@ dialog.takeaway::backdrop{background:#001e2080}
  #workspace #admin-studio .role-matrix :is(input[type=checkbox],select){min-width:0;max-width:100%}
  #workspace #admin-studio .role-matrix :is(button,select){white-space:normal;font-size:12px}
 }
+.sheet-history table th,.sheet-history table td{padding:6px;text-align:left;border-bottom:1px solid #d7c792;vertical-align:top}
+@media print{
+ body:has(dialog.sheet-history[open])>:not(dialog.sheet-history),dialog.sheet-history button{display:none!important}
+ body:has(dialog.sheet-history[open]),dialog.sheet-history[open]{display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;width:100%!important}
+ dialog.sheet-history tr{break-inside:avoid}
+}

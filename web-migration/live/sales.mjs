@@ -812,8 +812,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(d.approval?.actor||(d.schedule[0]?.amount>0&&paid>=d.schedule[0].amount),'Record the full deposit or obtain Director approval before confirmation');
    await persist('Releasing',d);
    const transferNotes=f=>[operationalNotes(f),...(f.packageSummary?.items||[]).map(a=>'Proposal · '+a.name+' · '+a.qty+' '+a.unit+(a.info?' · '+a.info:''))].filter(Boolean).join('\n');
-   const contacts={clientContactName:d.client.slice(0,80),clientContactPhone:(d.phone||d.lead?.mobile||'').slice(0,35),...(d.brideName?{brideName:d.brideName}:{}),...(d.groomName?{groomName:d.groomName}:{})};
-   const first={...contacts,...eventMenu(d,0),arrangementNotes:transferNotes(d),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:planningSessions(d,0).map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall,...(m.time?{sessionTime:m.time}:{}),...mealService(d,m.name)}))};
+   const contacts={clientContactEmail:d.email||'',clientContactName:d.client.slice(0,80),clientContactPhone:(d.phone||d.lead?.mobile||'').slice(0,35),...(d.brideName?{brideName:d.brideName}:{}),...(d.groomName?{groomName:d.groomName}:{})};
+   const first={...contacts,...eventMenu(d,0),arrangementNotes:transferNotes(d),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:planningSessions(d,0).map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall,...(m.children!=null?{children:m.children}:{}),...(m.drinksPax!=null?{drinksPax:m.drinksPax}:{}),...(m.time?{sessionTime:m.time}:{}),...mealService(d,m.name)}))};
    const group=d.functions?.length?[{...first,name:d.firstFunction},...d.functions.map((f,i)=>({...f,eventType:knownEventType(f.name),sessions:planningSessions(d,i+1).map(m=>({...m,...mealService(d,functionMeal({...f,meal:m.name},i))}))}))]:null;
    const result=await create(group?group.map((f,i)=>({...contacts,...f,...eventMenu(d,i),arrangementNotes:transferNotes(i?d.functions[i-1]:d),title:(proposalCode(d)+'-'+String(i+1).padStart(2,'0')+' · '+f.name+' · '+d.title).slice(0,100)})):first);
    if(!result.ok){

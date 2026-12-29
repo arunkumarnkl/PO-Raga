@@ -255,7 +255,7 @@ export function eventSupplierDirectory(lookup,planning,{includeAgencyEmail=false
 }
 function sheetPlanningSource(found){
  const event=found.event,data=found.data;
- const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),hall:s.hall||event.hall||"",
+ const sessions=(event.sessions||[]).map(s=>({name:s.name,pax:Number(s.pax||0),...(s.children!=null?{children:s.children}:{}),...(s.drinksPax!=null?{drinksPax:s.drinksPax}:{}),hall:s.hall||event.hall||"",
   pack:s.pack||"",style:s.style||"",courseSelection:s.courseSelection||[],...(s.thali?{thali:s.thali}:{}),...(counterFields(s)||{}),
   tables:Number.isSafeInteger(Number(event.cclg?.sessions?.[s.name]?.tables))&&Number(event.cclg.sessions[s.name].tables)>0?Number(event.cclg.sessions[s.name].tables):null}));
  const bookings=Object.entries(event.bookings||{}).map(([type,rec])=>({
@@ -1771,7 +1771,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    if(!canPlannerEdit(session,access,found.event)){
     delete projected.floorAttachments;
     delete projected.plannerArrangeNote;delete projected.plannerArrangeRich;delete projected.plannerArrangeHidden;delete projected.arrangements;
-    if(projected.eventInfo){const {venueContactName,venueContactPhone,clientContactName,clientContactPhone,...publicInfo}=projected.eventInfo;projected.eventInfo=publicInfo;}
+    if(projected.eventInfo){const {venueContactName,venueContactPhone,clientContactName,clientContactPhone,clientContactEmail,...publicInfo}=projected.eventInfo;projected.eventInfo=publicInfo;}
     if(access.role==="GM"&&prev?.status==="Final")projected.seating=withoutGuestNames(projected.seating||[]);else delete projected.seating;
    }
    let source=null;
@@ -1816,17 +1816,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(Object.keys(x.data).some(k=>!allowed.includes(k)))return fail("UNSUPPORTED_EVENT_SHEET_FIELDS");
   if(x.data.eventInfo!==undefined){
    const info=x.data.eventInfo;
-   if(!obj(info)||Object.keys(info).some(k=>!["date","title","eventNo","venueId","venueName","hall","arrivalTime","dayName","dayPhone","venueContactName","venueContactPhone","clientContactName","clientContactPhone","sessions"].includes(k))||
+   if(!obj(info)||Object.keys(info).some(k=>!["date","title","eventNo","venueId","venueName","hall","arrivalTime","dayName","dayPhone","venueContactName","venueContactPhone","clientContactName","clientContactPhone","clientContactEmail","sessions"].includes(k))||
     !date(info.date)||text(info.title||"",100)===null||text(info.eventNo||"",48)===null||
     text(info.venueId||"",64)===null||text(info.venueName||"",150)===null||
     text(info.hall||"",65)===null||text(info.arrivalTime||"",5)===null||
     text(info.dayName||"",80)===null||text(info.dayPhone||"",35)===null||
     text(info.venueContactName||"",80)===null||text(info.venueContactPhone||"",35)===null||
-    text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||
+    text(info.clientContactName||"",80)===null||text(info.clientContactPhone||"",35)===null||text(info.clientContactEmail||"",240)===null||
     !Array.isArray(info.sessions)||info.sessions.length>20||
-    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","hall","pack","style","courseSelection","counters","thali"].includes(k))||
+    info.sessions.some(s=>!obj(s)||Object.keys(s).some(k=>!["name","pax","children","drinksPax","hall","pack","style","courseSelection","counters","thali"].includes(k))||
      (counterServiceKind(s.style,s.courseSelection)&&s.counters!==undefined&&(!Number.isSafeInteger(s.counters)||s.counters<1||s.counters>1000))||
-     text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
+     (s.children!==undefined&&(!whole(s.children,100000)||s.children>s.pax))||(s.drinksPax!==undefined&&!whole(s.drinksPax,100000))||text(s.name,48)===null||!s.name||!whole(Number(s.pax),100000)||
      text(s.hall||"",65)===null||!normalizeSessionService(s)||!["Full","Table drinks","Reception","No drinks"].includes(s.pack)))
     return fail("INVALID_EVENT_INFO");
    // Discard counters from ineligible styles, including stale legacy values.

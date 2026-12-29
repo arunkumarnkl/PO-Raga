@@ -713,7 +713,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const catalogue=source.serviceCatalogue||[];
   const rows=sessions.map((x,i)=>'<tr data-event-session-row="'+i+'">'+
    '<td><input name="eventSessionName" list="ops-event-session-master" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Session name" aria-label="Meal/session name"></td>'+
-   '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"></td>'+
+   '<td><input name="eventSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Guest quantity"><details><summary>PAX split</summary><label>Children included<input name="eventChildren" type="number" min="0" max="100000" value="'+esc(x.children??"")+'"></label><label>Drinks PAX<input name="eventDrinksPax" type="number" min="0" max="100000" value="'+esc(x.drinksPax??"")+'"></label></details></td>'+
    '<td><select name="eventSessionStyle" aria-label="Service Type" aria-required="true">'+opt("","Choose service",x.style||"")+catalogue.map(c=>opt(c.id,c.label,x.style||"")).join("")+(x.style&&!catalogue.some(c=>c.id===x.style)?opt(x.style,x.style+" · review",x.style):"")+'</select><div hidden data-thali="'+esc(JSON.stringify(x.thali||{}))+'"></div></td>'+
    '<td><input type="hidden" name="eventSessionCourses" value="'+esc(JSON.stringify(x.courseSelection||[]))+'"><button type="button" data-course-select aria-label="Course Select">✎</button></td>'+
    '<td><input name="eventSessionHall" maxlength="65" value="'+esc(x.hall||"")+'" placeholder="Hall / room" aria-label="Session hall"></td>'+
@@ -739,7 +739,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<div class="ops-event-contact-group"><h4>Venue Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventVenueContactName" maxlength="80" value="'+esc(details.venueContactName??source.venueContactName??"")+'"></label>'+
    '<label>Phone number<input type="tel" name="eventVenueContactPhone" maxlength="35" value="'+esc(details.venueContactPhone??source.venueContactPhone??"")+'"></label></div></div>'+
    '<div class="ops-event-contact-group"><h4>Client Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventClientContactName" maxlength="80" value="'+esc(details.clientContactName??source.clientContactName??"")+'"></label>'+
-   '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label></div></div>'+
+   '<label>Phone number<input type="tel" name="eventClientContactPhone" maxlength="35" value="'+esc(details.clientContactPhone??source.clientContactPhone??"")+'"></label><label>Email<input type="email" name="eventClientContactEmail" maxlength="240" value="'+esc(details.clientContactEmail||"")+'"></label></div></div>'+
    '<datalist id="ops-event-session-master">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés","Main Course"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
    '<p class="ops-timing-warning" data-session-service-warnings role="status" hidden></p>'+table(["Session","PAX","Service Type","Course Select","Hall","Counters","Drinks Package",""],rows,"ops-event-line-table ops-meal-session-table")+
    '<div class="ops-work-actions">'+buttons([["add-event-session","+ Add meal / session",false]])+'</div>'+
@@ -755,6 +755,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    return {
    name:tr.querySelector('[name="eventSessionName"]').value.trim(),
    pax:Number(tr.querySelector('[name="eventSessionPax"]').value||0),
+   ...Object.fromEntries([['children','eventChildren'],['drinksPax','eventDrinksPax']].flatMap(([key,name])=>{const value=tr.querySelector('[name="'+name+'"]')?.value;return value?[[key,Number(value)]]:[]})),
    hall:tr.querySelector('[name="eventSessionHall"]').value.trim(),
    ...(eligible&&validCounterQuantity(count)?{counters:count}:{}),
    ...readSheetThali(tr,keepBlankSessions),pack:tr.querySelector('[name="eventSessionPack"]').value,style,courseSelection:readCourseSelection(tr)
@@ -763,7 +764,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
   return {date:value("eventDate"),title:value("eventTitle"),eventNo:value("eventNumber"),
    venueId:value("eventVenueId"),venueName:value("eventVenueName"),hall:value("eventDefaultHall"),
-   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),sessions:namedSessions};
+   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),clientContactEmail:value("eventClientContactEmail"),sessions:namedSessions};
  }
  // Existing setup fields remain in the saved row for calculation and historical
  // compatibility. The new instruction text is the presentation override.
@@ -2601,11 +2602,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const a=b.dataset.opsAction;
   if(autoSaving)return;
   if(a==="sheet-history"){
-   const path="/api/ops/event-sheet/"+encodeURIComponent(event().id)+"?history=";
+   const currentEvent=event();
+   const path="/api/ops/event-sheet/"+encodeURIComponent(currentEvent.id)+"?history=";
    const dialog=document.createElement("dialog");
-   dialog.style.cssText="width:min(960px,96vw);max-height:90dvh;border:1px solid #cbb26b;border-radius:12px;color:#153e35";
-   dialog.innerHTML='<button type="button" style="float:right">Close</button><h2>Event Sheet · Version history</h2><div style="display:flex;gap:10px;flex-wrap:wrap"><label>From <select></select></label><label>To <select></select></label><label><input type="checkbox" checked> Changes only</label></div><section aria-live="polite"></section>';
+   dialog.className="sheet-history";dialog.style.cssText="width:min(960px,96vw);max-height:90dvh;border:1px solid #cbb26b;border-radius:12px;color:#153e35";
+   dialog.innerHTML='<button type="button" style="float:right">Close</button><button type="button" data-compare-print>Print comparison</button><h2>Event Sheet · Version history</h2><div style="display:flex;gap:10px;flex-wrap:wrap"><label>From <select></select></label><label>To <select></select></label><label><input type="checkbox" checked> Changes only</label></div><section aria-live="polite"></section>';
    document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.querySelector("button").onclick=()=>dialog.close();dialog.showModal();
+   dialog.querySelector("h2").textContent+=" · "+[currentEvent.no,currentEvent.title].filter(Boolean).join(" · ");
+   dialog.querySelector("[data-compare-print]").onclick=()=>window.print();
    const [from,to]=dialog.querySelectorAll("select"),out=dialog.querySelector("section"),only=dialog.querySelector("input");
    let sequence=0;
    try{
@@ -3662,7 +3666,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  async function syncSavedEventInfo(id,fresh){
   const info=fresh?.sheet?.data?.eventInfo;if(!info)throw Error("Saved event information is unavailable for synchronisation.");
-  const details={...info,eventType:fresh.sheet.data.eventType||""};
+  const details={...info,brideName:fresh.sheet.data.brideName,groomName:fresh.sheet.data.groomName,eventType:fresh.sheet.data.eventType||""};
   try{const acknowledgement=await duplicateConfirmation(details,id),result=await call("/api/ops/event-sheet/sync","POST",{eventId:id,expectedRevision:state.createOptions?.revision,details,...acknowledgement});if(state.eventId===id){if(state.createOptions)state.createOptions.revision=result.revision;await loadEvents();if(state.eventId===id)state.sheet=await call("/api/ops/event-sheet/"+encodeURIComponent(id));}return result;}
   catch(e){throw Error("Event Sheet saved, but Planning synchronisation failed: "+e.message+" · Review and retry Sync & Save.");}
  }
@@ -3747,7 +3751,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      try{
       const result=await call("/api/ops/event-sheet/sync","POST",{
        eventId:state.eventId,expectedRevision:state.createOptions?.revision,
-       details:{...data.eventInfo,eventType:data.eventType},...acknowledgement
+       details:{...data.eventInfo,brideName:data.brideName,groomName:data.groomName,eventType:data.eventType},...acknowledgement
       });
       state.lastPlanningSync=result.ordersNeedReview?
        "Planning synchronised. Linked Drinks/CCLG POs and dispatch require review.":"Planning successfully synchronised.";

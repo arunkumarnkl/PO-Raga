@@ -42,7 +42,7 @@ async function fixture(){
  const request=(path,id,data,method=data?"POST":"GET",csrf=true)=>worker.fetch(new Request(host+path,{
   method,headers:{Origin:host,...(id?{Cookie:"ragasaan_session="+id+"-token-"+("T".repeat(43)),...(csrf?{"X-CSRF-Token":id+"-csrf-"+("C".repeat(43))}:{})}:{}),...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})
  }),{DB});
- return {sql,request};
+ return {sql,request,DB};
 }
 const planners=(request)=>Promise.all([[DIRECTOR,"GM"],[PLANNER,"Planner"]].map(([userId,role])=>request("/api/planning/access",ROOT,{userId,role})));
 const load=async(request,id=ROOT)=>(await request("/api/planning",id)).json();
@@ -1337,4 +1337,28 @@ test("Permanent packing items stay in their own zone and temporary items stay of
  assert.ok(view.rows.some(i=>i.name.includes("Temporary BLUE")&&i.events[e.id]?.qty===3));
  assert.ok(view.yellowRows.some(i=>i.name.includes("Temporary YELLOW")&&i.events[e.id]?.qty===3));
  }finally{sql.close();}
+});test("Proposal release maps names, contact, timed meal, counts and menu to the same authorised event and history",async()=>{
+ const {sql,request,DB}=await fixture();
+ try{
+  const {createPlanningEventFromSheet}=await import("../weekly-planning.mjs");
+  const {defaults}=await import("../public/permissions.mjs");
+  const doc=await load(request);
+  const data={date:doc.state.plans[0].start,title:"Sample",venueId:"1",hall:"Main Hall",eventType:"Wedding",
+   brideName:"First",groomName:"Second",clientContactEmail:"test@example.test",clientContactName:"Test",clientContactPhone:"123",
+   sessions:[{name:"Dinner",pax:75,children:5,drinksPax:65,sessionTime:"18:00",hall:"Main Hall"}],
+   menus:[{session:"Dinner",course:"Main Course",dishes:["Sample dish"]}]};
+  const created=await createPlanningEventFromSheet(DB,{id:ROOT,role:"Admin",permissions:defaults("Admin")},{role:"OPM"},data,true);
+  assert.equal(created.ok,true,created.error);
+  const read=await (await request("/api/ops/event-sheet/"+created.id,ROOT)).json();
+  assert.equal(read.sheet.data.eventInfo.clientContactEmail,data.clientContactEmail);
+  assert.equal(read.sheet.data.eventInfo.sessions[0].children,5);
+  assert.equal(read.sheet.data.menus[0].dishes[0],"Sample dish");
+  const next=await load(request),e=next.state.events.find(x=>x.id===created.id);
+  assert.equal(e.sessions[0].drinksPax,65);assert.equal(e.sessions[0].sessionTime,"18:00");
+  assert.equal(e.brideName,"First");assert.equal(e.groomName,"Second");
+  const path="/api/ops/event-sheet/"+created.id+"?history=1";
+  assert.equal((await (await request(path,ROOT)).json()).data.clientContactPhone,undefined);
+  assert.equal((await (await request(path,ROOT)).json()).data.eventInfo.clientContactPhone,"123");
+  assert.notEqual((await request(path,BART)).status,200);
+ }finally{sql.close()}
 });

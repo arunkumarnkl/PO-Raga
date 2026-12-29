@@ -323,7 +323,7 @@ function editPlan(existing) {
 }
 function sessionRow(s={name:"",pax:0,hall:"",pack:"No drinks"}) {
   return `<div class="panel entry"><div class="field-grid">${field("sessionName","Session",s.name,"text",'list="session-options" placeholder="e.g. Dinner" maxlength="36" required')}
-  ${field("sessionPax","Guests",s.pax,"number",'min="0" max="100000" step="1" required')}${field("sessionHall","Hall override",s.hall,"text",'list="hall-options" maxlength="65"')}
+  ${field("sessionPax","Guests",s.pax,"number",'min="0" max="100000" step="1" required')}${field("sessionChildren","Children included",s.children??"","number",'min="0" max="100000"')}${field("sessionDrinks","Drinks PAX",s.drinksPax??"","number",'min="0" max="100000"')}${field("sessionHall","Hall override",s.hall,"text",'list="hall-options" maxlength="65"')}
   ${sessionFields(s,select,E,field)}</div>${button("Remove session","remove-entry","","quiet danger")}</div>`;
 }
 const genericPlateType=itemId=>{
@@ -407,7 +407,7 @@ function editEvent(existing) {
     if(!E.parseDay(date)||(!newVenue&&!byId(state.venues,venueId))||(newVenue&&!newVenue.name))throw Error("Enter an event date and venue.");
     if(no&&state.events.some(e=>e.id!==x.id&&e.date===date&&e.manualNo&&e.no.toLowerCase()===no.toLowerCase())) throw Error("That event number already exists for this date.");
     const read=(key,i)=>String(f.getAll(key)[i]??"").trim();
-    const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),hall:read("sessionHall",i),...mealDraft(x,n,read,i)}));
+    const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),...(read("sessionChildren",i)!=""?{children:Number(read("sessionChildren",i))}:{}),...(read("sessionDrinks",i)!=""?{drinksPax:Number(read("sessionDrinks",i))}:{}),hall:read("sessionHall",i),...mealDraft(x,n,read,i)}));
     if(sessions.some(s=>!s.name||!E.PACKAGES.includes(s.pack)))throw Error("Complete each session or remove the unused row.");
     const extras=readExtraRows(f);
     const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);

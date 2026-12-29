@@ -395,7 +395,6 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
- if(path==="/api/takeaway"&&proposalsAvailable(u.origin,env))return takeaway(request,env.DB,await tastingIdentity(env.DB,session,access.role),access.role,{json,body,csrfOkay,fault});
   return salesRoute(request,env,{pipeline:true,accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async(includeArchived=false)=>{
    if(includeArchived===true)return {venues:await salesVenueDirectory(env.DB,(await loadLookupMasters(env.DB)).venues,true)};
    const options=await eventSheetCreationOptions(env.DB,session,access,true);

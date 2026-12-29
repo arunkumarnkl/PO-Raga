@@ -190,7 +190,7 @@ function cleanEvent(raw,old,admin,workflow,masters){
   ...(x.bookingPackage||old?.bookingPackage?{bookingPackage:txt(x.bookingPackage??old?.bookingPackage,100)}:{}),
   ...(x.bookingRoom||old?.bookingRoom?{bookingRoom:txt(x.bookingRoom??old?.bookingRoom,100)}:{}),
   ...(x.roomBilling||old?.roomBilling?{roomBilling:select(x.roomBilling??old?.roomBilling,["Included","Charge separately"],"Included")}:{}),
-  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks"),...(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.sessionTime)?{sessionTime:v.sessionTime}:{}),...(normalizeSessionService(v,old?.sessions?.find(m=>M.norm(m.name)===M.norm(v.name)))||bad("Invalid meal service selection."))})),v=>M.norm(v.name)),
+  hall:txt(x.hall,65),sessions:unique(array(x.sessions,20).map(v=>({name:txt(v.name,48)||bad("Enter a session name."),pax:q(v.pax,100000),...splitPax(v),hall:txt(v.hall,65),pack:select(v.pack,E.PACKAGES,"No drinks"),...(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.sessionTime)?{sessionTime:v.sessionTime}:{}),...(normalizeSessionService(v,old?.sessions?.find(m=>M.norm(m.name)===M.norm(v.name)))||bad("Invalid meal service selection."))})),v=>M.norm(v.name)),
   ...(x.cclg||old?.cclg?{cclg:cleanOrder(x.cclg??old.cclg)}:{}),
   ...(x.linen||old?.linen?{linen:cleanOrder(x.linen??old.linen,"Linen")}:{}),
   ...(x.furniture||old?.furniture?{furniture:cleanOrder(x.furniture??old.furniture,"Furniture")}:{}),
@@ -1241,6 +1241,15 @@ const sheetCanAdd=(session,access)=>["Planner","OPM"].includes(access.role)&&can
 const sheetCanEdit=(session,access,event)=>can(session,"eventSheets","edit")&&can(session,"planning","edit")&&
  (access.role==="OPM"||access.role==="Planner"&&plannerOwnsEvent(session,event));
 const sheetName=v=>M.norm(String(v||""));
+function splitPax(row){
+ const fields={};
+ for(const key of ["children","drinksPax"]){
+  if(row[key]==null||row[key]==="")continue;
+  if(!Number.isSafeInteger(row[key])||row[key]<0||row[key]>100000||key==="children"&&row[key]>row.pax)bad("Check child and drinks guest counts.");
+  fields[key]=row[key];
+ }
+ return fields;
+}
 const sheetInputSessions=input=>{
  if(!Array.isArray(input)||input.length>20)bad("INVALID_EVENT_SESSIONS");
  const seen=new Set();
@@ -1250,7 +1259,7 @@ const sheetInputSessions=input=>{
   const key=sheetName(name);
   if(seen.has(key))bad("Duplicate meal/session names.");
   seen.add(key);
-  return {name,pax,hall,pack,...(/^([01]\d|2[0-3]):[0-5]\d$/.test(row.sessionTime)?{sessionTime:row.sessionTime}:{}),...(counterServiceKind(row.style,row.courseSelection)?{counters:1}:{}),...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
+  return {name,pax,hall,pack,...splitPax(row),...(/^([01]\d|2[0-3]):[0-5]\d$/.test(row.sessionTime)?{sessionTime:row.sessionTime}:{}),...(counterServiceKind(row.style,row.courseSelection)?{counters:1}:{}),...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
  });
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,hall=""},old=null,date="",canRegister=false){
@@ -1332,6 +1341,10 @@ export async function syncPlanningEventFromSheet(db,session,access,input){
   const title=txt(master.title||"",100),dateValue=cleanDate(master.date);
   const hall=txt(master.hall||"",65),arrivalTime=txt(master.arrivalTime||"",5);
   const sessions=sheetInputSessions(master.sessions||[]);
+  for(const meal of sessions){
+   const previous=old.sessions.find(v=>sheetName(v.name)===sheetName(meal.name));
+   if(!meal.sessionTime&&previous?.sessionTime)meal.sessionTime=previous.sessionTime;
+  }
   const eventType=select(master.eventType,["",...EVENT_TYPES],"");
   const eventNo=txt(master.eventNo??old.no,48)||old.no;
   if(eventNumberInUse(rec.data.events,old,eventNo))
@@ -1351,7 +1364,7 @@ export async function syncPlanningEventFromSheet(db,session,access,input){
    planId=plan.id;
   }
   const raw={...old,title,date:dateValue,venueId:venue.venueId,planId,hall,arrivalTime,
-   eventType,sessions,dayName:txt(master.dayName??old.dayName??"",80),
+   eventType,sessions,brideName:master.brideName??old.brideName,groomName:master.groomName??old.groomName,dayName:txt(master.dayName??old.dayName??"",80),
    dayPhone:txt(master.dayPhone??old.dayPhone??"",35),
    no:eventNo||old.no,manualNo:eventNo!==old.no?true:old.manualNo===true};
   const workflow=cleanWorkflow(data.workflow,data.workflow);
@@ -1427,10 +1440,10 @@ export async function createPlanningEventFromSheet(db,session,access,request,fro
   const initialSheet={...(next.brideName?{brideName:next.brideName}:{}),...(next.groomName?{groomName:next.groomName}:{}),...(fromProposal&&input.arrangementNotes?{specialRequests:input.arrangementNotes}:{}),...(fromProposal&&input.mealInstructions?.length?{mealInstructions:input.mealInstructions}:{}),
    ...(fromProposal&&input.menus?.length?{menus:input.menus}:{}),
    ...(fromProposal&&input.drinks?.length?{packageNotes:input.drinks.map(x=>[x.session,x.name,...x.items].join(" · ")).join("\n").slice(0,1800)}:{}),eventType:next.eventType||"",eventInfo:{
-   ...(fromProposal?{clientContactName:txt(input.clientContactName||"",80),clientContactPhone:txt(input.clientContactPhone||"",35)}:{}),
+   ...(fromProposal?{clientContactEmail:txt(input.clientContactEmail||"",240),clientContactName:txt(input.clientContactName||"",80),clientContactPhone:txt(input.clientContactPhone||"",35)}:{}),
    date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",
    hall:next.hall||"",arrivalTime:next.arrivalTime||"",dayName:next.dayName||"",
-   dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack,...normalizeSessionService(x)}))
+   dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,...splitPax(x),hall:x.hall,pack:x.pack,...normalizeSessionService(x)}))
   }};
 
   try{
