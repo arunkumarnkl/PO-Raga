@@ -113,7 +113,8 @@ await gallery.open();
   await gallery.getByRole("button",{name:"Custom Soft Drinks",exact:true}).click();
   await gallery.getByRole("button",{name:"Configure for an event",exact:true}).waitFor();
   await gallery.getByRole("button",{name:"Plan event packages",exact:true}).click();
-  await gallery.getByRole("combobox",{name:"Event",exact:true}).selectOption("fixture");
+  await gallery.getByPlaceholder("Ref, venue, date, bride or groom").fill("Synthetic fixture");
+  await gallery.getByRole("option",{name:/Synthetic fixture/}).click();
   await gallery.getByText("Configure one-off custom alcohol package",{exact:true}).waitFor();
   await gallery.getByText("Configure Custom Soft Drinks package",{exact:true}).waitFor();
   const alcoholConfig=custom.locator("details.dp-workflow-card").filter({has:page.locator("summary").filter({hasText:/^Configure one-off custom alcohol package$/})});
@@ -185,3 +186,4 @@ await gallery.open();
 
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
