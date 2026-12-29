@@ -1872,7 +1872,6 @@ async function verifySingleMenuEditor(context){
 
 async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
  const page=await context.newPage();page.setDefaultTimeout(8000);
- page.on("pageerror",e=>console.log("Event acceptance browser error:",e.message));
  if(counterOnly){page.on("console",m=>{if(m.type()==="error"&&/Content Security Policy|event-sheet-reference/.test(m.text()))console.log("Preview console:",m.text());});page.on("requestfailed",r=>{if(r.url().includes("event-sheet-reference"))console.log("Preview stylesheet failed:",r.failure());});}
  try{
   await page.route(base+"/acceptance-harness.html",route=>route.fulfill({contentType:"text/html",...(counterOnly?{headers:{"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}}:{}),body:'<!doctype html><html><head><link rel="stylesheet" href="/operations-workspaces.css">'+(counterOnly?'<link rel="stylesheet" href="/operations-theme.css">':'')+'</head><body'+(counterOnly?' class="ops-unified"':'')+'><main id="workspace"><button id="open-stock">Ops UNIT Prep</button><button id="open-ops-kitchen">Kitchen Dept</button><section id="ops-event-workspace"></section><section id="ops-kitchen-workspace" hidden></section><section id="ops-dispatch-workspace" hidden></section></main></body></html>'}));
@@ -1970,15 +1969,10 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
    await name.fill("QA event");
-   const details=page.locator('[data-ops-pro-tab="details"]');
-   if(await details.count())await details.evaluate(n=>n.click());
+   // The session table is under the Meal / Session & Guests tile.
+   await page.locator('.raga-tiles [data-tile="sessions"]').click();
    const mirror=page.locator(".ops-meal-session-table [data-event-package-mirror]");
-   try{await mirror.waitFor({state:"visible"});}catch(e){
-    console.log("Session navigation diagnostics",await mirror.evaluate(n=>{
-     const parents=[];for(let p=n;p&&parents.length<12;p=p.parentElement)parents.push({tag:p.tagName,cls:p.className,section:p.dataset.docSection,inactive:p.hasAttribute("data-event-inactive"),hidden:p.hidden,display:getComputedStyle(p).display});
-     return {parents,tabs:[...document.querySelectorAll("[data-ops-pro-tab],[data-tile]")].map(b=>({tab:b.dataset.opsProTab,tile:b.dataset.tile,hidden:b.hidden}))};
-    }));throw e;
-   }
+   await mirror.waitFor({state:"visible"});
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("QA soft package · Draft — not approved"));
    await mirror.selectOption("soft:qa-alternate");
    await page.waitForFunction(()=>{const h=document.querySelector(".ops-event-live-preview iframe")?.srcdoc||"";return h.includes("QA alternate")&&h.includes("QA cola")&&!h.includes("QA lemonade");});
