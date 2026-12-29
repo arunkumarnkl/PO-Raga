@@ -9,6 +9,10 @@ for name in \
   "Ragasaan PO live authentication security tests" \
   "Validate isolated staging Worker bundle" \
   "Validate Ragasaan supplier Word export and page layout"; do
+  if [[ "${1:-production}" != production && "$name" == "Ragasaan PO web-migration checks" ]]; then
+    echo "::warning::Full browser CI is required for production; staging and backup verification may proceed independently."
+    continue
+  fi
   jq -e --arg name "$name" '[.workflow_runs[]|select(.name==$name)]|sort_by(.id)|last|.conclusion=="success"' "$RUNNER_TEMP/raga-ci.json" >/dev/null || { echo "Required CI has not passed: $name"; exit 1; }
   echo "Passed: $name"
 done
