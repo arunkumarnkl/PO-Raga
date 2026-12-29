@@ -3218,12 +3218,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
      const response=await call('/api/ops/client-review/'+encodeURIComponent(id),'POST',input);
      if(state.eventId!==id||!region.isConnected)return;
      region.replaceChildren();
-     feedback(action==='create'?'Client link and access code generated below.':action==='preview'?'Client preview ready below.':action==='receipts'?'Client responses loaded below.':action==='save-permissions'?'Client permissions saved.':action==='save-branding'?'Portal branding saved.':'Review links revoked.');
+     feedback(action==='create'?response.proposal?'Review the client and release to their existing portal below.':'Client link and access code generated below.':action==='preview'?'Client preview ready below.':action==='receipts'?'Client responses loaded below.':action==='save-permissions'?'Client permissions saved.':action==='save-branding'?'Portal branding saved.':'Review links revoked.');
      if(action==='save-permissions'||action==='save-branding'){
       state.sheet.source.clientPortalSettings=response.settings;
       if(state.sheet.source.sharedTiming)state.sheet.source.sharedTiming.planningRevision=response.planningRevision;
       region.textContent=action==='save-branding'?'Portal branding saved for this event.':'Client permissions saved for this event.';
       if(action==='save-branding'){const cover=host().querySelector('[data-portal-cover]'),remove=host().querySelector('[data-portal-remove-cover]'),status=host().querySelector('[data-portal-cover-status]');if(cover)cover.value="";if(remove)remove.checked=false;if(status)status.textContent=response.settings.branding?.coverRef?'Cover saved':'No cover selected';}
+     }else if(action==='create'&&response.proposal){
+      publishToProposal(region,response,call,id);
      }else if(action==='create'){
       const link=document.createElement('input');link.readOnly=true;link.value=response.url;link.setAttribute('aria-label','Confidential client review link');link.style.width='100%';
       const code=document.createElement('input');code.readOnly=true;code.value=response.accessCode;code.setAttribute('aria-label','Separate access code');code.style.width='100%';

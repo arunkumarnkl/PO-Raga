@@ -125,16 +125,17 @@ export function referenceMenuColumns(meals,{mealInstructions=[],instructionSlots
 export function publishToProposal(root,release,call,eventId){
  const target=release.proposal;
  if(!target)return;
+ root.replaceChildren();
  const button=document.createElement('button'),status=document.createElement('p');
- button.type='button';button.textContent='Publish to proposal portal';
- status.textContent='Use the existing private invitation for '+target.client+' or share the separate link above.';
+ button.type='button';button.textContent='Release to existing client portal';
+ status.textContent='Ready for '+target.client+' · Release this Event Sheet on the existing invitation. No new code is needed.';
  root.append(status,button);
  button.onclick=async()=>{
   if(!confirm('Publish this Event Sheet and the selected sections to '+target.client+' using their current proposal link and code?'))return;
   button.disabled=true;
   try{
-   await call('/api/ops/client-review/'+encodeURIComponent(eventId),'POST',{action:'publish-proposal',binding:target.binding,token:new URL(release.url).hash.slice(1),confirm:true});
-   status.textContent='Published to the proposal portal. The client can open Event planning with their existing code until either invitation expires.';
+   await call('/api/ops/client-review/'+encodeURIComponent(eventId),'POST',{action:'publish-proposal',binding:target.binding,token:release.releaseToken||new URL(release.url).hash.slice(1),confirm:true});
+   status.textContent='Released. The client can open Event Sheet using the same link and code until either invitation expires.';
    root.replaceChildren(status);
   }catch(e){status.textContent=e.message||'Could not publish. Refresh and check the invitation.';button.disabled=false}
  };

@@ -1,3 +1,4 @@
+import {allowPortal,newPortalPin,portalProof,portalInstructions} from './portal-access.mjs';
 import {website} from './website-cards.mjs';
 import {checkStudio,validateLibrary} from './pricing-studio.mjs';
 import {pipelineTools} from './sales-pipeline.mjs';
@@ -402,8 +403,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   if(client){
-   const proof=await hash(id+':'+str(x.token,70)+':'+str(x.code,50));
-   check(row?.invitation===proof&&row.expires>now(),'Invitation unavailable. Check the full link and separate code.',403);
+   const token=str(x.token,70),code=str(x.code,50);
+   const ok=row?.invitation&&row.expires>now()&&(row.invitation.startsWith('p5.')?
+    await allowPortal(sql,row,env.AUTH_RATE_SECRET,token,code):row.invitation===await hash(id+':'+token+':'+code));
+   check(ok,'Invitation unavailable. Check the full link and separate code. After five incorrect PINs, wait 15 minutes.',403);
   }else check(!row||admin||supervisor||row.owner===actor||finance||(director&&['Signed','Confirmed'].includes(row.stage))||(row.stage==='Confirmed'&&(manager||assigned.has(row.event_id))),'Not assigned',403);
   if(client&&row.stage==='Draft'){
    check(['open','activity','updates','media'].includes(action),'Sales is revising this proposal. The previous version is read-only.',409);
@@ -692,11 +695,15 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    }
    for(const media of mediaIds(d))check(await sql('SELECT id FROM sales_gallery WHERE id=?',media).first(),'Choose a saved gallery item');
    const {config}=await settings(db);
-   const token=uuid(),code=uuid().replaceAll('-',''),expires=new Date(Date.now()+config.validDays*86400000).toISOString();
+   const short=!!env.AUTH_RATE_SECRET&&env.AUTH_RATE_SECRET.length>=32;
+   check(!live||short,'Portal access is not configured',503);
+   const token=(short?'p5-':'')+uuid(),code=short?await newPortalPin(env.AUTH_RATE_SECRET,id,token):uuid().replaceAll('-',''),expires=new Date(Date.now()+config.validDays*86400000).toISOString();
    d.inviteToken=token;d.sharedDay=localDay(new Date());
-   await persist(d.signature?row.stage:'Shared',d,await hash(id+':'+token+':'+code),expires);
+   await persist(d.signature?row.stage:'Shared',d,short?await portalProof(env.AUTH_RATE_SECRET,id,token,code):await hash(id+':'+token+':'+code),expires);
    const delivery=await notifyRelease(env,url.origin,{kind:action,id,rev:row.rev+1});
-   return res({ok:true,id,delivery,link:url.origin+'/proposal#'+id+'/'+token,code,expires});
+   const link=url.origin+'/proposal#'+id+'/'+token;
+   const message=short?'Hello '+d.client+',\n\nYour proposal is ready.\n\n'+portalInstructions(link,code)+'\n\nRagasaan':'';
+   return res({ok:true,id,delivery,link,code,expires,...(short?{message}:{})});
   }
   if(action==='revoke'&&write){delete d.inviteToken;await persist(d.signature?row.stage:'Draft',d,null,null);return res({ok:true,id})}
   check(d.signature,'A signed contract is required');

@@ -2,6 +2,8 @@ import {getLiveMailSettings,normalizeEmailList,sendRoutedMail} from "./email-rou
 import {DEFAULT_TEMPLATES} from "./mail-templates.mjs";
 import {loadLookupMasters} from "./po-api.mjs";
 
+import {invitationText} from './portal-access.mjs';
+import {PRODUCTION_ORIGIN} from './public/menu-staging-origin.mjs';
 export const welcomeDefaults={
  enabled:false,manager:"",sender:"",
  subject:"Welcome to Ragasaan | Meet your Co-Ordinator, {{coordinator}}",
@@ -55,10 +57,17 @@ export async function welcomeRoute(env,session,x,rec,{json,fail},svc={routes:get
   const dispatchKey="welcome:"+JSON.stringify([e.id,e.plannerId]);
   const problem=sent.has(dispatchKey)?(sent.get(dispatchKey)==="submitted"?"Submitted":"Check Gmail Sent"):!e.plannerId?"Unassigned":people.length!==1||!email||!p.name?"Check team contact":!to||to===email||to===from?"Check confirmed client":!from||!cfg.manager?"Set GM mailbox":"";
   const values={manager:cfg.manager,coordinator:p?.name,email,client:matches.length===1?c.client||"Client":"",event:e.no,date:new Date(e.date+"T12:00Z").toLocaleDateString("en-GB",{dateStyle:"long"})};
-  const binding=await sha256Hex(JSON.stringify([dispatchKey,e.date,e.venueId,venue,to,values,cfg]));
+  let linked=null;
+  if(to&&env.AUTH_RATE_SECRET){
+   const booking=await db.prepare("SELECT id,invitation,expires,data FROM sales_cases WHERE stage='Confirmed' AND (event_id=? OR EXISTS(SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 2").bind(e.id,e.id).all();
+   const item=booking.results[0];
+   if(booking.results.length===1&&item?.invitation?.startsWith('p5.')&&Date.parse(item.expires)>Date.now()&&address(JSON.parse(item.data).email)===to)linked=item;
+  }
+  const binding=await sha256Hex(JSON.stringify([dispatchKey,e.date,e.venueId,venue,to,values,cfg,...(linked?[linked.id,linked.invitation,linked.expires]:[])]));
   const prior=records.find(r=>r.event===e.id),r=prior?.binding===binding?prior:null;
   const render=s=>s.replace(/\{\{(\w+)\}\}/g,(_,k)=>String(values[k]).replace(/[\r\n]+/g," "));
   const row={id:e.id,venue,date:e.date,client:values.client,person:p?.name,to,from,manager:cfg.manager,binding,version:prior?.version||"",status:problem||(r?.approver?"Approved":r?"Director review":"Draft"),subject:r?.subject||render(cfg.subject),body:r?.message||render(cfg.body)};
+  if(linked)row.includesPortal=true;
   if(action==="list"){rows.push(row);continue}
   if(problem||x.binding!==binding||x.version!==row.version)return fail(problem||"Details changed. Reload and review.",409);
   if(action==="draft"||action==="amend"||action==="approve"){
@@ -70,6 +79,9 @@ export async function welcomeRoute(env,session,x,rec,{json,fail},svc={routes:get
   }
   if(!r?.approver||actor===r.approver)return fail("Director approval required",403);
   if(env.MENU_STAGING_DB||env.MENU_PRODUCTION_ORIGIN!=="https://ragasaan-po-live.arunkumarnkl.workers.dev"||address((await svc.routes(env)).gmailSender)!==from)return fail("Connect the General Manager mailbox in production.",409);
+  const access=linked?await invitationText(env,linked,PRODUCTION_ORIGIN):'';
+  if(linked&&!access)return fail("Portal changed. Review the current booking.",409);
+  if(access)row.body+='\n\n'+access;
   if(action==="preview"){
    const token=crypto.randomUUID();
    const result=await db.prepare("UPDATE introduction_reviews SET preview=?,viewer=?,expiry=unixepoch()+900 WHERE event=? AND version=?").bind(token,actor,id,row.version).run();
@@ -78,7 +90,7 @@ export async function welcomeRoute(env,session,x,rec,{json,fail},svc={routes:get
   if(x.confirm!==true||!x.token)return fail("Preview and confirm first",409);
   const lock=await db.prepare("UPDATE introduction_reviews SET preview=NULL WHERE event=? AND version=? AND viewer=? AND preview=? AND expiry>unixepoch() AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?)").bind(id,row.version,actor,x.token,rec.revision).run();
   if(!lock.meta.changes)return fail("Preview expired or event changed. Review again.",409);
-  try{await svc.send(env,{kind:"welcome",actor,dispatchKey,from,to,replyTo:from,subject:r.subject,body:r.message});return json({ok:true})}
+  try{await svc.send(env,{kind:"welcome",actor,dispatchKey,from,to,replyTo:from,subject:r.subject,body:row.body});return json({ok:true})}
   catch{return fail("Delivery unconfirmed. Check Gmail Sent before retrying.",409)}
  }
  return json({rows});

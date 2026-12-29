@@ -154,7 +154,7 @@ async function proposalTarget(db,eventId){
  AND json_type(data,'$.signature')='object' AND (event_id=? OR EXISTS(SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 2`).bind(eventId,eventId).all()).results;
  if(rows.length!==1)return null;
  const r=rows[0];
- return {client:r.client,expires:r.expires,binding:await clientTokenHash(JSON.stringify([r.id,eventId,r.invitation]))};
+ return {client:r.client,expires:r.expires,...(r.invitation.startsWith('p5.')?{unified:true}:{}),binding:await clientTokenHash(JSON.stringify([r.id,eventId,r.invitation]))};
 }
 export async function proposalReview(db,booking,index,x,artworkBucket){
  const unavailable=()=>error('CLIENT_REVIEW_UNAVAILABLE',404);
@@ -184,7 +184,7 @@ export async function manageClientReview(request,db,eventId,actor,{releaseEnv,ca
   const label=JSON.parse(row.label);
   if(!label.sharePortal||label.revisionReview||label.proposalBinding||label.clientDraft||label.sectionProgress||label.clientLogoRefs?.length||label.sheetRevision!==row.sheet_revision||label.menuRevision!==row.menu_revision)return error('CLIENT_REVIEW_STALE');
   const result=await db.prepare(`UPDATE ms_client_links SET label=? WHERE id=? AND label=? AND legacy_created_by=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now') AND NOT EXISTS(SELECT 1 FROM ms_design_submissions WHERE id=?) AND ${CURRENT_GUARD}`)
-   .bind(JSON.stringify({...label,proposalBinding:target.binding}),row.link_id,row.label,actor,row.link_id,...guardArgs(row,menuId)).run();
+   .bind(JSON.stringify({...label,proposalBinding:target.binding,...(target.unified?{unifiedOnly:true}:{})}),row.link_id,row.label,actor,row.link_id,...guardArgs(row,menuId)).run();
   if(result.meta?.changes===1&&releaseEnv)await notifyRelease(releaseEnv,new URL(request.url).origin,{eventId,link:row.link_id,binding:target.binding});
   return result.meta?.changes===1?json({ok:true}):error('CLIENT_REVIEW_STALE');
  }
@@ -419,6 +419,7 @@ export async function manageClientReview(request,db,eventId,actor,{releaseEnv,ca
  // The secret is returned once, as a fragment (not transmitted in URL requests).
  let proposal=null;
  if(canEditPlanning&&model.portal){try{proposal=await proposalTarget(db,eventId)}catch{/* Standalone portal deployments have no sales module. */}}
+ if(proposal?.unified)return json({ok:true,proposal,releaseToken:token,expiresAt:expires,drinksShared:!!drinksHash});
  return json({ok:true,...(proposal?{proposal}:{}),url:new URL(request.url).origin+'/client-review#'+token,accessCode,expiresAt:expires,...(model.portal?{drinksShared:!!drinksHash}:{})});
 }
 async function portalBrandingImages(db,bucket,eventId,settings,permissions){
@@ -440,7 +441,7 @@ export async function clientReviewApi(request,db,origin,{artworkBucket=null,tast
  const code=normalizeCode(x?.accessCode);if(!codePattern.test(code))return error('CLIENT_REVIEW_UNAVAILABLE',404);
  const hash=await clientTokenHash(token),row=await db.prepare(INVITE).bind(hash).first();
  let allowed=false;
- try{allowed=await allowReview(db,row,token,hash,code);}catch{}
+ try{allowed=!JSON.parse(row.label).unifiedOnly&&await allowReview(db,row,token,hash,code);}catch{}
  if(!allowed){
   const denial=error('CLIENT_REVIEW_UNAVAILABLE',404);
   denial.headers.set('X-Review-Access','denied');

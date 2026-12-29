@@ -75,6 +75,23 @@ export const journeyStyle=portalTheme+`
 body.clientJourney{background:white;color:#222}
 .clientJourney>header{max-width:1030px;margin:auto;background:white;color:#72562e;padding-inline:15px}
 .clientJourney h1,.clientJourney h2,.clientJourney h3{color:#72562e}
+.clientJourney .journeyHome{margin:12px 0 18px;border:1px solid #d8c395;border-radius:15px;background:#faf8f0;overflow:hidden;text-align:left}
+.clientJourney .journeyWelcome{background:linear-gradient(115deg,#103a33,#1e5346);color:white;padding:clamp(16px,3vw,26px);display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.clientJourney .journeyWelcome>div{flex:1 1 210px;overflow-wrap:anywhere}
+.clientJourney .journeyWelcome strong{display:block;font:normal clamp(21px,3vw,29px) Georgia;color:white;margin:4px 0}
+.clientJourney .journeyWelcome small{color:#f6dfa9;letter-spacing:.09em;text-transform:uppercase}
+.clientJourney .journeyWelcome button{background:#f6e5bf;color:#133b32;margin:0}
+.clientJourney .journeyHome .portal-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px;gap:8px;margin:0}
+.clientJourney .journeyHome .portal-nav a{display:flex;flex-direction:column;align-items:start;text-align:left;justify-content:center;border-radius:10px;min-height:72px;font:600 15px system-ui;color:#103e35;background:#fff;gap:4px;margin:0;padding:12px}
+.clientJourney .journeyHome .portal-nav a small{color:#79623b;font:400 12px system-ui}
+.clientJourney .journeyHome .portal-nav a:is(:focus,:hover,[aria-current]){background:#f0e8d5;border-color:#a88441}
+.clientJourney .journeyHome details{background:transparent;padding:0 16px 12px;margin:0;border:0}
+.clientJourney .journeyHome details a{display:inline-block;padding:10px 10px 8px 0;color:#1b523e}
+.clientJourney .journeyHome summary{font-size:14px}
+.clientJourney .portalEntry{max-width:450px;margin:6vh auto;padding:clamp(18px,4vw,36px);background:#fffdf7;border:1px solid #d9c899;border-radius:16px}
+.clientJourney .portalEntry input[inputmode=numeric]{font-size:24px;letter-spacing:.4em;width:100%;max-width:100%;text-align:center}
+.clientJourney .journeyReturn{position:fixed;z-index:20;bottom:18px;right:12px;box-shadow:0 2px 14px #113a3022}
+@media(max-width:660px){.clientJourney .journeyHome .portal-nav{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}.clientJourney .journeyHome .portal-nav a{padding:10px}}
 .clientJourney .mb-head h2{color:white}
 .clientJourney .portal-hero{padding:24px}
 .portal-nav a:hover,.portal-nav a:focus{background:#faf7f1}
@@ -105,11 +122,11 @@ function proposalCollection(root,c,d,meals,request,filter){
 function eventJourney(hero,r,d,preview){
  const nav=el(main,'nav',null,'portal-nav screen');
  nav.setAttribute('aria-label','Your event journey');
- const slots=el(main,'div',null,'screen');
+ let sub;const slots=el(main,'div',null,'screen');
  function link(title,node,open){
   if(!node)return;
-  if(!node.id)node.id='journey-'+nav.children.length;
-  const a=el(nav,'a',title);a.href='#'+node.id;
+  if(!node.id)node.id='journey-'+sub.children.length;
+  const a=el(sub,'a',title);a.href='#'+node.id;
   a.onclick=e=>{
    e.preventDefault();nav.querySelectorAll('a').forEach(x=>x.removeAttribute('aria-current'));
    a.setAttribute('aria-current','location');open?.();
@@ -159,6 +176,48 @@ function eventJourney(hero,r,d,preview){
   const section=planning();section.hidden=true;
   const titles=Array.from(main.querySelectorAll('section,details'));
   const byName=name=>titles.find(n=>n.firstElementChild?.textContent===name);
+  const sign=byName('Sign this proposal'),payment=byName('Payment schedule'),choices=document.getElementById('menu-choices');
+  const released=r.released?.length&&r.linkedPortal&&!preview&&(!r.account||r.account.status==='Open'&&!r.account.cancelled);
+  const home=el(main,'div',null,'journeyHome screen');
+  hero.before(home);
+  const welcome=el(home,'div',null,'journeyWelcome'),heading=el(welcome,'div');
+  el(heading,'small',d.signature?r.event?'Booking confirmed':'Proposal signed':'Your proposal');
+  el(heading,'strong',d.title);el(heading,'span',[date(d.date),d.venue].filter(Boolean).join(' · '));
+  home.append(nav);
+  function tile(label,state,fn){
+   const a=el(nav,'a',label);a.href='#';a.setAttribute('aria-label',label);
+   el(a,'small',state);
+   a.onclick=async e=>{
+    e.preventDefault();nav.querySelectorAll('a').forEach(n=>n.removeAttribute('aria-current'));a.setAttribute('aria-current','location');
+    try{await fn()}catch(err){alertUser(err)}
+   };return a
+  }
+  function jump(n){if(!n)return;if(n.tagName==='DETAILS')n.open=true;n.scrollIntoView({block:'start'})}
+  function sheet(part){
+   section.hidden=false;jump(section);
+   const frame=[...frames.values()].find(f=>!f.hidden);
+   if(!frame||!part)return;
+   const target=frame.contentDocument?.getElementById('portal-'+part);
+   if(target)target.scrollIntoView({block:'start'});
+   else if(frame.contentDocument?.querySelector('#portal-details'))notice.textContent='This section has not been released for this function.'
+  }
+  async function menu(part){
+   if(released)return sheet(part);
+   if(choices?.openPart)return choices.openPart(part);
+   jump(document.getElementById('agreed-menu')||choices||hero)
+  }
+  const agreement=tile('Proposal',d.signature?'Signed · view terms':'Review & sign',()=>jump(hero));
+  const plan=tile('Event Sheet',released?'View released details':r.event?'Awaiting release':'After confirmation',()=>sheet());
+  tile('Food menu',released?'Event selections':'Explore dishes',()=>menu('food'));
+  tile('Drink packages',released?'Event selections':'Browse packages',()=>menu('drinks'));
+  tile('Food tasting',preview?'Booking preview':'Book or review',()=>preview?jump(document.getElementById('event-agenda')||hero):openTasting(input=>api('tasting',{input})));
+  tile('Finance',payment?'Payments & invoices':'View charges',()=>jump(payment||main.querySelector('.chargeSummary')||hero));
+  const next=btn(welcome,sign?'Review proposal':released?'Review Event Sheet':'View booking',()=>{(released?plan:agreement).click()});
+  const more=el(home,'details'),summary=el(more,'summary','Timeline, documents & more');
+  sub=el(more,'div');
+  const back=btn(main,'↑ My event',()=>jump(home),'screen sub journeyReturn');
+  const observer=new IntersectionObserver(([e])=>{back.hidden=e.isIntersecting});
+  observer.observe(home);home.release=()=>observer.disconnect();
   link('Timeline',document.getElementById('event-agenda'));
   link('Event details',byName('Booking schedule')||byName('Your event')||hero);
 
@@ -169,9 +228,9 @@ function eventJourney(hero,r,d,preview){
   link('View costs',main.querySelector('.chargeSummary'));
   link('Payments & extras',byName('Payment schedule'));
   link('My documents',byName('Final documents')||byName('Documents'));
-  link('Plan my event',section,()=>{section.hidden=false});
-  if(r.released?.length)section.hidden=false;
-  const sign=byName('Sign this proposal');if(sign)link('Sign proposal',sign);
+  if(preview)link('Plan my event',section,()=>{section.hidden=false});
+  if(released)section.hidden=false;
+  if(sign)link('Sign proposal',sign);
   const change=document.getElementById('menu-choices');if(change&&document.getElementById('agreed-menu'))link('Request changes',change);
  });
 }

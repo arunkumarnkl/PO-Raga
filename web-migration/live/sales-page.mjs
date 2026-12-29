@@ -189,7 +189,7 @@ const panel=(root,title,cls)=>{const n=el(root,'section',null,cls);if(title)el(n
 const fold=(root,title)=>{const n=el(root,'details',null,'screen');el(n,'summary',title);return n};
 const grid=r=>el(r,'div',null,'grid'),p=(r,t)=>el(r,'p',t),gbp=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'}),date=v=>!v?'Date to be agreed':new Date(v).toLocaleDateString('en-GB',{dateStyle:'long'});
 const alertUser=e=>notice.textContent=e.message||String(e);
-function clear(){clearInterval(alertTimer);closeSplit();delete window.reviewEventSheet;urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.oninput=null;main.onchange=null;main.onclick=null;delete main.dataset.draft;main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
+function clear(){main.querySelector('.journeyHome')?.release?.();clearInterval(alertTimer);closeSplit();delete window.reviewEventSheet;urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.oninput=null;main.onchange=null;main.onclick=null;delete main.dataset.draft;main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
 function btn(r,t,fn,cls=''){const n=el(r,'button',t,cls);n.type='button';n.onclick=async()=>{n.disabled=true;notice.textContent='';try{await fn(n)}catch(e){alertUser(e)}finally{n.disabled=false}};return n}
 function field(root,name,obj,k,kind='text',choices=[]){
  const label=el(root,'label',name),n=el(label,kind==='area'?'textarea':kind==='select'?'select':'input');
@@ -1034,6 +1034,11 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
  }
  start.remove()
  }
+ if(!editing)root.openPart=async part=>{
+  box.open=true;await open();
+  const target=box.querySelector(part==='drinks'?'.raga-sales-drinks':'#menu-builder')||box;
+  target.scrollIntoView({block:'start'})
+ };
  if(!editing)root.openMeal=async name=>{
   box.open=true;
   await open();
@@ -1366,7 +1371,7 @@ function renderCase(r,client,back){
     const name=i?d.functions[i-1].name:d.firstFunction||d.title;
     p(portal,name+' · '+(r.released?.includes(i)?'Event Sheet released':'Event Sheet pending release'));
     if(r.write||r.canReview)btn(portal,'Event workflow · '+name,()=>window.top.location.assign('/?workspace=overview&planningEvent='+encodeURIComponent(key)),'sub');
-    if(r.write||r.canReview)btn(portal,'Event Sheet portal · '+name,()=>window.top.location.assign('/?workspace=event-sheet&section=client-portal&planningEvent='+encodeURIComponent(key)),'sub')
+    if(r.write||r.canReview)btn(portal,'Release Event Sheet · '+name,()=>window.top.location.assign('/?workspace=event-sheet&section=client-portal&planningEvent='+encodeURIComponent(key)),'sub')
    }
    p(portal,'The same invitation opens released sections. Event Sheet permissions apply.')
   }else p(portal,'After confirmation, the same invitation opens released Event Sheet sections.');
@@ -1387,10 +1392,16 @@ function renderCase(r,client,back){
     if(!d.signature&&proposalRequirements(d,true).length){
      edit(structuredClone({...d,staffBudget:r.staffBudget}),false,null,true);return
     }
-    if(!confirm(r.expires?'Replace this invitation? The previous link will stop working. Re-release linked Event Sheets for the new invitation.':'Create the client invitation and send the release email if configured?'))return;
+    if(!confirm(r.expires?'Replace this invitation? The previous link will stop working. Re-release linked Event Sheets for the new invitation.':'Create one private invitation? If email is configured the client will receive the link and code together. Check the recipient first.'))return;
     const v=await act('share');
     const block=panel(document.getElementById('salesPortal'),'Private invitation','screen');
-    p(block,'Email · '+v.delivery+'. Copy now. Send the code separately. Expires '+date(v.expires)+'.');
+    p(block,'Email · '+v.delivery+'. '+(v.message?'One private link and PIN for this booking. Verify the recipient before sharing.':'Send the code separately.')+' Expires '+date(v.expires)+'.');
+    if(v.message){
+     const text=field(block,'Client invitation · email and WhatsApp',v,'message','area');text.readOnly=true;text.rows=7;
+     for(const channel of ['email','WhatsApp'])btn(block,'Copy '+channel+' invitation',async b=>{
+      try{await navigator.clipboard.writeText(v.message);b.textContent='Copied for '+channel}catch{text.select();alertUser('Copy the selected message')}
+     },'sub')
+    }
     for(const k of ['link','code']){
      const input=field(block,k,v,k);input.readOnly=true;
      btn(block,'Copy '+k,async b=>{
@@ -1416,10 +1427,14 @@ function renderCase(r,client,back){
 }
 async function start(){
  if(client){
-  const box=panel(main,'Your private proposal');
+  const box=panel(main,'Your private event portal','portalEntry');
   if(!token){p(box,'Please open the private invitation link from Sales.');return}
   if(checkoutReturn)p(box,checkoutReturn==='cancel'?'Checkout cancelled. Enter your code to return to your proposal.':'Enter your code to verify the payment with Stripe.');
   const v={},input=field(box,'Separate access code',v,'code','password');
+  if(token.startsWith('p5-')){
+   input.inputMode='numeric';input.maxLength=5;input.autocomplete='one-time-code';
+   p(box,'Enter the five-digit code in your invitation. Keep this link for your Event Sheet, menu, tasting and payments.')
+  }
   const consent=field(box,'Play YouTube intro muted on opening, if available',{},'auto','checkbox');
   consent.onchange=()=>{autoIntro=consent.checked};
   const b=btn(box,'View proposal',async()=>{

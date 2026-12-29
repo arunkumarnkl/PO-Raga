@@ -1,3 +1,4 @@
+import {invitationText} from './portal-access.mjs';
 import {connectedGmailSender,sendConnectedGmail} from './email-accounts.mjs';
 import {productionMenuEnabled,PRODUCTION_ORIGIN} from './public/menu-staging-origin.mjs';
 import {sha256Hex} from './auth.mjs';
@@ -32,7 +33,9 @@ export async function notifyRelease(env,origin,event,transport={sender:connected
    else if(/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(d.email)&&/^[\w-]+$/.test(d.inviteToken||'')&&/^[\w-]+$/.test(row.id)){
     const title=menu?'Your updated Event Sheet is ready':kind==='approveChange'?'Please review your booking amendment':d.signature?'Your event portal link has changed':'Your proposal is ready for review';
     const url=PRODUCTION_ORIGIN+'/proposal#'+row.id+'/'+d.inviteToken;
-    await transport.send(env,{expectedSender:sender,to:d.email,cc:'',replyTo:'',subject:'Ragasaan · '+title,body:title+'.\n\nOpen your private event portal to review the details.\n'+url+'\n\nUse the access code provided separately by your event team. Please keep your invitation private.\n\nRagasaan'});
+    const access=!menu&&kind==='share'?await invitationText(env,row,PRODUCTION_ORIGIN):'';
+    const intro=access?'Hello '+d.client+',\n\n'+title+'.\n\n'+access+'\n\nRagasaan':'';
+    await transport.send(env,{expectedSender:sender,to:d.email,cc:'',replyTo:'',subject:'Ragasaan · '+title,body:intro||title+'.\n\nOpen your private event portal to review the details.\n'+url+'\n\nUse the access code provided separately by your event team. Please keep your invitation private.\n\nRagasaan'});
     state='Submitted'
    }
   }catch{state='Failed'}

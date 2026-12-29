@@ -5,8 +5,9 @@ import {DRAFT_KIND} from '../menu-approval-lock.mjs';
 import {manageClientReview} from '../menu-client-review.mjs';
 import {PRODUCTION_ORIGIN as origin} from '../public/menu-staging-origin.mjs';
 
-export async function journey(){
+export async function journey(short=false){
  const {env,db,api,data}=fixture();
+ if(short)env.AUTH_RATE_SECRET='test-only-'.repeat(5);
  Object.assign(env,{MENU_PRODUCTION_ORIGIN:origin,MENU_PRODUCTION_ENABLED:'yes',MENU_CLIENT_REVIEW_ENABLED:'yes'});
  const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
  db.exec(`CREATE TABLE weekly_planning_state(singleton INTEGER PRIMARY KEY,payload TEXT,revision INTEGER);
@@ -27,7 +28,7 @@ export async function journey(){
  const manage=(x,canEditPlanning=true)=>manageClientReview(new Request(origin+'/api/ops/client-review/e1',{method:'POST',body:JSON.stringify(x)}),env.DB,'e1','planner',{authorizedPlanningRevision:7,canEditPlanning});
  const created=await (await manage({action:'create',sheetRevision:3,menuRevision:4,sharePortal:true})).json();
  if(!created.proposal)throw Error(created.error||'Missing offer');
- const publish={action:'publish-proposal',binding:created.proposal.binding,token:new URL(created.url).hash.slice(1),confirm:true};
+ const publish={action:'publish-proposal',binding:created.proposal.binding,token:created.releaseToken||new URL(created.url).hash.slice(1),confirm:true};
  const client=async(extra={})=>salesRoute(new Request(origin+'/proposal',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action:'eventReview',index:0,review:{action:'view'},id,code,token,...extra})}),env);
  return {client,manage,publish,db,env,code,api,id,link:link.replace('https://example.test',origin)}
 }
