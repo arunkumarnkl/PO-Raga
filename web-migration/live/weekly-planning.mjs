@@ -487,6 +487,8 @@ function cleanVenueProfile(r,fields,previous={}){
  const shortCode=suppliedCode===previous.shortCode&&suppliedCode.length===3?'':suppliedCode;
  if(shortCode&&!/^[A-Z]{4}$/.test(shortCode))bad("Enter four letters for the venue code.");
  const travel={};
+ const wasteManagement=r.wasteManagement??previous.wasteManagement??"";
+ if(!["","By venue","To arrange"].includes(wasteManagement))bad("Choose By venue or To arrange for waste management.");
  const area=r.transportArea??previous.transportArea;
  if(area){if(!["local","outside"].includes(area))bad("Check staff transport area.");travel.transportArea=area;}
  for(const [k,max] of [["standingCapacity",10000],["sittingCapacity",10000],["travelMiles",2000],["travelMinutes",1440]]){
@@ -495,7 +497,7 @@ function cleanVenueProfile(r,fields,previous={}){
   if(!Number.isFinite(v)||v<0||v>max||k==="travelMinutes"&&!Number.isInteger(v))bad("Check one-way distance and minutes.");
   travel[k]=v;
  }
- return {...travel,...(shortCode?{shortCode}:{}),
+ return {...travel,...(wasteManagement?{wasteManagement}:{}),...(shortCode?{shortCode}:{}),
   ...(Object.hasOwn(r,"address")||Object.hasOwn(previous,"address")?{address:txt(r.address??previous.address,350)}:{}),
   ...(r.contactDetails!==undefined||previous.contactDetails!==undefined?{contactDetails:Object.fromEntries(Object.entries(dict(r.contactDetails??previous.contactDetails)).map(([k,v])=>venueContactField(k)?[k,txt(v,350)]:bad("Invalid venue contact field.")))}:{}),
   ...(previous?.name?{name:previous.name}:{}),
