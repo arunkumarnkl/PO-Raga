@@ -1,3 +1,4 @@
+import {installTableLayouts} from "./public/table-layouts.mjs";
 import {installViewDensity} from "./public/view-density.mjs";
 import {compactFields} from "./compact-fields.mjs";
 import {eventSearch} from './public/event-search.mjs';
@@ -160,7 +161,7 @@ function __name(fn){return fn}
 const attachEventSearch=(${eventSearch.toString()});
 const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog'),form=$('form');
 const client=location.pathname==='/tasting',hours=['13:00','15:00','17:00','19:00'],names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-if(!client)(${installViewDensity.toString()})(document.querySelector('header'));
+if(!client)(${installViewDensity.toString()})(document.querySelector('header'));if(!client)(${installTableLayouts.toString()})();
 let data,week,key=new URLSearchParams(location.search).get('key')||'',port,csrf,list=false,working=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const add=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);

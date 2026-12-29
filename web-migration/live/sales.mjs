@@ -395,8 +395,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const result=await sql('INSERT OR IGNORE INTO sales_venue_rates VALUES(?,?,?,?,?)',venueId,x.rev+1,actor,now(),data).run();
    check(result.meta.changes,'Rates changed. Refresh first.',409);return res({ok:true})
   }
-  const flow=pipeline&&!client&&['pipeline','allocate','timeline','journal','share','save','open'].includes(action)?await pipelineTools({db,sql,all,check,actor,session,profileFor,assigned,manager,planner,finance,director,admin,sales,res,now,ready}):null;
-  if(flow&&['pipeline','allocate','timeline','journal'].includes(action))return await flow.run(x);
+  const flow=pipeline&&!client&&['pipeline','deletedSales','deleteSale','restoreSale','allocate','timeline','journal','share','save','open'].includes(action)?await pipelineTools({db,sql,all,check,actor,session,profileFor,assigned,manager,planner,finance,director,admin,sales,res,now,ready}):null;
+  if(flow&&['pipeline','deletedSales','deleteSale','restoreSale','allocate','timeline','journal'].includes(action))return await flow.run(x);
   if(!client&&action==='linkedBooking'&&(reviewer||sales)){
    const event=str(x.eventId,64);
    const found=await all("SELECT id,owner,event_id FROM sales_cases WHERE stage='Confirmed' AND (event_id=? OR EXISTS(SELECT 1 FROM json_each(data,'$.planningIds') WHERE value=?)) LIMIT 2",event,event);
@@ -413,7 +413,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     +coalesce((SELECT sum(json_extract(a.value,'$.quote.amount')) FROM json_each(s.data,'$.requests') a WHERE json_extract(a.value,'$.quote.status')='accepted'),0) agreed
     FROM sales_cases s,json_each(s.data,'$.requests') q WHERE s.stage IN ('Confirmed','Signed') AND json_type(q.value,'$.change')='object' AND json_extract(q.value,'$.quote.status')='reviewed'
     ORDER BY date,submitted`):[];
-   const rows=await all("SELECT id,stage,rev,updated,json_extract(data,'$.lead.last') last,json_extract(data,'$.shortCode') shortCode,json_extract(data,'$.venue') venue,json_extract(data,'$.lead.status') booking,json_extract(data,'$.lead.source') source,json_extract(data,'$.schedule[0].amount') deposit,json_extract(data,'$.approval.at') approvedAt,(SELECT coalesce(sum(amount),0) FROM sales_receipts WHERE case_id=sales_cases.id) paid,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE owner=? OR ?=1 OR (?=1 AND stage IN ('Signed','Confirmed')) OR (stage='Confirmed' AND (event_id IN (SELECT value FROM json_each(?)) OR ?=1)) ORDER BY updated DESC LIMIT 500",actor,admin||finance||supervisor?1:0,director?1:0,JSON.stringify([...assigned]),manager?1:0);
+   const rows=await all("SELECT id,stage,rev,updated,json_extract(data,'$.lead.last') last,json_extract(data,'$.shortCode') shortCode,json_extract(data,'$.venue') venue,json_extract(data,'$.lead.status') booking,json_extract(data,'$.lead.source') source,json_extract(data,'$.schedule[0].amount') deposit,json_extract(data,'$.approval.at') approvedAt,(SELECT coalesce(sum(amount),0) FROM sales_receipts WHERE case_id=sales_cases.id) paid,(SELECT count(*) FROM json_each(sales_cases.data,'$.requests') AS req WHERE json_extract(req.value,'$.reply') IS NULL) AS unanswered,json_extract(data,'$.title') title,json_extract(data,'$.client') client,json_extract(data,'$.date') date,json_extract(data,'$.follow') follow,json_extract(data,'$.profile.display_name') rep FROM sales_cases WHERE stage<>'Deleted' AND (owner=? OR ?=1 OR (?=1 AND stage IN ('Signed','Confirmed')) OR (stage='Confirmed' AND (event_id IN (SELECT value FROM json_each(?)) OR ?=1))) ORDER BY updated DESC LIMIT 500",actor,admin||finance||supervisor?1:0,director?1:0,JSON.stringify([...assigned]),manager?1:0);
    for(const row of rows){row.bookingCode=proposalCode({...row,lead:{last:row.last}});delete row.last}
    if(accountsEnabled&&rows.length){
     const adjustments=await all("SELECT substr(account,3) id,sum(json_extract(detail,'$.amount')) amount FROM event_account_entries WHERE action IN ('Payment','Refund') AND account IN (SELECT 's:'||value FROM json_each(?)) GROUP BY account",JSON.stringify(rows.map(r=>r.id)));
@@ -427,6 +427,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,rows,inbox,pipeline,costing,canManageRates:!!supervisor,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
   }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
+  check(row?.stage!=='Deleted','Record unavailable',404);
   if(client){
    const token=str(x.token,70),code=str(x.code,50);
    const ok=row?.invitation&&row.expires>now()&&(row.invitation.startsWith('p5.')?

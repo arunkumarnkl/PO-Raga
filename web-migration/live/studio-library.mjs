@@ -1,3 +1,4 @@
+import {importIssue,isOptOut} from './public/crm-import.mjs';
 import {promotions} from './promotions.mjs';
 import {seed} from './food-seed.mjs';
 import {getMailTemplates} from './mail-templates.mjs';
@@ -36,6 +37,13 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
  'CREATE TABLE IF NOT EXISTS studio_consent(contact TEXT,status TEXT,evidence TEXT,at INTEGER,actor TEXT)'
  ])await db.prepare(q).run();
  if(!post){
+  if(op==='crmHistory'){
+   const history=await all(`SELECT json_extract(r.data,'$.file') file,coalesce(u.username,r.actor) actor,max(json_extract(r.data,'$.at')) at,
+    count(*) parts,max(json_extract(r.data,'$.parts')) expected,sum(json_extract(r.data,'$.added')) added,sum(json_extract(r.data,'$.suppressed')) suppressed,
+    CASE WHEN count(*)=max(json_extract(r.data,'$.parts')) THEN max(json_extract(r.data,'$.total')) ELSE sum(json_extract(r.data,'$.attempted')) END -sum(json_extract(r.data,'$.added'))-sum(json_extract(r.data,'$.suppressed')) skipped
+    FROM studio_records r LEFT JOIN auth_users u ON u.id=r.actor WHERE r.kind='crm-import' GROUP BY r.actor,json_extract(r.data,'$.job') ORDER BY at DESC LIMIT 100`);
+   return json({history})
+  }
   if(op==='picture'){
    const r=await sql('SELECT picture FROM studio_images WHERE id=?',u.searchParams.get('id')).first();
    const file=r&&await env.EVENT_LOGOS.get(r.picture);if(!file)return fault(404,'NOT_FOUND');
@@ -48,7 +56,7 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
   const rows=(await all('SELECT id,data,rev FROM studio_records WHERE kind=? ORDER BY rowid DESC',op)).map(r=>({...JSON.parse(r.data),id:r.id,rev:r.rev}));
   if(op==='crm'&&await sql("SELECT 1 FROM sqlite_master WHERE name='sales_cases'").first()){
    const known=new Set(rows.map(r=>r.email.toLowerCase()));
-   const leads=await all("SELECT json_extract(data,'$.email') email,json_extract(data,'$.client') name,coalesce(nullif(json_extract(data,'$.phone'),''),json_extract(data,'$.lead.mobile')) phone FROM sales_cases ORDER BY updated DESC");
+   const leads=await all("SELECT json_extract(data,'$.email') email,json_extract(data,'$.client') name,coalesce(nullif(json_extract(data,'$.phone'),''),json_extract(data,'$.lead.mobile')) phone FROM sales_cases WHERE stage<>'Deleted' ORDER BY updated DESC");
    for(const r of leads){
     const key=r.email?.trim().toLowerCase();
     if(!key||known.has(key))continue;
@@ -98,6 +106,32 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
   if(['welcome','staffing','po'].includes(id))return invalid();
   const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message,...(x.promotion===true?{promotion:true}:{})}),crypto.randomUUID(),who,x.rev||'').run();
   return out.meta.changes?json({ok:true}):fault(409,'REVISION_CONFLICT')
+ }
+ if(op==='crmImport'){
+  const {job,file,part,parts,total,rows}=x;
+  if(!text(job,36)||!/^([a-f0-9-]{36})$/.test(job)||!text(file,160)||!file||![part,parts,total].every(Number.isInteger)||part<0||part>=parts||total>20000||total<1||parts>Math.ceil(total/40)||!Array.isArray(rows)||!rows.length||rows.length>40||part*40+rows.length>total)return invalid();
+  const batch=[],seen=new Set(),inserts=[],updates=[];
+  for(const r of rows){
+   if(importIssue(r)||r.status==='Granted'&&x.verified!==true)return invalid();
+   const {name,email,phone,status,evidence,notes}=r,id=email.toLowerCase(),rev=crypto.randomUUID();
+   if(seen.has(id))return invalid();seen.add(id);
+   if(r.rev){
+    if(!isOptOut(status)||!text(r.rev,80))return invalid();
+    batch.push(sql("UPDATE studio_records SET data=json_set(data,'$.status',?,'$.evidence',?),actor=?,rev=? WHERE kind='crm' AND id=? AND rev=? AND json_extract(data,'$.status') NOT IN ('Declined','Withdrawn')",status,evidence,who,rev,id,r.rev));
+    updates.push(rev)
+   }else{
+    batch.push(sql("INSERT OR IGNORE INTO studio_records SELECT 'crm',?,?,?,? WHERE ?!='Granted' OR NOT EXISTS(SELECT 1 FROM studio_consent WHERE contact=? AND status IN ('Declined','Withdrawn'))",id,JSON.stringify({name,email,phone,status,evidence,notes}),rev,who,status,id));
+    inserts.push(rev)
+   }
+   batch.push(sql("INSERT INTO studio_consent SELECT ?,?,?,unixepoch(),? WHERE changes()=1",id,status,evidence,who))
+  }
+  const key=job+':'+part;
+  batch.push(sql(`INSERT INTO studio_records SELECT 'crm-import',?,json_object('job',?,'file',?,'part',?,'parts',?,'total',?,'at',unixepoch(),'attempted',?,
+    'added',(SELECT count(*) FROM studio_records WHERE kind='crm' AND rev IN (SELECT value FROM json_each(?))),
+    'suppressed',(SELECT count(*) FROM studio_records WHERE kind='crm' AND rev IN (SELECT value FROM json_each(?)))),?,?`,key,job,file,part,parts,total,rows.length,JSON.stringify(inserts),JSON.stringify(updates),crypto.randomUUID(),who));
+  await db.batch(batch);
+  const counts=await sql("SELECT data FROM studio_records WHERE kind='crm-import' AND id=?",key).first();
+  return json(JSON.parse(counts.data))
  }
  if(op==='crm'){
   if(!Array.isArray(x.rows)||!x.rows.length||x.rows.length>40)return invalid();

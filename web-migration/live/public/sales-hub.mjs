@@ -117,6 +117,15 @@ export function installSales({call,profile,show,root}){
     if(sales)button(top,'Gallery',()=>go(page,{path:'/api/sales?gallery=1'}))
    }
    if(admin&&page==='Client CRM')button(top,'Manage contacts · Import / Export',()=>library('crm'));
+   if((manage||sales)&&['Enquiries','My leads','Proposals'].includes(page))button(top,'Deleted items',async()=>{
+    const d=drawer('Deleted enquiries & proposals'),result=await api('deletedSales');
+    add(d,'p','Restoring a proposal returns it to Draft. Previous invitation links stay disabled.');
+    if(!result.rows.length)add(d,'p','No deleted records.');
+    for(const r of result.rows){
+     const line=add(d,'div','','shTop');add(line,'span',[ref(r),r.client,r.title,date(r.updated)].filter(Boolean).join(' · '));
+     button(line,'Restore',async()=>{if(!confirm('Restore '+ref(r)+'?'))return;await api('restoreSale',{id:r.id,rev:r.rev,confirm:true});await refresh()})
+    }
+   });
    button(top,'Refresh',refresh);
    const board=add(root,'div','','shBody');
    function drawer(title){
@@ -172,6 +181,12 @@ export function installSales({call,profile,show,root}){
    async function details(r){
     const d=drawer(r.client);add(d,'p',ref(r)+' · '+r.title+' · '+stage(r));add(d,'p',[r.email,r.phone,r.rep||'Unassigned'].filter(Boolean).join(' · '));
     button(d,'Open proposal',()=>workspace(r),'active');
+    if(!r.event_id&&['Enquiry','Draft','Shared','Viewed','Changes requested'].includes(r.stage)&&(manage||sales&&r.owner===actor&&['Enquiry','Draft'].includes(r.stage))){
+     button(d,r.stage==='Enquiry'?'Delete enquiry':'Delete proposal',async()=>{
+      if(!confirm('Move '+ref(r)+' · '+r.client+' and its sales history to Deleted items? This disables shared links. You can restore the record.'))return;
+      await api('deleteSale',{id:r.id,rev:r.rev,confirm:true});await refresh()
+     })
+    }
     if(sales&&r.owner&&open(r)&&r.stage!=='Signed')button(d,'Edit proposal',()=>workspace(r,true));
     if(assign&&open(r)&&r.stage!=='Signed')button(d,'Assign',()=>alloc([r]));
     if(p.tastingAccess)button(d,'Tasting',()=>go('Food tastings',{key:'s:'+r.id}));

@@ -41,3 +41,10 @@ dialog.stLib button{margin:3px;white-space:normal;height:auto;overflow-wrap:anyw
 .stLib .stNotice{color:#7c361e;background:#fbefd7;padding:10px;position:sticky;top:0;z-index:2}
 .stLib .stNotice:empty{display:none}
 .stLib .stScroll>button{width:96%;text-align:left}
+.stLib .crmMap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:5px 10px}
+.stLib .crmReview{margin:8px 0;padding:10px}
+.stLib .crmReview .stScroll{max-height:32vh}
+.stLib .crmReview p{margin:4px 0;padding:4px;border-bottom:1px solid #ede6cf}
+.stLib .crmReview label:has(input[type=checkbox]){display:flex;gap:6px;align-items:center}
+.stLib .crmReview input[type=checkbox]{width:20px;height:20px;flex:none}
+.stLib .crmReview select{padding:6px;font-size:14px}

@@ -80,6 +80,38 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
   return review.savings
  };
  async function run(x){
+  if(x.action==='deletedSales'){
+   check(manage||sales,'Sales access required',403);
+   const rows=await all(`SELECT id,rowid number,rev,updated,json_extract(data,'$.client') client,json_extract(data,'$.title') title
+    FROM sales_cases WHERE stage='Deleted' AND (?=1 OR owner=?) ORDER BY updated DESC`,+manage,actor);
+   return res({rows})
+  }
+  if(x.action==='deleteSale'||x.action==='restoreSale'){
+   const row=await sql('SELECT * FROM sales_cases WHERE id=?',x.id||'').first(),restore=x.action==='restoreSale';
+   check(row&&(manage||sales&&row.owner===actor),'Not assigned',403);
+   check(row.rev===x.rev&&x.confirm===true,'Refresh and confirm the current record.',409);
+   const d=JSON.parse(row.data);
+   check(!row.event_id&&!d.signature&&!d.planningIds?.length,'Linked or signed bookings must be retained.',409);
+   const at=now();
+   if(restore){
+    check(row.stage==='Deleted','Record is no longer in the bin.',409);
+    const prior=await sql("SELECT detail FROM sales_journal WHERE lead=? AND rev=? AND kind='Deleted'",row.id,row.rev).first();
+    check(prior,'Deletion history not found.',409);
+    const stage=prior.detail==='Enquiry'?'Enquiry':'Draft';
+    await batch([sql("UPDATE sales_cases SET stage=?,updated=?,rev=rev+1 WHERE id=? AND rev=? AND stage='Deleted'",stage,at,row.id,row.rev),guard(),record(row.id,row.rev+1,'Restored',stage,'',at)])
+   }else{
+    check(['Enquiry','Draft','Shared','Viewed','Changes requested'].includes(row.stage),'Only enquiries and unsigned proposals can be moved to the bin.',409);
+    check(manage||!row.invitation&&['Enquiry','Draft'].includes(row.stage),'Ask a manager to remove a shared proposal.',403);
+    const tables=new Set((await all("SELECT name FROM sqlite_master WHERE type='table'")).map(r=>r.name));
+    const guards=["NOT EXISTS(SELECT 1 FROM sales_receipts WHERE case_id=sales_cases.id)","NOT EXISTS(SELECT 1 FROM sales_checkout WHERE case_id=sales_cases.id)"];
+    if(tables.has('event_account_entries'))guards.push("NOT EXISTS(SELECT 1 FROM event_account_entries WHERE account='s:'||sales_cases.id)");
+    if(tables.has('tasting_state'))guards.push("NOT EXISTS(SELECT 1 FROM tasting_state WHERE json_extract(value,'$.key')='s:'||sales_cases.id)");
+    const safe=guards.join(' AND ');
+    check(await sql('SELECT 1 FROM sales_cases WHERE id=? AND '+safe,row.id).first(),'This record has finance or tasting history and cannot be deleted.',409);
+    await batch([sql("UPDATE sales_cases SET stage='Deleted',rev=rev+1,updated=?,invitation=NULL,expires=NULL,data=json_remove(data,'$.inviteToken') WHERE id=? AND rev=? AND event_id IS NULL AND "+safe,at,row.id,row.rev),guard(),record(row.id,row.rev+1,'Deleted',row.stage,'',at)])
+   }
+   return res({ok:true})
+  }
   if(x.action==='pipeline'){
    if(!manage&&!sales&&!planner&&!manager&&!finance)return res({legacy:true});
    const rows=await all(`SELECT s.id,s.rowid number,s.rev,s.stage,s.updated,s.owner,s.event_id,
@@ -98,7 +130,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
     (SELECT detail FROM sales_journal WHERE lead=s.id AND kind IN ('Lost','Reopened') ORDER BY seq DESC LIMIT 1) loss,
     (SELECT detail FROM sales_journal WHERE lead=s.id AND kind='Checklist' ORDER BY seq DESC LIMIT 1) checklist,
     (SELECT due FROM sales_journal WHERE lead=s.id AND kind IN ('Assigned','Call','Email','Appointment','Follow-up') ORDER BY seq DESC LIMIT 1) due
-    FROM sales_cases s WHERE ?=1 OR owner=? OR (stage='Confirmed' AND (?=1 OR event_id IN(SELECT value FROM json_each(?)))) ORDER BY updated DESC`,+(manage||finance&&!sales&&!manager&&!planner),sales?actor:'~none',+!!manager,JSON.stringify([...assigned]));
+    FROM sales_cases s WHERE stage<>'Deleted' AND (?=1 OR owner=? OR (stage='Confirmed' AND (?=1 OR event_id IN(SELECT value FROM json_each(?))))) ORDER BY updated DESC`,+(manage||finance&&!sales&&!manager&&!planner),sales?actor:'~none',+!!manager,JSON.stringify([...assigned]));
    if((sales||finance||director)&&rows.length&&await sql("SELECT 1 FROM sqlite_master WHERE name='sales_receipts'").first()){
     const payments=new Map((await all("SELECT case_id,sum(amount) paid FROM sales_receipts GROUP BY case_id")).map(r=>[r.case_id,r.paid]));
     for(const r of rows)r.payment=r.amount>0?(payments.get(r.id)||0)>=r.amount?'Paid':payments.get(r.id)>0?'Part paid':'Unpaid':'';
@@ -123,7 +155,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    await batch(ops);return res({ok:true})
   }
   const row=await sql('SELECT * FROM sales_cases WHERE id=?',x.id||'').first();
-  check(row&&canRead(row),'Access denied',403);
+  check(row&&row.stage!=='Deleted'&&canRead(row),'Access denied',403);
   const d=JSON.parse(row.data);
   if(x.action==='timeline'){
    const entries=await all('SELECT j.kind,j.detail,j.stamp,j.due,j.rev,u.username FROM sales_journal j LEFT JOIN auth_users u ON u.id=j.actor WHERE lead=? ORDER BY seq DESC LIMIT 150',row.id);

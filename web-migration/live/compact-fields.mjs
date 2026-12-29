@@ -110,4 +110,25 @@ export const compactFields=String.raw`
  }
 }
 @media print{#raga-density{display:none!important}}
+@media screen {
+ @layer ragaFields {
+  .rg-custom .rg-off{display:none!important}
+  .rg-custom thead th{cursor:context-menu}
+  .rg-custom thead th:after{content:"";float:right;width:3px;height:12px;margin:1px -3px 0 2px;background:#b5954c80;cursor:col-resize}
+  #raga-columns{border:1px solid #b79655!important;border-radius:5px;color:#15433a!important;background:#fff9e9!important;width:auto!important;padding:4px 8px!important;font-size:12px!important;min-height:30px}
+  .rg-layout{width:min(410px,95vw)!important;max-height:90dvh;box-sizing:border-box;padding:14px;border:1px solid #b39954;border-radius:9px;color:#17463b;background:white;margin:auto;font:14px/1.4 system-ui}
+  .rg-layout::backdrop{background:#092d2880}
+  .rg-layout h3{margin:5px 0 12px}
+  .rg-layout>select{width:100%!important}
+  .rg-layout button{background:#f9efd3;color:#173e36;border:1px solid #cab67c;border-radius:5px;padding:6px 9px;margin:4px 4px 0 0}
+  .rg-layout .rg-list{max-height:45dvh;overflow:auto}
+  .rg-list>div,.rg-list label{display:flex;align-items:center;gap:7px}
+  .rg-list>div{justify-content:space-between;border-bottom:1px solid #e3dccb;padding:4px 0}
+  .rg-list input[type=checkbox]{width:18px!important;height:18px!important;accent-color:#175143}
+  .rg-list input[type=number]{width:76px!important}
+  .rg-close{float:right}
+  .rg-layout .rg-save{width:100%;color:white;background:#165043}
+ }
+}
+@media print{#raga-columns,.rg-layout{display:none!important}}
 `;

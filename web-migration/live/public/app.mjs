@@ -66,6 +66,7 @@ const $=id=>document.getElementById(id);
   scan(root);new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)scan(node);}).observe(root,{childList:true,subtree:true});
  }
  installWorkspaceHelp($('workspace'));
+import {installTableLayouts} from './table-layouts.mjs';
 import {installViewDensity} from './view-density.mjs';
 installViewDensity($("ops-user-menu").parentElement,$("ops-user-menu"));
 const topbar=$("ops-topbar");new ResizeObserver(()=>topbar.parentElement.style.setProperty("--ops-header-height",topbar.offsetHeight+"px")).observe(topbar);
@@ -368,7 +369,7 @@ function setCompanyLogo(value){
   }catch{/* Keep the safe fallback if logo pixels are unavailable. */}
  };image.src=companyLogo;
 }
-function show(id){if(id==="login")void refreshPinLogin();if(id==="workspace")void refreshPinSettings();for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){resetWarehouseAlert();companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
+function show(id){if(id==="login"){window.ragaLayoutCleanup?.();void refreshPinLogin();}if(id==="workspace")void refreshPinSettings();for(const view of viewIds)$(view).hidden=view!==id;$("workspace-nav").hidden=id!=="workspace";document.body.classList.toggle("ops-unified",id==="workspace");if(id!=="workspace"){resetWarehouseAlert();companyLogo=null;document.documentElement.style.removeProperty("--brand-logo-gold");}paintCompanyLogo();}
 async function call(path,method="GET",data=null,extra={},signal){
  // Share only overlapping identical workspace reads. Writes invalidate the
  // group before dispatch; completed results never persist as a cache.
@@ -657,7 +658,7 @@ async function returnToSelectedPlanningEvent(){
 }
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
+ if(!profile.mustReset)installTableLayouts();if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
  if($("studio-library"))$("studio-library").hidden=profile.role!=="Admin";
  $("who").textContent=label;salesHub?.sync();
  if(profile.tastingAccess){

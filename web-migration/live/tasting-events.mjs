@@ -17,7 +17,7 @@ export function choices(d,s,snapshot){
 export async function tastingEvents(db,access,selected){
  const {session,client,sales,planner}=access;
  const data=JSON.parse((await db.prepare('SELECT payload FROM weekly_planning_state WHERE singleton=1').first())?.payload||'{}');
- const events=data.events||[],cases=(await db.prepare("SELECT id,owner,stage,event_id,data FROM sales_cases").all()).results;
+ const events=data.events||[],cases=(await db.prepare("SELECT id,owner,stage,event_id,data FROM sales_cases WHERE stage<>'Deleted'").all()).results;
  const {contacts=[],venues=[]}=await loadLookupMasters(db);
  const sources=[],busy={};
  const warn=date=>{if(date)busy[date]=(busy[date]||0)+1};

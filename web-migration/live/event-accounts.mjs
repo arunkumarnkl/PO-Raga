@@ -23,7 +23,7 @@ export async function accounts(db,session,role,selected='',sales=false){
  const [planning,masters]=await Promise.all([db.prepare('SELECT payload,revision FROM weekly_planning_state WHERE singleton=1').first(),loadLookupMasters(db)]);
  const plan=json(planning?.payload),events=plan.events||[],indexed=new Map(events.map(e=>[e.id,e]));
  const allowed=e=>!!(planner&&e?.plannerId&&e.plannerId===session.planner_contact_id);
- const links=await read(db,"SELECT id,event_id,owner,stage,rev,json_extract(data,'$.planningIds') children FROM sales_cases");
+ const links=await read(db,"SELECT id,event_id,owner,stage,rev,json_extract(data,'$.planningIds') children FROM sales_cases WHERE stage<>'Deleted'");
  // Leave historical entries untouched. Suppress archived bookings only from the active list.
  const removed=new Set((await read(db,"SELECT DISTINCT a.event_id FROM ops_operations_audit a WHERE a.record_type='event-removal' AND a.action='archived' AND json_extract(a.payload,'$.scope')='event' AND NOT EXISTS(SELECT 1 FROM ops_operations_audit r WHERE r.record_type=a.record_type AND r.record_id=a.record_id AND r.action='restored')")).map(x=>x.event_id));
  for(const c of links){

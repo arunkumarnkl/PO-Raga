@@ -1,3 +1,4 @@
+import {crmImport} from './crm-import.mjs';
 import {mountEventSelector} from './event-search.mjs';
 export function openLibrary(call,drinks=false,tab="media"){
  const api='/api/studio-library',read=op=>call(api+'?op='+op),post=data=>call(api,'POST',data);
@@ -7,7 +8,7 @@ export function openLibrary(call,drinks=false,tab="media"){
  function btn(p,s,f,cl=''){const n=add(p,'button',s,cl);n.type='button';n.onclick=async()=>{n.disabled=true;note.textContent='';try{await f()}catch(e){note.textContent=e.message}finally{n.disabled=false}};return n}
  function field(p,s,v='',type='text'){
   const l=add(p,'label',s),n=add(l,Array.isArray(type)?'select':type==='area'?'textarea':'input');
-  if(Array.isArray(type))for(const x of type)n.add(new Option(x,x));
+  if(Array.isArray(type))for(const x of type)n.add(Array.isArray(x)?new Option(x[1],x[0]):new Option(x,x));
   else if(type==='area')n.rows=6;else n.type=type;
   n.value=v;return n
  }
@@ -118,30 +119,7 @@ export function openLibrary(call,drinks=false,tab="media"){
   function download(blob,ext){const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='Ragasaan-contacts.'+ext;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)}
   btn(actions,'Export CSV',()=>download(new Blob(['\uFEFF',values.map(row=>row.map(v=>'"'+(/^\s*[=@+\-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}),'csv'));
   btn(actions,'Export Excel',()=>download(workbook(values),'xlsx'));
-  const file=field(actions,'Import Excel or CSV · first sheet · '+keys.join(', '),'','file');file.accept='.csv,.xlsx';
-  btn(actions,'Preview import',async()=>{
-   if(!file.files.length)throw Error('Choose a file first.');
-   await import('./planning-import.mjs');
-   const [head,...data]=(await globalThis.WeeklyImport.load(file.files[0]))[0].rows;
-   const cols=head.map(k=>String(k).trim().toLowerCase());
-   if(!cols.includes('name')||!cols.includes('email'))throw Error('Include name and email column headings.');
-   const seen=new Set(rows.map(x=>x.email.toLowerCase())),pending=[];
-   for(const record of data){
-    const r=Object.fromEntries(keys.map(k=>[k,String(record[cols.indexOf(k)]??'').trim()]));
-    r.status=statuses.find(s=>s.toLowerCase()===r.status.toLowerCase())||'Unknown';
-    const id=r.email.toLowerCase();
-    if(!r.name||!/^\S+@\S+\.\S+$/.test(id)||seen.has(id)||r.status==='Granted'&&!r.evidence||keys.some((k,i)=>r[k].length>[150,254,50,12,500,2000][i]))continue;
-    seen.add(id);pending.push(r)
-   }
-   b.replaceChildren();add(b,'p',pending.length+' new · '+(data.length-pending.length)+' skipped (duplicates, invalid rows or missing evidence). Existing records are unchanged.');
-   if(!pending.length)return;
-   btn(b,'Confirm import',async()=>{
-    let n=0;
-    for(let i=0;i<pending.length;i+=40){if(!p.isConnected)return;n+=(await post({op:'crm',rows:pending.slice(i,i+40)})).saved;note.textContent=n+' added'}
-    await crm();note.textContent=n+' contacts imported.'
-   },'lmActive');
-   const preview=add(b,'div','','stScroll');for(const r of pending)add(preview,'p',[r.name,r.email,r.status,r.evidence].join(' · '))
-  })
+  crmImport({actions,host:p,rows,add,btn,field,read,post,note,crm});
  }
  async function marketing(){
   const p=start('Promotional email'),[cfg,templates,crm]=await Promise.all([post({op:'promoStatus'}),read('templates'),read('crm')]);
