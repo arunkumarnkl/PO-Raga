@@ -1,3 +1,4 @@
+import {compactFields} from "./compact-fields.mjs";
 import {eventSearch} from './public/event-search.mjs';
 // Client windows call the invitation page over a private channel. No invitation
 // credentials in the calendar URL, storage, server logs or payment redirect.
@@ -147,7 +148,7 @@ header{padding-block:14px}h1{font-size:31px}.bar{margin:13px 0}.bar h2{font-size
 .eventSearch .eventResults .eventChoice,#workspace #takeaway-page .eventSearch .eventResults button.eventChoice{display:block;width:max-content!important;max-width:none!important;text-align:left!important;padding:7px!important;margin:0!important;border:1px solid #d6c69b!important;border-radius:3px!important;background:white!important;color:#154336!important;font-size:13px;overflow-wrap:anywhere;white-space:nowrap!important;height:auto!important}
 .eventSearch .eventChoice small{display:block;font-weight:400}
 .eventSearch .eventResults button.eventChoice:is(:hover,.picked),#workspace #takeaway-page .eventSearch .eventResults button.eventChoice:is(:hover,.picked){background:#fff1cc!important}
-</style>
+${compactFields}</style>
 <header><div><small>R A G A S A A N　 /　 Dining</small><h1>Food tastings</h1></div><div class="push flex" id="actions"></div></header>
 <div role="alert" id="alert"></div><main>Loading calendar…</main>
 <dialog><div class="flex"><h2 id="title"></h2><button id="close" class="push" aria-label="Close">×</button></div><div id="error" role="alert"></div><form></form></dialog>
