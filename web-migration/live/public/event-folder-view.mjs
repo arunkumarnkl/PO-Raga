@@ -1,5 +1,5 @@
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
-// Defaults follow the authenticated Planning role, not the previous browser user.
+const refs=e=>[e.no,e.bookingCode,e.importRef,e.brideName,e.groomName,e.title,e.date,String(e.date||"").split("-").reverse().join("/")];
 export function defaultEventPlanningView(role){return role==="Planner"?"folder":"planning";}
 export function renderEventFolder({folderSearch,folderEventId,folderYear="",folderMonth="",calendarYear=new Date().getFullYear(),state,E,chooseFolder,html,button,dateText,cfg,role,editOwn,canCCLG,canEditEvent,nameOf}){
  const q=folderSearch.trim().toLowerCase();
@@ -7,7 +7,7 @@ export function renderEventFolder({folderSearch,folderEventId,folderYear="",fold
  const years=[...new Set([String(calendarYear+1),String(calendarYear),String(calendarYear-1),...all.map(e=>e.date.slice(0,4)),...(folderYear?[folderYear]:[])])].sort((a,b)=>b.localeCompare(a));
  const months=Array.from({length:12},(_,i)=>String(i+1).padStart(2,"0"));
  const monthName=m=>new Intl.DateTimeFormat("en-GB",{month:"long",timeZone:"UTC"}).format(E.parseDay("2000-"+m+"-01"));
- const visible=all.filter(e=>(!folderYear||e.date.startsWith(folderYear+"-"))&&(!folderMonth||e.date.slice(5,7)===folderMonth)&&(!q||[E.venueFor(state,e)?.name,e.no,e.title,e.date].some(v=>String(v||"").toLowerCase().includes(q))));
+ const visible=all.filter(e=>(!folderYear||e.date.startsWith(folderYear+"-"))&&(!folderMonth||e.date.slice(5,7)===folderMonth)&&(!q||[E.venueFor(state,e)?.name,...refs(e)].join(" ").toLowerCase().includes(q)));
  const opt=(value,label,selected)=>'<option value="'+html(value)+'"'+(value===selected?' selected':'')+'>'+html(label)+'</option>';
  const selected=visible.find(e=>e.id===folderEventId)||visible.find(e=>e.planId===state.selected)||visible[0];
  if(selected&&selected.id!==folderEventId)chooseFolder(selected);
@@ -30,7 +30,7 @@ export function renderEventFolder({folderSearch,folderEventId,folderYear="",fold
    return '<details class="event-folder-month"'+(selected?.date.startsWith(m)||folderMonth||q&&count?' open':'')+'><summary><span>▱ '+html(monthName(m.slice(5)))+'</span><small>'+count+'</small></summary>'+(dayMarkup||'<p class="event-folder-empty">No accessible events</p>')+'</details>';
   }).join("")+'</details>';
  }).join("");
- const left='<aside class="panel event-folder-tree"><h2>Event folders</h2><div class="event-folder-period"><label>Year<select id="event-folder-year" aria-label="Folder year">'+opt("","All years",folderYear)+years.map(y=>opt(y,y,folderYear)).join("")+'</select></label><label>Month<select id="event-folder-month" aria-label="Folder month">'+opt("","All months",folderMonth)+months.map(m=>opt(m,monthName(m),folderMonth)).join("")+'</select></label></div><div class="event-folder-search-row"><input id="event-folder-search" class="event-folder-search" type="search" aria-label="Search event folders" placeholder="Venue, event no. or date" value="'+html(folderSearch)+'">'+button("Find","event-folder-search")+'</div><small class="event-folder-count">'+visible.length+' accessible events</small><div class="event-folder-nav">'+nav+'</div></aside>';
+ const left='<aside class="panel event-folder-tree"><h2>Event folders</h2><div class="event-folder-period"><label>Year<select id="event-folder-year" aria-label="Folder year">'+opt("","All years",folderYear)+years.map(y=>opt(y,y,folderYear)).join("")+'</select></label><label>Month<select id="event-folder-month" aria-label="Folder month">'+opt("","All months",folderMonth)+months.map(m=>opt(m,monthName(m),folderMonth)).join("")+'</select></label></div><div class="event-folder-search-row"><input id="event-folder-search" class="event-folder-search" type="search" aria-label="Search event folders" placeholder="Ref, venue, date, bride or groom" value="'+html(folderSearch)+'">'+button("Find","event-folder-search")+'</div><small class="event-folder-count">'+visible.length+' accessible events</small><div class="event-folder-nav">'+nav+'</div></aside>';
  if(!selected)return '<div class="bar event-folder-title"><h1>Event Planning · Folder View</h1></div><div class="event-folder-layout">'+left+'<section class="panel event-folder-empty-panel"><h2>No events in this view</h2><p>'+(all.length?'Choose another year or month, or clear the search.':'There are no accessible events in this database yet. The calendar folders remain available.')+'</p>'+button("Clear filters","event-folder-reset","", "secondary")+'</section></div>';
  const e=selected,tasks=cfg.eventTasks?.()||{},venue=E.venueFor(state,e)?.name||"Venue not set";
  const task=(label,key)=>button(label,"event-task",e.id+"|"+key,"secondary");
@@ -102,7 +102,7 @@ export function eventRegister(root,filters,ctx){
  const monthName=i=>new Date(Date.UTC(2020,i,1)).toLocaleString("en-GB",{month:"long",timeZone:"UTC"});
  const months=Array.from({length:12},(_,i)=>opt(String(i+1).padStart(2,"0"),monthName(i),filters.period.slice(5))).join("");
  const canChange=!!rights.batchFields?.length||rights.delete;
- root.innerHTML='<div class="tools"><select aria-label="Event year" data-year>'+years.map(y=>opt(y,y,year)).join("")+'</select><select aria-label="Event month" data-month>'+opt("","Full year",all?"":"month")+months+'</select><input type="search" aria-label="Filter events" placeholder="Event, venue, person or supplier" value="'+html(filters.term||"")+'"><strong data-total></strong>'+
+ root.innerHTML='<div class="tools"><select aria-label="Event year" data-year>'+years.map(y=>opt(y,y,year)).join("")+'</select><select aria-label="Event month" data-month>'+opt("","Full year",all?"":"month")+months+'</select><input type="search" aria-label="Filter events" placeholder="Ref, venue, date, bride, groom, person or supplier" value="'+html(filters.term||"")+'"><strong data-total></strong>'+
  (rights.batchFields?.length?'<button type="button" data-edit disabled>Batch edit</button>':'')+
  (rights.delete?'<button type="button" data-delete disabled>Move to bin</button>':'')+'</div><div data-rows></div>';
  const tools=root.querySelector(".tools");
@@ -121,7 +121,7 @@ export function eventRegister(root,filters,ctx){
    return sessions.length?sessions.reduce((n,s)=>n+(Number(s.pax)||0),0):"—";
   }).join("/");
   const values=[e.date,e.title||e.bookingCode||e.no,fields[0],pax,...fields.slice(1)].map(v=>String(v||"—"));
-  return {e,fields,pax,values,search:[e.no,e.bookingCode,e.title,e.date,...fields].join(" ").toLowerCase()};
+  return {e,fields,pax,values,search:[...refs(e),...fields].join(" ").toLowerCase()};
  });
  const selected=new Set();
  const picked=()=>events.filter(e=>selected.has(e.id));

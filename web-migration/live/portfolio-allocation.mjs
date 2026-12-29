@@ -1,3 +1,4 @@
+import {searchDetails} from './event-identity.mjs';
 // Independent accountability assignment; does not grant PO/Staffing data permissions.
 // Existing API permission checks continue to control actual document creation.
 import {workflowFor,completeEvent} from "./event-workflow.mjs";
@@ -188,6 +189,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
   const accounts=active.length?await directory(db):[];
   const {map:proofs,issues}=work?await evidenceFor(db,data,allowed,role):{map:new Map(),issues:[]};
   const weeks=new Map((data.plans||[]).map(p=>[p.id,p.start]));
+  const details=await searchDetails(db,allowed,Array.from(venueNames,([id,name])=>({id,name})));
   for(const e of allowed){
    const assignments=byEvent.get(e.id)||[];
    const map=new Map(assignments.map(x=>[x.task_key,x]));
@@ -198,7 +200,7 @@ export async function portfolioRoute(request,env,session,csrfOkay){
    const actions=items.filter(t=>!["Completed","Not required"].includes(t.record.status)&&
     (t.lane!=="other"||admin||role===t.reviewerRole&&t.record.status==="Ready for review"||role==="Management"&&t.record.status==="Blocked"||role===t.reviewerRole&&t.record.status==="Blocked"))
     .map(t=>({key:t.taskKey,label:t.label,owner:t.ownerRole,lane:t.lane,approval:t.record.status==="Ready for review"&&(t.reviewerRole===role||!t.reviewerRole&&admin),status:t.record.status,due:t.dueLabel,unassigned:!t.record.assignedUserId}));
-   out.push({...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length,...(work?{actions,...(["Admin","Management"].includes(role)?{needsPlanner:!automaticOwner(accounts,e,"Planner")} :{}),weekStart:weeks.get(e.planId),booking:proof?.booking,dispatch:proof?.dispatch}:{})});
+   out.push({...details.get(e.id),...eventInfo(e,venueNames),pending:mine.length-done,total:mine.length,done,records:assignments.length,...(work?{actions,...(["Admin","Management"].includes(role)?{needsPlanner:!automaticOwner(accounts,e,"Planner")} :{}),weekStart:weeks.get(e.planId),booking:proof?.booking,dispatch:proof?.dispatch}:{})});
   }
   let approvals=[];
   if(work&&role==="Management"&&session.policyRole==="GM")try{

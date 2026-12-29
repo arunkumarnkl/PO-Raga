@@ -23,6 +23,7 @@ test("Portfolio lists master and one-time venue names without exposing raw IDs",
   async first(){if(sql.includes("weekly_planning_state"))return {payload:JSON.stringify(data)};throw Error("Unexpected first: "+sql);},
   async all(){
    if(sql.includes("po_master_snapshots"))return {results:[{dataset:"venue",payload:JSON.stringify([["id","name"],[1,"Registered venue"],[2,"Original venue"],[3,"Archived venue"]])}]};
+   if(/sales_cases|event_account_entries|ops_event_sheet/.test(sql))return {results:[]};
    if(sql.includes("ops_portfolio_"))return {results:[]};
    throw Error("Unexpected all: "+sql);
   }

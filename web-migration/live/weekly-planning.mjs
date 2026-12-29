@@ -1,3 +1,4 @@
+import {bookingReferences} from './event-identity.mjs';
 import {welcomeRoute} from "./coordinator-welcome.mjs";
 import {alignHalls} from "./public/session-halls.mjs";
 import {planningMeals} from './planning-meals.mjs';
@@ -1129,8 +1130,8 @@ export async function syncPlanningFromPO(db,plan,orderId,actor,{eventId="",plann
     if(exact.length===1){selected=exact[0];matchMethod="session-pax-hall";}
     else if(compatible.length===1){selected=compatible[0];matchMethod=incoming.length?"session-compatible":"venue-date";}
     else{
-     const candidateLinks=await links(db,candidates);
-     return {status:"review",message:"More than one planning event may match, or an Event No. differs. Select the correct event before linking.",candidates:candidates.map(e=>candidateSummary(e,venue,candidateLinks.get(e.id)))};
+     const candidateLinks=await links(db,candidates),refs=await bookingReferences(db,candidates,[venue]);
+     return {status:"review",message:"More than one planning event may match, or an Event No. differs. Select the correct event before linking.",candidates:candidates.map(e=>({...candidateSummary(e,venue,candidateLinks.get(e.id)),bookingCode:refs.get(e.id),importRef:e.importRef,brideName:e.brideName,groomName:e.groomName}))};
     }
    } }else{
   if(venueArchived(rec.data,venue.id))return {status:"review",message:"Venue is archived. Restore it before creating a new Planning event."};

@@ -1,3 +1,4 @@
+import {mountEventSelector} from './event-search.mjs';
 import {portfolioAlert,deadlineSeverity,combineTaskAlerts,sameSummaryScope} from "./task-overview-summary.mjs";
 import {errorPopup,eventAlertGroups,focusCorrectionField} from "./save-notice.mjs";
 function pointTo(node){
@@ -242,6 +243,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   let html='<div class="workHead"><h2>'+names[mode]+'</h2><nav>'+Object.keys(names).map(k=>button(names[k],()=>openWork(k,k==="overview"?eventId:""),mode===k)).join("")+button("Refresh",()=>open())+'</nav></div><p id="portfolio-live-status" role="status">'+(warning.length?'Incomplete checks · '+esc(warning.join(", ")):'')+'</p>';
   const mount=()=>{
    root.innerHTML=html;
+   mountEventSelector($("workflow-queue"),events);
    $("workflow-queue")?.addEventListener("change",ev=>{if(ev.target.value)openWork("overview",ev.target.value)});
    const preview=$("workflow-preview");
    if(preview)bindAssignment(preview,view.event);
@@ -288,7 +290,8 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
    });
    html+='<section class="workList">'+(sorted.slice(0,6).join("")||'<p>'+(mode==="notifications"?"No pending approvals or deadlines due soon or overdue.":"No open items here. Check the other queues for shared work.")+'</p>')+(sorted.length>6?'<details><summary>Show '+(sorted.length-6)+' more</summary>'+sorted.slice(6).join("")+'</details>':'')+'</section>';
    mount();
-   root.querySelector(".workFilter")?.addEventListener("change",ev=>{taskEvent=ev.target.value;renderTasks()});
+   mountEventSelector(root.querySelector(".workFilter"),events);
+  root.querySelector(".workFilter")?.addEventListener("change",ev=>{taskEvent=ev.target.value;renderTasks()});
    return
   }
   if(!view){html+='<section class="estate-empty"><small>EVENT OVERVIEW</small><h3>No accessible events.</h3><p>Department progress and approvals will appear here when an event is assigned to your account.</p>'+button("View my tasks",()=>openWork("tasks"))+'</section>';mount();return}
@@ -351,6 +354,7 @@ export function mountPortfolioUI({call,$,say,can,openWork,openSelectedEventTask,
   const rows=groups.map(g=>'<tbody data-portfolio-category="'+esc(g.category)+'"><tr class="ops-portfolio-category"><th colspan="7" scope="rowgroup">'+esc(g.category)+' <small>'+g.resolved+'/'+g.items.length+' resolved</small></th></tr>'+g.items.map(renderRow).join("")+'</tbody>').join("");
   html+='<details class="workAdvanced"><summary>Advanced · Task Management</summary><p>Auto follows Event Planning, the Operations lead and eligible department members. Choose a name to override. Shared queues need a staff mapping. Verified tasks follow the current source record. Review physical dispatch separately from printing.</p><div class="ops-work-grid"><table class="ops-portfolio-table ops-portfolio-deliverables"><thead><tr><th>Task</th><th>Owner / Reviewer</th><th>Target</th><th>Status</th><th>Assigned to</th><th>Notes</th><th></th></tr></thead>'+rows+'</table></div></details>';
   mount();
+  mountEventSelector($("portfolio-event-select"),events);
   $("portfolio-event-select")?.addEventListener("change",e=>{eventId=e.target.value;openEvent();});
   root.querySelectorAll("[data-portfolio-update]").forEach(b=>b.addEventListener("click",async()=>{
    const t=tasks.find(x=>x.taskKey===b.dataset.portfolioUpdate),tr=b.closest("tr"),current=profile,selected=eventId;

@@ -102,7 +102,7 @@ function dashboard(){
  el(main,'h1','Event Accounts');
  const nav=bar();if(finance())link(nav,'Finance tools','/?workspace=finance');if(internal())link(nav,'Proposals','/api/sales');if(internal()&&!readOnly)link(nav,'Takeaway orders','/?workspace=takeaway');
  button(nav,'Refresh',()=>load());button(nav,'Print / PDF',()=>print());
- const filters=bar(),q=control(filters,'Event, number, venue, client, planner or sales','search'),
+ const filters=bar(),q=control(filters,'Ref, venue, date, bride, groom, client, planner or sales','search'),
  years=[...new Set(rows.map(r=>r.date.slice(0,4)).filter(Boolean))].sort(),
  year=control(filters,'Year',[['','All years'],...years]),month=control(filters,'Month',[['','All months'],...Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),new Date(2026,i,1).toLocaleString('en-GB',{month:'short'})])]),
  state=control(filters,'Status',['Active','All','Drafts','Overdue','Deposit due','Outstanding','Paid','Low margin','Cancelled','Closed','Test records']);
@@ -112,7 +112,7 @@ function dashboard(){
   result.replaceChildren();
   const list=rows.filter(r=>{
    if(year.value&&!r.date.startsWith(year.value)||month.value&&r.date.slice(5,7)!==month.value)return false;
-   if(![r.bookingCode,...(r.functions||[]).flatMap(f=>[f.name,f.code,f.venue]),r.title,r.client,r.no,r.venue,r.planner,r.sales].join(' ').toLowerCase().includes(q.value.toLowerCase()))return false;
+   if(![r.bookingCode,r.date,r.date.split("-").reverse().join("/"),r.brideName,r.groomName,...(r.functions||[]).flatMap(f=>[f.name,f.code,f.venue]),r.title,r.client,r.no,r.venue,r.planner,r.sales].join(' ').toLowerCase().includes(q.value.toLowerCase()))return false;
    if(state.value==='All')return true;
    if(state.value==='Test records')return test(r);
    if(test(r))return false;

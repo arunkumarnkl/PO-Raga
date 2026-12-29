@@ -1,3 +1,4 @@
+import {mountEventSelector} from './event-search.mjs';
 import {eventSearch} from './event-search.mjs';
 import {installEventClock} from "./staffing-summary.mjs";
 installEventClock(document);
@@ -531,7 +532,7 @@ async function openPlanningPanel(tab="Plan",planId=null,marker=null){
      }
      const module=await loadWorkspaceModule("./planning.mjs",()=>import("./planning.mjs"));
      if(epoch!==planningEpoch)return;
-     const mounted=await module.mountPlanning({host:shadow,workspace:true,takeawayButton,initialTab:tab,initialPlan:planId,getProfile:()=>signedIn,viewAccount:signedIn?.username||"",
+     const mounted=await module.mountPlanning({host:shadow,picker:mountEventSelector,workspace:true,takeawayButton,initialTab:tab,initialPlan:planId,getProfile:()=>signedIn,viewAccount:signedIn?.username||"",
       plannerPO:!signedIn?.planningOnly&&can(signedIn,"orders"),createDrinks:can(signedIn,"orders","add"),onStandaloneDrinks:()=>poUI.openNew(),
       eventTasks:()=>({event:!$("open-ops-event-sheet").hidden,packages:!$("open-drinks-packages").hidden&&can(signedIn,"eventSheets","edit"),finance:!$("open-ops-finance").hidden||signedIn?.planningRole==="Planner",kitchen:!$("open-ops-kitchen").hidden,dispatch:!$("open-stock").hidden,print:!$("open-menu-studio").hidden&&linkedMenuAccess(signedIn,can,location.origin)}),
       onEventTask:openSelectedEventTask,onSelectEvent:rememberPlanningEvent,onEventPlanningView:view=>{$("planning-workspace").dataset.eventPlanningView=view;if(!$("planning-workspace").hidden&&!activeWorkspaceGroup)dashboard.highlight("planning",view==="register"?"Event View · Monthly / yearly":String(view).toLowerCase().includes("folder")?"Folder view · Event records":"Planning view · Weekly / monthly / yearly");},

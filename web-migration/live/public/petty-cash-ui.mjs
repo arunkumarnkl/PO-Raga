@@ -1,3 +1,4 @@
+import {mountEventSelector} from './event-search.mjs';
 // Finance-only weekly cashbook; server is authoritative for amounts and balances.
 const el=(tag,text="")=>{const n=document.createElement(tag);n.textContent=text;return n;};
 const button=text=>{const n=el("button",text);n.type="button";return n;};
@@ -68,7 +69,7 @@ export function mountPettyCash({host,call,active}){
   kind.onchange=sync;sync();
   const add=button("Add transaction");add.onclick=()=>{try{void save({action:"add",weekStart:w.week_start,expectedRevision:w.revision,entryDate:date.value,kind:kind.value,eventId:event.value,category:categoryField.hidden?"":category.value,description:description.value,payee:payee.value,amountPence:pence(amount.value),receiptRef:receiptField.hidden?"":receipt.value,advanceId:advanceField.hidden?"":advance.value});}catch(e){note.textContent=e.message;}};
   entry.append(field("Date",date),field("Transaction type",kind),field("Event",event),categoryField,field("Description",description),field("Paid to / by",payee),field("Amount (£)",amount),advanceField,receiptField,add);
-  panel.append(el("h4","Add transaction"),entry);
+  panel.append(el("h4","Add transaction"),entry);mountEventSelector(event,data.events);
   const reconcile=el("div");reconcile.className="ops-work-fields";const physical=input("number"),difference=el("p","Enter physical cash to reconcile."),close=button("Close & lock week");physical.min="0";physical.step=".01";close.disabled=true;
   physical.oninput=()=>{try{const d=pence(physical.value)-w.closingPence;difference.textContent="Difference: "+money(d);close.disabled=d!==0;}catch{difference.textContent="Enter valid physical cash.";close.disabled=true;}};
   close.onclick=()=>{if(window.confirm("Close this week? Existing cash entries will be locked."))void save({action:"close",weekStart:w.week_start,expectedRevision:w.revision,physicalPence:pence(physical.value)});};

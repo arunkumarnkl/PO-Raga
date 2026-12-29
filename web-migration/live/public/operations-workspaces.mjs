@@ -1,3 +1,4 @@
+import {mountEventSelector,eventSearch} from './event-search.mjs';
 import {draftRooms,bindHallChanges} from "./session-hall-editor.mjs";
 import {firstFloorArrival} from "./cclg-engine.mjs";
 import {newVenueRegistrationMarkup,updateNewVenueRegistration,readNewVenueRegistration} from "./venue-profile-ui.mjs";
@@ -953,13 +954,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const until=end.toISOString().slice(0,10),events=state.queueEvents.filter(e=>e.date>=start&&e.date<until);
   const q=state.queueSearch.toLowerCase(),status=e=>e.sheetStatus==="Not started"?"new":e.sheetStatus==="Final approved"?"final":e.sheetStatus==="Draft"?"draft":"approval";
   const filters=[["all","All events"],["new","Ready to start"],["draft","In planning"],["approval","Awaiting approval"],["final","Final approved"]];
-  const filtered=events.filter(e=>(state.queueFilter==="all"||status(e)===state.queueFilter)&&(!q||[e.reference,e.title,e.eventType,e.venue,e.planner].some(x=>String(x||"").toLowerCase().includes(q))));
+  const hits=q&&new Set(eventSearch(null,events)(q).map(r=>r.key));
+  const filtered=events.filter(e=>(state.queueFilter==="all"||status(e)===state.queueFilter)&&(!q||hits.has(e.id)));
   const pages=Math.max(1,Math.ceil(filtered.length/30));state.queuePage=Math.max(0,Math.min(state.queuePage,pages-1));
   const title=e=>[e.reference,e.title||e.eventType||e.venue||"Event"].filter(Boolean).join(" · ");
   const action=(id,label,eventId)=>'<button type="button" data-ops-action="'+esc(id)+'" data-event-id="'+esc(eventId)+'">'+esc(label)+'</button>';
   const alerts=events.flatMap(e=>(e.staffing?.notices||[]).map(n=>({e,n}))).sort((a,b)=>({review:0,pending:1,activity:2}[a.n.kind]??3)-({review:0,pending:1,activity:2}[b.n.kind]??3)||a.e.date.localeCompare(b.e.date));
   return header("Event Sheets","Available and allotted events · select an event to begin or continue planning")+
-   '<div class="ops-work-tools"><label>View<select data-event-queue-period>'+opt("week","Weekly",state.queuePeriod)+opt("month","Monthly",state.queuePeriod)+'</select></label><label>Period date<input type="date" data-event-queue-date value="'+esc(state.queueDate)+'"></label><label>Search<input type="search" data-event-queue-search value="'+esc(state.queueSearch)+'" placeholder="Event, venue or Co-Ordinator"></label>'+(state.queueCanCreate?action("queue-create","New Event Sheet",""):"")+(getProfile()?.proposalAccess?'<a class="secondary" target="_blank" rel="noopener" href="/api/sales">Sales &amp; proposals ↗</a>':"")+(!document.getElementById("open-basic-menu")?.hidden?action("basic-menu","Basic Menu",""):"")+'</div>'+
+   '<div class="ops-work-tools"><label>View<select data-event-queue-period>'+opt("week","Weekly",state.queuePeriod)+opt("month","Monthly",state.queuePeriod)+'</select></label><label>Period date<input type="date" data-event-queue-date value="'+esc(state.queueDate)+'"></label><label>Search<input type="search" data-event-queue-search value="'+esc(state.queueSearch)+'" placeholder="Ref, venue, date, bride, groom or Co-Ordinator"></label>'+(state.queueCanCreate?action("queue-create","New Event Sheet",""):"")+(getProfile()?.proposalAccess?'<a class="secondary" target="_blank" rel="noopener" href="/api/sales">Sales &amp; proposals ↗</a>':"")+(!document.getElementById("open-basic-menu")?.hidden?action("basic-menu","Basic Menu",""):"")+'</div>'+
    '<div class="ops-work-actions">'+filters.map(([key,label])=>'<button type="button" data-ops-action="queue-filter:'+key+'" aria-pressed="'+(state.queueFilter===key)+'">'+esc(label)+' ('+events.filter(e=>key==="all"||status(e)===key).length+')</button>').join("")+'</div>'+
    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start"><section class="ops-work-panel"><h3>Available Event Sheets</h3><p class="ops-work-note">'+filtered.length+' matching events</p>'+
    (filtered.slice(state.queuePage*30,(state.queuePage+1)*30).map(e=>'<article style="display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#d4d4d4)"><div><small>'+esc(e.date)+'</small><h4 style="margin:4px 0">'+esc(title(e))+'</h4><div>'+esc(e.venue)+'</div><small>Co-Ordinator: '+esc(e.planner||"Unassigned")+'</small><div>'+esc(e.sessions.map(s=>s.name+" · "+s.pax).join(" / "))+'</div><strong>'+esc(e.sheetStatus)+'</strong>'+(e.staffing?' · Staffing: '+esc(e.staffing.status):"")+'</div><div class="ops-work-actions">'+(e.canEdit?action("queue-open",e.revision?"Open Event Sheet":"Start Event Sheet",e.id):'<small>Read-only summary</small>')+'</div></article>').join("")||'<p class="ops-work-note">No allotted or permitted events match this period. Choose a different week or month.</p>')+
@@ -2006,6 +2008,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(!root.hidden&&state.mode==="event"&&!state.eventQueue&&!state.creatingEvent&&event())onEventContext?.(event());
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'"'+(state.mode==="dispatch"?' data-dispatch-zone="'+esc(state.zone)+'"':'')+'>'+html+'</div>';
+  for(const picker of root.querySelectorAll("select[data-ops-event], select[data-temp-event]"))mountEventSelector(picker,state.events);
   if(state.mode==="dispatch"){
    const icons={"refresh":"↻","view:event":"▤","view:weekly":"▦","blue-prepare":"✓","blue-print-event":"⎙","yellow-prepare":"✓","yellow-print":"⎙","zone-save":"✓","print-a3":"⎙","yellow-open-kitchen":"✎"};
    const bar=root.querySelector(".ops-zone-tools");

@@ -1,3 +1,4 @@
+import {eventSearch} from './event-search.mjs';
 import {makeRendererPreviewPackage} from './menu-renderer-preview-package.mjs';
 import {openIntegratedRenderer} from './menu-renderer-direct.mjs';
 import {normalizeSavedDraft,FORMATS,AI_ART_FORMATS,validFramePng} from './menu-saved-draft.mjs';
@@ -28,7 +29,7 @@ export function combinedOperationalPrint(entries){
 }
 
 export const linkedMenuAccess=(profile,can,origin)=>menuOriginAllowed(origin)&&!!profile&&can(profile,'eventSheets','edit')&&(profile.role==='Admin'||profile.policyRole==='Admin'||profile.policyRole==='Planner'||profile.planningRole==='Planner'||profile.planningRole==='OPM');
-export function filterMenuEvents(events,query){const q=String(query||'').trim().toLowerCase();return events.filter(e=>[e.no,e.title,e.venue,e.date,e.planner].join(' ').toLowerCase().includes(q));}
+export function filterMenuEvents(events,query){const ids=new Set(eventSearch(null,events)(query).map(r=>r.key));return events.filter(e=>ids.has(e.id));}
 const handoff=id=>'/api/ops/menu/designer-handoff?eventId='+encodeURIComponent(id)+'&format=designer-draft';
 const savedPath=id=>'/api/ops/menu/saved-draft?eventId='+encodeURIComponent(id)+'&working=1';
 // The library displays the actual saved designer draft when it belongs to the
@@ -66,7 +67,7 @@ export function mountLinkedMenuLibrary({call,$,getProfile,can,w=window}){
  const node=(tag,txt)=>{const el=d.createElement(tag);if(txt!==undefined)el.textContent=txt;return el;};
  const section=node('section');section.className='ops-work-panel';section.hidden=true;
  const heading=node('h3','Linked event menus');const hint=node('p','Select an assigned Planning event. Review its saved Event Sheet and open or restore a linked designer draft. Printing and client approval are not enabled.');hint.className='po-hint';
- const search=node('input');search.type='search';search.placeholder='Search event, venue, date or planner';search.setAttribute('aria-label','Search linked events');
+ const search=node('input');search.type='search';search.placeholder='Ref, venue, date, bride, groom or planner';search.setAttribute('aria-label','Search linked events');
  const select=node('select');select.setAttribute('aria-label','Select linked event');
  const reload=node('button','Refresh events'),reviewBtn=node('button','Review selected menu'),openBtn=node('button','Open linked designer');
  for(const b of [reload,reviewBtn,openBtn])b.type='button';openBtn.disabled=true;
@@ -75,7 +76,7 @@ export function mountLinkedMenuLibrary({call,$,getProfile,can,w=window}){
  section.append(heading,hint,controls,status,detail);container.querySelector('.ops-menu-original-entry')?.before(section);
  let events=[],review=null,epoch=0;
  const clear=()=>{epoch++;review=null;openBtn.disabled=true;reviewBtn.disabled=!select.value;detail.replaceChildren();status.textContent='Select an event and review its saved menu.';};
- const options=()=>{const id=select.value;select.replaceChildren();for(const e of filterMenuEvents(events,search.value)){const opt=node('option',[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}if([...select.options].some(o=>o.value===id))select.value=id;reviewBtn.disabled=!select.value;clear();};
+ const options=()=>{const id=select.value;select.replaceChildren();for(const e of filterMenuEvents(events,search.value)){const opt=node('option',[e.bookingCode,e.no,e.date,e.venue,e.brideName,e.groomName,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}if([...select.options].some(o=>o.value===id))select.value=id;reviewBtn.disabled=!select.value;clear();};
  async function refresh(){
   const token=++epoch;section.hidden=!linkedMenuAccess(getProfile(),can,w.location.origin);if(section.hidden)return;
   review=null;openBtn.disabled=true;reviewBtn.disabled=true;detail.replaceChildren();status.textContent='Loading assigned events…';
@@ -215,7 +216,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const button=label=>{const b=el('button',label);b.type='button';return b;};
 
  const source=el('select');source.setAttribute('aria-label','Menu source');
- const search=el('input');search.type='search';search.placeholder='Search event or saved menu';search.setAttribute('aria-label','Search saved menus');
+ const search=el('input');search.type='search';search.placeholder='Ref, venue, date, bride, groom or menu';search.setAttribute('aria-label','Search saved menus');
  const select=el('select');select.setAttribute('aria-label','Select saved menu');
  const reload=button('Refresh'),print=button('Beverage menu');
  print.className='secondary';
@@ -243,7 +244,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  function close(){const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return false;closer.click();}return !mount.firstElementChild;}
  function options(id=select.value){
   const q=search.value.trim().toLowerCase();
-  const rows=source.value==='temporary'?temporary.filter(x=>String(x.title||'').toLowerCase().includes(q)).map(x=>[x.id,x.title+' · r'+x.revision]):filterMenuEvents(events,q).map(e=>[e.id,[e.no,e.date,e.venue,e.title].filter(Boolean).join(' · ')]);
+  const rows=source.value==='temporary'?temporary.filter(x=>String(x.title||'').toLowerCase().includes(q)).map(x=>[x.id,x.title+' · r'+x.revision]):filterMenuEvents(events,q).map(e=>[e.id,[e.bookingCode,e.no,e.date,e.venue,e.brideName,e.groomName,e.title].filter(Boolean).join(' · ')]);
   select.replaceChildren(option('','Choose saved menu…'),...rows.map(([key,label])=>option(key,label)));if(rows.some(x=>x[0]===id))select.value=id;
   print.disabled=busy||!select.value;print.hidden=true;reload.disabled=busy;
   if(!busy&&source.value==='event'&&select.value){

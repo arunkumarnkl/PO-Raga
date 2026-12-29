@@ -163,6 +163,7 @@ export async function accounts(db,session,role,selected='',sales=false){
    item.lastDate=functions.at(-1).date;
    item.title=d.title
   }
+  if(internal){item.brideName=e?.brideName||d.brideName||'';item.groomName=e?.groomName||d.groomName||''}
   item.bookingCode=c?proposalCode(d):eventCode(e.date,item.venue,b.surname,plan.venueProfiles?.[e.venueId]?.shortCode);
   if(!internal){
    item.totals={gross:totals.gross,paid:totals.paid,balance:totals.balance,overdue:totals.overdue};

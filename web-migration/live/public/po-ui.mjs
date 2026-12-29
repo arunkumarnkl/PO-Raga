@@ -1,3 +1,4 @@
+import {mountEventSelector} from './event-search.mjs';
 import {deliveryLimit,firstFloorArrival,deliveryHint,confirmPODelivery} from "./cclg-engine.mjs";
 import {manualWhatsAppControls} from "./whatsapp-contact.mjs";
 import {halfHourChoices} from "./staffing-summary.mjs";
@@ -1902,7 +1903,7 @@ export function mountPoUI({call,say,$,getProfile,showTool,onReturnToPlanning,onO
      $("po-save-status").textContent="Linked to Planning · "+result.order.number+" · revision "+result.order.revision;
     }catch(e){button.disabled=false;button.textContent="Link to selected event";say("Could not link PO: "+e.message);}
    });
-   panel.append(select,button);
+   panel.append(select,button);mountEventSelector(select,(planningReview.candidates||[]).map(e=>({...e,id:e.eventId,no:e.eventNo})));
    return;
   }
   if(planningSyncNotice){

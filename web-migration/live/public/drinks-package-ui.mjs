@@ -1,3 +1,4 @@
+import {mountEventSelector} from './event-search.mjs';
 export function packageTerms(p){
  const notes=p.notes||"";
  if(!p.groups.some(g=>g.serviceMinutes))return notes;
@@ -567,6 +568,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
      const x=await call("/api/ops/events");if(token!==serial||profile!==getProfile()||host.hidden)return;body.replaceChildren();
      const eventControl=select(body,"Event",[["","Select event"],...(x.events||[]).map(e=>[e.id,[e.no,e.date,e.venue,e.title].filter(Boolean).join(" · ")])],requestedEventId,loadEvent);
      eventControl.parentElement.classList.add("package-event");
+     mountEventSelector(eventControl,x.events||[]);
      const fullName=make("small"),area=make("div");
      fullName.className="package-reference";fullName.setAttribute("aria-live","polite");
      body.append(fullName,area);let generation=0,observer,fitTitle=()=>{};

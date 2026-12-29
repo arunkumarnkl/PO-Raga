@@ -1,4 +1,4 @@
-import {bookingReferences} from './event-identity.mjs';
+import {bookingReferences,searchDetails} from './event-identity.mjs';
 import {alignHalls} from "./public/session-halls.mjs";
 import {normalizeSessionService,sessionServiceIssues,validServiceCatalogue,counterFields,counterServiceKind} from "./public/session-service.mjs";
 import {validRichNote} from "./public/rich-instructions.mjs";
@@ -335,7 +335,8 @@ async function overview(db,session,access,kitchen){
  const sheets=(await db.prepare("SELECT event_id,status,revision FROM ops_event_sheet").all()).results||[];
  const status=new Map(sheets.map(s=>[s.event_id,s]));
  if(kitchen&&!access.role)events=events.filter(e=>status.get(e.id)?.status==="Final");
- const rows=events.map(e=>({...evMeta(e,venues,people),sheetStatus:status.get(e.id)?.status||"Not started"}))
+ const details=await searchDetails(db,events,venues);
+ const rows=events.map(e=>({...evMeta(e,venues,people),...details.get(e.id),sheetStatus:status.get(e.id)?.status||"Not started"}))
   .sort((a,b)=>(a.date||"").localeCompare(b.date||"")||a.no.localeCompare(b.no));
  return reply({ok:true,events:rows});
 }
@@ -355,7 +356,7 @@ async function eventQueue(db,session,access,kitchen){
  const {data}=await state(db),lookup=await loadLookupMasters(db);
  const events=(data.events||[]).filter(e=>allowedEvent(session,access,e,kitchen));
  const venues=[...(lookup.venues||[]),...(data.temporaryVenues||[])],people=lookup.contacts||[];
- const codes=await bookingReferences(db,events,venues);
+ const details=await searchDetails(db,events,venues);
  const canStaff=permitted(session,"staffTiming"),sheets=new Map(),timings=new Map();
  for(let i=0;i<events.length;i+=50){
   const ids=events.slice(i,i+50).map(e=>e.id),q=ids.map(()=>"?").join(",");
@@ -369,7 +370,7 @@ async function eventQueue(db,session,access,kitchen){
  return reply({ok:true,canCreate:["OPM","Planner"].includes(access.role)&&permitted(session,"eventSheets","add"),events:events.map(e=>{
   const meta=evMeta(e,venues,people),sheet=sheets.get(e.id),timing=timings.get(e.id);
   const final=sheet?.status==="Final"&&!!sheet.planner_approved_at&&!!sheet.client_approved_at;
-  return {id:e.id,reference:codes.get(e.id)||meta.no,planId:e.planId||"",date:meta.date,title:meta.title,eventType:meta.eventType,venue:meta.venue,planner:meta.planner,assigned:!!e.plannerId,sessions:meta.sessions.map(s=>({name:s.name,pax:s.pax})),sheetStatus:final?"Final approved":sheet?sheet.status==="Final"?"Approval review":sheet.planner_approved_at||sheet.client_approved_at?"Awaiting approval":"Draft":"Not started",revision:sheet?.revision||0,canEdit:canPlannerEdit(session,access,e),...(canStaff?{staffing:eventQueueStaffing(e,Number(timing?.count||0),timing?.latest??null)}:{})};
+  return {id:e.id,no:e.no,...details.get(e.id),reference:details.get(e.id)?.bookingCode||meta.no,planId:e.planId||"",date:meta.date,title:meta.title,eventType:meta.eventType,venue:meta.venue,planner:meta.planner,assigned:!!e.plannerId,sessions:meta.sessions.map(s=>({name:s.name,pax:s.pax})),sheetStatus:final?"Final approved":sheet?sheet.status==="Final"?"Approval review":sheet.planner_approved_at||sheet.client_approved_at?"Awaiting approval":"Draft":"Not started",revision:sheet?.revision||0,canEdit:canPlannerEdit(session,access,e),...(canStaff?{staffing:eventQueueStaffing(e,Number(timing?.count||0),timing?.latest??null)}:{})};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.venue.localeCompare(b.venue))});
 }
 async function readSessionServiceCatalogue(db){const row=await db.prepare("SELECT options FROM ops_session_service_catalogue WHERE singleton=1").first();const options=row&&JSON.parse(row.options);if(!validServiceCatalogue(options))throw Error("INVALID_SERVICE_CATALOGUE");return options;}

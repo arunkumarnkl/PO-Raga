@@ -1,3 +1,4 @@
+import {mountEventSelector} from './event-search.mjs';
 export function openLibrary(call,drinks=false,tab="media"){
  const api='/api/studio-library',read=op=>call(api+'?op='+op),post=data=>call(api,'POST',data);
  function add(p,t,s='',cl=''){const n=document.createElement(t);n.textContent=s;n.className=cl;p.append(n);return n}
@@ -19,6 +20,7 @@ export function openLibrary(call,drinks=false,tab="media"){
  async function cards(){
   const p=start('Drinks menu cards'),[{events},{packages},{drinksCard}]=await Promise.all([call('/api/ops/events'),call('/api/drinks-packages'),import('./drinks-package-ui.mjs')]);
   const pick=field(p,'Event','',['']);for(const e of events)pick.add(new Option([e.no,e.date,e.venue,e.title].filter(Boolean).join(' · '),e.id));
+  mountEventSelector(pick,events);
   const out=add(p,'div');
   pick.onchange=async()=>{out.replaceChildren();const id=pick.value;if(!id)return;
    try{const event=await call('/api/drinks-packages/event/'+encodeURIComponent(id));if(id!==pick.value)return;

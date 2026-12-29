@@ -478,7 +478,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   if(accessible("planning")||can(current,"kitchenDashboard"))jobs.push((async()=>{
    const data=await call(accessible("planning")?"/api/planning":"/api/ops/events");if(!active())return;
    const state=data.state||{events:data.events||[]},venues=new Map((state.venues||[]).map(v=>[String(v.id),v.name]));
-   for(const e of state.events||[]){const venue=venues.get(String(e.venueId))||e.venueName||e.venue||"";const detail=[e.no,venue,dateFormat(e.date)].filter(Boolean).join(" · ");add("Events",e.title||e.no||"Event",detail,[e.title,e.no,venue,e.date].join(" "),()=>selectEvent?.({...e,dashboardVenue:venue}));}
+   for(const e of state.events||[]){const venue=venues.get(String(e.venueId))||e.venueName||e.venue||"";const detail=[e.no,venue,dateFormat(e.date)].filter(Boolean).join(" · ");add("Events",e.title||e.no||"Event",detail,[e.title,e.no,e.bookingCode,e.importRef,e.brideName,e.groomName,venue,e.date,e.date?.split("-").reverse().join("/")].join(" "),()=>selectEvent?.({...e,dashboardVenue:venue}));}
   })().catch(()=>{if(active())searchNotes.push("Events unavailable.");}));
   if(accessible("history"))jobs.push((async()=>{
    let offset=0;const seen=new Set();for(let page=0;page<5;page++){

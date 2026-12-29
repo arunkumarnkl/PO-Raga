@@ -51,7 +51,7 @@ let standaloneOrders=null,standaloneError="",archiveKind=cfg.historyKind?.()||"C
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Co-Ordinator",Finance:"Finance"};
 const readPlanning=planningReads(cfg.getProfile);
 async function api(path="/api/planning",input,method="POST"){
-  // Refresh the CSRF token after same-account reauthentication, without replaying writes.
+
   if(input)readPlanning();
   if(input&&cfg.viewAccount){
    const auth=await readPlanning("/api/auth/me",()=>fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"}));
@@ -779,6 +779,10 @@ function viewPeriod(){
  return p;
 }
 let venueFilter="",plannerFilter="";
+function queueMatch(x,q){
+ const e=x.e,s=[e.title,x.title,e.eventType,e.bookingCode,e.no,e.importRef,e.brideName,e.groomName,x.venue?.name||x.venue,e.date,e.date?.split("-").reverse().join("/")].join(" ").toLowerCase();
+ return q.split(/\s+/).every(w=>s.includes(w))
+}
 let staffingSearch="",staffingFilter="ready",staffingProgress=null,staffingProgressError=false;
 async function refreshStaffingProgress(){
  try{const result=await api("/api/ops/event-sections");staffingProgress=new Map((result.events||[]).map(e=>[e.id,e]));staffingProgressError=false;}
@@ -1158,10 +1162,10 @@ function staffingWorkspace(){
  });
  const counts=[["ready","Ready for planning",matching.filter(x=>x.ready&&!x.done&&!x.notRequired).length],["planned","Planned",matching.filter(x=>x.done).length],["waiting","Awaiting inputs",matching.filter(x=>!x.ready&&!x.done&&!x.notRequired).length],["all","All events",matching.length]];
  const q=staffingSearch.toLowerCase();
- const rows=matching.filter(x=>(staffingFilter==="all"||staffingFilter==="ready"&&x.ready&&!x.done&&!x.notRequired||staffingFilter==="planned"&&x.done||staffingFilter==="waiting"&&!x.ready&&!x.done&&!x.notRequired)&&(!q||[x.title,x.venue,x.e.date].some(v=>String(v).toLowerCase().includes(q))));
+ const rows=matching.filter(x=>(staffingFilter==="all"||staffingFilter==="ready"&&x.ready&&!x.done&&!x.notRequired||staffingFilter==="planned"&&x.done||staffingFilter==="waiting"&&!x.ready&&!x.done&&!x.notRequired)&&(!q||queueMatch(x,q)));
 
  return '<div class="bar staffing-period-bar"><h1>Staffing</h1><div class="tools"><select id="plan-mode" aria-label="Staffing period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<input type="month" id="active-month" aria-label="Staffing month" value="'+html(month)+'">':'<select id="active-plan" aria-label="Staffing week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","staffing-refresh")+
- '<select id="staffing-status-filter" aria-label="Staffing status">'+options(counts.map(([key,label,count])=>[key,label+" ("+count+")"]),staffingFilter)+'</select><input id="staffing-search" type="search" aria-label="Search staffing events" value="'+html(staffingSearch)+'" placeholder="Event or venue"></div></div>'+
+ '<select id="staffing-status-filter" aria-label="Staffing status">'+options(counts.map(([key,label,count])=>[key,label+" ("+count+")"]),staffingFilter)+'</select><input id="staffing-search" type="search" aria-label="Search staffing events" value="'+html(staffingSearch)+'" placeholder="Ref, venue, date, bride or groom"></div></div>'+
  (staffingProgressError?'<p class="notice warning">Event Sheet readiness could not be verified. Refresh or view all events; no unverified sheet is marked ready.</p>':'')+
  '<div class="ops-staffing-queue"><section class="panel ops-queue-events">'+
  (rows.map(({e,venue,title,validSessions,status,done,notRequired,sheet})=>'<article class="ops-queue-row"><div><small>'+html(dateText(e.date,true))+'</small><h3 style="margin:4px 0">'+html(title)+'</h3><div>'+html(venue)+'</div><small>'+html(validSessions.map(s=>(s.name||"Meal")+" · "+s.pax).join(" / ")||"No guest counts")+'</small><div><strong>'+html(status)+'</strong>'+(sheet?.final?' · Final Event Sheet':'')+'</div></div><div class="tools">'+(!notRequired?button(done?"Review staffing":"Plan staffing","staffing",e.id,"primary"):"")+(canNotifyStaff()&&!notRequired?button("Email","email-staffing",e.id)+button("WhatsApp","whatsapp-staffing",e.id):"")+(cfg.eventTasks?.().event?button("Event Sheet","open-event-sheet",e.id,"quiet"):"")+'</div></article>').join("")||'<p class="muted">No events match this period and status. Select All events to include incomplete sheets.</p>')+'</section>'+
@@ -1726,6 +1730,7 @@ function eventSheetPanel(preferred) {
       view.innerHTML=about+fields(select("sheet-event","Existing event to update",[["","Choose the event"],...matches.map(e=>[e.id,eventLabel(e)+(e.title?" · "+e.title:"")])],matchingChoice,'id="event-sheet-target"'))+
         '<div id="event-sheet-changes"></div>';
    const target=$("event-sheet-target"),changes=$("event-sheet-changes");
+   cfg.picker?.(target,matches);
    const update=()=>{
    const chosen=event(target.value);
    if(!chosen){changes.textContent="Choose the existing event to review the suggested changes.";return;}
@@ -1804,6 +1809,7 @@ function renderImport(rows){
   const reflect=box=>{
     const row=record(box),matches=M.duplicateCandidates(state,row);
     box.querySelector("select[name=target]").innerHTML=options([["","Choose existing event"],...matches.map(x=>[x.e.id,eventLabel(x.e)+" · "+dateText(x.e.date)+" · "+x.reason])],row.target);
+    cfg.picker?.(box.querySelector("[name=target]"),matches.map(x=>x.e));
     duplicateHints(box,row,matches,rows,M);
     const assigned=E.planForDate(state.plans,row.date);
     box.querySelector(".import-cycle").textContent=E.parseDay(row.date)?("Planning cycle · "+range(assigned||E.autoRange(E.periodRange("Mon–Sun",row.date).start,[row.date]))):"Planning cycle pending a valid date";
@@ -1912,7 +1918,7 @@ function poList(){
  if(PMode==="year")PMode="month";
  const period=viewPeriod(),events=E.eventList(state,period,true).filter(e=>role==="OPM"||editOwn(e));
  const rows=events.map(e=>{const venue=E.venueFor(state,e),{ready,missing}=poQueueReadiness(e,venue),types=poQueueTypes(e),pending=types.some(x=>x[2]==="Not created"),review=types.some(x=>["Draft","Needs review","Deleted"].includes(x[2]));return {e,venue,ready,missing,types,pending,review};});
- const q=poQueueSearch.toLowerCase(),matches=rows.filter(x=>(poQueueStatus==="all"||poQueueStatus==="ready"&&x.ready&&x.pending||poQueueStatus==="review"&&x.review||poQueueStatus==="waiting"&&!x.ready&&x.pending||poQueueStatus==="saved"&&!x.pending&&!x.review)&&(!q||[x.e.title,x.e.eventType,x.venue?.name].some(v=>String(v||"").toLowerCase().includes(q))));
+ const q=poQueueSearch.toLowerCase(),matches=rows.filter(x=>(poQueueStatus==="all"||poQueueStatus==="ready"&&x.ready&&x.pending||poQueueStatus==="review"&&x.review||poQueueStatus==="waiting"&&!x.ready&&x.pending||poQueueStatus==="saved"&&!x.pending&&!x.review)&&(!q||queueMatch(x,q)));
  const control=select("queue-kind","PO type",[["all","All PO types"],...["Drinks","CCLG","Linen","Furniture","Ice"].map(x=>[x,x])],poQueueKind,'id="po-queue-kind"');
  const counts=[["ready","Ready to create",rows.filter(x=>x.ready&&x.pending).length],["review","Draft / review",rows.filter(x=>x.review).length],["waiting","Awaiting inputs",rows.filter(x=>!x.ready&&x.pending).length],["saved","Saved POs",rows.filter(x=>!x.pending&&!x.review).length],["all","All events",rows.length]];
  const slideKinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];
@@ -1935,7 +1941,7 @@ function poList(){
  return '<div class="bar compact-po-title"><h1>Purchase Orders</h1>'+independent+'<div class="tools"><select id="plan-mode" aria-label="PO period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="PO week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","po-queue-refresh")+'</div></div>'+
  '<p class="muted">Ready means venue and guest counts are available; it does not mean every PO type is required or approved. Review package approval, quantities, routing and supplier checks in the existing calculators.</p>'+
  '<div class="tools">'+counts.map(([key,label,count])=>button(label+" ("+count+")","po-queue-status",key,poQueueStatus===key?"primary":"secondary")).join("")+'</div>'+
- '<div class="tools">'+control+'<label>Search <input type="search" id="po-queue-search" value="'+html(poQueueSearch)+'" placeholder="Event or venue"></label></div>'+
+ '<div class="tools">'+control+'<label>Search <input type="search" id="po-queue-search" value="'+html(poQueueSearch)+'" placeholder="Ref, venue, date, bride or groom"></label></div>'+
  '<div class="ops-po-queue compact-po-queue"><section class="panel ops-queue-events"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section></div>';
 }
 async function loadStandalone(){
