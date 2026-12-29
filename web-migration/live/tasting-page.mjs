@@ -134,12 +134,17 @@ header{padding-block:14px}h1{font-size:31px}.bar{margin:13px 0}.bar h2{font-size
  .printingCalendar .monthDate{min-height:86px;font-size:8pt;padding:3px}.printingCalendar .dateHead{gap:2px;padding:3px}
  .printingCalendar .dateHead .dateLink{font-size:10pt}.printingCalendar .monthBoard .cuisineChip{margin:2px 0}
 }
-.eventSearch{min-width:0;width:100%;max-width:100%;flex:1 1 330px;position:relative}
+
+.eventSearch select[hidden],.eventSearch .eventResults[hidden]{display:none!important}
+.eventSearch input.eventQuery{box-sizing:border-box;width:100%!important;max-width:100%!important;min-width:0;padding-right:28px!important;background-image:linear-gradient(45deg,transparent 50%,#165348 50%),linear-gradient(135deg,#165348 50%,transparent 50%)!important;background-position:right 15px center,right 10px center!important;background-size:5px 5px!important;background-repeat:no-repeat!important;text-overflow:ellipsis}
+.eventSearch .eventResults{width:100%;min-width:0;overflow:auto;background:white}
+.eventSearch .eventResults button.eventChoice,#workspace #takeaway-page .eventSearch .eventResults button.eventChoice{white-space:nowrap!important;min-width:100%!important;width:max-content!important;max-width:none!important;box-sizing:border-box}
+.eventSearch{min-width:0;width:100%;max-width:min(100%,400px);flex:1 1 330px;position:relative}
 .eventSearch :is(input,select,label){display:block;max-width:100%;width:100%;min-width:0}
 .eventSearch .eventQuery{margin:0 0 4px}
 .eventSearch .eventCount:empty,.eventSearch .eventResults[hidden]{display:none!important}
 .eventSearch .eventResults{max-height:195px;overflow:auto;overscroll-behavior:contain}
-.eventSearch .eventResults .eventChoice,#workspace #takeaway-page .eventSearch .eventResults button.eventChoice{display:block;width:100%!important;max-width:none!important;text-align:left!important;padding:7px!important;margin:0!important;border:1px solid #d6c69b!important;border-radius:3px!important;background:white!important;color:#154336!important;font-size:13px;overflow-wrap:anywhere;white-space:normal!important;height:auto!important}
+.eventSearch .eventResults .eventChoice,#workspace #takeaway-page .eventSearch .eventResults button.eventChoice{display:block;width:max-content!important;max-width:none!important;text-align:left!important;padding:7px!important;margin:0!important;border:1px solid #d6c69b!important;border-radius:3px!important;background:white!important;color:#154336!important;font-size:13px;overflow-wrap:anywhere;white-space:nowrap!important;height:auto!important}
 .eventSearch .eventChoice small{display:block;font-weight:400}
 .eventSearch .eventResults button.eventChoice:is(:hover,.picked),#workspace #takeaway-page .eventSearch .eventResults button.eventChoice:is(:hover,.picked){background:#fff1cc!important}
 </style>

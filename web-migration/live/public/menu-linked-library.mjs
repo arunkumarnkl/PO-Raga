@@ -1,4 +1,4 @@
-import {eventSearch} from './event-search.mjs';
+import {eventSearch,mountEventSelector} from './event-search.mjs';
 import {makeRendererPreviewPackage} from './menu-renderer-preview-package.mjs';
 import {openIntegratedRenderer} from './menu-renderer-direct.mjs';
 import {normalizeSavedDraft,FORMATS,AI_ART_FORMATS,validFramePng} from './menu-saved-draft.mjs';
@@ -67,16 +67,15 @@ export function mountLinkedMenuLibrary({call,$,getProfile,can,w=window}){
  const node=(tag,txt)=>{const el=d.createElement(tag);if(txt!==undefined)el.textContent=txt;return el;};
  const section=node('section');section.className='ops-work-panel';section.hidden=true;
  const heading=node('h3','Linked event menus');const hint=node('p','Select an assigned Planning event. Review its saved Event Sheet and open or restore a linked designer draft. Printing and client approval are not enabled.');hint.className='po-hint';
- const search=node('input');search.type='search';search.placeholder='Ref, venue, date, bride, groom or planner';search.setAttribute('aria-label','Search linked events');
  const select=node('select');select.setAttribute('aria-label','Select linked event');
  const reload=node('button','Refresh events'),reviewBtn=node('button','Review selected menu'),openBtn=node('button','Open linked designer');
  for(const b of [reload,reviewBtn,openBtn])b.type='button';openBtn.disabled=true;
- const controls=node('div');controls.className='ops-work-actions';controls.append(search,select,reload,reviewBtn,openBtn);
+ const controls=node('div');controls.className='ops-work-actions';controls.append(select,reload,reviewBtn,openBtn);
  const status=node('p');status.setAttribute('role','status');const detail=node('div');
  section.append(heading,hint,controls,status,detail);container.querySelector('.ops-menu-original-entry')?.before(section);
  let events=[],review=null,epoch=0;
  const clear=()=>{epoch++;review=null;openBtn.disabled=true;reviewBtn.disabled=!select.value;detail.replaceChildren();status.textContent='Select an event and review its saved menu.';};
- const options=()=>{const id=select.value;select.replaceChildren();for(const e of filterMenuEvents(events,search.value)){const opt=node('option',[e.bookingCode,e.no,e.date,e.venue,e.brideName,e.groomName,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}if([...select.options].some(o=>o.value===id))select.value=id;reviewBtn.disabled=!select.value;clear();};
+ const options=()=>{const id=select.value;select.replaceChildren();for(const e of events){const opt=node('option',[e.bookingCode,e.no,e.date,e.venue,e.brideName,e.groomName,e.title].filter(Boolean).join(' · '));opt.value=e.id;select.append(opt);}if([...select.options].some(o=>o.value===id))select.value=id;mountEventSelector(select,events);reviewBtn.disabled=!select.value;clear();};
  async function refresh(){
   const token=++epoch;section.hidden=!linkedMenuAccess(getProfile(),can,w.location.origin);if(section.hidden)return;
   review=null;openBtn.disabled=true;reviewBtn.disabled=true;detail.replaceChildren();status.textContent='Loading assigned events…';
@@ -90,7 +89,7 @@ export function mountLinkedMenuLibrary({call,$,getProfile,can,w=window}){
   }catch(e){if(token===epoch)status.textContent=(e.message||'Menu review failed')+' — check the saved Event Sheet for dish or course issues.';}
   finally{if(token===epoch)reviewBtn.disabled=!select.value;}
  }
- search.addEventListener('input',options);select.addEventListener('change',clear);reload.addEventListener('click',refresh);reviewBtn.addEventListener('click',check);
+ select.addEventListener('change',clear);reload.addEventListener('click',refresh);reviewBtn.addEventListener('click',check);
  openBtn.addEventListener('click',async()=>{if(!review)return;const id=select.value,r=review;openBtn.disabled=true;try{await launchLinkedMenu({call,id,review:r,w});status.textContent='Designer opened. Review again after returning to update the saved draft status.';}catch(e){status.textContent=e.message||'Unable to open designer.';}finally{review=null;openBtn.disabled=true;}});
  return {refresh};
 }
@@ -216,11 +215,10 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const button=label=>{const b=el('button',label);b.type='button';return b;};
 
  const source=el('select');source.setAttribute('aria-label','Menu source');
- const search=el('input');search.type='search';search.placeholder='Ref, venue, date, bride, groom or menu';search.setAttribute('aria-label','Search saved menus');
  const select=el('select');select.setAttribute('aria-label','Select saved menu');
  const reload=button('Refresh'),print=button('Beverage menu');
  print.className='secondary';
- const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,search,select,reload,print);
+ const bar=el('div');bar.className='ops-work-actions ops-studio-picker';bar.append(source,select,reload,print);
  const status=el('p');status.setAttribute('role','status');const mount=el('div');mount.dataset.opsPrintEditor='';
  host.append(bar,status,mount);
  const tools=el('details'),panel=el('div');
@@ -230,9 +228,9 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  if(archive){archive.querySelector('summary').textContent='Historical menus';panel.append(archive);}
  tools.addEventListener('keydown',e=>{if(e.key==='Escape')tools.open=false;});
  tools.addEventListener('focusout',()=>w.setTimeout(()=>{if(!tools.contains(d.activeElement))tools.open=false;},0));
- let currentId='',currentSource='',currentSearch='';
+ let currentId='',currentSource='';
  function switchMenu(){
-  if(!close()){select.value=currentId;source.value=currentSource;search.value=currentSearch;return false;}
+  if(!close()){select.value=currentId;source.value=currentSource;return false;}
   currentId='';epoch++;return true;
  }
 
@@ -243,9 +241,9 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  const option=(value,label)=>{const o=el('option',label);o.value=value;return o;};
  function close(){const closer=mount.querySelector('[data-ops-close-editor]');if(closer){if(closer.disabled)return false;closer.click();}return !mount.firstElementChild;}
  function options(id=select.value){
-  const q=search.value.trim().toLowerCase();
-  const rows=source.value==='temporary'?temporary.filter(x=>String(x.title||'').toLowerCase().includes(q)).map(x=>[x.id,x.title+' · r'+x.revision]):filterMenuEvents(events,q).map(e=>[e.id,[e.bookingCode,e.no,e.date,e.venue,e.brideName,e.groomName,e.title].filter(Boolean).join(' · ')]);
+  const rows=source.value==='temporary'?temporary.map(x=>[x.id,x.title+' · r'+x.revision]):events.map(e=>[e.id,[e.bookingCode,e.no,e.date,e.venue,e.brideName,e.groomName,e.title].filter(Boolean).join(' · ')]);
   select.replaceChildren(option('','Choose saved menu…'),...rows.map(([key,label])=>option(key,label)));if(rows.some(x=>x[0]===id))select.value=id;
+  mountEventSelector(select,source.value==='temporary'?temporary.map(x=>({id:x.id,title:x.title+' · r'+x.revision})):events);
   print.disabled=busy||!select.value;print.hidden=true;reload.disabled=busy;
   if(!busy&&source.value==='event'&&select.value){
    const selected=select.value,token=epoch;
@@ -256,7 +254,7 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
  }
  async function launch(workspaceMode='combined'){
   if(busy||!active()||!select.value||!close())return;
-  const id=select.value,kind=source.value,token=++epoch;currentId=id;currentSource=kind;currentSearch=search.value;busy=true;options(id);for(const n of [source,search,select])n.disabled=true;
+  const id=select.value,kind=source.value,token=++epoch;currentId=id;currentSource=kind;busy=true;options(id);for(const n of [source,select])n.disabled=true;
   const allowed=()=>active()&&epoch===token&&source.value===kind&&select.value===id;
   status.textContent='Loading saved menu…';
   try{
@@ -274,11 +272,11 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
    }
    if(allowed())status.textContent='';
   }catch(e){if(allowed())status.textContent=e.message;}
-  finally{busy=false;for(const n of [source,search,select])n.disabled=false;options(id);}
+  finally{busy=false;for(const n of [source,select])n.disabled=false;options(id);}
  }
  async function refresh(requestedId='',requestedTemporaryId=''){
   if(busy||!close())return;owner=getProfile();const token=++epoch;
-  events=[];temporary=[];search.value='';const kinds=[];if(eventAccess())kinds.push(option('event','Event Sheet menus'));if(tempAccess())kinds.push(option('temporary','Basic menus'));source.replaceChildren(...kinds);
+  events=[];temporary=[];const kinds=[];if(eventAccess())kinds.push(option('event','Event Sheet menus'));if(tempAccess())kinds.push(option('temporary','Basic menus'));source.replaceChildren(...kinds);
   if(requestedTemporaryId&&tempAccess())source.value='temporary';options('');if(!active())return;
   status.textContent='Loading saved menus…';
   try{
@@ -291,13 +289,11 @@ export function mountEventPrintStudio({call,$,getProfile,can,w=window,designOnly
    if(select.value)await launch();else if(!id&&error.status==='fulfilled')firstMenu();
   }catch(e){if(token===epoch&&active())status.textContent=e.message;}
  }
- source.onchange=()=>{if(switchMenu()){search.value='';options('');firstMenu();}};
+ source.onchange=()=>{if(switchMenu()){options('');firstMenu();}};
  function firstMenu(){
-  if(select.options.length>1){select.selectedIndex=1;void launch();}
+  if(select.options.length>1){select.selectedIndex=1;mountEventSelector(select,source.value==="temporary"?temporary:events);void launch();}
   else status.textContent='No saved menus available.';
  }
- search.oninput=()=>{if(switchMenu()){options('');status.textContent=select.options.length>1?'':'No matching menus.';}};
- search.onkeydown=e=>{if(e.key==='Enter'&&!busy&&select.options.length>1){e.preventDefault();firstMenu();}};
  select.onchange=()=>{if(switchMenu()){options();if(select.value)void launch();}};
  reload.onclick=()=>refresh(source.value==='event'?select.value:'',source.value==='temporary'?select.value:'');
  print.onclick=async()=>{

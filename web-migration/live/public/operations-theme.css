@@ -3324,8 +3324,25 @@ body #workspace #takeaway-page .takeaway [role=alert]{color:#942c1f!important}
  body #workspace #takeaway-page .taMenu:not(.wide) td[colspan]{display:none!important}
  body #workspace #takeaway-page .taMenu:not(.wide) .taName{gap:1px}
 }
-#takeaway-page .taGrid:has(.eventSearch){grid-template-columns:repeat(6,minmax(0,1fr));align-items:start}
-#takeaway-page .eventSearch{grid-column:1/-1;display:grid;grid-template-columns:1fr 2fr;gap:5px;align-items:end}
-#takeaway-page .eventSearch :is(.eventCount,.eventResults){grid-column:1/-1;order:3}
-#takeaway-page .eventSearch+label{grid-column:span 2}
-@media(max-width:850px){#takeaway-page .taGrid:has(.eventSearch){grid-template-columns:repeat(2,minmax(0,1fr))}#takeaway-page .eventSearch{display:block}#takeaway-page .eventSearch+label{grid-column:auto}}
+#takeaway-page{container-type:inline-size}
+#takeaway-page .taGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),200px));align-items:start;gap:6px 10px}
+#takeaway-page .taGrid:has(.eventSearch){grid-template-columns:minmax(260px,390px) minmax(140px,220px) minmax(130px,170px) 150px 120px 72px}
+#takeaway-page .eventSearch .eventResults{position:absolute;z-index:100;left:0;width:min(630px,94cqi);box-shadow:0 6px 15px #153e3526}
+#workspace #takeaway-page .taGrid :is(input,select),#workspace #takeaway-page .taMenu td input{box-sizing:border-box;height:32px!important;min-height:0!important;margin:2px 0 0!important;padding-block:3px!important;font-size:13px!important}
+#workspace #takeaway-page .taMenu td input{max-width:120px!important}
+#workspace #takeaway-page .taMenu td:first-child input{max-width:345px!important}
+#takeaway-page article{padding:8px;margin-block:7px}
+#takeaway-page article h3{font-size:16px;margin-block:1px 6px}
+@container(max-width:980px){
+ #takeaway-page .taGrid:has(.eventSearch){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container(max-width:620px){
+ #takeaway-page .taGrid,#takeaway-page .taGrid:has(.eventSearch){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #takeaway-page .eventSearch{grid-column:1/-1}
+ #takeaway-page .taGrid label:has(input[type=number]){max-width:95px}
+ #workspace #takeaway-page .taGrid :is(input,select){height:38px!important}
+}
+#takeaway-page .taGrid label:has(input[type=number]){max-width:82px}
+#takeaway-page .taGrid label:has(input[type=time]){max-width:120px}
+#takeaway-page .taGrid label:has(input[type=date]){max-width:155px}
+body #workspace #takeaway-page .takeaway .taGrid input.eventQuery{padding-right:28px!important;background:linear-gradient(45deg,transparent 50%,#165348 50%) right 15px center/5px 5px no-repeat,linear-gradient(135deg,#165348 50%,transparent 50%) right 10px center/5px 5px no-repeat white!important}

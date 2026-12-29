@@ -40,8 +40,9 @@ try{
  const root=page.locator('#dashboard-portfolio-root');
  assert.match(await root.innerText(),/Assigned to me.*0/);
  assert.equal(await root.locator('table').count(),0);
- const filter=root.getByLabel('Filter tasks by event');
- await filter.selectOption('event3');
+ const filter=root.locator('select.workFilter');
+ await root.getByRole('combobox',{name:'Filter tasks by event'}).click();
+ await root.locator('.eventChoice').nth(1).click();
  assert.equal(await filter.inputValue(),'event3');
  assert.equal(await root.locator('.workTabs [aria-current]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 87, 81)');
  await root.getByText('All open',{exact:false}).click();
