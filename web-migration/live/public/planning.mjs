@@ -10,7 +10,7 @@ import {routineSaveMessage,saveNotice,errorPopup} from "./save-notice.mjs";
 import {DOCUMENT_VIEWS,writeDocumentView,poProgress} from "./document-navigator.mjs";
 import {eventPackageRows} from "./drinks-package-master.mjs";
 import {dayAdvice,staffingShiftSuggestion,staffingSessionSuggestions,halfHourChoices,defaultPayShift,breakMinuteChoices} from "./staffing-summary.mjs";
-const EVENT_TYPES=["Wedding","Sangeet","Gala Dinner","Corporate Event","Birthday Party","Business Lunch","House Party","Engagement","Awards Ceremony","Anniversary","Private Dining","Festival / Cultural Event","Other"];
+import {EVENT_TYPES} from "./event-sheet-templates.mjs";
 import "./planning-engine.mjs";
 import "./planning-method.mjs";
 import {agencyAtDate,staffTravel,buildEventFloorPlan,editableFloorBatches,validateEditableFloorBatches} from "./multi-session-floor-batches.mjs";
