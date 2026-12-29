@@ -1,3 +1,4 @@
+import {mountTakeaways} from "./raga-hub-takeaways-ui.mjs";
 const stages=[
  ["Planning","open-planning","Weekly Planning"],
  ["Event","open-ops-event-sheet","Event Sheet"],
@@ -15,6 +16,7 @@ export function mountRagaHub({call,$,can,getProfile}){
  let profile=null,records=[],events=[],offset=0,requestVersion=0,selected=null;
  const panel=node("section");panel.className="raga-hub-panel";panel.hidden=true;
  const home=$("dashboard-home");home?.prepend(panel);
+ const takeaways=mountTakeaways({call,can,getProfile});
  const dialog=node("dialog");dialog.className="raga-hub-dialog";document.body.append(dialog);
  const allowed=p=>Boolean(p&&!p.mustReset&&can(p,"planning")&&["Admin","GM","Planner","Standard user"].includes(p.policyRole||p.role));
  const visible=id=>{const target=$(id);return target&&!target.hidden;};
@@ -24,6 +26,7 @@ export function mountRagaHub({call,$,can,getProfile}){
   panel.append(node("h2","Raga Hub"),node("p","Open your existing workspaces or manage enquiries and proposals."));
   const links=node("div");links.className="raga-hub-links";
   if(allowed(profile))links.append(button("Enquiries & proposals",()=>{selected=null;void openRegister();}));
+  if(allowed(profile))links.append(button("Takeaway orders",()=>takeaways.open(profile)));
   for(const [stage,id,label] of stages){
    if(!visible(id))continue;
    links.append(button(stage+" · "+label,()=>{if(visible(id))$(id).click();}));
@@ -88,6 +91,8 @@ export function mountRagaHub({call,$,can,getProfile}){
   field(form,"Notes","notes","textarea",r.notes||"").maxLength=2000;
   const save=node("button","Save record");save.type="submit";if(can(profile,"planning","edit"))form.append(save);else for(const input of form.querySelectorAll("input,select,textarea"))input.disabled=true;form.append(button("Back to register",()=>renderRegister()));
   const status=message("");dialog.append(form,status);
+  if(record&&record.status==="Accepted"&&!record.eventId&&can(profile,"planning","edit")&&can(profile,"eventSheets","add")&&["OPM","Planner"].includes(profile.planningRole))
+   dialog.append(button("Create draft event",()=>void openConversion(record)));
   form.addEventListener("submit",async e=>{
    e.preventDefault();save.disabled=true;status.textContent="Saving…";
    try{
@@ -101,10 +106,49 @@ export function mountRagaHub({call,$,can,getProfile}){
    }catch(e){status.textContent=e.message||"Unable to save.";}finally{save.disabled=false;}
   });
  }
+ async function openConversion(record){
+  frame("Create draft event");dialog.append(message("Loading event options…"));
+  const ticket=++requestVersion,current=profile;
+  try{
+   const result=await call("/api/hub/records/"+record.id+"/convert");
+   if(ticket!==requestVersion||current!==profile||!dialog.open)return;
+   if(!result.eligible){dialog.append(message("This record is no longer eligible."));return;}
+   frame("Create draft event");
+   dialog.append(node("p","Creates a Planning event and Draft Event Sheet using the existing event workflow. Review the details before creating."));
+   const form=node("form");form.className="raga-hub-form";
+   const title=field(form,"Event title","title","text",record.title.slice(0,100));title.required=true;title.maxLength=100;
+   const date=field(form,"Event date","date","date",record.date);date.required=true;
+   const venue=field(form,"Venue","venueId","select","",[["","Select venue"],...result.options.venues.map(v=>[v.id,v.name])]);venue.required=true;
+   field(form,"Hall","hall","text","").maxLength=65;
+   field(form,"Event type","eventType","select","",[["","Not specified"],...result.options.eventTypes.map(t=>[t,t])]);
+   const sessions=node("div");sessions.className="raga-hub-sessions";const rows=[];
+   function addSession(){
+    if(rows.length>=20)return;
+    const row=node("div"),name=field(row,"Session name","sessionName","text",""),pax=field(row,"Guests","pax","number","0");
+    name.required=true;name.maxLength=48;pax.required=true;pax.min="0";pax.max="100000";pax.step="1";
+    const item={row,name,pax};rows.push(item);
+    row.append(button("Remove session",()=>{if(rows.length===1)return;rows.splice(rows.indexOf(item),1);row.remove();}));
+    sessions.append(row);
+   }
+   addSession();form.append(sessions,button("Add session",addSession));
+   const save=node("button","Create event and link");save.type="submit";form.append(save,button("Back",()=>edit(record)));
+   const status=message("");dialog.append(form,status);
+   form.addEventListener("submit",async e=>{
+    e.preventDefault();save.disabled=true;status.textContent="Creating event…";
+    try{
+     const details=Object.fromEntries(new FormData(form));
+     details.sessions=rows.map(r=>({name:r.name.value,pax:Number(r.pax.value),hall:"",pack:"No drinks"}));
+     const response=await call("/api/hub/records/"+record.id+"/convert","POST",{revision:result.revision,details});
+     if(current!==profile||!dialog.open)return;
+     if(await loadPage()){renderRegister();dialog.prepend(message("Draft event created · "+response.eventNo));}
+    }catch(e){status.textContent=e.message||"Event creation failed. Check Planning for duplicates.";save.disabled=false;}
+   });
+  }catch(e){if(dialog.open)dialog.append(message(e.message||"Event options unavailable."),button("Back",()=>edit(record)));}
+ }
  dialog.addEventListener("close",()=>{requestVersion++;selected=null;});
  return {
   open(p){profile=p;setTimeout(()=>{if(profile===p&&getProfile()===p)renderHome();},0);},
-  clear(){profile=null;records=[];events=[];offset=0;requestVersion++;panel.hidden=true;panel.replaceChildren();if(dialog.open)dialog.close();},
+  clear(){takeaways.clear();profile=null;records=[];events=[];offset=0;requestVersion++;panel.hidden=true;panel.replaceChildren();if(dialog.open)dialog.close();},
   refresh(){if(profile)renderHome();}
  };
 }
