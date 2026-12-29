@@ -18,6 +18,11 @@ function field(root,label,type='text',value=''){
  if(value)n.value=value;return n
 }
 export function installSales({call,profile,show,root}){
+ document.addEventListener("raga-hub-sales",event=>{
+  const p=profile();
+  if(p?.proposalAccess&&!p.mustReset&&["Enquiries","Proposals","Client CRM"].includes(event.detail))
+   void go(event.detail);
+ });
  const anchor=document.querySelector('.ops-side-nav [data-ops-module="proposals"]');
  if(!anchor)return;
  const nav=anchor.closest('nav'),group=add(nav,'div','','ops-nav-group salesGroup');anchor.closest('.ops-nav-group').after(group);
