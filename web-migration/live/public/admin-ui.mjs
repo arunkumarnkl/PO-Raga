@@ -243,18 +243,19 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  function updateRoleMatrix(){
   const entry=roleSet();if(!entry)return;
   const protectedRole=entry.role==="Admin",cards=$("role-cards");cards.replaceChildren();
+  const roles=el("select");roles.setAttribute("aria-label","Permission role");
   for(const row of roleRows){
-   if(row.role==="Planner")continue; // nested access profile under the single Co-Ordinator card
-   const card=el("button");card.type="button";card.className="secondary role-card";
-   card.setAttribute("aria-pressed",String(row.role===roleSelected||row.role==="Standard user"&&roleSelected==="Planner"));
-   card.append(el("strong",roleLabels[row.role]||planningRoles[row.role]?.name||row.role),el("span",ROLE_DESCRIPTIONS[row.role]||planningRoles[row.role]?.description));
-   if(row.role==="Admin")card.append(el("small","Account administration protected"));
-   card.addEventListener("click",()=>{
-    if(row.role===roleSelected||row.role==="Standard user"&&roleSelected==="Planner")return;
-    if(JSON.stringify(roleDraft)!==JSON.stringify(roleSet().permissions)&&!window.confirm("Discard unsaved permission changes?"))return;
-    roleSelected=row.role;roleDraft=structuredClone(row.permissions);$("role-status").textContent="";updateRoleMatrix();
-   });cards.append(card);
+   if(row.role==="Planner")continue;
+   roles.add(new Option(roleLabels[row.role]||planningRoles[row.role]?.name||row.role,row.role));
   }
+  roles.value=roleSelected==="Planner"?"Standard user":roleSelected;
+  roles.onchange=()=>{
+   const row=roleRows.find(r=>r.role===roles.value);
+   if(JSON.stringify(roleDraft)!==JSON.stringify(entry.permissions)&&!window.confirm("Discard unsaved permission changes?")){roles.value=roleSelected==="Planner"?"Standard user":roleSelected;return;}
+   roleSelected=row.role;roleDraft=structuredClone(row.permissions);$("role-status").textContent="";updateRoleMatrix();
+  };
+  cards.append(roles);
+  const allowed=(key,feature)=>feature.actions.filter(action=>!feature.adminOnly&&(roleSelected!=="General Manager"||defaults(roleSelected)[key].includes(action))&&(roleSelected!=="Planner"||PLANNING_ONLY_FEATURES.includes(key)));
   const isPlanner=["Standard user","Planner"].includes(roleSelected);
   roleProfileLabel.hidden=!isPlanner;
   if(isPlanner)roleProfileSelect.value=roleSelected;
@@ -279,6 +280,24 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
     if(collapsedPermissionModules.has(module.id))collapsedPermissionModules.delete(module.id);else collapsedPermissionModules.add(module.id);
     updateRoleMatrix();[...body.querySelectorAll("button")].find(b=>b.dataset.module===module.id)?.focus();
    });toggle.dataset.module=module.id;groupCell.append(toggle);groupRow.append(groupCell);body.append(groupRow);
+   const preset=el("select");preset.style.cssText="float:right;width:auto";preset.setAttribute("aria-label",module.label+" access");
+   const choices=["No access","View only","Full access","Custom"];
+   for(const label of choices)preset.add(new Option(label,label));
+   const editable=module.entries.filter(([k,f])=>allowed(k,f).length);
+   function apply(level){
+    const next=structuredClone(roleDraft);
+    for(const [key,f] of editable)next[key]=allowed(key,f).filter(a=>level==="Full access"||level==="View only"&&a==="view");
+    if(!next.orders.includes("view"))next.word=[];
+    if(!next.planning.includes("view"))next.staffTiming=[];
+    return next;
+   }
+   preset.disabled=!editable.length;
+   preset.value=choices.slice(0,3).find(l=>{const next=apply(l);return editable.every(([k])=>ACTIONS.every(a=>next[k].includes(a)===roleDraft[k].includes(a)))})||"Custom";
+   preset.onchange=()=>{
+    if(preset.value!=="Custom"){roleDraft=apply(preset.value);$("role-status").textContent="Unsaved permissions";}
+    collapsedPermissionModules.delete(module.id);updateRoleMatrix();
+   };
+   groupCell.append(preset);
    if(collapsedPermissionModules.has(module.id))continue;
    for(const [key,feature] of module.entries){
    const row=el("tr"),heading=el("th");heading.scope="row";heading.append(el("strong",feature.label),el("small",feature.description));row.append(heading);
@@ -1351,7 +1370,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const all=el("button","All settings");all.type="button";all.className="secondary";
    all.onclick=()=>{scope="all";search="";directory(tab,host);};groupNav.append(all);
   }
-  const box=el("input"),list=el("div");box.type="search";box.placeholder="Search settings";box.value=search;box.setAttribute("aria-label","Search settings");
+  const box=el("input"),list=el("select");list.setAttribute("aria-label","Settings section");list.onchange=()=>{if(list.value!==tab&&canLeave())showTab(list.value);else list.value=tab};box.type="search";box.placeholder="Search settings";box.value=search;box.setAttribute("aria-label","Search settings");
   groupNav.append(box,list);
   const keywords={alcoholpackages:"wine spirits champagne house varieties cocktails",softpackages:"juices mixers mocktails",formulas:"calculation drinks pax",cclgformulas:"cutlery crockery linen glassware",ingredients:"routing catalogue",company:"logo",users:"roles accounts access"};
   function filter(){
@@ -1359,18 +1378,14 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    for(const [title,keys] of groups){
     const visible=keys.filter(k=>search.trim().toLowerCase().split(/\s+/).every(word=>(title+" "+tabLabels[k]+" "+(keywords[k]||"")).toLowerCase().includes(word)));
     if(!visible.length)continue;
-    const section=el("details"),heading=el("summary",title);
-    section.open=!!search||keys.includes(tab)||groups.length===1;section.append(heading);list.append(section);
-    for(const key of visible){
-     const b=el("button",tabLabels[key]);b.type="button";b.className="secondary";
-     if(tab===key)b.setAttribute("aria-current","page");
-     b.onclick=()=>{if(key!==tab&&canLeave())showTab(key);};section.append(b);
-    }
+    const section=el("optgroup");section.label=title;list.append(section);
+    for(const key of visible)section.append(new Option(tabLabels[key],key,false,key===tab));
    }
-   if(!list.childElementCount)list.append(el("p","No matching settings"));
+   if(!list.childElementCount)list.add(new Option("No matching settings",""));
+   else if(list.value!==tab)list.add(new Option("Choose section","",true,true),0);
   }
-  box.oninput=filter;filter();const current=list.querySelector('[aria-current]');
-  if(current)groupNav.scrollTop=Math.max(0,current.offsetTop-120);
+  box.oninput=filter;filter();
+
  }
  function paintAdminNav(tab){
   const studio=$("admin-studio");studio.toggleAttribute("data-settings-directory",!!scope);
@@ -1471,7 +1486,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    else if(tab==="staffmatrix"){mountCalculationGuide(document.querySelector('[data-admin-pane="staffmatrix"]'),"staffing");await showOperations(tab,$("admin-matrix-ops"));if(getProfile()?.role==="Admin")(await import("./staff-profile-ui.mjs")).mountRateSettings($("admin-matrix-ops"),call,()=>activeTab==="staffmatrix");}
    else if(tab==="company")await Promise.all([showCompanyProfile(),showLogoSettings()]);
    else if(tab==="email")await Promise.all([showEmailRouting(),showEmailTemplates(),loadWorkspaceModule("./email-config-ui.mjs",()=>import("./email-config-ui.mjs")).then(m=>m.showEmailAccounts($("admin-email-config"),call))]);
-   else if(tab==="appearance")await Promise.all([showAppearanceSettings(),showOperations("grid",$("admin-grid-ops"))]);
+   else if(tab==="appearance")await showAppearanceSettings();
 
   }catch(e){status(e.message,true);}
  }

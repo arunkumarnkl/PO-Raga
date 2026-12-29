@@ -3219,3 +3219,13 @@ body.ops-unified #workspace #recipe-catalogue .raga-package-menu-main .raga-menu
 #workspace #admin-studio[data-settings-directory] :is(input[type=checkbox],input[type=radio]){width:auto;vertical-align:middle;margin:0 6px 0 0}
 body.ops-unified #ops-related-settings:not([hidden]){width:fit-content;margin:2px 12px 2px auto;padding:0;background:none;border:none}
 @media(max-width:760px){#workspace #admin-studio[data-settings-directory]>.admin-group-nav{position:static;max-height:28dvh;margin-bottom:8px}}
+#workspace #admin-studio[data-settings-directory]:not([hidden]){display:block;max-width:none}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav:not([hidden]){display:flex;position:static;flex-flow:row wrap;gap:8px;max-height:none;width:100%;padding:6px}
+#workspace #admin-studio[data-settings-directory]>.admin-group-nav :is(input,select){flex:1 1 170px;max-width:440px;margin:0}
+#workspace #admin-studio .admin-access-layout{display:block;width:100%}
+#workspace #admin-studio .admin-roles{width:100%;margin-top:10px}
+#workspace #admin-studio .admin-roles>h3,#workspace #admin-studio #role-cards{display:inline-block;width:auto;margin:4px 10px 4px 0}
+#workspace #admin-studio .admin-roles>p:first-of-type{display:none}
+#workspace #admin-studio .role-matrix{width:100%}
+#workspace #admin-studio .role-matrix button[aria-expanded]::before{content:'▸  '}
+#workspace #admin-studio .role-matrix button[aria-expanded=true]::before{content:'▾  '}

@@ -775,7 +775,7 @@ async function showProfile(profile){
    if(section==="warehouse"&&!$("open-admin-studio").hidden&&can(profile,"ingredients")){$("open-admin-studio").click();return;}
    if(profile.role==="Admin"&&(section==="users"||section==="admin")){document.querySelector('[data-admin-tab="users"]').click();return;}
    await openPlanningPanel(tab,query.get("plan")||null,query.get("returned")||null);
-   if(["venues","staffing","vendors","users","staffmatrix","grid"].includes(section))try{await planningUI?.show(section);}catch(e){say(e.message);}
+   if(["venues","staffing","vendors","users","staffmatrix"].includes(section))try{await planningUI?.show(section);}catch(e){say(e.message);}
    return;
   }
   if(!profile.planningOnly&&can(profile,"orders")&&planningEvent&&!profile.finance){

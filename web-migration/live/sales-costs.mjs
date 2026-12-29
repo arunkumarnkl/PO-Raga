@@ -10,6 +10,7 @@ export const charges=[
  ['Equipment hire','Equipment','Per unit','Hire of the listed catering equipment.'],
  ['Décor and styling','Service','Fixed','Styling and decorative arrangements.'],
  ['Venue hire','Venue','Per day','Use of the agreed event spaces.'],
+ ['Waste management','Service','Fixed','Collection and disposal of event waste.'],
  ['Cleaning and breakdown','Service','Fixed','Clearing the service area after the event.'],
  ['Additional hours','Service','Per hour','Service beyond the agreed finish time.'],
  ['Custom charge','Other','Per unit','']
@@ -17,7 +18,7 @@ export const charges=[
 export const bases=[...new Set(charges.map(v=>v[2]))];
 export function quantityFor(line,sessions){
  if(line.basis==='Fixed')return 1;
- if(line.basis==='Per guest')return sessions.find(m=>m.name===line.meal)?.pax||0;
+ if(line.basis==='Per guest'){const m=sessions.find(m=>m.name===line.meal);return (line.charge==='Drinks package'?m?.drinksPax:null)??m?.pax??0;}
  return line.qty;
 }
 export const chargeStyle=`
@@ -33,7 +34,7 @@ export const chargeStyle=`
 @media print{.costTotal{background:white;color:#222;border:2px solid #b79c5b}.chargeSummary{break-inside:auto}}
 `;
 export const chargeCode='const chargeOptions='+JSON.stringify(charges)+',chargeBases='+JSON.stringify(bases)+',chargeQty='+quantityFor.toString()+';'+String.raw`
-function costSummary(root,d,optional=true){
+function costSummary(root,d,optional=true,format="Detailed"){
  const panelRoot=panel(root,'Cost summary','chargeSummary');
  function row(title,calc,amount,detail,header=false){
   const r=el(panelRoot,'div',null,'costRow'+(header?' costHead':''));
@@ -45,6 +46,12 @@ function costSummary(root,d,optional=true){
   const calc=l.basis==='Fixed'?'Fixed charge':l.qty+' × '+gbp(l.price)+' per '+basis+(l.meal?' · '+l.meal:'');
   row(l.title||'Untitled charge',calc,l.price?gbp(l.qty*l.price):'Included',l.description)
  }
+ if(format==='Minimal'){
+  const totals=new Map();
+  for(const l of d.lines.filter(l=>!l.extra)){const key=l.category||'Other';totals.set(key,(totals.get(key)||0)+l.qty*l.price)}
+  for(const [key,value] of totals)row(key,'',value?gbp(value):'Included');
+  for(const f of d.functions||[])row(f.name,'',gbp(f.price));
+ }else if(format==='Detailed'){
  row('Charge and inclusions','Calculation','Amount',null,true);
  const first=d.lines.filter(l=>!l.extra);
  const multi=d.functions?.length;
@@ -55,6 +62,7 @@ function costSummary(root,d,optional=true){
   if(!f.charges?.length){row(f.name||'Function','Fixed package',gbp(f.price),f.description);continue}
   el(panelRoot,'h3',f.name||'Function','costGroup');f.charges.forEach(item);
   row('Function subtotal','',gbp(f.price));
+ }
  }
  const total=el(panelRoot,'div',null,'costTotal');
  el(total,'strong','Total including VAT');el(total,'strong',gbp(bookingTotal(d)));

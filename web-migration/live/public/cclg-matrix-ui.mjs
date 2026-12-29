@@ -70,3 +70,54 @@ host.addEventListener("click",ev=>{
 });
 
 }
+
+export const compactMatrixStyle=`<style>
+#cclg-compact{width:100%;min-width:0;box-sizing:border-box}
+#cclg-compact :is(.tools,.actions){display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:4px 0;padding:0}
+#cclg-compact label{display:inline-flex;align-items:center;gap:4px;margin:0;font-size:12px;min-width:0}
+#cclg-compact :is(input,button,select){box-sizing:border-box;min-width:0!important;min-height:0!important;height:26px;padding:2px 5px!important;font-size:12px!important;margin:0}
+#cclg-compact .tools :is(input,select){width:auto;max-width:145px}
+#cclg-compact .tools input[type=number]{width:70px}
+#cclg-compact #cclg-matrix-scroll{display:block;width:100%;max-height:none!important;overflow:visible!important}
+#cclg-matrix-scroll table{width:100%!important;table-layout:fixed;min-width:0!important}
+#cclg-compact #cclg-matrix-scroll :is(td,th){width:auto!important;min-width:0!important;padding:2px 4px!important;font-size:12px!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.2;vertical-align:middle}
+#cclg-compact #cclg-matrix-scroll th:first-child{width:27%!important}
+#cclg-compact tr[hidden]{display:none!important}
+#cclg-compact td>input{display:inline-block!important;width:calc(100% - 44px)!important;max-width:100%!important;height:24px}
+#cclg-compact td>.matrix-rule-builder{display:inline-block!important;width:38px;height:24px;margin-left:3px}
+#cclg-compact :is([data-display=qty],[data-display=both]) td>.matrix-cell,
+#cclg-compact [data-display=formula] td>[data-matrix-result],
+#cclg-compact :is([data-display=qty],[data-display=formula]) .matrix-basis{display:none!important}
+#cclg-compact .matrix-basis{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+#cclg-compact .matrix-builder-fields{min-width:0!important}
+#cclg-compact .matrix-builder-fields :is(input,select){max-width:100%}
+#cclg-compact td[data-changed=true]{background:#fef1b6!important}
+#cclg-compact .actions{font-size:12px}
+#cclg-compact .actions span:first-of-type{font-weight:bold}
+@media(max-width:650px){#cclg-compact td>input{width:100%!important}#cclg-compact td>.matrix-rule-builder{margin:1px 0}}
+
+</style>`;
+export function fitMatrix(formulaScope,area,move=0,reveal=null){
+ const box=area.closest("#cclg-compact"),body=area.querySelector("tbody");
+ const rows=Array.from(body.rows),filter=formulaScope.qtyFilter;
+ const current=reveal?.closest("tr");
+ const matches=rows.filter(row=>{
+  const positive=Array.from(row.querySelectorAll("[data-matrix-result],output")).some(el=>Number(el.value)>0);
+  return filter==="all"||positive===(filter==="yes")||row===current||!!row.querySelector("input:invalid");
+ });
+ const counter=box.querySelector("[data-range]");
+ counter.textContent=matches.length?"1–"+matches.length+" of "+matches.length:"No matching items";
+ for(const row of rows)row.hidden=false;
+ const height=Math.max(1,...rows.map(row=>row.getBoundingClientRect().height));
+ const available=window.innerHeight-body.getBoundingClientRect().top-box.querySelector(".actions").getBoundingClientRect().height-38;
+ const size=Math.max(1,Math.floor(available/height));
+ const target=matches.indexOf(current);
+ const last=Math.max(0,Math.ceil(matches.length/size)-1);
+ const page=Math.max(0,Math.min(last,target>=0?Math.floor(target/size):Number(area.dataset.page||0)+move));
+ area.dataset.page=page;
+ const start=page*size,visible=new Set(matches.slice(start,start+size));
+ for(const row of rows)row.hidden=!visible.has(row);
+ if(matches.length)counter.textContent=(start+1)+"–"+(start+visible.size)+" of "+matches.length;
+ box.querySelector("[data-step='-1']").disabled=!page;
+ box.querySelector("[data-step='1']").disabled=page===last;
+}

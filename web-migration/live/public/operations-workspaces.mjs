@@ -1042,7 +1042,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     '<div class="ops-work-actions"><button type="button" data-ops-action="remove-menu" data-index="'+i+'">Remove course</button></div></details>';
   });
   const menuMealMarkup='<div class="ops-event-menu-table ops-menu-meal-layout" data-menu-source-layout><nav class="ops-menu-meal-tabs" aria-label="Meal sessions">'+mealOrder.map(name=>'<button type="button" data-ops-action="menu-meal-tab" data-menu-meal="'+esc(name)+'" aria-pressed="'+String(name===selectedMeal)+'">'+esc(name||"Choose meal")+'</button>').join("")+'</nav>'+mealOrder.map(name=>'<section data-menu-meal-panel="'+esc(name)+'"'+(name===selectedMeal?"":" hidden")+'><h4>'+esc(name||"Unassigned meal")+'</h4>'+menus.map((m,i)=>(m.session||"")===name?menuRows[i]:"").join("")+'<button type="button" data-ops-action="add-menu" data-menu-meal="'+esc(name)+'">+ Add course</button></section>').join("")+'</div>';
-  let out='<header class="ops-work-header ops-event-top-header"><div class="ops-event-top-title"><h2>Event Sheet</h2>'+(sheet.revision>0?'<small class="ops-version-id">R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString("en-GB",{timeZone:"Europe/London"})):"")+'</small>':"")+'<details class="ops-heading-help"><summary aria-label="Event Sheet guidance" title="Event Sheet guidance">?</summary><div class="ops-heading-help-body">Planning-linked menus · Client selection review · Food tasting · Print handoff</div></details></div><div class="ops-work-actions" data-event-top-actions><button type="button" data-ops-action="queue-back">← All Event Sheets</button>'+buttons([["new-event","New Event Sheet",false],["refresh","Refresh",false]])+'</div></header><div class="ops-work-live" data-ops-status aria-live="polite"></div>'+tools()+eventBanner()+
+  let out='<header class="ops-work-header ops-event-top-header"><div class="ops-event-top-title"><h2>Event Sheet</h2>'+(sheet.revision>0?'<small class="ops-version-id">R'+esc(sheet.revision)+' · '+esc(sheet.status)+(Number(sheet.updatedAt)>0?' · '+esc(new Date(Number(sheet.updatedAt)*1000).toLocaleString("en-GB",{timeZone:"Europe/London"})):"")+'</small>':"")+'<details class="ops-heading-help"><summary aria-label="Event Sheet guidance" title="Event Sheet guidance">?</summary><div class="ops-heading-help-body">Planning-linked menus · Client selection review · Food tasting · Print handoff</div></details></div><div class="ops-work-actions" data-event-top-actions>'+(state.sheet?.source&&sheet.revision?'<button type="button" data-ops-action="sheet-history">Version history</button>':'')+'<button type="button" data-ops-action="queue-back">← All Event Sheets</button>'+buttons([["new-event","New Event Sheet",false],["refresh","Refresh",false]])+'</div></header><div class="ops-work-live" data-ops-status aria-live="polite"></div>'+tools()+eventBanner()+
    (state.sheet?.source&&sheet.status!=="Final"?reusePastEventSheet():"")+
    '<section class="ops-work-panel" data-event-print-options><h3>Event Sheet · Print / Save PDF</h3><div class="ops-work-actions">'+
    [["planner","Co-Ordinator"],["client","Client"],["venue","Venue"],["operations","Operations"],["staffing","Staffing"]].map(([kind,label])=>'<button type="button" data-ops-action="print-event-sheet:'+kind+'"'+(sheet.revision>0&&(kind!=="staffing"||sheet.status==="Final"&&sheet.plannerApproved&&sheet.clientApproved)?'':' disabled')+'>'+label+' PDF</button>').join("")+
@@ -2595,6 +2595,46 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const b=ev.target.closest("[data-ops-action]");if(!b)return;
   const a=b.dataset.opsAction;
   if(autoSaving)return;
+  if(a==="sheet-history"){
+   const path="/api/ops/event-sheet/"+encodeURIComponent(event().id)+"?history=";
+   const dialog=document.createElement("dialog");
+   dialog.style.cssText="width:min(960px,96vw);max-height:90dvh;border:1px solid #cbb26b;border-radius:12px;color:#153e35";
+   dialog.innerHTML='<button type="button" style="float:right">Close</button><h2>Event Sheet · Version history</h2><div style="display:flex;gap:10px;flex-wrap:wrap"><label>From <select></select></label><label>To <select></select></label><label><input type="checkbox" checked> Changes only</label></div><section aria-live="polite"></section>';
+   document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.querySelector("button").onclick=()=>dialog.close();dialog.showModal();
+   const [from,to]=dialog.querySelectorAll("select"),out=dialog.querySelector("section"),only=dialog.querySelector("input");
+   let sequence=0;
+   try{
+    const {versions}=await call(path);
+    if(!versions.length){out.textContent="No saved versions yet.";return}
+    for(const v of versions)for(const sel of [from,to]){
+     sel.style.maxWidth="min(380px,75vw)";
+     sel.add(new Option("R"+v.revision+" · "+v.status+" · "+v.author+" · "+new Date(v.updated_at*1000).toLocaleString("en-GB",{timeZone:"Europe/London"}),v.revision));
+    }
+    from.add(new Option("Empty sheet",""));from.selectedIndex=1;
+    const read=async rev=>rev?(await call(path+rev)).data:{};
+    async function compare(){
+     const n=++sequence;out.textContent="Loading versions…";
+     try{
+      const [before,after]=await Promise.all([read(from.value),read(to.value)]);
+      if(n!==sequence||!dialog.open)return;
+      const rows=[];
+      function visit(x,y,key){
+       if(only.checked&&JSON.stringify(x)===JSON.stringify(y))return;
+       if([x,y].some(v=>v&&typeof v==="object")&&[x,y].every(v=>v==null||typeof v==="object")){
+        for(const k of new Set([...Object.keys(x||{}),...Object.keys(y||{})]))visit(x?.[k],y?.[k],key+(key?" › ":"")+(/^\d+$/.test(k)?Number(k)+1:k.replace(/[A-Z]/g,c=>" "+c.toLowerCase())));
+       }else{
+        const val=v=>esc(String(v??"—").replace(/^data:.*$/s,"[Attachment]"));
+        rows.push('<tr style="background:'+(x===y?"white":"#fff5d7")+'"><th>'+esc(key)+'</th><td>'+val(x)+'</td><td>'+val(y)+'</td></tr>');
+       }
+      }
+      visit(before,after,"");
+      out.innerHTML=rows.length?'<table style="table-layout:fixed;width:100%;overflow-wrap:anywhere;white-space:pre-wrap"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>':"No field changes.";
+     }catch(err){out.textContent=err.message}
+    }
+    dialog.onchange=compare;await compare();
+   }catch(err){out.textContent=err.message}
+   return;
+  }
   if(a==="review-sheet-approval"&&state.mode==="kitchen"){
    const id=event()?.id;
    if(!id||!$("open-ops-event-sheet")||$("open-ops-event-sheet").hidden)return;

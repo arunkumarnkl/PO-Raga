@@ -1291,7 +1291,7 @@ export async function salesVenueDirectory(db,venues,includeArchived=false){
  const profiles=[...venues,...(data.temporaryVenues||[]).filter(v=>v.registered===true)];
  return profiles.filter(v=>includeArchived||!venueArchived(data,v.id)).map(v=>{
   const profile=data.venueProfiles?.[v.id];
-  return {id:v.id,standingCapacity:profile?.standingCapacity,sittingCapacity:profile?.sittingCapacity,name:profile?.name||v.name,shortCode:displayCode(v,profile),archived:venueArchived(data,v.id)}
+  return {id:v.id,wasteManagement:profile?.wasteManagement||v.wasteManagement,standingCapacity:profile?.standingCapacity,sittingCapacity:profile?.sittingCapacity,name:profile?.name||v.name,shortCode:displayCode(v,profile),archived:venueArchived(data,v.id)}
  })
 }
 export async function eventSheetCreationOptions(db,session,access,forProposal=false){
@@ -1299,7 +1299,7 @@ export async function eventSheetCreationOptions(db,session,access,forProposal=fa
  const [rec,masters]=await Promise.all([stored(db),masterData(db)]);
  const visible=access.role==="Planner"?plannerEvents(rec.data.events,session):rec.data.events;
  const temporary=temporaryFor(rec.data.temporaryVenues||[],visible);
- return {ok:true,venues:[...masters.venues,...temporary.filter(v=>v.registered===true)].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,shortCode:v.shortCode,halls:v.halls||[],...(forProposal?{address:v.address||"",contact:[v.contactName,v.contactPhone].filter(Boolean).join(" · "),hallProfiles:v.hallProfiles||[],facilities:Object.entries(v.facilities||{}).filter(([,x])=>x.status&&x.status!=="Unknown").map(([k,x])=>k+" · "+x.status+(x.amount?" × "+x.amount:"")),hire:v.hire}:{} )})),
+ return {ok:true,venues:[...masters.venues,...temporary.filter(v=>v.registered===true)].filter(v=>!venueArchived(rec.data,v.id)).map(v=>pickVenue(v,rec.data)).map(v=>({id:v.id,name:v.name,shortCode:v.shortCode,halls:v.halls||[],...(forProposal?{wasteManagement:v.wasteManagement,address:v.address||"",contact:[v.contactName,v.contactPhone].filter(Boolean).join(" · "),hallProfiles:v.hallProfiles||[],facilities:Object.entries(v.facilities||{}).filter(([,x])=>x.status&&x.status!=="Unknown").map(([k,x])=>k+" · "+x.status+(x.amount?" × "+x.amount:"")),hire:v.hire}:{} )})),
   canCreate:true,canRegisterVenue:can(session,"venueProfiles","add"),venueFields:activeVenueFields(rec.data),hireTypes:E.HIRE,facilityStates:E.FACILITY_STATES,eventTypes:EVENT_TYPES,revision:rec.revision};
 }
 export async function checkEventSheetDuplicate(db,session,access,input,{excludeId=""}={}){

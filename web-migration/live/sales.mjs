@@ -52,6 +52,8 @@ export const total=d=>(d.functions||[]).reduce((n,f)=>n+f.price,0)+d.lines.reduc
 export function clean(x,opts,profile){
  const venue=opts.venues.find(v=>v.id===x.venueId);
  const d={title:str(x.title,100),client:str(x.client),email:str(x.email),phone:str(x.phone),date:x.date?date(x.date):'',type:opts.eventTypes.includes(x.type)?x.type:'Other',venueId:venue?.id||'',venue:venue?.name||'',hall:str(x.hall,65),venueContact:str(x.venueContact,500),address:str(x.address,500),intro:str(x.intro,3000),terms:str(x.terms,18000),follow:str(x.follow,10),notes:str(x.notes,3000),profile,media:list(x.media,12).map(i=>str(i,40))};
+ if(['Royal Ballroom','Mayfair','Garden Terrace','Chef’s Table'].includes(x.theme))d.theme=x.theme;
+ if(['Minimal','Detailed','All inclusive'].includes(x.breakdown))d.breakdown=x.breakdown;
  if(venue?.shortCode)d.shortCode=venue.shortCode;
  if(x.discountReason)d.discountReason=str(x.discountReason,400);
  if(x.lead){
@@ -68,7 +70,7 @@ export function clean(x,opts,profile){
   d.lead.start=l.start||'';
  }
  check(d.title&&d.client,'Enter event title and client');
- d.sessions=list(x.sessions,20).map(m=>({name:str(m.name,48),pax:money(m.pax),hall:str(m.hall,65),time:str(m.time,5)}));
+ d.sessions=list(x.sessions,20).map(m=>({name:str(m.name,48),pax:money(m.pax),...(m.children!==undefined?{children:Math.min(money(m.children),money(m.pax))}:{}),...(m.drinksPax!=null?{drinksPax:money(m.drinksPax)}:{}),hall:str(m.hall,65),time:str(m.time,5)}));
  function charge(l,sessions){
   const basis=str(l.basis,40),kind=str(l.charge,60);
   check(!basis||bases.includes(basis),'Select a valid calculation basis');
@@ -100,6 +102,7 @@ export function clean(x,opts,profile){
  return d;
 }
 export function ready(d){
+ if(!d.signature)check(!d.lines.some(l=>l.charge==='Waste management'&&!l.price),'Set the waste management price before sharing');
  if(!d.signature)check(d.sessions.every(m=>planningMeals.includes(m.name))&&(d.functions||[]).every(f=>planningMeals.includes(f.meal)),'Choose a Planning meal session from the list for every function before sharing');
  check(d.date&&d.lead?.status!=='Cancelled','Set the event date and reopen cancelled enquiries before sharing');
  check(d.venue&&d.terms&&d.profile?.display_name&&d.email&&d.sessions.length&&d.sessions.every(m=>m.name&&m.pax&&m.pax<=100000)&&new Set(d.sessions.map(m=>m.name.toLowerCase())).size===d.sessions.length,'Complete the venue, terms, email, Sales profile and sessions');

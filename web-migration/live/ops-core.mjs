@@ -1745,6 +1745,17 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
  if(es){
   const found=await eventContext(db,session,access,es[1],kitchen);if(!found)return fail("EVENT_NOT_FOUND",404);
   const prev=await db.prepare("SELECT revision,status,payload,planner_approved_at,client_approved_at,updated_at FROM ops_event_sheet WHERE event_id=?").bind(es[1]).first();
+  if(method==="GET"&&u.searchParams.has("history")){
+   if(!canPlannerEdit(session,access,found.event))return fail("PLANNER_REQUIRED",403);
+   const rev=Number(u.searchParams.get("history"));
+   if(rev){
+    const version=await db.prepare("SELECT payload FROM ops_sheet_history WHERE event_id=? AND revision=?").bind(es[1],rev).first();
+    if(!version)return fail("VERSION_NOT_FOUND",404);
+    return reply({ok:true,data:sheetData(JSON.parse(version.payload))});
+   }
+   const {results}=await db.prepare("SELECT h.revision,h.status,h.updated_at,h.planner_approved_at,h.client_approved_at,COALESCE(a.username,'Portal or system') AS author FROM ops_sheet_history h LEFT JOIN auth_users a ON a.id=h.updated_by WHERE h.event_id=? ORDER BY h.revision DESC").bind(es[1]).all();
+   return reply({ok:true,versions:results});
+  }
   if(method==="GET"){
    const raw=prev?JSON.parse(prev.payload):{};
    let menuReview=null;

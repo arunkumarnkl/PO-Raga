@@ -31,6 +31,7 @@ body.splitProposal{height:100dvh;display:grid;grid-template-columns:minmax(0,3fr
 .liveTop select{font-size:14px;padding:5px;width:auto}
 .liveSwitch{display:none;margin-left:auto}
 @media(max-width:819px){
+ .desktopPreview{display:none!important}
  body.splitProposal{grid-template-columns:minmax(0,1fr)}
  .liveSwitch{display:flex;gap:4px}.liveSwitch button{padding:6px;margin:0;font-size:13px;min-height:34px}
  .livePane{grid-area:3/1;border:none}
@@ -122,11 +123,25 @@ function splitEditor(snapshot,builder){
  const titles=el(shortcuts,'nav',null,'sectionTitles');titles.setAttribute('aria-label','Proposal editor sections');
  const jumpTo=field(shortcuts,'Go to',{},'index','select',[['','Select an input section']]);
  main.querySelector('.workspaceTabs').after(shortcuts);
- const groups=[...main.children].filter(x=>x.tagName==='SECTION'&&x.querySelector('h2'));
- groups.forEach((section,i)=>jumpTo.add(new Option(section.querySelector('h2').textContent,String(i))));
- for(const [label,title] of [['Details','Event details'],['Meals','Meal sessions'],['Charges','Proposal charges']])btn(titles,label,()=>groups.find(x=>x.querySelector('h2').textContent===title)?.scrollIntoView({block:'start'}),'sub');
- for(const [title,part] of [['Food menu','food'],['Drinks','drinks'],['Packages','library']])btn(titles,title,()=>builder.open(null,part),'sub');
- jumpTo.onchange=()=>{if(jumpTo.value!=='')groups[Number(jumpTo.value)].scrollIntoView({block:'start'});jumpTo.value=''};
+ const groups=[...main.children].filter(x=>x.matches('section,details')&&x.querySelector('h2,summary'));
+ const steps=groups.map((section,i)=>{
+  const title=section.querySelector('h2,summary').textContent;
+  jumpTo.add(new Option(title,String(i)));
+  let step=section;
+  if(section.tagName==='SECTION'){
+   step=document.createElement('details');section.before(step);el(step,'summary',(i+1)+' · '+title);step.append(section);
+  }
+  step.classList.add('step');
+  if(i)btn(step,'Back',()=>go(i-1),'sub');
+  if(i+1<groups.length)btn(step,'Next',()=>go(i+1));
+  return step;
+ });
+ function go(i){const step=steps[i];if(!step)return;step.open=true;step.scrollIntoView({block:'start'});jumpTo.value=String(i)}
+ if(steps.length&&!steps.some(s=>s.open))steps[0].open=true;
+ jumpTo.onchange=()=>{if(jumpTo.value!=='')go(Number(jumpTo.value))};
+ const toggle=btn(titles,'Hide preview',n=>{n.textContent=body.classList.toggle('inputsOnly')?'Show preview':'Hide preview'},'sub');
+ toggle.classList.add('desktopPreview');
+ for(const [title,part] of [['Menu','food'],['Drinks','drinks'],['Packages','library']])btn(titles,title,()=>builder.open(null,part),'sub');
  const pane=el(body,'aside',null,'livePane'),top=el(pane,'div',null,'liveTop');
  el(top,'strong','Live client preview');
  const status=el(top,'small','Loading…');
@@ -184,7 +199,7 @@ function splitEditor(snapshot,builder){
  closeSplit=()=>{
   clearTimeout(timer);mobile.removeEventListener('change',paint);cache.clear();
   for(const type of ['input','change','click','previewMeal'])main.removeEventListener(type,schedule);
-  pane.remove();switches.remove();body.classList.remove('splitProposal','showLive');closeSplit=()=>{};
+  pane.remove();switches.remove();body.classList.remove('splitProposal','showLive','inputsOnly');closeSplit=()=>{};
  };
 }
 `;
