@@ -1,6 +1,6 @@
 # Raga Hub verified release
 
-The application candidate must descend from production source `5059f67b55536daf37120f3cae662d17a611a7b5`. The release controller is maintained on main and checks out the candidate by full SHA. Main is never used as application source. The candidate is limited to the Hub presentation files and tests. The legacy parity fixture applies the existing live mixer policy before comparing against the Python calculation engine. Existing data, APIs, permissions, calculations and migration files remain unchanged.
+The application candidate must descend from production source `5059f67b55536daf37120f3cae662d17a611a7b5`. The release controller is maintained on main and checks out the candidate by full SHA. Main is never used as application source. The candidate is limited to the Hub presentation files and tests. The legacy parity fixture applies the existing live mixer policy before comparing against the Python calculation engine. The browser acceptance fixture opens the existing sessions section before testing its controls. Existing data, APIs, permissions, calculations and migration files remain unchanged.
 
 ## Run from main
 
