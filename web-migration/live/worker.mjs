@@ -9,6 +9,7 @@ import recipeAtlas4 from "./generated-recipe-assets-4.mjs";
 const recipeAtlases=[recipeAtlas0,recipeAtlas1,recipeAtlas2,recipeAtlas3,recipeAtlas4];
 import {planningAccess,planningRoute} from "./weekly-planning.mjs";
 import {appearanceRoute} from "./appearance-settings.mjs";
+import {hubTakeawayRoute} from "./hub-takeaways.mjs";
 import {hubRoute} from "./hub-register.mjs";
 import {operationsRoute,reminderTaskPage} from "./ops-core.mjs";
 import {runTaskEmailReminders} from "./task-email-reminders.mjs";
@@ -319,6 +320,7 @@ async function route(request,env){
  session.planningRole=access.role;
  if(path==="/api/drinks-packages"||path.startsWith("/api/drinks-packages/"))return drinksPackageRoute(request,env,session,csrfOkay,access);
  if(path==="/api/planning"||path.startsWith("/api/planning/"))return planningRoute(request,env,session,csrfOkay,access);
+ if(path.startsWith("/api/hub/takeaways"))return hubTakeawayRoute(request,env,session,csrfOkay,access);
  if(path.startsWith("/api/hub/"))return hubRoute(request,env,session,csrfOkay,access);
  if(path.startsWith("/api/ops/"))return operationsRoute(request,env,session,csrfOkay,access);
  if(access.exclusive&&(method!=="GET"||!["/api/po/workspace-settings","/api/po/email-routing","/api/po/company-logo","/api/po/titles"].includes(path)))return fault(403,"ROLE_FORBIDDEN");
