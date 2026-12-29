@@ -83,6 +83,19 @@ else if(mode==='post-stage'){
  assert.equal(live,LIVE);assert.notEqual(stage,OLD_STAGE);
  fs.writeFileSync(process.env.RECEIPT_PATH,JSON.stringify({candidate:sha,base:BASE,production:live,staging:stage,run_id:process.env.GITHUB_RUN_ID}),{mode:0o600});
 }
+else if(mode==='inspect-stage'){
+ assert.equal(live,LIVE);assert.equal(stage,'581470cf-3da8-4d29-a07a-5e37103770f6','Staging version changed');
+}
+else if(mode==='pre-backup'||mode==='backup-snapshot'){
+ assert.equal(live,LIVE);
+ if(mode==='backup-snapshot'){
+  const checkpoint=new Date(Date.now()-60000).toISOString();
+  const bookmark=await cf('/d1/database/'+DB+'/time_travel/bookmark?timestamp='+encodeURIComponent(checkpoint));
+  assert.ok(typeof bookmark.bookmark==='string'&&bookmark.bookmark.length>6,'Recovery bookmark unavailable');
+  const secretNames=(await cf('/workers/scripts/ragasaan-po-live/secrets')).map(s=>s.name).sort();
+  fs.writeFileSync(process.env.SNAPSHOT_PATH,JSON.stringify({counts:await snapshot(),checkpoint,bookmark:bookmark.bookmark,candidate:sha,production:live,secretNames}),{mode:0o600});
+ }
+}
 else if(mode==='pre-prod'||mode==='snapshot'){
  assert.equal(live,LIVE);
  const receipt=JSON.parse(fs.readFileSync(process.env.RECEIPT_PATH,'utf8'));
