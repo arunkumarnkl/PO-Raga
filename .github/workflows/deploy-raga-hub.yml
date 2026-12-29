@@ -1,0 +1,166 @@
+name: Deploy Raga Hub
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Validate only or deploy to the live Raga Worker"
+        type: choice
+        options:
+          - validate
+          - deploy
+        default: validate
+        required: true
+      staging_verified:
+        description: "Staging acceptance and production R2 recovery have been verified"
+        type: boolean
+        default: false
+        required: true
+      confirmation:
+        description: "For deployment, type DEPLOY_RAGA_HUB"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ragasaan-po-internal-live
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      MODE: ${{ inputs.mode }}
+      STAGING_VERIFIED: ${{ inputs.staging_verified }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      CONFIG: wrangler.production.example.toml
+    steps:
+      - name: Check release selection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          if [ "$MODE" = deploy ]; then
+            test "$STAGING_VERIFIED" = true
+            test "$CONFIRMATION" = DEPLOY_RAGA_HUB
+          else
+            test "$MODE" = validate
+          fi
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/hub-release"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Test and build
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          npm run build:unified -- production
+
+      - name: Verify live bindings and migration history
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/hub-release-guard.py capture
+          ./node_modules/.bin/wrangler d1 execute DB --remote --config "$CONFIG" \
+            --command "SELECT name FROM d1_migrations ORDER BY name" --json \
+            > "$RUNNER_TEMP/hub-release/migrations.json" 2> "$RUNNER_TEMP/hub-release/query.log"
+          python3 scripts/hub-release-guard.py migrations
+          ./node_modules/.bin/wrangler deploy --config "$CONFIG" --keep-vars --dry-run \
+            --outdir "$RUNNER_TEMP/hub-release/build"
+
+      - name: Create and verify encrypted D1 backup
+        if: inputs.mode == 'deploy'
+        env:
+          BACKUP_KEY: ${{ secrets.RAGA_BACKUP_PASSPHRASE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "${#BACKUP_KEY}" -ge 32
+          command -v gpg >/dev/null
+          dir="$RUNNER_TEMP/hub-release"
+          curl -fsS --retry 3 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/ba8051c4-259d-4c0c-aacd-cfc596653bef/time_travel/bookmark" \
+            > "$dir/bookmark.json" 2> "$dir/curl.log"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["success"] and d["result"]["bookmark"]' "$dir/bookmark.json"
+          ./node_modules/.bin/wrangler d1 export DB --remote --config "$CONFIG" \
+            --output "$dir/database.sql" > "$dir/export.log" 2>&1
+          test -s "$dir/database.sql"
+          grep -qi 'CREATE TABLE' "$dir/database.sql"
+          printf '%s\n' "$GITHUB_SHA" > "$dir/commit.txt"
+          tar -C "$dir" -cf "$dir/backup.tar" database.sql bookmark.json baseline.json commit.txt
+          printf '%s' "$BACKUP_KEY" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            --output "$dir/backup.tar.gpg" "$dir/backup.tar" 2> "$dir/gpg.log"
+          printf '%s' "$BACKUP_KEY" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --decrypt --output "$dir/verify.tar" "$dir/backup.tar.gpg" 2>> "$dir/gpg.log"
+          cmp "$dir/backup.tar" "$dir/verify.tar"
+          rm -f "$dir/database.sql" "$dir/backup.tar" "$dir/verify.tar" "$dir/export.log" "$dir/gpg.log"
+          echo "Encrypted backup verified."
+
+      - name: Retain encrypted recovery package
+        if: inputs.mode == 'deploy'
+        uses: actions/upload-artifact@v4
+        with:
+          name: raga-hub-encrypted-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hub-release/backup.tar.gpg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Apply approved migrations and deploy
+        if: inputs.mode == 'deploy'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/hub-release"
+          python3 scripts/hub-release-guard.py unchanged
+          ./node_modules/.bin/wrangler d1 execute DB --remote --config "$CONFIG" \
+            --command "SELECT name FROM d1_migrations ORDER BY name" --json \
+            > "$dir/migrations.json" 2> "$dir/query.log"
+          python3 scripts/hub-release-guard.py migrations
+          if [ "$(cat "$dir/migration-state")" = pending ]; then
+            ./node_modules/.bin/wrangler d1 migrations apply DB --remote --config "$CONFIG" \
+              > "$dir/migrate.log" 2>&1 || { echo "Migration failed. Inspect D1 history before retrying."; exit 1; }
+          fi
+          ./node_modules/.bin/wrangler d1 execute DB --remote --config "$CONFIG" \
+            --command "SELECT name FROM d1_migrations ORDER BY name" --json \
+            > "$dir/migrations.json" 2> "$dir/query.log"
+          python3 scripts/hub-release-guard.py migrations
+          test "$(cat "$dir/migration-state")" = applied
+          python3 scripts/hub-release-guard.py unchanged
+          ./node_modules/.bin/wrangler deploy --config "$CONFIG" --keep-vars \
+            --message "Raga Hub $GITHUB_SHA" > "$dir/deploy.log" 2>&1 \
+            || { echo "Deployment failed. Check Cloudflare deployment status before retrying."; exit 1; }
+
+      - name: Verify live Hub and authentication
+        if: inputs.mode == 'deploy'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/hub-release-guard.py deployed
+          host=https://ragasaan-po-live.arunkumarnkl.workers.dev
+          curl -fsSL --retry 5 --retry-delay 3 "$host/raga-hub-ui.mjs" \
+            > "$RUNNER_TEMP/hub-release/hub-ui.js"
+          grep -q 'mountRagaHub' "$RUNNER_TEMP/hub-release/hub-ui.js"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$host/api/hub/records")
+          test "$code" = 401
+          echo "Hub asset and unauthenticated API checks passed. Signed-in smoke testing remains necessary."
+
+      - name: Clean temporary recovery data
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/hub-release"
