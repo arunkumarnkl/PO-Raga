@@ -100,7 +100,7 @@ const finance=()=>!readOnly&&['OPM','Finance'].includes(role);
 const showDate=v=>v?new Date(v+'T12:00Z').toLocaleDateString('en-GB',{dateStyle:'medium'}):'Date TBC';
 function dashboard(){
  el(main,'h1','Event Accounts');
- const nav=bar();if(finance())link(nav,'Finance tools','/?workspace=finance');if(internal())link(nav,'Proposals','/api/sales');
+ const nav=bar();if(finance())link(nav,'Finance tools','/?workspace=finance');if(internal())link(nav,'Proposals','/api/sales');if(internal()&&!readOnly)link(nav,'Takeaway orders','/?workspace=takeaway');
  button(nav,'Refresh',()=>load());button(nav,'Print / PDF',()=>print());
  const filters=bar(),q=control(filters,'Event, number, venue, client, planner or sales','search'),
  years=[...new Set(rows.map(r=>r.date.slice(0,4)).filter(Boolean))].sort(),

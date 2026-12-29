@@ -34,7 +34,7 @@ export const chargeStyle=`
 @media print{.costTotal{background:white;color:#222;border:2px solid #b79c5b}.chargeSummary{break-inside:auto}}
 `;
 export const chargeCode='const chargeOptions='+JSON.stringify(charges)+',chargeBases='+JSON.stringify(bases)+',chargeQty='+quantityFor.toString()+';'+String.raw`
-function costSummary(root,d,optional=true,format="Detailed"){
+function costSummary(root,d,optional=true,format=d.breakdown||"Detailed"){
  const panelRoot=panel(root,'Cost summary','chargeSummary');
  function row(title,calc,amount,detail,header=false){
   const r=el(panelRoot,'div',null,'costRow'+(header?' costHead':''));
@@ -47,8 +47,8 @@ function costSummary(root,d,optional=true,format="Detailed"){
   row(l.title||'Untitled charge',calc,l.price?gbp(l.qty*l.price):'Included',l.description)
  }
  if(format==='Minimal'){
-  const totals=new Map();
-  for(const l of d.lines.filter(l=>!l.extra)){const key=l.category||'Other';totals.set(key,(totals.get(key)||0)+l.qty*l.price)}
+  const totals=new Map(d.categoryTotals||[]);
+  if(!d.categoryTotals)for(const l of d.lines.filter(l=>!l.extra)){const key=l.category||'Other';totals.set(key,(totals.get(key)||0)+l.qty*l.price)}
   for(const [key,value] of totals)row(key,'',value?gbp(value):'Included');
   for(const f of d.functions||[])row(f.name,'',gbp(f.price));
  }else if(format==='Detailed'){

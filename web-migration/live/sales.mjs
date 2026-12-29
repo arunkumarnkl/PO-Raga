@@ -33,9 +33,9 @@ function reminders(x,d){
 import {clientCatalogue} from "./menu-client-selection.mjs";
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
 import {packageProjection} from "./public/drinks-package-master.mjs";
-export async function catalogue(db){
+export async function catalogue(db,showRates=false){
  const [dishes,master,opts]=await Promise.all([clientCatalogue(db,true),packageMaster(db),packageOptions(db)]);
- return {services:await proposalServices(db),dishes:dishes.filter(d=>!d.pending),packages:packageProjection(addRecipeChoices(structuredClone(master.packages),opts),false),revision:master.revision};
+ return {services:await proposalServices(db),dishes:dishes.filter(d=>!d.pending),packages:packageProjection(addRecipeChoices(structuredClone(master.packages),opts),showRates),revision:master.revision};
 }
 import {proposalCode} from './event-identity.mjs';
 import {readBook,publicBook,decide,append} from './account-book.mjs';
@@ -54,6 +54,9 @@ export function clean(x,opts,profile){
  const d={title:str(x.title,100),client:str(x.client),email:str(x.email),phone:str(x.phone),date:x.date?date(x.date):'',type:opts.eventTypes.includes(x.type)?x.type:'Other',venueId:venue?.id||'',venue:venue?.name||'',hall:str(x.hall,65),venueContact:str(x.venueContact,500),address:str(x.address,500),intro:str(x.intro,3000),terms:str(x.terms,18000),follow:str(x.follow,10),notes:str(x.notes,3000),profile,media:list(x.media,12).map(i=>str(i,40))};
  if(['Royal Ballroom','Mayfair','Garden Terrace','Chef’s Table'].includes(x.theme))d.theme=x.theme;
  if(['Minimal','Detailed','All inclusive'].includes(x.breakdown))d.breakdown=x.breakdown;
+ for(const k of ['brideName','groomName'])if(x[k])d[k]=str(x[k],90);
+ if(x.hiddenMedia?.length)d.hiddenMedia=[...new Set(list(x.hiddenMedia,250).map(i=>str(i,40)))];
+ if(x.draftOnly)check(!x.signature,'Draft cannot be signed');
  if(venue?.shortCode)d.shortCode=venue.shortCode;
  if(x.discountReason)d.discountReason=str(x.discountReason,400);
  if(x.lead){
@@ -69,7 +72,7 @@ export function clean(x,opts,profile){
   check(!l.start||/^([01]\d|2[0-3]):[0-5]\d$/.test(l.start),'Check start time');
   d.lead.start=l.start||'';
  }
- check(d.title&&d.client,'Enter event title and client');
+ if(!x.draftOnly)check(d.title&&d.client,'Enter event title and client');
  d.sessions=list(x.sessions,20).map(m=>({name:str(m.name,48),pax:money(m.pax),...(m.children!==undefined?{children:Math.min(money(m.children),money(m.pax))}:{}),...(m.drinksPax!=null?{drinksPax:money(m.drinksPax)}:{}),hall:str(m.hall,65),time:str(m.time,5)}));
  function charge(l,sessions){
   const basis=str(l.basis,40),kind=str(l.charge,60);
@@ -77,7 +80,7 @@ export function clean(x,opts,profile){
   check(!kind||charges.some(c=>c[0]===kind),'Select a valid charge');
   const meal=basis==='Per guest'?str(l.meal,48):'';
   const qty=money(quantityFor({...l,meal},sessions)),price=money(l.price);
-  check(basis!=='Per guest'||meal&&qty,'Select a meal with guests for per-guest pricing');
+  check(x.draftOnly||basis!=='Per guest'||meal&&qty,'Select a meal with guests for per-guest pricing');
   money(qty*price);
   return {title:str(l.title),category:str(l.category),description:str(l.description,4000),qty,price,...(basis?{basis}:{}),...(kind?{charge:kind}:{}),...(meal?{meal}:{})};
  }
@@ -93,7 +96,7 @@ export function clean(x,opts,profile){
   });
  }
  mapOffers(d,x.lines);
- d.schedule=list(x.schedule,20).map(r=>({name:str(r.name),due:date(r.due),amount:money(r.amount)}));
+ d.schedule=list(x.schedule,20).map(r=>({name:str(r.name),due:x.draftOnly&&!r.due?'':date(r.due),amount:money(r.amount)}));
  money(total(d));reminders(x,d);
  snapshotHospitality(d,x,opts,check,str);
  d.payment=str(x.payment,5000);d.welcome=str(x.welcome,40);
@@ -102,17 +105,36 @@ export function clean(x,opts,profile){
  return d;
 }
 export function ready(d){
+ if(!d.signature)check(d.title&&d.client,'Enter event title and client');
  if(!d.signature)check(!d.lines.some(l=>l.charge==='Waste management'&&!l.price),'Set the waste management price before sharing');
  if(!d.signature)check(d.sessions.every(m=>planningMeals.includes(m.name))&&(d.functions||[]).every(f=>planningMeals.includes(f.meal)),'Choose a Planning meal session from the list for every function before sharing');
  check(d.date&&d.lead?.status!=='Cancelled','Set the event date and reopen cancelled enquiries before sharing');
  check(d.venue&&d.terms&&d.profile?.display_name&&d.email&&d.sessions.length&&d.sessions.every(m=>m.name&&m.pax&&m.pax<=100000)&&new Set(d.sessions.map(m=>m.name.toLowerCase())).size===d.sessions.length,'Complete the venue, terms, email, Sales profile and sessions');
- check(total(d)>0&&d.lines.every(l=>l.title&&l.qty),'Complete package and quantities');
+ check(total(d)>0&&d.lines.every(l=>l.title&&l.qty&&(l.basis!=='Per guest'||l.meal)),'Complete package and quantities');
  if(d.functions?.length){
   check(d.firstFunction&&d.lines.some(l=>!l.extra&&l.price)&&d.functions.every((f,i)=>f.name&&f.date>(i?d.functions[i-1].date:d.date)&&f.venue&&f.meal&&f.pax&&f.pax<=100000&&f.price&&(!f.charges||f.charges.every(l=>l.title&&l.qty))),'Name the first function and enter a price, venue, meal and guests for each function in ascending date order');
  }
- check(d.schedule.every((r,i)=>r.name&&r.amount&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
+ check(d.schedule.every((r,i)=>r.name&&r.amount&&r.due&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
-export function visible({studio,discountReason,staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+export function visible({hiddenMedia,studio,discountReason,staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+// Keep the original signed document immutable. Only project after signature verification.
+export function clientCosts(data){
+ const d=visible(data);
+ if(!['Minimal','All inclusive'].includes(d.breakdown))return d;
+ const minimal=d.breakdown==='Minimal';
+ d.packageTotal=total(d);
+ const groups=new Map();
+ d.lines=d.lines.map(l=>{
+  if(l.extra)return l;
+  const {price,qty,basis,meal,...item}=l;
+  const key=l.category||'Other';
+  if(minimal)groups.set(key,(groups.get(key)||0)+price*qty);
+  return item;
+ });
+ if(minimal)d.categoryTotals=[...groups];
+ if(d.functions)d.functions=d.functions.map(({charges,price,...f})=>minimal?{...f,price}:f);
+ return d;
+}
 function cleanDates(v,end){
  const out={};
  for(const key of ['tasting','menu','final']){
@@ -425,7 +447,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const limited=!client&&!sales&&!finance&&!director;
   if(action==='catalogue'&&(sales||client||reviewer)){
    const bundles=(await settings(db)).config.bundles||[];
-   return res({ok:true,...await catalogue(db),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
+   return res({ok:true,...await catalogue(db,!client&&sales),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
   }
   if(limited)check(['milestones','open','reviewChange','catalogue','media'].includes(action)&&canReview,'Review access only',403);
   if(action==='media'){
@@ -498,7 +520,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const {signature,...unsigned}=snapshot;
    check(signature&&JSON.stringify(signature)===JSON.stringify(d.signature)&&
     await hash(JSON.stringify(unsigned))===signature.documentHash,'Signed copy mismatch',409);
-   return res({ok:true,snapshot,bookingCode:proposalCode(d)});
+   return res({ok:true,snapshot:client?clientCosts(snapshot):snapshot,bookingCode:proposalCode(d)});
   }
   if(action==='open'||action==='activity'||client&&action==='updates'){
    const {config}=await settings(db);
@@ -535,7 +557,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,id,bulletins,proposalReviewState:flow?await flow.status(id,row.rev):undefined,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client||limited?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client||limited?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
-    account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client||limited?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?visible(d):!sales&&!director&&!finance?{...visible(d),planningIds:d.planningIds}:{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
+    account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client||limited?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?clientCosts(d):!sales&&!director&&!finance?{...visible(d),planningIds:d.planningIds}:{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
   }
   check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
   let writes=[];
@@ -790,9 +812,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    check(d.approval?.actor||(d.schedule[0]?.amount>0&&paid>=d.schedule[0].amount),'Record the full deposit or obtain Director approval before confirmation');
    await persist('Releasing',d);
    const transferNotes=f=>[operationalNotes(f),...(f.packageSummary?.items||[]).map(a=>'Proposal · '+a.name+' · '+a.qty+' '+a.unit+(a.info?' · '+a.info:''))].filter(Boolean).join('\n');
-   const first={...eventMenu(d,0),arrangementNotes:transferNotes(d),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:planningSessions(d,0).map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall,...mealService(d,m.name)}))};
+   const contacts={clientContactName:d.client.slice(0,80),clientContactPhone:(d.phone||d.lead?.mobile||'').slice(0,35),...(d.brideName?{brideName:d.brideName}:{}),...(d.groomName?{groomName:d.groomName}:{})};
+   const first={...contacts,...eventMenu(d,0),arrangementNotes:transferNotes(d),title:d.title,date:d.date,eventType:d.type,venueId:d.venueId,hall:d.hall,sessions:planningSessions(d,0).map(m=>({name:m.name,pax:m.pax,hall:m.hall||d.hall,...(m.time?{sessionTime:m.time}:{}),...mealService(d,m.name)}))};
    const group=d.functions?.length?[{...first,name:d.firstFunction},...d.functions.map((f,i)=>({...f,eventType:knownEventType(f.name),sessions:planningSessions(d,i+1).map(m=>({...m,...mealService(d,functionMeal({...f,meal:m.name},i))}))}))]:null;
-   const result=await create(group?group.map((f,i)=>({...f,...eventMenu(d,i),arrangementNotes:transferNotes(i?d.functions[i-1]:d),title:(proposalCode(d)+'-'+String(i+1).padStart(2,'0')+' · '+f.name+' · '+d.title).slice(0,100)})):first);
+   const result=await create(group?group.map((f,i)=>({...contacts,...f,...eventMenu(d,i),arrangementNotes:transferNotes(i?d.functions[i-1]:d),title:(proposalCode(d)+'-'+String(i+1).padStart(2,'0')+' · '+f.name+' · '+d.title).slice(0,100)})):first);
    if(!result.ok){
     await sql("UPDATE sales_cases SET stage='Signed' WHERE id=? AND stage='Releasing' AND rev=?",id,row.rev+1).run();
     return res({error:result.message||result.error},result.status||409);

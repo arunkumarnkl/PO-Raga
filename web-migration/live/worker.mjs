@@ -1,3 +1,4 @@
+import {takeaway,takeawayAccess} from './takeaway.mjs';
 import {unsubscribe} from './promotions.mjs';
 import {studioLibrary} from "./studio-library.mjs";
 import {welcomeSettings} from "./coordinator-welcome.mjs";
@@ -336,7 +337,8 @@ async function route(request,env){
   const proposalAccess=proposalsEnabled&&!session.must_reset&&(session.role==='Admin'||!!session.generalManager||!!session.finance||access.role==="Finance"||["GM","OPM"].includes(access.role)||access.role==="Planner"&&!!session.planner_contact_id||!!await teamProfile(env.DB,session.id).catch(()=>null));
   const tastingAccess=proposalsEnabled&&!session.must_reset&&await tastingVisible(env.DB,await tastingIdentity(env.DB,session,access.role)).catch(()=>false);
   const kitchenTastings=tastingAccess&&kitchenCalendarAllowed(session)&&await tastingVisible(env.DB,{kitchen:true,manager:true}).catch(()=>false);
-  return json({...publicProfile(session),proposalsEnabled,proposalAccess,tastingAccess,kitchenTastings,planningOnly:access.exclusive,planningRole:access.role});
+  const ta=proposalsEnabled&&!session.must_reset&&takeawayAccess(await tastingIdentity(env.DB,session,access.role),access.role).read;
+  return json({...publicProfile(session),takeaway:ta,proposalsEnabled,proposalAccess,tastingAccess,kitchenTastings,planningOnly:access.exclusive,planningRole:access.role});
  }
  if(path==="/api/auth/logout"&&method==="POST"){
   if(!session)return anonymous();if(!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
@@ -393,6 +395,7 @@ async function route(request,env){
   if(method!=="GET"&&!csrfOkay(request,session))return fault(403,"CSRF_CHECK_FAILED");
   const access=await planningAccess(env.DB,session);
   session.planningRole=access.role;
+ if(path==="/api/takeaway"&&proposalsAvailable(u.origin,env))return takeaway(request,env.DB,await tastingIdentity(env.DB,session,access.role),access.role,{json,body,csrfOkay,fault});
   return salesRoute(request,env,{pipeline:true,accountsEnabled:true,brand:()=>proposalBrand(env.DB),session,profileFor:teamProfile,options:async(includeArchived=false)=>{
    if(includeArchived===true)return {venues:await salesVenueDirectory(env.DB,(await loadLookupMasters(env.DB)).venues,true)};
    const options=await eventSheetCreationOptions(env.DB,session,access,true);
@@ -409,6 +412,7 @@ async function route(request,env){
  if(path==="/api/admin/extra-records"||path.startsWith("/api/admin/extra-records/"))return adminExtraRecordsRoute(request,env,session,csrfOkay);
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
+ if(path==="/api/takeaway"&&proposalsAvailable(u.origin,env))return takeaway(request,env.DB,await tastingIdentity(env.DB,session,access.role),access.role,{json,body,csrfOkay,fault});
  if(path==="/api/drinks-packages"||path.startsWith("/api/drinks-packages/"))return drinksPackageRoute(request,env,session,csrfOkay,access);
  if(path==="/api/planning"&&method==="GET"&&proposalsAvailable(u.origin,env)){
   const result=await planningRoute(request,env,session,csrfOkay,access);

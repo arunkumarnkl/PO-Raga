@@ -94,11 +94,33 @@ export const compactMatrixStyle=`<style>
 #cclg-compact td[data-changed=true]{background:#fef1b6!important}
 #cclg-compact .actions{font-size:12px}
 #cclg-compact .actions span:first-of-type{font-weight:bold}
-@media(max-width:650px){#cclg-compact td>input{width:100%!important}#cclg-compact td>.matrix-rule-builder{margin:1px 0}}
+#cclg-compact .more-matrix>div{display:flex;gap:6px;flex-wrap:wrap}
+#cclg-compact .more-matrix summary{cursor:pointer;padding:3px 5px;font-size:12px}
+#cclg-compact .more-matrix[open]{flex:1 1 100%}
+@media(max-width:650px){
+ #cclg-compact .tools strong{display:none}
+ #cclg-compact .tools label{flex:1 1 40%;font-size:11px}
+ #cclg-compact .tools label :is(select,input:not([type=checkbox])){flex:1;width:65px}
+ #cclg-compact .tools:first-child button{flex:1 1 29%;margin:0!important}
+ #cclg-compact :is(.tools,.actions){gap:3px;padding:0!important}
+ #cclg-compact .actions button{font-size:11px!important;margin:0!important}
+ #cclg-compact .actions [role=status]{font-size:11px}
+ #cclg-compact [data-display=qty] td>.matrix-rule-builder{display:none!important}
+ #cclg-compact td>input{width:100%!important}#cclg-compact td>.matrix-rule-builder{margin:1px 0}}
 
 </style>`;
 export function fitMatrix(formulaScope,area,move=0,reveal=null){
  const box=area.closest("#cclg-compact"),body=area.querySelector("tbody");
+ if(!box.querySelector(".more-matrix")){
+  const tools=box.querySelector(".tools:nth-child(2)"),more=document.createElement("details");
+  more.className="more-matrix";more.innerHTML="<summary>More filters &amp; calculation settings</summary><div></div>";
+  for(const node of [...tools.children])if(!node.querySelector('[data-matrix-control="search"],[data-matrix-control="category"],[data-matrix-control="qtyFilter"],[data-matrix-control="display"]'))more.lastChild.append(node);
+  tools.append(more);
+  more.open=window.innerWidth>650;
+  more.ontoggle=()=>{if(area.isConnected)fitMatrix(formulaScope,area)};
+  const observer=new ResizeObserver(()=>{if(area.isConnected)fitMatrix(formulaScope,area);else observer.disconnect()});
+  observer.observe(tools);
+ }
  const rows=Array.from(body.rows),filter=formulaScope.qtyFilter;
  const current=reveal?.closest("tr");
  const matches=rows.filter(row=>{

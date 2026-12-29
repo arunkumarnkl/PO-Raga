@@ -2239,6 +2239,10 @@ function render() {
   $("navigation").innerHTML=(embedded?[]:menus).map(([id,label])=>`<button data-op="tab" data-id="${id}" aria-current="${tab===id?"page":"false"}">${html(label)}</button>`).join("");
   $("screen").dataset.gridWidth="Fit";$("screen").dataset.gridSpacing="Compact";
   $("screen").innerHTML=tab==="Plan"?eventViewSwitch()+(eventView==="folder"?folderView():eventView==="register"?'<section id="event-register"></section>':planViewV2()):tab==="Staffing"?staffingWorkspace():tab==="Report"?reportView():tab==="Stock"?stockNavigation()+stockView():tab==="Dispatch"?stockNavigation()+dispatchView():tab==="Venues"?venueView():tab==="Build"?poList():["CCLG","Linen","Furniture","Ice","Order history"].includes(tab)?cclgList():tab==="Workflow"?statusSettings():tab==="Matrix"?matrixSettings():tab==="CCLG formulas"?cclgFormulaSettings():register(tab);
+  if(tab==="Plan"&&eventView!=="register"&&PMode==="week"&&plan()?.start){
+   const row=document.createElement("div");$("screen").append(row);
+   cfg.takeawayButton?.(row,plan().start);
+  }
   if(tab==="Plan"&&rights.eventView&&eventView==="register")eventRegister($("event-register"),eventFilters,{state,E,M,rights,html,button,td,table,form,show,say,dateText,api,removalURL,batchAssign,canEditEvent,roleAgency,month,render,revision,store,importPanel,setBusy:v=>busy=v,done:async saved=>{load(saved,state.selected);close();await renderSelected();changes?.postMessage("planning-updated");}});
   cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
    if(tab==="Plan"&&eventView==="planning"){planSelection();resizePlanningColumns();}

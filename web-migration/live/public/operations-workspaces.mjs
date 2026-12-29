@@ -279,6 +279,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(String(e?.message||e).includes("DRINKS_APPROVAL_REQUIRED"))e=Error("Approve the accepted drinks quote in Drinks Packages before approving the Event Sheet. Then return to the client receipt.");
   if(!routeEventCorrection(e))errorPopup(e,host()?.querySelector("[data-ops-status]"));};
 
+ function weeklyTakeaway(){
+  const key=crypto.randomUUID();
+  queueMicrotask(()=>document.getElementById(key)?.dispatchEvent(new CustomEvent("takeaway-week",{bubbles:true,detail:{week:state.week,zone:["PURPLE","GREEN"].includes(state.zone)&&state.mode==="dispatch"?state.zone:""}})));
+  return '<div id="'+key+'"></div>';
+ }
  async function loadEvents(){
   const x=await call("/api/ops/events");state.events=x.events||[];
   if(!state.events.some(e=>e.id===state.eventId))state.eventId=eventsThisWeek()[0]?.id||state.events[0]?.id||"";
@@ -509,7 +514,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  function dispatch(){
   const count=items().length;
-  let out='<div class="ops-work-live" data-ops-status aria-live="polite"></div>'+(unitZone()?"":kitchenNav()+miseNav())+tools()+eventBanner();
+  let out='<div class="ops-work-live" data-ops-status aria-live="polite"></div>'+(unitZone()?"":kitchenNav()+miseNav()+weeklyTakeaway())+tools()+eventBanner();
   out+='<div class="ops-work-actions ops-zone-tools">'+buttons([["refresh","Refresh",false]])+'</div>';
   if(state.eventId)out+='<section class="ops-work-panel" data-finance-warehouse-review></section>';
   if(state.zone==="YELLOW"){
@@ -677,11 +682,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  }
  function kitchen(){
   if(state.kitchenTastings&&tastingTabAllowed())return header("Kitchen Dept · Tasting calendar","View and print · London time")+kitchenNav()+'<iframe class="kitchen-tasting-frame" title="Tasting calendar" src="/api/tastings/kitchen"></iframe>';
-  if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+tools()+'<div data-mise-en-place></div>';
+  if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+weeklyTakeaway()+tools()+'<div data-mise-en-place></div>';
   if(state.kitchenVan)return header("Kitchen Dept · Van Schedule","Weekly preparation and transport")+kitchenNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-van-schedule></div>';
   if(state.kitchenStaffingWeek)return kitchenStaffingWeekMarkup();
   const e=event(),sheet=state.sheet?.sheet,menus=sheet?.data?.menus||[];
-  let out=header("Kitchen Dept · Menu","Confirmed food menus & allergens")+kitchenNav()+tools(false)+eventBanner();
+  let out=header("Kitchen Dept · Menu","Confirmed food menus & allergens")+kitchenNav()+tools(false)+weeklyTakeaway()+eventBanner();
   if(!e)return out;
   if(sheet?.status==="Final"){
    const dishRows=Array.isArray(menus)?menus.map(m=>'<tr><td>'+esc(m.session||"")+'</td><td>'+esc(m.course||"")+'</td><td>'+esc(m.time||"")+'</td><td>'+esc(m.servingType||"")+'</td><td>'+esc(Array.isArray(m.dishes)?m.dishes.join(", "):m.dishes||"")+'</td></tr>'):[];

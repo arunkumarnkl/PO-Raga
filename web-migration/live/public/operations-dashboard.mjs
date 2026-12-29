@@ -63,6 +63,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   if(module==="resource")return ["products","suppliers","staffProfiles","venues"].some(accessible);
   if(!profile)return false;
   if(module==="dashboard")return true;
+  if(module==="takeaway")return profile.takeaway===true;
   if(module==="tastings")return profile.tastingAccess===true;
   if(module==="proposals")return profile.proposalAccess===true&&!profile.mustReset;
   if(module==="tasks"||module==="overview")return !!profile.portfolioRole;
@@ -102,6 +103,11 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   tastings.type='button';tastings.dataset.opsModule='tastings';tastings.hidden=true;
   tastings.innerHTML='<svg class="ops-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 18h20M4 16a8 8 0 0 1 16 0M12 8V5M10 5h4"/></svg>Food tastings';
   tastings.onclick=()=>document.dispatchEvent(new CustomEvent('raga-tastings',{detail:{path:'/api/tastings'}}));anchor.after(tastings);
+ }
+ if(anchor&&!document.querySelector('[data-ops-module="takeaway"]')){
+  const ta=document.createElement("button");ta.type="button";ta.dataset.opsModule="takeaway";ta.hidden=true;
+  ta.innerHTML='<svg class="ops-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8h16v13H4zM8 11V6a4 4 0 0 1 8 0v5"/></svg>Takeaway orders';
+  ta.onclick=()=>document.dispatchEvent(new CustomEvent("raga-takeaway"));anchor.after(ta);
  }
  const navButtons=()=>[...document.querySelectorAll(".ops-side-nav [data-ops-module]")];
  let activeModule="dashboard";

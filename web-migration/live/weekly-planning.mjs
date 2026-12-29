@@ -1250,7 +1250,7 @@ const sheetInputSessions=input=>{
   const key=sheetName(name);
   if(seen.has(key))bad("Duplicate meal/session names.");
   seen.add(key);
-  return {name,pax,hall,pack,...(counterServiceKind(row.style,row.courseSelection)?{counters:1}:{}),...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
+  return {name,pax,hall,pack,...(/^([01]\d|2[0-3]):[0-5]\d$/.test(row.sessionTime)?{sessionTime:row.sessionTime}:{}),...(counterServiceKind(row.style,row.courseSelection)?{counters:1}:{}),...(normalizeSessionService(row)||bad("Invalid meal service selection."))};
  });
 };
 function chooseSheetVenue(data,masters,{venueId="",venueName="",newVenue=null,hall=""},old=null,date="",canRegister=false){
@@ -1406,7 +1406,7 @@ export async function createPlanningEventFromSheet(db,session,access,request,fro
   const plan=E.datePlan(data,dateValue,data.events.map(e=>e.date),prefix=>prefix+crypto.randomUUID().slice(0,8));
   const id=crypto.randomUUID();
   const raw=E.blankEvent(id,plan.id,dateValue,data.workflow);
-  Object.assign(raw,{title,eventType:select(input?.eventType,["",...EVENT_TYPES],""),
+  Object.assign(raw,{...(fromProposal?{brideName:input.brideName||"",groomName:input.groomName||""}:{}),title,eventType:select(input?.eventType,["",...EVENT_TYPES],""),
    venueId:venue.venueId,hall,sessions,arrivalTime:txt(input?.arrivalTime||"",5),
    plannerId:access.role==="Planner"?session.planner_contact_id||"":""});
   const workflow=cleanWorkflow(data.workflow,data.workflow);
@@ -1424,9 +1424,10 @@ export async function createPlanningEventFromSheet(db,session,access,request,fro
   if(!result.meta?.changes)return {ok:false,error:"PLANNING_REVISION_CONFLICT",status:409};
   let sheetReady=true;
   for(const {next,input} of created){
-  const initialSheet={...(fromProposal&&input.arrangementNotes?{specialRequests:input.arrangementNotes}:{}),...(fromProposal&&input.mealInstructions?.length?{mealInstructions:input.mealInstructions}:{}),
+  const initialSheet={...(next.brideName?{brideName:next.brideName}:{}),...(next.groomName?{groomName:next.groomName}:{}),...(fromProposal&&input.arrangementNotes?{specialRequests:input.arrangementNotes}:{}),...(fromProposal&&input.mealInstructions?.length?{mealInstructions:input.mealInstructions}:{}),
    ...(fromProposal&&input.menus?.length?{menus:input.menus}:{}),
    ...(fromProposal&&input.drinks?.length?{packageNotes:input.drinks.map(x=>[x.session,x.name,...x.items].join(" · ")).join("\n").slice(0,1800)}:{}),eventType:next.eventType||"",eventInfo:{
+   ...(fromProposal?{clientContactName:txt(input.clientContactName||"",80),clientContactPhone:txt(input.clientContactPhone||"",35)}:{}),
    date:next.date,title:next.title||"",eventNo:next.no,venueId:next.venueId,venueName:"",
    hall:next.hall||"",arrivalTime:next.arrivalTime||"",dayName:next.dayName||"",
    dayPhone:next.dayPhone||"",sessions:next.sessions.map(x=>({name:x.name,pax:x.pax,hall:x.hall,pack:x.pack,...normalizeSessionService(x)}))

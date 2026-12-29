@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fixture} from './sales-fixture.mjs';
+import {takeaway,orderData} from '../takeaway.mjs';
+import {defaults} from '../public/permissions.mjs';
+import {clean,ready,clientCosts} from '../sales.mjs';
+import {quantityFor} from '../sales-costs.mjs';
+const sql=name=>readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8');
+const sample={action:'submit',client:'Client',contact:'Mobile',reason:'Service recovery',time:'16:00',due:'2027-03-31',pax:6,billing:'Part chargeable',waiver:500,lines:[{id:'dish',qty:6,unit:'portion',zone:'GREEN',price:200,cost:85}]};
+test('Takeaway authorisation, director review, approved week, finance and receipts',async()=>{
+ const {env:{DB},db}=fixture();
+ db.exec(sql('20261229b_takeaway'));
+ const req=(role,x,suffix='')=>{
+  const session={id:role,policyRole:role,permissions:defaults(role)};
+  const identity={session,director:role==='GM',planner:role==='Planner',kitchen:role==='Kitchen'};
+  return takeaway(new Request('https://example.test/api/takeaway'+suffix,{method:x?'POST':'GET'}),DB,identity,role,{json:o=>o,body:()=>x,csrfOkay:()=>true,fault:(status,message)=>({status,message})});
+ };
+ const {id}=await req('Planner',{...sample,state:'Approved',paid:700});assert.equal(id,1);
+ const week='?week=2027-03-29';
+ assert.equal((await req('Kitchen',null,week)).orders.length,0);
+ assert.equal((await req('Planner',{action:'approve',id,revision:1})).status,403);
+ assert.ok((await req('GM',{action:'return',id,revision:1,note:'Check quantity'})).ok);
+ assert.ok((await req('Planner',{...sample,id,revision:2})).ok);
+ assert.ok((await req('GM',{action:'approve',id,revision:3})).ok);
+ const [k]=(await req('Kitchen',null,week)).orders;
+ assert.equal(k.lines[0].allergens,'Wheat');assert.ok(!('reason' in k||'client' in k||'price' in k.lines[0]));
+ assert.equal((await req('GM',{action:'approve',id,revision:3})).status,409);
+ assert.ok((await req('Finance',{action:'issue',revision:4,id})).ok);
+ assert.ok((await req('Finance',{action:'pay',id,revision:5,amount:450,reference:'receipt'})).ok);
+ assert.equal((await req('Finance',{action:'pay',id,revision:6,amount:251,reference:'over'})).status,400);
+ const [order]=(await req('Finance')).orders;
+ assert.equal(order.total,700);assert.equal(order.paid,450);assert.equal(order.cost,510);
+ assert.equal(db.prepare('select count(*) n from takeaway_log').get().n,6);
+ assert.equal(orderData({...sample,billing:'Complimentary'},[{id:'dish'}]).total,0);
+});
+test('Sheet migration keeps the first snapshot, subsequent revisions and cleans up on removal',()=>{
+ const {db}=fixture();
+ db.exec("CREATE TABLE ops_event_sheet(event_id TEXT PRIMARY KEY,revision,status,payload,planner_approved_at,client_approved_at,updated_by,updated_at);INSERT INTO ops_event_sheet VALUES('e',7,'Draft','{}',NULL,NULL,'rep',1)");
+ db.exec(sql('20261229_event_history'));
+ db.exec("UPDATE ops_event_sheet SET revision=8,status='Final'");
+ assert.deepEqual(db.prepare("SELECT status FROM ops_sheet_history ORDER BY revision").all().map(r=>r.status),['Draft','Final']);
+ db.exec("DELETE FROM ops_event_sheet");assert.equal(db.prepare("SELECT COUNT(*) n FROM ops_sheet_history").get().n,0);
+});
+test('Proposal rates use session drinks PAX and incomplete drafts cannot be issued',()=>{
+ const {data}=fixture();
+ const x={...data,theme:'Garden Terrace',breakdown:'Minimal',draftOnly:true,client:'',title:'',sessions:[{name:'Dinner',pax:80,children:10,drinksPax:70}]};
+ const d=clean(x,{venues:[{id:'v',name:'Manor'}],eventTypes:['Wedding']},{display_name:'Example'});
+ assert.equal(d.theme,x.theme);assert.equal(d.breakdown,x.breakdown);
+ const line={basis:'Per guest',meal:'Dinner'};
+ assert.equal(quantityFor(line,d.sessions),80);assert.equal(quantityFor({...line,charge:'Drinks package'},d.sessions),70);assert.throws(()=>ready(d));
+});
+test('Client presentation omits internal rates while keeping the optional item index and exact totals',()=>{
+ const source={breakdown:'Minimal',lines:[{category:'Food',price:300,qty:8},{category:'Food',qty:2,price:50},{extra:true,qty:1,price:250}],functions:[{name:'Second day',price:500,charges:[{qty:1,price:500}]}]};
+ const d=clientCosts(source);
+ assert.deepEqual(d.categoryTotals,[['Food',2500]]);assert.equal(d.packageTotal,3000);
+ assert.equal(d.lines[0].price,undefined);assert.equal(d.lines[2].price,250);assert.equal(d.functions[0].charges,undefined);
+ const fixed=clientCosts({...source,breakdown:'All inclusive'});assert.equal(fixed.functions[0].price,undefined);assert.equal(fixed.categoryTotals,undefined);
+ assert.equal(fixed.packageTotal,d.packageTotal);assert.equal(source.lines[0].price,300);
+});

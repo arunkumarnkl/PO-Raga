@@ -36,15 +36,19 @@ try{
   await click('Read leads');await click('Review enquiry');
  }else{
   await click('Create proposal');
+  await page.locator('.step>summary').filter({hasText:'Event details'}).click();
   await page.getByLabel('Client email').fill('sample@example.test');
   await page.getByRole('combobox',{name:'Venue',exact:true}).selectOption('v');
-  await page.getByLabel('Guests',{exact:true}).fill('10');
+  await page.locator('.step>summary').filter({hasText:'Meal sessions'}).click();
+  await page.getByLabel('Total PAX',{exact:true}).fill('10');
   await page.getByLabel('Client name').fill('A Sample');
   await page.getByLabel('Event date').fill('2030-07-02');
  }
+ await page.locator('.step>summary').filter({hasText:'Terms & conditions'}).click();
  await page.getByLabel('Contract terms, cancellation policy and exclusions').fill('TEST ONLY. No contract or booking.');
  await fit();
- await page.getByRole('button',{name:'+ Add line'}).nth(1).click();
+ await page.locator('.step>summary').filter({hasText:'Event package & optional extras'}).click();
+ await page.locator('.step').filter({has:page.locator('summary').filter({hasText:'Event package & optional extras'})}).getByRole('button',{name:'+ Add line'}).click();
  await page.getByLabel('Course or item').fill('Dinner');
  await page.getByLabel('Unit price £ incl. VAT').fill('1000');
  await click('Client portal preview');
@@ -54,7 +58,7 @@ try{
  assert.equal(db.prepare('select count(*) n from sales_cases').get().n,0);
  await fit();await click('Back to editor');
  assert.equal(await page.getByLabel('Course or item').inputValue(),'Dinner');
- await click('Save & preview');
+ await click('Save & review');
  await page.getByText('About Ragasaan',{exact:true}).waitFor();
  await fit();
  const d=JSON.parse(db.prepare('select data from sales_cases').get().data);

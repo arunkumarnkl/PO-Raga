@@ -3229,3 +3229,24 @@ body.ops-unified #ops-related-settings:not([hidden]){width:fit-content;margin:2p
 #workspace #admin-studio .role-matrix{width:100%}
 #workspace #admin-studio .role-matrix button[aria-expanded]::before{content:'▸  '}
 #workspace #admin-studio .role-matrix button[aria-expanded=true]::before{content:'▾  '}
+dialog.takeaway{width:min(980px,96vw);max-height:92dvh;border:1px solid #b69443;border-radius:12px;background:#fffdf6;color:#153e35;padding:16px;overflow-wrap:anywhere}
+dialog.takeaway::backdrop{background:#001e2080}
+.takeaway article{margin:10px 0;padding:10px;background:white;border:1px solid #dbc992;border-radius:8px}
+.takeaway .taBar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.takeaway h2{margin-right:auto}
+.takeaway .taGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;align-items:end}
+.takeaway :is(label,input,select){min-width:0;width:100%;box-sizing:border-box}
+.takeaway button,#who button{margin:4px;padding:7px 10px;white-space:normal}
+@media print{
+ body:has(dialog.taPrint)>:not(dialog.taPrint),dialog.taPrint :is(button,label){display:none!important}
+ body:has(dialog.taPrint),dialog.taPrint[open]{display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;width:100%!important}
+ dialog.taPrint article{break-inside:avoid}
+}
+@media(max-width:650px){
+ #workspace #admin-studio .role-matrix{min-width:0;table-layout:fixed;font-size:12px}
+ #workspace #admin-studio .role-matrix :is(th,td){min-width:0;width:auto;white-space:normal;overflow-wrap:anywhere;padding:5px 2px}
+ #workspace #admin-studio .role-matrix thead th:first-child{width:35%}
+ #workspace #admin-studio .role-matrix thead th:last-child{width:20%}
+ #workspace #admin-studio .role-matrix :is(input[type=checkbox],select){min-width:0;max-width:100%}
+ #workspace #admin-studio .role-matrix :is(button,select){white-space:normal;font-size:12px}
+}
