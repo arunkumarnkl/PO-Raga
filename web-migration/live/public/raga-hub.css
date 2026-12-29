@@ -11,3 +11,6 @@
 .raga-hub-list article{padding:10px 0;border-bottom:1px solid #ddd;flex-wrap:wrap}
 .raga-hub-dialog>input{margin:10px 0}
 @media(max-width:520px){.raga-hub-form{grid-template-columns:1fr}.raga-hub-dialog{padding:12px}}
+
+.raga-hub-sessions{grid-column:1/-1;display:grid;gap:8px}
+.raga-hub-sessions>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));align-items:end;gap:8px;padding:8px;border:1px solid #ddd;border-radius:6px}
