@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      CANDIDATE_SHA: 64a31232834d0cbdc52326429643e9d6da9d8d93
+      CANDIDATE_SHA: 77f928d210051d3f06262b6b10cb06fa28bf125d
       SOURCE_DIR: ${{ github.workspace }}/candidate
       SNAPSHOT_PATH: /tmp/raga-backup/snapshot.json
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 64a31232834d0cbdc52326429643e9d6da9d8d93
+          ref: 77f928d210051d3f06262b6b10cb06fa28bf125d
           path: candidate
           fetch-depth: 0
           persist-credentials: false
