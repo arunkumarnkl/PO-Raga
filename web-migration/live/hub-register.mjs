@@ -1,4 +1,4 @@
-import {plannerOwnsEvent} from "./weekly-planning.mjs";
+import {plannerOwnsEvent,eventSheetCreationOptions,createPlanningEventFromSheet} from "./weekly-planning.mjs";
 import {can} from "./public/permissions.mjs";
 
 const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -26,6 +26,50 @@ const visibleRecord=(row,session,access)=>row&&(allRecords(access)||row.owner_id
 export async function hubRoute(request,env,session,csrfOkay,access){
  if(!hubAccess(session,access))return reply({ok:false,error:"HUB_ACCESS_DENIED"},403);
  const path=new URL(request.url).pathname,method=request.method,db=env.DB;
+ const conversion=path.match(/^\/api\/hub\/records\/([0-9a-f-]{36})\/convert$/i);
+ if(conversion){
+  if(!can(session,"planning","edit")||!can(session,"eventSheets","add")||!["OPM","Planner"].includes(access.role))
+   return reply({ok:false,error:"HUB_EDIT_DENIED"},403);
+  const row=await db.prepare("SELECT * FROM hub_records WHERE id=?").bind(conversion[1]).first();
+  if(!visibleRecord(row,session,access))return reply({ok:false,error:"NOT_FOUND"},404);
+  const record=JSON.parse(row.payload);
+  if(method==="GET"){
+   const options=await eventSheetCreationOptions(db,session,access);
+   if(!options.ok)return reply({ok:false,error:"EVENT_OPTIONS_UNAVAILABLE"},options.status||403);
+   return reply({ok:true,options,revision:row.revision,eligible:record.status==="Accepted"&&!record.eventId});
+  }
+  if(method!=="POST")return reply({ok:false,error:"METHOD_NOT_ALLOWED"},405);
+  if(!csrfOkay(request,session))return reply({ok:false,error:"CSRF_CHECK_FAILED"},403);
+  if(!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json"))return reply({ok:false,error:"JSON_REQUIRED"},415);
+  const body=await request.text();if(body.length>12000)return reply({ok:false,error:"BODY_TOO_LARGE"},413);
+  let input;try{input=JSON.parse(body);}catch{return reply({ok:false,error:"INVALID_JSON"},400);}
+  if(!Number.isSafeInteger(input.revision)||input.revision!==row.revision||record.status!=="Accepted"||record.eventId)
+   return reply({ok:false,error:"HUB_CONVERSION_CONFLICT"},409);
+  const details=input.details;
+  if(!details||typeof details!=="object"||typeof details.title!=="string"||!details.title.trim()||details.title.length>100||
+     !/^\d{4}-\d{2}-\d{2}$/.test(String(details.date||""))||!Array.isArray(details.sessions)||!details.sessions.length||
+     typeof details.venueId!=="string"||!details.venueId)return reply({ok:false,error:"INVALID_EVENT_DETAILS"},422);
+  // Only explicit, bounded event fields reach the existing Planning validation.
+  const safe={title:details.title,date:details.date,venueId:details.venueId,hall:details.hall||"",
+   eventType:details.eventType||"",sessions:details.sessions};
+  const result=await createPlanningEventFromSheet(db,session,access,safe,{commit:async({next,planningRevision,planningStatement,sheetStatement})=>{
+   await db.batch([
+    db.prepare("INSERT INTO hub_event_conversions(record_id,event_id,record_revision,planning_revision,created_by,created_at) VALUES(?,?,?,?,?,?)")
+     .bind(row.id,next.id,row.revision,planningRevision,session.id,Math.floor(Date.now()/1000)),
+    planningStatement,sheetStatement,
+    db.prepare("UPDATE hub_records SET payload=json_set(payload,'$.eventId',?),revision=revision+1,updated_at=? WHERE id=?")
+     .bind(next.id,Math.floor(Date.now()/1000),row.id),
+    db.prepare("INSERT INTO hub_record_audit(id,record_id,actor_id,action,created_at) VALUES(?,?,?,?,?)")
+     .bind(crypto.randomUUID(),row.id,session.id,"event_created",Math.floor(Date.now()/1000))
+   ]);
+  }});
+  if(!result.ok){
+   if(/HUB_CONVERSION_CONFLICT|UNIQUE constraint/i.test(String(result.error)))return reply({ok:false,error:"HUB_CONVERSION_CONFLICT"},409);
+   if(result.error==="POTENTIAL_DUPLICATE_EVENT")return reply({ok:false,error:result.error,message:result.message},409);
+   return reply({ok:false,error:"EVENT_CREATION_FAILED"},result.status===403?403:422);
+  }
+  return reply({ok:true,eventId:result.id,eventNo:result.eventNo},201);
+ }
  const match=path.match(/^\/api\/hub\/records\/([0-9a-f-]{36})$/i);
  if(path!=="/api/hub/records"&&!match)return reply({ok:false,error:"NOT_FOUND"},404);
  if(method==="GET"&&!match){
@@ -54,6 +98,8 @@ export async function hubRoute(request,env,session,csrfOkay,access){
   const row=await db.prepare("SELECT * FROM hub_records WHERE id=?").bind(id).first();
   if(!visibleRecord(row,session,access))return reply({ok:false,error:"NOT_FOUND"},404);
   if(!Number.isSafeInteger(input.revision)||input.revision!==row.revision)return reply({ok:false,error:"REVISION_CONFLICT"},409);
+  const conversion=await db.prepare("SELECT event_id FROM hub_event_conversions WHERE record_id=?").bind(id).first();
+  if(conversion&&data.eventId!==conversion.event_id)return reply({ok:false,error:"CONVERTED_EVENT_LINK_LOCKED"},409);
   const result=await db.batch([
    db.prepare("UPDATE hub_records SET payload=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?").bind(JSON.stringify(data),stamp,id,input.revision),
    db.prepare("INSERT INTO hub_record_audit(id,record_id,actor_id,action,created_at) SELECT ?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),id,session.id,"updated",stamp)
