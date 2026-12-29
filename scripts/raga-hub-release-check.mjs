@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 const BASE='5059f67b55536daf37120f3cae662d17a611a7b5';
-const APPROVED='21e9f3cbac5c385a977a76436c477212355c7c5b';
+const APPROVED='64a31232834d0cbdc52326429643e9d6da9d8d93';
 const LIVE='c55befe9-e638-4643-b7bd-dd62e435f09c';
 const OLD_STAGE='8c9365e1-9186-45ab-ac0d-a29a5eb1e385';
 const DB='ba8051c4-259d-4c0c-aacd-cfc596653bef',STAGE_DB='1df63a46-8d9f-4062-a3ba-49b82d43743b';
@@ -14,7 +14,7 @@ assert.match(sha||'',/^[0-9a-f]{40}$/,'Full candidate SHA required');
 assert.equal(sha,APPROVED,'Candidate has not been pinned in the trusted release controller');
 assert.equal(git('rev-parse','HEAD'),sha,'Checkout does not match candidate');
 git('merge-base','--is-ancestor',BASE,sha);
-const allowed=new Set(['web-migration/live/public/sales-hub.mjs','web-migration/live/public/operations-dashboard.mjs',
+const allowed=new Set(['web-migration/live/public/sales-hub.mjs','web-migration/live/public/operations-workspaces.mjs','web-migration/live/public/operations-dashboard.mjs',
  'web-migration/live/public/raga-hub.mjs','web-migration/live/public/raga-hub.css',
  'web-migration/live/scripts/embed-static.mjs','web-migration/live/tests/raga-hub.test.mjs','web-migration/live/tests/reference_oracle.py','web-migration/live/tests/live-split-browser.cjs']);
 const changed=git('diff','--name-only','--no-renames',BASE,sha).split('\n').filter(Boolean);
