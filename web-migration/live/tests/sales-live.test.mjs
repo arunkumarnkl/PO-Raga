@@ -23,6 +23,7 @@ test('Production proposals require the exact live origin, live bindings and clie
 });
 test('Production allows signatures and verified bank receipts with Stripe disabled even if a test key is present',async t=>{
  const {db,env,data,staff}=fixture(); t.after(()=>db.close());
+ env.AUTH_RATE_SECRET='synthetic-test-only-'.repeat(3);
  env.STRIPE_TEST_SECRET='sk_test_fixture';
  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('Unexpected external call')});
  const post=async (x,ctx=staff)=>(await salesRoute(new Request(origin+(ctx.session?'/api/sales':'/proposal'),{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(x)}),env,ctx)).json();
@@ -31,6 +32,7 @@ test('Production allows signatures and verified bank receipts with Stripe disabl
  data.menu={plans:[{session:'Dinner',style:'Buffet',courses:[{course:'Single Menu',style:'Buffet',limit:6}]}],food:[],drinks:[]};
  const {id}=await post({action:'save',data});
  const {link,code}=await post({action:'share',id,rev:1});
+ assert.match(code,/^\d{5}$/);
  assert.ok(link.startsWith(origin+'/proposal#'));
  const guest=(action,x={})=>post({id,code,token:link.split('/').at(-1),action,rev:3,...x},{});
  assert.ok((await guest('sign',{rev:2,email:data.email,name:'Test Example',accept:true})).ok);

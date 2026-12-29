@@ -678,7 +678,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     data.sessions.every((m,i)=>m.name===d.sessions[i].name&&m.hall===d.sessions[i].hall&&m.pax===d.sessions[i].pax);
    if(sameMeals&&d.guests)data.guests=d.guests;
    if(sameMeals&&d.guestCounts)data.guestCounts=d.guestCounts;
-   if(data.studio&&row.invitation&&data.email===d.email&&data.client===d.client&&data.venueId===d.venueId&&!data.signature&&data.lead?.status!=='Cancelled')await persist('Draft',data);
+   if(data.studio&&row.invitation&&data.email===d.email&&data.client===d.client&&data.venueId===d.venueId&&!data.signature&&data.lead?.status!=='Cancelled'){if(d.inviteToken)data.inviteToken=d.inviteToken;await persist('Draft',data);}
    else await persist('Draft',data,null,null);return res({ok:true,id});
   }
   if(action==='share'&&write){
