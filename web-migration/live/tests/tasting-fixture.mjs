@@ -6,7 +6,7 @@ export const client={client:'s:1'};
 export const date='2032-01-10';
 export const day={op:'day',enabled:true,date,cuisine:'Punjabi',slots:['Open','Auto','Auto','Closed'].map(mode=>({mode}))};
 export const book={op:'book',slot:date+'T13:00',guests:4,notes:'Paneer tikka'};
-export function setup(){
+export function setup({bookingEnabled=true}={}){
  const {db,env,data}=fixture();
  db.exec(readFileSync(new URL('../migrations/20261225_food_tasting.sql',import.meta.url),'utf8'));
  db.exec(`ALTER TABLE po_master_snapshots ADD COLUMN imported_at;
@@ -19,6 +19,8 @@ export function setup(){
  for(const [i,title] of ['Asha & Dev','Priya & Kiran','Leena & Sam'].entries()){
   db.prepare('INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,?,1,?,?,?)').run(String(i+1),'rep',i===1?'Confirmed':'Shared',JSON.stringify({...data,title,date:'2032-09-15',venue:'North Mymms Park',profile:{display_name:'Sales team'},menu:{food:[{course:'Starter',name:'Samosa'}]}}),'');
  }
+ if(bookingEnabled)for(const key of ['s:1','s:2','s:3','e:event'])
+  db.prepare('INSERT INTO tasting_state(id,value,actor) VALUES(?,?,?)').run('booking-access:'+key,JSON.stringify({enabled:true}),'fixture');
  const call=async(input,access=admin)=>tastings(env,access,{key:'s:1',rev:db.prepare('SELECT count(*) n FROM tasting_history').get().n,...input},'https://example.test');
  const api=async(...args)=>(await call(...args)).json();
  return {db,env,call,api};

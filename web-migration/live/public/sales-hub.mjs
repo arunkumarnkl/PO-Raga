@@ -23,34 +23,27 @@ export function installSales({call,profile,show,root}){
   if(p?.proposalAccess&&!p.mustReset&&["Enquiries","Proposals","Client CRM"].includes(event.detail))
    void go(event.detail);
  });
+ document.addEventListener("raga-home-new-enquiry",()=>{if(profile()?.proposalAccess&&!profile().mustReset)void go("Enquiries",{newEnquiry:true});});
  const anchor=document.querySelector('.ops-side-nav [data-ops-module="proposals"]');
  if(!anchor)return;
- const nav=anchor.closest('nav'),group=add(nav,'div','','ops-nav-group salesGroup');anchor.closest('.ops-nav-group').after(group);
- const heading=button(group,'Sales & CRM  ▾',()=>{group.classList.toggle('folded');heading.textContent=group.classList.contains('folded')?'Sales & CRM  ▸':'Sales & CRM  ▾'},'salesHeading');
- group.append(anchor);anchor.lastChild.textContent='Sales dashboard';
- const links=new Map([[pages[0],anchor]]);
- for(const name of pages.slice(1)){
-  if(name==='Food tastings'){const t=nav.querySelector('[data-ops-module=tastings]');if(t){group.append(t);links.set(name,t)}continue}
-  const b=button(group,name,()=>go(name),'salesChild');b.hidden=true;links.set(name,b)
- }
- const icons=key=>nav.querySelector('[data-ops-module="'+key+'"]');
- const work=icons('dashboard').parentElement;work.querySelector('span').textContent='Workspace';
- const area=(label,keys)=>{const g=add(nav,'div','','ops-nav-group');add(g,'span',label,'ops-nav-heading');for(const k of keys)if(icons(k))g.append(icons(k));return g};
- group.after(area('Events',['overview','planning','event']));
- icons('menu').parentElement.querySelector('span').textContent='Operations';
- const resources=area('Resources',['resource']),finance=area('Finance',['finance','reports']),admin=icons('admin').parentElement;
- admin.querySelector('span').textContent='Administration';admin.before(resources,finance);
+ anchor.lastChild.textContent='Enquiries & proposals';
+ // Sales destinations live in the Sales workspace. Settings tools live in
+ // Master Settings, keeping the application sidebar focused on its areas.
+ const settings=document.querySelector('#admin-studio .workspace-head');
+ const tools=document.createElement('details');tools.className='raga-page-settings';
+ const heading=add(tools,'summary','Connected tools');settings?.after(tools);
  const library=async tab=>(await import('./library-ui.mjs')).openLibrary(call,false,tab);
- const websiteLink=button(admin,'Website integration',()=>go('Website integration'),'salesChild');
- const images=button(resources,'Image Library',()=>library('media'),'salesChild'),templates=button(admin,'Email templates',()=>library('mail'),'salesChild');
+ const websiteLink=button(tools,'Website integration',()=>go('Website integration'));
+ const images=button(tools,'Image Library',()=>library('media')),templates=button(tools,'Email templates',()=>library('mail'));
  function sync(){
-  const p=profile(),access=p?.proposalAccess&&!p.mustReset;
-  group.hidden=!access&&!p?.tastingAccess;heading.hidden=!access;
-  for(const v of links.values())if(v.classList.contains('salesChild'))v.hidden=!access;
-  websiteLink.hidden=images.hidden=templates.hidden=p?.role!=='Admin'||p.mustReset;
-  if(!images.hidden)resources.hidden=admin.hidden=false
+  const p=profile(),admin=p?.role==='Admin'&&!p.mustReset;
+  tools.hidden=!admin;websiteLink.hidden=!admin||!p.proposalAccess;
+  images.hidden=templates.hidden=!admin;
  }
  new MutationObserver(sync).observe(anchor,{attributes:true,attributeFilter:['hidden']});sync();
+ document.addEventListener('click',event=>{
+  if(!root.hidden&&event.target.closest?.('#ops-sidebar button:not([data-ops-module="proposals"]):not([data-ops-module="tastings"])')&&!canLeave()){event.preventDefault();event.stopImmediatePropagation()}
+ },true);
  let generation=0,view='List',q='',filter='',month=new Date(),frame,last='';
  const api=(action,args)=>call('/api/sales','POST',{action,...args});
  const dirty=()=>{try{return !!root.querySelector('[data-web-dirty]')|| frame?.isConnected&&frame.contentWindow.ragaDirty?.()}catch{return false}};
@@ -63,18 +56,19 @@ export function installSales({call,profile,show,root}){
  document.addEventListener('click',event=>{
   if(!root.hidden&&event.target.closest?.('#ops-sidebar button:not(.salesChild):not(.salesHeading):not([data-ops-module="proposals"]):not([data-ops-module="tastings"])')&&!canLeave()){event.preventDefault();event.stopImmediatePropagation()}
  },true);
- const clear=()=>{generation++;frame=null;root.replaceChildren();q='';filter='';last='';for(const b of links.values())b.classList.remove('selectedSales')};
+ const clear=()=>{generation++;frame=null;root.replaceChildren();q='';filter='';last='';};
  async function go(page=pages[0],opts={}){
   if(!canLeave())return;
   const p=profile();if(!p||!(page==='Food tastings'?p.tastingAccess:p.proposalAccess))return;
   const turn=++generation;
   if(page!==last){q='';filter='';last=page}
-  show(page);sync();group.classList.remove('folded');heading.textContent='Sales & CRM  ▾';
-  for(const [k,b] of links)b.classList.toggle('selectedSales',page===k);
+  show(page);sync();
   root.replaceChildren();frame=null;
   const top=add(root,'div','','shTop'),tabs=add(root,'div','','shTabs');
   add(top,'h2',page);
-  for(const k of pages)if(k==='Food tastings'?p.tastingAccess:p.proposalAccess)button(tabs,k,()=>go(k),page===k?'active':'');
+  const sectionPicker=add(tabs,'select');sectionPicker.className='raga-workspace-picker';sectionPicker.setAttribute('aria-label','Sales section');
+  for(const k of [...pages,...(p.role==='Admin'?['Website integration']:[])])if(k==='Food tastings'?p.tastingAccess:p.proposalAccess)sectionPicker.add(new Option(k,k));
+  sectionPicker.value=page;sectionPicker.onchange=()=>{const next=sectionPicker.value;sectionPicker.value=page;void go(next);};
   const embed=path=>{
    const u=new URL(path,location.origin);if(u.origin!==location.origin||!['/api/sales','/api/tastings'].includes(u.pathname))return;
    u.searchParams.set('workspace','1');frame=add(root,'iframe');frame.title='RagaApp · '+page;frame.src=u.href;
@@ -100,15 +94,14 @@ export function installSales({call,profile,show,root}){
     return embed('/api/sales')
    }
    const {rows,staff,actor,assign,manage,admin,sales}=data;
-   links.get('Package cards').hidden=!sales;
-   for(const b of tabs.children)if(b.textContent==='Package cards')b.hidden=!sales;
+   for(const b of sectionPicker.options)if(["Package cards","Venue pricing"].includes(b.value))b.hidden=!sales;
+   for(const b of sectionPicker.options)if(b.value==='Package cards')b.hidden=!sales;
    if(page==='Website integration'||page==='Package cards'){
     if(!sales||page==='Website integration'&&!admin)throw Error('Access denied');
     const panel=add(root,'section','','webPanel');
     return await webPanel({panel,api,admin,profile,go,page,startLead:card=>go('Enquiries',{card})})
    }
-   if(links.get('Venue pricing'))links.get('Venue pricing').hidden=!sales;
-   if(!sales)for(const b of tabs.children)if(b.textContent==='Venue pricing')b.hidden=true;
+   if(!sales)for(const b of sectionPicker.options)if(b.value==='Venue pricing')b.hidden=true;
    if(page==='Venue pricing'&&!sales){add(root,'p','Sales access required');return}
    const refresh=()=>go(page),active=rows.filter(open),mine=rows.filter(r=>r.owner===actor),lost=rows.filter(r=>stage(r)==='Lost'),won=rows.filter(r=>stage(r)==='Confirmed');
    const dueCount=rows.filter(late).length,unassigned=rows.filter(r=>stage(r)==='Unassigned'),requests=rows.filter(r=>stage(r)==='Review');
@@ -137,7 +130,7 @@ export function installSales({call,profile,show,root}){
     board.querySelector('.shDrawer')?.remove();const d=add(board,'div','','shDrawer');const bar=add(d,'div','','shTop');
     add(bar,'h3',title);button(bar,'Close ×',()=>d.remove());d.scrollTop=0;return d
    }
-   if(opts.card)await capture(opts.card);
+   if(opts.card||opts.newEnquiry&&sales)await capture(opts.card);
    async function capture(card){
     const d=drawer('New enquiry'),f=add(d,'form'),g=add(f,'div','','shFields');
     add(f,'p','Required · client name, source and either phone or email.');f.append(g);

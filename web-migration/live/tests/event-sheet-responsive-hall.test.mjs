@@ -61,15 +61,15 @@ test('compact Event Sheet sections use independent balanced columns; wide sectio
  const end=source.indexOf('if(floorContent)form.append(floorContent);',start);
  assert.ok(start>=0&&end>start);
  const markup=source.slice(start,end);
- const ids=['information','sessions','itinerary','setup','suppliers','food','drinks','staffing','instructions','personalisation','client','orders','finance','kitchen'];
+ const ids=['information','sessions','itinerary','setup','suppliers','food','drinks','staffing','instructions','personalisation','client','orders','finance','kitchen','dietary'];
  const nodes=Object.fromEntries(ids.map(id=>[id,{id}]));
  const form={children:[],querySelector:()=>null,append(n){this.children.push(n)}};
  const document={createElement:()=>({children:[],dataset:{},append(n){this.children.push(n)}})};
  new Function('form','section','document',markup)(form,id=>nodes[id],document);
  const stack=form.children.find(n=>n.className==='ops-event-compact-stack');
  assert.ok(stack);
- assert.deepEqual(stack.children.map(n=>n.id),['staffing','personalisation','client','orders']);
- assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','drinks']);
+ assert.deepEqual(stack.children.map(n=>n.id),['staffing','personalisation','client','orders','kitchen']);
+ assert.deepEqual(form.children.filter(n=>n!==stack).map(n=>n.id),['information','sessions','itinerary','setup','suppliers','food','drinks','dietary']);
  assert.match(source,/layout\.append\(finance\)/);assert.match(source,/anchor\('Finance',finance/);
  for(const n of [...form.children.filter(n=>n!==stack),...stack.children])assert.equal(n,nodes[n.id]);
  assert.match(css,/\.ops-event-compact-stack\{column-count:1;column-gap:8px;column-fill:balance/);

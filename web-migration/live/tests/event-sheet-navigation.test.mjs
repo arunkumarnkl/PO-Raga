@@ -95,10 +95,10 @@ test("Fixed Event Sheet navigation isolates the active tab while retaining one l
  const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");
  assert.match(ops,/overview\.dataset\.opsProTab='overview'/);
  assert.match(ops,/data-doc-section/);
- assert.match(ops,/anchor\?\.scrollIntoView\(/);
+ assert.match(ops,/target\?\.scrollIntoView\(/);
  assert.match(ops,/nav\.append\(details,menu,floor\)/);
  assert.match(ops,/toggleAttribute\(\x27data-event-inactive\x27/);
- assert.match(ops,/tabForSection=id=>id===\x27information\x27\|\|id===\x27sessions\x27\?\x27details\x27/);
+ assert.match(ops,/eventGroupFor\(node\.dataset\.docSection\)!==group/);
  assert.match(text("../public/operations-theme.css"),/\[data-event-inactive\]\{display:none!important\}/);
  assert.match(ops,/main\?\.classList\.remove\('ops-event-overview-only','ops-event-document-only','ops-event-floor-only'\)/);
  assert.match(ops,/if\(food\)\{food\.append\(menuViews,panel\);if\(summary\)food\.append\(summary\);[\s\S]*?applyMenuPane\(\);\}/);
@@ -142,36 +142,40 @@ test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",(
  const app=text("../public/app.mjs"),ops=text("../public/operations-workspaces.mjs"),api=text("../ops-core.mjs"),planning=text("../public/planning.mjs");
  const route=app.match(/\$\("open-ops-event-sheet"\)\.addEventListener\("click",async\(\)=>\{[^\n]+\}\);/)?.[0]||"";
  assert.match(route,/const target=\$\("open-ops-event-sheet"\);if\(target\.hidden\)return/);
- assert.match(route,/id=target\.dataset\.requestedEventId\|\|""/);
+ assert.match(route,/id=target\.dataset\.requestedEventId\|\|selectedPlanningEvent\?\.id\|\|""/);
  assert.match(route,/delete target\.dataset\.requestedEventId;delete target\.dataset\.requestedEventSection/);
- assert.match(route,/showTool\("ops-event-workspace"\);await operations\.open\("event",id\)/);
- assert.match(route,/if\(id&&section==="menu"\)/);
+ assert.match(route,/showTool\("ops-event-workspace"\);if\(!operations\.resumeEvent\(id,section\)\)\{await operations\.open\("event",id\)/);
+ assert.match(route,/if\(id\)operations\.showEventGroup\(section\)/);
  assert.match(ops,/call\("\/api\/ops\/event-queue"\)/);
  assert.match(api,/if\(!permitted\(session,"eventSheets"\)\|\|!/);
  assert.match(api,/canEdit:canPlannerEdit\(session,access,e\)/);
  assert.match(api,/canStaff=permitted\(session,"staffTiming"\)/);
  assert.match(ops,/Staffing alerts &amp; activity/);
- assert.match(app,/void openPlanningPanel\("Build"\)/);
+ assert.match(app,/await openPlanningPanel\("Build"\)/);
  assert.match(planning,/tab==="Build"\?poList\(\)/);
- assert.match(planning,/E\.eventList\(state,period,true\)\.filter\(e=>role==="OPM"\|\|editOwn\(e\)\)/);
+ assert.match(planning,/available=state\.events\.filter\(e=>role==="OPM"\|\|editOwn\(e\)\)/);
  assert.match(planning,/case "new-standalone-drinks":if\(cfg\.createDrinks\)/);
  assert.match(planning,/function poQueueReadiness/);
 });
 
 test("Menu tab opens native builder automatically and retains only one visible allergen summary",()=>{const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");assert.match(ops,/showSection\('menu'\);applyMenuPane\(\);activateMenu\(\)/);assert.match(ops,/mount\.dataset\.nativeEditorReady=""/);assert.match(ops,/mount\.removeAttribute\('data-native-editor-ready'\)/);assert.match(css,/:has\(\[data-native-editor-ready\]\) \.ops-saved-menu-summary\{display:none!important\}/);assert.match(ops,/menu\.textContent='Menu Entry'/);assert.doesNotMatch(ops,/Menu Studio · Design & Print/);assert.match(ops,/\['Client Menu','client'/);assert.match(ops,/\['Food Tasting','tasting'/);});
 
-test("Event Sheet and Event Management ribbon groups preserve document navigation and saved preferences",()=>{
- const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-theme.css");
- assert.match(ops,/\['sheet','Event Sheet'\],\['management','Event Management'\]/);
- assert.match(ops,/raga\.event-ribbon\.v1\./);
+test("Event Sheet uses five permission-scoped groups and remembers the selected section",async()=>{
+ const ops=text("../public/operations-workspaces.mjs");
+ const {eventGroups,eventGroupFor}=await import("../public/raga-hub.mjs");
+ assert.deepEqual(eventGroups.map(([key])=>key),["overview","details","menu","operations","finance"]);
+ for(const [group,keys] of Object.entries({
+  overview:["hub-overview","prints","approval-department-handover","other"],
+  details:["details","itinerary","setup","floor"],
+  menu:["menu","summary","drinks","personalisation","client","tasting","client-portal"],
+  operations:["staffing","orders","suppliers","arrangements"],finance:["finance"]
+ }))for(const key of keys)assert.equal(eventGroupFor(key),group,key);
+ assert.match(ops,/raga\.event-ribbon\.v2\./);
  assert.match(ops,/rememberSection\(which\)/);
- assert.match(ops,/node\.hidden=node\.dataset\.ribbonGroup!==group/);
+ assert.match(ops,/routes\.filter\(b=>groupOf\(b\.dataset\.opsProTab\)===group\)/);
+ assert.match(ops,/b\.hidden=!routes\.some/);
  assert.match(ops,/shell\.dataset\.documentView='ribbon'/);
- assert.doesNotMatch(ops,/for\(const mode of DOCUMENT_VIEWS\)/);
  assert.doesNotMatch(ops,/Jump to Event Sheet section/);
- assert.match(ops,/button\.dataset\.ribbonGroup==='management'/);
- assert.match(css,/\[data-ribbon-group\]\[hidden\]\{display:none!important\}/);
- assert.match(css,/\[data-ribbon-group-active=management\] \[data-planning-readiness\]\{display:none!important\}/);
 });
 
 test("Module ribbon auto-hide applies to the shared application shell, not only Event Sheet",()=>{
@@ -192,11 +196,11 @@ test("Module ribbon auto-hide applies to the shared application shell, not only 
 test("Compact itinerary columns and overview-only controls share one render path",()=>{
  const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-theme.css"),app=text("../public/app.mjs");
  assert.ok(ops.includes('table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows'));
- assert.ok(ops.includes("for(const node of overviewOnly)setInactive(node,which!=='details');"));
+ assert.ok(ops.includes("for(const node of overviewOnly)setInactive(node,true);"));
  assert.equal(css.split(".ops-show-hidden{").length-1,1);
  assert.ok(css.includes(".ops-itinerary-table th:nth-child(7){width:6%}"));
  assert.ok(!css.includes(".ops-itinerary-table th:nth-child(2){width:49%}"));
- assert.ok(app.includes('"ops-event-workspace":[["Sync & Save"'));
+ assert.ok(ops.includes("saveDraft.textContent='Save Draft'"));
 });
 
 
@@ -223,15 +227,15 @@ test("Planner sync uses the displayed sheet revision even if creation options ar
  }
 });
 
-test('Horizontal Event Sheet ribbon covers both groups and preserves section names',()=>{
- const js=text('../public/operations-workspaces.mjs'),css=text('../public/operations-theme.css');
- const icons=JSON.parse(js.split('const eventIcons=')[1].split(';')[0]);
- for(const key of ["sheet","management","details","menu","floor","itinerary","setup","drinks","staffing","orders","suppliers","arrangements","personalisation","client-portal","tasting","client","finance","approval-department-handover","prints","other"])assert.ok(icons[key]?.startsWith('M'),key);
- assert.match(js,/ribbonCounts\[b.dataset.ribbonGroup\]/);
- assert.ok(js.includes("b.setAttribute('aria-label',b.title)"));
- assert.ok(css.includes('grid-area:1 / 1 / 2 / -1!important'));
- assert.ok(css.includes('content:attr(data-step)'));
- assert.ok(css.includes('overflow:auto hidden!important'));
+test('Event navigation keeps hidden route actions and a visible section selector',()=>{
+ const js=text('../public/operations-workspaces.mjs'),css=text('../public/raga-hub.css');
+ assert.match(js,/for\(const b of routes\)\{b\.hidden=true;b\.dataset\.eventRoute=/);
+ assert.match(js,/routePicker\.onchange=\(\)=>routeTo\(routePicker\.value\)/);
+ assert.match(js,/routePicker\.replaceChildren/);
+ assert.match(js,/b\.setAttribute\('aria-pressed',String\(key===group\)\)/);
+ assert.ok(css.includes('[data-event-route] { display:none!important; }'));
+ assert.ok(css.includes('.raga-event-picker[hidden]'));
+ assert.ok(css.includes('grid-template-columns:minmax(0,1fr)!important'));
 });
 
 test('Event 3 read-only sheet opens independently of restricted extras, while editable reads fail closed',async()=>{

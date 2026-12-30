@@ -10,7 +10,7 @@ const ui=read("po-ui.mjs");
 
 test("Purchase Orders, Staffing, Menu Card and Menu Studio appear exactly once; Print Studio is removed",()=>{
  const sidebar=html.match(/<nav class="ops-side-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||"";
- for(const [target,count] of [["open-purchase-group",1],["open-staffing",1],["open-menu-group",1],["open-menu-studio",1],["open-event-print-studio",0],["open-basic-menu",0]]){
+ for(const [target,count] of [["open-purchase-group",1],["open-staffing",1],["open-menu-group",1],["open-menu-studio",0],["open-stock",0],["open-kitchen-group",1],["open-event-print-studio",0],["open-basic-menu",0]]){
   assert.equal((sidebar.match(new RegExp('data-ops-target="'+target+'"',"g"))||[]).length,count,target);
  }
  for(const target of ["open-po","po-history-open","open-cclg","open-linen","open-furniture","open-ice","open-recipes"]){
@@ -22,30 +22,42 @@ test("Group tab navigation retains all PO types and existing Saved PO type selec
  assert.match(html,/id="ops-workspace-tabs"/);
  assert.match(html,/id="stored-po-type"/);
  assert.match(html,/id="po-start-new"/);
- for(const t of ["open-po","open-cclg","open-linen","open-furniture","open-ice","po-history-open"])
+ for(const t of ["open-po","open-cclg","open-linen","open-furniture","open-ice"])
   assert.ok(app.includes('["'+t+'",'),"PO group missing "+t);
+ assert.match(app,/availableTab\("po-history-open"\)/);
  assert.ok(app.includes('["open-staffing"')===false,"Staffing remains one page rather than a duplicate menu");
  assert.match(ui,/resume\(\)/);
  assert.match(ui,/po-start-new/);
  assert.match(css,/ops-workspace-tabs\[hidden\]/);
 });
 
-test("Menu Card contains catalogue tabs only; Menu Studio is independent and Basic creation belongs to Event Sheet",()=>{
+test("Menus keeps design and recipe workspaces in the permission-filtered selector",()=>{
  const tabs=app.match(/const menuTabs=\[([\s\S]*?)\];/)?.[1]||"";
- for(const t of ["open-food-recipes","open-recipes","open-drinks-packages"])
-  assert.ok(tabs.includes('["'+t+'",'),"Recipe Book group missing "+t);
- assert.doesNotMatch(tabs,/"open-menu-studio"/);
- assert.doesNotMatch(tabs,/"open-event-print-studio"/);
- assert.match(app,/active==="ops-basic-menu-workspace"\)\{showWorkspaceTabs\(null\);dashboard.highlight\("event","Basic Menu · Menu creation"\)/);
- assert.match(html,/data-ops-target="open-menu-studio" data-ops-module="menu"/);
+ const sidebar=html.match(/<nav class="ops-side-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||"";
+ for(const t of ["open-food-recipes","open-recipes","open-drinks-packages","open-recipe-book","open-basic-menu","open-menu-studio"])
+  assert.ok(tabs.includes('["'+t+'",'),"Menu selector missing "+t);
+ for(const t of ["open-menu-studio","open-basic-menu","open-stock","open-ops-routing"])
+  assert.doesNotMatch(sidebar,new RegExp('data-ops-target="'+t+'"'));
+ assert.match(app,/\.filter\(\(\[id\]\)=>availableTab\(id\)\)/);
+ assert.match(app,/active==="ops-basic-menu-workspace"\)\{showWorkspaceTabs\("menu","open-basic-menu"\)/);
+ assert.match(app,/active==="menu-workspace"\)\{showWorkspaceTabs\("menu","open-menu-studio"\)/);
  assert.match(dashboard,/module==="menu"\)return \$\("open-menu-studio"\)\?\.hidden===false/);
  assert.match(app,/basicMenuAccess\(profile,can,location\.origin\)/);
- assert.match(app,/side\.hidden=\$\("open-menu-studio"\)\.hidden/);
- assert.match(app,/showTool\("menu-workspace"\);\$\("ops-menu-design-workspace"\)\.hidden=!\(linkedMenuAccess\(signedIn,can,location\.origin\)\|\|basicMenuAccess\(signedIn,can,location\.origin\)\);menuArchive\.open\(\)/);
  assert.match(app,/recipeWorkspaceView="food"/);
  assert.match(app,/recipeWorkspaceView="drinks"/);
  assert.match(dashboard,/module==="menuGroup"/);
  assert.match(dashboard,/module==="purchaseGroup"/);
  assert.match(html,/id="recipe-tab-food"/);
  assert.match(html,/id="recipe-tab-drinks"/);
+});
+
+test("Sidebar presents seven primary areas and keeps operational shortcuts in workspaces",()=>{
+ const nav=html.match(/<nav class="ops-side-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||"";
+ const groups=[...nav.matchAll(/<div class="ops-nav-group">([\s\S]*?)<\/div>/g)].map(m=>m[1]);
+ const primary=groups.map(g=>g.match(/<summary>([^<]+)<\/summary>/)?.[1]||
+  ({dashboard:"Home",finance:"Finance",reports:"Reports"}[g.match(/data-ops-module="([^"]+)"/)?.[1]]));
+ assert.deepEqual(primary,["Home","Events","Menus","Operations","Finance","Reports","Settings"]);
+ assert.doesNotMatch(nav,/data-ops-target="(?:open-menu-studio|open-basic-menu|open-stock|open-ops-routing)"/);
+ assert.match(read("operations-workspaces.mjs"),/warehouse-dispatch/);
+ assert.match(read("sales-hub.mjs"),/Sales destinations live in the Sales workspace/);
 });

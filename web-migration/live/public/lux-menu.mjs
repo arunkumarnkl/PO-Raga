@@ -1,4 +1,11 @@
-export function luxuryMenu({plans,dishes,meal,course,context,save,preview,studio=false,custom,price,account}){
+export function menuDishFacts(dish={}){
+ const list=value=>Array.isArray(value)?value.map(x=>typeof x==="string"?x:x?.name).filter(Boolean):[];
+ const type=dish.dietaryType||dish.dietary;
+ return {dietary:type==="vegan"?"Vegan":type==="vegetarian"?"Vegetarian":type&&type!=="not_specified"?String(type):"Not specified",
+  allergens:list(dish.allergens),mayContain:list(dish.mayContain),ingredients:list(dish.ingredients),
+  description:dish.desc||dish.description||""};
+}
+export function luxuryMenu({plans,dishes,meal,course,context,save,preview,studio=false,custom,price,account,openRecipe}){
  if(!plans.length)return alert("Set a meal, time and service first.");
  const d=document.createElement("dialog");d.className="luxMenu";document.body.append(d);d.onclose=()=>d.remove();
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -19,7 +26,7 @@ export function luxuryMenu({plans,dishes,meal,course,context,save,preview,studio
   if(filter==='recent')found.sort((a,b)=>recent.indexOf(id(a))-recent.indexOf(id(b)));
   $('.lmResults').innerHTML=found.slice(0,limit).map(m=>{
    const i=dishes.indexOf(m),added=selected.some(x=>x.name===m.name);
-   return '<div class="lmRow">'+button('star:'+i,fav.includes(id(m))?'★':'☆')+'<span class="lmPhoto" data-img="'+i+'"></span><b>'+esc(m.name)+'</b><small>'+esc(m.cuisine||m.category)+'</small><small>'+esc(m.dietary||'—')+'</small>'+button('add:'+i,added?'✓ Added':'＋ Add',added?'lmOk':'')+'</div>'
+   return '<div class="lmRow">'+button('star:'+i,fav.includes(id(m))?'★':'☆')+'<span class="lmPhoto" data-img="'+i+'"></span><b>'+esc(m.name)+'</b><small>'+esc(m.cuisine||m.category)+'</small><small>'+esc(menuDishFacts(m).dietary)+'</small>'+((menuDishFacts(m).allergens.length||menuDishFacts(m).mayContain.length)?'<small class="lmAllergens">Allergens: '+esc([...menuDishFacts(m).allergens,...menuDishFacts(m).mayContain.map(x=>'May contain '+x)].join(', '))+'</small>':'')+button('details:'+i,'Details')+button('add:'+i,added?'✓ Added':'＋ Add',added?'lmOk':'')+'</div>'
   }).join('')+(found.length>limit?button('more','Show more'):found.length?'':'No matching dishes');
   for(const n of d.querySelectorAll('[data-img]')){const m=dishes[n.dataset.img],url=photos[m.id]||photos['name:'+m.name.toLowerCase()];if(url){const img=new Image();img.alt=m.name;img.src=url;n.append(img)}}
  }
@@ -28,7 +35,7 @@ export function luxuryMenu({plans,dishes,meal,course,context,save,preview,studio
  function render(){
   $('nav').innerHTML=meals.map((m,i)=>button('meal:'+i,m,m===current.session?'lmActive':'')).join('');
   $('aside').innerHTML='<small>'+esc(current.session)+'</small><h2>Courses</h2>'+items().map(p=>button('pick:'+plans.indexOf(p),p.course+'　'+count(p),p===current?'lmActive':'')).join('');
-  $('article').innerHTML='<h2>Selected menu</h2><small>'+esc(current.session)+'</small><h3>'+esc(current.title||current.style)+'</h3>'+items().map(p=>button('pick:'+plans.indexOf(p),(p===current?'⌃ ':'⌄ ')+p.course+'　'+count(p))+(p===current?p.get().map((m,i)=>'<div draggable="true" data-rank="'+i+'">⠿　'+esc(m.name)+button('remove:'+i,'×')+'</div>').join('')+(p.limit>p.get().length?'<small>'+ (p.limit-p.get().length)+' more to choose</small>':''):'')).join('');
+  $('article').innerHTML='<h2>Selected menu</h2><small>'+esc(current.session)+'</small><h3>'+esc(current.title||current.style)+'</h3>'+items().map(p=>button('pick:'+plans.indexOf(p),(p===current?'⌃ ':'⌄ ')+p.course+'　'+count(p))+(p===current?p.get().map((m,i)=>'<div draggable="true" data-rank="'+i+'">⠿　'+esc(m.name)+(dishes.some(x=>x.name===m.name)?button('details:'+dishes.findIndex(x=>x.name===m.name),'Details'):'')+button('remove:'+i,'×')+'</div>').join('')+(p.limit>p.get().length?'<small>'+ (p.limit-p.get().length)+' more to choose</small>':''):'')).join('');
   const total=items().reduce((a,p)=>a+p.get().length,0),max=items().reduce((a,p)=>a+(Number(p.limit)||0),0);
   $('footer').innerHTML='<b>'+total+(max&&items().every(p=>p.limit)?' of '+max:'')+' dishes　'+esc(price)+'</b>'+button('keep','Save template')+button('preview','Preview client menu')+button('save','Save & continue','lmActive');
   list()
@@ -46,6 +53,17 @@ export function luxuryMenu({plans,dishes,meal,course,context,save,preview,studio
  d.onclick=e=>{
   const b=e.target.closest('[data-do]');if(!b)return;const [a,v]=b.dataset.do.split(':'),m=dishes[v];
   if(a==='close')return d.close();
+  if(a==='details'&&m){
+   const facts=menuDishFacts(m),pop=document.createElement('dialog');pop.className='lmPreview';
+   pop.innerHTML=button('exit','Close')+'<h2>'+esc(m.name)+'</h2>'+[
+    ['Dietary',facts.dietary],['Contains',facts.allergens.join(', ')||'No declarations recorded'],
+    ['May contain',facts.mayContain.join(', ')||'No declarations recorded'],
+    ['Description',facts.description],['Ingredients',facts.ingredients.join(', ')]
+   ].filter(([,v])=>v).map(([k,v])=>'<p><strong>'+esc(k)+'</strong><br>'+esc(v)+'</p>').join('');
+   pop.querySelector('button').onclick=()=>pop.close();
+   if(openRecipe){const recipe=document.createElement('button');recipe.type='button';recipe.textContent='Search Recipe Book';recipe.onclick=()=>{pop.close();d.close();openRecipe(m.name);};pop.append(recipe);}
+   pop.onclose=()=>pop.remove();d.append(pop);pop.showModal();return;
+  }
   if(a==='save'){d.close();return save()}
   if(a==='preview'){
    const pop=document.createElement('dialog');pop.className='lmPreview';pop.innerHTML=button('exit','Close')+'<h2>'+esc(current.session)+'</h2>'+items().map(p=>'<h3>'+esc(p.course)+'</h3>'+p.get().map(x=>esc(x.name)).join('<br>')).join('');pop.querySelector('button').onclick=()=>pop.close();pop.onclose=()=>pop.remove();d.append(pop);pop.showModal();return

@@ -379,14 +379,12 @@ async function verifyPlanningHandoff(page,base){
   await check.locator("#ops-search-open").click();
   await check.fill("#ops-search","WP-21");
   await check.locator(".ops-search-result").filter({hasText:"WP-21"}).first().click();
-  await check.locator("#drawer[open]").getByRole("button",{name:"Close",exact:true}).click();
+  await check.locator("#shared-event-context").waitFor({state:"visible"});
   for(const width of [1280,390]){
    await check.setViewportSize({width,height:850});
-   await check.locator("#event-context-trigger").click();
-   assert.match(await check.locator("#event-shortcuts-summary").innerText(),/WP-21.*Sample Hall.*130 peak guests/);
-   assert.equal(await check.locator("#event-shortcuts-list").getByRole("button",{name:"Drinks PO",exact:true}).count(),1);
-   assert.ok(await check.locator("#event-shortcuts").evaluate(n=>n.scrollWidth<=n.clientWidth+1));
-   await check.keyboard.press("Escape");
+   assert.match(await check.locator("#shared-event-title").innerText(),/Planned reception/);
+   assert.match(await check.locator("#shared-event-facts").innerText(),/WP-21/);
+   assert.ok(await check.locator("#shared-event-context").evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   }
   console.log("Event context and product search passed on desktop and mobile");
  }finally{await check.close();}
@@ -399,14 +397,14 @@ async function verifyPlanningHandoff(page,base){
  };
  await page.route("**/api/planning",transientPlanning);
  const priorCreates=creates,priorUpdates=updates;
- await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
+ await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-planning"]');
  await page.locator("#planning-workspace").waitFor({state:"visible"});
  await page.locator("#planning-workspace").locator("#screen").locator("button").first().waitFor({state:"attached",timeout:15000});
  assert.equal(planningFailures,2);
  await page.unroute("**/api/planning",transientPlanning);
  console.log("Planning recovered after two simulated 503 responses");
  assert.equal(await page.locator("#dashboard-home").isVisible(),false,"Planning never embeds the home dashboard");
- await page.locator('.ops-side-nav [data-ops-target="open-dashboard"]').click();
+ await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-dashboard"]');
  await page.locator("#dashboard-home").waitFor({state:"visible"});
  assert.equal(await page.locator("#planning-workspace").isVisible(),false,"Home hides the Planning workspace");
  const openPackages=async()=>{
@@ -426,7 +424,7 @@ async function verifyPlanningHandoff(page,base){
    assert.equal(await page.locator("#planning-host .five-week-heading").count(),5,"Default Planning view displays five weeks");
    await page.locator('#planning-host [data-op="move-five-week"][data-id="-1"]').click();
    assert.equal(await page.locator("#planning-host .five-week-heading").count(),5,"Previous week retains five visible week groups");
-   await page.locator('#planning-host [data-op="estate-mode"][data-id="week"]').click();
+   await selectPlanningWeek(page);
   }
   // The fixture date is intentionally historical; explicitly choose its saved period.
   await page.locator("#planning-host #active-plan").selectOption("period-test");
@@ -501,7 +499,7 @@ async function verifyPlanningHandoff(page,base){
  await page.goto(base+"/?workspace=planning");
  // The PO queue and Weekly Planning are separate workspaces. Return to the
  // planning sheet explicitly before opening an event's task drawer.
- await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
+ await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-planning"]');
  await page.locator("#planning-host table.weekly").waitFor({state:"visible"});
  // The compact grid hides its duplicate Event No column. Open the visible
  // event action in the Date / event cell; both actions open the same drawer.
@@ -782,9 +780,9 @@ async function verifyPlanningHandoff(page,base){
  await agency.getByRole("button",{name:/Why this quantity for/}).first().click();
  await agency.locator(".drawer-header").getByRole("button",{name:"Close",exact:true}).click();
  // The unified purchase queue returns to Planning through the main navigation.
- await page.locator('.ops-side-nav [data-ops-target="open-planning"]').click();
+ await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-planning"]');
  await page.locator("#planning-host table.weekly").waitFor({state:"visible"});
- await page.locator('#planning-host [data-op="estate-mode"][data-id="week"]').click();
+ await selectPlanningWeek(page);
  await page.locator("#planning-host #active-plan").selectOption("period-test");
  await page.locator("#screen .rp-more > summary").click();
  await page.getByRole("button",{name:"Email staffing plan",exact:true}).click();
@@ -864,9 +862,9 @@ async function verifyPlanningHandoff(page,base){
  assert.equal(await venueRow.locator('[data-label="Ice"]').getAttribute("data-state"),"Provided");
 
  // Both legacy links resolve to the same Venue module; the sidebar must still permit Settings.
- await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click(); await page.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).waitFor();
+ await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-admin-studio"]'); await page.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).waitFor();
  await page.goto(base+"/?workspace=admin&section=venues"); await venueRow.waitFor();
- await page.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();  await page.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).selectOption({label:"Appearance"});
+ await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-admin-studio"]');  await page.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).selectOption({label:"Appearance"});
  await page.goto(base+"/planning.html");
  const gridHeader=page.locator("#planning-host table.weekly thead th").first();
  await gridHeader.waitFor();
@@ -921,9 +919,37 @@ async function expandStandalonePO(page){
  if(await menu.getAttribute("open")===null)await menu.locator("summary").click();
  assert.notEqual(await menu.getAttribute("open"),null,"Standalone PO dropdown expands");
 }
+async function selectPlanningWeek(page){
+ await page.locator('#planning-host #plan-mode').selectOption("week");
+}
+async function openSidebarTarget(page,selector){
+ const target=page.locator(selector);
+ await target.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;});
+ await target.click();
+}
+async function selectWorkspaceTab(page,target){
+ const picker=page.locator('#ops-workspace-tabs .raga-workspace-picker');
+ if(await picker.count())await picker.selectOption(target);
+ else await page.locator('[data-workspace-target="'+target+'"]').click();
+}
+async function selectEventSection(page,target){
+ const group={details:"details",itinerary:"details",setup:"details",floor:"details",menu:"menu",drinks:"menu",personalisation:"menu",client:"menu",tasting:"menu","client-portal":"menu",finance:"finance"}[target]||"operations";
+ const labels={details:"Details",menu:"Menu & Client",operations:"Operations",finance:"Finance"};
+ const shared=page.locator("#shared-event-sections");
+ const groups=await shared.isVisible()?shared:page.locator(".raga-event-groups");
+ await groups.getByRole("button",{name:labels[group],exact:true}).click();
+ // Deep links still use the existing section actions. Open the matching
+ // disclosure after navigating to the main group.
+ await page.locator('.ops-event-fixed-nav [data-ops-pro-tab="'+target+'"]').evaluate(n=>n.click());
+ await page.locator("#ops-event-workspace").evaluate((root,target)=>{
+  const section=root.querySelector('[data-doc-section="'+target+'"]');
+  const disclosure=section?.querySelector(':scope > .raga-subsection');if(disclosure)disclosure.open=true;
+ },target);
+}
 async function openPurchaseTab(page,target){
- await page.locator('.ops-side-nav [data-ops-target="open-purchase-group"]').click();
- await page.locator('[data-workspace-target="'+target+'"]').click();
+ await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-purchase-group"]');
+ if(target==="po-history-open")await page.locator("#ops-workspace-tabs").getByRole("button",{name:"Saved POs"}).click();
+ else await selectWorkspaceTab(page,target);
  if(target==="open-po"){
   // The current Drinks PO navigation opens the event/standalone queue, not a blank calculator.
   await expandStandalonePO(page);
@@ -937,27 +963,12 @@ async function openPurchaseTab(page,target){
 // dimensions. The surrounding HTTP fixture contains synthetic data only.
 async function verifyWorkspaceShell(page,{admin=false}={}){
  const sidebar=page.locator("#ops-sidebar"),home=page.locator("#dashboard-home");
- const railWidth=()=>sidebar.evaluate(n=>Math.round(n.getBoundingClientRect().width));
- const positions=()=>sidebar.locator(".ops-side-nav button:not([hidden])").evaluateAll(nodes=>nodes.map(n=>({module:n.dataset.opsModule,y:n.getBoundingClientRect().y,height:n.getBoundingClientRect().height})));
  const pressCollapsed=async(module)=>{
-  const width=page.viewportSize().width;
-  await page.mouse.move(width-15,80);
-  assert.equal(await railWidth(),42,"Navigation returns to collapsed state");
   const target=sidebar.locator('[data-ops-module="'+module+'"]');
-  const before=await positions(),box=await target.boundingBox();
-  assert.ok(box,"Collapsed module is visible");
-  const x=box.x+Math.min(14,box.width/2),y=box.y+box.height/2;
-  await page.mouse.move(x,y);
-  assert.ok(await railWidth()>42,"Pointer expands the unpinned navigation");
-  const after=await positions();
-  assert.equal(after.length,before.length);
-  for(let i=0;i<before.length;i++){
-   assert.equal(after[i].module,before[i].module);
-   assert.ok(Math.abs(after[i].y-before[i].y)<=1&&Math.abs(after[i].height-before[i].height)<=1,"Hover must not move "+before[i].module+" out of its original position");
-  }
-  assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest("[data-ops-module]")?.dataset.opsModule,{x,y}),module,"Original icon coordinate must still hit intended module");
-  await page.mouse.move(width-15,80);
-  await page.mouse.click(x,y);
+  await target.evaluate(n=>{for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;});
+  await sidebar.hover();
+  await target.click();
+  assert.equal(await target.getAttribute("aria-current"),"page","Active module is identified");
  };
  await home.waitFor({state:"visible"});
  const initial=page.viewportSize();
@@ -973,22 +984,23 @@ async function verifyWorkspaceShell(page,{admin=false}={}){
   const mobile=page.locator("#ops-mobile-nav"),dialog=page.locator("#ops-more-dialog");
   await mobile.waitFor({state:"visible"});
   assert.equal(await sidebar.isVisible(),false,"Desktop navigation is hidden at phone width");
-  const permissions=await page.evaluate(()=>{
-   const allowed=[...document.querySelectorAll(".ops-side-nav [data-ops-module]:not([hidden])")].map(n=>n.dataset.opsModule);
+  const permissions=await page.evaluate(async()=>{
+   const {navigationAreaFor,navigationAreas}=await import("/operations-dashboard.mjs");
+   const allowed=[...document.querySelectorAll(".ops-side-nav [data-ops-module]")].filter(n=>!n.closest("[hidden]")).map(n=>n.dataset.opsModule);
+   const areas=navigationAreas.map(([key])=>key).filter(key=>allowed.some(module=>navigationAreaFor(module)===key));
    const first=[...document.querySelectorAll("#ops-mobile-nav [data-mobile-module]")].map(n=>n.dataset.mobileModule);
-   const rest=[...document.querySelectorAll("#ops-more-links [data-mobile-module]")].map(n=>n.dataset.mobileModule);
-   const actions=[...document.querySelectorAll(".ops-side-nav button.salesChild")].filter(n=>!n.closest("[hidden]")).map(n=>"action-"+n.textContent.trim());
-   return {allowed,first,rest,actions};
+   return {allowed,areas,first};
   });
   assert.equal(permissions.allowed.includes("admin"),admin,"Role-specific Master Settings visibility");
-  assert.ok(permissions.first.length<=5&&permissions.first.filter(k=>k!=="more").length<=4,"Mobile navigation has at most four primary modules and More");
-  assert.deepEqual([...permissions.first.filter(k=>k!=="more"),...permissions.rest].sort(),[...permissions.allowed,...permissions.actions].sort(),"More contains exactly the remaining permitted modules and actions");
+  assert.deepEqual(permissions.first,[...["home","events","operations"].filter(k=>permissions.areas.includes(k)),...(permissions.areas.length>1?["more"]:[])],"Mobile uses the same permitted areas");
   assert.ok(await mobile.evaluate(n=>n.scrollWidth<=n.clientWidth+1),"Mobile navigation fits its width");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,"Dashboard fits phone width "+width);
   const more=mobile.locator('[data-mobile-module="more"]');
-  if(permissions.rest.length){
+  if(permissions.areas.length>1){
    await more.click();await dialog.waitFor({state:"visible"});
    assert.ok(await dialog.evaluate(n=>n.getBoundingClientRect().bottom<=innerHeight+1&&n.getBoundingClientRect().right<=innerWidth+1),"More sheet fits viewport");
+   await dialog.getByRole("button",{name:"Events",exact:true}).click();
+   await dialog.getByRole("button",{name:"← All areas",exact:true}).click();
    await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
   }
   const search=page.locator("#ops-search-open"),searchDialog=page.locator("#ops-search-dialog");
@@ -1032,6 +1044,18 @@ async function verify(){
   assert.equal(await $("#dashboard-home").isVisible(),true,"Dashboard is the post-login home");
   assert.equal(await $("#planning-workspace").isVisible(),false,"Weekly Planning is a separate workspace");
   assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
+  await page.locator('[data-home-tool="account"]').click();
+  await page.locator("#raga-account-dialog[open]").waitFor();
+  assert.equal(await page.locator("#raga-account-dialog #raga-density").isVisible(),true);
+  await page.locator("#raga-account-close").click();
+  await page.locator(".raga-home-custom > summary").click();
+  const activityPreference=page.locator("#home-card-preferences").getByLabel("Recent Activity");
+  await activityPreference.uncheck();
+  assert.equal(await page.locator('[data-home-card="activity"]').isVisible(),false);
+  await activityPreference.check();
+  assert.equal(await page.locator('[data-home-card="activity"]').isVisible(),true);
+  await page.locator(".raga-home-custom > summary").click();
+  await page.locator(".raga-hub-metrics > summary").click();
   assert.equal(await $("#ops-kpi-events").isVisible(),true,"Dashboard KPIs render from role-scoped data");
   assert.ok(await $("#ops-period").evaluate(node=>node.getBoundingClientRect().height)<=32,
    "Dashboard date-range dropdown must use compact desktop height");
@@ -1040,20 +1064,19 @@ async function verify(){
   await page.setViewportSize({width:1100,height:900});
   await page.mouse.move(600,100);
   const moduleWidth=()=>$("#ops-sidebar").evaluate(n=>Math.round(n.getBoundingClientRect().width));
-  assert.equal(await moduleWidth(),42,"Global ribbon starts collapsed");
   const workspacePadding=()=>$("#workspace").evaluate(n=>parseFloat(getComputedStyle(n).paddingLeft));
-  assert.equal(await workspacePadding(),42,"Collapsed ribbon releases working width");
+  assert.ok(await moduleWidth()>42,"The seven areas are visible by default");
+  assert.ok(await workspacePadding()>42,"Pinned navigation reserves its width");
+  await $("#ops-module-pin").click();
+  await page.mouse.move(600,100);
+  assert.equal(await moduleWidth(),42,"Auto-hide collapses the sidebar");
+  assert.equal(await workspacePadding(),42);
   await $("#ops-sidebar").hover();
   assert.ok(await moduleWidth()>42,"Hover reveals modules");
   assert.equal(await workspacePadding(),42,"Hover overlays without resizing content");
   await $("#ops-module-pin").click();
   await page.mouse.move(600,100);
-  assert.ok(await moduleWidth()>42,"Pin keeps navigation expanded");
-  assert.ok(await workspacePadding()>42,"Pin reserves ribbon width");
-  await $("#ops-module-pin").click();
-  await page.mouse.move(600,100);
-  assert.equal(await moduleWidth(),42,"Auto-hide resumes after unpin");
-  assert.equal(await workspacePadding(),42);
+  assert.ok(await moduleWidth()>42&&await workspacePadding()>42,"Pin restores the visible sidebar");
   await verifyWorkspaceShell(page);
   // Catch compact-layout clipping and unintentional page-wide overflow at
   // desktop/laptop/mobile sizes. Wide data tables may scroll inside their own
@@ -1491,12 +1514,12 @@ async function verify(){
   await calc();
   await $("#po-order-table").getByText("Extra boxes",{exact:false}).waitFor();
   await page.getByText("Saved quantities shown",{exact:true}).waitFor();
-  await page.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
-  await page.locator('[data-workspace-target="open-recipes"]').click();
+  await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-menu-group"]');
+  await selectWorkspaceTab(page,"open-recipes");
   await $("#recipe-catalogue").waitFor();
   await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe 7"}).waitFor();
   assert.equal(await $("#recipe-results .catalogue-choice").count(),1,"Cocktail tab excludes mocktails");
-  await page.locator('[data-workspace-target="open-mocktails"]').click();
+  await selectWorkspaceTab(page,"open-mocktails");
   await $("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"}).waitFor();
   assert.equal(await $("#recipe-results .catalogue-choice").count(),8,"Mocktails include Indian drinks");
   await $("#recipe-results .catalogue-choice").filter({hasText:"Sample Recipe 8"}).waitFor();
@@ -1504,14 +1527,15 @@ async function verify(){
   await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe 1"}).waitFor();
   assert.equal(await $("#recipe-results .recipe-card").count(),1,"Only the selected card is previewed");
   assert.equal(await $("#recipe-results details").count(),0,"Menu Card must not expose recipe ingredients");
-  assert.equal(await page.locator('[data-workspace-target="open-menu-studio"],[data-workspace-target="open-event-print-studio"]').count(),0,"Menu Card must not contain Studio tabs");
-   assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-menu-studio"]').count(),1,"One dedicated Menu Studio module");
+  assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-event-print-studio"]').count(),0,"No duplicate print sidebar link");
+   assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-menu-studio"]').count(),0,"Print Studio is inside Menus");
+   assert.equal(await page.locator('#ops-workspace-tabs .raga-workspace-picker option[value="open-menu-studio"]').count(),Number(!await page.locator("#open-menu-studio").evaluate(n=>n.hidden)),"Print Studio follows the existing permission");
    assert.equal(await page.locator('.ops-side-nav [data-ops-target="open-event-print-studio"]').count(),0,"No separate Print Studio module");
   await page.setViewportSize({width:1280,height:900});
   assert.equal(await $("#recipe-results .catalogue-split").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2,"Desktop catalogue has left selection and right preview");
   assert.equal(await $("#po-workspace").isVisible(),false);
   for(const [id,n] of [["indian",8],["other",9]]){
-   await page.locator('[data-workspace-target="'+id+'"]').click();
+   await selectWorkspaceTab(page,id);
    await $("#recipe-results .recipe-card").filter({hasText:"Sample Recipe "+n}).waitFor();
    assert.equal(await $("#recipe-results .catalogue-choice").count(),1);
   }
@@ -1561,7 +1585,7 @@ async function verify(){
   await purge.click();
   await adminPage.getByText("No deleted purchase orders.",{exact:true}).waitFor();
   assert.equal(savedPlan,null);
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await openSidebarTarget(adminPage,'.ops-side-nav [data-ops-target="open-admin-studio"]');
   const settingsSearch=adminPage.getByRole("searchbox",{name:"Search settings"});
   await settingsSearch.fill("glassware");
   assert.equal(await adminPage.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).locator("option").filter({hasText:"CCLG calculations"}).count(),1);
@@ -1612,9 +1636,9 @@ async function verify(){
   await adminPage.getByText("User deleted. Their purchase orders were kept.",{exact:true}).waitFor();
   assert.equal(removedUser,true);
   assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-allergen-db"]').count(),0);
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
-  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-allergen-db"]').click();
-  await adminPage.locator('#ops-workspace-tabs [data-workspace-target="open-allergen-db"][aria-current="page"]').waitFor();
+  await openSidebarTarget(adminPage,'.ops-side-nav [data-ops-target="open-menu-group"]');
+  await selectWorkspaceTab(adminPage,"open-allergen-db");
+  assert.equal(await adminPage.locator("#ops-workspace-tabs .raga-workspace-picker").inputValue(),"open-allergen-db");
   await adminPage.locator('[data-admin-pane="menustudio"]').waitFor({state:"visible"});
   assert.equal(await adminPage.locator("#admin-studio .workspace-head").isVisible(),false);
   assert.equal(await adminPage.locator("#admin-menu-dishes-panel .allergen-toolbar").count(),1);
@@ -1626,7 +1650,7 @@ async function verify(){
    return false;
   });
   assert.deepEqual(await allergenOutcome.jsonValue(),{loaded:true},"Allergen Database must finish loading without a blocking application error");
-  await adminPage.locator("#ops-resource-link").click();
+  await openSidebarTarget(adminPage,"#ops-resource-link");
   const resourceTab=id=>adminPage.locator('#ops-workspace-tabs [data-workspace-target="'+id+'"]');
   for(const id of ["ops-products-link","ops-suppliers-link","open-staff-profiles","open-venues"])await resourceTab(id).waitFor();
   await adminPage.locator('#admin-studio[data-admin-mode="products"]').waitFor();
@@ -1669,7 +1693,7 @@ async function verify(){
   await availability.getByLabel("Example Drinks Ltd",{exact:true}).check();
   assert.equal(await availability.locator('input[type="checkbox"]:checked').count(),1);
   await productEditor.getByRole("button",{name:"Cancel",exact:true}).click();
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await openSidebarTarget(adminPage,'.ops-side-nav [data-ops-target="open-admin-studio"]');
   await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
   await adminPage.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).selectOption({label:"Email configuration"});
   await adminPage.getByText("Google OAuth setup is required before connecting.",{exact:true}).waitFor();
@@ -1728,10 +1752,10 @@ async function verify(){
   assert.equal(directory.contacts.rows[1][directory.contacts.rows[0].indexOf("team_role")],"Planner");
   assert.equal(await adminPage.getByRole("button",{name:"Food & Drink Master",exact:true}).count(),0,"Duplicate master navigation must be removed");
   assert.equal(await adminPage.locator('.ops-side-nav [data-ops-target="open-recipe-book"]').count(),0);
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
+  await openSidebarTarget(adminPage,'.ops-side-nav [data-ops-target="open-menu-group"]');
   assert.equal(await adminPage.locator('[data-admin-tab="drinkpackages"]').count(),0);
   for(const [tab,label] of [["open-soft-packages","Fixture Soft Package"],["open-drinks-packages","Gold"]]){
-   await adminPage.locator('[data-workspace-target="'+tab+'"]').click();
+   await selectWorkspaceTab(adminPage,tab);
    await adminPage.getByRole("button",{name:"Manage packages",exact:true}).click();
    const cards=adminPage.locator(".raga-master-card");
    await cards.first().waitFor();
@@ -1759,7 +1783,7 @@ async function verify(){
    await adminPage.getByRole("button",{name:"Back to package preview"}).click();
    await adminPage.locator(".raga-package-menu-main").waitFor();
   }
-  await adminPage.locator('[data-workspace-target="open-recipes"]').click();
+  await selectWorkspaceTab(adminPage,"open-recipes");
   await adminPage.locator("#open-recipe-book").click();
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"visible"});
   await adminPage.locator("#recipe-book-edit").click();
@@ -1773,8 +1797,8 @@ async function verify(){
   await adminPage.locator("#admin-recipe-editor .admin-form-actions .raga-save-notice").filter({hasText:/^\u2713 Saved$/}).waitFor();
   assert.equal(photoSave.fingerprint,"52:12");
   assert.match(photoSave.data,/^data:image\/jpeg;base64,/);
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-menu-group"]').click();
-  await adminPage.locator('[data-workspace-target="open-mocktails"]').click();
+  await openSidebarTarget(adminPage,'.ops-side-nav [data-ops-target="open-menu-group"]');
+  await selectWorkspaceTab(adminPage,"open-mocktails");
   await adminPage.locator("#recipe-catalogue").waitFor({state:"visible"});
   await adminPage.locator("#recipe-book-workspace").waitFor({state:"hidden"});
   const card=adminPage.locator("#recipe-results .recipe-card").filter({hasText:"Virgin Mojito"});
@@ -1786,7 +1810,7 @@ async function verify(){
   assert.equal(await card.locator(".drink-recipe-details").count(),1,"The recipe appears in the same selected card");
   assert.equal(await card.locator("img").count(),1);
   assert.equal(await card.locator("a").count(),0);
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await openSidebarTarget(adminPage,'.ops-side-nav [data-ops-target="open-admin-studio"]');
   await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
   await adminPage.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).selectOption({label:"Appearance"});
   await adminPage.locator("#admin-po-navigation").selectOption("wizard");
@@ -1804,7 +1828,7 @@ async function verify(){
   assert.equal(await adminPage.locator("#po-ribbon").isVisible(),false);
   await adminPage.locator('.meal-track [data-page="event"]').click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"25");
-  await adminPage.locator('.ops-side-nav [data-ops-target="open-admin-studio"]').click();
+  await openSidebarTarget(adminPage,'.ops-side-nav [data-ops-target="open-admin-studio"]');
   await adminPage.getByRole("searchbox",{name:"Search settings"}).waitFor();
   await adminPage.getByRole("navigation",{name:"Settings groups"}).getByLabel("Settings section",{exact:true}).selectOption({label:"Appearance"});
   await adminPage.locator("#admin-po-navigation").selectOption("workbench");
@@ -1822,7 +1846,7 @@ async function verify(){
   await adminPage.getByRole("button",{name:"Edit event",exact:true}).click();
   assert.equal(await adminPage.locator("#po-b").inputValue(),"20");
   // Supplier records and their price list now have a dedicated workspace.
-  await adminPage.locator("#ops-resource-link").click();
+  await openSidebarTarget(adminPage,"#ops-resource-link");
   await resourceTab("ops-suppliers-link").click();
   await adminPage.locator('[data-directory-tab="po_supplier_prices"]').click();
   const uploadPanel=adminPage.locator("#admin-price-import");
@@ -1945,13 +1969,19 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
     throw Error("Optional fixture endpoint unavailable: "+path);
    };
-   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg","remove-event"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
+   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg","remove-event","finance"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
    window.acceptance={ops,showWorkspace,eventId:e.id};
    await ops.open("event",e.id);
   });
   const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
   assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
   if(counterOnly){
+   await selectEventSection(page,"staffing");
+   assert.equal(await page.locator('[data-doc-section="orders"]').isVisible(),true,"Operations includes purchase orders");
+   assert.equal(await page.locator('[data-doc-section="information"]').isVisible(),false,"Details stays hidden in Operations");
+   await selectEventSection(page,"details");
+   assert.equal(await page.locator('[data-doc-section="itinerary"]').isVisible(),true,"Details includes itinerary");
+   assert.equal(await page.locator('[data-doc-section="orders"]').isVisible(),false);
    const liveMode=page.locator('[data-event-preview-mode="live"]');
    assert.equal(await liveMode.getAttribute('aria-pressed'),'true');
    const headline=page.locator('.live-paper-heading h2'),liveName=page.locator('[name="eventTitle"]');
@@ -1983,19 +2013,14 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    assert.equal(await shell.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),3,"Editor, divider and preview below the ribbon");
    const ribbon=page.locator(".ops-event-fixed-nav");
    const layout=await ribbon.evaluate(nav=>{
-    const panel=nav.parentElement.querySelector(".ops-event-fixed-content"),tabs=[...nav.querySelectorAll('button[data-ops-pro-tab]:not([hidden])')];
-    return {row:getComputedStyle(nav).gridRowStart,editorRow:getComputedStyle(panel).gridRowStart,
-     width:nav.offsetWidth,editorWidth:panel.offsetWidth,steps:tabs.map(b=>b.dataset.step),
-     icons:tabs.every(b=>b.querySelector('svg')&&b.getAttribute('aria-label')),rows:new Set(tabs.map(b=>b.offsetTop)).size,
-     active:getComputedStyle(nav.querySelector('[aria-current="location"]')).backgroundImage};
+    const panel=nav.parentElement.querySelector(".ops-event-fixed-content");
+    return {width:nav.offsetWidth,editorWidth:panel.offsetWidth,
+     groups:[...nav.querySelectorAll(".raga-event-groups button:not([hidden])")].map(b=>b.textContent),
+     active:nav.querySelector('.raga-event-groups button[aria-pressed="true"]')?.textContent};
    });
-   assert.equal(layout.row,'1','Ribbon in first grid row even when sticky after resizing');
-   assert.equal(layout.editorRow,'2','Editor follows the ribbon');
-   assert.ok(layout.width>layout.editorWidth,'Navigation spans both panes');
-   assert.ok(layout.steps.length>1&&layout.icons,'Named SVG controls');
-   assert.deepEqual(layout.steps,layout.steps.map((_,i)=>String(i+1).padStart(2,'0')));
-   assert.equal(layout.rows,1,'One row of section icons');
-   assert.match(layout.active,/gradient/,'Selected section is highlighted');
+   assert.ok(layout.width>=layout.editorWidth,"Navigation spans the editor");
+   assert.deepEqual(layout.groups,["Overview","Details","Menu & Client","Operations","Finance"]);
+   assert.ok(layout.active,"Selected group is highlighted");
    const editor=page.locator(".ops-event-fixed-content").first();assert.ok((await editor.boundingBox()).width>=450,"Editor remains readable");
    const remove=page.locator(".ops-event-preview-tools [data-ops-action='event-workspace-task:remove-event']");
    await remove.click();assert.deepEqual(await page.evaluate(()=>window.lastPOTask),{task:"remove-event",id:"acceptance-event"},"Removal opens existing permission-gated review");
@@ -2008,8 +2033,10 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
    await name.fill("QA event");
+   await selectEventSection(page,"details");
+   assert.equal(await name.inputValue(),"QA event","Section navigation retains the live event draft");
    // The session table is under the Meal / Session & Guests tile.
-   await page.locator('.raga-tiles [data-tile="sessions"]').click();
+   await selectEventSection(page,"details");
    const mirror=page.locator(".ops-meal-session-table [data-event-package-mirror]");
    await mirror.waitFor({state:"visible"});
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("QA soft package · Draft — not approved"));
@@ -2107,6 +2134,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    console.log("Event Sheet meal counter controls: Chromium acceptance passed");
    return;
   }
+  await selectEventSection(page,"details");
   const office=page.locator("#ops-event-workspace .ops-reference-office");
   await office.waitFor({state:"attached"});
   assert.match(await office.innerText(),/Office to Arrange/);
@@ -2132,7 +2160,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   const plannerNote=office.getByRole("textbox",{name:"Co-Ordinator to Arrange",exact:true});
   await plannerNote.waitFor({state:"visible"});
   assert.equal(await plannerNote.isEditable(),true,"Free-text Office note is editable for the coordinator");
-  await page.locator('[data-tile="sessions"]').click();
+  await selectEventSection(page,"details");
   const mealTable=page.locator(".ops-meal-session-table"),mirror=mealTable.locator("[data-event-package-mirror]");
   await mirror.waitFor({state:"visible"});
   assert.equal(await mirror.isEnabled(),true,"Planner package selector must be usable, not a hidden clone");
@@ -2148,7 +2176,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   assert.match(await drinksSection.locator(".dp-selected-drinks").textContent(),/QA lemonade/,"Switching back restores the original package");
   // The Drinks section is inactive while the Event Details tab is selected.
   // Exercise the actual navigation and editor rather than counting hidden roles.
-  await page.locator('[data-ops-pro-tab="drinks"]').click();
+  await selectEventSection(page,"drinks");
   await drinksSection.waitFor({state:"visible"});
   const chooseDrinks=drinksSection.getByRole("button",{name:"Choose drinks for Lunch",exact:true});
   await chooseDrinks.waitFor({state:"visible"});
@@ -2160,12 +2188,12 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   await beverageDialog.getByRole("button",{name:"Close beverage selection",exact:true}).click();
   await beverageDialog.waitFor({state:"hidden"});
   assert.equal(await page.locator('[data-doc-section="sessions"] .dp-event-package-actions').count(),0,"Commercial actions belong to Drinks");
-  await page.locator('[data-ops-pro-tab="details"]').click();
+  await selectEventSection(page,"details");
   await overview.waitFor({state:"visible"});
   assert.equal(await drinksSection.isVisible(),false,"Drinks list is hidden in Event Details");
-  await page.locator('[data-tile="sessions"]').click();
+  await selectEventSection(page,"details");
   assert.equal(await mirror.isVisible(),true,"Package dropdown remains visible after navigation");
-  await page.locator('[data-ops-pro-tab="details"]').click();
+  await selectEventSection(page,"details");
    const officeRequirements=office.locator(".ops-office-extras [data-office-requirements][data-kitchen-requirements]");
    assert.equal(await officeRequirements.count(),1,"Additional requirements are edited once in the Event Sheet Office to Arrange section");
    assert.equal(await page.locator("#ops-event-workspace [data-kitchen-requirements]").count(),1,"No duplicate requirements editor on Event Sheet");
@@ -2175,7 +2203,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   await officeRequirements.getByRole("button",{name:/Acceptance tray.*Yellow Zone/}).waitFor();
   assert.match(await officeRequirements.locator(".ops-office-suggestions").innerText(),/Yellow Zone: 4 Each/);
   await search.press("Escape");
-  await page.locator('[data-ops-pro-tab="menu"]').click();
+  await selectEventSection(page,"menu");
   const food=page.locator('[data-doc-section="food"]');
   assert.equal(await food.locator(".ops-menu-source").count(),1,"One retained source form");
   // Menu Entry opens directly. This incomplete synthetic handoff must safely show the
@@ -2197,13 +2225,13 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   const kitchen=page.locator("#ops-kitchen-workspace");
   const tiles=kitchen.locator(".ops-kitchen-dashboard");
   await tiles.waitFor();
-  assert.deepEqual(await tiles.locator("strong").allTextContents(),["Mise en Place","Menu","Staffing","Van Schedule"]);
+  assert.deepEqual(await tiles.locator("option").allTextContents(),["Today","Exceptions","Mise en Place","Menu","Warehouse dispatch","Staffing","Van Schedule"]);
   assert.equal(await kitchen.locator(".ops-mise-zone-nav").count(),0);
   assert.equal(await kitchen.locator('[data-department-staffing],[data-kitchen-requirements]').count(),0);
   assert.doesNotMatch(await kitchen.innerText(),/Meal sessions \/ serving information/);
-  await tiles.getByRole("button",{name:/Mise en Place/}).click();
+  await tiles.locator("select").selectOption("kitchen-mise");
   await kitchen.locator(".ops-mise-zone-nav").waitFor();
-  assert.deepEqual(await kitchen.locator(".ops-mise-zone-nav button").allTextContents(),["All zones","Purple Zone","Green Zone","Yellow Zone"]);
+  assert.deepEqual(await kitchen.locator(".ops-mise-zone-nav option").allTextContents(),["All zones","Purple Zone","Green Zone","Yellow Zone"]);
   assert.equal(await kitchen.locator("[data-mise-en-place]").count(),1,"All zones shows the weekly Mise en Place overview");
    assert.equal(await kitchen.locator("[data-kitchen-requirements]").count(),0,"No duplicate requirements editor in the all-zones overview");
   const mise=kitchen.locator("[data-mise-en-place]"),matrix=mise.locator(".mise-week-table");
@@ -2218,7 +2246,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   await mise.getByRole("button",{name:"Previous",exact:true}).click();
   assert.equal(await matrix.locator("thead th .ops-dispatch-event-no").count(),8);
 
-  await kitchen.locator('[data-ops-action="kitchen-dispatch:YELLOW"]').click();
+  await kitchen.locator(".ops-mise-zone-nav select").selectOption("kitchen-dispatch:YELLOW");
   await kitchen.locator(".ops-yellow-dispatch").waitFor();
    assert.equal(await kitchen.locator("[data-kitchen-requirements][data-zone-filter=YELLOW]").count(),1,"Yellow Zone retains its zone-filtered operational requests");
    assert.equal(await kitchen.locator("[data-office-requirements]").count(),0,"Kitchen must not expose the Office requirements editor");

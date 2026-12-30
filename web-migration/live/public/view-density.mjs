@@ -1,7 +1,7 @@
 // Also embedded in nonce-protected standalone staff pages.
 export function installViewDensity(container, before=null){
  if(!container||document.getElementById('raga-density'))return;
- const key='raga.view.density.v1',picker=document.createElement('select');
+ let key='raga.view.density.v1';const picker=document.createElement('select');
  picker.id='raga-density';
  picker.setAttribute('aria-label','View density');
  picker.title='Table rows, buttons and spacing';
@@ -22,4 +22,9 @@ export function installViewDensity(container, before=null){
  window.addEventListener('pageshow',read);
  container.insertBefore(picker,before);
  read();
+ // The shell supplies the signed-in account after authentication.
+ return account=>{
+  key=account?'raga.view.density.v2.'+encodeURIComponent(String(account).trim().toLowerCase()):'raga.view.density.v1';
+  read();
+ };
 }

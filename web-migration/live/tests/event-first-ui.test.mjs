@@ -5,9 +5,9 @@ import {productSearchRows, searchWorkspaceRows} from "../public/operations-dashb
 const html=readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
 test("Event-first navigation groups preserve each destination once",()=>{
  const nav=html.match(/<nav class="ops-side-nav".*?<\/nav>/s)[0];
- assert.deepEqual([...nav.matchAll(/class="ops-nav-heading">([^<]+)/g)].map(m=>m[1]),["Work","Delivery","Management"]);
+ assert.deepEqual([...nav.matchAll(/<summary>([^<]+)/g)].map(m=>m[1]),["Events","Menus","Operations","Settings"]);
  const keys=[...nav.matchAll(/data-ops-module="([^"]+)"/g)].map(m=>m[1]);
- assert.deepEqual(keys,["dashboard","overview","tasks","proposals","planning","event","purchaseGroup","menuGroup","menu","staffing","kitchen","stock","resource","finance","reports","admin"]);
+ assert.deepEqual(keys,["dashboard","tasks","overview","proposals","planning","event","menuGroup","purchaseGroup","staffing","kitchen","finance","reports","resource","admin"]);
  assert.match(nav,/data-ops-target="open-portfolio" data-ops-module="tasks" hidden/);
  assert.match(nav,/data-ops-target="open-proposals" data-ops-module="proposals" hidden/);
 });

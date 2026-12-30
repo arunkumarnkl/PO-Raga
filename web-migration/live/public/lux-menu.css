@@ -48,3 +48,6 @@ dialog.stLib button{margin:3px;white-space:normal;height:auto;overflow-wrap:anyw
 .stLib .crmReview label:has(input[type=checkbox]){display:flex;gap:6px;align-items:center}
 .stLib .crmReview input[type=checkbox]{width:20px;height:20px;flex:none}
 .stLib .crmReview select{padding:6px;font-size:14px}
+
+dialog.luxMenu .lmRow{flex-wrap:wrap}
+dialog.luxMenu .lmAllergens{flex-basis:100%;color:#654b2b}
