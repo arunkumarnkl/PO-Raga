@@ -1,0 +1,61 @@
+name: Validate beer and policy changes
+on:
+  push:
+    branches:
+      - feature/beer-keg-policy-settings-20261230
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: PO-Raga-Menu-Staging-Candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: PO-Raga-Menu-Staging-Candidate/package-lock.json
+      - name: Install locked dependencies
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: npm ci
+      - name: Run repository tests
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: npm test
+      - name: Run migration and live module tests
+        working-directory: PO-Raga-Menu-Staging-Candidate/web-migration
+        run: npm test
+      - name: Install Chromium for synthetic browser checks
+        run: |
+          npm install --prefix "$RUNNER_TEMP/po-browser" --no-save --no-package-lock playwright@1.56.1
+          "$RUNNER_TEMP/po-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Check existing browser workflows
+        working-directory: PO-Raga-Menu-Staging-Candidate/web-migration
+        env:
+          NODE_PATH: ${{ runner.temp }}/po-browser/node_modules
+        run: |
+          node live/tests/live-split-browser.cjs
+          node live/tests/resource-product-browser.cjs
+          node ../scripts/verify-service-print.mjs
+      - name: Check isolated staging configuration
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const c=JSON.parse(readFileSync('wrangler.staging.example.json','utf8'));
+          assert.equal(c.name,'ragasaan-po-menu-staging');
+          assert.equal(c.main,'scripts/menu-staging-worker.mjs');
+          assert.deepEqual(c.d1_databases.map(d=>d.binding),['MENU_STAGING_DB']);
+          assert.equal(c.build.command,'npm run build:unified -- staging');
+          JS
+      - name: Build and dry-run staging bundle
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          npx --no-install wrangler deploy --dry-run --config wrangler.staging.example.json --outdir "$RUNNER_TEMP/staging-worker-dry-run"
