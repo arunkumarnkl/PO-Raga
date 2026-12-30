@@ -1,3 +1,4 @@
+import {readUiPreferences,saveUiPreferences} from './ui-preferences.mjs';
 import {bookingFields,sessionFields,mealDraft,bookingReview,calendarBadges} from "./v7.mjs";
 import {combinedFloorUI} from "./combined-floor-ui.mjs";
 import {planningReads,missingMealServices,planningFailure} from "./planning-read.mjs";
@@ -43,10 +44,11 @@ const lookup = list => list.map(x => [x.id,venueLabel(x)]);
 let state, role, rights, revision, csrf, stable, busy=false, tab = cfg.initialTab||"Plan", attention = false, browse = false;
 const href=new URL(location.href);
 const adminPanels={venues:"Venues",staffing:"Staff",vendors:"Suppliers",users:"Users",staffmatrix:"Matrix",cclgformulas:"CCLG formulas",workflow:"Workflow"};
-const localKey="raga-planning-view";
+const localKey="raga-planning-view:"+encodeURIComponent(cfg.getProfile?.()?.username||"local");
 let eventView="planning",folderEventId="",folderSearch="",folderYear="",folderMonth="";
 function setEventView(next){eventView=next;}
 let localView={};try{localView=JSON.parse(localStorage.getItem(localKey)||"{}");}catch{}
+try{const saved=await readUiPreferences();if(saved.planningMode)localView.planningMode=saved.planningMode;}catch{}
 let standaloneOrders=null,standaloneError="",archiveKind=cfg.historyKind?.()||"CCLG",archiveVenue="";
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Co-Ordinator",Finance:"Finance"};
 const readPlanning=planningReads(cfg.getProfile);
@@ -2231,7 +2233,7 @@ host.addEventListener("click",ev=>{
    case "select-five-plan":if(fiveVisiblePlans().some(p=>p.id===id)){state.selected=id;render();}break;
    case "move-five-event":if(e)selectedRows().includes(e)?movePicked(selectedRows()):move(e);break;
    case "new-five-plan":if(allowed("plan:manage"))newFivePlan(id);break;
-   case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";if(tab==="Plan")planningViewMode="week";render();}break;
+   case "jump-week":if(byId(state.plans,id)){state.selected=id;month=plan().start.slice(0,7);year=month.slice(0,4);PMode="week";if(tab==="Plan"){planningViewMode="week";void saveUiPreferences({planningMode:"week"}).catch(e=>say(e.message));}render();}break;
    case "cclg-matrix-style":if(formulaScope.style!==id)formulaScope.scale=id==="Thali"?"plates":formulaScope.scale==="plates"?"guests":formulaScope.scale;formulaScope.style=id;formulaScope.category="";render();break;
    case "cclg-matrix-discard":formulaEdits.clear();formulaBaseRevision=null;render();break;
    case "cclg-matrix-save":void saveFormulaMatrix();break;
@@ -2419,7 +2421,7 @@ host.addEventListener("change",async ev=>{
   }
   else if(t.id==="report-event-type"){reportEventType=t.value;reportGroup="";render();}
   else if(t.id==="report-status"){reportStatus=t.value;reportGroup="";render();}
-  else if(t.id==="plan-mode"){reportFrom=reportTo="";PMode=t.value;if(tab==="Plan"){planningViewMode=PMode;localView.planningMode=PMode;try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}}if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
+  else if(t.id==="plan-mode"){reportFrom=reportTo="";PMode=t.value;if(tab==="Plan"){planningViewMode=PMode;localView.planningMode=PMode;void saveUiPreferences({planningMode:PMode}).catch(e=>say(e.message));try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}}if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
   else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){reportFrom=reportTo="";month=t.value;year=t.value.slice(0,4);render();}
   else if(t.id==="active-year"&&/^\d{4}$/.test(t.value)&&Number(t.value)>=2000&&Number(t.value)<=2100){reportFrom=reportTo="";year=t.value;render();}
 

@@ -2247,7 +2247,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const events=await (await overview(db,session,access,kitchen)).json();
   const [extras,ledger,contracts]=await Promise.all([
    db.prepare("SELECT event_id,client_status,quantity,units,unit_cost_pence,unit_sale_pence FROM ops_finance_extras").all(),
-   db.prepare("SELECT event_id,entry_type,amount_pence FROM ops_finance_ledger").all(),
+   db.prepare("SELECT event_id,entry_type,amount_pence,entry_date,reference,created_at FROM ops_finance_ledger").all(),
    db.prepare("SELECT event_id,original_sale_pence,original_cost_pence FROM ops_finance_contracts").all()
   ]);
   const drinksByEvent=new Map();
@@ -2264,7 +2264,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
      outstandingPence:sum("Invoice")-sum("Payment")+drinksSum("refundedPence")-sum("Credit"),
      supplierBillsPence:sum("Supplier Bill"),supplierPaidPence:sum("Supplier Payment"),drinksProvisionalPence:drinksSum("provisionalPence"),drinksReceivedPence:drinksSum("paidPence"),drinksRefundedPence:drinksSum("refundedPence"),drinksOutstandingPence:drinksSum("outstandingPence"),drinksOverpaidPence:drinksSum("overpaidPence")};
   });
-  return reply({ok:true,events:calc});
+  const allowed=new Set(calc.map(e=>e.id));
+  const recent=(ledger.results||[]).filter(r=>allowed.has(r.event_id)).sort((a,b)=>b.created_at-a.created_at||b.entry_date.localeCompare(a.entry_date)).slice(0,20);
+  const tasks=(await db.prepare("SELECT event_id,title,due_date FROM ops_finance_custom_task WHERE status='pending' AND due_date IS NOT NULL ORDER BY due_date").all()).results||[];
+  const due=tasks.filter(t=>allowed.has(t.event_id)).slice(0,50);
+  return reply({ok:true,events:calc,recent,due});
  }
  if((path==="/api/ops/routing"&&["GET","POST"].includes(method))||(path==="/api/ops/routing/options"&&method==="GET")){
   if(!isManager(access))return fail("ADMIN_REQUIRED",403);

@@ -1,4 +1,4 @@
-import {organizeHubNavigation} from './hub-navigation.mjs';
+import {organizeHubNavigation,openHubLanding} from './hub-navigation.mjs';
 import {mountTastingMenuLibrary} from './tasting-menu-library.mjs';
 import {mountEventSelector} from './event-search.mjs';
 import {eventSearch} from './event-search.mjs';
@@ -812,7 +812,9 @@ async function showProfile(profile){
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
   // One common landing page for every authenticated role. Explicit deep links remain supported.
-  else openDashboardHome();
+  else {openDashboardHome();
+   if(!workspace&&!planningEvent)void openHubLanding(profile,()=>signedIn===profile&&!$("dashboard-home").hidden);
+  }
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.

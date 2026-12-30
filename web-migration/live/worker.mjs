@@ -1,5 +1,6 @@
 import {tastingCards} from './tasting-cards.mjs';
 import expressImages from './express-images.mjs';
+import {uiPreferences} from './ui-preferences.mjs';
 import {tableLayouts} from "./table-layouts.mjs";
 import {takeaway,takeawayAccess} from './takeaway.mjs';
 import {unsubscribe} from './promotions.mjs';
@@ -331,6 +332,7 @@ async function route(request,env){
  if(path==="/api/auth/login"&&method==="POST")return signIn(request,env);
  if(path==="/api/admin/email-config/google/callback"&&method==="GET")return googleMailCallback(request,env);
  const session=await sessionFor(request,env.DB,env);
+ if(path==="/api/ui-preferences")return uiPreferences(request,env.DB,session,{json,body,fault,csrfOkay});
  if(path==="/api/table-layouts")return tableLayouts(request,env.DB,session,{json,body,fault,csrfOkay});
  if(path==="/api/studio-library"||path==="/api/studio-library/photos")return studioLibrary(request,env,session,{json,body,fault,csrfOkay});
  if(path.startsWith("/api/auth/pin/"))return pinRoute(request,env,session,{json,fault,body,csrfOkay,rateKey,rateStatus,failLogin});

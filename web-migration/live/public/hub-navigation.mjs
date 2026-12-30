@@ -1,3 +1,4 @@
+import {readUiPreferences,saveUiPreferences} from './ui-preferences.mjs';
 // Shared presentation groups. Existing module buttons remain the permission and action owners.
 export const hubGroups=[
  ['Home',['dashboard','tasks','overview']],
@@ -21,7 +22,14 @@ export function organizeHubNavigation({getProfile=()=>null}={}){
   if(!Array.isArray(prefs.favorites))prefs.favorites=[];
   for(const [label,g] of groups)g.open=label===prefs.group;
  };
- const save=()=>{if(identity)try{localStorage.setItem(identity,JSON.stringify(prefs));}catch{}};
+ const save=()=>{if(identity)try{localStorage.setItem(identity,JSON.stringify(prefs));}catch{}
+  void saveUiPreferences({group:prefs.group,favorites:prefs.favorites,landing:prefs.landing||''}).catch(e=>window.alert(e.message));};
+ async function loadAccount(){
+  const key=identity;if(!key)return;
+  try{const saved=await readUiPreferences();if(identity!==key||!Object.keys(saved).length)return;
+   prefs={...prefs,...saved};for(const [label,g] of groups)g.open=label===prefs.group;renderFavorites();
+  }catch{}
+ }
  const dialog=document.createElement('dialog');dialog.className='raga-hub-preferences';document.body.append(dialog);
  function preferences(){
   read();dialog.replaceChildren();
@@ -29,13 +37,17 @@ export function organizeHubNavigation({getProfile=()=>null}={}){
   const label=document.createElement('label');label.textContent='Default expanded section';
   const select=document.createElement('select');for(const [name] of hubGroups)select.add(new Option(name,name));
   select.value=prefs.group||'Home';label.append(select);dialog.append(label);
+  const landingLabel=document.createElement('label'),landing=document.createElement('select');landingLabel.textContent='Landing page';
+  landing.add(new Option('Role default',''));landing.add(new Option('Home','dashboard'));
+  for(const b of nav.querySelectorAll('button[data-ops-module]'))if(!b.hidden&&b.dataset.opsModule!=='dashboard')landing.add(new Option(b.textContent.trim(),b.dataset.opsModule));
+  landing.value=prefs.landing||'';landingLabel.append(landing);dialog.append(landingLabel);
   const choices=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Favourite workspaces';choices.append(legend);
   const checks=[];for(const b of nav.querySelectorAll('button[data-ops-module]')){
    if(b.hidden)continue;const id=b.dataset.opsModule,l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=prefs.favorites.includes(id);l.append(c,document.createTextNode(' '+b.textContent.trim()));choices.append(l);checks.push([id,c]);
   }dialog.append(choices);
   const action=(text,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.onclick=fn;dialog.append(b);};
-  action('Save preferences',()=>{prefs={group:select.value,favorites:checks.filter(([,c])=>c.checked).map(([id])=>id)};save();renderFavorites();for(const [name,g] of groups)g.open=name===prefs.group;dialog.close();});
-  action('Reset layout',()=>{prefs={favorites:[],group:'Home'};save();renderFavorites();for(const [name,g] of groups)g.open=name==='Home';dialog.close();});
+  action('Save preferences',()=>{prefs={group:select.value,landing:landing.value,favorites:checks.filter(([,c])=>c.checked).map(([id])=>id)};save();renderFavorites();for(const [name,g] of groups)g.open=name===prefs.group;dialog.close();});
+  action('Reset layout',()=>{prefs={favorites:[],group:'Home',landing:''};save();renderFavorites();for(const [name,g] of groups)g.open=name==='Home';dialog.close();});
   action('Close',()=>dialog.close());dialog.showModal();
  }
  const favorite=document.createElement('details');favorite.className='raga-hub-favorites';nav.append(favorite);
@@ -74,9 +86,20 @@ export function organizeHubNavigation({getProfile=()=>null}={}){
   if(!records.some(r=>!r.target.closest('.raga-hub-favorites')&&(r.type==='childList'||r.target.matches('button[data-ops-module]'))))return;
   if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;arrange();});
  }).observe(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
- document.addEventListener('raga-hub-profile',()=>{read();renderFavorites();});
+ document.addEventListener('raga-hub-profile',()=>{read();renderFavorites();void loadAccount();});
  nav.addEventListener('click',e=>{
   const group=e.target.closest('details.raga-hub-group');
   if(e.target.closest('summary')&&group&&!group.open)for(const g of groups.values())if(g!==group)g.open=false;
  });
+}
+
+export async function openHubLanding(profile,isHome){
+ let prefs;try{prefs=await readUiPreferences();}catch{return;}
+ if(!isHome())return;
+ const role=profile.policyRole||profile.planningRole||profile.role;
+ const defaults={Kitchen:'kitchen',Warehouse:'stock',Finance:'finance',Sales:'proposals',Planner:'planning',Coordinator:'planning'};
+ const target=prefs.landing||defaults[role]||'dashboard';
+ if(target==='dashboard')return;
+ const button=[...document.querySelectorAll('.ops-side-nav button[data-ops-module]')].find(b=>b.dataset.opsModule===target&&!b.hidden);
+ button?.click();
 }

@@ -199,7 +199,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  const miseActive=()=>state.mode==="kitchen"&&state.kitchenMise||state.mode==="dispatch"&&!unitZone();
  const kitchenTiles=items=>items.map(([id,label,icon,description,selected])=>'<button type="button" class="ops-kitchen-tile ops-module" data-ops-action="'+id+'" aria-pressed="'+String(selected)+'"><span class="ops-module-icon" aria-hidden="true">'+icon+'</span><strong>'+esc(label)+'</strong><span>'+esc(description)+'</span></button>').join("");
  const tastingTabAllowed=()=>kitchenAllowed()&&getProfile()?.kitchenTastings===true;
- const kitchenNav=()=>'<nav class="ops-kitchen-nav ops-kitchen-dashboard" aria-label="Kitchen sections">'+kitchenTiles([...(kitchenAllowed()||dispatchAllowed()?[["kitchen-mise","Mise en Place","▦","Purple · Green · Yellow",miseActive()]]:[]),...(kitchenAllowed()?[["kitchen-overview","Menu","▤","Event food menus",state.mode==="kitchen"&&!state.kitchenStaffingWeek&&!state.kitchenVan&&!state.kitchenMise&&!state.kitchenTastings]]:[]),...(tastingTabAllowed()?[["kitchen-tastings","Tasting calendar","▦","View & print",state.mode==="kitchen"&&state.kitchenTastings]]:[]),...(kitchenAllowed()&&staffingPermission(getProfile(),"kitchenStaffing")?[["kitchen-staffing-week","Staffing","♟","Chefs & porters",state.mode==="kitchen"&&state.kitchenStaffingWeek],["kitchen-van","Van Schedule","▰","Transport planning",state.mode==="kitchen"&&state.kitchenVan]]:[])])+'</nav>';
+ const kitchenNav=()=>'<nav class="ops-kitchen-nav ops-kitchen-dashboard" aria-label="Kitchen sections">'+kitchenTiles([...(kitchenAllowed()?[["kitchen-today","Today","▦","Today's requirements",state.mode==="kitchen"&&state.kitchenSummary==="today"],["kitchen-exceptions","Exceptions","!","Unconfirmed sheets",state.mode==="kitchen"&&state.kitchenSummary==="exceptions"]]:[]),...(kitchenAllowed()||dispatchAllowed()?[["kitchen-mise","Mise en Place","▦","Purple · Green · Yellow",miseActive()]]:[]),...(kitchenAllowed()?[["kitchen-overview","Menu","▤","Event food menus",state.mode==="kitchen"&&!state.kitchenStaffingWeek&&!state.kitchenVan&&!state.kitchenMise&&!state.kitchenTastings]]:[]),...(tastingTabAllowed()?[["kitchen-tastings","Tasting calendar","▦","View & print",state.mode==="kitchen"&&state.kitchenTastings]]:[]),...(kitchenAllowed()&&staffingPermission(getProfile(),"kitchenStaffing")?[["kitchen-staffing-week","Staffing","♟","Chefs & porters",state.mode==="kitchen"&&state.kitchenStaffingWeek],["kitchen-van","Van Schedule","▰","Transport planning",state.mode==="kitchen"&&state.kitchenVan]]:[])])+'</nav>';
  const miseNav=()=>'<nav class="ops-work-actions ops-mise-zone-nav" aria-label="Mise en Place zones">'+buttons([...(kitchenAllowed()?[["kitchen-mise","All zones",state.mode==="kitchen"&&state.kitchenMise]]:[]),...(dispatchAllowed()?[["kitchen-dispatch:PURPLE","Purple Zone",state.mode==="dispatch"&&state.zone==="PURPLE"],["kitchen-dispatch:GREEN","Green Zone",state.mode==="dispatch"&&state.zone==="GREEN"],["kitchen-dispatch:YELLOW","Yellow Zone",state.mode==="dispatch"&&state.zone==="YELLOW"]]:[])])+'</nav>';
  let bluePoll=null,bluePollBusy=false;
  function blueDiff(previous,next){
@@ -379,7 +379,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function financeRange(){const scope=financeScope();if(scope.month){const d=new Date(scope.month+"-01T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+1,0);return {start:scope.month+"-01",end:d.toISOString().slice(0,10)};}return state.financePeriods?.plans.find(p=>p.id===scope.planId)||{};}
  function financeEvents(){const scope=financeScope(),range=financeRange();return (state.financePeriods?.events||[]).filter(e=>scope.month?e.date>=range.start&&e.date<=range.end:e.planId===scope.planId);}
  async function loadFinance(){
-  const [x,periods]=await Promise.all([call("/api/ops/finance/overview"),call("/api/ops/finance/periods")]);state.finance=x.events||[];state.financePeriods=periods;
+  const [x,periods]=await Promise.all([call("/api/ops/finance/overview"),call("/api/ops/finance/periods")]);state.finance=x.events||[];state.financeRecent=x.recent||[];state.financeDue=x.due||[];state.financePeriods=periods;
   if(!periods.plans.some(p=>p.id===state.financePlanId))state.financePlanId=periods.events.find(e=>e.id===state.eventId)?.planId||periods.plans.find(p=>p.start<=currentDate()&&p.end>=currentDate())?.id||periods.plans[0]?.id||"";
   state.financeMonth||=currentDate().slice(0,7);
   if(!financeEvents().some(e=>e.id===state.eventId))state.eventId=financeEvents()[0]?.id||"";
@@ -682,6 +682,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     (expanded===e.id?'<div class="ops-kitchen-staff-body"><button type="button" data-sheet-preview="'+esc(e.id)+'">Event Sheet preview</button><p>'+esc(e.sessions.map(s=>s.name+": "+s.pax).join(" · "))+'</p><div data-department-staffing="kitchen" data-staffing-event="'+esc(e.id)+'"></div></div>':"")+'</section>').join(""):'<p>No accessible events in this week.</p>')+'</div>';
  }
  function kitchen(){
+  if(state.kitchenSummary&&kitchenAllowed()){
+   const exceptions=state.kitchenSummary==="exceptions",today=currentDate(),end=relativeKitchenWeek(2);
+   const rows=state.events.filter(e=>exceptions?e.date>=monday(today)&&e.date<end&&e.sheetStatus!=="Final":e.date===today);
+   return header(exceptions?"Kitchen · Exceptions":"Kitchen · Today",exceptions?"Unconfirmed sheets this week and next":"Today's authorised requirements")+kitchenNav()+
+    '<section class="ops-work-panel">'+(rows.length?rows.map(e=>'<article class="ops-work-event"><strong>'+esc(e.no||e.id)+' · '+esc(e.venue||"Venue to confirm")+'</strong><span>'+esc(e.date)+' · '+esc(statusText(e.sheetStatus))+'</span><button type="button" data-ops-action="kitchen-summary-event" data-event-id="'+esc(e.id)+'">Open requirements</button></article>').join(""):'<p>No matching authorised events.</p>')+'</section>';
+  }
   if(state.kitchenTastings&&tastingTabAllowed())return header("Kitchen Dept · Tasting calendar","View and print · London time")+kitchenNav()+'<iframe class="kitchen-tasting-frame" title="Tasting calendar" src="/api/tastings/kitchen"></iframe>';
   if(state.kitchenMise)return header("Kitchen Dept · Mise en Place","Weekly preparation · Purple / Green / Yellow")+kitchenNav()+miseNav()+weeklyTakeaway()+tools()+'<div data-mise-en-place></div>';
   if(state.kitchenVan)return header("Kitchen Dept · Van Schedule","Weekly preparation and transport")+kitchenNav()+'<div class="ops-work-tools"><label>Week starting <input type="date" data-ops-week value="'+esc(state.week)+'"></label></div><div data-van-schedule></div>';
@@ -1271,7 +1277,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<select data-ops-event aria-label="Finance event">'+opt("","Choose event",state.eventId)+events.map(e=>opt(e.id,e.date+" · "+e.venue+" · "+e.no,state.eventId)).join("")+'</select>'+buttons([["refresh","↻",false]])+'</div><nav class="ops-work-actions" aria-label="Finance sections">'+buttons(tabs.map(([id,label])=>["finance-tab:"+id,label,tab===id]))+'</nav><div data-ops-status role="status"></div>';
   const total=k=>list.reduce((a,e)=>a+(e[k]||0),0);
   if(tab==="overview"||tab==="event"){
-   if(tab==="overview")out+='<div class="ops-finance-kpis">'+[["Accepted extras",cash(total("acceptedExtrasPence"))],["Proposed extras",cash(total("pendingExtrasPence"))],["Events",String(events.length)]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>').join("")+'</div>'+(poAllowed?'<section class="ops-work-panel" data-finance-po-summary></section>':'');
+   if(tab==="overview")out+='<div class="ops-finance-kpis">'+[["Outstanding balances",cash(list.reduce((n,e)=>n+Math.max(0,e.outstandingPence||0),0))],["Proposed extras",cash(total("pendingExtrasPence"))],["Accepted extras",cash(total("acceptedExtrasPence"))]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>').join("")+'</div>'+(poAllowed?'<section class="ops-work-panel" data-finance-po-summary></section>':'');
+   if(tab==="overview"){
+    const due=(state.financeDue||[]).filter(r=>ids.has(r.event_id)&&r.due_date>=currentDate());
+    const recent=(state.financeRecent||[]).filter(r=>ids.has(r.event_id));
+    const eventName=id=>list.find(e=>e.id===id)?.no||id;
+    out+='<section class="ops-work-panel"><h3>Upcoming finance tasks</h3>'+(due.length?table(["Event","Task","Due"],due.map(r=>'<tr><td>'+esc(eventName(r.event_id))+'</td><td>'+esc(r.title)+'</td><td>'+esc(r.due_date)+'</td></tr>')):'<p>No scheduled finance tasks in this period.</p>')+'</section>';
+    out+='<section class="ops-work-panel"><h3>Recent transactions</h3>'+(recent.length?table(["Event","Date","Type","Reference","Amount"],recent.map(r=>'<tr><td>'+esc(eventName(r.event_id))+'</td><td>'+esc(r.entry_date)+'</td><td>'+esc(r.entry_type)+'</td><td>'+esc(r.reference)+'</td><td>'+cash(r.amount_pence)+'</td></tr>')):'<p>No recent transactions in this period.</p>')+'</section>';
+   }
    const rows=list.map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.venue)+'</td><td>'+esc(e.planner)+'</td><td>'+cash(e.acceptedExtrasPence)+'</td><td>'+cash(e.pendingExtrasPence)+'</td><td><button type="button" data-ops-action="finance-event" data-event-id="'+esc(e.id)+'" title="Open event finance">▤</button></td></tr>');
    out+='<section class="ops-work-panel">'+table(["Event","Date","Venue","Co-Ordinator","Accepted extras","Proposed extras",""],rows)+'</section>';
   if(tab==="overview")out+='<section class="ops-work-panel"><h3>Drinks additional-charge overview · VAT inclusive</h3>'+table(["Event","Provisional","Received","Outstanding","Overpaid"],list.filter(e=>e.drinksProvisionalPence||e.drinksReceivedPence||e.drinksOutstandingPence||e.drinksOverpaidPence).map(e=>'<tr><td>'+esc(e.no||e.id)+'</td><td>'+cash(e.drinksProvisionalPence)+'</td><td>'+cash(e.drinksReceivedPence)+'</td><td>'+cash(e.drinksOutstandingPence)+'</td><td>'+cash(e.drinksOverpaidPence)+'</td></tr>'),"raga-extras-table")+'</section>';
@@ -2197,7 +2210,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  async function open(mode,requestedEventId=""){
   const epoch=++eventLoadEpoch,profile=getProfile();
   clearInterval(bluePoll);if(state.openProfile!==profile){state.blueData=null;state.blueChanged=new Set();state.openProfile=profile;state.eventId="";}
-  state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen"){state.kitchenTastings=false;state.kitchenYellow=false;state.kitchenStaffingWeek=false;state.kitchenVan=false;state.kitchenMise=false;}
+  state.mode=mode;state.eventQueue=mode==="event"&&!requestedEventId;if(mode==="event")state.creatingEvent=false;if(mode==="kitchen"){state.kitchenSummary="today";state.kitchenTastings=false;state.kitchenYellow=false;state.kitchenStaffingWeek=false;state.kitchenVan=false;state.kitchenMise=false;}
   if(requestedEventId){state.eventId=requestedEventId;if(mode==="finance"){state.financePeriodMode="plan";state.financePlanId="";state.financeTab="event";}}
   if(mode==="dispatch"){state.zone=blueAllowed()?"BLUE":"YELLOW";state.kitchenYellow=false;state.view="weekly";state.page=0;revealHost();}
   const root=host();if(!root)return;
@@ -3193,6 +3206,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    }
    if(a==="refresh"){await loadEvents();await refresh();return;}
    if(a.startsWith("kitchen-staff-period:")){if(!state.kitchenStaffingWeek)return;const period=a.split(":")[1];if(!["all","-1","0","1"].includes(period))return;state.kitchenStaffingAll=period==="all";if(!state.kitchenStaffingAll)state.week=relativeKitchenWeek(Number(period));state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
+   if(a==="kitchen-today"||a==="kitchen-exceptions"||a==="kitchen-summary-event"){
+    if(!kitchenAllowed())throw Error("Kitchen unavailable.");
+    if(staffingDirty()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))return;
+    if(a==="kitchen-summary-event"){
+     if(!state.events.some(e=>e.id===b.dataset.eventId))return;
+     state.eventId=b.dataset.eventId;onEventContext?.(event());state.kitchenSummary="";
+    }else state.kitchenSummary=a==="kitchen-today"?"today":"exceptions";
+    state.mode="kitchen";state.kitchenMise=false;state.kitchenVan=false;state.kitchenStaffingWeek=false;state.kitchenTastings=false;
+    revealHost();await refresh();return;
+   }
+   if(["kitchen-tastings","kitchen-mise","kitchen-van","kitchen-staffing-week","kitchen-overview"].includes(a)||a.startsWith("kitchen-dispatch:"))state.kitchenSummary="";
    if(a==="kitchen-tastings"){
     if(!tastingTabAllowed())throw Error("Tasting calendar unavailable.");
     state.mode="kitchen";state.kitchenYellow=false;state.kitchenStaffingWeek=false;state.kitchenVan=false;state.kitchenMise=false;state.kitchenTastings=true;
