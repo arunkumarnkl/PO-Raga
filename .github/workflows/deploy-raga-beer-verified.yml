@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/deploy-raga-beer-verified.yml'
+      - 'scripts/raga-beer-release-check.mjs'
 permissions:
   contents: read
   actions: read
