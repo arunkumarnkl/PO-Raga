@@ -32,14 +32,45 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/po-browser" --no-save --no-package-lock playwright@1.56.1
           "$RUNNER_TEMP/po-browser/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Check existing browser workflows
+      - name: Check live split browser workflow
+        id: live_split
+        continue-on-error: true
         working-directory: PO-Raga-Menu-Staging-Candidate/web-migration
         env:
           NODE_PATH: ${{ runner.temp }}/po-browser/node_modules
+        run: node live/tests/live-split-browser.cjs
+      - name: Check product browser workflow
+        id: products
+        continue-on-error: true
+        working-directory: PO-Raga-Menu-Staging-Candidate/web-migration
+        env:
+          NODE_PATH: ${{ runner.temp }}/po-browser/node_modules
+        run: node live/tests/resource-product-browser.cjs
+      - name: Check service print browser workflow
+        id: printing
+        continue-on-error: true
+        working-directory: PO-Raga-Menu-Staging-Candidate/web-migration
+        env:
+          NODE_PATH: ${{ runner.temp }}/po-browser/node_modules
+        run: node ../scripts/verify-service-print.mjs
+      - name: Compare failing live split check with production source
+        if: steps.live_split.outcome == 'failure'
+        uses: actions/checkout@v4
+        with:
+          ref: 5059f67b55536daf37120f3cae662d17a611a7b5
+          path: production-baseline
+          persist-credentials: false
+      - name: Run production source comparison
+        if: steps.live_split.outcome == 'failure'
+        continue-on-error: true
+        working-directory: production-baseline
+        env:
+          NODE_PATH: ${{ runner.temp }}/po-browser/node_modules
         run: |
+          npm ci
+          npm run build
+          cd web-migration
           node live/tests/live-split-browser.cjs
-          node live/tests/resource-product-browser.cjs
-          node ../scripts/verify-service-print.mjs
       - name: Check isolated staging configuration
         working-directory: PO-Raga-Menu-Staging-Candidate
         run: |
@@ -59,3 +90,10 @@ jobs:
         run: |
           node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
           npx --no-install wrangler deploy --dry-run --config wrangler.staging.example.json --outdir "$RUNNER_TEMP/staging-worker-dry-run"
+      - name: Require all browser checks to pass
+        if: always()
+        env:
+          LIVE_SPLIT: ${{ steps.live_split.outcome }}
+          PRODUCTS: ${{ steps.products.outcome }}
+          PRINTING: ${{ steps.printing.outcome }}
+        run: test "$LIVE_SPLIT" = success && test "$PRODUCTS" = success && test "$PRINTING" = success
