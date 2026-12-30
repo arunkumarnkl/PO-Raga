@@ -131,3 +131,21 @@ body.ops-unified #workspace #ops-event-workspace .raga-context-actions [data-eve
  .raga-subsection > summary,.raga-context-actions > summary { min-height:44px; }
  #shared-event-sections [data-group-progress] { font-size:9px; }
 }
+
+/* Compact controls keep related fields on the same line when space permits. */
+@media screen {
+ body.ops-unified #workspace :is(.ops-work-fields,.compact-plan-filters) {
+  gap:8px 12px; align-items:end;
+ }
+ body.ops-unified #workspace :is(.ops-work-fields,.compact-plan-filters) label {
+  min-width:0;
+ }
+ body.ops-unified #workspace :is(input,select)[type=number][name*=pax i],
+ body.ops-unified #workspace input[name*=guest i][type=number] { width:84px; }
+ body.ops-unified #workspace input[type=date] { min-width:140px; }
+ body.ops-unified #workspace input[type=time] { min-width:104px; }
+}
+@media screen and (max-width:700px) {
+ body.ops-unified #workspace :is(.ops-work-fields,.compact-plan-filters) :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { min-height:40px; max-width:100%; }
+ body.ops-unified #workspace :is(.ops-work-fields,.compact-plan-filters) { gap:8px; }
+}

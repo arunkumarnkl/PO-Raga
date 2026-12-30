@@ -992,7 +992,7 @@ async function verifyWorkspaceShell(page,{admin=false}={}){
    return {allowed,areas,first};
   });
   assert.equal(permissions.allowed.includes("admin"),admin,"Role-specific Master Settings visibility");
-  assert.deepEqual(permissions.first,[...permissions.areas.slice(0,4),...(permissions.areas.length>1?["more"]:[])],"Mobile uses the same permitted areas");
+  assert.deepEqual(permissions.first,[...["home","events","operations"].filter(k=>permissions.areas.includes(k)),...(permissions.areas.length>1?["more"]:[])],"Mobile uses the same permitted areas");
   assert.ok(await mobile.evaluate(n=>n.scrollWidth<=n.clientWidth+1),"Mobile navigation fits its width");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),true,"Dashboard fits phone width "+width);
   const more=mobile.locator('[data-mobile-module="more"]');
@@ -2225,7 +2225,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   const kitchen=page.locator("#ops-kitchen-workspace");
   const tiles=kitchen.locator(".ops-kitchen-dashboard");
   await tiles.waitFor();
-  assert.deepEqual(await tiles.locator("option").allTextContents(),["Mise en Place","Menu","Warehouse dispatch","Staffing","Van Schedule"]);
+  assert.deepEqual(await tiles.locator("option").allTextContents(),["Today","Exceptions","Mise en Place","Menu","Warehouse dispatch","Staffing","Van Schedule"]);
   assert.equal(await kitchen.locator(".ops-mise-zone-nav").count(),0);
   assert.equal(await kitchen.locator('[data-department-staffing],[data-kitchen-requirements]').count(),0);
   assert.doesNotMatch(await kitchen.innerText(),/Meal sessions \/ serving information/);

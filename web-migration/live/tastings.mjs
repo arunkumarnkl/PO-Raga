@@ -95,6 +95,8 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
     withdraw:!!(record.slot?source?.rights.change:source?.rights.request),daily:byDay.get(slot.slice(0,10)),change:!!record.slot,editable:!!source,
     ...(operations?{legacyNotes:r.legacyNotes,menu:r.menu,team:r.team,venue:r.venue,requestedAt:r.requestedAt}:{})});
   }
+  const bookingEnabled=!!t&&state.get('booking-access:'+t.key)?.enabled===true;
+  const canEnableBooking=!!(!client&&!kitchen&&staff&&t&&(t.rights.request||t.rights.change));
   const fee=t&&(b?.fee??mine?.review?.fee??state.get('fee:'+t.key)?.amount??0);
   const id='book:'+(b?.id||mine?.id||crypto.randomUUID());
   const save=async(key,value)=>{
@@ -116,7 +118,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    requireThat(event&&event.alias===x.key,'Tasting information unavailable for this event.');
    const linked=[...state].filter(([k,b])=>k.startsWith('book:')&&[event.key,event.alias].includes(b.key)).map(([,b])=>b);
    const summary=tastingStatus(linked,now);
-   return result({ok:true,rev,...summary,canUpdate:!!(rights.outcome&&t?.assigned&&planner&&summary.id&&(summary.doneAt||summary.canComplete))});
+   return result({ok:true,rev,...summary,bookingEnabled:state.get('booking-access:'+event.key)?.enabled===true,canEnableBooking:!!(t&&staff&&(t.rights.request||t.rights.change)),canUpdate:!!(rights.outcome&&t?.assigned&&planner&&summary.id&&(summary.doneAt||summary.canComplete))});
   }
   if(x.op==='outcome'){
    requireThat(!client&&!kitchen&&planner&&t?.assigned&&b&&b.id===x.id,'Only the assigned planner can record the outcome.');
@@ -132,10 +134,14 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
     if(client){delete r.team;delete r.eventId;delete r.alias}
    }
    const rows=visible.map(({receipt,reimbursement,checkout,review,opsApprovedBy,updatedBy,decisions,...v})=>({...v,...(!allowed.get(v.key)?.rights.online?{url:''}:{}),...(!client&&!kitchen?{decisions,canUpdate:!!(rights.outcome&&planner&&allowed.get(v.key)?.assigned&&v.slot<=now&&review?.status!=='Pending')}:{ }),key:allowed.get(v.key)?.key||v.key,editable:allowed.has(v.key),paid:!!receipt,refunded:!!reimbursement,online:!!checkout,...(client?{team:'',menu:t.menu}:{}),...(kitchen?{fee:0,url:'',pending:false,paid:false,refunded:false,online:false}:!allowed.has(v.key)?{fee:0,url:'',pending:!!v.fee&&!receipt}:{})}));
-   return result({ok:true,rev,now,config,kitchenView:!!kitchen,rights,...(manage?{accessPolicy:policy,limits:tastingLimits}:{}),manager:!!manager,canBook:!!(client||staff&&sources.length),staff,operations,reviews,director:!!director,requests,sources,selected:t?.key,busy,fee:kitchen?0:fee,
-    slots:client?slots.filter(s=>s.state==='Open'&&(!t.date||s.slot.slice(0,10)<=t.date)||s.slot===b?.slot):slots,rows,payments:paymentMode(env,origin),mail:origin===PRODUCTION_ORIGIN&&env.TASTING_REMINDERS==='yes'});
+   return result({ok:true,rev,now,config,kitchenView:!!kitchen,rights,...(manage?{accessPolicy:policy,limits:tastingLimits}:{}),manager:!!manager,canBook:!!(client?bookingEnabled||b||mine:staff&&sources.length),bookingEnabled,canEnableBooking,staff,operations,reviews,director:!!director,requests,sources,selected:t?.key,busy,fee:kitchen?0:fee,
+    slots:client?slots.filter(s=>bookingEnabled&&s.state==='Open'&&(!t.date||s.slot.slice(0,10)<=t.date)||s.slot===b?.slot):slots,rows,payments:paymentMode(env,origin),mail:origin===PRODUCTION_ORIGIN&&env.TASTING_REMINDERS==='yes'});
   }
   requireThat(x.rev===rev,'Calendar changed. Refresh before saving.');
+  if(x.op==='bookingAccess'){
+   requireThat(canEnableBooking&&typeof x.enabled==='boolean','Only an authorised coordinator or sales user can change booking access.');
+   return await save('booking-access:'+t.key,{enabled:x.enabled});
+  }
   if(x.op==='decideTasting'){
    const old=state.get('book:'+x.id),r=old?.review;
    requireThat(operations&&old&&!old.cancelled&&r?.status==='Pending'&&['Approved','Declined'].includes(x.decision),'Operations approval required or request already resolved.');
@@ -257,6 +263,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
   }
   if(b?.doneAt&&['book','cancel'].includes(x.op))requireThat(false,'This tasting is already complete.');
   if(x.op==='book'){
+   requireThat(!client||bookingEnabled,'Booking has not been enabled for this event.');
    requireThat(!b?.locking,'Payment in progress. Retry payment setup before editing.');
    const privateRequest=x.privateRequest===true;
    if(privateRequest){

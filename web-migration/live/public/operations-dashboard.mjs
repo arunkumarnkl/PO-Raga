@@ -148,10 +148,14 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
    const back=el("button","← All areas");back.type="button";back.onclick=showAreas;list.append(back,...area.links.map(routeButton));showDialog();
   }
   mobileNav.replaceChildren();
-  for(const area of areas.slice(0,4)){
+  for(const area of ["home","events","operations"].map(key=>areas.find(a=>a.key===key)).filter(Boolean)){
    const b=el("button",area.label);b.type="button";b.className="ops-mobile-link";b.dataset.mobileModule=area.key;
    const svg=area.links[0].querySelector("svg")?.cloneNode(true);if(svg)b.prepend(svg);
-   b.setAttribute("aria-haspopup","dialog");b.onclick=()=>area.key==="home"&&area.links[0].dataset.opsModule==="dashboard"?area.links[0].click():showArea(area);
+   b.setAttribute("aria-haspopup","dialog");b.onclick=()=>{
+    const direct=area.key==="home"?area.links.find(n=>n.dataset.opsModule==="dashboard"):
+     area.key==="events"?area.links.find(n=>n.dataset.opsModule==="event"):null;
+    if(direct)direct.click();else showArea(area);
+   };
    mobileNav.append(b);
   }
   if(areas.length>1){
@@ -498,6 +502,47 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  $("ops-new-event").addEventListener("click",()=>{if(accessible("newEvent"))void newEvent?.();});
 
  const homeCardKeys=new Set(homeCards.map(([key])=>key));
+ function navigationPreferenceKey(){
+  const id=profile?.id||profile?.username;return id?"raga.home.navigation.v1."+encodeURIComponent(String(id)):"";
+ }
+ function navigationPreferences(){
+  try{const p=JSON.parse(localStorage.getItem(navigationPreferenceKey())||"{}")||{};return {landing:typeof p.landing==="string"?p.landing:"",favorites:Array.isArray(p.favorites)?p.favorites.filter(x=>typeof x==="string"):[]};}catch{return {};}
+ }
+ function permittedDestinations(){
+  return navButtons().filter(b=>!b.closest("[hidden]")&&b.dataset.opsTarget&&b.dataset.opsModule!=="dashboard")
+   .filter((b,i,all)=>all.findIndex(x=>x.dataset.opsModule===b.dataset.opsModule)===i);
+ }
+ function saveNavigationPreferences(value){
+  try{const key=navigationPreferenceKey();if(key)localStorage.setItem(key,JSON.stringify(value));}catch{}
+ }
+ function renderNavigationPreferences(box){
+  const prefs=navigationPreferences(),destinations=permittedDestinations();
+  const heading=el("strong","Navigation preferences"),label=el("label","Landing page"),select=el("select");
+  select.append(new Option("Home",""),...destinations.map(b=>new Option(workspaceHeading(b.dataset.opsModule).title,b.dataset.opsModule)));
+  select.value=destinations.some(b=>b.dataset.opsModule===prefs.landing)?prefs.landing:"";
+  select.onchange=()=>{prefs.landing=select.value;saveNavigationPreferences(prefs);};
+  label.append(select);box.append(heading,label,el("small","Favourite workspaces"));
+  for(const b of destinations){
+   const row=el("label"),check=el("input");check.type="checkbox";check.checked=(prefs.favorites||[]).includes(b.dataset.opsModule);
+   check.onchange=()=>{const set=new Set(prefs.favorites||[]);if(check.checked)set.add(b.dataset.opsModule);else set.delete(b.dataset.opsModule);
+    prefs.favorites=[...set];saveNavigationPreferences(prefs);renderFavorites();};
+   row.append(check,document.createTextNode(workspaceHeading(b.dataset.opsModule).title));box.append(row);
+  }
+  const reset=el("button","Reset navigation");reset.type="button";reset.onclick=()=>{saveNavigationPreferences({});applyHomePreferences(profile);};box.append(reset);
+ }
+ function renderFavorites(){
+  const home=$("dashboard-home");if(!home)return;
+  let bar=$("raga-home-favorites");if(!bar){bar=el("div");bar.id="raga-home-favorites";bar.className="raga-home-action-links";home.prepend(bar);}
+  const favorites=navigationPreferences().favorites||[];
+  bar.replaceChildren(...permittedDestinations().filter(b=>favorites.includes(b.dataset.opsModule)).map(b=>{
+   const link=el("button",workspaceHeading(b.dataset.opsModule).title);link.type="button";link.onclick=()=>b.click();return link;
+  }));bar.hidden=!bar.children.length;
+ }
+ function openPreferred(){
+  const landing=navigationPreferences().landing;
+  const b=permittedDestinations().find(n=>n.dataset.opsModule===landing);
+  if(!b)return false;b.click();return true;
+ }
  function applyHomePreferences(current){
   const box=$("home-card-preferences");if(!box||!current)return;
   const identity=String(current.id||current.username||"");let hidden=[];
@@ -511,7 +556,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
    input.onchange=()=>{hidden=hidden.filter(k=>k!==key&&homeCardKeys.has(k));if(!input.checked)hidden.push(key);apply();try{if(storageKey)localStorage.setItem(storageKey,JSON.stringify(hidden));}catch{}};
    row.append(input,document.createTextNode(label));box.append(row);
   }
-  apply();
+  renderNavigationPreferences(box);renderFavorites();apply();
  }
  function syncHomeTools(){
   const allowed={tasks:!!profile?.portfolioRole,notifications:!!profile?.portfolioRole,enquiry:accessible("proposals"),planning:accessible("planning")};
@@ -544,6 +589,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  $("raga-account-password").addEventListener("click",()=>{accountDialog.close();$("open-password")?.click();});
  for(const b of document.querySelectorAll("[data-ops-target]"))b.addEventListener("click",()=>{if(!b.hidden)open(b.dataset.opsTarget);});
  return {
+  openPreferred,
   open(next){if(profile!==next){releasePhotos();closeDialog(searchDialog);closeDialog(moreDialog);pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;sourceFailures=[];ordersHasMore=false;activeMetric="";metricRows={};renderMetric();resetSearch();for(const id of ["events","orders","menus","staff"]){const n=$("ops-kpi-"+id);n.textContent="";n.classList.add("ops-loading-value");n.setAttribute("aria-label","Loading");}for(const id of ["ops-priority-list","ops-activity-list","ops-event-progress-list"]){const n=el("span");n.className="ops-skeleton";n.setAttribute("aria-label","Loading");$(id).replaceChildren(n);}const tr=el("tr"),td=el("td"),sk=el("span");td.colSpan=4;sk.className="ops-skeleton";sk.setAttribute("aria-label","Loading events");td.append(sk);tr.append(td);$("ops-upcoming-events").replaceChildren(tr);text("ops-progress-count","");}profile=next;applyAccess();applyHomePreferences(next);syncHomeTools();refresh();void refreshTaskAlerts();},
   refresh,
   clear(){renderRagaHub($("dashboard-home"),null);releasePhotos();clearAlerts();closeDialog(searchDialog);closeDialog(moreDialog);if(accountDialog.open)accountDialog.close();resetSearch();profile=null;pending=false;events=[];orders=[];menu=null;progress=[];progressError=false;activeMetric="";metricRows={};renderMetric();},

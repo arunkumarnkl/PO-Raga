@@ -148,13 +148,14 @@ test('Changing the day label preserves approved requests and kitchen sheets',asy
 });
 test('Bulk opening is atomic across months, protects existing sessions and enforces role and revision',async()=>{
  const {api}=setup();
+ const initialRev=(await api({op:'read'})).rev;
  const open={op:'openDays',dates:[date,'2032-01-11','2032-02-14',date],cuisine:'Veg',modes:['Open','Auto','Auto','Closed']};
  assert.ok((await api(open,client)).error);
  assert.ok((await api(open,{sales:true,session:{id:'rep'}})).error);
  assert.equal((await api(open)).count,3);
  const r=await api({op:'read'});
  assert.equal(r.slots.length,12);
- assert.equal(r.rev,3);
+ assert.equal(r.rev,initialRev+3);
  assert.ok(r.slots.every(s=>s.cuisine==='Veg'));
  assert.ok((await api({...open,dates:['2032-01-01',date]})).error);
  assert.ok((await api({...open,rev:1,dates:['2032-01-01']})).error);
@@ -453,4 +454,19 @@ test('Staff event search covers names, venue, booking code, daily number and UK 
  assert.deepEqual(find('unknown hotel'),[]);
  const limited=await api({op:'read'},client);
  for(const k of ['brideName','groomName','reference','number','importRef'])assert.ok(!(k in limited.sources[0]));
+});
+
+test('Client booking requires explicit event permission and never exposes other events',async()=>{
+ const {api}=setup({bookingEnabled:false});
+ assert.ok((await api(day)).ok);
+ let r=await api({op:'read'},client);
+ assert.equal(r.canBook,false);assert.deepEqual(r.slots,[]);
+ assert.ok((await api(book,client)).error);
+ assert.ok((await api({op:'bookingAccess',enabled:true},client)).error);
+ assert.ok((await api({op:'bookingAccess',key:'s:2',enabled:true},{planner:true,session:{id:'staff',planner_contact_id:'p'}})).error);
+ assert.ok((await api({op:'bookingAccess',enabled:true})).ok);
+ r=await api({op:'read'},client);assert.equal(r.canBook,true);assert.equal(r.slots[0].state,'Open');
+ assert.ok((await api(book,client)).ok);
+ assert.ok((await api({op:'bookingAccess',enabled:false})).ok);
+ assert.ok((await api(book,client)).error);
 });

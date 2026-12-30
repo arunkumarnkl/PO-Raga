@@ -15,7 +15,7 @@ function compact(name,source){
  const result=transformSync(source,{loader:name.endsWith(".css")?"css":"js",minifyWhitespace:true,minifyIdentifiers:["app.mjs","admin-ui.mjs","po-ui.mjs"].includes(name),legalComments:"inline",target:"esnext"}).code;
  return JSON.stringify(result).length<JSON.stringify(source).length?result:source;
 }
-const {coreEncoded,workspaceEncoded,sizes,budgets}=partitionPlanningAssets(Object.fromEntries(planning.map(name=>["/"+name,fs.readFileSync(path.join(root,name),"utf8")])));
+const {coreEncoded,workspaceEncoded,sizes,budgets}=partitionPlanningAssets(Object.fromEntries(planning.map(name=>["/"+name,name==="planning.mjs"?compact(name,fs.readFileSync(path.join(root,name),"utf8")):fs.readFileSync(path.join(root,name),"utf8")])));
 const internal=process.argv.includes("--internal");
 const output=process.argv.slice(2).find(arg=>arg!=="--internal");
 const map={};

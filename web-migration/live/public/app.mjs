@@ -69,7 +69,7 @@ const $=id=>document.getElementById(id);
  installWorkspaceHelp($('workspace'));
 import {installTableLayouts} from './table-layouts.mjs';
 import {installViewDensity} from './view-density.mjs';
-installViewDensity($("ops-user-menu").parentElement,$("ops-user-menu"));
+const setDensityAccount=installViewDensity($("ops-user-menu").parentElement,$("ops-user-menu"));
 const topbar=$("ops-topbar");new ResizeObserver(()=>topbar.parentElement.style.setProperty("--ops-header-height",topbar.offsetHeight+"px")).observe(topbar);
 const modulePin=$("ops-module-pin"),moduleRibbon=$("ops-sidebar");
 function pinModules(pinned){moduleRibbon.toggleAttribute("data-ribbon-pinned",pinned);modulePin.setAttribute("aria-pressed",String(pinned));const label=pinned?"Auto-hide module ribbon":"Keep module ribbon expanded";modulePin.setAttribute("aria-label",label);modulePin.title=label;modulePin.querySelector("span").textContent=pinned?"Auto-hide":"Pin modules";}
@@ -741,7 +741,7 @@ async function returnToSelectedPlanningEvent(){
 }
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- if(!profile.mustReset)installTableLayouts();if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
+ if(!profile.mustReset)installTableLayouts();if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;setDensityAccount?.(profile.username);const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
  if($("studio-library"))$("studio-library").hidden=profile.role!=="Admin";
  $("who").textContent=label;salesHub?.sync();
  if(profile.tastingAccess){
@@ -887,8 +887,8 @@ async function showProfile(profile){
   else if(workspace==="allergens"&&!$("open-allergen-db").hidden)$("open-allergen-db").click();
   else if(workspace==="stored"&&!$("po-history-open").hidden)$("po-history-open").click();
   else if(["venues","admin"].includes(workspace)&&!$("open-admin-studio").hidden)$("open-admin-studio").click();
-  // One common landing page for every authenticated role. Explicit deep links remain supported.
-  else openDashboardHome();
+  // Explicit deep links take precedence over the saved landing page.
+  else if(workspace||!dashboard.openPreferred())openDashboardHome();
  }
 }
 // This selector combines the existing login and Planning access levels without changing stored policy defaults.
@@ -1257,6 +1257,7 @@ function eventWorkspaceTaskAllowed(task,e){
  if(task==="finance")return !$( "open-ops-finance").hidden;
  if(task==="kitchen")return !$( "open-ops-kitchen").hidden;
  if(task==="dispatch")return !$( "open-stock").hidden;
+ if(task==="tasting")return !!signedIn.tastingAccess;
  if(task==="recipe-book")return !$("open-recipe-book").hidden;
  if(task==="print")return !$("open-menu-studio").hidden&&linkedMenuAccess(signedIn,can,location.origin);
  if(task==="staffing")return can(signedIn,"staffTiming");
@@ -1269,6 +1270,10 @@ function eventWorkspaceTaskAllowed(task,e){
 async function eventWorkspaceTask(task,e){
  if(!leaveEventWithEdits())return;
  if(!eventWorkspaceTaskAllowed(task,e))throw Error("Event action unavailable.");
+ if(task==="tasting"){
+  rememberPlanningEvent(e);eventWorkspaceReturnId=e.id;
+  await salesHub.go("Food tastings",{key:"e:"+e.id});return;
+ }
  if(task==="recipe-book"){
   $("recipe-book-filter").value=e.recipeName||"";$("recipe-book-category").value="";$("open-recipe-book").click();return;
  }

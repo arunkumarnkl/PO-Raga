@@ -354,12 +354,27 @@ function approvals(){
 }
 function render(){
  const c=data.config,b=booking(),t=current();
+ if(client){
+  $('h1').textContent='Food tasting';
+  $('#actions').innerHTML=button('refresh','Refresh','','gold');
+  const slots=data.slots.filter(available).sort((a,b)=>a.slot.localeCompare(b.slot));
+  const canRequest=data.bookingEnabled&&t&&(b?t.rights.change:t.rights.request)&&!pending()&&!b?.doneAt;
+  main.innerHTML=requestStatus()+
+   (b?'<section class="panel"><h2>Your booking</h2>'+card(b)+'</section>':'')+
+   (t?.menu?'<details class="panel"><summary>Tasting menu reference</summary>'+menuBoxes(t.menu)+'</details>':'')+
+   '<section class="panel"><h2>Available tasting slots</h2>'+
+   (!data.bookingEnabled?'<p>Booking is not currently enabled. Contact your coordinator for assistance.</p>':
+    slots.length?slots.map(s=>'<article><strong>'+date(s.slot)+' · '+time(s.slot)+'</strong> '+chip(s.cuisine)+
+     (canRequest&&b?.slot!==s.slot?button('book',b?'Request move':'Request tasting',s.slot,'primary'):'')+'</article>').join(''):
+     '<p>No available slots for your event. Contact your coordinator.</p>')+'</section>';
+  return;
+ }
  const [from,to,heading]=range(),shown=data.rows.filter(v=>matches(v)&&v.slot>=from&&v.slot<to),guests=shown.reduce((n,b)=>n+b.guests,0);
  const tabs=['Day','Week','Month'].map(v=>'<button data-act="view" data-val="'+v+'" aria-pressed="'+(!list&&v===view)+'">'+v+'</button>').join('');
  $('h1').textContent=data.kitchenView?'Kitchen · Tasting calendar':'Food tastings';
  $('#actions').innerHTML=button('refresh','Refresh','','gold')+(data.kitchenView?'<span>View only</span>':'')+(data.operations?button('approvals','Tasting approvals ('+data.reviews.filter(r=>r.status==='Pending').length+')','','gold'):'')+(data.rights.days?button('multi','+ Open multiple dates','','gold'):'')+(data.rights.settings?button('settings','Settings','','gold'):'')+(data.accessPolicy?button('access','Access levels','','gold'):'')+((data.rights.exception||data.director||data.requests.length)?button('exceptions',data.director?'Director approvals ('+data.requests.filter(r=>r.canDecide).length+')':'Exceptions ('+data.requests.length+')','','gold'):'')+(client||location.pathname==='/api/tastings/kitchen'?'':'<a class="gold" href="/">Home</a>');
  const event=client?'<strong>'+esc(t.title)+'</strong>':'<select aria-label="Event or proposal" id="event"><option value="">Select event or proposal</option>'+data.sources.map(r=>'<option value="'+esc(r.key)+'" '+(r===t?'selected':'')+'>'+esc(r.title)+(r.exception?' · Director approved':'')+' · '+date(r.date)+'</option>').join('')+'</select>';
- main.innerHTML=requestStatus()+(data.canBook?'<div class="panel flex">'+event+(t?'<span>'+(t.confirmed?'Full':'Express')+' · '+(data.fee?money(data.fee)+' deposit':'No deposit')+'</span>'+(b?button('details',date(b.slot)+' · '+time(b.slot)+' · '+state(b),b.id,'primary'):pending()?'':(t.charge?button('fee','Set deposit'):'')+(!client&&!t.exception&&t.rights.remind?button('remind',data.mail?'Send reminder':'Draft reminder'):'')+(!t.rights.request?'<small>Booking requests disabled</small>':data.slots.some(available)?button('book','Request tasting','','primary'):(data.staff&&!t.exception?button('book','Add tasting','','primary'):'<span class="muted">No open tasting dates for this event</span>'))):'')+'</div>':data.staff?'<div class="panel flex">No eligible events assigned. '+(data.rights.exception?button('request','Request Director approval'):'')+'</div>':'')+
+ main.innerHTML=requestStatus()+(client&&!data.bookingEnabled?'<p class="panel">Client booking is not currently enabled. Contact your coordinator for assistance.</p>':'')+(client&&t?.menu?'<details class="panel"><summary>Tasting menu reference</summary>'+menuBoxes(t.menu)+'</details>':'')+(!client&&data.canEnableBooking?'<div class="panel flex"><span>Client booking · '+(data.bookingEnabled?'Enabled':'Disabled')+'</span>'+button('bookingAccess',data.bookingEnabled?'Disable booking':'Enable booking')+'</div>':'')+(data.canBook?'<div class="panel flex">'+event+(t?'<span>'+(t.confirmed?'Full':'Express')+' · '+(data.fee?money(data.fee)+' deposit':'No deposit')+'</span>'+(b?button('details',date(b.slot)+' · '+time(b.slot)+' · '+state(b),b.id,'primary'):pending()?'':(t.charge?button('fee','Set deposit'):'')+(!client&&!t.exception&&t.rights.remind?button('remind',data.mail?'Send reminder':'Draft reminder'):'')+(!t.rights.request?'<small>Booking requests disabled</small>':data.slots.some(available)?button('book','Request tasting','','primary'):(data.staff&&!t.exception?button('book','Add tasting','','primary'):'<span class="muted">No open tasting dates for this event</span>'))):'')+'</div>':data.staff?'<div class="panel flex">No eligible events assigned. '+(data.rights.exception?button('request','Request Director approval'):'')+'</div>':'')+
  '<div class="bar flex"><div class="switch" role="group" aria-label="Calendar view">'+tabs+'</div>'+
  '<button data-act="prev" aria-label="Previous '+(list?(period?'period':'week'):view.toLowerCase())+'">‹</button>'+button('today','Today')+'<button data-act="next" aria-label="Next '+(list?(period?'period':'week'):view.toLowerCase())+'">›</button>'+'<h2>'+heading+'</h2><input aria-label="Choose date" type="date" id="week" value="'+cursor+'">'+
  '<div class="push flex">'+(!client?button('list',list?'Back to calendar':'Weekly kitchen list')+(data.kitchenView&&data.rights.print?button(list?'print':'printCalendar',list?'Print list':'Print calendar','','primary'):'')+(data.rights.export&&(list||view==='Week')?button('print','Print')+button('word','Word','','primary'):''):'')+'</div></div>'+
@@ -611,6 +626,11 @@ function outcome(b,payment=''){
  v=>save('outcome',{key:b.key,id:b.id,selected:v.selected,changes:v.changes,pending:v.pending,done:!!v.done}),'Save outcome');
 }
 async function action(a,v){
+ if(a==='bookingAccess'){
+  const enabled=!data.bookingEnabled;
+  if(!confirm((enabled?'Enable':'Disable')+' client booking for this event? Existing reservations are retained.'))return;
+  await api('bookingAccess',{enabled});return refresh();
+ }
  if(a==='outcome')return outcome(data.rows.find(b=>b.key===v));
 
  if(a==='approvals')return approvals();

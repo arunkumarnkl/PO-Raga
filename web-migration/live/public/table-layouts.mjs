@@ -102,8 +102,20 @@ export function installTableLayouts(){
   }
   const reset=button('Defaults',()=>{mark(m,[]);open(m)}),show=button('Show all',()=>{values.forEach(v=>v.hide=false);update();open(m)});
   const undo=button('Undo',()=>{draft.delete(m.grid);menu.textContent=draft.size?'Columns •':'Columns';apply(m);open(m)});
+  const resetAll=button('Reset all table layouts',async()=>{
+   if(!token||!confirm('Reset all saved table layouts for your account?'))return;
+   resetAll.disabled=true;
+   try{
+    for(const [grid,layout] of [...saved]){
+     const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify({grid,revision:layout.revision,columns:[]})});
+     if(!r.ok)throw Error('Some layouts could not be reset. Reload before retrying.');
+     saved.delete(grid);draft.delete(grid);
+    }
+    draft.clear();menu.textContent='Columns';visible().forEach(apply);note.textContent='All table layouts reset.';
+   }catch(e){note.textContent=e.message}finally{resetAll.disabled=false}
+  });
   save.className='rg-save';
-  dialog.append(picker,make('p','Tick to show · Width in pixels · Drag header edges to resize'),fields,show,reset,undo,note,save)
+  dialog.append(picker,make('p','Tick to show · Width in pixels · Drag header edges to resize'),fields,show,reset,undo,note,save,resetAll)
  }
  function edge(e){
   const h=e.composedPath().find(n=>n.tagName==='TH');

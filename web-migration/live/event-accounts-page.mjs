@@ -23,7 +23,8 @@ export function accountPage(){
 }
 const code=String.raw`
 const main=document.querySelector('main'),alertBox=document.querySelector('#alert'),url=location.pathname;
-let csrf,role,readOnly=false,a,rows,tab='Overview',busy=false;
+const requestedSection=new URLSearchParams(location.search).get('section');
+let csrf,role,readOnly=false,a,rows,tab=requestedSection==='payments'?'Payments':requestedSection==='invoices'?'Documents':'Overview',busy=false;
 const el=(root,tag,value,cls)=>{const e=document.createElement(tag);if(value!=null)e.textContent=value;if(cls)e.className=cls;root.append(e);return e};
 const money=n=>n==null?'—':(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
@@ -53,7 +54,7 @@ function control(root,title,kind='text',value=''){
  else{n.type=kind==='money'?'number':kind;if(kind==='money'||kind==='number'){n.min=kind==='money'?'.01':'1';n.step=kind==='money'?'.01':'1'}}
  if(value!==''||!select)n.value=value;return n
 }
-function fold(title){const box=el(main,'details');el(box,'summary',title);return box}
+function fold(title){const box=el(main,'details');el(box,'summary',title);if(title==='Add payment'&&requestedSection==='payments'||title==='Add invoice'&&requestedSection==='invoices')box.open=true;return box}
 async function api(action,v={}){
  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({action,...v})});
  const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d
@@ -165,7 +166,7 @@ function draw(){
   head('Contract & adjustments');
   table(main,a.limited?['Description']:['Description','Net','VAT','Gross'],a.lines.map(x=>a.limited?[x.label]:[x.label,money(x.vat==null?null:x.net),x.vat==null?'Review':money(x.tax),money(x.gross)]));
   if(edit&&!a.caseId)form(fold(a.bookingCode?'Correct booking surname':'Create Event ID'),'Identity',[['surname','Booking client last name']],{},'Save Event ID');
-  if(edit&&a.canContract)form(main,'Contract',[['ref','Contract reference'],['amount','Amount £','money'],['vat','VAT %',vat],['mode','VAT basis',mode],['due','Due','date']]);
+  if(edit&&a.canContract)form(fold('Edit contract'),'Contract',[['ref','Contract reference'],['amount','Amount £','money'],['vat','VAT %',vat],['mode','VAT basis',mode],['due','Due','date']]);
   if(edit&&a.lines.some(l=>l.key))form(fold('Set VAT on existing items · gross unchanged'),'VAT',[['item','Item',a.lines.filter(l=>l.key).map(l=>[l.key,l.label])],['rate','VAT %',vat]],{},'Set VAT');
   if(internal()&&!readOnly){
    const actions=fold('Reconciliation & closure');
@@ -192,7 +193,7 @@ function draw(){
    if(edit){
     const f=[['date','Date','date',today()],['ref','Reference'],['amount','Amount £','money']];
     const method=['method','Method',['Bank transfer','Cash','Card recorded offline','Other']];
-    form(main,'Payment',[...f,method],{},'Record verified payment');
+    form(fold('Add payment'),'Payment',[...f,method],{},'Record verified payment');
     form(fold('Record a refund'),'Refund',[...f,method,['reason','Reason']]);
     for(const k of ['Credit','Discount'])form(fold(k),k,[...f,['label','Description'],['vat','VAT %',vat]]);
    }
@@ -230,7 +231,7 @@ function draw(){
  }
  if(tab==='Documents'){
   head('Invoices');table(main,['Reference','Date','Amount'],a.invoices.map(x=>[x.ref,x.date,money(x.gross)]));
-  if(edit)form(main,'Invoice',[['ref','Invoice reference'],['date','Date','date',today()]],{},'Record invoice summary');
+  if(edit)form(fold('Add invoice'),'Invoice',[['ref','Invoice reference'],['date','Date','date',today()]],{},'Record invoice summary');
   head('Private attachments');for(const file of a.files)link(bar(),file.label,url+'?'+new URLSearchParams({file:file.object,key:a.key}));
   if(edit)form(main,'Document',[['label','Proof / document title'],['data','PDF, PNG or JPG under 3 MB','file']],{},'Attach privately');
   info('Attachments stay internal. Clients can print invoices and receipts from My Account.')
