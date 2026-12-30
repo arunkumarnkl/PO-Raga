@@ -625,7 +625,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
 
 // The Event Sheet uses the same authoritative event package draft and
 // approval endpoints as the dedicated package planner, not legacy meal modes.
-export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{},procurementReview=null,receiptId="",requestedCustomType=""}){
+export async function mountEventPackagePicker({host,eventId,call,active,locked=false,onApproved=async()=>{},say=()=>{},procurementReview=null,receiptId="",requestedCustomType="",requestedCustomSession=""}){
  const doc=host.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const endpoint="/api/drinks-packages/event/"+encodeURIComponent(eventId);
  host.replaceChildren(make("p","Loading event drinks packages…"));
@@ -885,7 +885,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    const isSoft=type==="soft",currentOffer=isSoft?softOffer:offer,bases=isSoft?master.customSoftBases:master.customAlcoholBases;
    if(!bases?.length||!isSoft&&!event.event.sessions.some(s=>["Reception","Dinner"].includes(s)))continue;
    const cfg=make("details"),heading=make("summary",currentOffer?(isSoft?"Edit event Custom Soft Drinks package":"Edit event custom alcohol package"):(isSoft?"Configure Custom Soft Drinks package":"Configure one-off custom alcohol package"));
-   cfg.className="dp-workflow-card";cfg.open=requestedCustomType===type;cfg.append(heading);const content=make("div");content.className="dp-private-config";cfg.append(content);
+   cfg.className="dp-workflow-card";cfg.open=requestedCustomType===type||requestedCustomType==="both";cfg.append(heading);const content=make("div");content.className="dp-private-config";cfg.append(content);
    (drinksActions||host).prepend(cfg);
    const basis=make("select"),name=make("input"),price=make("input"),cost=make("input"),session=make("select"),mixerFormat=make("select"),mixerChoices=make("div"),groups=make("div"),result=make("p"),saveOffer=make("button","Save private custom package");
    const fields=make("div");fields.className="dp-private-fields";content.append(fields);
@@ -900,7 +900,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    field("Base catalogue tier",basis);field("Event package name",name);field("Selling price per guest ex VAT (£)",price);field("Estimated cost per guest (£)",cost);
    if(isSoft){
     for(const n of event.event.sessions.filter(n=>!draft.selection?.alcohol||!["Reception","Dinner"].includes(n))){const o=make("option",n);o.value=n;session.append(o);}
-    const prior=draft.selection?.soft?.find(s=>s.packageId===currentOffer?.definition.id);if(prior)session.value=prior.session;
+    const prior=draft.selection?.soft?.find(s=>s.packageId===currentOffer?.definition.id);if(prior)session.value=prior.session;else if(requestedCustomSession&&[...session.options].some(o=>o.value===requestedCustomSession))session.value=requestedCustomSession;
     field("Apply first to meal",session);field("Mixer format",mixerFormat);content.append(mixerChoices);
    }
    const intro=make("p",isSoft?"Select mapped items, limits and the mixer format. The saved package can be selected in other eligible meals of this event.":"Set the number of cocktails and mocktails to choose later. Select mapped products for other categories. Regular mixers remain included.");
