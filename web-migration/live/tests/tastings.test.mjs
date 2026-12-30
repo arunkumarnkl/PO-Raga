@@ -454,3 +454,17 @@ test('Staff event search covers names, venue, booking code, daily number and UK 
  const limited=await api({op:'read'},client);
  for(const k of ['brideName','groomName','reference','number','importRef'])assert.ok(!(k in limited.sources[0]));
 });
+
+test('Client tasting slots require a staff-enabled invitation',async()=>{
+ const {api}=setup();
+ await api(day);
+ assert.ok((await api({op:'invite',enabled:false})).ok);
+ const closed=await api({op:'read'},client);
+ assert.equal(closed.sources[0].bookingEnabled,false);
+ assert.equal(closed.slots.length,0);
+ assert.ok((await api(book,client)).error);
+ assert.ok((await api({op:'invite',enabled:true},client)).error);
+ assert.ok((await api({op:'invite',enabled:true})).ok);
+ assert.ok((await api({op:'read'},client)).slots.some(s=>s.state==='Open'));
+ assert.ok((await api(book,client)).ok);
+});
