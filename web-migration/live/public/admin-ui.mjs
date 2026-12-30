@@ -764,6 +764,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
      const f=makeInput(m.dataset==="ingredients"&&name==="unit_inventory_qty"?"Raga-Unit stock (pieces · optional)":
       m.dataset==="ingredients"&&name==="item"?"Product / variety name":m.dataset==="ingredients"&&name==="case size"?"Units per pack / glasses per crate":directoryLabels[name]||name,value,
       name==="unit_inventory_qty"?{type:"number"}:{}); 
+      if(seed.beerKeg&&["unit_price","Bottle Size"].includes(name)){f.input.required=true;f.input.type="number";f.input.min="0.01";f.input.step="any";}
       if(["unit_price","net_price"].includes(name)){f.input.step="0.01";f.input.addEventListener("blur",()=>{if(f.input.value!==""&&Number.isFinite(Number(f.input.value)))f.input.value=Number(f.input.value).toFixed(2);});}
       if(name==="unit_inventory_qty"){
        f.input.min="0";f.input.step="1";f.input.max="1000000";f.input.placeholder="Blank = no shortage check";
@@ -775,7 +776,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
       f.label.append(el("small","Separate To addresses with commas or semicolons."));
      }
      const choices=m.dataset==="po_supplier_prices"&&name==="ingredient_id"?Object.keys(m.ingredientNames||{}):name==="team_status"?["Active","Inactive"]:(m.dataset==="ingredients"&&name==="category")?
-      [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(ref?.category?[ref.category]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
+      [...new Set([...m.rows.map(record=>record[m.headers.indexOf("category")]),...(ref?.category?[ref.category]:[]),...(seed.beerKeg?["Beer Keg"]:[])].filter(Boolean))].sort((a,b)=>a.localeCompare(b)):
       (["ingredients","po_supplier_prices"].includes(m.dataset)&&name==="price_basis")?["Single","Pack"]:
       name==="Source"&&m.dataset==="po_supplier_prices"?(m.priceSuppliers||[]).map(o=>o.value):(m.dataset==="ingredients"&&name==="Source")?["Supplier","Majestics","Unit"]:null;
      if(choices){
@@ -843,7 +844,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    try{
     let body;
     if(isNew&&m.dataset==="recipe")body={operation:"add",expectedRevision:m.revision,category:changes.category,name:changes.name};
-    else if(isNew)body={operation:"add",expectedRevision:m.revision,values:changes};
+    else if(isNew)body={operation:"add",expectedRevision:m.revision,values:changes,...(seed.beerKeg?{beerKeg:seed.beerKeg}:{})};
     else body={index:absoluteIndex,changes,expectedRevision:m.revision};
     const method=isNew?"POST":"PATCH";
     const find=m.container.querySelector(".admin-find input")?.value||"";
@@ -1564,3 +1565,4 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  $("admin-refresh-guide").addEventListener("click",refreshGrid);
  for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.addEventListener("click",async()=>{activeFormulaDataset=button.dataset.adminFormulaEdit;await showDataset(activeFormulaDataset,$("admin-formula-editor"));});
 }
+

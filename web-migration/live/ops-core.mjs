@@ -1,3 +1,4 @@
+import {readBeerKegs} from "./beer-keg-catalog.mjs";
 import {bookingReferences,searchDetails} from './event-identity.mjs';
 import {alignHalls} from "./public/session-halls.mjs";
 import {normalizeSessionService,sessionServiceIssues,validServiceCatalogue,counterFields,counterServiceKind} from "./public/session-service.mjs";
@@ -2035,9 +2036,42 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const x=await body(request),id=x?.eventId,found=await eventContext(db,session,access,id,kitchen);
   if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   if(x.confirm!==true||typeof x.expectedFingerprint!=="string"||x.expectedFingerprint.length>1000000||x.expectedFingerprint==="[]")return fail("EXTRA_RELEASE_REVIEW_REQUIRED");
+  const beerIds=(await readBeerKegs(db)).filter(k=>k.id).map(k=>"product:"+k.id);
+  if(beerIds.length){
+   const count=await db.prepare("SELECT coalesce(sum(quantity),0) AS qty FROM ops_finance_extras WHERE event_id=? AND client_status<>'Rejected' AND operational_key IN (SELECT value FROM json_each(?))").bind(id,JSON.stringify(beerIds)).first();
+   if(count.qty>0&&count.qty<3)return fail("BEER_KEG_MINIMUM_THREE",422);
+  }
   const result=await db.prepare("INSERT INTO r22_extra_charge_releases(event_id,fingerprint,released_by) SELECT ?,?,? WHERE ("+extraSnapshotSQL+")=? AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) ON CONFLICT(event_id) DO UPDATE SET fingerprint=excluded.fingerprint,released_by=excluded.released_by,released_at=unixepoch()").bind(id,x.expectedFingerprint,session.id,id,x.expectedFingerprint,found.planningRevision).run();
   if(!result.meta?.changes)return fail("REVISION_CONFLICT",409);
   return reply({ok:true,status:"Released to Finance"});
+ }
+ if(path==="/api/ops/finance/beer-keg-proposal"&&["GET","POST"].includes(method)){
+  const x=method==="POST"?await body(request):null,id=method==="GET"?u.searchParams.get("eventId"):x?.eventId;
+  const found=await eventContext(db,session,access,id,kitchen);
+  if(!found||!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
+  const cases=(await db.prepare("SELECT id,rev,data FROM sales_cases WHERE event_id=? AND stage='Confirmed' LIMIT 2").bind(id).all()).results||[];
+  if(cases.length!==1)return method==="GET"?reply({ok:true,items:[]}):fail("PROPOSAL_LINK_REVIEW_REQUIRED",409);
+  const proposal=cases[0],doc=JSON.parse(proposal.data);
+  if((doc.planningIds||[]).length>1)return method==="GET"?reply({ok:true,items:[]}):fail("MULTI_EVENT_PROPOSAL_REVIEW_REQUIRED",409);
+  const kegs=await readBeerKegs(db);
+  const existing=(await db.prepare("SELECT operational_key FROM ops_finance_extras WHERE event_id=? AND client_status<>'Rejected'").bind(id).all()).results||[];
+  const requested=new Set((doc.requests||[]).flatMap(r=>r.choices||[]));
+  const items=(doc.lines||[]).flatMap((l,index)=>{
+   const keg=kegs.find(k=>k.sku===l.beerKegSku&&k.status==="Ready"),key=keg&&"product:"+keg.id;
+   if(!keg||!l.extra||!requested.has(l.title)||existing.some(e=>e.operational_key===key)||
+      ![0,500,2000].includes(l.beerKegVat)||l.price!==Math.round(keg.salePence*(10000+l.beerKegVat)/10000))return [];
+   return [{index,name:keg.name,sku:keg.sku,key,quantity:l.qty,costPence:keg.costPence,salePence:keg.salePence,vat:l.beerKegVat}];
+  });
+  if(method==="GET")return reply({ok:true,items,proposalRevision:proposal.rev});
+  if(x.confirm!==true||x.proposalRevision!==proposal.rev||!Number.isSafeInteger(x.index))return fail("PROPOSAL_LINK_REVIEW_REQUIRED",409);
+  const item=items.find(i=>i.index===x.index);
+  if(!item)return fail("BEER_KEG_ALREADY_LINKED_OR_CHANGED",409);
+  const rid=crypto.randomUUID();
+  const result=await db.prepare("INSERT INTO ops_finance_extras(id,event_id,category,description,quantity,units,unit_cost_pence,unit_sale_pence,vat_basis_points,note,created_by,updated_by,operational_key,operational_target) SELECT ?,?,'Drinks',?,?,1,?,?,?,?,?,?,?,'Drinks' WHERE EXISTS(SELECT 1 FROM sales_cases WHERE id=? AND rev=? AND event_id=? AND stage='Confirmed') AND EXISTS(SELECT 1 FROM weekly_planning_state WHERE singleton=1 AND revision=?) AND NOT EXISTS(SELECT 1 FROM ops_finance_extras WHERE event_id=? AND operational_key=? AND client_status<>'Rejected')")
+   .bind(rid,id,item.name,item.quantity,item.costPence,item.salePence,item.vat,"Requested proposal add-on · "+proposal.id+" · SKU "+item.sku+" · Review client agreement before billing.",session.id,session.id,item.key,proposal.id,proposal.rev,id,found.planningRevision,id,item.key).run();
+  if(!result.meta?.changes)return fail("BEER_KEG_ALREADY_LINKED_OR_CHANGED",409);
+  await audit(db,id,"finance-extra",rid,"proposal-beer-draft",session.id,{proposalId:proposal.id,sku:item.sku});
+  return reply({ok:true,id:rid,status:"Draft"},201);
  }
  if(path==="/api/ops/finance/extras"&&["GET","POST"].includes(method)){
   const id=method==="GET"?u.searchParams.get("eventId"):(await request.clone().json().catch(()=>({}))).eventId;
@@ -2053,6 +2087,11 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(!canPlannerEdit(session,access,found.event))return fail("ROLE_FORBIDDEN",403);
   const x=await body(request),extra=cleanExtra(x);if(!extra)return fail("INVALID_ADDITION");
   let link;try{link=resolveExtraLink(x.operationalKey,x.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
+  if(link?.key?.startsWith("product:")){
+   const keg=(await readBeerKegs(db)).find(k=>k.id===link.key.slice(8));
+   if(keg&&(keg.status!=="Ready"||extra.category!=="Drinks"||extra.units!==1||extra.unitCostPence!==keg.costPence||extra.unitSalePence!==keg.salePence))
+    return fail("CHECK_BEER_KEG_PRODUCT_AND_PRICES",422);
+  }
   const managedIceId=await iceChargeId(id);
   if(x.iceCharge===true){
    try{validateIceCharge(extra);if(link)throw Error("ICE_CHARGE_MUST_BE_FINANCE_ONLY");}catch(e){return fail(e.message,422);}
@@ -2122,6 +2161,9 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   if(changingValues){
    if(!canPlannerEdit(session,access,found.event)||old.client_status==="Accepted"||old.billing_status!=="Unbilled")return fail("APPROVED_EXTRA_LOCKED",409);
    const v=cleanExtra(x.values);if(!v)return fail("INVALID_ADDITION");
+   const priorKeg=old.operational_key?.startsWith("product:")?(await readBeerKegs(db)).find(k=>k.id===old.operational_key.slice(8)):null;
+   if(priorKeg&&(priorKeg.status!=="Ready"||v.category!=="Drinks"||v.units!==1||v.unitCostPence!==priorKeg.costPence||v.unitSalePence!==priorKeg.salePence||Object.hasOwn(x.values,"operationalKey")&&x.values.operationalKey!==old.operational_key))
+    return fail("CHECK_BEER_KEG_PRODUCT_AND_PRICES",422);
    if(managedIce){try{validateIceCharge(v);if(x.values.operationalKey)throw Error("ICE_CHARGE_MUST_BE_FINANCE_ONLY");}catch(e){return fail(e.message,422);}}
    let link={key:old.operational_key,target:old.operational_target};if(Object.hasOwn(x.values,"operationalKey"))try{link=resolveExtraLink(x.values.operationalKey,x.values.operationalKey?await financeExtraCatalog(db):[]);}catch(error){return fail(error.message);}
    const res=await db.prepare("UPDATE ops_finance_extras SET category=?,description=?,quantity=?,units=?,unit_cost_pence=?,unit_sale_pence=?,vat_basis_points=?,note=?,operational_key=?,operational_target=?,client_status='Draft',revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE id=? AND revision=? AND (?<>'Ice' OR id=? OR NOT EXISTS(SELECT 1 FROM ops_finance_extras WHERE id=? AND client_status<>'Rejected'))")
@@ -2292,3 +2334,4 @@ export async function reminderTaskPage(env,account,view,page,range){
  if(!result.ok)throw Error("REMINDER_TASK_SCOPE_UNAVAILABLE");
  return result.json();
 }
+

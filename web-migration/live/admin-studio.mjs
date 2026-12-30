@@ -1,3 +1,4 @@
+import {beerKegProducts,BEER_KEGS} from "./beer-keg-catalog.mjs";
 import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
@@ -413,7 +414,7 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
     const matches=planning?JSON.parse(planning.payload).warehouseMatches||{}:{};
     productAvailability=buildProductAvailability(current.rows,vendors,matches,planning?.revision||0);
    }
-   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,ingredientPriceDetails,productAvailability,priceSuppliers,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
+   return reply({ok:true,dataset,headers:masterHeaders(dataset,current.rows[0]||[]),ingredientNames,ingredientSKUs,ingredientPriceDetails,productAvailability,priceSuppliers,beerKegs:dataset==="ingredients"?beerKegProducts(current.rows):undefined,ingredientLabels:dataset==="recipe"?current.rows[1]:undefined,rows:current.rows.slice(dataset==="recipe"?2:1),rowStart:dataset==="recipe"?2:1,revision:current.revision,importedAt:current.importedAt});}
   if(method!=="PATCH"&&method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
   const body=await safeBody(request);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current.revision)return fail("REVISION_CONFLICT",409);
@@ -444,6 +445,12 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   if(body.matchingCreate!==undefined){
    if(dataset!=="ingredients"||action!=="add")return fail("INVALID_MATCHING_PRODUCT",422);
    try{body.values=matchingProductValues(current.rows,body.matchingCreate);}catch(e){return fail(e.message,422);}
+  }
+  if(body.beerKeg!==undefined){
+   if(dataset!=="ingredients"||action!=="add"||!BEER_KEGS.some(b=>b.name===body.beerKeg))return fail("INVALID_BEER_KEG",422);
+   const match=beerKegProducts(current.rows).find(b=>b.name===body.beerKeg);
+   if(match.status!=="Unlinked")return fail("BEER_KEG_ALREADY_EXISTS_OR_REQUIRES_REVIEW",409);
+   if(body.values?.item!==body.beerKeg||body.values?.category!=="Beer Keg"||String(body.values?.unit).toLowerCase()!=="keg"||Number(body.values?.unit_price)<=0||body.values?.price_basis!=="Single")return fail("CHECK_BEER_KEG_COST_AND_UNIT",422);
   }
   const locations=action==="add"?body.values:body.changes;
   if(dataset==="ingredients"&&locations&&Object.hasOwn(locations,PRODUCT_LOCATION_FIELD))
@@ -491,3 +498,4 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
   return fail("ADMIN_REQUEST_FAILED",500);
  }
 }
+

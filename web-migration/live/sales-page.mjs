@@ -698,9 +698,9 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
    edit(d,true);
   },'sub')
  }
- syncPicker=choices(menuPanel,d,d.menu,true,()=>{pickMedia();gallery();refreshMenu()},(title,category,price,menuSetup)=>{
+ syncPicker=choices(menuPanel,d,d.menu,true,()=>{pickMedia();gallery();refreshMenu()},(title,category,price,menuSetup,keg)=>{
   if(d.lines.some(l=>l.title===title))throw Error('Already in the package list');
-  d.lines.push({title,category,price,qty:1,extra:true,...(menuSetup?{menuSetup}:{})});dirty=true;redrawLines();summary();refreshMenu();previewMenu.parentElement.open=true;
+  d.lines.push({title,category,price,qty:keg?.qty||1,extra:true,...(menuSetup?{menuSetup}:{}),...(keg?{beerKegSku:keg.sku,beerKegVat:keg.vat}:{})});dirty=true;redrawLines();summary();refreshMenu();previewMenu.parentElement.open=true;
   alertUser('Optional extra added · '+title+' · '+gbp(price));
  });
  menuPanel.append(previewMenu.parentElement);
@@ -727,7 +727,8 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  reminderControls(main,d);
  const termsPanel=panel(main,'Terms & conditions');
  field(termsPanel,'Payment terms',d,'payment','area');
- field(termsPanel,'Contract terms, cancellation policy and exclusions',d,'terms','area');
+ const termsField=field(termsPanel,'Contract terms, cancellation policy and exclusions',d,'terms','area');
+ btn(termsPanel,'Insert standard cancellation policy',()=>{if((!proposalPolicy('Cancellation policy')||d.terms?.includes(proposalPolicy('Cancellation policy')))){alertUser('The standard cancellation policy is already included.');return}if(d.terms&&/cancellation/i.test(d.terms)&&!confirm('Existing terms mention cancellation. Append the standard policy for review?'))return;const next=withCancellationPolicy(d.terms);termsField.value=next;termsField.dispatchEvent(new Event('input',{bubbles:true}));dirty=true},'sub');
  const controls=el(main,'div',null,'actions'),sum=el(controls,'strong');
  let rateInfo,quotePanel,quoteValue,applyRate,rateId,liveAmount;
  function quote(){
@@ -1059,6 +1060,23 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
   selector?.addEventListener('change',showPackages);
   activate=()=>{}
  }
+ if(editing&&extra&&c.beerKegs?.length){
+  const kegPanel=panel(list,'Draught beer keg add-on');
+  p(kegPanel,'Minimum purchase: 3 kegs in total. Menu prices exclude applicable VAT. Set up the product cost and SKU in Products first.');
+  const available=c.beerKegs.filter(k=>k.status==='Ready');
+  if(!available.length)p(kegPanel,'No linked beer keg products are ready yet.');
+  else{
+   const v={sku:available[0].sku,qty:3,vat:''},r=grid(kegPanel);
+   field(r,'Beer keg · ex VAT',v,'sku','select',available.map(k=>[k.sku,k.name+' · '+gbp(k.salePence)]));
+   const qty=field(r,'Number of kegs',v,'qty','number');qty.min='1';qty.step='1';
+   field(r,'Applicable VAT',v,'vat','select',[['','Choose VAT'],['0','0%'],['500','5%'],['2000','20%']]);
+   btn(kegPanel,'Add optional beer keg',()=>{
+    const k=available.find(k=>k.sku===v.sku),vat=Number(v.vat);
+    if(!k||v.vat===''||!Number.isSafeInteger(v.qty)||v.qty<1||v.qty>10000)throw Error('Choose a keg, quantity and VAT rate.');
+    extra('Draught beer · '+k.name,'Drinks',Math.round(k.salePence*(10000+vat)/10000),null,{sku:k.sku,qty:v.qty,vat});
+   },'sub');
+  }
+ }
  if(editing&&extra){
   const suggestions=panel(list,'Suggest an optional add-on');
   const opts=[['Live chaat station','Food'],['Dessert station · Buffet','Food'],['Late-night snacks','Food'],['Welcome mocktails','Drinks'],...c.packages.map(p=>[p.name,'Drinks'])];
@@ -1229,7 +1247,7 @@ function renderCase(r,client,back){
   p(schedule,'For review only. The event quantities above remain unchanged.');
  }
  if(d.guests)p(schedule,'Guest count submitted for review · '+d.guests);
- const terms=panel(main,'Terms & cancellation');p(terms,d.terms||'Terms not entered');privacy(terms,d);
+ const terms=panel(main,'Terms & cancellation');for(const line of (d.terms||'Terms not entered').split('\n'))if(line.trim())p(terms,line);privacy(terms,d);
  price.before(terms);
  experience(d,r,hero,{Schedule:[info,itinerary,schedule],Gallery:[...main.querySelectorAll('.proposalPhotos')],Menu:[agreedMenu],Services:[arrangements]},controls);
  eventAgenda(hero,d,r,client,preview,act);
@@ -1494,3 +1512,4 @@ if(draftFrame)window.showDraft=(snapshot,read,revision)=>{
  draftRead=read;rev=revision;renderCase(structuredClone(snapshot),true,()=>{});
 };else start().catch(alertUser);
 `;
+

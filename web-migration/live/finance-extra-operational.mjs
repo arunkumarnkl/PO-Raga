@@ -1,3 +1,4 @@
+import {readBeerKegs} from "./beer-keg-catalog.mjs";
 import "./public/planning-engine.mjs";
 import {items as cclgItems} from "./public/cclg-rules.mjs";
 import {records,DISPLAY_CATEGORIES} from "./po-engine.mjs";
@@ -11,11 +12,15 @@ export async function financeExtraCatalog(db){
   yellowCatalog(db),
   db.prepare("SELECT item_id AS id,item_name AS name,zone,department,unit FROM ops_kitchen_items WHERE active=1 AND item_id NOT IN (SELECT source_kitchen_item_id FROM ops_blue_accessories WHERE source_kitchen_item_id IS NOT NULL)").all()
  ]);
+ const kegs=await readBeerKegs(db);
  const roles=E.STAFF.map(role=>({key:"staff:"+role,target:"Staffing",group:"Staff roles",name:role,unit:"Staff"}));
  const equipment=Object.entries(cclgItems).map(([id,[category,name]])=>({key:"cclg:"+id,target:["Linen","Furniture","Ice"].includes(category)?category:"CCLG",group:category,name,unit:category==="Ice"?"Bag":"Each"}));
  const products=records(JSON.parse(product?.payload||"[]")).filter(r=>r.id!=null&&r.item).filter(r=>!isUnitEquipmentProduct(r)&&!/garnish/i.test(String(r.category||""))).filter(r=>/water|juice|soft|mixer|wine|champagne|prosecco|beer|whisky|vodka|rum|gin|cognac|tequila|brandy|liqueur|appretif|puree|syrup/i.test(String(r.category||""))).map(r=>({key:"product:"+r.id,target:"Drinks",group:String(r.category||"Drinks"),name:String(r.item),unit:"Master order unit"}));
  const warehouse=[...blue.map(r=>({...r,zone:"YELLOW",department:r.category})),...(kitchen.results||[])].map(r=>({key:"warehouse:"+r.zone+":"+r.id,target:"Warehouse",group:r.zone+" · "+r.department,name:r.name,unit:r.unit}));
- return [...roles,...equipment,...products,...warehouse];
+ return [...roles,...equipment,...products.map(p=>{
+  const keg=kegs.find(k=>k.id&&p.key==="product:"+k.id);
+  return keg?.status==="Ready"?{...p,group:"Draught beer kegs",unit:"Keg",beerKeg:true,sku:keg.sku,unitCostPence:keg.costPence,unitSalePence:keg.salePence}:p;
+ }),...warehouse];
 }
 export const customExtraCategories=Object.freeze({Drinks:DISPLAY_CATEGORIES,CCLG:[...new Set(Object.values(cclgItems).map(x=>x[0]))].filter(x=>!["Linen","Furniture","Ice","Warehouse"].includes(x)),Linen:["Linen"],Furniture:["Furniture"],Ice:["Ice"],Warehouse:["BLUE","YELLOW","PURPLE","GREEN"]});
 export function resolveExtraLink(raw,catalog){
@@ -42,3 +47,4 @@ export function projectExtraDemand(rows){
 }
 
 export async function readOperationalExtras(db,eventId){const r=await db.prepare("SELECT id,operational_key,operational_target,description,quantity,units,client_status,revision FROM ops_finance_extras WHERE event_id=? AND operational_key<>\'\'").bind(eventId).all();return projectExtraDemand(r.results||[]);}
+

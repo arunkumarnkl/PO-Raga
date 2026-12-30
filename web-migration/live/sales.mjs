@@ -1,3 +1,5 @@
+import {policyList,validatePolicies,POLICY_SECTIONS} from "./policy-library.mjs";
+import {readBeerKegs,publicBeerKegs,validateBeerOrder} from "./beer-keg-catalog.mjs";
 import {allowPortal,newPortalPin,portalProof,portalInstructions} from './portal-access.mjs';
 import {website} from './website-cards.mjs';
 import {checkStudio,validateLibrary} from './pricing-studio.mjs';
@@ -84,7 +86,14 @@ export function clean(x,opts,profile){
   money(qty*price);
   return {title:str(l.title),category:str(l.category),description:str(l.description,4000),qty,price,...(basis?{basis}:{}),...(kind?{charge:kind}:{}),...(meal?{meal}:{})};
  }
- d.lines=list(x.lines).map(l=>({...charge(l,d.sessions),style:str(l.style),cuisine:str(l.cuisine),media:str(l.media,40),extra:l.extra===true}));
+ d.lines=list(x.lines).map(l=>{
+  const line={...charge(l,d.sessions),style:str(l.style),cuisine:str(l.cuisine),media:str(l.media,40),extra:l.extra===true};
+  if(l.beerKegSku!==undefined){
+   check(line.extra&&/^\d+$/.test(String(l.beerKegSku))&&[0,500,2000].includes(l.beerKegVat)&&line.qty>0&&line.qty<=10000,'Check the beer keg add-on');
+   line.beerKegSku=String(l.beerKegSku);line.beerKegVat=l.beerKegVat;
+  }
+  return line
+ });
  if(x.functions?.length){
   d.firstFunction=str(x.firstFunction,48);
   d.functions=list(x.functions,19).map(f=>{
@@ -104,7 +113,16 @@ export function clean(x,opts,profile){
  d.version=Number.isSafeInteger(x.version)?x.version:0;
  return d;
 }
+async function checkBeerKegLines(db,lines){
+ if(!lines.some(l=>l.beerKegSku))return;
+ const products=await readBeerKegs(db);
+ for(const line of lines.filter(l=>l.beerKegSku)){
+  const keg=products.find(k=>k.sku===line.beerKegSku&&k.status==='Ready');
+  check(keg&&line.title==='Draught beer · '+keg.name&&line.price===Math.round(keg.salePence*(10000+line.beerKegVat)/10000),'Beer keg product or price changed. Review the add-on.',409);
+ }
+}
 export function ready(d){
+ try{validateBeerOrder(d.lines)}catch(e){check(false,e.message)}
  if(!d.signature)check(d.title&&d.client,'Enter event title and client');
  if(!d.signature)check(!d.lines.some(l=>l.charge==='Waste management'&&!l.price),'Set the waste management price before sharing');
  if(!d.signature)check(d.sessions.every(m=>planningMeals.includes(m.name))&&(d.functions||[]).every(f=>planningMeals.includes(f.meal)),'Choose a Planning meal session from the list for every function before sharing');
@@ -235,11 +253,25 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const web=input=>website({db,sql,all,check,actor,admin,sales,x:input,now,str,catalogue,settings,key:live?env.WEBSITE_VAULT_KEY:null});
   if(['webCards','webSettings','webConfigure','webSave','webArchive'].includes(action)){
    check(!client&&pipeline&&sales,'Sales access required',403);
-   return res(await web(x))
+   return res({...await web(x),...(action==='webCards'&&!x.choices?{beerKegs:publicBeerKegs(await readBeerKegs(db)),beerPolicies:policyList((await settings(db)).config).filter(p=>p.enabled&&p.module==='Package cards'&&p.section==='Draught beer menu')}:{})})
   }
   if(action==='venuePhotos'){
    check(!client&&sales&&accountsEnabled,'Sales access required',403);
    return res({ok:true,photos:await all("SELECT g.id,g.venue,i.venue_id FROM sales_gallery g JOIN proposal_media_info i ON i.id=g.id WHERE i.archived=0 AND i.kind='image' AND g.course='Venue' ORDER BY g.id")});
+  }
+  if(action==='policySettings'||action==='savePolicies'){
+   check(admin&&!client,'Admin only',403);
+   const {version,config}=await settings(db);
+   if(action==='policySettings')return res({ok:true,version,policies:policyList(config),sections:POLICY_SECTIONS});
+   check(x.version===version,'Settings changed. Reload before saving.',409);
+   let policies;try{policies=validatePolicies(x.policies)}catch(e){check(false,e.message)}
+   config.policyLibrary=policies;
+   config.terms=policies.find(p=>p.id==='proposal-contract').text;
+   config.payment=policies.find(p=>p.id==='proposal-payment').text;
+   validate(config);
+   const result=await sql('INSERT OR IGNORE INTO sales_settings SELECT ?,?,?,? WHERE (SELECT coalesce(max(version),0) FROM sales_settings)=?',version+1,actor,now(),JSON.stringify(config),version).run();
+   check(result.meta.changes,'Settings changed. Reload before saving.',409);
+   return res({ok:true,version:version+1});
   }
   if(action==='settings'){
    check(admin,'Admin only',403);
@@ -248,6 +280,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    delete config.bundles;
    const old=(await settings(db)).config;
    if(old.bundles)config.bundles=old.bundles;
+   if(old.policyLibrary)config.policyLibrary=old.policyLibrary;
    const result=await sql('INSERT OR IGNORE INTO sales_settings SELECT ?,?,?,? WHERE (SELECT coalesce(max(version),0) FROM sales_settings)=?',x.version+1,actor,now(),JSON.stringify(config),x.version).run();
    check(result.meta.changes,'Settings changed. Reload before saving.',409);
    return res({ok:true});
@@ -421,7 +454,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    }
    const opts=sales?await options():{};
    const studio=sales?await settings(db):null;
-   if(studio&&!admin)delete studio.config.bundles;
+   if(studio){studio.config.policyLibrary=policyList(studio.config);if(!admin)delete studio.config.bundles;}
    const gallery=!sales?[]:accountsEnabled?await all("SELECT g.*,i.occasion,i.source,(SELECT count(*) FROM sales_activity WHERE kind='Film:'||g.id) AS opens,EXISTS(SELECT 1 FROM proposal_video_defaults WHERE media=g.id) AS preferred,i.venue_id,i.archived,i.focus,i.kind FROM sales_gallery g LEFT JOIN proposal_media_info i ON i.id=g.id ORDER BY g.rowid DESC"):await all('SELECT * FROM sales_gallery ORDER BY rowid DESC LIMIT 500');
    for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
    return res({ok:true,rows,inbox,pipeline,costing,canManageRates:!!supervisor,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
@@ -448,7 +481,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const limited=!client&&!sales&&!finance&&!director;
   if(action==='catalogue'&&(sales||client||reviewer)){
    const bundles=(await settings(db)).config.bundles||[];
-   return res({ok:true,...await catalogue(db,!client&&sales),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
+   return res({ok:true,...await catalogue(db,!client&&sales),...(!client&&sales?{beerKegs:publicBeerKegs(await readBeerKegs(db))}:{}),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
   }
   if(limited)check(['milestones','open','reviewChange','catalogue','media'].includes(action)&&canReview,'Review access only',403);
   if(action==='media'){
@@ -471,6 +504,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(!row){
    check(write&&action==='save'&&!x.id,'Not found',404);
    const data=clean(x.data,await options(),profile);
+   await checkBeerKegLines(db,data.lines);
    if(costing&&x.budget)data.staffBudget=budget(x.budget);
    if(x.data.milestones)data.milestones=cleanDates(x.data.milestones,data.date);
    const {paymentLink:link,layout}=(await settings(db)).config;
@@ -690,6 +724,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(action==='save'&&write){
    check(!d.signature,'Signed proposals are locked');
    const data=clean(x.data,await options(),row.owner===actor?profile:d.profile);
+   await checkBeerKegLines(db,data.lines);
    if(flow&&data.lead)data.lead.manager=data.profile?.display_name||'';
    const {paymentLink:link,layout}=(await settings(db)).config;
    if(layout)data.layout=layout;
@@ -969,3 +1004,4 @@ export function eventMenu(d,i){
  pendingNotes(d,i,mealInstructions);
  return {menus,drinks,...(mealInstructions.length?{mealInstructions}:{})}
 }
+

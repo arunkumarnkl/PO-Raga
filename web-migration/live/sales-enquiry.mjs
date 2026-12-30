@@ -1,11 +1,18 @@
 export const enquiryCode=String.raw`
+function proposalPolicy(section){
+ return (meta.studio?.config.policyLibrary||[]).filter(p=>p.enabled&&p.module==='Event proposals'&&p.section===section).map(p=>p.text).filter(Boolean).join("\n\n")
+}
+function withCancellationPolicy(terms){
+ const current=(terms||"").trim(),policy=proposalPolicy('Cancellation policy');
+ return !policy||current.includes(policy)?current:[current,policy].filter(Boolean).join("\n\n")
+}
 const importNonce=document.currentScript.nonce;
 const leadColumns=['originalStatus','received','typeId','referral','first','last','telephone','mobile','email','company','line1','line2','town','county','postcode','title','approx','guestNotes','date','allergens','budget','brief','preference','venue1','venue2','venueTown','venueCounty','venuePostcode','secondFirst','secondLast','secondPhone','secondMobile','secondEmail'];
 const sourceOptions=['Web lead','Phone call','Email','Social media','Referral','WhatsApp','Instagram','Facebook','Venue referral','Wedding exhibition','Walk-in','Excel / CSV','Other'];
 const todayUK=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
 function draft(){
  const c=meta.studio.config;
- return {terms:c.terms,payment:c.payment,intro:c.intro,version:meta.studio.version,client:'',title:'',type:meta.types[0],sessions:[{name:'Dinner',pax:0}],media:[],lines:[],schedule:[],lead:{received:todayUK(),status:'Enquiry',manager:meta.pipeline?'':meta.profile?.display_name||''}}
+ return {terms:withCancellationPolicy(proposalPolicy('Contract terms')||c.terms),payment:proposalPolicy('Payment terms')||c.payment,intro:c.intro,version:meta.studio.version,client:'',title:'',type:meta.types[0],sessions:[{name:'Dinner',pax:0}],media:[],lines:[],schedule:[],lead:{received:todayUK(),status:'Enquiry',manager:meta.pipeline?'':meta.profile?.display_name||''}}
 }
 function readDate(v,epoch){
  if(!v)return '';
@@ -122,4 +129,5 @@ function companyCard(root,b){
  p(card,[b.address,[b.phone,b.email,b.website].filter(Boolean).join(' · '),[b.registration&&'Company '+b.registration,b.vat&&'VAT '+b.vat].filter(Boolean).join(' · ')].filter(Boolean).join('\n'))
 }
 `;
+
 

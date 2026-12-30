@@ -37,12 +37,13 @@ export function installSales({call,profile,show,root}){
  admin.querySelector('span').textContent='Administration';admin.before(resources,finance);
  const library=async tab=>(await import('./library-ui.mjs')).openLibrary(call,false,tab);
  const websiteLink=button(admin,'Website integration',()=>go('Website integration'),'salesChild');
+ const policyLink=button(admin,'Policy settings',()=>go('Policy settings'),'salesChild');
  const images=button(resources,'Image Library',()=>library('media'),'salesChild'),templates=button(admin,'Email templates',()=>library('mail'),'salesChild');
  function sync(){
   const p=profile(),access=p?.proposalAccess&&!p.mustReset;
   group.hidden=!access&&!p?.tastingAccess;heading.hidden=!access;
   for(const v of links.values())if(v.classList.contains('salesChild'))v.hidden=!access;
-  websiteLink.hidden=images.hidden=templates.hidden=p?.role!=='Admin'||p.mustReset;
+  websiteLink.hidden=policyLink.hidden=images.hidden=templates.hidden=p?.role!=='Admin'||p.mustReset;
   if(!images.hidden)resources.hidden=admin.hidden=false
  }
  new MutationObserver(sync).observe(anchor,{attributes:true,attributeFilter:['hidden']});sync();
@@ -97,6 +98,10 @@ export function installSales({call,profile,show,root}){
    const {rows,staff,actor,assign,manage,admin,sales}=data;
    links.get('Package cards').hidden=!sales;
    for(const b of tabs.children)if(b.textContent==='Package cards')b.hidden=!sales;
+   if(page==='Policy settings'){
+    if(!admin)throw Error('Admin only');
+    return await policyPanel({panel:add(root,'section','','webPanel'),api,go})
+   }
    if(page==='Website integration'||page==='Package cards'){
     if(!sales||page==='Website integration'&&!admin)throw Error('Access denied');
     const panel=add(root,'section','','webPanel');
@@ -429,13 +434,25 @@ export async function webPanel({panel,api,admin,profile,go,page,startLead}){
   for(const h of history)add(box,'p',new Date(h.stamp).toLocaleString('en-GB')+' · '+h.editor+' · '+h.label);
   return
  }
- banner.textContent='Internal preview · website publishing off';
+ banner.textContent='Sales preview · website publishing off';
+ const guide=add(panel,'div','','webPaper');
+ add(guide,'h3','What are package cards?');
+ add(guide,'p','Create reusable, branded previews of food and drinks packages for Sales. Choose an existing package or dishes, add a photo and description, then approve the card internally. Approved cards can start an enquiry.');
+ add(guide,'p','Cards do not change the source package or publish to the website. Website credentials are managed separately under Administration → Website integration.');
  const state=await api('webCards');
+ const beer=add(panel,'article','','webPaper');
+ add(beer,'small','R A G A S A A N   /   DRINKS');
+ add(beer,'h3','Draught Beer Keg Package');
+ for(const policy of state.beerPolicies||[])add(beer,'p',policy.text);
+ for(const k of state.beerKegs||[])add(beer,'p',k.name+' · '+cash(k.salePence)+' / keg');
+ button(beer,'Print / Save beer menu PDF',()=>{
+  const copy=beer.cloneNode(true);copy.querySelectorAll('button').forEach(b=>b.remove());copy.id='webPrint';document.body.append(copy);
+  try{window.print()}finally{copy.remove()}
+ });
  const filter=field(bar,'Show',['All','Food','Drinks']);
  if(admin){
   button(bar,'New food card',()=>edit({kind:'Food'}),'active');
   button(bar,'New drinks card',()=>edit({kind:'Drinks'}),'active');
-  button(bar,'Website settings',()=>go('Website integration'))
  }
  const gallery=add(panel,'div','','webGallery');filter.onchange=draw;draw();
  function draw(){
@@ -472,7 +489,7 @@ export async function webPanel({panel,api,admin,profile,go,page,startLead}){
     try{window.print()}finally{copy.remove()}
    })
   }
-  if(!gallery.children.length)add(gallery,'p','No cards in this view.')
+  if(!gallery.children.length)add(gallery,'p','No cards in this view. Create a food or drinks card to begin.')
  }
  async function edit(c){
   const [cat,init]=await Promise.all([api('catalogue'),api('list')]);
@@ -508,4 +525,41 @@ export async function webPanel({panel,api,admin,profile,go,page,startLead}){
   },status==='Approved'?'active':'');
   button(box,'Cancel',()=>go(page))
  }
+}
+
+
+async function policyPanel({panel,api,go}){
+ const {version,policies,sections}=await api('policySettings');
+ if(!panel.isConnected)return;
+ const rows=structuredClone(policies),list=add(panel,'div');
+ add(panel,'p','Manage client-facing policy text and choose where it appears. Existing saved or signed proposals retain their terms.');
+ add(panel,'p','The supplied cancellation bands leave exactly 240 days unspecified. Review that boundary before using the policy for a cancellation.');
+ const actions=add(panel,'div','','shTop');
+ const mark=()=>{panel.dataset.webDirty='yes'};
+ function draw(){
+  list.replaceChildren();
+  for(const row of rows){
+   const card=add(list,'section','','webPaper'),g=add(card,'div','','shFields');
+   add(card,'small',row.module+' → '+row.section);
+   const title=field(g,'Policy name','text',row.title);title.oninput=()=>{row.title=title.value;mark()};
+   const builtin=['proposal-contract','proposal-cancellation','proposal-payment','beer-keg-terms'].includes(row.id);
+   const dest=field(g,'Module / section',sections.map(([m,s])=>[m+'|'+s,m+' → '+s]),row.module+'|'+row.section);
+   dest.disabled=builtin;dest.onchange=()=>{[row.module,row.section]=dest.value.split('|');mark()};
+   const text=field(card,'Policy text','area',row.text);text.maxLength=row.id==='proposal-contract'?18000:row.id==='proposal-payment'?5000:12000;text.oninput=()=>{row.text=text.value;mark()};
+   const enabled=field(card,'Enabled','checkbox');enabled.checked=row.enabled;
+   enabled.disabled=['proposal-contract','proposal-payment'].includes(row.id);
+   enabled.onchange=()=>{row.enabled=enabled.checked;mark()};
+   if(!builtin)button(card,'Remove policy',()=>{if(confirm('Remove this policy?')){rows.splice(rows.indexOf(row),1);mark();draw()}});
+  }
+ }
+ button(actions,'Add policy',()=>{
+  const [module,section]=sections[0];
+  rows.push({id:crypto.randomUUID(),module,section,title:'New policy',text:'',enabled:true});mark();draw()
+ });
+ const status=add(panel,'p');status.setAttribute('role','status');
+ button(actions,'Save policies',async()=>{
+  try{await api('savePolicies',{version,policies:rows});delete panel.dataset.webDirty;await go('Policy settings')}
+  catch(e){status.textContent=e.message;throw e}
+ },'active');
+ draw()
 }

@@ -1182,7 +1182,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function extraChargePanel(){
   if(state.extrasRestricted)return '<p role="status">Extra charges are unavailable for this read-only view.</p>';
   const editable=!!state.sheet?.source;
-  const header='<header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions"><span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>';
+  const header='<header class="ops-event-section-head"><h3>Extra charges / Post-contract extras</h3><div class="ops-section-release-actions">'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="proposal-beer-kegs">Review proposal beer add-ons</button>':"")+'<span data-extra-release-status>'+esc(state.extraRelease?.status||"Not released")+'</span>'+(state.extraRelease?.canRelease?'<button type="button" data-ops-action="release-extra-charges"'+(state.extraRelease.status==="Released to Finance"?" disabled":"")+'>Complete &amp; Release</button>':"")+'</div></header>';
   if(!editable)return '<section class="ops-work-panel" data-extra-charge-panel>'+header+extrasTable()+'</section>';
   const ice=state.extras.find(x=>x.iceChargeManaged),otherIce=state.extras.some(x=>x.category==="Ice"&&!x.iceChargeManaged&&x.client_status!=="Rejected");
   const icePanel='<details class="ops-work-panel"><summary>Ice · Co-Ordinator charging decision</summary><p>Use Ice PO for bag quantities and routing. Only add a charge where it is outside the agreed package or contract. Quote one fixed charge for unlimited ice including delivery. Bag quantities, ice types, transport and supplier costs remain internal. This finance-only entry creates no extra stock demand.</p>'+(ice?'<p>'+esc(ice.description+" · "+cash(ice.unit_sale_pence)+" ex VAT · "+ice.client_status)+'</p>'+(["Draft","Sent"].includes(ice.client_status)&&ice.billing_status==="Unbilled"?'<form data-ops-form="ice-confirm"><label>Client agreement / authority reference <input name="evidence" required maxlength="500" placeholder="Email, agreed contract or authority reference"></label><button type="submit">Confirm agreed ice charge</button></form>':'<p>Confirmed or historical charge — amendments require Finance review.</p>'):otherIce?'<p>Existing ice extra found. Review it before creating any additional charge.</p>':'<form data-ops-form="ice-charge"><label>Estimated cost ex VAT £ <input name="cost" type="number" min="0" step=".01" required value="0"></label><label>Client charge ex VAT £ <input name="sale" type="number" min=".01" step=".01" required></label><label>VAT <select name="vat">'+[2000,500,0].map(t=>opt(String(t),t/100+"%","2000")).join("")+'</select></label><button type="submit">Save ice charge draft</button></form>')+'</details>';
@@ -2293,6 +2293,12 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    custom.innerHTML=opt("","Choose item category","")+(state.customCategories?.[target]||[]).map(v=>opt(v,v,"")).join("");
    const item=(state.extraCatalog||[]).find(x=>x.key===t.value);
    if(item)t.form.elements.description.value=item.name;
+   if(item?.beerKeg){
+    t.form.elements.cost.value=(item.unitCostPence/100).toFixed(2);
+    t.form.elements.sale.value=(item.unitSalePence/100).toFixed(2);
+    t.form.elements.units.value="1";
+    t.form.elements.note.value="Draught Beer Keg Package · SKU "+item.sku+" · Minimum purchase 3 kegs · Prices exclude applicable VAT.";
+   }
    if(item||selected)t.form.elements.category.value=({Staffing:"Staff",Warehouse:"Equipment"})[target]||target;
    return;
   }
@@ -2704,6 +2710,28 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     if(a==="remove-extra-row"){const row=b.closest("[data-extra-row]");if(row?.dataset.extraRow.startsWith("new-"))row.remove();}
     else{const tbody=form.querySelector("tbody");if(!tbody)return;tbody.querySelector('tr:not([data-extra-row])')?.remove();tbody.insertAdjacentHTML("beforeend",extraRow(null,a==="add-extra-guests"?"Guests":"Other"));updateExtraRow(tbody.lastElementChild);}
     return;
+   }
+   if(a==="proposal-beer-kegs"){
+    const id=state.eventId,root=host(),profile=getProfile();
+    const grid=root.querySelector('[data-ops-form="extras-grid"]');
+    if(grid&&extraEdits(grid).length)throw Error("Save Extras before reviewing proposal add-ons.");
+    const result=await call("/api/ops/finance/beer-keg-proposal?eventId="+encodeURIComponent(id));
+    if(state.eventId!==id||root!==host()||profile!==getProfile())return;
+    const dialog=document.createElement("dialog");dialog.className="sheet-history";
+    const title=document.createElement("h2");title.textContent="Proposal beer add-ons";dialog.append(title);
+    const note=document.createElement("p");note.textContent="Requested items are added as Finance drafts for review. Client acceptance and billing remain separate.";dialog.append(note);
+    if(!result.items.length){const empty=document.createElement("p");empty.textContent="No new linked proposal beer requests are available.";dialog.append(empty);}
+    for(const item of result.items){
+     const button=document.createElement("button");button.type="button";button.textContent=item.name+" · "+item.quantity+" kegs · £"+(item.salePence/100).toFixed(2)+" each ex VAT · Add draft";
+     button.onclick=async()=>{button.disabled=true;try{
+      await call("/api/ops/finance/beer-keg-proposal","POST",{eventId:id,index:item.index,proposalRevision:result.proposalRevision,confirm:true});
+      button.textContent="Added as draft";
+      if(state.eventId===id&&root===host()&&profile===getProfile()){await loadExtras();if(root===host()){const panel=root.querySelector("[data-extra-charge-panel]");if(panel)panel.outerHTML=extraChargePanel();syncFinanceExtraOptions(root);}}
+     }catch(e){button.disabled=false;say(e.message,true)}};
+     dialog.append(button);
+    }
+    const close=document.createElement("button");close.textContent="Close";close.type="button";close.onclick=()=>dialog.close();dialog.append(close);
+    dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();return;
    }
    if(a==="release-extra-charges"){
     if(busy)return;
@@ -3905,3 +3933,4 @@ export function sheetFloorArrival(staffing,event){
  if(!Array.isArray(staffing?.rows))return firstFloorArrival(event||{});
  return firstFloorArrival({waiterShifts:staffing.rows.filter(row=>row.role==='Floor Staff'&&!row.suggestedTiming&&Number(row.count)>0)});
 }
+

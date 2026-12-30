@@ -139,6 +139,20 @@ export function renderProductCatalog({m,container,query,toolbar,mayAdd,mayEdit,m
   category.value="";filter.value="";page.index=0;chosen.clear();render();
  }
  container.insertBefore(catalogueTabs,productTools);
+ if(m.beerKegs){
+  const menu=element("details");menu.className="product-editor-strip";
+  menu.append(element("summary","Draught beer kegs · product setup"),
+   element("p","Selling prices exclude VAT. Enter the actual cost and keg size in Products. Existing matches retain their SKU."));
+  for(const keg of m.beerKegs){
+   const row=element("div"),label=element("span",keg.name+" · £"+(keg.salePence/100).toFixed(2)+" sale · "+keg.status+(keg.sku?" · SKU "+keg.sku:""));
+   row.append(label);
+   if(keg.id&&mayEdit){const index=m.rows.findIndex(r=>sku(product(m,r).id)===keg.id);if(index>=0)row.append(action("Review product",()=>edit(index)));}
+   else if(keg.status==="Unlinked"&&mayAdd)row.append(action("Add product",()=>add({beerKeg:keg.name})));
+   menu.append(row);
+  }
+  container.insertBefore(menu,productTools);
+ }
+
  // All physical products use the single "+ Add product" action from the master toolbar.
  // Category, variety, supplier/warehouse availability and pack size are data fields.
  
@@ -450,6 +464,8 @@ export function productPreset(seed={}){
  // A neutral form for every product; never infer a category or product variant from a shortcut.
  const base={"Bottle Size":1,Yield:1,unit:"Each","case size":1,unit_price:0,price_basis:"Single"};
  const ref=seed.ref;
+ if(seed.beerKeg)return {...base,item:seed.beerKeg,category:"Beer Keg",unit:"Keg","Bottle Size":"",unit_price:"",price_basis:"Single"};
  return ref?{...base,item:ref.item,category:ref.category,"Bottle Size":ref.size,unit:ref.unit,
   Yield:ref.size,"case size":ref.pack,price_basis:ref.pack>1?"Pack":"Single"}:base;
 }
+
