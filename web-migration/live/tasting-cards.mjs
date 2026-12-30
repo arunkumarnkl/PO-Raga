@@ -13,10 +13,30 @@ const sections={
  'Dessert':['Mohanthal','Shrikhand']
  },
  Express:{
- 'Starters':['Aloo Tikki Ragda Chaat','Murgh Hariyali Tikka','Vegetable Bullet Kebab','Paneer Roll'],
- 'Main Course':['Murgh Makhni','Paneer Karahi','Daal Bukhara','Pulao Rice'],
- 'Dessert':['Shrikhand']
+ 'Starters & bowls':['Delhi Meets Lucknow, Onion Kachori & Lamb Keema','Char-grilled Chicken Tikka, Avocado, Mint Crema & Chilli Bowl','Raga Chicken','Bukhara Lamb Chops','Fish Amritsari with Chunky Peri Peri Fries and Chilly Garlic Mayo','Chowpatty Elote: Corn, Chaat Masala, Lime, Cotija & Chilli','Aloo Papdi with Spiced Fried Potatoes, Greek Yoghurt, Tomato Salsa, Tamarind and Crushed Aloo Bhujia','Pucka Platter','Gobi Manchurian with Spring Onions'],
+ 'Main Course':['Butter Chicken','Changezi Chicken','Lamb Chilli Masala','Railway Lamb Kashmiri','Prawn Manchurian','Daal Makhani','Bhindi Karela Aloo','Palak Gulati Cholley','Tinda Masala','Pulao Rice','Nan']
  }
+};
+// Photos extracted from the supplied Food trial menu document, in document order.
+const expressPhotos={
+ 'Delhi Meets Lucknow, Onion Kachori & Lamb Keema':1,
+ 'Char-grilled Chicken Tikka, Avocado, Mint Crema & Chilli Bowl':2,
+ 'Bukhara Lamb Chops':3,
+ 'Fish Amritsari with Chunky Peri Peri Fries and Chilly Garlic Mayo':4,
+ 'Chowpatty Elote: Corn, Chaat Masala, Lime, Cotija & Chilli':5,
+ 'Aloo Papdi with Spiced Fried Potatoes, Greek Yoghurt, Tomato Salsa, Tamarind and Crushed Aloo Bhujia':6,
+ 'Pucka Platter':7,'Gobi Manchurian with Spring Onions':8,'Butter Chicken':9,
+ 'Lamb Chilli Masala':10,'Railway Lamb Kashmiri':11,'Prawn Manchurian':12,
+ 'Daal Makhani':13,'Bhindi Karela Aloo':14,'Palak Gulati Cholley':15,
+ 'Tinda Masala':16,'Pulao Rice':17,'Nan':18
+};
+const expressAliases={
+ 'Delhi Meets Lucknow, Onion Kachori & Lamb Keema':'Delhi Meets Lucknow',
+ 'Char-grilled Chicken Tikka, Avocado, Mint Crema & Chilli Bowl':'Char Grilled Chicken Tikka',
+ 'Fish Amritsari with Chunky Peri Peri Fries and Chilly Garlic Mayo':'Fish Amritsari',
+ 'Chowpatty Elote: Corn, Chaat Masala, Lime, Cotija & Chilli':'Chowpatty Elote',
+ 'Aloo Papdi with Spiced Fried Potatoes, Greek Yoghurt, Tomato Salsa, Tamarind and Crushed Aloo Bhujia':'Aloo Papdi Chaat',
+ 'Gobi Manchurian with Spring Onions':'Gobi Manchurian'
 };
 const normalize=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export async function tastingCards(db){
@@ -24,11 +44,13 @@ export async function tastingCards(db){
  const byName=new Map();
  for(const d of results){const k=normalize(d.name);byName.set(k,[...(byName.get(k)||[]),d]);}
  return Object.entries(sections).map(([name,groups])=>({
-  id:'tasting-'+name.toLowerCase(),title:name+' Tasting Menu',menuType:'Tasting',suggested:name==='Express',
+  id:'tasting-'+name.toLowerCase(),title:name+' Tasting Menu',menuType:'Tasting',suggested:false,
   dishes:Object.entries(groups).flatMap(([section,items])=>items.map(name=>{
-   const matches=byName.get(normalize(name))||[],d=matches.length===1?matches[0]:null;
+   const exact=byName.get(normalize(name))||[];
+   const matches=exact.length?exact:groups===sections.Express&&expressAliases[name]?(byName.get(normalize(expressAliases[name]))||[]):[];
+   const d=matches.length===1?matches[0]:null;
    let data={};try{data=JSON.parse(d?.data_json||'{}')}catch{}
-   return {name:d?.name||name,section,dishId:d?.id||null,matchStatus:d?'Exact Match':'Review required',
+   return {name:groups===sections.Express?name:d?.name||name,section,photo:groups===sections.Express?expressPhotos[name]||null:null,dishId:d?.id||null,matchStatus:d?'Exact Match':'Review required',
     allergens:d?(data.allergens||[]):[],mayContain:d?(data.mayContain||[]):[],dietaryType:d?data.dietaryType:null};
   }))
  }));
