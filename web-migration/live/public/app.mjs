@@ -1,3 +1,5 @@
+import {organizeHubNavigation} from './hub-navigation.mjs';
+import {mountTastingMenuLibrary} from './tasting-menu-library.mjs';
 import {mountEventSelector} from './event-search.mjs';
 import {eventSearch} from './event-search.mjs';
 import {installEventClock} from "./staffing-summary.mjs";
@@ -118,7 +120,7 @@ const purchaseTabs=[
  ["po-history-open","Saved POs"]
 ];
 const menuTabs=[
- ["open-food-recipes","Food Menu"],
+ ["open-tasting-menus","Tasting Menu"],["open-food-recipes","Food Menu"],
  ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["indian","Indian Drinks"],["other","Other Drinks"],["open-beer-keg-menu","Beer Keg Menu"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"]
 ];
 const resourceTabs=[["ops-products-link","Products"],["ops-suppliers-link","Suppliers"],["open-staff-profiles","Staff profiles"],["open-resource-team","Ragasaan Team"],["open-venues","Venue profiles"]];
@@ -171,6 +173,7 @@ const workspaceRoutes=new Map([
  ["planning-workspace",{button:"open-planning",module:"planning"}],
  ["po-workspace",{button:"open-po",module:"orders"}],
  ["po-history",{button:"po-history-open",module:"history"}],
+ ["tasting-menu-workspace",{button:"open-tasting-menus",module:"menuGroup"}],
  ["recipe-catalogue",{button:"open-recipes",module:"recipes"}],
  ["admin-studio",{button:"open-admin-studio",module:"admin"}],
  ["menu-workspace",{button:"open-menu-studio",module:"menu"}],
@@ -619,6 +622,7 @@ $("event-context-trigger").onclick=()=>{
  for(const [task,label,id] of [["event","Event Sheet","open-ops-event-sheet"],["print","Menu Studio","open-menu-studio"]]){
   if(!$(id).hidden)add(label,()=>openSelectedEventTask(task,e));
  }
+ if(account.tastingAccess)add("Food tasting",()=>{eventWorkspaceReturnId=e.id;return salesHub.go("Food tastings",{key:"e:"+e.id});});
  for(const [task,label] of [["drinks-po","Drinks PO"],["cclg","CCLG PO"],["linen","Linen PO"],["furniture","Furniture PO"],["ice","Ice PO"],["staffing","Staffing"],["kitchen","Kitchen"],["dispatch","UNIT Prep & Dispatch"],["finance","Finance"],["packages","Drinks packages"]]){
   if(eventWorkspaceTaskAllowed(task,e))add(label,()=>eventWorkspaceTask(task,e));
  }
@@ -659,8 +663,9 @@ async function returnToSelectedPlanningEvent(){
 }
 async function showProfile(profile){
  if(!Object.hasOwn(profile,"planningOnly")){try{profile={...profile,...await call("/api/auth/me")};}catch{}}
- if(!profile.mustReset)installTableLayouts();if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
+ if(!profile.mustReset)installTableLayouts();if(warehouseAlertProfile!==profile)resetWarehouseAlert();signedIn=profile;document.dispatchEvent(new Event("raga-hub-profile"));$("open-tasting-menus").hidden=!!profile.mustReset;const label=profile.username+" · "+(profile.generalManager?"General Manager":profile.policyRole==="Kitchen"?"Kitchen":profile.finance?"Finance":profile.role==="Admin"?"Operations Manager":profile.role==="Bartenders"?"Bar Staff":profile.planningRole==="GM"?"Director":"Co-Ordinator");
  if($("studio-library"))$("studio-library").hidden=profile.role!=="Admin";
+ $("open-tasting-menus").hidden=!!profile.mustReset;
  $("who").textContent=label;salesHub?.sync();
  if(profile.tastingAccess){
   const link=document.createElement('a');link.href='/api/tastings';link.textContent='Food tastings';$("who").append(" · ",link);
@@ -707,7 +712,7 @@ async function showProfile(profile){
  for(const link of document.querySelectorAll("[data-operations-link]"))link.hidden=profile.role!=="Admin";
  const adminOps=profile.role==="Admin"||profile.policyRole==="Admin";
  const purchaseEnabled=can(profile,"orders");
- const menuEnabled=can(profile,"menuMaster")||can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||can(profile,"menuAdmin","view")||basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin);
+ const menuEnabled=!profile.mustReset||can(profile,"menuMaster")||can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||can(profile,"menuAdmin","view")||basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin);
  $("open-purchase-group").hidden=!purchaseEnabled;
  $("open-menu-group").hidden=!menuEnabled;
  $("open-food-recipes").hidden=!can(profile,"recipeBook");
@@ -978,8 +983,15 @@ $("open-purchase-group").addEventListener("click",()=>{
 });
 $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
- const target=[lastMenuTab,"open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-recipe-book","open-menu-studio"].find(availableTab);
+ const target=[lastMenuTab,"open-tasting-menus","open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-recipe-book","open-menu-studio"].find(availableTab);
  if(target)$(target).click();
+});
+$("open-tasting-menus").addEventListener("click",async()=>{
+  if(!signedIn||signedIn.mustReset)return;
+  drinksPackages.close();showTool("tasting-menu-workspace");lastMenuTab="open-tasting-menus";showWorkspaceTabs("menu",lastMenuTab);
+  const root=$("tasting-menu-workspace"),account=signedIn;
+  await mountTastingMenuLibrary({root,call,active:()=>!root.hidden&&signedIn===account,
+   openRecipe:can(account,"recipeBook")?(dish)=>{ $("open-food-recipes").click();const filter=$("food-recipe-filter");filter.value=dish;filter.dispatchEvent(new Event("input")); }:null});
 });
 $("open-food-recipes").addEventListener("click",async()=>{
  if(!can(signedIn,"recipeBook"))return;
@@ -1479,3 +1491,5 @@ async function takeawayPage(week,zone){
  }
  try{await list()}catch(e){leave();say(e.message)}
 }
+
+organizeHubNavigation({getProfile:()=>signedIn});
