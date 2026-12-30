@@ -231,7 +231,7 @@ function card(b,detail=false){
  return '<article'+(detail?'':' data-act="details" data-val="'+esc(b.id)+'"')+'><div class="label">Ragasaan　 /　 '+esc(b.type)+' tasting '+chip(cuisine)+'</div>'+
  '<div class="summary"><strong>'+esc(b.title)+'</strong><div>'+date(b.date)+' · '+esc(b.venue||'Venue to confirm')+'</div>'+
  '<span>Tasting　'+date(b.slot)+' · '+time(b.slot)+' · Table '+b.table+' · '+b.guests+' guests</span>'+(client?'':'<span>Planner / Sales　'+esc(b.team||'Unassigned')+'</span>')+'</div>'+
- '<div class="label">Chosen menu</div>'+menuBoxes(b.menu)+'<div class="label">Additional dishes & notes</div><pre>'+esc(b.notes||'—')+'</pre><footer>'+state(b)+(detail?'':button('details',b.editable?'Manage booking':'View booking',b.id))+'</footer></article>';
+ '<div class="label">Chosen menu</div>'+menuBoxes(b.tastingMenu||b.menu)+'<div class="label">Additional dishes & notes</div><pre>'+esc(b.notes||'—')+'</pre><footer>'+state(b)+(detail?'':button('details',b.editable?'Manage booking':'View booking',b.id))+'</footer></article>';
 }
 let view='Week',cursor,person='',period=null;
 const teamNames=b=>(b.team||'Unassigned').split(' · ').map(n=>n.trim()).filter(Boolean);
@@ -375,7 +375,7 @@ function render(){
  '<div class="list'+(data.rights.export||data.rights.print?'':' noExport')+'" '+(list?'':'style="display:none"')+'>'+shown.sort((a,b)=>a.slot.localeCompare(b.slot)||a.table-b.table).map(b=>card(b)).join('')+'</div>';
  if(t&&!client&&data.tastingCards?.length){
   const cardButton=document.createElement('div');cardButton.className='panel flex';
-  cardButton.innerHTML=button('tastingCards','View tasting menu cards');
+  cardButton.innerHTML=button('tastingCards','Tasting Menu');
   if(!client&&data.staff&&t.rights.request)cardButton.innerHTML+=button('invite',t.bookingEnabled?'Disable client booking':'Enable client booking','','primary');
   if(client&&!t.bookingEnabled)cardButton.textContent='Your coordinator or sales team has not enabled tasting booking yet.';
   main.prepend(cardButton);
@@ -383,7 +383,7 @@ function render(){
  if(client&&t&&!t.bookingEnabled){
   const notice=document.createElement('p');notice.className='panel';notice.textContent='Your coordinator or sales team has not enabled tasting booking yet.';main.prepend(notice);
  }
- if(client&&t&&t.bookingEnabled&&data.tastingCards?.length){
+ if(client&&t&&data.tastingCards?.length){
   const cards=document.createElement('div');cards.className='panel';cards.innerHTML=button('tastingCards','View tasting menu cards');main.prepend(cards);
  }
  if(!client&&$('#event'))attachEventSearch($('#event'),data.sources);
@@ -591,7 +591,7 @@ function edit(slot,moving=false){
  (schedulePicker||'<label>Session<select required name="slot"><option value="">Select date and time</option>'+choices.map(s=>'<option value="'+s.slot+'" '+(s.slot===(slot||b?.slot)?'selected':'')+'>'+date(s.slot)+' · '+time(s.slot)+' · '+esc(s.cuisine)+(s.slot===b?.slot?' · Current booking':'')+'</option>').join('')+'</select></label>')+
  (!choices.length?'<p>No open sessions. Contact the team.</p>':'')+
  '<div class="flex"><label>Guests<input type="number" name="guests" required min="1" max="'+Math.max(...data.config.tables)+'" value="'+(b?.guests||2)+'"></label><div id="chosenCuisine"></div></div>'+
- '<label>Tasting menu card<select name="cardId" id="tastingCard"><option value="">Use event menu</option></select></label>'+
+ (!client?'<label>Tasting menu card<select name="cardId" id="tastingCard"><option value="">Use event menu</option></select></label>':'')+
  '<label>Requested cuisine<input name="requestedCuisine" maxlength="100" list="suggestions" value="'+esc(b?.cuisine||'')+'" placeholder="Leave blank for the day’s cuisine"></label>'+
  '<datalist id="suggestions">'+opts(data.config.tags)+'</datalist><p>Any cuisine is welcome. Operations reviews every request. '+(b?'Your current booking stays in place until approval.':'Tables are allocated on approval.')+'</p>'+
  '<details open><summary>Menu from proposal / event sheet</summary>'+menuBoxes(t.menu)+'</details><label>Additional dishes & tasting notes<textarea rows="3" maxlength="3000" name="notes">'+esc(b?.notes)+'</textarea></label>'+
