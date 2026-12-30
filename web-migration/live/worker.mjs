@@ -1,3 +1,4 @@
+import expressImages from './express-images.mjs';
 import {tableLayouts} from "./table-layouts.mjs";
 import {takeaway,takeawayAccess} from './takeaway.mjs';
 import {unsubscribe} from './promotions.mjs';
@@ -572,6 +573,12 @@ export default {
  },
  async fetch(request,env){
  const url=new URL(request.url),path=url.pathname;
+ const photo=/^\/tasting-photo\/(\d{1,2})$/.exec(path);
+ if(photo){
+  const image=expressImages[photo[1]];
+  if(request.method!=='GET'||!image||!proposalsAvailable(url.origin,env))return new Response('Not found',{status:404});
+  return new Response(Uint8Array.from(atob(image.split(',')[1]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
+ }
  if(path.startsWith('/unsubscribe/'))return unsubscribe(request,env,path.slice(13));
  if(path.startsWith('/proposal-library/'))return new Response('Not found',{status:404});
  if(path==='/tasting'&&request.method==='GET'&&proposalsAvailable(url.origin,env))return tastingPage();
