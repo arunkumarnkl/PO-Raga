@@ -77,7 +77,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
   if(!client&&!staff){sources.length=0;t=null;}
   for(const source of sources){
    source.rights=rightsFor(source);
-   source.bookingEnabled=state.get('invite:'+(source.alias||source.key))?.enabled===true;
+   source.bookingEnabled=(state.get('invite:'+source.key)||state.get('invite:'+source.alias))?.enabled===true;
    if(!source.rights.deposit)source.charge=false;
    if(!source.rights.remind)source.email='';
   }
@@ -109,7 +109,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
   if(x.op==='invite'){
    requireThat(!client&&staff&&t&&t.rights.request,'Only the responsible coordinator or sales team can enable booking.');
    requireThat(typeof x.enabled==='boolean');
-   return await save('invite:'+(t.alias||t.key),{enabled:x.enabled});
+   return await save('invite:'+t.key,{enabled:x.enabled});
   }
   if(x.op==='access'){
    requireThat(manage,'Only a Director or Admin can manage tasting access.');
