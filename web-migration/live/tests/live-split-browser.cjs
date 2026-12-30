@@ -1038,6 +1038,17 @@ async function verify(){
   assert.equal(await $("#dashboard-home").isVisible(),true,"Dashboard is the post-login home");
   assert.equal(await $("#planning-workspace").isVisible(),false,"Weekly Planning is a separate workspace");
   assert.equal(await $(".ops-side-nav").isVisible(),true,"Unified module navigation should be visible");
+  await page.locator('[data-home-tool="account"]').click();
+  await page.locator("#raga-account-dialog[open]").waitFor();
+  assert.equal(await page.locator("#raga-account-dialog #raga-density").isVisible(),true);
+  await page.locator("#raga-account-close").click();
+  await page.locator(".raga-home-custom > summary").click();
+  const activityPreference=page.locator("#home-card-preferences").getByLabel("Recent Activity");
+  await activityPreference.uncheck();
+  assert.equal(await page.locator('[data-home-card="activity"]').isVisible(),false);
+  await activityPreference.check();
+  assert.equal(await page.locator('[data-home-card="activity"]').isVisible(),true);
+  await page.locator(".raga-home-custom > summary").click();
   await page.locator(".raga-hub-metrics > summary").click();
   assert.equal(await $("#ops-kpi-events").isVisible(),true,"Dashboard KPIs render from role-scoped data");
   assert.ok(await $("#ops-period").evaluate(node=>node.getBoundingClientRect().height)<=32,
