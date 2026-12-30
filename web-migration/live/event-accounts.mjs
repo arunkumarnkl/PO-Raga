@@ -16,7 +16,7 @@ const json=v=>JSON.parse(v||'{}');
 const by=(rows,k='event_id')=>{const m=new Map();for(const r of rows){if(!m.has(r[k]))m.set(r[k],[]);m.get(r[k]).push(r)}return id=>m.get(id)||[]};
 const read=(db,sql,...args)=>db.prepare(sql).bind(...args).all().then(r=>r.results);
 const moneyModes=['Bank transfer','Cash','Card recorded offline','Other'];
-export async function accounts(db,session,role,selected='',sales=false){
+export async function accounts(db,session,role,selected='',sales=false,summaryOnly=false){
  const finance=['OPM','Finance'].includes(role),director=role==='GM',internal=finance||director;
  const planner=role==='Planner';
  check(internal||sales||planner,'No account access',403);
@@ -48,7 +48,7 @@ export async function accounts(db,session,role,selected='',sales=false){
  ...['ops_drinks_payment_refund','ops_mixer_refund'].map(t=>query('SELECT l.event_id,r.entry_date,r.reference,r.amount_pence FROM '+t+' r JOIN ops_finance_ledger l ON l.id=r.ledger_id'))]);
  const empty=()=>[];
  let orders=empty,cash=empty,labour=empty,kitchen=empty,food=empty;
- if(internal&&ids!=='[]'){
+ if(internal&&!summaryOnly&&ids!=='[]'){
   const [raw,quotes,offers,refs,books,attendance,chefs,recipes]=await Promise.all([
    read(db,"SELECT l.event_id,p.id,p.po_number,p.revision,p.snapshot_json FROM weekly_planning_po_links l JOIN po_orders p ON p.id=l.order_id WHERE p.status NOT IN ('Deleted','Archived','Cancelled') AND l.event_id IN (SELECT value FROM json_each(?))",ids),
    read(db,'SELECT q.event_id,q.basis,q.payload FROM r22_cclg_cost_quotes q WHERE q.revision=(SELECT MAX(x.revision) FROM r22_cclg_cost_quotes x WHERE x.event_id=q.event_id) AND q.event_id IN (SELECT value FROM json_each(?))',ids),
@@ -102,7 +102,7 @@ export async function accounts(db,session,role,selected='',sales=false){
    const item={label:x.description,amount:x.amount_pence,ref:x.reference,date:x.entry_date};
    if(x.entry_type==='Supplier Bill'){bills.push(item);costs.push({label:'Supplier · '+item.ref,actual:item.amount})}else supplierPaid.push(item)
   }
-  if(internal){
+  if(internal&&!summaryOnly){
    for(const id of members){
    const e=indexed.get(id),start=costs.length;
    for(const f of food(id)){

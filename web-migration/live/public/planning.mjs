@@ -18,7 +18,6 @@ import {agencyAtDate,staffTravel,buildEventFloorPlan,editableFloorBatches,valida
 import "./planning-import.mjs";
 import {duplicateCCLGCategories,items as cclgItems,rules as cclgRules,ruleSessions,cclgRuleKey,cclgQuantity,cleanCCLGRules,parseMatrixFormula,matrixFormulaText,defaultKatoriPerThali,isCCLGCoveredFacility,isDryHire} from "./cclg-engine.mjs";
 import {eventListFields,REPORT_VIEWS,SUPPLIER_SERVICES,groupPlanningEvents,renderGroupedReport} from "./planning-report.mjs";
-
 export async function mountPlanning(cfg={}) {
 const host=cfg.host||document;
 const embedded=Boolean(cfg.host),workspaceMode=cfg.workspace===true;
@@ -53,7 +52,6 @@ let standaloneOrders=null,standaloneError="",archiveKind=cfg.historyKind?.()||"C
 const labels={OPM:"Operations Manager",GM:"Director",Planner:"Co-Ordinator",Finance:"Finance"};
 const readPlanning=planningReads(cfg.getProfile);
 async function api(path="/api/planning",input,method="POST"){
-
   if(input)readPlanning();
   if(input&&cfg.viewAccount){
    const auth=await readPlanning("/api/auth/me",()=>fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"}));
@@ -127,7 +125,7 @@ changes?.addEventListener("message",()=>refreshPlanning());
 window.addEventListener("pageshow",e=>{if(e.persisted)refreshPlanning();},{signal:lifecycle.signal});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPlanning();},{signal:lifecycle.signal});
 $("drawer").addEventListener("close",()=>{if(refreshNeeded)refreshPlanning();});
-$("drawer").addEventListener("cancel",ev=>{if($("staff-chef-editor")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))ev.preventDefault();});
+$("drawer").addEventListener("cancel",ev=>{if($("staff-chef-editor")?.hasUnsavedStaffing?.()&&!window.confirm("Discard Kitchen staffing edits?"))ev.preventDefault();});
 let planningViewMode=localView.planningMode==="split"?"month":["five","week","month","year"].includes(localView.planningMode)?localView.planningMode:"five";
 let fiveAnchor=E.periodRange("Mon–Sun",cfg.initialPlan||href.searchParams.get("plan")?(state.plans.find(x=>x.id===state.selected)||state.plans[0]).start:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())).start;
 const collapsedWeeks=new Set(),expandedEmptyWeeks=new Set();
@@ -144,7 +142,6 @@ const event = id => byId(state.events,id);
 const item = id => byId(E.itemList(state),id);
 const nameOf = (list,id) => byId(list,id)?.name || "—";
 const workflowOptions=(group,current)=>E.availableStatuses(state.workflow,group,current).map(r=>[r.id,r.label]);
-
 const flag = (label, op = "", e = "") => op
   ? button(label,op,e,"badge button " + E.taskTone(label))
   : `<span class="badge ${E.taskTone(label)}">${html(label)}</span>`;
@@ -163,7 +160,34 @@ const td = (v,cls="") => `<td class="${cls}">${v}</td>`;
 function say(message = "") {
   const n = $("notice"); if(routineSaveMessage(message)){saveNotice(n);return;}n.textContent = message; n.hidden = !message;
 }
-function close() { if ($("drawer").open){if($("staff-chef-editor")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?"))return;$("drawer").close();} }
+let inlineStaffHost=null,inlineOpening=false,inlineDirty=false;
+function close(saved=false) {
+if(inlineStaffHost){
+if(!saved&&(inlineDirty||$("staff-chef-editor")?.hasUnsavedStaffing?.())&&!window.confirm("Discard edits?"))return false;
+inlineStaffHost.remove();inlineStaffHost=null;inlineDirty=false;
+}
+if ($("drawer").open){if(!saved&&$("staff-chef-editor")?.hasUnsavedStaffing?.()&&!window.confirm("Discard Kitchen staffing edits?"))return false;$("drawer").close();}
+return true;
+}
+function openInlineStaff(e){
+if(!close())return;
+inlineStaffHost=document.createElement("section");inlineStaffHost.id="inline-staff-planner";
+inlineStaffHost.className="panel";$("screen").after(inlineStaffHost);
+inlineOpening=true;
+try{staffCalcPanel(e);}finally{inlineOpening=false;}
+if(!inlineStaffHost?.querySelector("form"))return;
+const mark=()=>{inlineDirty=true;};
+inlineStaffHost.addEventListener("input",mark);inlineStaffHost.addEventListener("change",mark);
+inlineStaffHost.addEventListener("click",ev=>{if(ev.target.closest("button")&&!ev.target.closest('[data-op="close"]'))mark();});
+inlineStaffHost.scrollIntoView({block:"start"});
+}
+document.addEventListener("click",ev=>{
+if(!inlineStaffHost||!inlineDirty&&!$("staff-chef-editor")?.hasUnsavedStaffing?.())return;
+const path=ev.composedPath();
+if(path.includes(host.host||$("screen").parentElement)||path.includes($("drawer")))return;
+if(!close()){ev.preventDefault();ev.stopImmediatePropagation();}
+},{capture:true,signal:lifecycle.signal});
+window.addEventListener("beforeunload",ev=>{if(inlineDirty||$("staff-chef-editor")?.hasUnsavedStaffing?.()){ev.preventDefault();ev.returnValue="";}},{signal:lifecycle.signal});
 async function store(message = "", finish = true, staffingDirectoryEdit = false, creation = null) {
   if(busy)return false;
   busy=true;document.body.setAttribute("aria-busy","true");
@@ -187,7 +211,7 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false,
       load(await api("/api/planning/event/"+encodeURIComponent(changed[0].id),{revision,event:changed[0]},"PATCH"),selected);
      }
     }else load(await api("/api/planning",{revision,state:clean,...(staffingDirectoryEdit?{staffingDirectoryEdit:true}:{})}),selected);
-    const mail=savedMailOutcomes.slice();if(finish)close();await renderSelected();say([message,...mail.map(x=>(x.kind?x.kind+" · ":"")+x.status+": "+x.message)].filter(Boolean).join(" | "));changes?.postMessage("planning-updated");return true;
+    const mail=savedMailOutcomes.slice();if(finish)close(true);await renderSelected();say([message,...mail.map(x=>(x.kind?x.kind+" · ":"")+x.status+": "+x.message)].filter(Boolean).join(" | "));changes?.postMessage("planning-updated");return true;
   }catch(e){
     if(e.uncertainWrite){refreshNeeded=false;failure(e.message);return false;}
     state=E.clone(stable);
@@ -196,11 +220,15 @@ async function store(message = "", finish = true, staffingDirectoryEdit = false,
   }finally{busy=false;document.body.removeAttribute("aria-busy");if(refreshNeeded&&!$("drawer").open)refreshPlanning();}
 }
 function show(title, content) {
-  $("drawer-title").textContent = title;
-  $("drawer").classList.toggle("staff-planner-wide",title.startsWith("Staffing Planner"));
-  $("drawer").classList.toggle("ops-po-wide",/^Build (CCLG|Linen|Furniture|Ice) PO/.test(title));
-  $("drawer-content").innerHTML = content;
-  if (!$("drawer").open) $("drawer").showModal();
+if(inlineOpening&&inlineStaffHost&&title.startsWith("Staffing Planner")){
+inlineStaffHost.innerHTML='<h2>'+html(title)+'</h2>'+content;return;
+}
+if(inlineStaffHost&&!close())throw Error("Editor open.");
+$("drawer-title").textContent = title;
+$("drawer").classList.toggle("staff-planner-wide",title.startsWith("Staffing Planner"));
+$("drawer").classList.toggle("ops-po-wide",/^Build (CCLG|Linen|Furniture|Ice) PO/.test(title));
+$("drawer-content").innerHTML = content;
+if (!$("drawer").open) $("drawer").showModal();
 }
 function failure(message) {
   const area = $("form-error");
@@ -232,7 +260,6 @@ async function reviewEventRemoval(e){
    try{const saved=await api(removalURL+"/"+encodeURIComponent(e.id),{revision:preview.revision,token:preview.token,scope,selected,keepEvent,confirm:true});load(saved,state.selected);close();await renderSelected();say("Moved to Recycle Bin for 30 days.");changes?.postMessage("planning-updated");}
    catch(error){failure(removalError(error));}finally{busy=false;}
   },{save:"Move to bin"});
-
  }catch(error){failure(removalError(error));}finally{busy=false;}
 }
 let removedRevision,removedNumberReviews=new Map();
@@ -255,7 +282,6 @@ async function restoreRemovedEvent(id){
 }
 function profileHTML(venue) {
   const p=E.facilityProfile(venue,state.fields),parent=p.facilities.find(x=>x.name==="CCLG");
-
   const recorded=p.facilities.filter(x=>x.status!=="Unknown"&&(
    !isCCLGCoveredFacility(x.name)||x.name==="CCLG"||
    !(isDryHire(venue)||parent?.status===x.status)));
@@ -373,7 +399,6 @@ function readExtraRows(f){
   return {itemId:kind&&selection!=="__other__"?selection:itemId,qty:E.quantity(f.getAll("extraQty")[i]),hall:String(f.getAll("extraHall")[i]||"").trim(),variant:kind&&selection==="__other__"?String(other[i]).trim():""};
  }).filter(x=>x.itemId&&x.qty);
 }
-
 function sendEventToMenuStudio(e){
  if(!e?.id)return say("Select a Planning event first.");
  if(workspaceMode&&cfg.onEventTask){close();void cfg.onEventTask("menu",e).catch(error=>say(error.message));return;}
@@ -451,7 +476,6 @@ function newFivePlan(start){
 }
 function moveToFivePlan(e,target){
  if(!allowed("plan:manage")||!canEditEvent(e)||!target||e.planId===target.id||busy)return;
-
  if(selectedRows().includes(e))return movePicked(selectedRows(),target);
  if(!confirm("Move event to "+range(target)+"? Actual event date "+dateText(e.date,true)+" stays unchanged. Review stock and dispatch for both periods."))return;
  E.moveEvent(state,e.id,target.id);state.selected=target.id;store("Event moved. Actual event date unchanged.",false);
@@ -465,7 +489,6 @@ function move(e) {
 }
 function agencyName(staff){return byId(state.teams,staff.teamId)?.name||"";}
 
-
 function additionalManagerRow(entry={}){
  const people=state.managers||[];
  return `<div class="entry additional-manager-row staff-person-row">
@@ -475,8 +498,6 @@ function additionalManagerRow(entry={}){
  ${select("additionalManagerShift","Pay shift",["Single","Double"],entry.managerShift||"Single")}
  ${entry.financeExtraId?`<small>Linked Finance allocation</small>`:button("Remove","remove-entry")}</div>`;
 }
-
-
 
 const staffGroup=role=>["Bar staff","Mixologist"].includes(E.canonicalStaffRole(role))?"bar":role==="Kitchen Porter"?"kitchen":role==="Floor waiter"?"floor":"other";
 function agencyChoices(id,role){
@@ -493,7 +514,6 @@ function roleAgency(staff,role){
  const agency=byId(state.teams,assigned?.agencyId||E.staffAssignment(staff,role))||state.teams.find(t=>assigned?.agency&&M.norm(t.name)===M.norm(assigned.agency));
  return agency&&eligible(agency)?agency.id:"";
 }
-
 function financeStaffRows(e){
  const demand=(e.financeExtraDemand||[]).filter(x=>x.target==="Staffing"&&liveShiftRoles.includes(x.key.slice(6)));
  const saved=e.financeStaffShifts||[];
@@ -532,7 +552,6 @@ function staffingControls(e) {
    select("managerShift","Pay shift",["Single","Double"],s.managerId?s.managerShift||defaultPayShift(e):defaultPayShift(e),'aria-label="Manager shift"')+'<span id="manager-rate" class="muted" aria-live="polite"></span></div>'+
    '<div id="additional-event-managers">'+financeManagerRows(e).map(additionalManagerRow).join("")+'</div>'+(s.chefAssignments?.length?s.chefAssignments:[{}]).map(x=>'<div class="staff-person-row"><strong>Chef</strong><span>'+html(x.count?[x.name,nameOf(state.teams,x.agencyId||s.teamId),x.count+" staff"].filter(Boolean).join(" · "):"Not assigned")+'</span><span>'+html(x.shift||"—")+'</span><small>Kitchen</small></div>').join("")+'</div><div class="staff-person-actions">'+button("+ Add Event Manager","add-event-manager",e.id)+(role==="OPM"?button("+ Add Chef","add-chef",e.id):"")+'</div><section id="staff-chef-editor" class="staff-chef-editor" hidden></section>'+
    '<p class="muted">Chef and Kitchen Porter allocations are maintained separately in Kitchen Staffing.</p>'+
-
    '<p class="muted"><span class="staff-inline-key staff-suggested-key">Calculated (italic)</span> · <span class="staff-inline-key staff-saved-key">Saved / edited</span> · Shift qty · Expand Target for role total.</p>'+
    '<div class="staff-live-table-wrap"><table class="staff-live-table"><thead><tr>'+["Shift / Role","Staff","Opening","Closing","Break (min)","Labour hrs","Description","Floor Staff/Agency",""].map(x=>'<th scope="col">'+html(x)+'</th>').join("")+'</tr></thead>'+
    [["floor","Floor staff","+ Add shift"],["bar","Bar staff","+ Add bar shift"],["other","Other / Co-Ordinator-arranged roles",""]].map(([group,label,add])=>
@@ -698,7 +717,6 @@ function printAlcoholStock(){
   $("print-area").innerHTML=pages.map((eventIds,i)=>`<section class="print-page"><h2>Alcohol inventory</h2><p>${html(range(p))}${pages.length>1?` · Event group ${i+1}/${pages.length} · totals are for the whole week`:""}</p>${stockTable(p,rows,{editable:false,eventIds,compact:true})}</section>`).join("");
   window.print();
 }
-
 const dispatchVenueCode=name=>{
  const words=String(name||"Venue").match(/[A-Za-z0-9]+/g)||[];
  return words.length>1?words.map(word=>word[0]).join("").slice(0,4).toUpperCase():
@@ -724,7 +742,6 @@ function matrix(es,rows,showTotal=true,compact=false,printColumns=false) {
   }
   return table(["Product name",...(printColumns?["Unit"]:[]),...es.map(e=>compact?dispatchColumnLabel(e):`${eventLabel(e)} · ${dateText(e.date)}`),...(showTotal?["Total to load"]:[])],body.join("")||empty("Nothing is ready to leave the unit.",es.length+(showTotal?2:1)+(printColumns?1:0)),"matrix blue-zone-matrix");
 }
-
 const isYellowDispatchRow=r=>{
  const category=String(r.item?.category||"").toLowerCase(),name=String(r.item?.name||"").toLowerCase();
  if(/\b(accessor|equipment|cclg)\b/.test(category)&&/\b(wooden (?:katoris?|plates?|spoons?|cones?|cups?|shot cups?|cocktail sticks?)|bamboo boats?|hot towels?|silver spoons?|shot glasses?|cocktail sticks?|newspaper cones?|special trays?|rectangular trays?|round trays?|square trays?|serving slates?)\b/.test(name))return true;
@@ -771,11 +788,9 @@ function share(){
 function staffShiftSummary(shifts){
   return shifts.length?`<ol class="staff-shifts">${shifts.map((s,i)=>`<li title="${html(s.label)}"><strong>Shift ${i+1}</strong> · ${s.count} staff<br>${html(s.start)}–${html(s.end)} <span>(${s.breakMinutes} min break)</span></li>`).join("")}</ol>`:"";
 }
-
 function weekOf(d){return E.periodRange("Mon–Sun",d).start}
 function viewPeriod(){
  const p=plan();
-
  if(PMode==="month"){const start=month+"-01";return {...p,start,end:E.addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10),-1)};}
  if(PMode==="year")return {...p,start:year+"-01-01",end:year+"-12-31"};
  return p;
@@ -849,7 +864,6 @@ async function reviewPlanningMail(kind,events,standalone=false,orderType="CCLG")
 function emailStaffingPlan(){
  return reviewPlanningMail("staffing",filteredPeriodEvents(viewPeriod()));
 }
-
 function viewFinanceRates(){
  if(!["Finance","OPM"].includes(role)||rights.staffView===false)return;
  show("Staffing rates · read only",table(["Agency","Hourly rate","Porter single shift","Porter double shift"],state.teams.map(x=>"<tr>"+td(html(x.name))+td(displayMoney(x.hourlyRate))+td(displayMoney(x.porterSingleShiftRate))+td(displayMoney(x.porterDoubleShiftRate))+"</tr>").join("")||empty("No agency rates saved.",4))+"<h3>Independent staff / manager rates</h3>"+table(["Contact","Agency","Role","Hourly","Single shift","Double shift"],
@@ -867,7 +881,6 @@ function visiblePlanEvents(periodEvents){
 const canReport=()=>rights.reportView===true;
 const reportViews=()=>REPORT_VIEWS.filter(([id])=>rights.staffView!==false||!["staffing","managers","agency-labour","event-list"].includes(id));
 let reportKind="packages",reportGroup="",reportService="",reportEventType="",reportStatus="";
-
 function managerShiftReport(events){
  const groups=new Map();
  for(const e of events){
@@ -904,7 +917,6 @@ function agencyStaffReport(events){
  for(const e of events){
   const st=e.staffing||{},team=st.teamId,shifts=e.specialShifts||[];
   const floor=E.staffCount(st,"Floor waiter"),bar=E.staffCount(st,"Bar staff")+E.staffCount(st,"Mixologist");
-
   if(e.waiterShifts?.length)for(const shift of e.waiterShifts)
    put(shift.agencyId||roleAgency(st,"Floor waiter")||team,e,"floor",hours([shift]),Number(shift.count)||0);
   else if(floor)put(roleAgency(st,"Floor waiter")||team,e,"floor",0,floor);
@@ -912,7 +924,6 @@ function agencyStaffReport(events){
    put(shift.agencyId||roleAgency(st,E.canonicalStaffRole(shift.role||"Bar staff"))||team,e,"bar",hours([shift]),Number(shift.count)||0);
   else if(bar)for(const role of ["Bar staff","Mixologist"])if(E.staffCount(st,role))put(roleAgency(st,role)||team,e,"bar",0,E.staffCount(st,role));
   for(const x of shifts){
-
    const target=x.agencyId||roleAgency(st,x.role)||team;
    put(target,e,staffGroup(x.role)==="bar"?"bar":"other",hours([x]),Number(x.count)||0);
   }
@@ -931,7 +942,6 @@ function agencyStaffReport(events){
  return table(heads,rows||empty("No agency hours recorded in these events.",heads.length),"planning-report compact-matrix")+
   '<p class="muted">Staff Nos totals role assignments per event; a person working multiple events is counted in each event. Hours are allocated to the agency selected on each shift; Staff Nos counts recorded shift assignments. Specialist hours are included where recorded. Manager Single/Double shifts are counted separately because their hours are not recorded.</p>';
 }
-
 function reportStatusList(e){
  const s=statusRow(e,byId(state.plans,e.planId)||plan());
  return [...new Set([e.staffing?.status,e.po?.status,e.drinkOrder,e.dispatch,s.staff,s.po,s.ordering,s.unit,...s.bookings].filter(Boolean))];
@@ -952,7 +962,6 @@ function reportData(){
  return {active,events,groups,types,statuses};
 }
 function reportBody({active,events,groups}=reportData(),print=false){
-
  const filterText=[venueFilter&&nameOf(state.venues,venueFilter),plannerFilter&&nameOf(state.people,plannerFilter),attention&&"Needs attention only",reportEventType&&"Event type: "+reportEventType,reportStatus&&"Status: "+reportStatus].filter(Boolean).join(" · ");
  const scope=`<p><strong>${html(range(active))}</strong>${filterText?" · "+html(filterText):""}</p>`;
  if(reportKind==="event-list"){
@@ -1029,7 +1038,6 @@ function printPlanning(){
  if(workspaceMode)document.body.classList.add("printing-planning");
  try{window.print();}finally{document.body.classList.remove("printing-planning");}
 }
-
 const {floorSummary,floorList,journeyReview}=combinedFloorUI({E,M,html,byId,roleAgency,getState:()=>state,showCalculation:()=>showCalc});
 function compactStatus(message,op,id,kind){
  const [tone,icon,label]=({Y:["green","✓",op==="event-dispatch"?"Prepared":"Saved"],PE:["blue","➤","Printed / sent"],N:["red","◷","Pending"],"—":["grey","–","Not required"]})[message]||[E.taskTone(message)==="red"?"red":"amber","△",message];
@@ -1048,7 +1056,6 @@ function orderSummary(e,kind){
  const where=kind==="Drinks"?e.id:e.id+"|"+(kind==="CCLG"?"CCG":kind);
  return `<div class="po-status-cell">${button(message==="—"&&!supplier?"—":name,kind==="Drinks"?"assign-drinks-supplier":"booking",where,"quiet")}${compactStatus(message,kind==="Drinks"?"drinks-package":"booking",where,kind)}</div>`;
 }
-
 
 const pickedRows=()=>Array.from($("screen").querySelectorAll("tr:not([hidden]) [data-rp-id]"));
 const selectedRows=()=>pickedRows().filter(n=>n.checked).map(n=>event(n.dataset.rpId)).filter(e=>e&&canEditEvent(e));
@@ -1106,7 +1113,6 @@ async function recyclePicked(rows){
   },{save:"Confirm move to Recycle Bin"});
  }catch(err){say(err.message)}finally{busy=false}
 }
-
 function batchAssign(picked){
  const names={floorAgency:"Floor agency",barAgency:"Bar agency",barLead:"Bar team lead",plannerId:"Co-Ordinator",managerId:"Event Manager",teamId:"Staffing agency",drinkSupplier:"Drinks supplier",CCG:"CCLG supplier",Linen:"Linen supplier",Ice:"Ice supplier",Furniture:"Furniture supplier"};
  const fields=rights.batchFields||[];
@@ -1129,7 +1135,7 @@ function batchAssign(picked){
   let result;
   try{result=await api("/api/planning/batch-assign",{...input,action:"preview"});}
   finally{busy=false;}
-  if(!$("active-form")||!$("drawer").open)return;
+  if(!$("active-form")||!$("drawer").open&&!inlineStaffHost)return;
   const preview='<p><strong>'+html(result.changedEvents)+'</strong> events · '+html(result.changedFields)+' field changes · '+html(result.skippedFields)+' skipped. No changes saved yet.</p>'+
     table(["Event","Allocation","Current","Proposed","Result"],result.rows.map(r=>'<tr>'+td(html(r.date+" · "+r.eventNo+" · "+r.venue))+td(html(r.label))+td(html(r.before))+td(html(r.after))+td(html(r.reason||"Will update"))+'</tr>').join(""),"compact-weekly")+
     '<p class="notice">Only rows marked Will update will be saved. No PO, staffing confirmation, approval or email will be submitted.</p>';
@@ -1149,7 +1155,6 @@ function batchAssign(picked){
   checkboxes.forEach((c,i)=>{c.checked=e.target.checked&&i<200;});
  });
 }
-
 function staffingWorkspace(){
  if(rights.staffView!==true)return '<p class="notice warning">Your account does not have Staffing access.</p>';
  if(PMode==="year")PMode="month";
@@ -1165,7 +1170,6 @@ function staffingWorkspace(){
  const counts=[["ready","Ready for planning",matching.filter(x=>x.ready&&!x.done&&!x.notRequired).length],["planned","Planned",matching.filter(x=>x.done).length],["waiting","Awaiting inputs",matching.filter(x=>!x.ready&&!x.done&&!x.notRequired).length],["all","All events",matching.length]];
  const q=staffingSearch.toLowerCase();
  const rows=matching.filter(x=>(staffingFilter==="all"||staffingFilter==="ready"&&x.ready&&!x.done&&!x.notRequired||staffingFilter==="planned"&&x.done||staffingFilter==="waiting"&&!x.ready&&!x.done&&!x.notRequired)&&(!q||queueMatch(x,q)));
-
  return '<div class="bar staffing-period-bar"><h1>Staffing</h1><div class="tools"><select id="plan-mode" aria-label="Staffing period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<input type="month" id="active-month" aria-label="Staffing month" value="'+html(month)+'">':'<select id="active-plan" aria-label="Staffing week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","staffing-refresh")+
  '<select id="staffing-status-filter" aria-label="Staffing status">'+options(counts.map(([key,label,count])=>[key,label+" ("+count+")"]),staffingFilter)+'</select><input id="staffing-search" type="search" aria-label="Search staffing events" value="'+html(staffingSearch)+'" placeholder="Ref, venue, date, bride or groom"></div></div>'+
  (staffingProgressError?'<p class="notice warning">Event Sheet readiness could not be verified. Refresh or view all events; no unverified sheet is marked ready.</p>':'')+
@@ -1295,7 +1299,6 @@ const liveBarRoles=["Bar staff","Mixologist"];
 const liveShiftRoles=["Floor waiter",...liveBarRoles,...M.specialistRoles.filter(r=>r!=="Kitchen Porter")];
 function staffRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
 function staffTimeSuggestion(e,role,count){return staffingShiftSuggestion(M,e,role,count,state.staffMatrix);}
-// Read-only timing projection; never writes to actual allocations or matrix.
 function staffTimingProjection(state,event){
  const t=M.staffingTimingConfig(event.calc||{}),recommendation=M.staffingSuggestions(state,event);
  const count=(role,kind)=>{
@@ -1329,7 +1332,6 @@ function batchPlanHTML(state,event){
  (result.shortages.length?'<p class="notice">'+html(result.shortages.map(r=>clock(r.start)+"–"+clock(r.end)+": "+r.missing+" short").join(" · "))+'</p>':"")+
  (result.shifts.length?'<p>Suggested labour: '+html((result.paidMinutes/60).toFixed(2))+' hrs · Saved shifts unchanged.</p>':"");
 }
-
 function staffTimingProjectionHTML(state,event,ratioExpanded=false){
  const projection=staffTimingProjection(state,event);
  const clock=x=>html(x||"Not set"),duration=n=>n==null?"Needs timings":hour(n/60)+" hrs";
@@ -1350,7 +1352,6 @@ function staffTimingProjectionHTML(state,event,ratioExpanded=false){
  batchPlanHTML(state,event)+
  (calc.missing.length?'<p class="muted">'+html(calc.missing.join(" · "))+'</p>':"")+
  (event.waiterShifts?.length&&ratios.some(x=>event.calc?.[x.ratioKey])?'<p class="muted">Ratio override: review saved shifts against updated staffing suggestions.</p>':"")+
-
  '<div class="staff-timing-projection">'+projection.roles.filter(r=>r.count>0||["Floor waiter","Bar staff"].includes(r.role)).map(r=>'<span><strong>'+html(staffRoleLabel(r.role))+'</strong> '+clock(r.start)+' – '+clock(r.end)+' · '+(r.count?r.count+" staff · "+(r.minutes==null?"Needs timings":hour(r.minutes/60)+" labour hrs"):"No staff count")+'</span>').join("")+'</div>';
 }
 function staffShiftRow(shift={},primary=null,status="saved"){
@@ -1411,7 +1412,6 @@ function updatePendingStaffRows(frm,e){
  }
 }
 
-
 function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
@@ -1435,9 +1435,7 @@ function staffCalcPanel(e,{legacy=false}={}){
       suggestionMarkup(M.staffingSuggestions(state,e))+"<h3>Floor Staff shifts</h3>"+shiftTable(e.waiterShifts||[])+"<h3>Bar Staff shifts</h3>"+shiftTable(e.barShifts||[])+"<h3>Other and kitchen hourly shifts</h3>"+shiftTable(e.specialShifts||[])+"<h3>Chef pay shifts</h3>"+table(["Agency","Chef","Staff","Pay shift"],(s.chefAssignments||[]).map(x=>"<tr>"+td(html(nameOf(state.teams,x.agencyId||s.teamId)))+td(html(x.name||"—"))+td(x.count)+td(html(x.shift))+"</tr>").join("")||empty("No chef shifts recorded.",4)));
     return;
   }
-
   let batchDraftApplied=false;
-
   const counterMeals=(e.floorBasis||[]).filter(x=>x.pax&&M.usesCounterStaffing(x));
   const configFrom=f=>{
    const inputs={...e.calc?.counterInputs};
@@ -1459,7 +1457,6 @@ function staffCalcPanel(e,{legacy=false}={}){
     const input=(key,value,placeholder,max)=>'<input type="number" name="'+key+i+'" min="1" max="'+max+'" step="1" aria-label="'+html(x.session+" "+key)+'" placeholder="'+placeholder+'" value="'+html(String(value??""))+'">';
     return "<tr>"+td(html(x.session))+td(x.pax)+td(input("counterCount",v.count,x.counters||(M.basisCounterKind(x)==="live"?1:Math.ceil(x.pax/matrix.counterGuests)),1000))+td(input("counterTeam",v.team,M.basisCounterKind(x)==="live"?matrix.liveStationTeam:matrix.counterTeam,100))+"</tr>";
    }).join(""))+'<div data-counter-preview aria-live="polite">'+table(["Meal","Ratio","Counters","Open","Close","Total","Capacity"],balance(e))+"</div></section>":"";
-
 
   const renderAdvice=(frm,candidate,actual)=>{
    for(const row of frm.querySelectorAll("[data-staff-calculated]"))row.remove();
@@ -1636,7 +1633,6 @@ function staffCalcPanel(e,{legacy=false}={}){
     if(review){const row=review.closest("[data-live-shift]"),x=(e.financeExtraDemand||[]).find(x=>x.extraId===review.dataset.reviewFinanceStaff);if(!row||!x)return;
    if(x.key.slice(6)!==staffRowField(row,"Role").value){say("Role changed; review the existing allocation separately.");return;}
      staffRowField(row,"Count").value=x.quantity;staffRowField(row,"FinanceRevision").value=x.revision;staffRowState(row,"active");review.disabled=true;refreshStaffLabour(frm);return;}
-
    });
    frm.addEventListener("input",onEdit);frm.addEventListener("change",onEdit);refresh();
  }
@@ -1796,17 +1792,14 @@ function register(kind){
     const legacy=(audit.legacy||[]).filter(x=>!x.resolved);
     const legacyMarkup=legacy.length?'<details><summary>Unmapped legacy agency contacts ('+legacy.length+')</summary>'+table(["Saved contact","Role","Saved agency","Agency ID"],legacy.map(x=>"<tr>"+[x.name,x.role,x.agency,x.agencyId].map(v=>td(html(v))).join("")+"</tr>").join(""))+"</details>":"";
     return auditMarkup+legacyMarkup+'<div id="inline-staff-directory"></div>';
-
   }
   const data=state.suppliers,info=["Supplier routing",["Supplier","Planning types"],x=>[x.name,x.types?.join(" · ")||x.type||"Not assigned"]];
   return `<div class="bar"><h1>${info[0]}</h1>${""}</div>`+
     table([...info[1],"Actions"],data.map(x=>`<tr>${info[2](x).map(v=>td(html(v))).join("")}${td(x.id!=="warehouse-unit"?button("Set planning type","edit-register",kind+"|"+x.id):"Fixed source")}</tr>`).join("")||empty("No records.",info[1].length+1));
 }
-
 function registerEdit(kind,id){
   if(!allowed("plan:manage"))return;
   if(["Contact","KitchenContact","ManagerContact","Staff","Manager","Agency"].includes(kind)){tab="Staff";close();render();return;}
-
     const master=byId(state.suppliers,id),x=byId(state.supplierProfiles,id)||{id:master?.id||uid("record-"),name:master?.name||"",type:master?.type||"DRINKS"};
     form("Planning supplier",fields(field("name","Name",x.name,"text",'required maxlength="90"')+
       `<fieldset><legend>Supplier planning types</legend>${M.TYPES.map(t=>`<label><input type="checkbox" name="supplierType" value="${html(t)}" ${(x.types||[x.type]).includes(t)?"checked":""}> ${html(t)}</label>`).join("")}</fieldset>`),f=>{
@@ -1816,9 +1809,7 @@ function registerEdit(kind,id){
    if(!byId(state.supplierProfiles,x.id))state.supplierProfiles.push(x);
       store("Planning supplier saved.");
     });return;
-
 }
-
 function printShortages(){
   if(!allowed("unit:manage"))return;
   const p=plan(), rows=E.shortageRows(E.weeklyAllocation(state,p));
@@ -1860,7 +1851,6 @@ function poList(){
  const counts=[["ready","Ready to create",rows.filter(x=>x.ready&&x.pending).length],["review","Draft / review",rows.filter(x=>x.review).length],["waiting","Awaiting inputs",rows.filter(x=>!x.ready&&x.pending).length],["saved","Saved POs",rows.filter(x=>!x.pending&&!x.review).length],["all","All events",rows.length]];
  const slideKinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];
  if(!slideKinds.includes(poSlideKind))poSlideKind=slideKinds[0];
-
 
  const cards=matches.map(({e,venue,ready,missing,types})=>{
   const title=e.title||e.eventType||venue?.name||"Event";
@@ -1995,7 +1985,6 @@ function editStatus(group,id){
  });
 }
 
-
 let staffMatrixRevision=0,staffMatrixTab="requirements";
 const staffMatrixSessions=["Breakfast","Lunch","Reception","Dinner"];
 const staffAnchorLabel={arrival:"Event arrival",firstService:"First service / arrival",reception:"Reception / canapé",barOpen:"Bar opening",barClose:"Bar close",dessert:"Dessert end",eventFinish:"Event finish",lastService:"Last service / finish"};
@@ -2124,7 +2113,6 @@ function cclgFormulaSettings(){
  '<div id="cclg-matrix-scroll" class="grid cclg-matrix-scroll" data-display="'+html(formulaScope.display)+'"><table class="cclg-matrix-table"><thead><tr><th>Item</th>'+columns.map(col=>'<th>'+html(col.label)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  '<div class="actions"><button type="button" data-step="-1">Previous</button><span data-range aria-live="polite"></span><button type="button" data-step="1">Next</button>'+button("Reset unsaved edits","cclg-matrix-discard")+button("Save all formula changes","cclg-matrix-save","","primary")+'<span id="cclg-matrix-status" role="status"></span></div></section>';
 }
-
 mountMatrixEditor(host,formulaScope,{plateCount:key=>matrixValue(key,effectiveMatrixRules()).quantity});
 function plainEquipment(basis){
  const raw=String(basis).replace(/^Built-in · /,"").trim();
@@ -2189,7 +2177,6 @@ function render() {
   if(tab==="Plan"&&rights.eventView&&eventView==="register")eventRegister($("event-register"),eventFilters,{state,E,M,rights,html,button,td,table,form,show,say,dateText,api,removalURL,batchAssign,canEditEvent,roleAgency,month,render,revision,store,importPanel,setBusy:v=>busy=v,done:async saved=>{load(saved,state.selected);close();await renderSelected();changes?.postMessage("planning-updated");}});
   cfg.onEventPlanningView?.(tab==="Plan"?eventView:"");
    if(tab==="Plan"&&eventView==="planning"){planSelection();resizePlanningColumns();}
-
   if(tab==="Staff"){
    const root=$("inline-staff-directory"),active=()=>!!root?.isConnected&&tab==="Staff"&&!lifecycle.signal.aborted;
    void import("./staff-profile-ui.mjs").then(m=>{if(active())return m.mountStaffProfiles({root,active,title:"Agencies & independent staff",call:(path,method="GET",input)=>api(path,method==="GET"?undefined:input,method),onSaved:async()=>{refreshNeeded=true;changes?.postMessage("staff-directory-saved");const selected=state.selected,prior=revision;try{const latest=await api();if(active()&&!busy&&revision===prior){load(latest,selected);refreshNeeded=false;}else if(!lifecycle.signal.aborted)void refreshPlanning(selected);}catch{/* Keep the saved directory visible; reload planning on the next refresh. */}}});}).catch(e=>{if(active())root.textContent=e.message;});
@@ -2268,7 +2255,7 @@ host.addEventListener("click",ev=>{
     case "add-chef":{ // Open the canonical Kitchen Staffing record, never legacy chefAssignments.
    const panel=$("staff-chef-editor");if(!panel||!e||role!=="OPM"||!canEditEvent(e))break;
    if(!panel.hidden){panel.querySelector('[data-add-kitchen-chef]')?.click();break;}
-     panel.hidden=false;const id=e.id;const active=()=>panel.isConnected&&$("drawer").open&&$("active-form")?.dataset.staffEventId===id;
+     panel.hidden=false;const id=e.id;const active=()=>panel.isConnected&&($("drawer").open||!!inlineStaffHost?.contains(panel))&&$("active-form")?.dataset.staffEventId===id;
      void import("./department-staffing-ui.mjs").then(m=>{if(active())return m.mountDepartmentStaffing({host:panel,eventId:id,mode:"kitchen",call:(path,method,body)=>api(path,body,method),active,addChefOnOpen:true});}).catch(err=>{if(active())panel.textContent=err.message;});break;
     }
     case "staff-use-suggestion":{
@@ -2308,13 +2295,12 @@ host.addEventListener("click",ev=>{
      $(target)?.insertAdjacentHTML("beforeend",staffShiftRow({...row,role:targetRole,agencyId:frm.elements["roleAgency"+i]?.value||""},null,"active"));
      $(target)?.lastElementChild?.querySelector('[name="allocationCount"]')?.focus();refreshStaffLabour(frm);break;
     }
-
 case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.contains("shift-row");node?.remove();if(wasShift)refreshStaffLabour($("active-form"));break;}
    case "move":if(e)move(e);break;
    case "remove":if(e&&rights.delete&&canEditEvent(e))void reviewEventRemoval(e);break;
    case "removed-events":if(rights.delete)void removedEvents();break;
    case "restore-event":if(rights.delete)void restoreRemovedEvent(id);break;
-   case "bar-staffing":case "staffing":if(e&&rights.staffView!==false){cfg.onSelectEvent?.(e);staffCalcPanel(e);}break;
+   case "bar-staffing":case "staffing":if(e&&rights.staffView!==false){cfg.onSelectEvent?.(e);if(tab==="Staffing"&&op==="staffing")openInlineStaff(e);else staffCalcPanel(e);}break;
    case "booking":if(e)bookingV2(e,sub);break;
    case "import":importPanel();break;
    case "open-event-sheet":if(e&&(cfg.eventTasks?.().event||!workspaceMode&&canEditEvent(e))){if(cfg.onEventTask){close();void cfg.onEventTask("event",e).catch(error=>say(error.message));}else location.href="/?workspace=event-sheet&planningEvent="+encodeURIComponent(e.id);}break;
@@ -2369,7 +2355,6 @@ case "remove-entry":{const node=b.closest(".entry"),wasShift=node?.classList.con
    case "print-stock-po":if(e)printWeeklyPO(e);break;
    case "alcohol-stock":if(allowed("unit:manage"))alcoholStock();break;
    case "print-alcohol-stock":if(allowed("unit:manage"))printAlcoholStock();break;
-
   }
 });
 host.addEventListener("input",ev=>{const t=ev.target;if(t.dataset.matrixKey){if(formulaBaseRevision===null)formulaBaseRevision=revision;const key=t.dataset.matrixKey;if(t.value===matrixFormulaText(state.cclgRules?.[key]))formulaEdits.delete(key);else formulaEdits.set(key,t.value);try{parseMatrixFormula(t.value);t.setCustomValidity("");}catch(e){t.setCustomValidity(e.message);}if(!formulaEdits.size)formulaBaseRevision=null;compareFormula();}if(t.closest("#matrix-settings"))compareStaffMatrix();});
@@ -2424,7 +2409,6 @@ host.addEventListener("change",async ev=>{
   else if(t.id==="plan-mode"){reportFrom=reportTo="";PMode=t.value;if(tab==="Plan"){planningViewMode=PMode;localView.planningMode=PMode;void saveUiPreferences({planningMode:PMode}).catch(e=>say(e.message));try{localStorage.setItem(localKey,JSON.stringify(localView));}catch{}}if(PMode==="month"&&month.slice(0,4)!==year)month=year+month.slice(4);render();}
   else if(t.id==="active-month"&&/^\d{4}-\d{2}$/.test(t.value)){reportFrom=reportTo="";month=t.value;year=t.value.slice(0,4);render();}
   else if(t.id==="active-year"&&/^\d{4}$/.test(t.value)&&Number(t.value)>=2000&&Number(t.value)<=2100){reportFrom=reportTo="";year=t.value;render();}
-
   else if(t.id==="show-calc"){showCalc=t.checked;render();}
   else if(t.id==="browse-days"){browse=t.checked;render();}
   else if(t.id==="attention"){attention=t.checked;render();}
@@ -2448,7 +2432,6 @@ return {
  async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
  async openEventAction(id,task){
   close();await refreshPlanning();const e=event(id);if(!e)throw Error("Event is no longer accessible.");
-
   if(tab==="Plan"&&eventView==="folder"){
    folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);
    chooseFolder(e);render();
@@ -2467,7 +2450,7 @@ return {
  },
  async show(section){
   if(!allowed("unit:manage"))throw Error("Your role cannot open Planning administration.");
-  close();tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
+  if(!close())return;tab=adminPanels[section]||"Staff";await refreshPlanning();await renderSelected();
  },
  async openTab(next,selectedPlan){
   const allowedTabs=["Plan","Staffing","Report","Build","CCLG","Linen","Furniture","Ice","Order history","Stock","Dispatch","Admin","Venues","Staff","Suppliers","Users","Matrix","Grid"];
@@ -2476,7 +2459,7 @@ return {
   if(next==="Staffing"&&rights.staffView!==true)throw Error("Your account does not have Staffing access.");
   if(next==="Build"&&!cfg.plannerPO)throw Error("Your account does not have Purchase Orders access.");
   if(!["Plan","Report","Staffing"].includes(next)&&!(next==="Build"&&cfg.plannerPO)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if($("drawer").open)return;if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;if(!await refreshPlanning(selectedPlan||state.selected,true))return;if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
+  if(!close())return;if($("drawer").open)return;if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;if(!await refreshPlanning(selectedPlan||state.selected,true))return;if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);
@@ -2486,6 +2469,4 @@ return {
 };
 }
 if(location.pathname.endsWith("/planning.html"))mountPlanning();
-
-
 

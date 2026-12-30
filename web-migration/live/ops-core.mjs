@@ -1,3 +1,7 @@
+import {scheduledPayments} from './scheduled-payments.mjs';
+import {accounts as eventAccounts} from './event-accounts.mjs';
+import {kitchenStockExceptions} from './weekly-planning.mjs';
+import {localDay} from './sales-studio.mjs';
 import {readBeerKegs} from "./beer-keg-catalog.mjs";
 import {bookingReferences,searchDetails} from './event-identity.mjs';
 import {alignHalls} from "./public/session-halls.mjs";
@@ -2242,6 +2246,28 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   return fail("LEGACY_CONTRACT_READ_ONLY",410);
  }
 
+ if(path==="/api/ops/finance/schedule"&&method==="GET"){
+  if(!isFinance(access)||!permitted(session,"planning"))return fail("FINANCE_ROLE_REQUIRED",403);
+  const today=localDay(new Date()),end=new Date(today+"T12:00:00Z");end.setUTCDate(end.getUTCDate()+30);
+  const through=end.toISOString().slice(0,10);
+  const rows=await eventAccounts(db,session,access.role,"",false,true);
+  return reply({ok:true,today,through,rows:scheduledPayments(rows,today,through)});
+ }
+ if(path==="/api/ops/kitchen/exceptions"&&method==="GET"){
+  if(!permitted(session,"kitchenDashboard")||!kitchen&&!["OPM","GM","Planner"].includes(access.role))return fail("ROLE_FORBIDDEN",403);
+  const rec=await state(db),today=localDay(new Date()),start=new Date(today+"T12:00:00Z");
+  start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+6)%7));
+  const end=new Date(start);end.setUTCDate(end.getUTCDate()+14);
+  const from=start.toISOString().slice(0,10),through=end.toISOString().slice(0,10);
+  let events=(rec.data.events||[]).filter(e=>e.date>=from&&e.date<through&&allowedEvent(session,access,e,kitchen));
+  const sheets=(await db.prepare("SELECT event_id,status,planner_approved_at,client_approved_at FROM ops_event_sheet WHERE event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(events.map(e=>e.id))).all()).results||[];
+  const sheetMap=new Map(sheets.map(x=>[x.event_id,x]));
+  if(!["OPM","GM","Planner"].includes(access.role))events=events.filter(e=>{const s=sheetMap.get(e.id);return s?.status==="Final"&&s.planner_approved_at!=null&&s.client_approved_at!=null;});
+  if(events.length>100)return reply({ok:true,incomplete:true,rows:[]});
+  const stock=await kitchenStockExceptions(db,rec,events,from,through);
+  const rows=events.filter(e=>sheetMap.get(e.id)?.status!=="Final").map(e=>({kind:"sheet",eventId:e.id,no:e.no||"",date:e.date,label:"Event Sheet not final"}));
+  return reply({ok:true,from,through,rows:[...rows,...stock.rows],incomplete:stock.incomplete});
+ }
  if(path==="/api/ops/finance/overview"&&method==="GET"){
   if(!isFinance(access))return fail("FINANCE_ROLE_REQUIRED",403);
   const events=await (await overview(db,session,access,kitchen)).json();

@@ -2112,3 +2112,24 @@ if(u.pathname==="/api/planning/access"&&method==="POST"){
  const mailOutcomes=[...await savedPlanningMail(env,session,rec,data,data.events)];
  return json({ok:true,mailOutcomes,role:access.role,rights:{intro:session.generalManager?"manager":session.policyRole==="GM"?"director":"",edit:can(session,"planning","edit"),add:can(session,"planning","add"),venueAdd:can(session,"venueProfiles","add"),delete:can(session,"planning","delete"),staffEdit:can(session,"staffTiming","edit"),staffView:can(session,"staffTiming"),reportView:can(session,"reports"),...batchRights(session,access.role)},revision:rec.revision+1,csrf:session.csrf_token,state:await projected(db,{revision:rec.revision+1,data},access,masters)});
 }
+
+// Return only stock exceptions relevant to the authorised kitchen events.
+export async function kitchenStockExceptions(db,rec,events,from,until){
+ if(!events.length)return {rows:[],incomplete:false};
+ const ids=new Set(events.map(e=>e.id)),plans=new Set(events.map(e=>e.planId));
+ const context=rec.data.events.filter(e=>plans.has(e.planId));
+ if(context.length>200)return {rows:[],incomplete:true};
+ const scoped={...rec,data:{...rec.data,events:context}};
+ const masters=await masterData(db);
+ // Shared inventory must include all events in the same planning periods.
+ // Only authorised event references are included in the response.
+ const view=await projected(db,scoped,{role:"OPM",session:{role:"OPM"}},masters);
+ const alerts=view.plans.filter(p=>plans.has(p.id)).flatMap(p=>E.unitInventoryAlerts(view,p).map(a=>({...a,planId:p.id})));
+ return {rows:scopedKitchenStockRows(alerts,ids),incomplete:false};
+}
+export function scopedKitchenStockRows(alerts,ids){
+ return alerts.flatMap(a=>{
+  const eventIds=Object.keys(a.byEvent||{}).filter(id=>ids.has(id));
+  return eventIds.length?[{kind:"stock",planId:a.planId,label:a.name,shortage:a.shortage,available:a.available,eventIds}]:[];
+ });
+}

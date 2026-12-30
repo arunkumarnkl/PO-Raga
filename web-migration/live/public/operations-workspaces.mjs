@@ -380,6 +380,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function financeEvents(){const scope=financeScope(),range=financeRange();return (state.financePeriods?.events||[]).filter(e=>scope.month?e.date>=range.start&&e.date<=range.end:e.planId===scope.planId);}
  async function loadFinance(){
   const [x,periods]=await Promise.all([call("/api/ops/finance/overview"),call("/api/ops/finance/periods")]);state.finance=x.events||[];state.financeRecent=x.recent||[];state.financeDue=x.due||[];state.financePeriods=periods;
+  state.financeSchedule=null;if(state.financeTab==="overview")try{state.financeSchedule=await call("/api/ops/finance/schedule");}catch{}
   if(!periods.plans.some(p=>p.id===state.financePlanId))state.financePlanId=periods.events.find(e=>e.id===state.eventId)?.planId||periods.plans.find(p=>p.start<=currentDate()&&p.end>=currentDate())?.id||periods.plans[0]?.id||"";
   state.financeMonth||=currentDate().slice(0,7);
   if(!financeEvents().some(e=>e.id===state.eventId))state.eventId=financeEvents()[0]?.id||"";
@@ -461,6 +462,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    else if(state.zone!=="BLUE"){await loadCatalog();await loadKitchen();}
   }
   if(state.mode==="kitchen"){
+   if(state.kitchenSummary==="exceptions"){
+    state.kitchenExceptions=null;
+    try{state.kitchenExceptions=await call("/api/ops/kitchen/exceptions");}catch{}
+   }
    if(kitchenAllowed())await loadSheet();
   }
   if(state.mode==="event"){
@@ -684,6 +689,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function kitchen(){
   if(state.kitchenSummary&&kitchenAllowed()){
    const exceptions=state.kitchenSummary==="exceptions",today=currentDate(),end=relativeKitchenWeek(2);
+   if(exceptions){
+    const data=state.kitchenExceptions;
+    return header("Kitchen · Exceptions","Stock and handover checks · this week and next")+kitchenNav()+
+     '<section class="ops-work-panel">'+(!data?'<p class="ops-warning">Exception checks unavailable. Refresh to retry.</p>':
+      (data.incomplete?'<p class="ops-warning">Stock checks exceed the review limit. Review weekly stock directly.</p>':"")+
+      (data.rows.length?table(["Type","Item","Event","Details"],data.rows.map(r=>'<tr><td>'+esc(r.kind==="stock"?"Shared stock shortage":"Event Sheet")+'</td><td>'+esc(r.label)+'</td><td>'+esc(r.no||r.eventIds?.map(id=>state.events.find(e=>e.id===id)?.no||id).join(", ")||"")+'</td><td>'+(r.kind==="stock"?esc(r.shortage+" short · "+r.available+" available"):'<button type="button" data-ops-action="kitchen-summary-event" data-event-id="'+esc(r.eventId)+'">Open requirements</button>')+'</td></tr>')):'<p>No recorded exceptions found in the available checks.</p>'))+'</section>';
+   }
    const rows=state.events.filter(e=>exceptions?e.date>=monday(today)&&e.date<end&&e.sheetStatus!=="Final":e.date===today);
    return header(exceptions?"Kitchen · Exceptions":"Kitchen · Today",exceptions?"Unconfirmed sheets this week and next":"Today's authorised requirements")+kitchenNav()+
     '<section class="ops-work-panel">'+(rows.length?rows.map(e=>'<article class="ops-work-event"><strong>'+esc(e.no||e.id)+' · '+esc(e.venue||"Venue to confirm")+'</strong><span>'+esc(e.date)+' · '+esc(statusText(e.sheetStatus))+'</span><button type="button" data-ops-action="kitchen-summary-event" data-event-id="'+esc(e.id)+'">Open requirements</button></article>').join(""):'<p>No matching authorised events.</p>')+'</section>';
@@ -1279,6 +1291,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(tab==="overview"||tab==="event"){
    if(tab==="overview")out+='<div class="ops-finance-kpis">'+[["Outstanding balances",cash(list.reduce((n,e)=>n+Math.max(0,e.outstandingPence||0),0))],["Proposed extras",cash(total("pendingExtrasPence"))],["Accepted extras",cash(total("acceptedExtrasPence"))]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>').join("")+'</div>'+(poAllowed?'<section class="ops-work-panel" data-finance-po-summary></section>':'');
    if(tab==="overview"){
+    const schedule=state.financeSchedule,scheduled=(schedule?.rows||[]).filter(r=>ids.has(r.eventId));
+    out+='<section class="ops-work-panel"><h3>Scheduled payments · next 30 days and overdue</h3>'+
+     (!schedule?'<p class="ops-warning">Payment schedule unavailable. Refresh to retry.</p>':scheduled.length?table(["Event","Instalment","Due","Status","Remaining",""],scheduled.map(r=>'<tr><td>'+esc(r.no||r.title||r.eventId)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.due)+'</td><td>'+esc(r.status)+'</td><td>'+cash(r.remaining)+'</td><td><button type="button" data-ops-action="finance-event" data-event-id="'+esc(r.eventId)+'">Open</button></td></tr>')):'<p>No outstanding scheduled payments in this period.</p>')+'</section>';
     const due=(state.financeDue||[]).filter(r=>ids.has(r.event_id)&&r.due_date>=currentDate());
     const recent=(state.financeRecent||[]).filter(r=>ids.has(r.event_id));
     const eventName=id=>list.find(e=>e.id===id)?.no||id;
