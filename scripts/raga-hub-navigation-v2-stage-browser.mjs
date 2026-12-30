@@ -16,7 +16,7 @@ try{
  await login.locator('button[type=submit]').click();
  await page.locator('#raga-hub').waitFor({state:'visible',timeout:45000});
  await page.locator('#ops-module-pin').click();
- const menus=page.locator('.raga-hub-navigation-v2-group[data-hub-group="Menus"]');
+ const menus=page.locator('.raga-hub-group[data-hub-group="Menus"]');
  await menus.locator('summary').click();
  await menus.locator('[data-ops-module="tastingMenus"]').click();
  await page.locator('#tasting-menu-workspace .raga-tasting-card').first().waitFor({timeout:30000});
