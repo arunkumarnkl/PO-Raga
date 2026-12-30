@@ -920,3 +920,14 @@ button.secondary.po-delete{color:#842e31}
  #po-live-main #po-order-table .po-unified-table .po-row-action{width:58px!important}
  #po-live-main #po-order-table .po-product-line{grid-template-columns:84px minmax(0,1fr)!important}
 }
+
+/* Beer keg menu */
+.beer-menu-sheet{max-width:1050px;margin:12px auto;padding:clamp(14px,3vw,32px);background:#fffaf0;border:1px solid #ceb985;border-radius:12px;color:#352819}
+.beer-menu-heading{text-align:center;border-bottom:1px solid #ceb985;padding-bottom:18px;margin-bottom:18px}
+.beer-menu-heading h2,.beer-menu-card h3,.beer-menu-terms h3{font-family:Georgia,serif;color:#694b25}
+.beer-menu-heading small{letter-spacing:.16em;color:#785d35}
+.beer-menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px}
+.beer-menu-card{display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid #d9c9a4;border-radius:8px;padding:14px}
+.beer-menu-card h3{margin:0 0 6px}.beer-menu-card strong{font-size:1.25rem}.beer-menu-card small{color:#625743}
+.beer-menu-terms{margin-top:18px;border-top:1px solid #ceb985;white-space:pre-line}
+@media print{body.beer-menu-print *{visibility:hidden!important}body.beer-menu-print #recipe-beer-panel,body.beer-menu-print #recipe-beer-panel *{visibility:visible!important}body.beer-menu-print #recipe-beer-panel{position:absolute;inset:0}body.beer-menu-print #recipe-beer-panel button{display:none!important}}

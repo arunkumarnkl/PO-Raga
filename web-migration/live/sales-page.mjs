@@ -867,6 +867,27 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
  p(list,'Choose the full replacement for each course you want to change. Sales will review your request before updating the proposal.');
  p(list,'Tasting · rate up to 40 dishes and save favourites. Use Add for final choices. Send choices to Sales to share your feedback with the planner.');
  proposalCollection(list,c,d,meals,request,filter);
+ if(c.beerMenu?.items?.length){
+  const section=fold(list,'Beer Keg Menu · optional drinks add-on');
+  p(section,'Add kegs alongside your other drinks packages. Prices exclude VAT. Sales will confirm availability, VAT and the final quote.');
+  if(c.beerMenu.terms)p(section,c.beerMenu.terms);
+  const grid=el(section,'div',null,'ribbon'),summary=el(section,'p');
+  const updateBeer=()=>{const total=request.beerKegs.reduce((n,v)=>n+v.qty,0);
+   const amount=request.beerKegs.reduce((n,v)=>n+(c.beerMenu.items.find(k=>k.name===v.name)?.salePence||0)*v.qty,0);
+   summary.textContent=total+' kegs selected · '+gbp(amount)+' ex VAT'+(total>0&&total<3?' · Minimum 3 kegs':'');};
+  for(const k of c.beerMenu.items){
+   const card=el(grid,'article');el(card,'small','RAGASAAN · DRAUGHT BEER');el(card,'h3',k.name);
+   p(card,gbp(k.salePence)+' / keg ex VAT');
+   const v={qty:request.beerKegs.find(r=>r.name===k.name)?.qty||0};
+   const qty=field(card,'Number of kegs',v,'qty','number');qty.min='0';qty.max='10000';qty.step='1';
+   qty.addEventListener('input',()=>{
+    request.beerKegs=request.beerKegs.filter(r=>r.name!==k.name);
+    if(Number.isSafeInteger(v.qty)&&v.qty>0)request.beerKegs.push({name:k.name,qty:v.qty});
+    updateBeer();
+   });
+  }
+  updateBeer();
+ }
  }else{
  meal=field(g,'Meal',filter,'session','select',meals);
  tabBar=el(list,'div',null,'mealActions');
@@ -1176,7 +1197,7 @@ function renderCase(r,client,back){
  const line=(r,a,b)=>{const n=el(r,'div',null,'line');el(n,'span',a);el(n,'strong',b)};
  const itinerary=d.functions?.length?panel(main,'Booking schedule'):null;if(itinerary)functionSummary(itinerary,d,r.bookingCode);
  const schedule=panel(main,d.functions?.length?d.firstFunction+' · Meals':'Your event');for(const m of d.sessions)line(schedule,[m.time,m.name,m.hall].filter(Boolean).join(' · '),m.pax+' guests');
- const request={packageChoices:[],ratings:[],choices:[],food:[],drinks:[],staff:[],services:[],arrangements:[],text:''};let total=bookingTotal(d);
+ const request={packageChoices:[],ratings:[],choices:[],food:[],drinks:[],beerKegs:[],staff:[],services:[],arrangements:[],text:''};let total=bookingTotal(d);
  const agreedMenu=el(main,'div');menuSummary(agreedMenu,d);if(agreedMenu.childNodes.length)agreedMenu.id='agreed-menu';
  const arrangements=d.facilitySummary?hospitality(main,d,client&&(!r.account||r.account.status==='Open'&&!r.account.cancelled)?request:null):null;
  if(d.venue&&d.lines.some(l=>!l.extra)){
@@ -1295,7 +1316,7 @@ function renderCase(r,client,back){
     for(const accept of [true,false]){
      const label=v.change?(accept?'Accept final amendment · '+gbp(q.amount):'Decline amendment'):accept?'Accept add-on for '+gbp(q.amount):'Decline add-on';
      btn(form,label,()=>{
-      if(request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.packageChoices.length||request.text)throw Error('Send or clear your other choices first.');
+      if(request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.beerKegs.length||request.packageChoices.length||request.text)throw Error('Send or clear your other choices first.');
       if(confirm(label+'?'))return act('decide',{...answer,accept})
      },accept?'':'sub')
     }
@@ -1313,8 +1334,8 @@ function renderCase(r,client,back){
  async function act(action,data={}){
   if(preview)throw Error('Preview only. Open the private invitation to respond.');
   if(client){
-   const pendingChoices=request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.packageChoices.length||request.text;
-   if(data.negotiation&&(pendingChoices||request.text.trim()||request.packageChoices.length||request.ratings.length)){
+   const pendingChoices=request.food.length||request.drinks.length||request.choices.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.beerKegs.length||request.packageChoices.length||request.text;
+   if(data.negotiation&&(pendingChoices||request.text.trim()||request.beerKegs.length||request.packageChoices.length||request.ratings.length)){
     if(!confirm('Include your pending choices and comments with this pricing request?'))return;
     data={...request,negotiation:data.negotiation,text:[request.text,data.text].filter(Boolean).join('\n')}
    }
@@ -1399,7 +1420,7 @@ function renderCase(r,client,back){
    }
    field(sign,'Full name as signature',s,'name');field(sign,'Email on proposal',s,'email','email');
    field(sign,'I accept this proposal, payment schedule and terms.',s,'accept','checkbox');
-   btn(sign,'Sign revision '+rev,()=>{if(request.choices.length||request.food.length||request.drinks.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.packageChoices.length||request.text)throw Error('Submit your changes for review before signing.');if(confirm('Sign this exact proposal?'))return act('sign',s)})
+   btn(sign,'Sign revision '+rev,()=>{if(request.choices.length||request.food.length||request.drinks.length||request.staff.length||request.services.length||request.arrangements.length||request.ratings.length||request.beerKegs.length||request.packageChoices.length||request.text)throw Error('Submit your changes for review before signing.');if(confirm('Sign this exact proposal?'))return act('sign',s)})
   }
   if(d.signature&&r.paid<total){if(r.stripe)btn(payments,'Stripe test checkout · next instalment',()=>act('pay'));else if(!liveProposal)p(payments,'Card checkout is not configured.');if(r.stripe)btn(payments,'Check payment status',()=>act('check'),'sub')}
  }else{

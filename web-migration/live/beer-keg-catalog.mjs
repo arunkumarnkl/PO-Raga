@@ -5,6 +5,21 @@ export const BEER_KEGS=Object.freeze([
  ['Madri',44900],['Kronenberg 1664',41900],['Cobra',44900],['Carling',42900],
  ['Carlsberg',39900],['Guinness',56900]
 ].map(([name,salePence])=>Object.freeze({name,salePence})));
+export function beerMenuProjection(policies=[]){
+ const policy=policies.find(p=>p.id==='beer-keg-terms');
+ return {items:BEER_KEGS.map(({name,salePence})=>({name,salePence})),terms:policy?(policy.enabled?policy.text:''):'Minimum purchase: 3 kegs. All prices exclude applicable VAT.'};
+}
+export function validateBeerRequests(input,menu){
+ if(input===undefined)return [];
+ if(!Array.isArray(input)||input.length>menu.items.length)throw Error('Check beer keg selections.');
+ const seen=new Set(),rows=input.map(v=>{
+  const item=menu.items.find(k=>k.name===v?.name);
+  if(!item||seen.has(item.name)||!Number.isSafeInteger(v.qty)||v.qty<1||v.qty>10000)throw Error('Check beer keg quantities.');
+  seen.add(item.name);return {...item,qty:v.qty};
+ });
+ if(rows.length&&rows.reduce((n,r)=>n+r.qty,0)<3)throw Error('Draught beer requires at least 3 kegs in total.');
+ return rows;
+}
 export const BEER_TERMS='Minimum purchase: 3 kegs. All prices exclude applicable VAT.';
 const norm=v=>String(v??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
  .replace(/\b(draught|draft|beer|kegs?|lager|stout)\b/g,' ').replace(/\s+/g,' ').trim();

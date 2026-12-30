@@ -1,5 +1,5 @@
 import {policyList,validatePolicies,POLICY_SECTIONS} from "./policy-library.mjs";
-import {readBeerKegs,publicBeerKegs,validateBeerOrder} from "./beer-keg-catalog.mjs";
+import {readBeerKegs,publicBeerKegs,validateBeerOrder,beerMenuProjection,validateBeerRequests} from "./beer-keg-catalog.mjs";
 import {allowPortal,newPortalPin,portalProof,portalInstructions} from './portal-access.mjs';
 import {website} from './website-cards.mjs';
 import {checkStudio,validateLibrary} from './pricing-studio.mjs';
@@ -481,7 +481,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const limited=!client&&!sales&&!finance&&!director;
   if(action==='catalogue'&&(sales||client||reviewer)){
    const bundles=(await settings(db)).config.bundles||[];
-   return res({ok:true,...await catalogue(db,!client&&sales),...(!client&&sales?{beerKegs:publicBeerKegs(await readBeerKegs(db))}:{}),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
+   return res({ok:true,...await catalogue(db,!client&&sales),beerMenu:beerMenuProjection(policyList((await settings(db)).config)),...(!client&&sales?{beerKegs:publicBeerKegs(await readBeerKegs(db))}:{}),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
   }
   if(limited)check(['milestones','open','reviewChange','catalogue','media'].includes(action)&&canReview,'Review access only',403);
   if(action==='media'){
@@ -660,6 +660,9 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   }
   if(client&&action==='request'){
    check((d.requests||[]).length<50,'Please contact Sales for further changes');
+   let beerRequests;
+   try{beerRequests=validateBeerRequests(x.beerKegs,beerMenuProjection(policyList((await settings(db)).config)));}
+   catch(e){check(false,e.message);}
    const choices=list(x.choices).map(i=>{check(Number.isInteger(i)&&d.lines[i]?.extra&&!d.lines[i]?.menuSetup?.confirmed);return i});
    check(new Set(choices).size===choices.length,'Remove repeated extras');
    const selections=await validatePicks(db,d,x);
@@ -707,9 +710,10 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
     check(offer||str(x.text,3000),'Enter a comment or suggested total');
     details.push(kind+' · '+(item||'Whole proposal')+(offer?' · Suggested total incl. VAT £'+(money(offer)/100).toFixed(2):''));
    }
+   for(const b of beerRequests)details.push('Draught beer · '+b.name+' × '+b.qty+' · £'+(b.salePence/100).toFixed(2)+' per keg ex VAT · Sales to confirm');
    const text=[...details,x.section&&x.section!=='General'?'Regarding '+str(x.section,40):'',str(x.text,3000)].filter(Boolean).join('\n');
    check(text||selections.length||choices.length,'Select an option or enter a change');
-   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(x.negotiation?.offer?{offer:x.negotiation.offer}:{}),...(packageChoices.length?{packageChoices}:{}),...(ratings.length?{ratings}:{}),...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
+   await persist(d.signature?row.stage:'Changes requested',{...d,requests:[...(d.requests||[]),{text,selections,...(beerRequests.length?{beerKegs:beerRequests}:{}),...(x.negotiation?.offer?{offer:x.negotiation.offer}:{}),...(packageChoices.length?{packageChoices}:{}),...(ratings.length?{ratings}:{}),...(x.services?.length?{services:x.services.map(({session,style})=>({session,style}))}:{}),choices:choices.map(i=>d.lines[i].title),at:now(),afterSignature:!!d.signature}]});
    return res({ok:true,id});
   }
   if(action==='reply'&&write){

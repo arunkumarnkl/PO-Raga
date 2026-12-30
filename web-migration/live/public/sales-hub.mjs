@@ -445,15 +445,6 @@ export async function webPanel({panel,api,admin,profile,go,page,startLead}){
  add(guide,'p','Create reusable, branded previews of food and drinks packages for Sales. Choose an existing package or dishes, add a photo and description, then approve the card internally. Approved cards can start an enquiry.');
  add(guide,'p','Cards do not change the source package or publish to the website. Website credentials are managed separately under Administration → Website integration.');
  const state=await api('webCards');
- const beer=add(panel,'article','','webPaper');
- add(beer,'small','R A G A S A A N   /   DRINKS');
- add(beer,'h3','Draught Beer Keg Package');
- for(const policy of state.beerPolicies||[])add(beer,'p',policy.text);
- for(const k of state.beerKegs||[])add(beer,'p',k.name+' · '+cash(k.salePence)+' / keg');
- button(beer,'Print / Save beer menu PDF',()=>{
-  const copy=beer.cloneNode(true);copy.querySelectorAll('button').forEach(b=>b.remove());copy.id='webPrint';document.body.append(copy);
-  try{window.print()}finally{copy.remove()}
- });
  const filter=field(bar,'Show',['All','Food','Drinks']);
  if(admin){
   button(bar,'New food card',()=>edit({kind:'Food'}),'active');

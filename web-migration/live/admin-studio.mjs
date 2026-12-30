@@ -1,4 +1,6 @@
-import {beerKegProducts,BEER_KEGS} from "./beer-keg-catalog.mjs";
+import {beerKegProducts,BEER_KEGS,beerMenuProjection} from "./beer-keg-catalog.mjs";
+import {settings as salesSettings} from "./sales-studio.mjs";
+import {policyList} from "./policy-library.mjs";
 import {supplierActive,supplierPlanningTypes,supplierWithPlanningProfile} from './public/supplier-record-groups.mjs';
 import {contactCommunication} from "./public/communication-preferences.mjs";
 import {normalizeWhatsApp} from "./public/whatsapp-contact.mjs";
@@ -312,6 +314,11 @@ export async function adminStudioRoute(request,env,session,csrfOkay){
  if(!session||session.must_reset)return fail("ADMIN_REQUIRED",403);
  if(request.method!=="GET"&&!csrfOkay(request,session))return fail("CSRF_CHECK_FAILED",403);
  const url=new URL(request.url),path=url.pathname.substring("/api/admin/studio/".length),method=request.method;
+ if(path==="beer-menu"&&method==="GET"){
+  if(!can(session,"menuMaster")&&!can(session,"recipeBook")&&!can(session,"eventSheets","edit"))return fail("ROLE_FORBIDDEN",403);
+  try{const {config}=await salesSettings(env.DB);return reply({ok:true,...beerMenuProjection(policyList(config))});}
+  catch{return fail("BEER_MENU_UNAVAILABLE",500);}
+ }
  const masterDataset=path.startsWith("master/")?path.slice(7):"";
  const feature=masterDataset?DATASET_FEATURE[masterDataset]||"accounts":
   path==="recipe-image"?"recipes":path==="grid"||path==="hybrid"?"formulas":"accounts";

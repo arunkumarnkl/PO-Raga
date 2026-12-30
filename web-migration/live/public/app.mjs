@@ -119,13 +119,14 @@ const purchaseTabs=[
 ];
 const menuTabs=[
  ["open-food-recipes","Food Menu"],
- ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["indian","Indian Drinks"],["other","Other Drinks"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"]
+ ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["indian","Indian Drinks"],["other","Other Drinks"],["open-beer-keg-menu","Beer Keg Menu"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"]
 ];
 const resourceTabs=[["ops-products-link","Products"],["ops-suppliers-link","Suppliers"],["open-staff-profiles","Staff profiles"],["open-resource-team","Ragasaan Team"],["open-venues","Venue profiles"]];
 function showSettingsContext(scope){
  document.dispatchEvent(new CustomEvent("ops:settings-context",{detail:scope}));
 }
 function showWorkspaceTabs(group,activeId=""){
+ if($("recipe-beer-panel"))$("recipe-beer-panel").hidden=true;
  const nav=$("ops-workspace-tabs");if(!nav)return;
  showSettingsContext(settingsContextFor(group));
  activeWorkspaceGroup=group||"";
@@ -269,7 +270,7 @@ function availableTab(id){return $(id)?.hidden===false;}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);}
   else if(active==="recipe-book-workspace"){lastMenuTab="open-recipe-book";showWorkspaceTabs("menu",lastMenuTab);}
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
-  else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",indian:"indian",other:"other",soft:"open-soft-packages",packages:"open-drinks-packages"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
+  else if(active==="recipe-catalogue"){const target=({food:"open-food-recipes",drinks:"open-recipes",mocktails:"open-mocktails",indian:"indian",other:"other",soft:"open-soft-packages",packages:"open-drinks-packages",beer:"open-beer-keg-menu"})[recipeWorkspaceView]||"open-recipes";lastMenuTab=target;showWorkspaceTabs("menu",target);}
   else if(operation==="staffProfiles"||operation==="venues")showWorkspaceTabs("resource",operation==="venues"?"open-venues":"open-staff-profiles");
   else showWorkspaceTabs(null);
   if(!activeWorkspaceGroup)showSettingsContext(settingsContextFor("",active));
@@ -713,6 +714,7 @@ async function showProfile(profile){
  $("indian").hidden=$("other").hidden=$("open-mocktails").hidden=$("open-food-recipes").hidden;
  $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
  $("open-soft-packages").hidden=$("open-drinks-packages").hidden;
+ $("open-beer-keg-menu").hidden=!(can(profile,"recipeBook")||can(profile,"menuMaster")||can(profile,"eventSheets","edit"));
  const kitchenOps=can(profile,"kitchenDashboard");
  const financeOps=adminOps||profile.finance===true||profile.policyRole==="Finance"||profile.planningRole==="GM"||profile.generalManager===true;
  const eventOps=opsAccess&&can(profile,"eventSheets");
@@ -1159,6 +1161,14 @@ $("open-basic-menu").addEventListener("click",()=>{if(!signedIn||$("open-basic-m
  function openPackageCards(type){if(!signedIn||$("open-drinks-packages").hidden)return;recipeWorkspaceView=type==="soft"?"soft":"packages";showTool("recipe-catalogue");$("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;void drinksPackages.open("","",type);}
  $("open-drinks-packages").addEventListener("click",()=>openPackageCards("alcohol"));
  $("open-soft-packages").addEventListener("click",()=>openPackageCards("soft"));
+ $("open-beer-keg-menu").addEventListener("click",async()=>{
+  if(!signedIn||$("open-beer-keg-menu").hidden)return;
+  recipeWorkspaceView="beer";drinksPackages.close();showTool("recipe-catalogue");
+  $("recipe-drinks-panel").hidden=true;$("recipe-food-panel").hidden=true;
+  const host=$("recipe-beer-panel");host.hidden=false;
+  try{const {mountBeerMenu}=await import("./beer-keg-menu-ui.mjs");await mountBeerMenu({host,call});}
+  catch(e){host.textContent="Beer menu unavailable: "+e.message;}
+ });
 $("recipe-tab-food").addEventListener("click",()=>{recipeWorkspaceView="food";lastMenuTab="open-food-recipes";showWorkspaceTabs("menu","open-food-recipes");});
 $("recipe-tab-drinks").addEventListener("click",()=>{recipeWorkspaceView="drinks";lastMenuTab="open-recipes";showWorkspaceTabs("menu","open-recipes");});
 function eventWorkspaceTaskAllowed(task,e){
