@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {mobilePrimaryModules,searchWorkspaceRows,workspaceHeading} from "../public/operations-dashboard.mjs";
+import {visibleNavigationAreas,searchWorkspaceRows,workspaceHeading} from "../public/operations-dashboard.mjs";
 const read=name=>readFileSync(new URL("../public/"+name,import.meta.url),"utf8");
 const html=read("index.html"),css=read("operations-theme.css"),dashboard=read("operations-dashboard.mjs"),app=read("app.mjs");
 
@@ -18,14 +18,13 @@ test("the dashboard has direct actions instead of repeated module cards",()=>{
  assert.match(app,/newDrinks:\(\)=>\{\$\("po-start-new"\)\.click\(\)/);
  assert.match(app,/planningUI\?\.startEvent\(\)/);
 });
-test("mobile navigation never grows beyond four primary authorised modules",()=>{
+test("mobile navigation uses permitted areas and keeps the More dialog",()=>{
  const admin=["dashboard","planning","event","staffing","staffProfiles","venues","purchaseGroup","stock","suppliers","products","kitchen","menu","menuGroup","finance","reports","admin"];
- assert.deepEqual(mobilePrimaryModules(admin),["dashboard","planning","purchaseGroup","event"]);
- assert.deepEqual(mobilePrimaryModules(["dashboard","kitchen"]),["dashboard","kitchen"]);
- assert.deepEqual(mobilePrimaryModules(["dashboard","menuGroup","reports","venues","admin"]),["dashboard","menuGroup","reports","venues"]);
- assert.deepEqual(mobilePrimaryModules(["dashboard","dashboard"]),["dashboard"]);
+ assert.deepEqual(visibleNavigationAreas(admin).map(([key])=>key),["home","events","menus","operations","finance","reports","settings"]);
+ assert.deepEqual(visibleNavigationAreas(["dashboard","kitchen"]).map(([key])=>key),["home","operations"]);
+ assert.deepEqual(visibleNavigationAreas(["dashboard","dashboard"]).map(([key])=>key),["home"]);
  assert.match(css,/#ops-more-dialog\{position:fixed;inset:auto 0 0/);
- assert.match(dashboard,/visible=navButtons\(\)\.filter\(b=>!b\.hidden\)/);
+ assert.match(dashboard,/visible=navButtons\(\)\.filter\(b=>!b\.closest\("\[hidden\]"\)\)/);
 });
 test("workspace search matches multiple keywords in any order without returning unrelated rows",()=>{
  const rows=[{title:"Patel Wedding",search:"Patel Wedding EVT-026 North Mymms"},{title:"DRK-026",search:"DRK-026 Patel North Mymms"},{title:"Mocktail",search:"Mango Mule Mocktail ginger beer"}];
@@ -46,4 +45,12 @@ test("shared module names, SVG icons and keyboard and motion rules are present",
  assert.match(read("style.css"),/prefers-reduced-motion:reduce/);
  assert.match(read("style.css"),/:focus-visible/);
  assert.match(html,/id="ops-search-open".*aria-haspopup="dialog"/);
+});
+
+test("Every workspace belongs to one of the seven navigation areas",async()=>{
+ const {navigationAreas,navigationAreaFor}=await import("../public/operations-dashboard.mjs");
+ assert.deepEqual(navigationAreas.map(([,label])=>label),["Home","Events","Menus","Operations","Finance","Reports","Settings"]);
+ for(const [module,area] of Object.entries({tasks:"home",proposals:"events",tastings:"events",event:"events",menu:"menus",recipeBook:"menus",stock:"operations",kitchen:"operations",purchaseGroup:"operations",finance:"finance",reports:"reports",routing:"settings",admin:"settings"}))
+  assert.equal(navigationAreaFor(module),area,module);
+ assert.equal(navigationAreaFor("unknown"),"");
 });

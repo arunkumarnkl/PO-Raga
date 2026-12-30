@@ -3,7 +3,7 @@ import {eventAlertGroups} from "./save-notice.mjs";
 import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
 // Navigation-owned heading: one source of truth for the active workspace.
 const headings={overview:["Event Overview","Readiness by department"],tasks:["My Tasks","Assignments and reviews"],notifications:["Notifications","Actions and deadlines"],resource:["Resource","Directories"],
- dashboard:["Operations Studio","Unified planning, purchase orders & menu operations"],
+ dashboard:["Raga Hub","Daily workspace"],
  takeaway:["Takeaway orders","Orders · Director approval · Weekly kitchen menu"],
  planning:["Event Planning","Weekly planning · Event requirements · Folder view"],
  purchaseGroup:["Purchase Orders","Drinks · CCLG · Linen · Furniture · Ice"],
@@ -30,10 +30,18 @@ export function workspaceHeading(module,subtitle=""){
  const [title,description]=Object.hasOwn(headings,module)?headings[module]:headings.dashboard;
  return {title,subtitle:subtitle||description};
 }
-// Search and mobile ordering are presentation helpers; inputs are already authorised.
-export function mobilePrimaryModules(visible){
- const preferred=["dashboard","planning","purchaseGroup","event","staffing","kitchen","menuGroup"];
- return [...new Set([...preferred.filter(k=>visible.includes(k)),...visible])].slice(0,4);
+export const navigationAreas=[["home","Home"],["events","Events"],["menus","Menus"],["operations","Operations"],["finance","Finance"],["reports","Reports"],["settings","Settings"]];
+export function navigationAreaFor(module){
+ if(["dashboard","tasks"].includes(module))return "home";
+ if(["overview","proposals","planning","event","tastings"].includes(module))return "events";
+ if(["menuGroup","menu","recipes","recipeBook","allergens"].includes(module))return "menus";
+ if(["purchaseGroup","orders","history","cclg","linen","furniture","ice","staffing","kitchen","stock","takeaway"].includes(module))return "operations";
+ if(module==="finance"||module==="reports")return module;
+ if(["admin","resource","products","suppliers","staffProfiles","venues","routing"].includes(module))return "settings";
+ return "";
+}
+export function visibleNavigationAreas(modules){
+ return navigationAreas.filter(([key])=>modules.some(module=>navigationAreaFor(module)===key));
 }
 export function productSearchRows({headers=[],rows=[]}={}){
  const index=key=>headers.findIndex(h=>String(h).toLowerCase()===key);
@@ -109,39 +117,50 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  if(anchor&&!document.querySelector('[data-ops-module="takeaway"]')){
   const ta=document.createElement("button");ta.type="button";ta.dataset.opsModule="takeaway";ta.hidden=true;
   ta.innerHTML='<svg class="ops-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8h16v13H4zM8 11V6a4 4 0 0 1 8 0v5"/></svg>Takeaway orders';
-  ta.onclick=()=>document.dispatchEvent(new CustomEvent("raga-takeaway"));anchor.after(ta);
+  ta.onclick=()=>document.dispatchEvent(new CustomEvent("raga-takeaway"));
+  const operationsGroup=document.querySelector('.ops-side-nav [data-ops-module="kitchen"]')?.closest("details");
+  if(operationsGroup)operationsGroup.append(ta);else anchor.after(ta);
  }
  const navButtons=()=>[...document.querySelectorAll(".ops-side-nav [data-ops-module]")];
  let activeModule="dashboard";
  const closeDialog=d=>{if(d?.open)d.close();};
  function syncMobile(){
-  const visible=navButtons().filter(b=>!b.hidden);
-  const preferred=["dashboard","planning","tasks"].map(k=>visible.find(b=>b.dataset.opsModule===k)).filter(Boolean);
-  const first=preferred.length===3?preferred:mobilePrimaryModules(visible.map(b=>b.dataset.opsModule)).map(k=>visible.find(b=>b.dataset.opsModule===k));
-  const mirror=(source,mobile=false)=>{
-   const b=source.cloneNode(true);b.removeAttribute("id");b.removeAttribute("data-ops-target");b.removeAttribute("data-ops-module");
-   b.dataset.mobileModule=source.dataset.opsModule||"action-"+source.textContent.trim();b.className="ops-mobile-link";
-   if(mobile){const short={tasks:"Tasks",dashboard:"Home",planning:"Events",purchaseGroup:"POs",event:"Event Sheet",staffProfiles:"Staff",menuGroup:"Menu",kitchen:"Kitchen",venues:"Venues",stock:"UNIT Prep",admin:"Settings",suppliers:"Suppliers"}[source.dataset.opsModule];if(short){const svg=b.querySelector("svg");b.replaceChildren(...(svg?[svg]:[]),document.createTextNode(short));}}
+  const visible=navButtons().filter(b=>!b.closest("[hidden]"));
+  const areas=visibleNavigationAreas(visible.map(b=>b.dataset.opsModule)).map(([key,label])=>({key,label,links:visible.filter(b=>navigationAreaFor(b.dataset.opsModule)===key)}));
+  const title=$("ops-more-title"),list=$("ops-more-links");
+  const showDialog=()=>{if(!moreDialog.open)moreDialog.showModal();};
+  function routeButton(source){
+   const b=source.cloneNode(true);b.removeAttribute("id");b.removeAttribute("data-ops-target");b.removeAttribute("data-ops-module");b.removeAttribute("aria-current");b.className="ops-mobile-link";
    b.addEventListener("click",()=>{closeDialog(moreDialog);if(!source.closest("[hidden]"))source.click();});return b;
-  };
-  mobileNav.replaceChildren(...first.map(b=>mirror(b,true)));
-  // Sales and library actions have their own role checks and click handlers.
-  // Mirror only visible actions, in the same order as the desktop groups.
-  const rest=[...document.querySelectorAll(".ops-side-nav [data-ops-module],.ops-side-nav button.salesChild")]
-   .filter(b=>!b.closest("[hidden]")&&!first.includes(b));
-  $("ops-more-links").replaceChildren(...rest.map(b=>mirror(b)));
-  if(rest.length){
-   const b=el("button","More");b.type="button";b.className="ops-mobile-link";b.dataset.mobileModule="more";b.setAttribute("aria-haspopup","dialog");b.setAttribute("aria-label","More modules");
+  }
+  function showAreas(){
+   title.textContent="Raga Hub navigation";list.replaceChildren();
+   for(const area of areas){const b=el("button",area.label);b.type="button";b.className="ops-mobile-link";b.onclick=()=>showArea(area);list.append(b);}
+   showDialog();
+  }
+  function showArea(area){
+   title.textContent=area.label;list.replaceChildren();
+   const back=el("button","← All areas");back.type="button";back.onclick=showAreas;list.append(back,...area.links.map(routeButton));showDialog();
+  }
+  mobileNav.replaceChildren();
+  for(const area of areas.slice(0,4)){
+   const b=el("button",area.label);b.type="button";b.className="ops-mobile-link";b.dataset.mobileModule=area.key;
+   const svg=area.links[0].querySelector("svg")?.cloneNode(true);if(svg)b.prepend(svg);
+   b.setAttribute("aria-haspopup","dialog");b.onclick=()=>area.key==="home"&&area.links[0].dataset.opsModule==="dashboard"?area.links[0].click():showArea(area);
+   mobileNav.append(b);
+  }
+  if(areas.length>1){
+   const b=el("button","More");b.type="button";b.className="ops-mobile-link";b.dataset.mobileModule="more";b.setAttribute("aria-haspopup","dialog");b.setAttribute("aria-label","More areas");
    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("class","ops-icon");svg.setAttribute("aria-hidden","true");
    for(const x of [5,12,19]){const c=document.createElementNS(svg.namespaceURI,"circle");c.setAttribute("cx",x);c.setAttribute("cy",12);c.setAttribute("r",1.8);c.setAttribute("fill","currentColor");svg.append(c);}b.prepend(svg);
-   b.addEventListener("click",()=>moreDialog.showModal());mobileNav.append(b);
+   b.onclick=showAreas;mobileNav.append(b);
   }
-  mobileNav.hidden=!visible.length;syncCurrent();
+  mobileNav.hidden=!areas.length;syncCurrent();
  }
  function syncCurrent(){
-  const isPrimary=[...mobileNav.children].some(b=>b.dataset.mobileModule===activeModule);
-  for(const b of document.querySelectorAll("[data-mobile-module]")){
-   const selected=b.dataset.mobileModule===activeModule||b.dataset.mobileModule==="more"&&!isPrimary;
+  const area=navigationAreaFor(activeModule),isPrimary=[...mobileNav.children].some(b=>b.dataset.mobileModule===area);
+  for(const b of mobileNav.children){
+   const selected=b.dataset.mobileModule===area||b.dataset.mobileModule==="more"&&!isPrimary;
    if(selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
   }
  }
@@ -518,7 +537,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   highlight(module,subtitle=""){
    activeModule=module;syncCurrent();
    document.dispatchEvent?.(new CustomEvent("ops:settings-context",{detail:module}));
-   for(const b of navButtons()){if(b.dataset.opsModule===module)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");}
+   for(const b of navButtons()){if(b.dataset.opsModule===({menu:"menuGroup",recipeBook:"menuGroup",recipes:"menuGroup",allergens:"menuGroup",stock:"kitchen",proposals:"proposals",routing:"admin"}[module]||module)){b.setAttribute("aria-current","page");const group=b.closest("details.raga-nav-group");if(group)group.open=true;}else b.removeAttribute("aria-current");}
    const heading=workspaceHeading(module,subtitle),bar=$("ops-topbar");
    const title=bar?.querySelector?.("h1"),description=bar?.querySelector?.("p");
    // Staffing owns a compact heading alongside its period controls.

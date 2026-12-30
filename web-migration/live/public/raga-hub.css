@@ -1,11 +1,71 @@
-.raga-hub{margin:14px 0;padding:16px;border:1px solid var(--ops-line,#304057);border-radius:14px;background:var(--ops-surface,#152033);color:var(--ops-text,#f5f6f9)}
-.raga-hub h3,.raga-hub h4,.raga-hub p{margin:0}
-.raga-hub h3{font-size:1.2rem;color:var(--ops-gold,#f2c96e)}
-.raga-hub p{margin:4px 0 14px;color:var(--ops-muted,#b4c0d2);font-size:.9rem}
-.raga-hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
-.raga-hub-grid>div{min-width:0;padding:12px;border:1px solid var(--ops-line,#304057);border-radius:10px}
-.raga-hub h4{font-size:.95rem;margin-bottom:8px}
-.raga-hub-links{display:flex;flex-wrap:wrap;gap:7px}
-.raga-hub-links button{font:inherit;font-size:.85rem;min-height:36px;padding:6px 10px;border:1px solid var(--ops-line,#304057);border-radius:8px;background:var(--ops-surface-2,#1b283d);color:inherit;cursor:pointer}
-.raga-hub-links button:hover,.raga-hub-links button:focus-visible{border-color:var(--ops-gold,#f2c96e);outline-color:var(--ops-gold,#f2c96e)}
-@media(max-width:600px){.raga-hub{padding:10px}.raga-hub-grid{grid-template-columns:1fr;gap:8px}.raga-hub-links button{min-height:44px}}
+/* Daily workspace and compact navigation. Existing controls retain their handlers. */
+body.ops-unified #workspace #ops-sidebar .raga-nav-group { width:100%; }
+body.ops-unified #workspace #ops-sidebar .raga-nav-group > summary {
+ cursor:pointer; padding:7px 8px; color:var(--shell-muted,#b4c0d2);
+ font-size:12px; font-weight:700; border-radius:7px;
+}
+body.ops-unified #workspace #ops-sidebar .raga-nav-group[open] > summary {
+ color:var(--ops-gold,#f2c96e);
+}
+body.ops-unified #workspace #ops-sidebar .raga-nav-group > button { margin:2px 0; width:100%; }
+body.ops-unified #workspace #ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .raga-nav-group > summary {
+ font-size:0; padding:3px; text-align:center;
+}
+body.ops-unified #workspace #ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .raga-nav-group > summary::after {
+ content:"▾"; font-size:16px;
+}
+.raga-workspace-picker,.raga-action-picker select,.raga-event-picker {
+ min-height:34px; max-width:100%; padding:4px 9px; border:1px solid var(--ui-border,#b6aa91);
+ border-radius:7px; color:var(--ui-text,inherit); background:var(--ui-surface,transparent);
+ font:inherit;
+}
+.raga-action-picker { display:inline-flex; align-items:center; gap:8px; font-weight:600; }
+.raga-page-settings { display:inline-block; }
+.raga-page-settings > summary,.raga-planning-options > summary { cursor:pointer; font-weight:600; padding:5px 8px; }
+.raga-page-settings > button { margin:4px 0; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]:not([data-event-preview-only]) > .ops-event-fixed-nav[data-ribbon-group-active] {
+ display:flex!important; flex-direction:row!important; flex-wrap:wrap!important; align-items:center!important;
+ width:100%!important; max-height:none!important; padding:7px!important; gap:8px!important;
+}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav [data-event-route] { display:none!important; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-groups {
+ display:flex!important; flex-wrap:wrap; gap:4px;
+}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-groups button {
+ display:inline-flex!important; width:auto!important; min-height:34px!important; padding:5px 10px!important;
+ font:600 13px/1.3 system-ui!important; border:1px solid var(--ui-border,#b6aa91)!important;
+ border-radius:7px!important; color:var(--ui-text,inherit)!important; background:var(--ui-surface,transparent)!important;
+}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-groups button[aria-pressed=true] {
+ background:#e8dfca!important; color:#382c19!important; border-color:#92733d!important;
+}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-picker {
+ display:block!important; width:auto!important; max-width:100%; min-height:34px;
+}
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-picker[hidden] { display:none!important; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon]:not([data-event-split-wide]) {
+ grid-template-columns:minmax(0,1fr)!important;
+}
+.raga-event-overview button { margin:4px; }
+body.ops-unified #workspace .ops-kitchen-nav.ops-kitchen-dashboard {
+ display:flex!important; flex-wrap:wrap; gap:8px; padding:6px 0;
+}
+@media(max-width:700px) {
+ .raga-action-picker { flex-wrap:wrap; }
+ .raga-workspace-picker,.raga-event-picker,.raga-action-picker select { min-height:44px; }
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-groups button { min-height:44px!important; }
+ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-groups { width:100%; }
+}
+
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-groups button[hidden] { display:none!important; }
+
+.raga-hub-metrics { margin:0 0 10px; }
+.raga-hub-metrics > summary { cursor:pointer; font-weight:600; padding:6px 0; }
+body.ops-unified #workspace #dashboard-home .ops-bottom-grid { grid-template-columns:minmax(220px,1fr) minmax(0,1.65fr); }
+body.ops-unified #workspace #dashboard-home .ops-priorities { grid-column:1; grid-row:1; }
+body.ops-unified #workspace #dashboard-home .ops-events { grid-column:2; grid-row:1; min-width:0; }
+@media(max-width:900px) {
+ body.ops-unified #workspace #dashboard-home .ops-bottom-grid { grid-template-columns:minmax(0,1fr); }
+ body.ops-unified #workspace #dashboard-home :is(.ops-priorities,.ops-events) { grid-column:auto; grid-row:auto; }
+ body.ops-unified #workspace #dashboard-home .ops-priorities { order:-1; }
+}

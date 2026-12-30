@@ -38,3 +38,4 @@
 }
 #screen .compact-weekly tr[data-week-of]:focus{outline:2px solid #b08a40;outline-offset:-3px}
 @media print{.compact-weekly tr.rp-week-start>td{border-top:2pt solid #21574d!important}}
+#screen .rp-toolbar #plan-mode{display:inline-block!important;max-width:110px}

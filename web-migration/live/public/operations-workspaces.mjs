@@ -1,3 +1,4 @@
+import {eventGroups,eventGroupFor} from "./raga-hub.mjs";
 import {mountEventSelector,eventSearch} from './event-search.mjs';
 import {draftRooms,bindHallChanges} from "./session-hall-editor.mjs";
 import {firstFloorArrival} from "./cclg-engine.mjs";
@@ -197,10 +198,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  const dispatchAllowed=()=>!$("open-stock")?.hidden;
  const blueAllowed=()=>(getProfile()?.generalManager||getProfile()?.role==="Admin")&&!$("open-stock")?.hidden;
  const miseActive=()=>state.mode==="kitchen"&&state.kitchenMise||state.mode==="dispatch"&&!unitZone();
- const kitchenTiles=items=>items.map(([id,label,icon,description,selected])=>'<button type="button" class="ops-kitchen-tile ops-module" data-ops-action="'+id+'" aria-pressed="'+String(selected)+'"><span class="ops-module-icon" aria-hidden="true">'+icon+'</span><strong>'+esc(label)+'</strong><span>'+esc(description)+'</span></button>').join("");
+ const actionPicker=(items,label)=>'<label class="raga-action-picker">'+esc(label)+'<select data-ops-action-picker aria-label="'+esc(label)+'">'+
+  items.map(([id,name,selected])=>'<option value="'+esc(id)+'"'+(selected?' selected':'')+'>'+esc(name)+'</option>').join("")+
+  '</select></label><span hidden data-action-picker-buttons>'+items.map(([id])=>'<button type="button" data-ops-action="'+esc(id)+'"></button>').join("")+'</span>';
+ const kitchenTiles=items=>actionPicker(items.map(([id,label,icon,description,selected])=>[id,label,selected]),"Kitchen section");
  const tastingTabAllowed=()=>kitchenAllowed()&&getProfile()?.kitchenTastings===true;
- const kitchenNav=()=>'<nav class="ops-kitchen-nav ops-kitchen-dashboard" aria-label="Kitchen sections">'+kitchenTiles([...(kitchenAllowed()||dispatchAllowed()?[["kitchen-mise","Mise en Place","▦","Purple · Green · Yellow",miseActive()]]:[]),...(kitchenAllowed()?[["kitchen-overview","Menu","▤","Event food menus",state.mode==="kitchen"&&!state.kitchenStaffingWeek&&!state.kitchenVan&&!state.kitchenMise&&!state.kitchenTastings]]:[]),...(tastingTabAllowed()?[["kitchen-tastings","Tasting calendar","▦","View & print",state.mode==="kitchen"&&state.kitchenTastings]]:[]),...(kitchenAllowed()&&staffingPermission(getProfile(),"kitchenStaffing")?[["kitchen-staffing-week","Staffing","♟","Chefs & porters",state.mode==="kitchen"&&state.kitchenStaffingWeek],["kitchen-van","Van Schedule","▰","Transport planning",state.mode==="kitchen"&&state.kitchenVan]]:[])])+'</nav>';
- const miseNav=()=>'<nav class="ops-work-actions ops-mise-zone-nav" aria-label="Mise en Place zones">'+buttons([...(kitchenAllowed()?[["kitchen-mise","All zones",state.mode==="kitchen"&&state.kitchenMise]]:[]),...(dispatchAllowed()?[["kitchen-dispatch:PURPLE","Purple Zone",state.mode==="dispatch"&&state.zone==="PURPLE"],["kitchen-dispatch:GREEN","Green Zone",state.mode==="dispatch"&&state.zone==="GREEN"],["kitchen-dispatch:YELLOW","Yellow Zone",state.mode==="dispatch"&&state.zone==="YELLOW"]]:[])])+'</nav>';
+ const kitchenNav=()=>'<nav class="ops-kitchen-nav ops-kitchen-dashboard" aria-label="Kitchen sections">'+kitchenTiles([...(kitchenAllowed()||dispatchAllowed()?[["kitchen-mise","Mise en Place","▦","Purple · Green · Yellow",miseActive()]]:[]),...(kitchenAllowed()?[["kitchen-overview","Menu","▤","Event food menus",state.mode==="kitchen"&&!state.kitchenStaffingWeek&&!state.kitchenVan&&!state.kitchenMise&&!state.kitchenTastings]]:[]),...(tastingTabAllowed()?[["kitchen-tastings","Tasting calendar","▦","View & print",state.mode==="kitchen"&&state.kitchenTastings]]:[]),...(dispatchAllowed()?[["warehouse-dispatch","Warehouse dispatch","▦","UNIT Prep",false]]:[]),...(kitchenAllowed()&&staffingPermission(getProfile(),"kitchenStaffing")?[["kitchen-staffing-week","Staffing","♟","Chefs & porters",state.mode==="kitchen"&&state.kitchenStaffingWeek],["kitchen-van","Van Schedule","▰","Transport planning",state.mode==="kitchen"&&state.kitchenVan]]:[])])+'</nav>';
+ const miseNav=()=>'<nav class="ops-work-actions ops-mise-zone-nav" aria-label="Mise en Place zones">'+actionPicker([...(kitchenAllowed()?[["kitchen-mise","All zones",state.mode==="kitchen"&&state.kitchenMise]]:[]),...(dispatchAllowed()?[["kitchen-dispatch:PURPLE","Purple Zone",state.mode==="dispatch"&&state.zone==="PURPLE"],["kitchen-dispatch:GREEN","Green Zone",state.mode==="dispatch"&&state.zone==="GREEN"],["kitchen-dispatch:YELLOW","Yellow Zone",state.mode==="dispatch"&&state.zone==="YELLOW"]]:[])],"Preparation zone")+'</nav>';
  let bluePoll=null,bluePollBusy=false;
  function blueDiff(previous,next){
   const cells=new Map(),fresh=new Map();for(const r of previous?.rows||[])for(const [id,v] of Object.entries(r.events||{}))cells.set(JSON.stringify([r.id,id]),JSON.stringify([v.qty,v.sourceQty,v.halls,v.sourceHalls]));
@@ -1268,7 +1272,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const tabs=[["overview","Overview"],["event","Event Finance"],...(poAllowed?[["po","Purchase Orders"]]:[]),...(staffAllowed?[["staff","Staffing"]]:[]),...(cashAllowed?[["cash","Petty Cash"]]:[]),["follow","Follow-ups"],["reports","Reports"],["archive","History"]];
   let out='<div class="ops-work-tools ops-finance-period"><strong>Finance</strong><select aria-label="Finance period type" data-finance-period-mode>'+opt("plan","Operational period",state.financePeriodMode)+opt("month","Monthly",state.financePeriodMode)+'</select>'+
    (state.financePeriodMode==="plan"?'<select data-finance-plan aria-label="Operational planning period">'+(state.financePeriods?.plans||[]).map(p=>opt(p.id,p.start+" – "+p.end,state.financePlanId)).join("")+'</select>':'<input type="month" data-finance-month aria-label="Finance month" value="'+esc(state.financeMonth)+'">')+
-   '<select data-ops-event aria-label="Finance event">'+opt("","Choose event",state.eventId)+events.map(e=>opt(e.id,e.date+" · "+e.venue+" · "+e.no,state.eventId)).join("")+'</select>'+buttons([["refresh","↻",false]])+'</div><nav class="ops-work-actions" aria-label="Finance sections">'+buttons(tabs.map(([id,label])=>["finance-tab:"+id,label,tab===id]))+'</nav><div data-ops-status role="status"></div>';
+   (["event","staff","cash"].includes(tab)?'<select data-ops-event aria-label="Finance event">'+opt("","Choose event",state.eventId)+events.map(e=>opt(e.id,e.date+" · "+e.venue+" · "+e.no,state.eventId)).join("")+'</select>':"")+buttons([["refresh","↻",false]])+'</div><nav class="ops-work-actions" aria-label="Finance sections">'+actionPicker(tabs.map(([id,label])=>["finance-tab:"+id,label,tab===id]),"Finance section")+'</nav><div data-ops-status role="status"></div>';
   const total=k=>list.reduce((a,e)=>a+(e[k]||0),0);
   if(tab==="overview"||tab==="event"){
    if(tab==="overview")out+='<div class="ops-finance-kpis">'+[["Accepted extras",cash(total("acceptedExtrasPence"))],["Proposed extras",cash(total("pendingExtrasPence"))],["Events",String(events.length)]].map(([a,b])=>'<div><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong></div>').join("")+'</div>'+(poAllowed?'<section class="ops-work-panel" data-finance-po-summary></section>':'');
@@ -1605,91 +1609,73 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const extraPanels=independent().filter(n=>!isRibbonPanel(n)&&n!==venuePrep);
    if(extraPanels.length){const other=document.createElement('button');other.type='button';other.textContent='Event records';other.dataset.opsProTab='other';other.onclick=()=>showSection('other');nav.append(other);}
    const validTabs=new Set([...nav.querySelectorAll('[data-ops-pro-tab]')].map(b=>b.dataset.opsProTab));
-   const groupOf=key=>adminTabs.has(key)||key==='other'?'management':'sheet';
-   const preferencesKey='raga.event-ribbon.v1.'+encodeURIComponent(String(getProfile()?.id||getProfile()?.username||''))+'.'+encodeURIComponent(state.eventId);
+   // Keep the original route buttons as delegated actions for deep links and
+   // validation. The visible navigation presents five groups and one selector.
+   const overviewRoute=document.createElement('button');overviewRoute.type='button';
+   overviewRoute.textContent='Event overview';overviewRoute.dataset.opsProTab='hub-overview';
+   overviewRoute.onclick=()=>showSection('hub-overview');nav.append(overviewRoute);
+   validTabs.add('hub-overview');
+   const groupOf=eventGroupFor;
+   const routes=[...nav.querySelectorAll('[data-ops-pro-tab]')];
+   const labels=new Map(routes.map(b=>[b.dataset.opsProTab,b.textContent.trim()]));
+   for(const b of routes){b.hidden=true;b.dataset.eventRoute='';}
+   const preferencesKey='raga.event-ribbon.v2.'+encodeURIComponent(String(getProfile()?.id||getProfile()?.username||''))+'.'+encodeURIComponent(state.eventId);
    let remembered={};try{remembered=JSON.parse(localStorage.getItem(preferencesKey)||'{}')||{};}catch{}
    rememberSection=key=>{const group=groupOf(key);remembered={...remembered,[group]:key,last:key};try{localStorage.setItem(preferencesKey,JSON.stringify(remembered));}catch{}};
-   const ribbonSwitch=document.createElement('div');ribbonSwitch.className='ops-ribbon-switch';ribbonSwitch.setAttribute('aria-label','Event navigation group');
-   const groupButtons=new Map();for(const [key,label] of [['sheet','Event Sheet'],['management','Event Management']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{const target=validTabs.has(remembered[key])&&groupOf(remembered[key])===key?remembered[key]:[...validTabs].find(t=>groupOf(t)===key);if(target)nav.querySelector('[data-ops-pro-tab="'+target+'"]')?.click();};ribbonSwitch.append(b);groupButtons.set(key,b);}nav.prepend(ribbonSwitch);
-   const pin=document.createElement('button');pin.type='button';pin.className='ops-ribbon-pin';pin.setAttribute('aria-pressed','false');pin.setAttribute('aria-label','Keep Event Sheet sections expanded');pin.innerHTML='☰ <span>Pin sections</span>';nav.prepend(pin);
-   state.eventRibbonPinned??=true;
-   if(state.eventRibbonPinned)nav.setAttribute('data-ribbon-pinned','');pin.setAttribute('aria-pressed',String(!!state.eventRibbonPinned));
-   pin.onclick=()=>{state.eventRibbonPinned=nav.toggleAttribute('data-ribbon-pinned');pin.setAttribute('aria-pressed',String(state.eventRibbonPinned));pin.setAttribute('aria-label',state.eventRibbonPinned?'Auto-hide Event Sheet sections':'Keep Event Sheet sections expanded');pin.querySelector('span').textContent=state.eventRibbonPinned?'Auto-hide':'Pin sections';};
-   if(state.eventRibbonPinned){pin.querySelector('span').textContent='Auto-hide';pin.setAttribute('aria-label','Auto-hide Event Sheet sections');}
-   nav.addEventListener('click',e=>{if(e.target.closest('[data-ops-pro-tab]')&&!nav.hasAttribute('data-ribbon-pinned'))nav.setAttribute('data-ribbon-dismissed','');if(e.detail>0)e.target.closest('button')?.blur();});nav.addEventListener('pointerleave',()=>nav.removeAttribute('data-ribbon-dismissed'));nav.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))nav.removeAttribute('data-ribbon-dismissed');});
-   for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.dataset.ribbonGroup=groupOf(b.dataset.opsProTab);
-   const managementOrder=[['CLIENT MANAGEMENT',['client-portal','tasting','client']],['FINANCE',['finance']],['APPROVAL & DOCUMENTS',['approval-department-handover','prints','other']]];
-   for(const [label,keys] of managementOrder){const items=keys.map(key=>nav.querySelector('[data-ops-pro-tab="'+key+'"]')).filter(Boolean);if(!items.length)continue;const heading=document.createElement('div');heading.className='ops-ribbon-group-title';heading.dataset.ribbonGroup='management';heading.textContent=label;nav.append(heading,...items);}
-   const eventIcons={
-  "sheet": "M6 3h9l4 4v14H5V3h1M14 3v6h5M9 13h6m-6 4h6",
-  "management": "M3 7h18v13H3zM9 7V4h6v3M3 12q9 4 18 0M12 12v3",
-  "details": "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2",
-  "menu": "M3 4v5q3 5 6 0V4M6 4v17M18 3q-6 3-5 11h5m0-11v18",
-  "floor": "M3 3h18v18H3zM3 12h5m4 0h9M12 3v5m1 4v5",
-  "itinerary": "M12 3a9 9 0 1 0 .01 0M12 7v5l4 2",
-  "setup": "M12 6a6 6 0 1 0 .01 0M10 2h4M10 22h4M2 10v4m20-4v4M4 5l1-1m14 0 1 1M4 19l1 1m14 0 1-1",
-  "drinks": "M6 3h12l-1 7a5 5 0 0 1-10 0L6 3M7 8h10m-5 7v6m-4 0h8",
-  "staffing": "M9 4a3.5 3.5 0 1 0 .01 0M2 20v-1a7 6 0 0 1 14 0v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6",
-  "orders": "M4 4h16v17H4zM9 2h6v5H9zM8 12l1 1 2-3m2 2h3m-8 5h8",
-  "suppliers": "M2 5h12v12H8m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M6 15a2 2 0 1 0 .01 0M18 15a2 2 0 1 0 .01 0",
-  "arrangements": "M12 21V11M12 16Q4 16 3 11q7 0 9 5m0 3q8 0 9-6-7 0-9 6M12 11Q3 8 7 3l3 2 2-3 2 3 3-2q4 5-5 8",
-  "personalisation": "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4M13 21h8",
-  "client-portal": "M3 4h18v14H3zM8 21h8m-4-3v3M9 11h6m-3-3 3 3-3 3",
-  "tasting": "M2 18h20M4 15a8 8 0 0 1 16 0H4M12 7V4m-2 0h4",
-  "client": "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15M5 9h4m6 0h4M5 13h4m6 0h4",
-  "finance": "M17 6a5 5 0 0 0-9 3v6q0 3-3 4h14M5 12h10",
-  "approval-department-handover": "M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6",
-  "prints": "M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM17 11h1",
-  "other": "M2 5h8l2 3h10v12H2zM2 11h20"
-};
-   const ribbonIcon=(button,key)=>{
-    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'path');
-    svg.setAttribute('aria-hidden','true');svg.setAttribute('display','none');svg.setAttribute('width','22');svg.setAttribute('height','22');svg.setAttribute('viewBox','0 0 24 24');
-    line.setAttribute('d',eventIcons[key]||eventIcons.sheet);svg.append(line);button.prepend(svg);
-   };
-   for(const [key,b] of groupButtons){b.title=b.textContent;b.setAttribute('aria-label',b.title);ribbonIcon(b,key);}
-   const ribbonCounts={sheet:0,management:0};
-   for(const b of nav.querySelectorAll('button[data-ops-pro-tab]')){
-    const name=document.createElement('span');name.dataset.ribbonLabel='';name.textContent=b.textContent.trim();
-    b.title=name.textContent;b.setAttribute('aria-label',b.title);b.replaceChildren(name);
-    b.dataset.step=String(++ribbonCounts[b.dataset.ribbonGroup]).padStart(2,'0');
-    ribbonIcon(b,b.dataset.opsProTab);
+   nav.setAttribute('data-ribbon-pinned','');
+   const groupBar=document.createElement('div');groupBar.className='raga-event-groups';
+   const groupButtons=new Map();
+   const routeTo=key=>routes.find(b=>b.dataset.opsProTab===key)?.click();
+   const defaults={overview:'hub-overview',details:'details',menu:'menu',operations:'staffing',finance:'finance'};
+   for(const [key,label] of eventGroups){
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    b.hidden=!routes.some(r=>groupOf(r.dataset.opsProTab)===key);
+    b.onclick=()=>{const choices=routes.filter(r=>groupOf(r.dataset.opsProTab)===key);
+     const preferred=[remembered[key],defaults[key],choices[0]?.dataset.opsProTab].find(k=>choices.some(r=>r.dataset.opsProTab===k));
+     if(preferred)routeTo(preferred);};
+    groupBar.append(b);groupButtons.set(key,b);
    }
-   function updateRibbonGroup(which){const group=groupOf(which);nav.dataset.ribbonGroupActive=group;for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));for(const node of nav.querySelectorAll('[data-ribbon-group]'))node.hidden=node.dataset.ribbonGroup!==group;}
+   const routePicker=document.createElement('select');routePicker.className='raga-event-picker';routePicker.setAttribute('aria-label','Event section');
+   routePicker.onchange=()=>routeTo(routePicker.value);
+   nav.prepend(groupBar,routePicker);
+   function updateRibbonGroup(which){
+    const group=groupOf(which);nav.dataset.ribbonGroupActive=group;
+    for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));
+    const choices=routes.filter(b=>groupOf(b.dataset.opsProTab)===group);
+    routePicker.replaceChildren(...choices.map(b=>new Option(labels.get(b.dataset.opsProTab),b.dataset.opsProTab)));
+    routePicker.value=which;routePicker.hidden=choices.length<2;
+   }
+   const overviewCard=document.createElement('section');overviewCard.className='raga-event-overview ops-work-panel';content.prepend(overviewCard);
+   const heading=document.createElement('h3');heading.textContent='Event overview';overviewCard.append(heading);
+   const infoLine=document.createElement('p');const selectedEvent=event();
+   infoLine.textContent=[selectedEvent?.no,selectedEvent?.date,selectedEvent?.venue, state.sheet?.sheet?.status].filter(Boolean).join(' · ');
+   overviewCard.append(infoLine);
+   for(const [key,label] of eventGroups.slice(1)){
+    const target=routes.find(b=>groupOf(b.dataset.opsProTab)===key&&b.dataset.opsProTab===defaults[key])||routes.find(b=>groupOf(b.dataset.opsProTab)===key);
+    if(!target)continue;
+    const b=document.createElement('button');b.type='button';b.textContent='Open '+label;b.onclick=()=>target.click();overviewCard.append(b);
+   }
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
-   const tiles=document.createElement("div");tiles.className="raga-tiles";main.before(tiles);
-   const menuSections=['information','sessions','itinerary','setup','food','drinks','staffing','suppliers'];
-   let expanded='';
-   for(const id of menuSections){
-    const node=section(id);if(!node)continue;
-    const tile=document.createElement("button");tile.type='button';tile.dataset.tile=id;
-    tile.textContent=node.querySelector('h3')?.textContent||id;
-    tile.onclick=()=>{const next=expanded===id?'':id;showSection(tabForSection(id));expanded=next;for(const s of sections)if(menuSections.includes(s.dataset.docSection))setInactive(s,s.dataset.docSection!==next);setInactive(compact,![...compact.children].some(n=>!n.hasAttribute("data-event-inactive")));for(const t of tiles.children)t.setAttribute('aria-expanded',String(t.dataset.tile===next))};
-    tiles.append(tile)
-   }
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const chosen=tabTargets.get(which);updateRibbonGroup(which);documentPreview?.section(groupOf(which)==='management'?'other':which);
+    const chosen=tabTargets.get(which);updateRibbonGroup(which);documentPreview?.section(which==='hub-overview'?'other':which);
     shell.dataset.documentView='ribbon';
     content.removeAttribute('data-event-inactive');
-    for(const node of overviewOnly)setInactive(node,which!=='details');
+    for(const node of overviewOnly)setInactive(node,which!=='hub-overview'&&which!=='details');
     for(const node of sections)setInactive(node,tabForSection(node.dataset.docSection)!==which);
-    expanded=menuSections.find(k=>tabForSection(k)===which)||'';
-    tiles.hidden=!expanded;
-    if(expanded){for(const s of sections)if(menuSections.includes(s.dataset.docSection))setInactive(s,s.dataset.docSection!==expanded);for(const t of tiles.children)t.setAttribute('aria-expanded',String(t.dataset.tile===expanded))}
     setInactive(floorContent,which!=='floor');
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
     const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
     setInactive(main,!hasForm);
-    for(const node of independent())setInactive(node,isRibbonPanel(node)?node!==chosen:which==='other'?node===venuePrep:node!==chosen);
+    for(const node of independent())setInactive(node,node===overviewCard?which!=='hub-overview':isRibbonPanel(node)?node!==chosen:which==='other'?node===venuePrep:node!==chosen);
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
     const current=nav.querySelector('[aria-current="location"][data-ops-pro-tab]');
     const activeTitle=current?.querySelector('[data-ribbon-label]')?.textContent?.trim();
     requestAnimationFrame(()=>{if(current?.isConnected&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;});
-    if(activeTitle&&!root.hidden)document.dispatchEvent(new CustomEvent('ops:event-section-title',{detail:{title:(groupOf(which)==='management'?'Event Management · ':'')+activeTitle}}));
+    if(activeTitle&&!root.hidden)document.dispatchEvent(new CustomEvent('ops:event-section-title',{detail:{title:activeTitle}}));
    };
-   const requested=state.eventSectionView==='overview'?(validTabs.has(remembered.last)?remembered.last:'details'):state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
+   const requested=state.eventSectionView==='overview'?'hub-overview':state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
    applyTabVisibility(state.eventSectionView);
    if(state.eventSectionView==='menu')queueMicrotask(()=>{if(mount.isConnected&&state.eventSectionView==='menu'){applyMenuPane();activateMenu();}});
@@ -2008,6 +1994,10 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(!root.hidden&&state.mode==="event"&&!state.eventQueue&&!state.creatingEvent&&event())onEventContext?.(event());
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'"'+(state.mode==="dispatch"?' data-dispatch-zone="'+esc(state.zone)+'"':'')+'>'+html+'</div>';
+  for(const picker of root.querySelectorAll("[data-ops-action-picker]")){
+   picker.onchange=()=>{const buttons=picker.closest("nav")?.querySelector("[data-action-picker-buttons]")||picker.parentElement.nextElementSibling;
+    const action=[...buttons?.querySelectorAll("[data-ops-action]")||[]].find(b=>b.dataset.opsAction===picker.value);action?.click();};
+  }
   for(const picker of root.querySelectorAll("select[data-ops-event], select[data-temp-event]"))mountEventSelector(picker,state.events);
   if(state.mode==="dispatch"){
    const icons={"refresh":"↻","view:event":"▤","view:weekly":"▦","blue-prepare":"✓","blue-print-event":"⎙","yellow-prepare":"✓","yellow-print":"⎙","zone-save":"✓","print-a3":"⎙","yellow-open-kitchen":"✎"};
@@ -2670,6 +2660,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   try{
    if(state.mode==="finance"&&a.startsWith("finance-tab:")){state.financeTab=a.slice(12);await refresh();return;}
    if(state.mode==="finance"&&a==="finance-event"){state.eventId=b.dataset.eventId;state.financeTab="event";await refresh();return;}
+   if(a==="warehouse-dispatch"){document.getElementById("open-stock")?.click();return;}
    if(a==="basic-menu"){const target=document.getElementById("open-basic-menu");if(target&&!target.hidden)target.click();return;}
    if(a==="queue-back"){if(host()?.querySelector('[data-ops-form="event"]')&&!window.confirm("Return to Event Sheets? Unsaved edits will be discarded."))return;await open("event");return;}
    if(state.mode==="event"&&state.eventQueue){

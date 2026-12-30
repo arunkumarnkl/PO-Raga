@@ -1347,7 +1347,7 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  const canLeave=()=>packageRoot.hidden||!packageRoot.canLeavePackage||packageRoot.canLeavePackage();
  document.addEventListener("ops:settings-context",event=>queueMicrotask(()=>{
   const tabs=$("ops-workspace-tabs"),slot=$("ops-related-settings");
-  $("module-settings-tab")?.remove();slot.hidden=true;
+  $("module-settings-tab")?.remove();slot.replaceChildren();slot.hidden=true;
   const key=event.detail,sections=settingsSections(key,paneAllowed);
   if(!canEnter()||!sections.length)return;
   const button=el("button","Settings");button.id="module-settings-tab";button.type="button";button.className="ops-workspace-tab";
@@ -1357,7 +1357,9 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
    const first=settingsSections(key,paneAllowed)[0]?.[1][0];if(!first)return;
    scope=key;search="";showTool("admin-studio");showTab(first);
   };
-  if(tabs.hidden){slot.hidden=false;slot.append(button);}else tabs.append(button);
+  const disclosure=el("details");disclosure.className="raga-page-settings";
+  const summary=el("summary","Page settings");disclosure.append(summary,button);
+  slot.hidden=false;slot.append(disclosure);
  }));
  function directory(tab,host){
   const groups=settingsSections(scope,paneAllowed);
