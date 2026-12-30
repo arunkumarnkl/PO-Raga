@@ -1,7 +1,7 @@
 """Reference oracle: old Ragasaan Python calculations on the exact GitHub JSON masters.
 Generates only nonsensitive calculated result fixtures and synthetic event counts.
 """
-import json, os, sys, math
+import json, os, sys, math, re
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT))
@@ -14,6 +14,15 @@ def load(name):
 data={name:load(name) for name in ["ingredients","recipe","po_rules","po_settings","po_alcohol_matrix","po_supplier_prices"]}
 ing=ingredient_index(table_to_records(data["ingredients"]))
 rules=table_to_records(data["po_rules"])
+# Mirror the live engine's explicit mixer policy before calling the legacy
+# Python oracle. The legacy sheet retains older per-item ratios.
+for rule in rules:
+    iid=str(rule.get("ingredient_id",""))
+    if rule.get("group")=="Mixers" and str(rule.get("quantity_basis","")).lower()=="purchase":
+        if rule.get("package")=="Regular" and re.fullmatch(r"[1-4]",iid):
+            rule["formula"]="GST/15/PACK"
+        elif rule.get("package")=="Glass" and re.fullmatch(r"2[1-4]",iid):
+            rule["formula"]="GST/5/PACK"
 matrix=table_to_records(data["po_alcohol_matrix"])
 settings={x["Setting"]:x["Value"] for x in table_to_records(data["po_settings"])}
 recipes,rec_issues=parse_recipe_matrix(data["recipe"],ing)

@@ -1969,6 +1969,8 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
    await name.fill("QA event");
+   // The session table is under the Meal / Session & Guests tile.
+   await page.locator('.raga-tiles [data-tile="sessions"]').click();
    const mirror=page.locator(".ops-meal-session-table [data-event-package-mirror]");
    await mirror.waitFor({state:"visible"});
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("QA soft package · Draft — not approved"));

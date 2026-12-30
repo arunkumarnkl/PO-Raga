@@ -1,0 +1,11 @@
+.raga-hub{margin:14px 0;padding:16px;border:1px solid var(--ops-line,#304057);border-radius:14px;background:var(--ops-surface,#152033);color:var(--ops-text,#f5f6f9)}
+.raga-hub h3,.raga-hub h4,.raga-hub p{margin:0}
+.raga-hub h3{font-size:1.2rem;color:var(--ops-gold,#f2c96e)}
+.raga-hub p{margin:4px 0 14px;color:var(--ops-muted,#b4c0d2);font-size:.9rem}
+.raga-hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
+.raga-hub-grid>div{min-width:0;padding:12px;border:1px solid var(--ops-line,#304057);border-radius:10px}
+.raga-hub h4{font-size:.95rem;margin-bottom:8px}
+.raga-hub-links{display:flex;flex-wrap:wrap;gap:7px}
+.raga-hub-links button{font:inherit;font-size:.85rem;min-height:36px;padding:6px 10px;border:1px solid var(--ops-line,#304057);border-radius:8px;background:var(--ops-surface-2,#1b283d);color:inherit;cursor:pointer}
+.raga-hub-links button:hover,.raga-hub-links button:focus-visible{border-color:var(--ops-gold,#f2c96e);outline-color:var(--ops-gold,#f2c96e)}
+@media(max-width:600px){.raga-hub{padding:10px}.raga-hub-grid{grid-template-columns:1fr;gap:8px}.raga-hub-links button{min-height:44px}}
