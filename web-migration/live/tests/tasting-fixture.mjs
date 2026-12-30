@@ -19,6 +19,7 @@ export function setup(){
  for(const [i,title] of ['Asha & Dev','Priya & Kiran','Leena & Sam'].entries()){
   db.prepare('INSERT INTO sales_cases(id,owner,rev,stage,data,updated) VALUES(?,?,1,?,?,?)').run(String(i+1),'rep',i===1?'Confirmed':'Shared',JSON.stringify({...data,title,date:'2032-09-15',venue:'North Mymms Park',profile:{display_name:'Sales team'},menu:{food:[{course:'Starter',name:'Samosa'}]}}),'');
  }
+ db.prepare("INSERT INTO tasting_state(id,value,actor) VALUES(?,?,?)").run('invite:s:1',JSON.stringify({enabled:true}),'rep');
  const call=async(input,access=admin)=>tastings(env,access,{key:'s:1',rev:db.prepare('SELECT count(*) n FROM tasting_history').get().n,...input},'https://example.test');
  const api=async(...args)=>(await call(...args)).json();
  return {db,env,call,api};
