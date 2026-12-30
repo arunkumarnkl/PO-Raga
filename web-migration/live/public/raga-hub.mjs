@@ -10,12 +10,24 @@ export const eventGroups = [
  ["overview","Overview"],["details","Details"],["menu","Menu & Client"],
  ["operations","Operations"],["finance","Finance"]
 ];
+// The same mapping drives section visibility, deep links and progress summaries.
+export const eventSectionGroups = Object.freeze({
+ "hub-overview":"overview", overview:"overview", prints:"overview", "approval-department-handover":"overview", other:"overview",
+ details:"details", information:"details", sessions:"details", itinerary:"details", setup:"details", floor:"details",
+ menu:"menu", food:"menu", summary:"menu", allergens:"menu", drinks:"menu", instructions:"menu",
+ personalisation:"menu", client:"menu", tasting:"menu", "client-portal":"menu", dietary:"menu",
+ operations:"operations", staffing:"operations", orders:"operations", kitchen:"operations",
+ suppliers:"operations", arrangements:"operations", "venue-mis-en-place":"operations",
+ finance:"finance"
+});
 export function eventGroupFor(key) {
- if(["hub-overview","prints","approval-department-handover","other"].includes(key))return "overview";
- if(["details","itinerary","setup","floor"].includes(key))return "details";
- if(["menu","summary","drinks","personalisation","client","tasting","client-portal"].includes(key))return "menu";
- if(key==="finance")return "finance";
- return "operations";
+ return eventSectionGroups[key]||"operations";
+}
+export function eventSectionCompletion(group,sections=[],readiness=[]) {
+ const relevant=sections.filter(s=>eventGroupFor(s.id)===group&&s.status!=="Not applicable");
+ const assessed=relevant.filter(s=>s.status==="Complete").length;
+ return relevant.length?{complete:assessed,total:relevant.length,label:assessed+"/"+relevant.length+" complete"}:
+  {complete:0,total:0,label:"Not assessed"};
 }
 
 // Keep the shared event heading consistent across Planning and Operations records.

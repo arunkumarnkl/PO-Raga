@@ -938,12 +938,18 @@ async function selectEventSection(page,target){
  const shared=page.locator("#shared-event-sections");
  const groups=await shared.isVisible()?shared:page.locator(".raga-event-groups");
  await groups.getByRole("button",{name:labels[group],exact:true}).click();
- const picker=page.locator(".raga-event-picker");
- if(await picker.isVisible())await picker.selectOption(target);
+ // Deep links still use the existing section actions. Open the matching
+ // disclosure after navigating to the main group.
+ await page.locator('.ops-event-fixed-nav [data-ops-pro-tab="'+target+'"]').evaluate(n=>n.click());
+ await page.locator("#ops-event-workspace").evaluate((root,target)=>{
+  const section=root.querySelector('[data-doc-section="'+target+'"]');
+  const disclosure=section?.querySelector(':scope > .raga-subsection');if(disclosure)disclosure.open=true;
+ },target);
 }
 async function openPurchaseTab(page,target){
  await openSidebarTarget(page,'.ops-side-nav [data-ops-target="open-purchase-group"]');
- await selectWorkspaceTab(page,target);
+ if(target==="po-history-open")await page.locator("#ops-workspace-tabs").getByRole("button",{name:"Saved POs"}).click();
+ else await selectWorkspaceTab(page,target);
  if(target==="open-po"){
   // The current Drinks PO navigation opens the event/standalone queue, not a blank calculator.
   await expandStandalonePO(page);
@@ -1970,7 +1976,12 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
   const popup=page.locator("dialog[open][aria-labelledby='raga-error-title']");
   assert.equal(await popup.count(),0,await popup.count()?await popup.innerText():"Event Sheet render must not open an error dialog");
   if(counterOnly){
+   await selectEventSection(page,"staffing");
+   assert.equal(await page.locator('[data-doc-section="orders"]').isVisible(),true,"Operations includes purchase orders");
+   assert.equal(await page.locator('[data-doc-section="information"]').isVisible(),false,"Details stays hidden in Operations");
    await selectEventSection(page,"details");
+   assert.equal(await page.locator('[data-doc-section="itinerary"]').isVisible(),true,"Details includes itinerary");
+   assert.equal(await page.locator('[data-doc-section="orders"]').isVisible(),false);
    const liveMode=page.locator('[data-event-preview-mode="live"]');
    assert.equal(await liveMode.getAttribute('aria-pressed'),'true');
    const headline=page.locator('.live-paper-heading h2'),liveName=page.locator('[name="eventTitle"]');

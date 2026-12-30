@@ -110,3 +110,24 @@ body.ops-unified #workspace:has(#shared-event-context:not([hidden])) #ops-event-
 .raga-shared-event.raga-event-scrolled { padding:5px 10px; }
 .raga-shared-event.raga-event-scrolled #shared-event-facts { display:none; }
 @media print { .raga-shared-event { display:none!important; } }
+
+/* One event group at a time. Subsections retain their original forms and actions. */
+.raga-subsection > summary { cursor:pointer; font-weight:600; padding:7px 0; }
+.raga-subsection[open] > summary { margin-bottom:6px; }
+#shared-event-sections button { display:inline-flex; align-items:center; gap:5px; }
+#shared-event-sections [data-group-progress] { font-size:10px; opacity:.85; white-space:nowrap; }
+.raga-context-actions { position:relative; }
+.raga-context-actions > summary { cursor:pointer; padding:7px 10px; border:1px solid var(--ui-border,#b6aa91); border-radius:6px; }
+.raga-context-actions[open] > :not(summary) { margin:4px 0; }
+.raga-context-actions[open] { z-index:5; }
+.raga-context-actions[open] [data-event-print-options] { max-width:440px; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-nav .raga-event-picker[hidden] { display:none!important; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-document-view=ribbon] [data-event-inactive] { display:none!important; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-content [data-ops-form=event] { display:block!important; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-content [data-doc-section] { margin-bottom:8px; }
+body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-content .ops-event-compact-stack { display:contents; }
+body.ops-unified #workspace #ops-event-workspace .raga-context-actions [data-event-print-options] { position:relative; }
+@media(max-width:700px) {
+ .raga-subsection > summary,.raga-context-actions > summary { min-height:44px; }
+ #shared-event-sections [data-group-progress] { font-size:9px; }
+}

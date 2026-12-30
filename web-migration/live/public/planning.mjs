@@ -1903,7 +1903,7 @@ function printWeeklyPO(only=null){
   window.print();
 }
 let poSlideKind="Drinks";
-let poQueueSearch="",poQueueStatus="ready",poQueueKind=["CCLG","Linen","Furniture","Ice"].includes(tab)?tab:"all";
+let poQueueSearch="",poQueueStatus="ready",poQueueKind=["CCLG","Linen","Furniture","Ice"].includes(tab)?tab:"Drinks",poQueueEventId="";
 function poQueueReadiness(e,venue){
  const missing=[];
  if(!venue?.name||!e.venueId)missing.push("Venue");
@@ -1916,10 +1916,15 @@ function poQueueTypes(e){
 }
 function poList(){
  if(PMode==="year")PMode="month";
- const period=viewPeriod(),events=E.eventList(state,period,true).filter(e=>role==="OPM"||editOwn(e));
+ const period=viewPeriod(),available=state.events.filter(e=>role==="OPM"||editOwn(e));
+ const inherited=cfg.getSelectedEvent?.()?.id;
+ if(!poQueueEventId&&available.some(e=>e.id===inherited))poQueueEventId=inherited;
+ if(!poQueueEventId)poQueueEventId=E.eventList(state,period,true).find(e=>available.some(v=>v.id===e.id))?.id||"";
+ const events=available.filter(e=>e.id===poQueueEventId);
  const rows=events.map(e=>{const venue=E.venueFor(state,e),{ready,missing}=poQueueReadiness(e,venue),types=poQueueTypes(e),pending=types.some(x=>x[2]==="Not created"),review=types.some(x=>["Draft","Needs review","Deleted"].includes(x[2]));return {e,venue,ready,missing,types,pending,review};});
  const q=poQueueSearch.toLowerCase(),matches=rows.filter(x=>(poQueueStatus==="all"||poQueueStatus==="ready"&&x.ready&&x.pending||poQueueStatus==="review"&&x.review||poQueueStatus==="waiting"&&!x.ready&&x.pending||poQueueStatus==="saved"&&!x.pending&&!x.review)&&(!q||queueMatch(x,q)));
- const control=select("queue-kind","PO type",[["all","All PO types"],...["Drinks","CCLG","Linen","Furniture","Ice"].map(x=>[x,x])],poQueueKind,'id="po-queue-kind"');
+ const control=select("queue-kind","PO type",["Drinks","CCLG","Linen","Furniture","Ice"],poQueueKind,'id="po-queue-kind"');
+ const eventControl=select("queue-event","Event",[["","Select event"],...available.map(e=>[e.id,[e.no,e.title||e.venue,e.date].filter(Boolean).join(" · ")])],poQueueEventId,'id="po-queue-event"');
  const counts=[["ready","Ready to create",rows.filter(x=>x.ready&&x.pending).length],["review","Draft / review",rows.filter(x=>x.review).length],["waiting","Awaiting inputs",rows.filter(x=>!x.ready&&x.pending).length],["saved","Saved POs",rows.filter(x=>!x.pending&&!x.review).length],["all","All events",rows.length]];
  const slideKinds=poQueueKind==="all"?["Drinks","CCLG","Linen","Furniture","Ice"]:[poQueueKind];
  if(!slideKinds.includes(poSlideKind))poSlideKind=slideKinds[0];
@@ -1937,12 +1942,11 @@ function poList(){
   }).join("");
   return '<article class="ops-po-queue-row compact-po-event"><div class="compact-po-meta"><small>'+html(dateText(e.date,true))+' · '+html(e.no||"")+'</small><strong>'+html(title)+' · '+html(venue?.name||"Venue not set")+'</strong><small>'+html((e.sessions||[]).map(s=>s.name+" · "+s.pax).join(" / "))+'</small><small>'+html(ready?"Planning inputs ready":"Awaiting "+missing.join(", "))+'</small></div><div class="compact-po-actions">'+actions+'</div></article>';
  }).join("");
- const independent=cfg.createCCLG||cfg.createDrinks?'<details class="standalone-po-menu"><summary>+ Standalone PO</summary><div class="tools">'+(cfg.createDrinks?button("Drinks","new-standalone-drinks","","primary"):"")+(cfg.createCCLG&&cfg.standaloneCCLG?["CCLG","Linen","Furniture","Ice"].map(kind=>button(kind,"new-cclg",kind)).join(""):"")+'</div></details>':"";
- return '<div class="bar compact-po-title"><h1>Purchase Orders</h1>'+independent+'<div class="tools"><select id="plan-mode" aria-label="PO period">'+options([["week","Weekly"],["month","Monthly"]],PMode)+'</select>'+(PMode==="month"?'<label>Month <input type="month" id="active-month" value="'+html(month)+'"></label>':'<select id="active-plan" aria-label="PO week">'+options(state.plans.map(x=>[x.id,range(x)]),plan().id)+'</select>'+button("‹ Previous","move-week","-1")+button("Next ›","move-week","1"))+button("Refresh","po-queue-refresh")+'</div></div>'+
- '<p class="muted">Ready means venue and guest counts are available; it does not mean every PO type is required or approved. Review package approval, quantities, routing and supplier checks in the existing calculators.</p>'+
- '<div class="tools">'+counts.map(([key,label,count])=>button(label+" ("+count+")","po-queue-status",key,poQueueStatus===key?"primary":"secondary")).join("")+'</div>'+
- '<div class="tools">'+control+'<label>Search <input type="search" id="po-queue-search" value="'+html(poQueueSearch)+'" placeholder="Ref, venue, date, bride or groom"></label></div>'+
- '<div class="ops-po-queue compact-po-queue"><section class="panel ops-queue-events"><h2>Available events · '+matches.length+'</h2>'+(cards||'<p class="muted">No events match. Choose another period or status.</p>')+'</section></div>';
+ const canStandalone=poQueueKind==="Drinks"?cfg.createDrinks:cfg.createCCLG&&cfg.standaloneCCLG;
+ const independent=canStandalone?'<details class="standalone-po-menu"><summary>+ Standalone PO</summary><div class="tools">'+button("Create "+poQueueKind+" PO",poQueueKind==="Drinks"?"new-standalone-drinks":"new-cclg",poQueueKind)+'</div></details>':"";
+ return '<div class="bar compact-po-title"><h1>Purchase Orders</h1>'+independent+'</div>'+
+ '<div class="tools">'+eventControl+(workspaceMode?"":control)+'</div>'+
+ '<div class="ops-po-queue compact-po-queue"><section class="panel ops-queue-events"><h2>'+html(poQueueKind)+' PO</h2>'+(cards||'<p class="muted">Select an authorised event to review its purchase order.</p>')+'</section></div>';
 }
 async function loadStandalone(){
  if(!cfg.standaloneCCLG)return;
@@ -2464,6 +2468,7 @@ host.addEventListener("change",async ev=>{
   }
   else if(t.id==="po-slide-kind"){poSlideKind=t.value;render();}
   else if(t.id==="po-queue-kind"){poQueueKind=t.value;render();}
+  else if(t.id==="po-queue-event"){poQueueEventId=t.value;cfg.onSelectEvent?.(event(poQueueEventId));render();}
   else if(t.id==="po-queue-search"){poQueueSearch=t.value;render();}
   else if(t.id==="staffing-status-filter"&&["ready","planned","waiting","all"].includes(t.value)){staffingFilter=t.value;render();$("staffing-status-filter")?.focus();}
   else if(t.id==="staffing-search"){staffingSearch=t.value;render();}
@@ -2506,6 +2511,7 @@ if(!embedded&&href.searchParams.get("returned")==="generated")say("Supplier docu
 if(!embedded&&href.searchParams.get("returned")==="saved")say("Purchase order saved. Planning statuses refreshed.");
 return {
  dispose(){lifecycle.abort();changes?.close();close();},
+ setPOType(kind){if(!["Drinks","CCLG","Linen","Furniture","Ice"].includes(kind))return;poQueueKind=kind;if(tab==="Build")render();},
  startOrder(kind){if(cfg.createCCLG)openStandalone(null,kind);},
  startEvent(){if(tab==="Plan"&&rights.add)editEvent();},
  async selectEvent(id){close();await refreshPlanning();const e=event(id);if(!e){say("Event is no longer accessible.");return;}if(byId(state.plans,e.planId)){state.selected=e.planId;PMode="week";month=e.date.slice(0,7);year=month.slice(0,4);if(eventView==="folder"){folderSearch="";folderYear=e.date.slice(0,4);folderMonth=e.date.slice(5,7);chooseFolder(e);}render();}if(eventView!=="folder")eventDetails(e);},
@@ -2539,7 +2545,7 @@ return {
   if(next==="Staffing"&&rights.staffView!==true)throw Error("Your account does not have Staffing access.");
   if(next==="Build"&&!cfg.plannerPO)throw Error("Your account does not have Purchase Orders access.");
   if(!["Plan","Report","Staffing"].includes(next)&&!(next==="Build"&&cfg.plannerPO)&&!(["CCLG","Linen","Furniture","Ice","Order history"].includes(next)&&allowCCLGTab())&&!allowed("unit:manage"))throw Error("Your role cannot open this Planning view.");
-  close();if($("drawer").open)return;if(next==="Build")poQueueKind="all";else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;if(!await refreshPlanning(selectedPlan||state.selected,true))return;if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
+  close();if($("drawer").open)return;if(next==="Build"){poQueueKind=poQueueKind==="all"?"Drinks":poQueueKind;poQueueEventId=cfg.getSelectedEvent?.()?.id||poQueueEventId;}else if(["CCLG","Linen","Furniture","Ice"].includes(next))poQueueKind=next;if(next==="Staffing"&&PMode==="year")PMode="month";if(next==="Order history"&&cfg.historyKind)archiveKind=cfg.historyKind();tab=next;if(!await refreshPlanning(selectedPlan||state.selected,true))return;if(["CCLG","Linen","Furniture","Ice","Order history"].includes(next))await loadStandalone();say();
  },
  async refresh(selectedPlan,returned){
   close();await refreshPlanning(selectedPlan||state.selected);

@@ -95,10 +95,10 @@ test("Fixed Event Sheet navigation isolates the active tab while retaining one l
  const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-workspaces.css");
  assert.match(ops,/overview\.dataset\.opsProTab='overview'/);
  assert.match(ops,/data-doc-section/);
- assert.match(ops,/anchor\?\.scrollIntoView\(/);
+ assert.match(ops,/target\?\.scrollIntoView\(/);
  assert.match(ops,/nav\.append\(details,menu,floor\)/);
  assert.match(ops,/toggleAttribute\(\x27data-event-inactive\x27/);
- assert.match(ops,/tabForSection=id=>id===\x27information\x27\|\|id===\x27sessions\x27\?\x27details\x27/);
+ assert.match(ops,/eventGroupFor\(node\.dataset\.docSection\)!==group/);
  assert.match(text("../public/operations-theme.css"),/\[data-event-inactive\]\{display:none!important\}/);
  assert.match(ops,/main\?\.classList\.remove\('ops-event-overview-only','ops-event-document-only','ops-event-floor-only'\)/);
  assert.match(ops,/if\(food\)\{food\.append\(menuViews,panel\);if\(summary\)food\.append\(summary\);[\s\S]*?applyMenuPane\(\);\}/);
@@ -151,9 +151,9 @@ test("Event Sheet and Purchase Orders open dedicated permission-scoped queues",(
  assert.match(api,/canEdit:canPlannerEdit\(session,access,e\)/);
  assert.match(api,/canStaff=permitted\(session,"staffTiming"\)/);
  assert.match(ops,/Staffing alerts &amp; activity/);
- assert.match(app,/void openPlanningPanel\("Build"\)/);
+ assert.match(app,/await openPlanningPanel\("Build"\)/);
  assert.match(planning,/tab==="Build"\?poList\(\)/);
- assert.match(planning,/E\.eventList\(state,period,true\)\.filter\(e=>role==="OPM"\|\|editOwn\(e\)\)/);
+ assert.match(planning,/available=state\.events\.filter\(e=>role==="OPM"\|\|editOwn\(e\)\)/);
  assert.match(planning,/case "new-standalone-drinks":if\(cfg\.createDrinks\)/);
  assert.match(planning,/function poQueueReadiness/);
 });
@@ -196,11 +196,11 @@ test("Module ribbon auto-hide applies to the shared application shell, not only 
 test("Compact itinerary columns and overview-only controls share one render path",()=>{
  const ops=text("../public/operations-workspaces.mjs"),css=text("../public/operations-theme.css"),app=text("../public/app.mjs");
  assert.ok(ops.includes('table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows'));
- assert.ok(ops.includes("for(const node of overviewOnly)setInactive(node,which!=='hub-overview'&&which!=='details');"));
+ assert.ok(ops.includes("for(const node of overviewOnly)setInactive(node,true);"));
  assert.equal(css.split(".ops-show-hidden{").length-1,1);
  assert.ok(css.includes(".ops-itinerary-table th:nth-child(7){width:6%}"));
  assert.ok(!css.includes(".ops-itinerary-table th:nth-child(2){width:49%}"));
- assert.ok(app.includes('"ops-event-workspace":[["Sync & Save"'));
+ assert.ok(ops.includes("saveDraft.textContent='Save Draft'"));
 });
 
 

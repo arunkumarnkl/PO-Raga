@@ -22,8 +22,9 @@ test("Group tab navigation retains all PO types and existing Saved PO type selec
  assert.match(html,/id="ops-workspace-tabs"/);
  assert.match(html,/id="stored-po-type"/);
  assert.match(html,/id="po-start-new"/);
- for(const t of ["open-po","open-cclg","open-linen","open-furniture","open-ice","po-history-open"])
+ for(const t of ["open-po","open-cclg","open-linen","open-furniture","open-ice"])
   assert.ok(app.includes('["'+t+'",'),"PO group missing "+t);
+ assert.match(app,/availableTab\("po-history-open"\)/);
  assert.ok(app.includes('["open-staffing"')===false,"Staffing remains one page rather than a duplicate menu");
  assert.match(ui,/resume\(\)/);
  assert.match(ui,/po-start-new/);

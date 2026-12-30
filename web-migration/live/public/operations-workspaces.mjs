@@ -1,4 +1,4 @@
-import {eventGroups,eventGroupFor} from "./raga-hub.mjs";
+import {eventGroups,eventGroupFor,eventSectionCompletion} from "./raga-hub.mjs";
 import {mountEventSelector,eventSearch} from './event-search.mjs';
 import {draftRooms,bindHallChanges} from "./session-hall-editor.mjs";
 import {firstFloorArrival} from "./cclg-engine.mjs";
@@ -1434,6 +1434,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const menuViews=document.createElement('div');menuViews.className='ops-work-actions ops-menu-view-switch';
   const entryView=document.createElement('button'),summaryView=document.createElement('button');
   entryView.type=summaryView.type='button';entryView.textContent='Menu entry';summaryView.textContent='Saved summary';menuViews.append(entryView,summaryView);
+  if(canEventTask('print',event())){const print=document.createElement('button');print.type='button';print.textContent='Print Studio';print.dataset.opsAction='event-workspace-task:print';menuViews.append(print);}
   const source=root.querySelector('.ops-menu-source');
   const locked=()=>state.sheet?.sheet?.status==='Final'||!state.sheet?.source;
   if(locked()||!state.sheet?.sheet?.revision)state.menuPane='summary';
@@ -1444,15 +1445,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   summaryView.onclick=()=>{if(mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return;closer.click();if(mount.firstElementChild)return;}state.menuPane='summary';applyMenuPane();void refreshInlineMenuSummary();};
   banner.after(nav,panel);
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
-  let applyTabVisibility=()=>{},rememberSection=()=>{};
+  let applyTabVisibility=()=>{},rememberSection=()=>{},tabTargetsForScroll=()=>null;
   function showSection(which){
    // Keep the live menu editor mounted when switching event sections.
-   if(!['menu','summary'].includes(which)){panel.hidden=true;if(summary)summary.hidden=true;}
+   if(eventGroupFor(which)!=='menu'){panel.hidden=true;if(summary)summary.hidden=true;}
+   else applyMenuPane();
    if(which==='overview')which='details';if(which==='summary')which='menu';
    state.eventSectionView=which;
    rememberSection(which);applyTabVisibility(which);
    const anchor=which==='details'?main?.querySelector('[data-doc-section="information"]'):which==='menu'?panel:which==='floor'?floorContent:nav;
-   anchor?.scrollIntoView({block:'start',behavior:'auto'});
+   const target=tabTargetsForScroll(which)||anchor;
+   const disclosure=target?.querySelector(':scope > .raga-subsection');
+   if(disclosure)disclosure.open=true;
+   target?.scrollIntoView({block:'start',behavior:'auto'});
    for(const btn of nav.querySelectorAll('[data-ops-pro-tab]'))btn.setAttribute('aria-current',btn.dataset.opsProTab===which?'location':'false');
   }
   overview.addEventListener('click',()=>showSection('overview'));
@@ -1583,6 +1588,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    });
    orders.innerHTML='<h3>Purchase Orders</h3>'+table(["Category","Allocated supplier","PO status"],poRows.map(x=>'<tr><td>'+poLink(x.type,x.type)+'</td><td>'+esc(x.supplier||"Not assigned")+'</td><td>'+poLink(x.type,x.status||"Not set")+'</td></tr>'),"ops-po-status-table");
    const readOnlyNote=document.createElement('small');readOnlyNote.className='ops-work-note';readOnlyNote.textContent='Linked Planning allocations · select an available PO to open.';orders.append(readOnlyNote);
+   if(canEventTask('kitchen',event())){
+    const kitchen=extra('kitchen','Kitchen requirements','#176b70');
+    action(kitchen,'Open Kitchen requirements','kitchen');
+   }
+   const dietary=extra('dietary','Dietary documents','#21634c');
+   const dietActions=document.createElement('div');dietActions.className='ops-work-actions';dietary.append(dietActions);
+   const editDiet=document.createElement('button');editDiet.type='button';editDiet.textContent='Review table dietary requirements';
+   editDiet.onclick=()=>floor.click();dietActions.append(editDiet);
+   const printDiet=document.createElement('button');printDiet.type='button';printDiet.textContent='Dietary reports & labels';
+   printDiet.onclick=()=>{const print=layout.querySelector('.raga-context-actions:has([data-seating-print])');if(print){print.open=true;print.scrollIntoView({block:'nearest'});}};
+   printDiet.disabled=!floorPrintPanel;dietActions.append(printDiet);
    const finance=document.createElement('section');finance.className='ops-event-document-section ops-merged-finance';finance.dataset.docSection='finance';finance.style.setProperty('--doc-ink','#9d4564');
    const financeHeading=document.createElement('h3');financeHeading.textContent='Finance';finance.append(financeHeading);
    const extras=layout.querySelector('[data-extra-charge-panel]');if(extras)finance.append(extras);
@@ -1594,6 +1610,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(canEventTask('finance',event()))layout.append(finance);
    const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');if(!state.sheet?.source)action(info,'Remove event','remove-event');
    const tabTargets=new Map();
+   tabTargetsForScroll=key=>tabTargets.get(key)||({details:section('information'),menu:panel,floor:floorContent}[key]);
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
    nav.className='ops-event-fixed-nav';overview.textContent='Event overview';details.textContent='Event details';menu.textContent='Menu & Allergens';allergens.textContent='Menu & allergens';floor.textContent='Floor plan & dietary';
    for(const [label,id,colour] of [['Itinerary','itinerary','#315e8d'],['Hall setup','setup','#8a531b'],['Drinks','drinks','#60438b'],['Staffing','staffing','#176b70'],['Purchase orders','orders','#475569'],['Suppliers','suppliers','#3d5368'],['Event Arrangements','arrangements','#92733d'],['Menu card & Signage Note','personalisation','#24527a'],['Client Menu','client','#21634c'],['Food Tasting','tasting','#21634c']])anchor(label,section(id),colour);
@@ -1601,13 +1618,31 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    // balanced independent columns rather than sharing fixed-height grid rows.
    // Move existing nodes only; all inputs and handlers stay in the same form.
    const title=form.querySelector('.ops-event-document-title');if(title)form.prepend(title);
-   for(const id of ['information','sessions','itinerary','setup','suppliers','food','drinks']){const n=section(id);if(n)form.append(n);}
+   for(const id of ['information','sessions','itinerary','setup','suppliers','food','drinks','dietary']){const n=section(id);if(n)form.append(n);}
    const compact=document.createElement('div');compact.className='ops-event-compact-stack';compact.dataset.docPage='details';
-   for(const id of ['staffing','personalisation','client','orders']){const n=section(id);if(n)compact.append(n);}
+   for(const id of ['staffing','personalisation','client','orders','kitchen']){const n=section(id);if(n)compact.append(n);}
    if(compact.children.length)form.append(compact);
    if(floorContent)form.append(floorContent);
    if(save)form.append(save);
-   const printOptions=layout.querySelector('[data-event-print-options]');headingFor(printOptions,'Print / Save PDF','#46458a');if(printOptions){const p=document.createElement('section');p.className='ops-event-document-section';p.dataset.docSection='prints';p.style.setProperty('--doc-ink','#46458a');p.append(printOptions);if(floorPrintPanel){floorPrintPanel.hidden=false;p.append(floorPrintPanel);}layout.append(p);anchor('Event Sheet Documents',p,'#46458a');}
+   const printOptions=layout.querySelector('[data-event-print-options]');
+   const topActions=layout.querySelector('[data-event-top-actions]');
+   if(printOptions&&topActions){
+    const print=document.createElement('details');print.className='raga-context-actions';
+    const label=document.createElement('summary');label.textContent='Print';print.append(label,printOptions);
+    if(floorPrintPanel){floorPrintPanel.hidden=false;print.append(floorPrintPanel);}
+    topActions.append(print);
+   }
+   if(topActions){
+    const more=document.createElement('details');more.className='raga-context-actions';
+    const label=document.createElement('summary');label.textContent='More';more.append(label);
+    for(const button of [...topActions.querySelectorAll(':scope > button')])more.append(button);
+    for(const item of [...topActions.querySelectorAll(':scope > details')])if(item!==more)more.append(item);
+    topActions.append(more);
+    const saveDraft=document.createElement('button');saveDraft.type='button';saveDraft.className='primary';saveDraft.textContent='Save Draft';
+    const sync=form?.querySelector('[data-ops-sync]');saveDraft.disabled=!sync||sync.disabled;
+    saveDraft.onclick=()=>sync?.click();topActions.prepend(saveDraft);
+    if(state.sheet?.source){const preview=document.createElement('button');preview.type='button';preview.textContent='Preview';preview.onclick=()=>layout.querySelector('[data-event-preview-mode="preview"]')?.click();topActions.insertBefore(preview,more);}
+   }
    const approval=layout.querySelector('[data-ops-form="planner-approve"]')?.closest('section')||[...layout.children].find(n=>n.querySelector(':scope > h3')?.textContent==='Event Sheet approval / department handover');
    anchor('Approval / department handover',approval,'#24527a');
    const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
@@ -1657,14 +1692,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    }
    const routePicker=document.createElement('select');routePicker.className='raga-event-picker';routePicker.setAttribute('aria-label','Event section');
    routePicker.onchange=()=>routeTo(routePicker.value);
-   nav.prepend(groupBar,routePicker);
+   routePicker.hidden=true;nav.prepend(groupBar,routePicker);
    function updateRibbonGroup(which){
     const group=groupOf(which);nav.dataset.ribbonGroupActive=group;
     document.dispatchEvent(new CustomEvent("raga-event-group",{detail:group}));
     for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));
     const choices=routes.filter(b=>groupOf(b.dataset.opsProTab)===group);
     routePicker.replaceChildren(...choices.map(b=>new Option(labels.get(b.dataset.opsProTab),b.dataset.opsProTab)));
-    routePicker.value=which;routePicker.hidden=choices.length<2;
+    routePicker.value=which;routePicker.hidden=true;
    }
    const overviewCard=document.createElement('section');overviewCard.className='raga-event-overview ops-work-panel';content.prepend(overviewCard);
    const heading=document.createElement('h3');heading.textContent='Event overview';overviewCard.append(heading);
@@ -1681,26 +1716,39 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(routes.some(b=>b.dataset.opsProTab==='approval-department-handover')){
     const b=document.createElement('button');b.type='button';b.textContent='Approval & handover';b.onclick=()=>routeTo('approval-department-handover');links.append(b);
    }
-   const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
+   const targetGroup=new Map([...tabTargets].map(([key,node])=>[node,eventGroupFor(key)]));
+   const groupForNode=node=>targetGroup.get(node)||eventGroupFor(node.dataset.docSection||"other");
    applyTabVisibility=which=>{
     if(!validTabs.has(which))which='details';
-    const chosen=tabTargets.get(which);updateRibbonGroup(which);documentPreview?.section(which==='hub-overview'?'other':which);
-    shell.dataset.documentView='ribbon';
+    const group=groupOf(which);updateRibbonGroup(which);
+    documentPreview?.section(which==='hub-overview'?'other':which);
+    shell.dataset.documentView='ribbon';shell.dataset.eventMainGroup=group;
     content.removeAttribute('data-event-inactive');
-    for(const node of overviewOnly)setInactive(node,which!=='hub-overview'&&which!=='details');
-    for(const node of sections)setInactive(node,tabForSection(node.dataset.docSection)!==which);
-    setInactive(floorContent,which!=='floor');
+    for(const node of overviewOnly)setInactive(node,true);
+    for(const node of sections)setInactive(node,eventGroupFor(node.dataset.docSection)!==group);
+    setInactive(floorContent,group!=='details');
     setInactive(compact,![...compact.children].some(n=>!n.hasAttribute('data-event-inactive')));
-    const hasForm=sections.some(n=>tabForSection(n.dataset.docSection)===which)||which==='floor';
+    const hasForm=sections.some(n=>eventGroupFor(n.dataset.docSection)===group)||group==='details';
     setInactive(main,!hasForm);
-    for(const node of independent())setInactive(node,node===overviewCard?which!=='hub-overview':isRibbonPanel(node)?node!==chosen:which==='other'?node===venuePrep:node!==chosen);
+    panel.hidden=group!=='menu'||state.menuPane==='summary'||locked();
+    if(summary)summary.hidden=group!=='menu'||!panel.hidden;
+    for(const node of independent())setInactive(node,node===overviewCard?group!=='overview':groupForNode(node)!==group);
     for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.setAttribute('aria-current',b.dataset.opsProTab===which?'location':'false');
     const current=nav.querySelector('[aria-current="location"][data-ops-pro-tab]');
     const activeTitle=current?.querySelector('[data-ribbon-label]')?.textContent?.trim();
     requestAnimationFrame(()=>{if(current?.isConnected&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;});
     if(activeTitle&&!root.hidden)document.dispatchEvent(new CustomEvent('ops:event-section-title',{detail:{title:activeTitle}}));
    };
+   let invalidPending=false;
+   form.addEventListener('invalid',ev=>{
+    if(invalidPending)return;invalidPending=true;queueMicrotask(()=>{invalidPending=false;});
+    const section=ev.target.closest('[data-doc-section]')?.dataset.docSection||'details';
+    const group=eventGroupFor(section);
+    const route=routes.find(b=>b.dataset.opsProTab===section)||routes.find(b=>eventGroupFor(b.dataset.opsProTab)===group);
+    if(route){state.eventSectionView=route.dataset.opsProTab;applyTabVisibility(state.eventSectionView);}
+    const disclosure=ev.target.closest('.raga-subsection');if(disclosure)disclosure.open=true;
+   },true);
    const requested=state.eventSectionView==='overview'?'hub-overview':state.eventSectionView==='summary'?'menu':state.eventSectionView==='extra-charges-post-contract-extras'?'finance':state.eventSectionView;
    state.eventSectionView=validTabs.has(requested)?requested:'details';
    applyTabVisibility(state.eventSectionView);
@@ -2059,7 +2107,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     dirtySections.add(field.closest('[data-doc-section]')?.dataset.docSection||"details");
    };
    form?.addEventListener("input",markDirty);form?.addEventListener("change",markDirty);
-   installProMenuTab(root);const eventForm=root.querySelector('[data-ops-form="event"]');if(eventForm)mountSessionCourseEditors(eventForm,{catalogue:state.sheet?.source?.serviceCatalogue||[],editable:!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final"&&!state.sheet?.sheet?.plannerApproved&&!state.sheet?.sheet?.clientApproved});installInstructionEditors(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void syncTastingPanel(root);void loadSectionProgress(root);
+   installProMenuTab(root);const eventForm=root.querySelector('[data-ops-form="event"]');if(eventForm)mountSessionCourseEditors(eventForm,{catalogue:state.sheet?.source?.serviceCatalogue||[],editable:!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final"&&!state.sheet?.sheet?.plannerApproved&&!state.sheet?.sheet?.clientApproved});installInstructionEditors(root);installSectionActions(root);installEventSubsections(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void syncTastingPanel(root);void loadSectionProgress(root);
    const packageHost=root.querySelector("[data-event-package-picker]");
    if(packageHost&&state.eventId){
     const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
@@ -2510,6 +2558,19 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(heading.tagName==='H3'){const header=document.createElement('header');header.className='ops-event-section-head';heading.before(header);header.append(heading,help);}else heading.append(help);
   }
  }
+ function installEventSubsections(root){
+  const shell=root.querySelector('.ops-event-fixed-shell');if(!shell)return;
+  const collapsed=new Set(['itinerary','setup','drinks','instructions','personalisation','client','tasting','orders','suppliers','arrangements','kitchen','dietary']);
+  for(const section of root.querySelectorAll('[data-doc-section]')){
+   if(!collapsed.has(section.dataset.docSection)||section.querySelector(':scope > .raga-subsection'))continue;
+   const head=section.querySelector(':scope > .ops-event-section-head,:scope > h3');if(!head)continue;
+   const disclosure=document.createElement('details');disclosure.className='raga-subsection';
+   const summary=document.createElement('summary');summary.textContent='Show / hide details';disclosure.append(summary);
+   for(const child of [...section.children])if(child!==head&&!child.matches('[data-section-status]'))disclosure.append(child);
+   section.append(disclosure);
+   section.addEventListener('invalid',()=>{disclosure.open=true;},true);
+  }
+ }
  function installSectionActions(root){
   const form=root.querySelector('[data-ops-form="event"]');if(!form)return;
     const slots=["information","sessions","itinerary","setup","food","drinks","staffing","suppliers","instructions"].map(id=>[id,form.querySelector('[data-doc-section="'+id+'"]')]);
@@ -2531,6 +2592,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
    if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
    const p=r.events?.[0];state.sectionProgress=p;
+   document.dispatchEvent(new CustomEvent('raga-event-progress',{detail:Object.fromEntries(eventGroups.map(([group])=>[group,eventSectionCompletion(group,p?.sections||[])]))}));
    const overview=root.querySelector('[data-event-overview-progress]'),tasks=root.querySelector('[data-event-overview-tasks]');
    if(overview&&tasks){
     const sections=(p?.sections||[]).filter(s=>s.status!=="Not applicable");
@@ -3602,7 +3664,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       set:rows=>{target.value=rows.map(x=>x.name).join("\n");target.dispatchEvent(new Event("input",{bubbles:true}));syncMenuCourseGate(row)}}
     });
     const mod=await import("./lux-menu.mjs");
-    mod.luxuryMenu({studio:true,custom:true,plans,dishes:state.dishCatalog,account:getProfile()?.username,meal:read(start,"session"),course:read(start,"course"),context:[event()?.venue,event()?.date,event()?.title].filter(Boolean).join(" · "),save:()=>form.querySelector("[data-ops-sync]")?.click()});return;
+    mod.luxuryMenu({studio:true,custom:true,openRecipe:canEventTask("recipe-book",event())?name=>void openEventTask("recipe-book",{...event(),recipeName:name}):null,plans,dishes:state.dishCatalog,account:getProfile()?.username,meal:read(start,"session"),course:read(start,"course"),context:[event()?.venue,event()?.date,event()?.title].filter(Boolean).join(" · "),save:()=>form.querySelector("[data-ops-sync]")?.click()});return;
    }
    if(a==="add-dish"){
     const form=host().querySelector('[data-ops-form="event"]');

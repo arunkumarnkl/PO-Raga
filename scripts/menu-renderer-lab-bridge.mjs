@@ -22,7 +22,11 @@ const summarySlot=$('lab-summary-editor-slot'),styleSlot=$('lab-style-editor-slo
 const summaryRail=document.querySelector('.summary-editor-rail'),styleControls=$('contextual-format-controls');
 // Move native controls, retaining the original listeners and renderers.
 if(summaryRail){const nativeDetails=document.createElement('details');nativeDetails.id='lab-native-details';const title=document.createElement('summary');title.textContent='Review or edit dish details & allergens';nativeDetails.append(title,summaryRail);summarySlot.append(nativeDetails);}
-if(styleControls)styleSlot.append(styleControls);
+if(styleControls){
+ const advanced=document.createElement('details');advanced.id='lab-advanced-design';
+ const label=document.createElement('summary');label.textContent='Advanced design settings';
+ advanced.append(label,styleControls);styleSlot.append(advanced);
+}
 
 // Basic/Pro are two views over the same original draft, not separate copies.
 let designMode='basic';

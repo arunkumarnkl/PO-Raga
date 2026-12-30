@@ -16,7 +16,7 @@ test('Original summary and contextual styling editors are reused, not cloned or 
  assert.match(bridge,/querySelector\('.summary-editor-rail'\)/);
  assert.match(bridge,/\$\('contextual-format-controls'\)/);
  assert.match(bridge,/nativeDetails\.append\(title,summaryRail\);summarySlot\.append\(nativeDetails\)/);
- assert.match(bridge,/styleSlot\.append\(styleControls\)/);
+ assert.match(bridge,/advanced\.append\(label,styleControls\);styleSlot\.append\(advanced\)/);
  assert.match(bridge,/if\(summary\.parentNode!==output\|\|liveTotals\.parentNode!==output\)output\.replaceChildren\(summary,liveTotals\);renderEventSummary\(\)/);
  assert.match(bridge,/readOnly\(summary\)/);
  assert.match(bridge,/readOnly\(paper\)/);
