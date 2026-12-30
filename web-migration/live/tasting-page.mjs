@@ -356,7 +356,7 @@ function showTastingCards(){
  const cards=data.tastingCards||[];
  dialog('Tasting menu cards',cards.map(c=>'<details open><summary>'+esc(c.title)+'</summary>'+(c.suggested?'<p>Suggested Express selection</p>':'')+
   c.dishes.map((r,i)=>(i===0||c.dishes[i-1].section!==r.section?'<h3>'+esc(r.section)+'</h3>':'')+
-   '<p>'+esc(r.name)+' · '+esc(r.dishId?(r.allergens||[]).join(', ')||'Allergens unconfirmed':'Dish link pending')+'</p>').join('')+'</details>').join(''),null);
+   '<p>'+(r.photo?'<img src="/tasting-photo/'+Number(r.photo)+'" alt="" loading="lazy" style="width:120px;max-width:100%;display:block;border-radius:6px">':'')+esc(r.name)+' · '+esc(r.dishId?(r.allergens||[]).join(', ')||'Allergens unconfirmed':'Dish link pending')+'</p>').join('')+'</details>').join(''),null);
 }
 function render(){
  const c=data.config,b=booking(),t=current();
@@ -747,5 +747,5 @@ if(client){
   opener.postMessage('tasting-ready',location.origin);
  }
 }else run(()=>refresh(!!key));
-</script></html>`,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors '"+(embedded?'self':'none')+"'; base-uri 'none'; form-action 'none'"}});
+</script></html>`,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors '"+(embedded?'self':'none')+"'; base-uri 'none'; form-action 'none'"}});
 }
