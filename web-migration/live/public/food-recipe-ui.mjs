@@ -105,7 +105,7 @@ export function renderFoodGuestPreview(win,menu,theme=foodCardTheme(menu)){
  const print=make("button","Print / Save PDF"),status=make("p","");status.className="food-print-status";status.setAttribute("role","status");
  print.disabled=true;print.onclick=()=>win.print();
  const page=make("main",""),header=make("header","");header.append(make("small","RAGASAAN"),make("h1",menu.title));page.append(header);
- let last="";for(const r of menu.dishes){const group=[r.section,r.subsection].filter(Boolean).join(" · ");if(group&&group!==last)page.append(make("h2",group));last=group;const line=make("p",r.name);if(r.cardNote){const note=make("small","");setCardNote(note,r.cardNote);line.append(note);}page.append(line);}
+ let last="";for(const r of menu.dishes){const group=[r.section,r.subsection].filter(Boolean).join(" · ");if(group&&group!==last)page.append(make("h2",group));last=group;const line=make("p",r.name);if(r.photo){const img=doc.createElement("img");img.src="/tasting-photo/"+r.photo;img.alt=r.name;img.style.cssText="display:block;width:120px;height:auto";line.prepend(img);}if(r.cardNote){const note=make("small","");setCardNote(note,r.cardNote);line.append(note);}page.append(line);}
  if(menu.dishes.some(r=>r.cardNote))header.append(make("small",cardKey));
  doc.body.append(print,status,page);loadDocumentStyles(win,"/food-card-print.css",()=>{print.disabled=false;},()=>{status.textContent="Print styling could not load. Close and reopen this preview.";});
 }
@@ -409,7 +409,9 @@ export function mountFoodRecipeBook({call,$,say}){
       if(menu.suggested)card.append(node("p","ops-work-note","Suggested Express selection · Review before use."));
       let section="";for(const r of menu.dishes){
        if(section!==r.section){section=r.section;card.append(node("h3",null,section));}
-       const row=node("div","food-recipe-detail");row.append(node("strong",null,r.name));
+       const row=node("div","food-recipe-detail");
+       if(r.photo){const img=node("img");img.src="/tasting-photo/"+r.photo;img.alt=r.name;img.loading="lazy";img.style.cssText="width:140px;max-width:100%;height:auto;border-radius:8px";row.append(img);}
+       row.append(node("strong",null,r.name));
        row.append(r.dishId&&lookup.has(r.dishId)?detail(lookup.get(r.dishId)):node("small",null,"Dish Master link pending — verify allergens"));
        card.append(row);
       }
@@ -437,7 +439,7 @@ export function mountFoodRecipeBook({call,$,say}){
     const theme=foodCardTheme(entry.menu,cardDesign),preview=node("article","catalogue-food-card");
     preview.style.setProperty("--food-ink",theme.ink);preview.style.setProperty("--food-accent",theme.accent);preview.style.setProperty("--food-paper",theme.paper);
     preview.append(node("small","food-menu-brand","RAGASAAN"),node("span","food-menu-ornament","✦"),node("h2","food-menu-title",entry.menu.title));
-    preview.append(node("small","card-key",cardKey));let previous=null;for(const row of entry.rows){const group=[row.section||row.course,row.subsection].filter(Boolean).join(" · ")||"Menu";if(group!==previous){preview.append(node("h3",null,group));previous=group;}const line=node("p",null,row.name),note=node("small","card-note","");setCardNote(note,cardDeclaration(row,lookup,!!entry.menu.code));noteNodes.set(row,note);line.append(note);preview.append(line);}
+    preview.append(node("small","card-key",cardKey));let previous=null;for(const row of entry.rows){const group=[row.section||row.course,row.subsection].filter(Boolean).join(" · ")||"Menu";if(group!==previous){preview.append(node("h3",null,group));previous=group;}const line=node("p",null,row.name),note=node("small","card-note","");if(row.photo){const img=node("img");img.src="/tasting-photo/"+row.photo;img.alt=row.name;img.loading="lazy";img.style.cssText="display:block;width:120px;max-width:100%;height:auto";line.prepend(img);}setCardNote(note,cardDeclaration(row,lookup,!!entry.menu.code));noteNodes.set(row,note);line.append(note);preview.append(line);}
     const details=entry.makeDetails(),summary=details.querySelector("summary");if(summary)summary.replaceWith(node("summary",null,entry.menu.code?"Food Menu Card · Match dishes":"Dish details"));
     if(entry.menu.code&&canEdit){details.open=openReviews.has(key(entry));details.addEventListener("toggle",()=>{if(details.open)openReviews.add(key(entry));else openReviews.delete(key(entry));});}
     const actions=details.querySelector(".food-menu-actions")||node("div","food-menu-actions");if(!actions.querySelector("button"))actions.append(button("Print / Save PDF",()=>guestPreview({...entry.menu,dishes:entry.rows})));if(entry.menu.code&&canEdit)actions.append(button("Match dishes ↓",()=>{details.open=true;details.scrollIntoView({block:"start",behavior:"smooth"});details.querySelector("summary")?.focus({preventScroll:true});}));pane.append(actions,preview,details);
