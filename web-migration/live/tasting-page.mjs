@@ -352,6 +352,12 @@ function approvals(){
   '<pre>'+esc(r.notes)+'</pre><label>Reason if declining<input maxlength="300" id="reason-'+esc(r.id)+'"></label><div class="flex">'+
   button('acceptTasting','Approve',r.id,'primary')+button('rejectTasting','Decline',r.id,'danger')+'</div></article>').join('')||'<p>No pending requests.</p>');
 }
+function showTastingCards(){
+ const cards=data.tastingCards||[];
+ dialog('Tasting menu cards',cards.map(c=>'<details open><summary>'+esc(c.title)+'</summary>'+(c.suggested?'<p>Suggested Express selection</p>':'')+
+  c.dishes.map((r,i)=>(i===0||c.dishes[i-1].section!==r.section?'<h3>'+esc(r.section)+'</h3>':'')+
+   '<p>'+esc(r.name)+' · '+esc(r.dishId?(r.allergens||[]).join(', ')||'Allergens unconfirmed':'Dish link pending')+'</p>').join('')+'</details>').join(''),null);
+}
 function render(){
  const c=data.config,b=booking(),t=current();
  const [from,to,heading]=range(),shown=data.rows.filter(v=>matches(v)&&v.slot>=from&&v.slot<to),guests=shown.reduce((n,b)=>n+b.guests,0);
@@ -367,6 +373,19 @@ function render(){
  '<div class="legend flex">'+(view==='Month'&&!list?'<span>Open times shown · Select a date for table availability</span>':list?'':'<span class="open">Available</span><span class="reservedKey">Booked</span><span class="full">Full</span>')+(!client?'<span class="warn">◆ Event booked</span><b>'+shown.length+' reservation'+(shown.length===1?'':'s')+'　·　'+guests+' guest'+(guests===1?'':'s')+'</b>':'')+'<span class="push">Weekend cutoff · '+names[c.weekday-1]+' '+c.time+' London time</span></div>'+
  (list?'':'<div class="noPrint calendarPrint"><h2 class="printHeading">Food tastings · '+heading+(person?' · '+esc(person):'')+'</h2>'+(view==='Month'?monthView():timeline())+'</div>')+
  '<div class="list'+(data.rights.export||data.rights.print?'':' noExport')+'" '+(list?'':'style="display:none"')+'>'+shown.sort((a,b)=>a.slot.localeCompare(b.slot)||a.table-b.table).map(b=>card(b)).join('')+'</div>';
+ if(t&&!client&&data.tastingCards?.length){
+  const cardButton=document.createElement('div');cardButton.className='panel flex';
+  cardButton.innerHTML=button('tastingCards','View tasting menu cards');
+  if(!client&&data.staff&&t.rights.request)cardButton.innerHTML+=button('invite',t.bookingEnabled?'Disable client booking':'Enable client booking','','primary');
+  if(client&&!t.bookingEnabled)cardButton.textContent='Your coordinator or sales team has not enabled tasting booking yet.';
+  main.prepend(cardButton);
+ }
+ if(client&&t&&!t.bookingEnabled){
+  const notice=document.createElement('p');notice.className='panel';notice.textContent='Your coordinator or sales team has not enabled tasting booking yet.';main.prepend(notice);
+ }
+ if(client&&t&&t.bookingEnabled&&data.tastingCards?.length){
+  const cards=document.createElement('div');cards.className='panel';cards.innerHTML=button('tastingCards','View tasting menu cards');main.prepend(cards);
+ }
  if(!client&&$('#event'))attachEventSearch($('#event'),data.sources);
  if(list&&!$('.list').children.length)$('.list').textContent='No matching bookings for these dates.';
 }
@@ -572,6 +591,7 @@ function edit(slot,moving=false){
  (schedulePicker||'<label>Session<select required name="slot"><option value="">Select date and time</option>'+choices.map(s=>'<option value="'+s.slot+'" '+(s.slot===(slot||b?.slot)?'selected':'')+'>'+date(s.slot)+' · '+time(s.slot)+' · '+esc(s.cuisine)+(s.slot===b?.slot?' · Current booking':'')+'</option>').join('')+'</select></label>')+
  (!choices.length?'<p>No open sessions. Contact the team.</p>':'')+
  '<div class="flex"><label>Guests<input type="number" name="guests" required min="1" max="'+Math.max(...data.config.tables)+'" value="'+(b?.guests||2)+'"></label><div id="chosenCuisine"></div></div>'+
+ '<label>Tasting menu card<select name="cardId" id="tastingCard"><option value="">Use event menu</option></select></label>'+
  '<label>Requested cuisine<input name="requestedCuisine" maxlength="100" list="suggestions" value="'+esc(b?.cuisine||'')+'" placeholder="Leave blank for the day’s cuisine"></label>'+
  '<datalist id="suggestions">'+opts(data.config.tags)+'</datalist><p>Any cuisine is welcome. Operations reviews every request. '+(b?'Your current booking stays in place until approval.':'Tables are allocated on approval.')+'</p>'+
  '<details open><summary>Menu from proposal / event sheet</summary>'+menuBoxes(t.menu)+'</details><label>Additional dishes & tasting notes<textarea rows="3" maxlength="3000" name="notes">'+esc(b?.notes)+'</textarea></label>'+
@@ -584,6 +604,17 @@ function edit(slot,moving=false){
  const showCuisine=()=>{
   const selected=choices.find(s=>s.slot===form.elements.slot.value);
   $('#chosenCuisine').innerHTML=selected?chip(selected.cuisine):'';
+  const picker=$('#tastingCard');
+  if(picker){
+   const tag=(selected?.cuisine||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+   const previous=picker.value||b?.cardId||'';
+   const permitted=c=>['multicuisine','spltastings','specialtasting','specialtastings','special'].includes(tag)||
+    (['express','expresstasting'].includes(tag)&&c.id==='tasting-express')||
+    (tag==='punjabi'&&c.id==='tasting-punjabi')||
+    (['gujrati','gujarati'].includes(tag)&&c.id==='tasting-gujrati');
+   picker.replaceChildren(new Option('Use event menu',''));
+   for(const c of (data.tastingCards||[]).filter(permitted))picker.append(new Option(c.title,c.id,false,c.id===previous));
+  }
  };
  if(b){
   const fillTimes=preferred=>{
@@ -613,6 +644,10 @@ function outcome(b,payment=''){
 async function action(a,v){
  if(a==='outcome')return outcome(data.rows.find(b=>b.key===v));
 
+ if(a==='invite')return save('invite',{enabled:!current().bookingEnabled});
+ if(a==='tastingCards')return showTastingCards();
+ if(a==='invite')return save('invite',{enabled:!current().bookingEnabled});
+ if(a==='tastingCards')return showTastingCards();
  if(a==='approvals')return approvals();
  if(a==='withdraw'){await api('withdrawTasting',{key:v});return refresh()}
  if(a==='acceptTasting'||a==='rejectTasting'){
