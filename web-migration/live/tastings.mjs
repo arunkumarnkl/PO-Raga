@@ -1,3 +1,4 @@
+import {tastingCards,eligibleTastingCard,tastingCardText} from './tasting-cards.mjs';
 import {tastingLimits,tastingRights,validTastingPolicy,storedTastingPolicy} from './tasting-access.mjs';
 import {tastingStatus} from './tasting-status.mjs';
 import {dayCuisine,defaults,london,schedule,validDate} from './tasting-rules.mjs';
@@ -33,7 +34,8 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
   const director=enabled('Director')&&!!rights.decideException;
   const operations=!!(access.operations&&manager&&rights.approve);
   const requirePermission=permission=>requireThat(rights[permission],'Your tasting access does not allow this action.');
-  const config=state.get('settings')||defaults;
+  const savedConfig=state.get('settings')||defaults;
+  const config={...savedConfig,tags:[...new Set([...savedConfig.tags,'Multicuisine','SPL Tastings','Express Tasting'])]};
   const days=[],bookings=[];
   for(const [key,v] of state){
    if(key.startsWith('day:'))days.push(v);
@@ -75,6 +77,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
   if(!client&&!staff){sources.length=0;t=null;}
   for(const source of sources){
    source.rights=rightsFor(source);
+   source.bookingEnabled=state.get('invite:'+(source.alias||source.key))?.enabled===true;
    if(!source.rights.deposit)source.charge=false;
    if(!source.rights.remind)source.email='';
   }
@@ -103,6 +106,11 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    requireThat(change.meta.changes===1,'Calendar changed. Refresh before saving.');
    return result({ok:true});
   };
+  if(x.op==='invite'){
+   requireThat(!client&&staff&&t&&t.rights.request,'Only the responsible coordinator or sales team can enable booking.');
+   requireThat(typeof x.enabled==='boolean');
+   return await save('invite:'+(t.alias||t.key),{enabled:x.enabled});
+  }
   if(x.op==='access'){
    requireThat(manage,'Only a Director or Admin can manage tasting access.');
    requireThat(validTastingPolicy(x.policy),'Invalid permissions for this role.');
@@ -131,9 +139,9 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
     delete r.staffMenu;
     if(client){delete r.team;delete r.eventId;delete r.alias}
    }
-   const rows=visible.map(({receipt,reimbursement,checkout,review,opsApprovedBy,updatedBy,decisions,...v})=>({...v,...(!allowed.get(v.key)?.rights.online?{url:''}:{}),...(!client&&!kitchen?{decisions,canUpdate:!!(rights.outcome&&planner&&allowed.get(v.key)?.assigned&&v.slot<=now&&review?.status!=='Pending')}:{ }),key:allowed.get(v.key)?.key||v.key,editable:allowed.has(v.key),paid:!!receipt,refunded:!!reimbursement,online:!!checkout,...(client?{team:'',menu:t.menu}:{}),...(kitchen?{fee:0,url:'',pending:false,paid:false,refunded:false,online:false}:!allowed.has(v.key)?{fee:0,url:'',pending:!!v.fee&&!receipt}:{})}));
+   const rows=visible.map(({receipt,reimbursement,checkout,review,opsApprovedBy,updatedBy,decisions,...v})=>({...v,...(!allowed.get(v.key)?.rights.online?{url:''}:{}),...(!client&&!kitchen?{decisions,canUpdate:!!(rights.outcome&&planner&&allowed.get(v.key)?.assigned&&v.slot<=now&&review?.status!=='Pending')}:{ }),key:allowed.get(v.key)?.key||v.key,editable:allowed.has(v.key),paid:!!receipt,refunded:!!reimbursement,online:!!checkout,...(client?{team:'',menu:v.menu||t.menu}:{}),...(kitchen?{fee:0,url:'',pending:false,paid:false,refunded:false,online:false}:!allowed.has(v.key)?{fee:0,url:'',pending:!!v.fee&&!receipt}:{})}));
    return result({ok:true,rev,now,config,kitchenView:!!kitchen,rights,...(manage?{accessPolicy:policy,limits:tastingLimits}:{}),manager:!!manager,canBook:!!(client||staff&&sources.length),staff,operations,reviews,director:!!director,requests,sources,selected:t?.key,busy,fee:kitchen?0:fee,
-    slots:client?slots.filter(s=>s.state==='Open'&&(!t.date||s.slot.slice(0,10)<=t.date)||s.slot===b?.slot):slots,rows,payments:paymentMode(env,origin),mail:origin===PRODUCTION_ORIGIN&&env.TASTING_REMINDERS==='yes'});
+    tastingCards:(!client||t?.bookingEnabled)?await tastingCards(db):[],slots:client&&!t?.bookingEnabled?[]:client?slots.filter(s=>s.state==='Open'&&(!t.date||s.slot.slice(0,10)<=t.date)||s.slot===b?.slot):slots,rows,payments:paymentMode(env,origin),mail:origin===PRODUCTION_ORIGIN&&env.TASTING_REMINDERS==='yes'});
   }
   requireThat(x.rev===rev,'Calendar changed. Refresh before saving.');
   if(x.op==='decideTasting'){
@@ -165,7 +173,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    }
    const {review,...base}=old;
    return await save('book:'+x.id,{...base,slot:r.slot,table,guests:r.guests,fee:r.fee,title:r.title,date:r.date,venue:r.venue,team:r.team,
-    type,menu:r.menu,notes:r.notes,approvedCuisine:r.requestedCuisine,opsApprovedAt:now,opsApprovedBy:actor});
+    type,cardId:r.cardId||'',menu:r.menu,notes:r.notes,approvedCuisine:r.requestedCuisine,opsApprovedAt:now,opsApprovedBy:actor});
   }
   if(x.op==='requestException'){
    requireThat(staff);
@@ -257,6 +265,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
   }
   if(b?.doneAt&&['book','cancel'].includes(x.op))requireThat(false,'This tasting is already complete.');
   if(x.op==='book'){
+   requireThat(!client||t.bookingEnabled,'Your coordinator or sales team must enable tasting booking first.');
    requireThat(!b?.locking,'Payment in progress. Retry payment setup before editing.');
    const privateRequest=x.privateRequest===true;
    if(privateRequest){
@@ -272,10 +281,15 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    requireThat(!t.date||s.slot.slice(0,10)<=t.date,'Choose a tasting before the event');
    const table=same&&config.tables[b.table-1]>=x.guests?b.table:s.free.find(v=>v.size>=x.guests)?.table;
    requireThat(table&&Number.isInteger(x.guests)&&x.guests>0,'No suitable table available');
+   let selectedCard=null;
+   if(x.cardId){
+    selectedCard=(await tastingCards(db)).find(c=>c.id===x.cardId);
+    requireThat(selectedCard&&eligibleTastingCard(selectedCard,s.cuisine),'Choose a menu available for this session.');
+   }
    const deposit=t.charge&&!b&&x.amount!=null?x.amount:fee;
    requireThat(Number.isInteger(deposit)&&deposit>=0&&deposit<=1000000,'Check deposit');
    const details={key:t.key,slot:s.slot,guests:x.guests,fee:deposit,title:t.title,date:t.date,venue:t.venue,team:t.team,
-    type:t.confirmed?'Full':'Express',menu:t.staffMenu||t.menu,notes:clean(x.notes,3000)};
+    type:t.confirmed?'Full':'Express',cardId:selectedCard?.id||'',menu:selectedCard?tastingCardText(selectedCard):t.staffMenu||t.menu,notes:clean(x.notes,3000)};
    return await save(id,{...b,id:id.slice(5),key:t.key,review:{...details,...(privateRequest?{privateRequest:true}:{}),requestedCuisine,status:'Pending',requestedAt:now}});
   }
   requireThat(b);
