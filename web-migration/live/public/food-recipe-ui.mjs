@@ -400,6 +400,22 @@ export function mountFoodRecipeBook({call,$,say}){
    const gallery=node("div","catalogue-split"),list=node("aside","catalogue-list"),pane=node("section","catalogue-preview");gallery.append(list,pane);target.append(gallery);const entries=[];
    const lookup=new Map(dishes.map(d=>[d.id,d]));
    for(const menu of menus){
+    if(menu.tastingCard){
+     if(![menu.title,...menu.dishes.map(r=>r.name)].join(" ").toLowerCase().includes(term))continue;
+     entries.push({menu,rows:menu.dishes,makeDetails:()=>{
+      const card=node("details","food-menu-collection");card.append(menuCover(menu,menu.dishes));
+      const actions=node("div","food-menu-actions");
+      actions.append(button("Guest preview / print",()=>guestPreview(menu)));card.append(actions);
+      if(menu.suggested)card.append(node("p","ops-work-note","Suggested Express selection · Review before use."));
+      let section="";for(const r of menu.dishes){
+       if(section!==r.section){section=r.section;card.append(node("h3",null,section));}
+       const row=node("div","food-recipe-detail");row.append(node("strong",null,r.name));
+       row.append(r.dishId&&lookup.has(r.dishId)?detail(lookup.get(r.dishId)):node("small",null,"Dish Master link pending — verify allergens"));
+       card.append(row);
+      }
+      return card;
+     }});shown++;continue;
+    }
     if(menu.code){
      if(![menu.title,...menu.dishes.flatMap(r=>[r.name,r.section])].join(" ").toLocaleLowerCase("en-GB").includes(term))continue;
      entries.push({menu,rows:menu.dishes,makeDetails:()=>workbookMenu(menu,lookup)});shown++;continue;
