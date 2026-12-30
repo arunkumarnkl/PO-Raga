@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/deploy-raga-beer-verified.yml'
       - 'scripts/raga-beer-release-check.mjs'
+      - 'scripts/raga-beer-stage-browser.mjs'
 permissions:
   contents: read
   actions: read
@@ -12,7 +13,7 @@ concurrency:
   group: ragasaan-po-verified-release
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: 9abb005e045399ff04c077525d48e8ec788e5185
+  CANDIDATE_SHA: b76ca1f109ed3dac8fa24339def16ff0c0a6caeb
   SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
   STAGE_BEFORE_PATH: /tmp/raga-stage-before.json
   RECEIPT_PATH: /tmp/raga-stage-receipt.json

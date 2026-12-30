@@ -41,6 +41,14 @@ try{
   await page.locator('#takeaway-page').waitFor({state:'visible',timeout:30000});
   await page.locator('.ops-side-nav [data-ops-module=dashboard]').evaluate(n=>n.click());
   await hub.waitFor({state:'visible'});
+  await page.locator('.ops-side-nav [data-ops-target="open-menu-group"]').evaluate(n=>n.click());
+  const beerTab=page.locator('#ops-workspace-tabs [data-workspace-target="open-beer-keg-menu"]');
+  await beerTab.waitFor({state:'visible',timeout:30000});await beerTab.click();
+  const cards=page.locator('#recipe-beer-panel .beer-menu-card');
+  await cards.first().waitFor({state:'visible',timeout:30000});
+  assert.equal(await cards.count(),10,name+' beer menu cards');
+  assert.match(await cards.first().innerText(),/£399.00/);
+  assert.ok(await page.getByRole('button',{name:'Print / Save PDF'}).isVisible());
   assert.deepEqual(errors,[],name+' browser errors');
   if(!state)state=await context.storageState();
   await context.close();
