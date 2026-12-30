@@ -70,14 +70,16 @@ export function newEventPackageInput(draft,master){
  const available=(master?.packages||[]).filter(p=>p.enabled!==false);
  const find=(id,type)=>available.find(p=>p.id===id&&p.type===type);
  const defaults=p=>Object.fromEntries((p.groups||[]).filter(g=>!g.fixed&&g.choices?.some(c=>c.defaultSelected)).map(g=>[g.id,g.choices.filter(c=>c.defaultSelected).map(c=>c.label)]));
- const alcohol=alcoholPackageId?find(alcoholPackageId,"alcohol"):null;
- if(alcoholPackageId&&!alcohol)throw Error("Select an available alcohol package.");
- if(alcohol&&!details.sessions.some(s=>["Reception","Dinner"].includes(s.name)))throw Error("Add a Reception or Dinner session for the selected alcohol package.");
+ const customAlcohol=alcoholPackageId==="__custom-alcohol",alcohol=alcoholPackageId&&!customAlcohol?find(alcoholPackageId,"alcohol"):null;
+ if(alcoholPackageId&&!customAlcohol&&!alcohol)throw Error("Select an available alcohol package.");
+ if((alcohol||customAlcohol)&&!details.sessions.some(s=>["Reception","Dinner"].includes(s.name)))throw Error("Add a Reception or Dinner session for the selected alcohol package.");
+ if(customAlcohol&&!details.sessions.some(s=>["Reception","Dinner"].includes(s.name)&&Number(s.pax)>0))throw Error("Enter a guest count for Reception or Dinner before configuring Custom Alcohol.");
+ if(details.sessions.some(s=>s.pack==="__custom-soft"&&Number(s.pax)<=0))throw Error("Enter a guest count for each session using Custom Soft Drinks.");
  const soft=[];
  details.sessions=details.sessions.map(s=>{
   const id=({"No drinks":"no-drinks","Full":"standard-soft","Table drinks":"table-only"})[s.pack]||s.pack;
-  const p=find(id,"soft");
-  if(master&&!p)throw Error("Select an available soft drinks package for "+s.name+".");
+  const custom=id==="__custom-soft",p=custom?null:find(id,"soft");
+  if(master&&!p&&!custom)throw Error("Select an available soft drinks package for "+s.name+".");
   if(p)soft.push({session:s.name,packageId:p.id,selected:defaults(p)});
   const pack=alcohol&&["Reception","Dinner"].includes(s.name)?"Reception":id==="no-drinks"?"No drinks":id==="table-only"?"Table drinks":p?"Full":"No drinks";
   return {...s,pack};
@@ -333,11 +335,11 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<p class="notice warning">Your role needs permission to add a Planning event. Contact an administrator.</p>';
   const packages=(state.createPackageMaster?.packages||[]).filter(p=>p.enabled!==false),soft=packages.filter(p=>p.type==="soft"),alcohol=packages.filter(p=>p.type==="alcohol");
    const rows=(d.sessions||[]).map((x,i)=>'<tr data-create-session-row="'+i+'">'+
-   '<td><input name="newSessionName" list="ops-create-session-options" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Dinner / Reception / custom" aria-label="Meal session name"></td>'+
-   '<td><input name="newSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Number of guests"></td>'+
-   '<td><input name="newSessionHall" maxlength="65" placeholder="Hall / room" value="'+esc(x.hall||"")+'"></td>'+
-   '<td><select name="newSessionPack" aria-label="Soft drinks package">'+(soft.length?soft.map(p=>opt(p.id,p.name,({"No drinks":"no-drinks","Full":"standard-soft","Table drinks":"table-only"})[x.pack]||x.pack||"no-drinks")).join(""):opt("No drinks","No Drinks","No drinks"))+'</select></td>'+
-   '<td><select name="newAlcoholPackage" aria-label="Alcohol package · '+esc(x.name||"session")+'"'+(["reception","dinner"].includes(String(x.name||"").toLowerCase())?"":" disabled")+'>'+opt("","No alcohol package",d.alcoholPackageId||"")+alcohol.map(p=>opt(p.id,p.name,d.alcoholPackageId)).join("")+'</select></td>'+ 
+   '<td data-label="Meal / Session"><input name="newSessionName" list="ops-create-session-options" maxlength="48" value="'+esc(x.name||"")+'" placeholder="Dinner / Reception / custom" aria-label="Meal session name"></td>'+
+   '<td data-label="No. of PAX"><input name="newSessionPax" type="number" min="0" max="100000" step="1" value="'+esc(x.pax??0)+'" aria-label="Number of guests"></td>'+
+   '<td data-label="Hall"><input name="newSessionHall" maxlength="65" placeholder="Hall / room" value="'+esc(x.hall||"")+'"></td>'+
+   '<td class="ops-create-beverage-cell" data-label="Beverage package"><label>Soft drinks<select name="newSessionPack" aria-label="Soft drinks package">'+(soft.length?soft.map(p=>opt(p.id,p.name,({"No drinks":"no-drinks","Full":"standard-soft","Table drinks":"table-only"})[x.pack]||x.pack||"no-drinks")).join(""):opt("No drinks","No Drinks","No drinks"))+((state.createPackageMaster?.customSoftBases?.length)?opt("__custom-soft","Custom Soft Drinks",x.pack):"")+'</select></label>'+
+   '<label>Alcohol<select name="newAlcoholPackage" aria-label="Alcohol package · '+esc(x.name||"session")+'"'+(["reception","dinner"].includes(String(x.name||"").toLowerCase())?"":" disabled")+'>'+opt("","No alcohol package",d.alcoholPackageId||"")+alcohol.map(p=>opt(p.id,p.name,d.alcoholPackageId)).join("")+((state.createPackageMaster?.customAlcoholBases?.length)?opt("__custom-alcohol","Custom Alcohol",d.alcoholPackageId):"")+'</select></label></td>'+ 
    '<td><button type="button" data-ops-action="remove-create-session" data-index="'+i+'" aria-label="Remove session">×</button></td></tr>');
   return header("New Event Sheet","Create directly without importing a Planning Sheet · Auto-synchronised with Weekly Planning")+
    '<div class="ops-work-actions">'+buttons([["cancel-new-event","Back to Event Sheet",false]])+'</div>'+
@@ -353,9 +355,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
    newVenueRegistrationMarkup({fields:state.createOptions.venueFields||[],hireTypes:state.createOptions.hireTypes||[],facilityStates:state.createOptions.facilityStates||[],canRegister:state.createOptions.canRegisterVenue===true},d.newVenue||{})+
    '<h4>Meal / Session &amp; Guests</h4>'+
-   (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose the soft and alcohol packages in the meal rows. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft. For Custom Alcohol or Custom Soft Drinks, create the event then open Full package planner.</p>')+
+   (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose soft drinks and alcohol together in the Beverage package column for each meal row. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft. Custom packages are configured in Bar & Drinks Service after creating the event. They remain unapproved until reviewed.</p>')+
    '<datalist id="ops-create-session-options">'+["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack","Canapés"].map(v=>'<option value="'+esc(v)+'">').join("")+'</datalist>'+
-   table(["Meal / Session","No. of PAX","Hall","Soft drinks package","Alcohol package",""],rows,"ops-event-line-table ops-create-packages")+
+   table(["Meal / Session","No. of PAX","Hall","Beverage package",""],rows,"ops-event-line-table ops-create-packages")+
    '<div class="ops-work-actions">'+buttons([["add-create-session","+ Add meal / session",false]])+'</div>'+
    '<div class="ops-work-actions">'+buttons([["check-new-duplicates","Check for duplicate events",false]])+
    '<button type="submit" class="primary">Create Event Sheet &amp; Sync to Planning</button></div>'+
@@ -2040,7 +2042,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(packageHost&&state.eventId){
     const id=state.eventId,profile=getProfile(),sheet=state.sheet?.sheet;
     const active=()=>packageHost.isConnected&&!root.hidden&&root===host()&&state.mode==="event"&&state.eventId===id&&getProfile()===profile;
-    void loadWorkspaceModule("./drinks-package-ui.mjs",()=>import("./drinks-package-ui.mjs")).then(m=>{if(active())return m.mountEventPackagePicker({host:packageHost,eventId:id,call,active,locked:!!(sheet?.plannerApproved||sheet?.clientApproved||sheet?.status==="Final"),say,onApproved:async()=>{
+    void loadWorkspaceModule("./drinks-package-ui.mjs",()=>import("./drinks-package-ui.mjs")).then(m=>{if(active())return m.mountEventPackagePicker({host:packageHost,eventId:id,call,active,requestedCustomType:state.pendingCreateCustom?.id===id?state.pendingCreateCustom.type:"",requestedCustomSession:state.pendingCreateCustom?.id===id?state.pendingCreateCustom.session:"",locked:!!(sheet?.plannerApproved||sheet?.clientApproved||sheet?.status==="Final"),say,onApproved:async()=>{
      const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
      // Approval changes Planning packages, not the user's unsaved form fields.
      state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);timingClean=null;
@@ -3758,11 +3760,14 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const created=await call("/api/ops/event-sheet/create","POST",{...details,...acknowledgement});
     state.creatingEvent=false;state.createDraft=null;state.eventId=created.id;
     state.copySources=[];state.copySource=null;
+    const customSoftSession=draft.sessions.find(s=>s.pack==="__custom-soft")?.name||"",customAlcohol=draft.alcoholPackageId==="__custom-alcohol";
+    state.pendingCreateCustom=(customSoftSession||customAlcohol)?{id:created.id,type:customSoftSession&&customAlcohol?"both":customSoftSession?"soft":"alcohol",session:customSoftSession}:null;
     let packageMessage="";
     if(selection){try{await call("/api/drinks-packages/event/"+encodeURIComponent(created.id),"POST",{action:"save-selection-draft",selection,expectedRevision:0,masterRevision:state.createPackageMaster.revision,shareWithClient:false,showPrices:false});packageMessage=" Drinks package draft saved; review and approve it in Drinks packages.";}catch(error){packageMessage=" Event created, but drinks package draft was not saved: "+error.message+". Open the existing event and select packages again; do not create a duplicate.";}}
     await loadEvents();
     await done(created.sheetReady===false?"Planning event "+created.eventNo+" was created, but its Draft Event Sheet could not be stored. Check D1 migrations before continuing.":
      "Event "+created.eventNo+" and Draft Event Sheet created in Weekly Planning. You can now edit the sheet or reuse a past one."+packageMessage);
+    if(state.pendingCreateCustom){host()?.querySelector('[data-ops-pro-tab="details"]')?.click();say("Configure the selected custom package in Bar & Drinks Service before approval.",true);}
    }else if(kind==="event"){
     if(state.sheet?.sheet?.status==="Final")throw Error("Final Event Sheets are locked. Reopen through the approved revision workflow.");
     const data={...state.sheet?.sheet?.data,...readEventForm(form)},schedule=operationalScheduleInput(form);
