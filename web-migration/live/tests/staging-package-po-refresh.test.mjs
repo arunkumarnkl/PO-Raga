@@ -59,5 +59,6 @@ test("Eligible Planner sees the full custom package configurator directly, witho
  const event=readFileSync(new URL("../public/operations-workspaces.mjs",import.meta.url),"utf8");
  assert.match(picker,/if\(saved\.eventCustomAlcohol\|\|saved\.eventCustomSoft\|\|event\.canConfigureCustomAlcohol\)\{/);
  assert.match(picker,/event\.canConfigureCustomAlcohol&&!locked&&!draft\.commercialWrite&&!draft\.shareWithClient&&!draft\.alcoholService/);
- assert.match(event,/For Custom Alcohol or Custom Soft Drinks, create the event then open Full package planner/);
+ assert.match(event,/Custom packages are configured in Bar & Drinks Service after creating the event/);
+ assert.match(event,/requestedCustomType:state\.pendingCreateCustom/);
 });
