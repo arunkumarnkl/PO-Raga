@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+const require=createRequire(resolve(process.env.SOURCE_DIR)+"/package.json");
+const {chromium}=require("playwright");
+assert.equal(process.env.STAGING_ORIGIN,"https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev");
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(process.env.STAGING_ORIGIN,{waitUntil:'domcontentloaded'});
+ const login=page.locator('#login-form');await login.waitFor({state:'visible',timeout:45000});
+ await login.locator('[name=username]').fill(process.env.STAGE_USERNAME);
+ await login.locator('[name=password]').fill(process.env.STAGE_PASSWORD);
+ await login.locator('button[type=submit]').click();
+ await page.locator('#raga-hub').waitFor({state:'visible',timeout:45000});
+ await page.locator('#ops-module-pin').click();
+ const group=page.locator('.raga-hub-group[data-hub-group="Events"]');
+ await group.locator('summary').click();
+ await group.locator('[data-ops-module="event"]').click();
+ const create=page.locator('[data-ops-action="queue-create"]');
+ await create.waitFor({state:'visible',timeout:45000});await create.click();
+ const form=page.locator('[data-ops-form="new-event"]');await form.waitFor({state:'visible'});
+ const row=form.locator('[data-create-session-row]').first();
+ assert.equal(await row.locator('.ops-create-beverage-cell select').count(),2);
+ assert.equal(await form.locator('th').filter({hasText:'Beverage package'}).count(),1);
+ const soft=row.locator('[name="newSessionPack"]'),alcohol=row.locator('[name="newAlcoholPackage"]');
+ const master=await page.evaluate(async()=>{const r=await fetch('/api/drinks-packages');return r.ok?await r.json():null;});
+ if(master?.customSoftBases?.length)assert.equal(await soft.locator('option[value="__custom-soft"]').count(),1);
+ if(master?.customAlcoholBases?.length)assert.equal(await alcohol.locator('option[value="__custom-alcohol"]').count(),1);
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await row.locator('.ops-create-beverage-cell').isVisible());
+ assert.ok(await soft.isVisible());assert.ok(await alcohol.isVisible());
+ assert.deepEqual(errors,[]);
+ console.log('Combined beverage controls and mobile event form passed');
+}finally{await browser.close();}
