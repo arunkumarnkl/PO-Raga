@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {eventGroups,eventGroupFor,renderRagaHub} from "../public/raga-hub.mjs";
+import {eventGroups,eventGroupFor,renderRagaHub,eventWorkspaceSummary} from "../public/raga-hub.mjs";
 
 test("Event Sheet has five distinct navigation groups",()=>{
  assert.deepEqual(eventGroups.map(([key])=>key),["overview","details","menu","operations","finance"]);
@@ -16,4 +16,10 @@ test("The daily Hub removes the obsolete shortcut panel",()=>{
  const calls=[],home={toggleAttribute:(...args)=>calls.push(args),querySelector:()=>({remove:()=>calls.push(["removed"])})};
  renderRagaHub(home,{role:"Admin"});renderRagaHub(home,null);renderRagaHub(null,null);
  assert.deepEqual(calls,[["data-raga-hub",true],["removed"],["data-raga-hub",false],["removed"]]);
+});
+
+test("Shared event heading uses authorised event details and preserves distinct sessions",()=>{
+ const summary=eventWorkspaceSummary({id:"e1",no:"EV-1",title:"Wedding",venue:"Hall",planner:"Planner",sessions:[{name:"Lunch",pax:100},{name:"Dinner",pax:150},{name:"Dinner",pax:150}]},{bookingCode:"B-1"},{status:"Draft"});
+ assert.deepEqual(summary,{title:"Wedding",number:"B-1",date:"Not set",venue:"Hall",guests:"150 peak",planner:"Planner",status:"Draft",sessions:["Lunch","Dinner"]});
+ assert.equal(eventWorkspaceSummary({id:"e2"}).guests,"Not set");
 });

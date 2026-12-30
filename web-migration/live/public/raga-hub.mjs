@@ -17,3 +17,18 @@ export function eventGroupFor(key) {
  if(key==="finance")return "finance";
  return "operations";
 }
+
+// Keep the shared event heading consistent across Planning and Operations records.
+export function eventWorkspaceSummary(event={}, sheetEvent={}, sheet={}) {
+ const e={...event,...Object.fromEntries(Object.entries(sheetEvent||{}).filter(([,v])=>v!==null&&v!==undefined&&v!==""))};
+ const sessions=Array.isArray(e.sessions)?e.sessions:[];
+ const counts=sessions.map(s=>Number(s.pax)).filter(n=>Number.isFinite(n)&&n>0);
+ return {
+  title:e.title||e.eventName||e.name||e.venue||"Event",
+  number:e.bookingCode||e.no||e.id||"Not assigned",
+  date:e.date||"Not set", venue:e.venueName||e.venue||"Not assigned",
+  guests:e.guests||e.pax||(counts.length?Math.max(...counts)+" peak":"Not set"),
+  planner:e.planner||"Not assigned", status:sheet?.status||e.sheetStatus||e.status||"Not started",
+  sessions:[...new Set(sessions.map(s=>s.name).filter(Boolean))]
+ };
+}

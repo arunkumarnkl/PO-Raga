@@ -186,11 +186,30 @@ export function blueDispatchPrint(data,id=""){
  return html;
 }
 
-export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=>{},getProfile,onEventContext,openEventTask,canEventTask=()=>false}){
+export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=>{},getProfile,onEventContext,onEventSession,openEventTask,canEventTask=()=>false}){
  const state={mode:"dispatch",zone:"GREEN",view:"event",department:"",week:monday(currentDate()),events:[],catalog:[],
   eventId:"",detail:null,sheet:null,venuePrep:null,extras:[],finance:null,financeTab:"overview",financePeriodMode:"plan",financePlanId:"",financeMonth:"",financePeriods:null,ledger:[],contract:null,routeRules:[],routeOptions:{products:[],venues:[]},page:0,dishCatalog:[],linkedMenu:null,menuLookupStatus:"",creatingEvent:false,createOptions:null,createDraft:null,
   eventQueue:false,queueEvents:[],queueCanCreate:false,queuePeriod:"week",queueDate:currentDate(),queueFilter:"all",queueSearch:"",queuePage:0,copySources:[],copySource:null,copySearch:"",lastPlanningSync:"",duplicateMessage:"",yellowWeek:null,yellowEvent:null,kitchenYellow:false,kitchenStaffingWeek:false,kitchenStaffingAll:false,kitchenStaffingExpanded:"",kitchenStaffingData:null,kitchenVan:false,kitchenMise:false,yellowCategory:"",yellowFilter:"all",zoneGuidance:null,zoneSettingDepartment:""};
  let busy=false,eventLoadEpoch=0,blueEpoch=0,blueBusy=false,timingClean=null;
+ const dirtySections=new Set();let eventDraftDiscarded=false;
+ const hasUnsavedEventEdits=()=>state.mode==="event"&&dirtySections.size>0;
+ function showEventGroup(group){
+  if(state.mode!=="event")return false;
+  const button=host()?.querySelector('[data-event-group="'+group+'"]');
+  if(!button||button.hidden)return false;
+  button.click();return host()?.querySelector('.ops-event-fixed-nav')?.dataset.ribbonGroupActive===group;
+ }
+ function resumeEvent(id,group){
+  if(state.mode!=="event"||state.eventId!==id||eventDraftDiscarded||!$("ops-event-workspace")?.querySelector('.ops-event-fixed-nav'))return false;
+  return group?showEventGroup(group):true;
+ }
+ function discardEventEdits(){dirtySections.clear();eventDraftDiscarded=true;}
+ function setEventSession(meal,id=state.eventId){
+  if(state.mode!=="event"||state.eventId!==id)return;
+  state.menuMealTab={eventId:state.eventId,meal};
+  const tab=[...host()?.querySelectorAll('[data-ops-action="menu-meal-tab"]')||[]].find(b=>b.dataset.menuMeal===meal);
+  tab?.click();
+ }
  const unitZone=()=>state.mode==="dispatch"&&state.zone==="BLUE";
  const host=()=>$("ops-"+(state.mode==="dispatch"?(unitZone()?"dispatch":"kitchen"):state.mode)+"-workspace");
  const revealHost=()=>showWorkspace(host()?.id);
@@ -1427,7 +1446,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const main=layout.querySelector('[data-event-main-form]'),floorContent=main?.querySelector('[data-event-floor-only]'),floorPrintPanel=layout.querySelector('[data-seating-print]');
   let applyTabVisibility=()=>{},rememberSection=()=>{};
   function showSection(which){
-   if(!['menu','summary'].includes(which)&&mount.firstElementChild){const closer=mount.querySelector('[data-ops-close-editor]');if(!closer||closer.disabled)return false;closer.click();if(mount.firstElementChild)return false;}
+   // Keep the live menu editor mounted when switching event sections.
+   if(!['menu','summary'].includes(which)){panel.hidden=true;if(summary)summary.hidden=true;}
    if(which==='overview')which='details';if(which==='summary')which='menu';
    state.eventSectionView=which;
    rememberSection(which);applyTabVisibility(which);
@@ -1571,7 +1591,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     else{const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Finance details unavailable. Use the Finance workspace to retry.';finance.append(message);}
     action(finance,'Open Finance Dashboard','finance');
    }
-   layout.append(finance);
+   if(canEventTask('finance',event()))layout.append(finance);
    const info=section('information');action(info,'Edit planning event','edit-event');action(info,'Upload Event Sheet','upload-event');action(info,'Move to another plan','move-event');if(!state.sheet?.source)action(info,'Remove event','remove-event');
    const tabTargets=new Map();
    const anchor=(label,target,colour)=>{if(!target)return;const key=target.dataset.docSection||label.toLowerCase().replace(/[^a-z]+/g,'-');const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.opsProTab=key;b.style.setProperty('--nav-ink',colour);tabTargets.set(key,target);b.onclick=()=>showSection(key);nav.append(b);};
@@ -1592,7 +1612,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    anchor('Approval / department handover',approval,'#24527a');
    const venuePrep=layout.querySelector('[data-venue-prep-panel]');anchor('Venue Mis-en-place',venuePrep,'#8a531b');
    const collaboration=[...layout.children].find(n=>n.querySelector('[data-ops-client-review-result]'));anchor('Client Portal',collaboration,'#92733d');
-   anchor('Finance',finance,'#9d4564');
+   if(canEventTask('finance',event()))anchor('Finance',finance,'#9d4564');
    const adminTabs=new Set([...tabTargets].filter(([key,target])=>['prints','tasting','client'].includes(key)||target===approval||target===collaboration||target===finance).map(([key])=>key));
    for(const button of nav.querySelectorAll('[data-ops-pro-tab]'))if(adminTabs.has(button.dataset.opsProTab)){button.dataset.eventRibbonOnly='';nav.append(button);}
    const content=document.createElement('div');content.className='ops-event-fixed-content';
@@ -1629,7 +1649,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const defaults={overview:'hub-overview',details:'details',menu:'menu',operations:'staffing',finance:'finance'};
    for(const [key,label] of eventGroups){
     const b=document.createElement('button');b.type='button';b.textContent=label;
-    b.hidden=!routes.some(r=>groupOf(r.dataset.opsProTab)===key);
+    b.dataset.eventGroup=key;b.hidden=!routes.some(r=>groupOf(r.dataset.opsProTab)===key);
     b.onclick=()=>{const choices=routes.filter(r=>groupOf(r.dataset.opsProTab)===key);
      const preferred=[remembered[key],defaults[key],choices[0]?.dataset.opsProTab].find(k=>choices.some(r=>r.dataset.opsProTab===k));
      if(preferred)routeTo(preferred);};
@@ -1640,6 +1660,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    nav.prepend(groupBar,routePicker);
    function updateRibbonGroup(which){
     const group=groupOf(which);nav.dataset.ribbonGroupActive=group;
+    document.dispatchEvent(new CustomEvent("raga-event-group",{detail:group}));
     for(const [key,b] of groupButtons)b.setAttribute('aria-pressed',String(key===group));
     const choices=routes.filter(b=>groupOf(b.dataset.opsProTab)===group);
     routePicker.replaceChildren(...choices.map(b=>new Option(labels.get(b.dataset.opsProTab),b.dataset.opsProTab)));
@@ -1647,13 +1668,18 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    }
    const overviewCard=document.createElement('section');overviewCard.className='raga-event-overview ops-work-panel';content.prepend(overviewCard);
    const heading=document.createElement('h3');heading.textContent='Event overview';overviewCard.append(heading);
-   const infoLine=document.createElement('p');const selectedEvent=event();
-   infoLine.textContent=[selectedEvent?.no,selectedEvent?.date,selectedEvent?.venue, state.sheet?.sheet?.status].filter(Boolean).join(' · ');
-   overviewCard.append(infoLine);
+   const progressText=document.createElement('p');progressText.dataset.eventOverviewProgress='';progressText.setAttribute('role','status');progressText.textContent='Checking saved section progress…';overviewCard.append(progressText);
+   const approvalSummary=document.createElement('p'),sheet=state.sheet?.sheet;
+   approvalSummary.textContent='Planner approval: '+(sheet?.plannerApproved?'Approved':'Pending')+' · Client approval: '+(sheet?.clientApproved?'Approved':'Pending');overviewCard.append(approvalSummary);
+   const outstanding=document.createElement('div');outstanding.dataset.eventOverviewTasks='';overviewCard.append(outstanding);
+   const links=document.createElement('div');links.className='raga-event-overview-links';overviewCard.append(links);
    for(const [key,label] of eventGroups.slice(1)){
     const target=routes.find(b=>groupOf(b.dataset.opsProTab)===key&&b.dataset.opsProTab===defaults[key])||routes.find(b=>groupOf(b.dataset.opsProTab)===key);
     if(!target)continue;
-    const b=document.createElement('button');b.type='button';b.textContent='Open '+label;b.onclick=()=>target.click();overviewCard.append(b);
+    const b=document.createElement('button');b.type='button';b.textContent='Open '+label;b.onclick=()=>target.click();links.append(b);
+   }
+   if(routes.some(b=>b.dataset.opsProTab==='approval-department-handover')){
+    const b=document.createElement('button');b.type='button';b.textContent='Approval & handover';b.onclick=()=>routeTo('approval-department-handover');links.append(b);
    }
    const tabForSection=id=>id==='information'||id==='sessions'?'details':id==='food'?'menu':id;
    const setInactive=(node,value)=>node?.toggleAttribute('data-event-inactive',!!value);
@@ -1991,8 +2017,9 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
  function render(){
   const root=host();if(!root)return;
   let html=state.mode==="dispatch"?dispatch():state.mode==="kitchen"?kitchen():state.mode==="event"?eventSheet():state.mode==="finance"?finance():routing();
-  if(!root.hidden&&state.mode==="event"&&!state.eventQueue&&!state.creatingEvent&&event())onEventContext?.(event());
+  if(!root.hidden&&state.mode==="event"&&!state.eventQueue&&!state.creatingEvent&&event())onEventContext?.({...event(),...state.sheet?.event},state.sheet?.sheet);
   if(state.mode==="dispatch")html+='<div class="ops-print-root" aria-hidden="true"></div>';
+  if(state.mode==="event"){dirtySections.clear();eventDraftDiscarded=false;}
   root.innerHTML='<div class="ops-work-layout'+(state.mode==="event"?' ops-event-sheet-layout':'')+'"'+(state.mode==="dispatch"?' data-dispatch-zone="'+esc(state.zone)+'"':'')+'>'+html+'</div>';
   for(const picker of root.querySelectorAll("[data-ops-action-picker]")){
    picker.onchange=()=>{const buttons=picker.closest("nav")?.querySelector("[data-action-picker-buttons]")||picker.parentElement.nextElementSibling;
@@ -2025,6 +2052,13 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   if(state.mode==="kitchen"&&state.kitchenVan){const target=root.querySelector("[data-van-schedule]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="kitchen"&&state.kitchenVan&&state.week===week&&profile===getProfile();void loadWorkspaceModule("./van-schedule-ui.mjs",()=>import("./van-schedule-ui.mjs")).then(m=>{if(active())return m.mountVanSchedule({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="dispatch"&&state.zone==="BLUE"){const target=root.querySelector("[data-legacy-unit-prep]"),profile=getProfile(),week=state.week;const active=()=>target?.isConnected&&!root.hidden&&state.mode==="dispatch"&&state.zone==="BLUE"&&state.week===week&&profile===getProfile();void loadWorkspaceModule("./unit-prep-legacy-ui.mjs",()=>import("./unit-prep-legacy-ui.mjs")).then(m=>{if(active())return m.mountLegacyUnitPrep({host:target,week,call,active});}).catch(e=>{if(active())target.textContent=e.message;});}
   if(state.mode==="event"&&!state.eventQueue){
+   const form=root.querySelector('[data-ops-form="event"]');
+   const markDirty=ev=>{
+    const field=ev.target;
+    if(!field?.closest?.('[data-ops-form="event"]')||field.matches('button,[type="submit"],[type="button"]'))return;
+    dirtySections.add(field.closest('[data-doc-section]')?.dataset.docSection||"details");
+   };
+   form?.addEventListener("input",markDirty);form?.addEventListener("change",markDirty);
    installProMenuTab(root);const eventForm=root.querySelector('[data-ops-form="event"]');if(eventForm)mountSessionCourseEditors(eventForm,{catalogue:state.sheet?.source?.serviceCatalogue||[],editable:!!state.sheet?.source&&state.sheet?.sheet?.status!=="Final"&&!state.sheet?.sheet?.plannerApproved&&!state.sheet?.sheet?.clientApproved});installInstructionEditors(root);installSectionActions(root);installCompactEventHelp(root);installDraftAutosave(root);installOperationalSchedule(root);void syncTastingPanel(root);void loadSectionProgress(root);
    const packageHost=root.querySelector("[data-event-package-picker]");
    if(packageHost&&state.eventId){
@@ -2321,7 +2355,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    if(t.matches("[data-ops-event]")&&yellowDraftInputs().length){t.value=state.eventId;showError(Error("Save Yellow Zone quantities before changing event."));return;}
    if(t.matches("[data-ops-week]")&&state.kitchenStaffingWeek){if(staffingDirty()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.week;return;}const week=monday(t.value);if(!week){t.value=state.week;return;}state.week=week;state.kitchenStaffingAll=false;state.kitchenStaffingExpanded="";await loadKitchenStaffingWeek();return;}
    if(t.matches("[data-ops-week]")){state.week=monday(t.value);state.page=0;if(["YELLOW","BLUE"].includes(state.zone)&&state.mode==="dispatch")await refresh();else render();return;}
-  if(t.matches("[data-ops-event]")){if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;onEventContext?.(event());if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
+  if(t.matches("[data-ops-event]")){if(hasUnsavedEventEdits()&&!window.confirm("Discard unsaved Event Sheet changes and switch events?")){t.value=state.eventId;return;}if(host()?.querySelector("[data-department-staffing]")?.hasUnsavedStaffing?.()&&!window.confirm("Discard unsaved Kitchen staffing changes?")){t.value=state.eventId;return;}state.eventId=t.value;onEventContext?.(event());if(state.mode==="dispatch"&&["BLUE","YELLOW"].includes(state.zone)){const selected=event();if(selected)state.week=monday(selected.date);state.page=0;}try{await refresh();}catch(e){showError(e)}return;}
   if(t.matches("[data-ops-settings-dept]")){state.zoneSettingDepartment=t.value;render();return;}
   if(t.hasAttribute("data-yellow-qty")){updateYellowDraftStatus();return;}
    if(t.hasAttribute("data-ops-qty")){
@@ -2455,7 +2489,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const saved=await call("/api/ops/event-sheet/"+encodeURIComponent(id),"POST",{expectedRevision:sheet?.revision||0,sectionSave:section,data,...(section==="itinerary"&&state.menuApprovalReview?.id===id&&state.menuApprovalReview?.revision===sheet?.revision?{expectedMenuRevision:state.menuApprovalReview.result?.revision}:{}),plannerApproved:false,clientApproved:false});
     if(!active())return;
     const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));if(!active())return;
-    state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);
+    state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);dirtySections.delete(section);
     if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}
     if(saved.revision!==(sheet?.revision||0))state.menuApprovalReview=null;
     await loadSectionProgress(root);if(!active())return;
@@ -2497,6 +2531,17 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    const r=await call("/api/ops/event-sections/"+encodeURIComponent(id));
    if(state.eventId!==id||profile!==getProfile()||root!==host()||(state.sheet?.sheet?.revision||0)!==revision)return;
    const p=r.events?.[0];state.sectionProgress=p;
+   const overview=root.querySelector('[data-event-overview-progress]'),tasks=root.querySelector('[data-event-overview-tasks]');
+   if(overview&&tasks){
+    const sections=(p?.sections||[]).filter(s=>s.status!=="Not applicable");
+    const complete=sections.filter(s=>s.status==="Complete").length;
+    overview.textContent=sections.length?complete+" of "+sections.length+" saved sections complete":"Section progress unavailable";
+    tasks.replaceChildren();
+    const pending=sections.filter(s=>s.status!=="Complete");
+    if(pending.length){const title=document.createElement("h4");title.textContent="Outstanding sections";tasks.append(title);
+     const list=document.createElement("ul");for(const section of pending){const li=document.createElement("li");li.textContent=(section.label||section.id)+" · "+(section.status||"Not started");list.append(li);}tasks.append(list);}
+   }
+
    const scores=[],tiles=root.querySelector('.raga-tiles');
    for(const tile of tiles?.querySelectorAll('[data-tile]')||[]){
     const id=tile.dataset.tile;
@@ -2816,7 +2861,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
       if(!active())return;
       const fresh=await call("/api/ops/event-sheet/"+encodeURIComponent(id));
       if(!active())return;
-      state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
+      state.sheet=fresh;refreshSavedRevision(root,fresh.sheet);dirtySections.delete(section);if(["information","sessions"].includes(section)){await syncSavedEventInfo(id,fresh);if(!active())return;}state.savedSeating=structuredClone(fresh.sheet?.data?.seating||[]);state.savedFloorFixtures=structuredClone(fresh.sheet?.data?.floorFixtures||[]);state.savedFloorAttachments=structuredClone(fresh.sheet?.data?.floorAttachments||[]);
       await loadSectionProgress(root);
       if(!active())return;
       if(section==="itinerary")void refreshInlineMenuSummary();
@@ -3543,7 +3588,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    }
    if(a==="menu-meal-tab"){
     const layout=b.closest("[data-menu-source-layout]");if(!layout)return;
-    const meal=b.dataset.menuMeal;state.menuMealTab={eventId:state.eventId,meal};
+    const meal=b.dataset.menuMeal;state.menuMealTab={eventId:state.eventId,meal};onEventSession?.(meal);
     for(const tab of layout.querySelectorAll("[data-ops-action=\"menu-meal-tab\"]"))tab.setAttribute("aria-pressed",String(tab.dataset.menuMeal===meal));
     for(const panel of layout.querySelectorAll("[data-menu-meal-panel]"))panel.hidden=panel.dataset.menuMealPanel!==meal;
     return;
@@ -3888,7 +3933,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   window.addEventListener("focus",()=>{if(state.mode==="event")void syncTastingPanel(host());refreshVisibleBlue();void checkDispatchAlert();});
   setInterval(()=>void checkDispatchAlert(),30000);
  }
- return {open,hasPendingQuantities:()=>state.mode==="dispatch"&&!host()?.hidden&&yellowDraftInputs().length>0};
+ return {open,showEventGroup,resumeEvent,discardEventEdits,setEventSession,hasUnsavedEventEdits,hasPendingQuantities:()=>state.mode==="dispatch"&&!host()?.hidden&&yellowDraftInputs().length>0};
 }
 
 export function sheetFloorArrival(staffing,event){

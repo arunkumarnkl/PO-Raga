@@ -379,14 +379,12 @@ async function verifyPlanningHandoff(page,base){
   await check.locator("#ops-search-open").click();
   await check.fill("#ops-search","WP-21");
   await check.locator(".ops-search-result").filter({hasText:"WP-21"}).first().click();
-  await check.locator("#drawer[open]").getByRole("button",{name:"Close",exact:true}).click();
+  await check.locator("#shared-event-context").waitFor({state:"visible"});
   for(const width of [1280,390]){
    await check.setViewportSize({width,height:850});
-   await check.locator("#event-context-trigger").click();
-   assert.match(await check.locator("#event-shortcuts-summary").innerText(),/WP-21.*Sample Hall.*130 peak guests/);
-   assert.equal(await check.locator("#event-shortcuts-list").getByRole("button",{name:"Drinks PO",exact:true}).count(),1);
-   assert.ok(await check.locator("#event-shortcuts").evaluate(n=>n.scrollWidth<=n.clientWidth+1));
-   await check.keyboard.press("Escape");
+   assert.match(await check.locator("#shared-event-title").innerText(),/Planned reception/);
+   assert.match(await check.locator("#shared-event-facts").innerText(),/WP-21/);
+   assert.ok(await check.locator("#shared-event-context").evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   }
   console.log("Event context and product search passed on desktop and mobile");
  }finally{await check.close();}
@@ -937,7 +935,9 @@ async function selectWorkspaceTab(page,target){
 async function selectEventSection(page,target){
  const group={details:"details",itinerary:"details",setup:"details",floor:"details",menu:"menu",drinks:"menu",personalisation:"menu",client:"menu",tasting:"menu","client-portal":"menu",finance:"finance"}[target]||"operations";
  const labels={details:"Details",menu:"Menu & Client",operations:"Operations",finance:"Finance"};
- await page.locator(".raga-event-groups").getByRole("button",{name:labels[group],exact:true}).click();
+ const shared=page.locator("#shared-event-sections");
+ const groups=await shared.isVisible()?shared:page.locator(".raga-event-groups");
+ await groups.getByRole("button",{name:labels[group],exact:true}).click();
  const picker=page.locator(".raga-event-picker");
  if(await picker.isVisible())await picker.selectOption(target);
 }
@@ -1963,7 +1963,7 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
     if(path.startsWith("/api/ops/warehouse/finance-extras?"))return {rows:[]};
     throw Error("Optional fixture endpoint unavailable: "+path);
    };
-   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg","remove-event"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
+   const ops=mountOperationsWorkspaces({call,$,getProfile:()=>profile,say:()=>{},navigate:()=>{},showWorkspace,canEventTask:task=>["drinks-po","cclg","remove-event","finance"].includes(task),openEventTask:async(task,event)=>{window.lastPOTask={task,id:event.id};}});
    window.acceptance={ops,showWorkspace,eventId:e.id};
    await ops.open("event",e.id);
   });
@@ -2022,6 +2022,8 @@ async function verifyLiveAcceptance(context,base,{counterOnly=false}={}){
    await name.fill("Preview update only");
    await page.waitForFunction(()=>document.querySelector(".ops-event-live-preview iframe")?.srcdoc.includes("Preview update only"));
    await name.fill("QA event");
+   await selectEventSection(page,"details");
+   assert.equal(await name.inputValue(),"QA event","Section navigation retains the live event draft");
    // The session table is under the Meal / Session & Guests tile.
    await selectEventSection(page,"details");
    const mirror=page.locator(".ops-meal-session-table [data-event-package-mirror]");

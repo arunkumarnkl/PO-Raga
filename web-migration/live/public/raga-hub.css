@@ -86,3 +86,27 @@ body.ops-unified #workspace #dashboard-home .raga-daily-grid .ops-events { grid-
  body.ops-unified #workspace #dashboard-home .raga-daily-grid > * { grid-column:auto!important; grid-row:auto!important; }
  body.ops-unified #workspace #dashboard-home .raga-daily-grid .ops-priorities { order:-1; }
 }
+
+.raga-shared-event { border:1px solid var(--ui-border,#b6aa91); border-radius:10px; padding:10px 14px; margin:8px 0 12px; background:var(--ui-surface,transparent); }
+.raga-shared-event-heading,.raga-event-context-actions,.raga-shared-event-controls,#shared-event-sections,.raga-event-overview-links { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.raga-shared-event-heading { justify-content:space-between; }
+.raga-shared-event-heading h2 { margin:0; font-size:1.2rem; }
+.raga-shared-event-heading small,.raga-shared-event dt { font-size:12px; opacity:.8; }
+#shared-event-facts { display:flex; flex-wrap:wrap; gap:8px 22px; margin:8px 0; }
+#shared-event-facts dd { margin:0; font-weight:600; }
+.raga-shared-event-controls label { display:flex; align-items:center; gap:6px; }
+#shared-event-sections button[aria-current=page] { background:#e8dfca; color:#382c19; border-color:#92733d; }
+.raga-shared-event[hidden],#shared-event-sections[hidden],#shared-event-session-label[hidden],#shared-event-return[hidden],#shared-event-change[hidden] { display:none!important; }
+body.ops-unified #workspace:has(#shared-event-context:not([hidden])) #ops-event-workspace:has(.ops-event-fixed-nav) .raga-event-groups { display:none!important; }
+body.ops-unified #workspace:has(#shared-event-context:not([hidden])) #ops-event-workspace:has(.ops-event-fixed-nav) :is(.ops-work-event,.ops-work-tools:has(select[data-ops-event])) { display:none!important; }
+.raga-event-overview-links { margin-top:10px; }
+@media(max-width:700px) {
+ .raga-shared-event { padding:8px; }
+ #shared-event-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+ #shared-event-sections { width:100%; }
+ #shared-event-sections button { min-height:44px; }
+}
+.raga-shared-event { position:sticky; top:var(--raga-toolbar-height,82px); z-index:90; background:var(--ui-surface,#fff); }
+.raga-shared-event.raga-event-scrolled { padding:5px 10px; }
+.raga-shared-event.raga-event-scrolled #shared-event-facts { display:none; }
+@media print { .raga-shared-event { display:none!important; } }

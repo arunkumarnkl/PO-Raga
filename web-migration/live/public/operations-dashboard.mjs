@@ -250,7 +250,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   for(const e of upcoming){
    const row=el("tr"),title=el("td",e.title||"Event "+(e.no||"")),v=el("td",e.dashboardVenue||"—"),date=el("td",dateFormat(e.date));
    title.className="ops-event-title";void venuePhoto(v,e);
-   if(selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const button=el("button",title.textContent);button.type="button";button.className="secondary";button.addEventListener("click",()=>profile.portfolioRole&&openWork?openWork("overview",e.id):selectEvent(e));title.replaceChildren(button);}
+   if(selectEvent&&(accessible("planning")||can(profile,"kitchenDashboard"))){const button=el("button",title.textContent);button.type="button";button.className="secondary";button.addEventListener("click",()=>selectEvent(e));title.replaceChildren(button);}
    const statusCell=el("td"),code=e.sheetStatus==="Final"?"Y":"N",pill=el("span",code);pill.title=e.sheetStatus||"Event Sheet not final";
    pill.className="ops-status-pill "+(code==="Y"?"good":"info");
    statusCell.append(pill);row.append(title,v,date,statusCell);rows.append(row);

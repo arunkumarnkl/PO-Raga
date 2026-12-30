@@ -43,6 +43,11 @@
   <button type="button" id="ops-user-menu" title="Open account settings">RS</button><button type="button" id="ops-main-logout" title="Log out of Ragasaan Operations Studio">Log out</button>
  </div>
 </div>
+<section id="shared-event-context" class="raga-shared-event" aria-label="Selected event" hidden>
+ <div class="raga-shared-event-heading"><div><small>Selected event</small><h2 id="shared-event-title"></h2></div><div class="raga-event-context-actions"><button type="button" id="shared-event-change" class="secondary">Change event</button><button type="button" id="shared-event-return" class="secondary">Open event workspace</button></div></div>
+ <dl id="shared-event-facts"></dl>
+ <div class="raga-shared-event-controls"><label id="shared-event-session-label" hidden>Session <select id="shared-event-session"></select></label><nav id="shared-event-sections" aria-label="Event workspace sections" hidden></nav></div>
+</section>
 <dialog id="event-shortcuts" aria-labelledby="event-shortcuts-title">
  <div class="ops-dialog-heading"><h2 id="event-shortcuts-title">Event shortcuts</h2><button type="button" id="close-event-shortcuts">Close</button></div>
  <p id="event-shortcuts-summary"></p><div id="event-shortcuts-list"></div>
