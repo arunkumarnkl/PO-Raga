@@ -1,3 +1,4 @@
+import {tastingCards} from './tasting-cards.mjs';
 // Menu Studio master management under the existing PO-Raga login, CSRF and role policies.
 // Stage-only until historical Menu Studio D1 records are verified and imported.
 // Never forward credentials to the old Menu Studio Security Worker.
@@ -256,7 +257,7 @@ export async function menuAdminRoute(request,env,session,csrfOkay){
     if(!cards.has(r.code))cards.set(r.code,{code:r.code,title:r.title,menuType:"Cuisine menu",sourceReference:r.source,dishes:[]});
     if(r.entryId)cards.get(r.code).dishes.push(r);
    }
-   return response({ok:true,canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","edit"),menus:[...cards.values(),...map.values()]});
+   return response({ok:true,canEdit:env.MENU_STUDIO_WRITE_ENABLED!=="false"&&!denied(session,"menuAdmin","edit"),menus:[...cards.values(),...map.values(),...(await tastingCards(env.DB)).map(c=>({...c,tastingCard:true}))]});
   }
   if(path==="/api/menu/admin/overview"){
    if(request.method!=="GET")return fail("METHOD_NOT_ALLOWED",405);
