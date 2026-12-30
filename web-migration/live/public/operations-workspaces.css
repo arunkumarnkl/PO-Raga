@@ -1075,3 +1075,20 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
  #admin-studio .settings-ribbon-search input{padding-left:25px}
  #admin-studio .settings-ribbon-search:focus-within .settings-search-icon{right:calc(min(190px,52vw) - 18px)}
 }
+
+/* New event: both beverage choices share one session column. */
+.ops-create-packages .ops-create-beverage-cell{min-width:170px}
+.ops-create-packages .ops-create-beverage-cell label{display:grid;grid-template-columns:66px minmax(0,1fr);align-items:center;gap:5px;margin:2px 0;font-size:11px}
+.ops-create-packages .ops-create-beverage-cell select{width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:700px){
+ .ops-work-grid:has(> .ops-create-packages){overflow:visible}
+ table.ops-create-packages,table.ops-create-packages tbody{display:block;width:100%;min-width:0}
+ table.ops-create-packages thead{display:none}
+ table.ops-create-packages tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;padding:9px 36px 9px 9px;position:relative;border:1px solid #c8b77f;border-radius:8px;margin:6px 0}
+ table.ops-create-packages td{display:block;min-width:0;padding:0;border:0;white-space:normal}
+ table.ops-create-packages td[data-label="Meal / Session"],table.ops-create-packages td.ops-create-beverage-cell{grid-column:1/-1}
+ table.ops-create-packages td[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:650;margin-bottom:3px}
+ table.ops-create-packages td:last-child{position:absolute;right:5px;top:8px}
+ table.ops-create-packages :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:36px}
+ table.ops-create-packages .ops-create-beverage-cell{min-width:0}
+}
