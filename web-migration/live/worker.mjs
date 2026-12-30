@@ -1,3 +1,4 @@
+import {tastingCards} from './tasting-cards.mjs';
 import expressImages from './express-images.mjs';
 import {tableLayouts} from "./table-layouts.mjs";
 import {takeaway,takeawayAccess} from './takeaway.mjs';
@@ -358,6 +359,7 @@ async function route(request,env){
   return anonymous();
  }
  if(session.must_reset)return fault(403,"PASSWORD_CHANGE_REQUIRED");
+ if(path==="/api/tasting-menu-library"&&method==="GET")return json({ok:true,cards:await tastingCards(env.DB)});
  if(session.generalManager&&method!=="GET"&&(/^\/api\/ops\/(finance|petty-cash|staffing-actual|payroll)/.test(path)||path==="/api/planning/access"))return fault(403,"VIEW_ONLY");
  if(path==="/api/appearance"||path==="/api/appearance/defaults")return appearanceRoute(request,env.DB,session,{json,fault,body,csrfOkay,now});
  if(path==="/api/menu/admin"||path.startsWith("/api/menu/admin/"))return menuAdminRoute(request,env,session,csrfOkay);
