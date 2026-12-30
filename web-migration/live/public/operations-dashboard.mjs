@@ -1,3 +1,4 @@
+import {hubGroupFor,hubGroups} from './hub-navigation.mjs';
 import {renderRagaHub} from "./raga-hub.mjs";
 import {eventAlertGroups} from "./save-notice.mjs";
 import {sameSummaryScope,combineTaskAlerts} from "./task-overview-summary.mjs";
@@ -73,7 +74,8 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   if(module==="planning")return can(profile,"planning");
   if(module==="reports")return can(profile,"planning")&&can(profile,"reports");
   if(module==="purchaseGroup")return can(profile,"orders");
-  if(module==="menuGroup")return can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
+  if(module==="tastingMenus")return !profile.mustReset;
+  if(module==="menuGroup")return !profile.mustReset||can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||["menuEvents","menuMaster","menuTemplates","menuClients","menuAdmin"].some(f=>can(profile,f));
   if(module==="orders")return can(profile,"orders","add");
   if(module==="history")return !profile.planningOnly&&can(profile,"orders");
   if(module==="newDrinks")return !profile.planningOnly&&can(profile,"orders","add");
@@ -116,8 +118,8 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  const closeDialog=d=>{if(d?.open)d.close();};
  function syncMobile(){
   const visible=navButtons().filter(b=>!b.hidden);
-  const preferred=["dashboard","planning","tasks"].map(k=>visible.find(b=>b.dataset.opsModule===k)).filter(Boolean);
-  const first=preferred.length===3?preferred:mobilePrimaryModules(visible.map(b=>b.dataset.opsModule)).map(k=>visible.find(b=>b.dataset.opsModule===k));
+  const preferred=["dashboard","planning"].map(k=>visible.find(b=>b.dataset.opsModule===k)).filter(Boolean);
+  const first=preferred.length===2?preferred:mobilePrimaryModules(visible.map(b=>b.dataset.opsModule)).map(k=>visible.find(b=>b.dataset.opsModule===k));
   const mirror=(source,mobile=false)=>{
    const b=source.cloneNode(true);b.removeAttribute("id");b.removeAttribute("data-ops-target");b.removeAttribute("data-ops-module");
    b.dataset.mobileModule=source.dataset.opsModule||"action-"+source.textContent.trim();b.className="ops-mobile-link";
@@ -129,12 +131,20 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   // Mirror only visible actions, in the same order as the desktop groups.
   const rest=[...document.querySelectorAll(".ops-side-nav [data-ops-module],.ops-side-nav button.salesChild")]
    .filter(b=>!b.closest("[hidden]")&&!first.includes(b));
-  $("ops-more-links").replaceChildren(...rest.map(b=>mirror(b)));
+  const more=$("ops-more-links");more.replaceChildren();
+  for(const [label] of hubGroups){
+   const group=rest.filter(b=>hubGroupFor(b)===label);if(!group.length)continue;
+   const heading=document.createElement("h3");heading.textContent=label;heading.dataset.hubMobileGroup=label;more.append(heading,...group.map(b=>{const m=mirror(b);m.dataset.hubMobileGroup=label;return m;}));
+  }
+  const ops=el("button","Operations");ops.type="button";ops.className="ops-mobile-link";ops.dataset.mobileModule="operations";
+  ops.addEventListener("click",()=>{for(const n of more.children)n.hidden=n.dataset.hubMobileGroup!=="Operations";moreDialog.showModal();});
+  mobileNav.append(ops);
+  const prefs=el("button","Hub preferences");prefs.type="button";prefs.onclick=()=>{moreDialog.close();document.dispatchEvent(new Event("raga-hub-preferences"));};more.append(prefs);
   if(rest.length){
    const b=el("button","More");b.type="button";b.className="ops-mobile-link";b.dataset.mobileModule="more";b.setAttribute("aria-haspopup","dialog");b.setAttribute("aria-label","More modules");
    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("class","ops-icon");svg.setAttribute("aria-hidden","true");
    for(const x of [5,12,19]){const c=document.createElementNS(svg.namespaceURI,"circle");c.setAttribute("cx",x);c.setAttribute("cy",12);c.setAttribute("r",1.8);c.setAttribute("fill","currentColor");svg.append(c);}b.prepend(svg);
-   b.addEventListener("click",()=>moreDialog.showModal());mobileNav.append(b);
+   b.addEventListener("click",()=>{for(const n of more.children)n.hidden=false;moreDialog.showModal();});mobileNav.append(b);
   }
   mobileNav.hidden=!visible.length;syncCurrent();
  }
