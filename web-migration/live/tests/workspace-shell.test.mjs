@@ -54,3 +54,15 @@ test("Every workspace belongs to one of the seven navigation areas",async()=>{
   assert.equal(navigationAreaFor(module),area,module);
  assert.equal(navigationAreaFor("unknown"),"");
 });
+
+test("Home cards and date ranges use the selected period",async()=>{
+ const {inHomePeriod,homeCards}=await import("../public/operations-dashboard.mjs");
+ const bounds=["2026-12-30","2026-12-28","2027-01-03","2027-01-28"];
+ assert.equal(inHomePeriod("2026-12-28","week",...bounds),true);
+ assert.equal(inHomePeriod("2027-01-04","week",...bounds),false);
+ assert.equal(inHomePeriod("2027-01-28","30",...bounds),true);
+ assert.equal(inHomePeriod("2026-12-29","30",...bounds),false);
+ assert.equal(inHomePeriod("","all",...bounds),false);
+ for(const [key] of homeCards)assert.match(html,new RegExp('data-home-card="'+key+'"'));
+ assert.match(dashboard,/raga\.home\.cards\.v1\./);
+});

@@ -23,6 +23,7 @@ export function installSales({call,profile,show,root}){
   if(p?.proposalAccess&&!p.mustReset&&["Enquiries","Proposals","Client CRM"].includes(event.detail))
    void go(event.detail);
  });
+ document.addEventListener("raga-home-new-enquiry",()=>{if(profile()?.proposalAccess&&!profile().mustReset)void go("Enquiries",{newEnquiry:true});});
  const anchor=document.querySelector('.ops-side-nav [data-ops-module="proposals"]');
  if(!anchor)return;
  anchor.lastChild.textContent='Enquiries & proposals';
@@ -129,7 +130,7 @@ export function installSales({call,profile,show,root}){
     board.querySelector('.shDrawer')?.remove();const d=add(board,'div','','shDrawer');const bar=add(d,'div','','shTop');
     add(bar,'h3',title);button(bar,'Close ×',()=>d.remove());d.scrollTop=0;return d
    }
-   if(opts.card)await capture(opts.card);
+   if(opts.card||opts.newEnquiry&&sales)await capture(opts.card);
    async function capture(card){
     const d=drawer('New enquiry'),f=add(d,'form'),g=add(f,'div','','shFields');
     add(f,'p','Required · client name, source and either phone or email.');f.append(g);
