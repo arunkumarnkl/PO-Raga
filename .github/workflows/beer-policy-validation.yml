@@ -71,6 +71,13 @@ jobs:
           npm run build
           cd web-migration
           node live/tests/live-split-browser.cjs
+      - name: Compare product browser check with production source
+        if: steps.live_split.outcome == 'failure' && steps.products.outcome == 'failure'
+        continue-on-error: true
+        working-directory: production-baseline/web-migration
+        env:
+          NODE_PATH: ${{ runner.temp }}/po-browser/node_modules
+        run: node live/tests/resource-product-browser.cjs
       - name: Check isolated staging configuration
         working-directory: PO-Raga-Menu-Staging-Candidate
         run: |
