@@ -1360,37 +1360,80 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   };
   if(tabs.hidden){slot.hidden=false;slot.append(button);}else tabs.append(button);
  }));
+ let closeDirectoryMenu=()=>{};
+ document.addEventListener("click",event=>{if(!event.composedPath().includes(groupNav))closeDirectoryMenu();});
+ document.addEventListener("keydown",event=>{if(event.key==="Escape")closeDirectoryMenu(true);});
  function directory(tab,host){
   const groups=settingsSections(scope,paneAllowed);
   host.dataset.adminMode="settings";host.dataset.masterTab=tab;
   host.toggleAttribute("data-allergen-tab",tab==="menustudio");
-  host.querySelector(".workspace-head h2").textContent=scope==="all"?"Master Settings":groups[0][0]+" · Settings";
-  host.querySelector(".workspace-head .po-hint").textContent=tabLabels[tab];
-  nav.hidden=true;groupNav.hidden=false;groupNav.replaceChildren();
-  if(scope!=="all"){
-   const all=el("button","All settings");all.type="button";all.className="secondary";
-   all.onclick=()=>{scope="all";search="";directory(tab,host);};groupNav.append(all);
+  host.querySelector(".workspace-head h2").textContent=scope==="all"?"Master Settings":(groups[0]?.[0]||"Module")+" · Settings";
+  host.querySelector(".workspace-head .po-hint").textContent=tabLabels[tab]||"Settings";
+  nav.hidden=true;groupNav.hidden=false;groupNav.className="admin-group-nav settings-ribbon";groupNav.replaceChildren();
+  const scroller=el("div"),ribbon=el("div"),menu=el("div"),searchArea=el("div"),box=el("input"),results=el("div");
+  scroller.className="settings-ribbon-scroll";ribbon.className="settings-ribbon-titles";scroller.append(ribbon);
+  menu.className="settings-ribbon-menu";menu.hidden=true;menu.id="settings-ribbon-menu";
+  searchArea.className="settings-ribbon-search";box.type="search";box.placeholder="Search settings";box.value=search;box.setAttribute("aria-label","Search settings");
+  const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("aria-hidden","true");icon.setAttribute("class","settings-search-icon");
+  const shape=document.createElementNS("http://www.w3.org/2000/svg","path");
+  shape.setAttribute("d","M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.3 15.3L21 21");
+  icon.append(shape);results.className="settings-ribbon-results";results.hidden=true;searchArea.append(icon,box,results);
+  groupNav.append(scroller,searchArea,menu);
+  let selectedButton=null;
+  function close(restore=false){
+   const previous=selectedButton;menu.hidden=true;results.hidden=true;selectedButton=null;
+   for(const b of ribbon.querySelectorAll("button"))b.setAttribute("aria-expanded","false");
+   if(restore&&previous)previous.focus();
   }
-  const box=el("input"),list=el("select");list.setAttribute("aria-label","Settings section");list.onchange=()=>{if(list.value!==tab&&canLeave())showTab(list.value);else list.value=tab};box.type="search";box.placeholder="Search settings";box.value=search;box.setAttribute("aria-label","Search settings");
-  groupNav.append(box,list);
+  closeDirectoryMenu=close;
+  function place(){
+   if(!selectedButton||menu.hidden)return;
+   const parent=groupNav.getBoundingClientRect(),anchor=selectedButton.getBoundingClientRect();
+   menu.style.left=Math.max(0,Math.min(anchor.left-parent.left,parent.width-menu.offsetWidth))+"px";
+  }
+  function open(button,title,keys){
+   if(selectedButton===button&&!menu.hidden){close();return;}
+   close();selectedButton=button;button.setAttribute("aria-expanded","true");menu.replaceChildren();
+   const heading=el("div",title);heading.className="settings-ribbon-menu-title";menu.append(heading);
+   for(const key of keys){
+    const link=el("button",tabLabels[key]||key);link.type="button";
+    if(key===tab)link.setAttribute("aria-current","true");
+    link.onclick=()=>navigate(key);menu.append(link);
+   }
+   menu.hidden=false;place();
+  }
+  function navigate(key){
+   if(!paneAllowed(key)||!canLeave())return;
+   close();search="";box.value="";showTab(key);
+  }
+  if(scope!=="all"){const all=el("button","All settings");all.type="button";all.onclick=()=>{if(canLeave()){scope="all";search="";showTab(tab);}};ribbon.append(all);}
+  for(const [title,keys] of groups){
+   const b=el("button",title);b.type="button";b.setAttribute("aria-expanded","false");b.setAttribute("aria-controls",menu.id);
+   if(keys.includes(tab))b.setAttribute("aria-current","true");
+   const caret=el("span","⌄");caret.setAttribute("aria-hidden","true");b.append(caret);
+   b.onclick=()=>open(b,title,keys);ribbon.append(b);
+  }
   const keywords={alcoholpackages:"wine spirits champagne house varieties cocktails",softpackages:"juices mixers mocktails",formulas:"calculation drinks pax",cclgformulas:"cutlery crockery linen glassware",ingredients:"routing catalogue",company:"logo",users:"roles accounts access"};
   function filter(){
-   search=box.value;list.replaceChildren();
-   for(const [title,keys] of groups){
-    const visible=keys.filter(k=>search.trim().toLowerCase().split(/\s+/).every(word=>(title+" "+tabLabels[k]+" "+(keywords[k]||"")).toLowerCase().includes(word)));
-    if(!visible.length)continue;
-    const section=el("optgroup");section.label=title;list.append(section);
-    for(const key of visible)section.append(new Option(tabLabels[key],key,false,key===tab));
+   search=box.value;results.replaceChildren();const q=search.trim().toLowerCase();
+   if(!q){results.hidden=true;return;}
+   if(!menu.hidden)close();
+   const found=groups.flatMap(([title,keys])=>keys.filter(k=>q.split(/\s+/).every(word=>(title+" "+(tabLabels[k]||k)+" "+(keywords[k]||"")).toLowerCase().includes(word))).map(k=>[title,k]));
+   for(const [title,key] of found){
+    const b=el("button",title+" / "+(tabLabels[key]||key));b.type="button";b.onclick=()=>navigate(key);results.append(b);
    }
-   if(!list.childElementCount)list.add(new Option("No matching settings",""));
-   else if(list.value!==tab)list.add(new Option("Choose section","",true,true),0);
+   if(!found.length)results.append(el("p","No matching settings."));
+   results.hidden=false;
   }
-  box.oninput=filter;filter();
-
+  box.oninput=filter;box.onfocus=filter;
+  scroller.addEventListener("scroll",place,{passive:true});
+  groupNav.onfocusout=event=>{if(event.relatedTarget&&!groupNav.contains(event.relatedTarget))close();};
  }
  function paintAdminNav(tab){
   const studio=$("admin-studio");studio.toggleAttribute("data-settings-directory",!!scope);
   if(scope)return directory(tab,studio);
+  closeDirectoryMenu=()=>{};groupNav.className="admin-group-nav";groupNav.onfocusout=null;
   const products=productGroup.includes(tab),group=adminGroups.find(([,tabs])=>tabs.includes(tab)),members=products?productGroup:group?.[1]||[];
   const host=$("admin-studio");host.dataset.adminMode=products?"products":"settings";host.querySelector(".workspace-head h2").textContent=products?"Products":"Master Settings";
   host.querySelector(".workspace-head .po-hint").textContent=products?"Product records, availability, routing and packing settings.":"Single control centre for Planning, POs, Staffing, Menu Studio and role-based permissions.";
@@ -1448,8 +1491,8 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   packageRoot.canLeavePackage=null;packageRoot.replaceChildren();
   activeTab=tab;paintAdminNav(tab);
   for(const pane of document.querySelectorAll("[data-admin-pane]"))pane.hidden=pane.dataset.adminPane!==tab;
-  if(!scope&&tab==="menustudio")document.dispatchEvent(new CustomEvent("ops:allergen-tab-opened"));
-  else if(!scope&&tab==="recipes")document.dispatchEvent(new CustomEvent("ops:recipe-editor-opened"));
+  if(tab==="menustudio")document.dispatchEvent(new CustomEvent("ops:allergen-tab-opened"));
+  else if(tab==="recipes")document.dispatchEvent(new CustomEvent("ops:recipe-editor-opened"));
   $("admin").hidden=tab!=="users";
   for(const button of document.querySelectorAll("[data-admin-tab]"))button.classList.toggle("active",button.dataset.adminTab===tab);
   try{
@@ -1565,4 +1608,5 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
  $("admin-refresh-guide").addEventListener("click",refreshGrid);
  for(const button of document.querySelectorAll("[data-admin-formula-edit]"))button.addEventListener("click",async()=>{activeFormulaDataset=button.dataset.adminFormulaEdit;await showDataset(activeFormulaDataset,$("admin-formula-editor"));});
 }
+
 
