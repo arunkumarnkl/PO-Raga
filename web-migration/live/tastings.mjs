@@ -141,7 +141,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    }
    const rows=visible.map(({receipt,reimbursement,checkout,review,opsApprovedBy,updatedBy,decisions,...v})=>({...v,...(!allowed.get(v.key)?.rights.online?{url:''}:{}),...(!client&&!kitchen?{decisions,canUpdate:!!(rights.outcome&&planner&&allowed.get(v.key)?.assigned&&v.slot<=now&&review?.status!=='Pending')}:{ }),key:allowed.get(v.key)?.key||v.key,editable:allowed.has(v.key),paid:!!receipt,refunded:!!reimbursement,online:!!checkout,...(client?{team:'',menu:v.menu||t.menu}:{}),...(kitchen?{fee:0,url:'',pending:false,paid:false,refunded:false,online:false}:!allowed.has(v.key)?{fee:0,url:'',pending:!!v.fee&&!receipt}:{})}));
    return result({ok:true,rev,now,config,kitchenView:!!kitchen,rights,...(manage?{accessPolicy:policy,limits:tastingLimits}:{}),manager:!!manager,canBook:!!(client||staff&&sources.length),staff,operations,reviews,director:!!director,requests,sources,selected:t?.key,busy,fee:kitchen?0:fee,
-    tastingCards:(!client||t?.bookingEnabled)?await tastingCards(db):[],slots:client&&!t?.bookingEnabled?[]:client?slots.filter(s=>s.state==='Open'&&(!t.date||s.slot.slice(0,10)<=t.date)||s.slot===b?.slot):slots,rows,payments:paymentMode(env,origin),mail:origin===PRODUCTION_ORIGIN&&env.TASTING_REMINDERS==='yes'});
+    tastingCards:await tastingCards(db),slots:client&&!t?.bookingEnabled?[]:client?slots.filter(s=>s.state==='Open'&&(!t.date||s.slot.slice(0,10)<=t.date)||s.slot===b?.slot):slots,rows,payments:paymentMode(env,origin),mail:origin===PRODUCTION_ORIGIN&&env.TASTING_REMINDERS==='yes'});
   }
   requireThat(x.rev===rev,'Calendar changed. Refresh before saving.');
   if(x.op==='decideTasting'){
@@ -173,7 +173,7 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    }
    const {review,...base}=old;
    return await save('book:'+x.id,{...base,slot:r.slot,table,guests:r.guests,fee:r.fee,title:r.title,date:r.date,venue:r.venue,team:r.team,
-    type,cardId:r.cardId||'',menu:r.menu,notes:r.notes,approvedCuisine:r.requestedCuisine,opsApprovedAt:now,opsApprovedBy:actor});
+    type,cardId:r.cardId||'',tastingMenu:r.tastingMenu||'',menu:r.menu,notes:r.notes,approvedCuisine:r.requestedCuisine,opsApprovedAt:now,opsApprovedBy:actor});
   }
   if(x.op==='requestException'){
    requireThat(staff);
@@ -282,14 +282,19 @@ export async function tastings(env,access,x,origin,load=tastingEvents){
    const table=same&&config.tables[b.table-1]>=x.guests?b.table:s.free.find(v=>v.size>=x.guests)?.table;
    requireThat(table&&Number.isInteger(x.guests)&&x.guests>0,'No suitable table available');
    let selectedCard=null;
-   if(x.cardId){
+   if(client&&x.cardId)requireThat(false,'Tasting menus are for reference only.');
+   if(!client&&x.cardId){
     selectedCard=(await tastingCards(db)).find(c=>c.id===x.cardId);
     requireThat(selectedCard&&eligibleTastingCard(selectedCard,s.cuisine),'Choose a menu available for this session.');
+   }
+   if(!selectedCard){
+    const cards=await tastingCards(db);
+    selectedCard=cards.find(c=>eligibleTastingCard(c,s.cuisine)&&!['Multicuisine','Multi cuisine','SPL Tastings','Special Tasting'].includes(s.cuisine))||null;
    }
    const deposit=t.charge&&!b&&x.amount!=null?x.amount:fee;
    requireThat(Number.isInteger(deposit)&&deposit>=0&&deposit<=1000000,'Check deposit');
    const details={key:t.key,slot:s.slot,guests:x.guests,fee:deposit,title:t.title,date:t.date,venue:t.venue,team:t.team,
-    type:t.confirmed?'Full':'Express',cardId:selectedCard?.id||'',menu:selectedCard?tastingCardText(selectedCard):t.staffMenu||t.menu,notes:clean(x.notes,3000)};
+    type:t.confirmed?'Full':'Express',cardId:selectedCard?.id||'',tastingMenu:selectedCard?tastingCardText(selectedCard):'',menu:t.staffMenu||t.menu,notes:clean(x.notes,3000)};
    return await save(id,{...b,id:id.slice(5),key:t.key,review:{...details,...(privateRequest?{privateRequest:true}:{}),requestedCuisine,status:'Pending',requestedAt:now}});
   }
   requireThat(b);
