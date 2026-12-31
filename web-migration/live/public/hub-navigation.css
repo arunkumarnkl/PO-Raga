@@ -31,3 +31,10 @@
  .raga-hub-toolbar input,.raga-hub-toolbar select{width:100%;min-height:40px}
  .raga-hub-preferences{max-height:90dvh;overflow:auto}
 }
+
+/* Sales owns its nested links. Keep the section and its text readable in the hub. */
+#workspace #ops-sidebar .raga-hub-group .salesGroup{margin:2px 0 5px;padding:0;border:0}
+#workspace #ops-sidebar .raga-hub-group .salesSideSubs{margin:2px 0 5px 8px;padding-left:7px;gap:1px}
+:root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar .raga-hub-group>summary{color:#fff8e6!important;-webkit-text-fill-color:#fff8e6!important}
+#workspace #ops-sidebar .raga-hub-group>summary::after{color:#e2bf73}
+#workspace #ops-sidebar .salesGroup [hidden]{display:none!important}
