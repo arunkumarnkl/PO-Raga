@@ -119,6 +119,14 @@ export function softCardSections(pkg,options){
  return [...groups.values()];
 }
 export function renderPackagePicker(root,model,initial={}){
+ // This function is also embedded in the client portal as a standalone script.
+ function appendChargeNotes(doc,parent,p){
+  if(!p.chargeNotes?.length)return;
+  const section=doc.createElement("section");section.className="raga-menu-category raga-charge-notes";
+  const heading=doc.createElement("h4");heading.textContent="Additional applicable charges";section.append(heading);
+  for(const text of p.chargeNotes){const line=doc.createElement("p");line.textContent=text;section.append(line);}
+  parent.append(section);
+ }
  const doc=root.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const option=(s,value,label)=>{const n=make("option",label);n.value=value;s.append(n);};
  const field=(parent,label,control)=>{const l=make("label",label+" ");l.append(control);parent.append(l);return control;};
@@ -150,7 +158,7 @@ export function renderPackagePicker(root,model,initial={}){
   menuWrap.hidden=true;
   if(!pkg){menuBody.replaceChildren();return;}
   const selected=Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()]));
-  const card=drinksCard(doc,{...pkg,chargeNotes:alcoholChargeNotes(pkg)},selected,entry.session,entry.mixersRequired);
+  const card=drinksCard(doc,pkg,selected,entry.session,entry.mixersRequired);
   for(const read of entry.beverageValues||[]){
    const pair=read();if(!pair)continue;
    const [name,rows]=pair,items=rows.map(row=>model.beverages?.products?.find(c=>c.ref===row.ref)?.label).filter(Boolean);
