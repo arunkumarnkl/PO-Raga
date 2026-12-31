@@ -1215,6 +1215,16 @@ function renderCase(r,client,back){
   for(const l of d.lines.filter(l=>!l.extra))el(inclusions,'span','✓ '+l.title);
   for(const f of d.functions||[])el(inclusions,'span','✓ '+f.name);
  }
+ if(!draftFrame&&r.drinksLogistics?.length){
+  const logistics=panel(main,'Linked drinks staffing & logistics');
+  for(const q of r.drinksLogistics){
+   el(logistics,'h3',q.eventNo);
+   for(const l of q.lines)el(logistics,'p',l.label+' · '+l.scope+' · '+l.quantity+' × '+gbp(l.ratePence)+' incl. VAT · '+gbp(l.grossPence));
+   el(logistics,'strong','Linked charge incl. VAT · '+gbp(q.grossPence)+' (VAT '+gbp(q.vatPence)+')');
+   el(logistics,'p',q.note);
+  }
+  el(logistics,'small','Approved drinks add-on recorded in Finance. This separate charge does not alter the original proposal total.');
+ }
  const price=costSummary(main,d,true,(client||preview||draftFrame)?d.breakdown||'Detailed':'Detailed');
  const content=el(main,'div');
  for(const [i,l] of d.lines.entries()){
