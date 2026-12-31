@@ -259,8 +259,9 @@ export function drinksSessionList(sessions,packages,{itemsOnly=false}={}){
   const chosen=plans.filter(p=>Array.isArray(p.sessions)&&p.sessions.includes(s.name));
   const groups=new Map();
   for(const p of chosen)for(const i of p.items||[]){if(packageTableDrinkRows(p,[i]).length)continue;if(!groups.has(i.group))groups.set(i.group,new Set());groups.get(i.group).add(i.label);}
+  const chargeNotes=chosen.flatMap(p=>p.chargeNotes||[]);const notes=chargeNotes.length?'<div class="ops-charge-notes"><strong>Additional applicable charges</strong>'+chargeNotes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>':'';
   const details=[...groups].map(([group,items])=>'<li><strong>'+esc(group)+':</strong> '+[...items].map(esc).join(', ')+'</li>').join('');
-  return '<section class="ops-drinks-session">'+(itemsOnly?'':'<h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||legacyDrinksPackageName(s.pack))+'</strong></p>')+tableDrinksMarkup(plans,s.name)+(details?'<ul>'+details+'</ul>':chosen.some(p=>p.calculationMode==='None')?'<p>No package drinks selected.</p>':chosen.some(p=>p.calculationMode)?'<p>Existing service formula; review item quantities in Drinks PO.</p>':'<p>No approved item list recorded for this session.</p>')+'</section>';
+  return '<section class="ops-drinks-session">'+(itemsOnly?'':'<h4>'+esc(s.name)+' · '+esc(s.pax??0)+' guests'+(s.hall?' · '+esc(s.hall):'')+'</h4><p><strong>'+esc(chosen.map(p=>p.name).join(' + ')||legacyDrinksPackageName(s.pack))+'</strong></p>')+tableDrinksMarkup(plans,s.name)+(details?'<ul>'+details+'</ul>':chosen.some(p=>p.calculationMode==='None')?'<p>No package drinks selected.</p>':chosen.some(p=>p.calculationMode)?'<p>Existing service formula; review item quantities in Drinks PO.</p>':'<p>No approved item list recorded for this session.</p>')+notes+'</section>';
  }).join('');
 }
 const EVENT_PRINT_STYLE=`
@@ -421,7 +422,8 @@ function barServicePrint(sessions,groups,d,internalStatus=true,previewDrinks=nul
    const duplicate=shared&&seen.has(key);if(shared)seen.add(key);
    const groupItems=new Map();
    for(const item of p.items||[]){if(packageTableDrinkRows(p,[item]).length)continue;if(!groupItems.has(item.group))groupItems.set(item.group,new Set());groupItems.get(item.group).add(item.label);}
-   return '<div>'+(p.mixersRequired!==undefined?'<div>Mixers: '+(p.mixersRequired?'Yes':'No')+'</div>':"")+(duplicate?'<p>Shared drinks — see selection above.</p>':[...groupItems].map(([g,labels])=>'<div><strong>'+esc(g)+':</strong> '+[...labels].map(esc).join(", ")+'</div>').join(""))+'</div>';
+   const chargeNotes=!duplicate&&p.chargeNotes?.length?'<div class="ops-charge-notes"><strong>Additional applicable charges</strong>'+p.chargeNotes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>':'';
+   return '<div>'+(p.mixersRequired!==undefined?'<div>Mixers: '+(p.mixersRequired?'Yes':'No')+'</div>':"")+(duplicate?'<p>Shared drinks — see selection above.</p>':[...groupItems].map(([g,labels])=>'<div><strong>'+esc(g)+':</strong> '+[...labels].map(esc).join(", ")+'</div>').join(""))+chargeNotes+'</div>';
   }).join("")+tableDrinksMarkup(plans,meal.name);
  },instructionCell:(x,meal,primary)=>{
   const timing=primary&&itinerary.find(r=>r.session===meal?.name&&(!r.hall||r.hall===x.hall)&&/^bar service$/i.test(r.activity||""));
