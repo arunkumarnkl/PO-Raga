@@ -24,6 +24,7 @@ test('Sales replies are revision checked and preserve signed terms',async t=>{
   }}),
   batch:stmts=>stmts.map(s=>s.run())
  };
+ db.exec('CREATE TABLE weekly_planning_state (singleton INTEGER PRIMARY KEY, payload TEXT)');
  const data={signature:{name:'A Client',revision:2},lines:[{qty:2,price:500}],notes:'internal',requests:[{text:'Extra course?',afterSignature:true}]};
  const proof=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('case:key:code'))).toString('hex');
  db.prepare("INSERT INTO sales_cases VALUES('case','rep',3,'Confirmed',?,'today',?,'2999-01-01','event')").run(JSON.stringify(data),proof);
