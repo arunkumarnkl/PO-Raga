@@ -15,7 +15,7 @@ try{
   await login.locator('[name=password]').fill(process.env.STAGE_PASSWORD);
   await login.locator('button[type=submit]').click();
   await page.locator('#raga-hub').waitFor({state:'visible',timeout:45000});
-  await page.locator('[data-ops-module=proposals]').click();
+  await page.locator('[data-ops-module=proposals]').evaluate(button=>button.click());
   const hub=page.locator('#sales-hub'),primary=hub.locator('.shPrimaryTabs'),secondary=hub.locator('.shSecondaryTabs');
   await primary.getByRole('button',{name:'Leads',exact:true}).click();
   await secondary.getByRole('button',{name:'Client CRM',exact:true}).waitFor();
