@@ -4,7 +4,7 @@ import {validateActivatedMixerSnapshot} from "./drinks-mixer-commercial.mjs";
 import {assertProtectedPlanningQuantities} from "./po-protected-order.mjs";
 // Canonical policy is derived server-side for preview and persisted snapshots.
 import {packageMaster,packageOptions,addRecipeChoices} from "./drinks-package-api.mjs";
-import {packageCocktails,packageMocktails,packageServings,buildApprovedPackagePlan,SERVICE_PACKAGE_MODES,tableDrinkSessions} from "./public/drinks-package-master.mjs";
+import {packageCocktails,packageMocktails,packageServings,buildApprovedPackagePlan,packageCalculationMode,tableDrinkSessions} from "./public/drinks-package-master.mjs";
 import {getPlanningEvent,plannerOwnsEvent} from "./weekly-planning.mjs";
 export async function resolvePOPackagePolicy(db,body,plan,session){
  let approved=null,sessions=[];
@@ -47,7 +47,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
  }
  plan.mealPackages=Object.fromEntries(["Breakfast","Lunch","Dinner"].map(name=>{
   const scope=plan.packagePolicy.scopes.find(s=>s.sessions.includes(name));
-  return [name,scope?(scope.calculationMode||SERVICE_PACKAGE_MODES[scope.packageId]||"Full"):"None"];
+  return [name,scope?(scope.calculationMode||packageCalculationMode(scope.packageId)||"Full"):"None"];
  }));
  const tier=plan.packagePolicy.scopes.some(x=>x.type==="alcohol");
  plan.alcoholPackage=tier;
@@ -78,7 +78,7 @@ export async function resolvePOPackagePolicy(db,body,plan,session){
   const service=validateSavedAlcoholService(approved.alcoholService,{sessions,products:opts.recipeProducts,recipes:opts.recipes,customRecipes:custom,alcoholPackage:tier});
   validateAlcoholServicePackage(approved.selection,service,sessions);
   const eligible=[...service.sharedSessions,...service.earlyExceptions].filter(name=>sessions.some(s=>s.name===name&&Number(s.pax)>0));
-  const full=eligible.filter(name=>plan.packagePolicy.scopes.some(s=>s.sessions.includes(name)&&s.mixersRequired===true&&(s.calculationMode||SERVICE_PACKAGE_MODES[s.packageId]||"Full")==="Full"));
+  const full=eligible.filter(name=>plan.packagePolicy.scopes.some(s=>s.sessions.includes(name)&&s.mixersRequired===true&&(s.calculationMode||packageCalculationMode(s.packageId)||"Full")==="Full"));
   if(eligible.some(name=>!full.includes(name)))throw Error("ALCOHOL_SERVICE_REQUIRES_FULL_SOFT_MIXER_COVERAGE");
   const allowed=[...service.cocktails,...service.mocktails].map(ref=>opts.recipes.find(r=>r.id===ref)?.label).concat(custom.map(r=>r.name));
   if(allowed.some(name=>!name)||new Set(allowed).size!==allowed.length)throw Error("ALCOHOL_SERVICE_RECIPE_MAPPING_INCOMPLETE");
