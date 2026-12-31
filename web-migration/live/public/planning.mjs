@@ -1412,13 +1412,19 @@ function updatePendingStaffRows(frm,e){
  }
 }
 
+function drinksLogisticsStaffing(e){
+ const q=e.approvedDrinksPackages?.staffLogistics;if(!q)return "";
+ return '<section class="notice"><strong>Approved drinks staffing &amp; logistics</strong>'+
+  table(["Session","Bar staff","Mixologists","Wine waiters"],q.sessions.map(s=>"<tr>"+td(html(s.name))+td(s.bar)+td(s.mix)+td(s.wineWaiters)+"</tr>").join(""))+
+  "<small>"+html(q.settings.sessionNote)+" Review and assign shifts in Staffing.</small></section>";
+}
 function staffCalcPanel(e,{legacy=false}={}){
   if(rights.staffView===false)return eventDetails(e);
   const s=e.staffing,c=M.staffingTimingConfig(e.calc||{}),p=E.venueFor(state,e),eventTimes=globalThis.WeeklyImport.eventTimes;
   const title="Staffing Planner · "+eventLabel(e),roles=E.staffRoles(s),timingFields=Object.entries(eventTimes).filter(([key])=>key!=="canapeStart").map(([key,label])=>[key,key==="receptionStart"?"Reception / Canapé starts":label]);
   const wine=M.wineStaffingSuggestion(state,e);
   const wineHint=wine.required?'<p class="notice'+(wine.count==null||wine.assigned<wine.count?' warning':'')+'">Wine table service · '+html(String(wine.pax))+' guests · '+html(String(E.staffCount(s,"Wine waiter")))+' wine waiters assigned. '+(wine.count==null?"Configure wine waiter ratio and Dinner PAX in Admin calculation settings.":html(String(wine.count))+" suggested · "+html(String(wine.ratio))+" guests per waiter. "+(wine.assigned<wine.count?"Review shortfall before service.":"Allocation meets configured ratio."))+'</p>':"";
-  const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`+wineHint;
+  const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`+drinksLogisticsStaffing(e)+(e.approvedDrinksPackages?.staffLogistics?"":wineHint);
   const times=timingFields.filter(([key])=>key==="arrivalTime"?e.arrivalTime:c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?e.arrivalTime:c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?e.arrivalTime:c[key])}</span>`).join("");
   const timingSummary=times?`<div class="legend">${times}</div>`:"";
   const suggestionMarkup=(preview,_staged={},onlyKind="")=>{
