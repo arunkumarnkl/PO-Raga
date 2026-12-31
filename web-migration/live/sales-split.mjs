@@ -1,4 +1,17 @@
 export const splitStyle=`
+.ragaInside.savedLayout>header{padding:4px 9px!important;gap:6px!important;min-height:0!important;align-items:center;flex-wrap:wrap}
+.ragaInside.savedLayout>header strong{font-size:19px!important;line-height:1.15}
+.ragaInside.savedLayout>header :is(button,select){font-size:12px!important;min-height:26px!important;padding:3px 7px!important;margin:0!important;width:auto!important}
+.ragaInside.savedLayout>header .sales-preview-toggle:last-child{margin-left:auto!important}
+
+body.savedLayout .reviewRail{padding:8px!important;min-width:0}
+body.savedLayout .reviewRail h1{font:600 19px/1.25 Georgia,serif!important;margin:0 0 5px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.savedLayout .reviewRail .sectionTitles{display:flex!important;flex-wrap:wrap;gap:3px!important;margin:0 0 4px;padding:0}
+body.savedLayout .reviewRail :is(.sectionTitles,.workspaceTabs) button{width:auto!important;min-height:26px!important;font:600 12px/1.2 system-ui!important;padding:4px 7px!important;margin:0!important}
+body.savedLayout .reviewActions{margin:3px 0;padding:3px 0;border-bottom:1px solid #c8b98d}
+body.savedLayout .reviewActions summary{cursor:pointer;font:600 12px system-ui;color:#164638;padding:3px 0}
+body.savedLayout .reviewActions .workspaceTabs{position:static!important;display:flex!important;flex-wrap:wrap;gap:3px!important;padding:3px 0!important;margin:0!important;width:auto!important}
+
 .splitProposal main [data-proposal-hidden],.splitProposal main [hidden]{display:none!important}
 .proposalSteps{position:sticky;top:-10px;z-index:3;background:#f5f2ea;color:#203b32;padding:7px 0}
 .proposalModeBar,.proposalModes,.proposalStepFooter,.proposalMenuTools{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
@@ -166,10 +179,11 @@ function reviewLayout(r){
  let visible=true;try{visible=sessionStorage.getItem('raga.sales.livePreview')!=='hide'}catch{}setReviewPreview(visible);
  const controls=main.querySelector('.toolbar');
  const amend=main.querySelector('.reviewAmend');
+ const d=r.data;
+ const title=el(rail,'h1',d.title);title.title=d.title;
  const links=el(rail,'nav',null,'sectionTitles');links.setAttribute('aria-label','Proposal sections');
  const jump=(name,selector)=>btn(links,name,()=>{setReviewPreview(true);main.querySelector(selector)?.scrollIntoView({block:'start'})},'sub');
  jump('Overview','.hero');jump('Timeline','#event-agenda');jump('Charges','.chargeSummary');
- const d=r.data;
  const go=async part=>{
   if(r.write&&!d.signature)return edit(structuredClone({...d,staffBudget:r.staffBudget}),false,{part});
   if(amend){amend.open=true;return amend.buildMeal(part)}
@@ -178,8 +192,11 @@ function reviewLayout(r){
   alertUser(d.signature?'Only the assigned planner or Operations can submit a change. Complete any pending amendment first.':'Open with an assigned Sales login to edit this meal.')
  };
  for(const [label,part] of [['Food menu','food'],['Drinks','drinks'],['Packages','library']])btn(links,label,()=>go(part),'sub reviewMenu');
- el(rail,'h1',d.title);
- rail.append(...[main.querySelector('.workspaceTabs'),main.querySelector('#salesPortal'),controls].filter(Boolean));
+ const actionsMenu=el(rail,'details',null,'reviewActions');
+ el(actionsMenu,'summary','Proposal actions');
+ const tabs=main.querySelector('.workspaceTabs');
+ if(tabs)actionsMenu.append(tabs);
+ rail.append(...[main.querySelector('#salesPortal'),controls].filter(Boolean));
  for(const node of main.querySelectorAll(':scope>details.screen'))rail.append(node);
  const actions=document.getElementById('staffActions');if(actions)rail.append(actions);
  closeSplit=()=>{rail.remove();toggle.remove();removeGrid();body.classList.remove('savedLayout','inputsOnly');closeSplit=()=>{}};
