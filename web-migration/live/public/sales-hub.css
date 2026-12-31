@@ -121,3 +121,9 @@ dialog.rateBook{position:fixed;inset:0;margin:auto;width:min(1290px,97vw);max-wi
 #workspace #sales-hub :is(button,a,input,select,textarea):focus-visible,#workspace #ops-sidebar button:focus-visible{outline:2px solid #99651b!important;outline-offset:2px}
 #workspace #sales-hub :is(.shWarn,.pricingBands small){color:#705018}
 @media(max-width:700px){#workspace #sales-hub .shPrimaryTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#workspace #sales-hub .shPrimaryTabs button{white-space:normal;padding:7px 4px}#workspace #sales-hub .shSecondaryTabs{flex-wrap:wrap}}
+
+/* Keep the return control visible while a proposal or tasting is open. */
+#workspace #sales-hub.shEmbedded .shTop{display:flex;align-items:center;gap:8px;min-height:0;padding:3px 8px;margin:0;background:#f4efdf;border-bottom:1px solid #c5b588}
+#workspace #sales-hub.shEmbedded .shTop h2{font:600 13px system-ui;margin:0;line-height:1.3;color:#21473b}
+#workspace #sales-hub.shEmbedded .shTop button{font:600 12px system-ui;min-height:26px;padding:3px 8px;margin:0}
+#workspace #sales-hub.shEmbedded .shTabs{display:none!important}
