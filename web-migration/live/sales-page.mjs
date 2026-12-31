@@ -1,3 +1,4 @@
+import {installSalesFormGrids,salesFormGridStyle} from "./sales-form-grids.mjs";
 import {installTableLayouts} from "./public/table-layouts.mjs";
 import {installViewDensity} from "./public/view-density.mjs";
 import {compactFields} from "./compact-fields.mjs";
@@ -20,7 +21,7 @@ import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
 export function salesPage(client,live=false,draftFrame=false,workspace=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+workspaceCSS+(client?'':compactFields)+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+(client||draftFrame?'':'('+installViewDensity.toString()+')(document.querySelector("header"));('+installTableLayouts.toString()+')();')+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney+pricingSource)+script+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame||workspace?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+workspaceCSS+(client?'':compactFields+salesFormGridStyle)+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+(client||draftFrame?'':'('+installViewDensity.toString()+')(document.querySelector("header"));('+installTableLayouts.toString()+')();')+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney+pricingSource)+script+(!client&&!draftFrame?';('+installSalesFormGrids.toString()+')();':'')+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame||workspace?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const luxCSS='dialog.luxMenu{position:fixed;inset:0;margin:auto;width:98vw;max-width:1680px;height:96dvh;max-height:96dvh;padding:0;border:0;color:#14382e;background:#faf9f4;font:15px/1.4 system-ui;overflow:auto;border-radius:12px}\n.luxMenu::backdrop,.lmPreview::backdrop{background:#092921aa}\ndialog.luxMenu *{box-sizing:border-box}\ndialog.luxMenu :is(header,nav,footer,.lmTitle,.lmFilters,.lmRow){display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;position:static}\ndialog.luxMenu header{background:#063e32;color:#fff}\ndialog.luxMenu header b{color:#edd29b;font:20px Georgia;margin-right:15px}\ndialog.luxMenu :is(header button,footer b,.lmTitle span,.lmTitle small){margin-inline-start:auto}\ndialog.luxMenu :is(button,input,select){font:inherit;min-height:38px;height:auto;padding:7px 11px;color:#14382e;background:white;border:1px solid #cbbd9b;border-radius:6px;cursor:pointer;text-align:left;max-width:100%;white-space:normal;width:auto;margin:0}\ndialog.luxMenu .lmActive,dialog.luxMenu button:hover{background:#05483a;color:white;border-color:#bd9038}\ndialog.luxMenu nav{border-block:1px solid #d5c590}\ndialog.luxMenu nav button{flex:1;text-align:center;font:19px Georgia}\ndialog.luxMenu :is(h2,h3,.lmTitle strong){font:28px Georgia;color:#112f26;margin:5px 0 12px}\ndialog.luxMenu h3{font-size:22px}\ndialog.luxMenu .lmGrid{display:grid;grid-template-columns:21fr 49fr 30fr;gap:14px;padding:14px}\ndialog.luxMenu .lmGrid>:is(aside,article,section){display:block;position:static;min-width:0;background:white;border:1px solid #d7c9a9;border-radius:10px;padding:14px;overflow:auto;height:calc(96dvh - 268px);min-height:380px;width:auto}\ndialog.luxMenu :is(aside,article)>button{width:100%;margin:5px 0;font-weight:600}\ndialog.luxMenu aside button{min-height:55px}\ndialog.luxMenu :is(.lmFilters,.lmTitle,.lmRow){padding:8px 12px}\ndialog.luxMenu input{width:100%}\ndialog.luxMenu .lmRow{border-top:1px solid #e3ddce;padding:7px 0;flex-wrap:nowrap;font-size:14px}\ndialog.luxMenu .lmRow b{flex:1;overflow-wrap:anywhere}\ndialog.luxMenu .lmRow button:first-child{padding:0;border:0;color:#a0721b;font-size:19px}\ndialog.luxMenu .lmOk{background:#deefd6;border:none}\ndialog.luxMenu .lmPhoto img{width:60px;height:48px;object-fit:cover;border-radius:7px}\ndialog.luxMenu [data-rank]{padding:5px 8px;border-bottom:1px solid #ebe4d3;cursor:grab;display:flex;align-items:center}\ndialog.luxMenu [data-rank] button{margin-left:auto;border:0}\ndialog.luxMenu footer{background:white;border-top:2px solid #bca261;position:sticky;bottom:0}\ndialog.luxMenu footer b{margin:0 auto 0 0}\n.lmPreview{width:min(520px,90vw);background:#fffaf0;border:1px solid #ba9755;padding:30px;text-align:center}\n@media(max-width:950px){dialog.luxMenu .lmGrid{grid-template-columns:1fr}dialog.luxMenu .lmGrid>:is(article,section,aside){height:auto;min-height:0;max-height:65vh}dialog.luxMenu aside button{width:auto;margin:3px;min-height:36px}dialog.luxMenu .lmRow{flex-wrap:wrap}dialog.luxMenu footer{position:static}}\n';
 const style=`
@@ -200,12 +201,13 @@ if(client){
 const el=(root,tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;root.append(n);return n};
 const panel=(root,title,cls)=>{const n=el(root,'section',null,cls);if(title)el(n,'h2',title);return n};
 const fold=(root,title)=>{const n=el(root,'details',null,'screen');el(n,'summary',title);return n};
-const grid=r=>el(r,'div',null,'grid'),p=(r,t)=>el(r,'p',t),gbp=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'}),date=v=>!v?'Date to be agreed':new Date(v).toLocaleDateString('en-GB',{dateStyle:'long'});
+const grid=r=>el(r,'div',null,'grid sales-form-grid'),p=(r,t)=>el(r,'p',t),gbp=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'}),date=v=>!v?'Date to be agreed':new Date(v).toLocaleDateString('en-GB',{dateStyle:'long'});
 const alertUser=e=>notice.textContent=e.message||String(e);
 function clear(){delete main.dataset.look;main.querySelector('.journeyHome')?.release?.();clearInterval(alertTimer);closeSplit();delete window.reviewEventSheet;urls.forEach(v=>URL.revokeObjectURL(v));urls=[];main.oninput=null;main.onchange=null;main.onclick=null;delete main.dataset.draft;main.replaceChildren();notice.textContent='';dirty=false;scrollTo(0,0)}
 function btn(r,t,fn,cls=''){const n=el(r,'button',t,cls);n.type='button';n.onclick=async()=>{n.disabled=true;notice.textContent='';try{await fn(n)}catch(e){alertUser(e)}finally{n.disabled=false}};return n}
 function field(root,name,obj,k,kind='text',choices=[]){
  const label=el(root,'label',name),n=el(label,kind==='area'?'textarea':kind==='select'?'select':'input');
+ label.dataset.salesLabel=name;label.dataset.inputKind=kind;
  registerField(obj,k,n);
  if(kind==='select')for(const c of choices)n.add(Array.isArray(c)?new Option(c[1],c[0]):new Option(c,c));
  else if(kind!=='area')n.type=kind==='money'?'number':kind;
@@ -463,7 +465,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  }
  navigation(mode,[...(meta.pipeline?[['Pricing Studio',launchPricing]]:[]),['Enquiries',()=>leave(home)],[mode,()=>{}],['Client portal preview',previewDraft],['Save & open client portal',()=>save(false,true)],['Review',id&&(()=>leave(()=>openCase(id)))],['Settings',meta.admin&&(()=>leave(settingsPage))]]);
  el(main,'h1',id?'Edit proposal':'New enquiry');
- const guideSlot=el(main,'div',null,'screen'),review=proposalGuide(guideSlot,main);
+ const guideSlot=el(main,'div',null,'screen sales-field-guide-slot');guideSlot.hidden=true;const review=proposalGuide(guideSlot,main);
  let checking=sharing;
  function refreshRequired(){
   const seen=new Set(),items=[];
@@ -495,6 +497,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  function refreshHalls(owner){
   for(const item of halls)if(!item.input.isConnected)halls.delete(item);else if(item.owner===owner)item.populate()
  }
+ venue.id='proposal-venue';
  hallField(g,'Suite or hall',d,d);const address=field(g,'Venue address',d,'address'),contact=field(g,'Client-facing venue contact',d,'venueContact');
  address.id='venueAddress';
  function profileInfo(v,n){n.textContent=v?['Venue profile · '+(v.shortCode||v.name),v.hire,...(v.halls||[]),...(v.facilities||[])].filter(Boolean).join(' / '):''}
@@ -507,7 +510,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   address.value=d.address=v.address;contact.value=d.venueContact=v.contact;
   alertUser('Check the address and contact before sharing with the client.');
  },'sub');
- field(box,'Sales notes · private',d,'notes','area');field(box,'About Ragasaan & welcome',d,'intro','area');
+ field(box,'Sales notes · private',d,'notes','area');
  const c=meta.studio.config;
  field(box,'Personal welcome clip',d,'welcome','select',[['','None'],...meta.gallery.filter(m=>!m.archived&&m.course==='Personal welcome').map(m=>[m.id,m.description])]);
  d.theme||='Royal Ballroom';d.breakdown||=id?'Detailed':'Minimal';
@@ -584,7 +587,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  }
  function repeat(title,key,blank,paint){
  const section=panel(main,title),rows=el(section,'div');
- function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');paint(card,grid(card),row);btn(card,'Remove',()=>{if(['sessions','functions'].includes(key)){
+ function draw(){rows.replaceChildren();d[key].forEach((row,i)=>{const card=el(rows,'article');const fields=grid(card);if(['sessions','functions'].includes(key)){card.classList.add('sales-session-row');fields.classList.add('sales-session-fields');fields.dataset.salesGridScope=key==='sessions'?'Meal sessions':'Additional functions';}paint(card,fields,row);btn(card,'Remove',()=>{if(['sessions','functions'].includes(key)){
    const session=linked.get(row);
    if(['plans','food','drinks'].some(k=>d.menu[k]?.some(x=>x.session===session))&&!confirm('Remove this meal and its menu choices?'))return;
   }
