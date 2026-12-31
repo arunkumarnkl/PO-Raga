@@ -37,7 +37,7 @@ try{
   await page.getByRole('button',{name:'Show live proposal',exact:true}).waitFor();
   await page.getByRole('button',{name:'Show live proposal',exact:true}).click();
   await page.getByRole('button',{name:'Adjust grid',exact:true}).click();
-  const dialog=page.locator('.sales-grid-dialog');await dialog.waitFor();
+  const dialog=page.locator('dialog.sales-grid-dialog[open]');await dialog.waitFor();
   await dialog.getByRole('button',{name:'Reset',exact:true}).click();
   await dialog.getByRole('button',{name:'Save layout',exact:true}).click();
   assert.deepEqual(errors,[],'Browser errors at width '+width);
