@@ -47,3 +47,20 @@ export function alcoholLogisticsQuote(settings, input, sessions, vatBasisPoints)
 export function alcoholLogisticsInput(quote){
  return quote?{transport:quote.transport,sessions:quote.sessions.map(({name,tables,cocktails,minutes,wineWaiters,barStaff,mixologists})=>({name,tables,cocktails,minutes,wineWaiters,barStaff,mixologists}))}:null;
 }
+
+/** Informational selling rates. Actual charges require a reviewed quotation. */
+export function alcoholChargeNotes(pkg){
+ if(pkg?.type!=="alcohol")return [];
+ if(Array.isArray(pkg.chargeNotes))return pkg.chargeNotes;
+ const s=alcoholLogisticsSettings(pkg.serviceSettings||{});
+ const gbp=p=>new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP",maximumFractionDigits:p%100?2:0}).format(p/100);
+ const hours=s.mixologistMinutes%60===0?s.mixologistMinutes/60+" hours":s.mixologistMinutes+" minutes";
+ return [
+  "Bar staff · "+gbp(s.barRate)+" per person per session. Minimum "+s.barMinimum+" up to "+s.barMinimumThrough+" guests, then 1 per "+s.barPerGuests+" guests, rounded up.",
+  "Transport · "+gbp(s.transportRate)+" per event, if required.",
+  "Mixologist · "+gbp(s.mixologistRate)+" per person per session. Suggested 1 per cocktail variety when served for "+hours+" or more.",
+  "Wine waiter · "+gbp(s.wineWaiterRate)+" per person per session, optional. Suggested 1 per "+s.tablesPerWineWaiter+" tables.",
+  ...(s.sessionNote?[s.sessionNote]:[]),
+  "Rates include markup and VAT. Applicable quantities and charges require confirmation."
+ ];
+}
