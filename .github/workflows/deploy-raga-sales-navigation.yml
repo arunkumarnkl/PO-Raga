@@ -198,3 +198,5 @@ jobs:
           npx --no-install wrangler deploy --config wrangler.production.toml --keep-vars --message "Verified Raga sales navigation $CANDIDATE_SHA"
           node ../control/scripts/raga-sales-navigation-release-check.mjs post-prod
 
+
+# Recheck responsive navigation after browser harness adjustment.
