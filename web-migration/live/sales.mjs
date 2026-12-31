@@ -518,7 +518,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    await checkBeerKegLines(db,data.lines);
    if(costing&&x.budget)data.staffBudget=budget(x.budget);
    if(x.data.milestones)data.milestones=cleanDates(x.data.milestones,data.date);
-   const {paymentLink:link,layout}=(await settings(db)).config;
+   const {paymentLink:link,layout,intro}=(await settings(db)).config;
+   data.intro=intro;
    if(layout)data.layout=layout;
    if(live&&data.sessions.length)data.catering=true;
    if(link)data.paymentLink=link;
@@ -741,7 +742,8 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const data=clean(x.data,await options(),row.owner===actor?profile:d.profile);
    await checkBeerKegLines(db,data.lines);
    if(flow&&data.lead)data.lead.manager=data.profile?.display_name||'';
-   const {paymentLink:link,layout}=(await settings(db)).config;
+   const {paymentLink:link,layout,intro}=(await settings(db)).config;
+   data.intro=d.intro??intro;
    if(layout)data.layout=layout;
    if(live&&data.sessions.length)data.catering=true;
    if(link)data.paymentLink=link;
