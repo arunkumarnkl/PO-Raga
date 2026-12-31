@@ -406,7 +406,8 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     const masters=indexIngredients(records((await loadMasters(db)).ingredients));
     preparePremiumMixerProcurement({quote,policy:linked.plan,masters,input:{},categoryLabel,packFactor,purchaseUnit});
    }else if(event.approvedDrinksPackages?.mixerActivation)return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
-   const snapshot={...linked.plan,missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision,...(mixerActivation?{mixerActivation}:{})};
+   const logistics=managed?draft.commercialWrite.rows.find(r=>r.type==="alcohol")?.payload?.terms?.services:null;
+   const snapshot={...linked.plan,...(logistics?{staffLogistics:logistics}:{}),missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision,...(mixerActivation?{mixerActivation}:{})};
    const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
    target.approvedDrinksPackages=snapshot;
    if(linked.application)target.appliedDrinksExtras=linked.history;
