@@ -38,7 +38,7 @@ export function installSales({call,profile,show,root}){
  group.append(anchor);anchor.lastChild.textContent='Dashboard';
  const primaryLinks=new Map([['Dashboard',anchor]]),links=new Map(),sideSubs=add(group,'div','','salesSideSubs');
  for(const section of salesSections.slice(1)){
-  const b=button(group,section.name,()=>go(section.pages.find(n=>allowed(n))||section.pages[0]),'salesChild salesPrimary');
+  const b=button(group,section.name,()=>{void go(section.pages.find(n=>allowed(n))||section.pages[0])},'salesChild salesPrimary');
   group.insertBefore(b,sideSubs);primaryLinks.set(section.name,b)
  }
  const oldTasting=nav.querySelector('[data-ops-module=tastings]');
@@ -63,7 +63,7 @@ export function installSales({call,profile,show,root}){
   if(signature===sideSignature)return;
   sideSignature=signature;sideSubs.replaceChildren();links.clear();
   for(const name of visible){
-   const b=button(sideSubs,name,()=>go(name),'salesChild');
+   const b=button(sideSubs,name,()=>{void go(name)},'salesChild');
    b.classList.toggle('selectedSales',name===sidePage);links.set(name,b)
   }
  }
@@ -114,9 +114,9 @@ export function installSales({call,profile,show,root}){
   mainTabs.setAttribute('aria-label','Sales sections');subTabs.setAttribute('aria-label','Section pages');
   for(const section of salesSections){
    const options=section.pages.filter(n=>allowed(n,p));if(!options.length)continue;
-   button(mainTabs,section.name,()=>go(options[0]),section===current?'active':'').setAttribute('aria-pressed',String(section===current))
+   button(mainTabs,section.name,()=>{void go(options[0])},section===current?'active':'').setAttribute('aria-pressed',String(section===current))
   }
-  for(const k of current.pages.filter(n=>allowed(n,p)))button(subTabs,k,()=>go(k),page===k?'active':'').setAttribute('aria-current',page===k?'page':'false');
+  for(const k of current.pages.filter(n=>allowed(n,p)))button(subTabs,k,()=>{void go(k)},page===k?'active':'').setAttribute('aria-current',page===k?'page':'false');
   const embed=path=>{
    const u=new URL(path,location.origin);if(u.origin!==location.origin||!['/api/sales','/api/tastings'].includes(u.pathname))return;
    u.searchParams.set('workspace','1');frame=add(root,'iframe');frame.title='RagaApp · '+page;frame.src=u.href;
