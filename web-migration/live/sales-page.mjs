@@ -207,7 +207,7 @@ function clear(){delete main.dataset.look;main.querySelector('.journeyHome')?.re
 function btn(r,t,fn,cls=''){const n=el(r,'button',t,cls);n.type='button';n.onclick=async()=>{n.disabled=true;notice.textContent='';try{await fn(n)}catch(e){alertUser(e)}finally{n.disabled=false}};return n}
 function field(root,name,obj,k,kind='text',choices=[]){
  const label=el(root,'label',name),n=el(label,kind==='area'?'textarea':kind==='select'?'select':'input');
- label.dataset.salesLabel=name;label.dataset.inputKind=kind;
+ label.dataset.salesLabel=name;label.dataset.inputKind=kind;n.setAttribute('aria-label',name);
  registerField(obj,k,n);
  if(kind==='select')for(const c of choices)n.add(Array.isArray(c)?new Option(c[1],c[0]):new Option(c,c));
  else if(kind!=='area')n.type=kind==='money'?'number':kind;
