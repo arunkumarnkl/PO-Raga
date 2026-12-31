@@ -3,7 +3,7 @@ import {sharedSoftCommercialScope,assertSharedSoftTransition} from "./drinks-sha
 export function projectCommercialQuoteRow(c){
  const p=JSON.parse(c.payload);
  const line=(x,label)=>x?{label,classification:x.classification,pax:x.pax,ratePence:x.ratePence,discountPence:x.discountPence,netPence:x.netPence,vatPence:x.vatPence,grossPence:x.grossPence}:null;
- return {id:c.id,revision:c.revision,status:c.status,package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),grossPence:p.amounts.grossPence};
+ return {id:c.id,revision:c.revision,status:c.status,package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),...(p.amounts.services?{services:p.amounts.services.lines.map(({label,scope,quantity,ratePence,netPence,vatPence,grossPence})=>({label,scope,quantity,ratePence,netPence,vatPence,grossPence})),serviceNote:p.amounts.services.settings.sessionNote}:{}),grossPence:p.amounts.grossPence};
 }
 
 // Client-facing quote is an allowlisted view: no internal actor, cost, or Finance IDs.
@@ -24,7 +24,8 @@ export async function clientCommercialQuote(db,eventId,draft){
    if(!shared||shared.packageId!==c.package_id)throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
    sessions=shared.sessions;
   }else sessions=event.sessions.filter(s=>c.scope_type==="alcohol"?["Reception","Dinner"].includes(s.name):s.name===c.scope_slot);
-  const pax=Math.max(...sessions.map(s=>s.pax));
+  if(p.terms.services&&(p.terms.services.sessions.length!==sessions.length||p.terms.services.sessions.some(s=>!sessions.some(x=>x.name===s.name&&x.pax===s.pax))))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
+   const pax=Math.max(...sessions.map(s=>s.pax));
   if(!sessions.length||p.terms.pax!==(p.paxOverride??pax)||p.terms.wine?.classification==="add-on"&&(sessions.find(s=>s.name==="Dinner")?.pax??pax)!==(p.terms.wine.pax??p.terms.pax))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
   return projectCommercialQuoteRow(c);
  });
