@@ -54,7 +54,7 @@ export function organizeHubNavigation({getProfile=()=>null}={}){
  const prefButton=document.createElement('button');prefButton.type='button';prefButton.textContent='Hub preferences';prefButton.onclick=preferences;nav.append(prefButton);
  document.addEventListener('raga-hub-preferences',preferences);
  function renderFavorites(){
-  const ids=(prefs.favorites||[]).join('|'),visible=[...nav.querySelectorAll('button[data-ops-module]')].filter(b=>!b.hidden&&prefs.favorites.includes(b.dataset.opsModule));
+  const ids=(prefs.favorites||[]).join('|'),visible=[...nav.querySelectorAll('button[data-ops-module]')].filter(b=>!b.hidden&&!b.closest('.salesGroup[hidden]')&&prefs.favorites.includes(b.dataset.opsModule));
   const signature=ids+'|'+visible.map(b=>b.dataset.opsModule).join('|');if(favorite.dataset.signature===signature)return;
   favorite.dataset.signature=signature;favorite.replaceChildren();favorite.hidden=!visible.length;
   const title=document.createElement('summary');title.textContent='Favourites';favorite.append(title);
@@ -62,7 +62,9 @@ export function organizeHubNavigation({getProfile=()=>null}={}){
  }
  function arrange(){
   read();
-  const buttons=[...nav.querySelectorAll('button[data-ops-module],button.salesChild')];
+  // Sales owns its nested navigation. Move the group as a unit, never its buttons.
+  const salesGroup=nav.querySelector('.salesGroup');
+  const buttons=[...nav.querySelectorAll('button[data-ops-module],button.salesChild')].filter(b=>!b.closest('.salesGroup'));
   for(const [label] of hubGroups){
    let group=groups.get(label);
    if(!group){
@@ -72,18 +74,24 @@ export function organizeHubNavigation({getProfile=()=>null}={}){
     groups.set(label,group);nav.append(group);
    }
   }
+  const eventGroup=groups.get('Events');
+  if(salesGroup&&salesGroup.parentElement!==eventGroup)eventGroup.append(salesGroup);
   for(const b of buttons){
    const group=groups.get(hubGroupFor(b));
    if(b.parentElement!==group)group.append(b);
   }
   for(const child of [...nav.children])if(child.classList.contains('ops-nav-group')&&!child.classList.contains('raga-hub-group')&&!child.querySelector('button'))child.remove();
   renderFavorites();
-  for(const group of groups.values()){const hidden=![...group.querySelectorAll('button')].some(b=>!b.hidden);if(group.hidden!==hidden)group.hidden=hidden;}
+  for(const group of groups.values()){
+   const hidden=![...group.children].some(n=>!n.hidden&&(n.matches('button')||n.classList.contains('salesGroup')));
+   if(group.hidden!==hidden)group.hidden=hidden;
+  }
  }
  arrange();
  let scheduled=false;
  new MutationObserver(records=>{
-  if(!records.some(r=>!r.target.closest('.raga-hub-favorites')&&(r.type==='childList'||r.target.matches('button[data-ops-module]'))))return;
+  if(!records.some(r=>!r.target.closest('.raga-hub-favorites')&&
+   (r.type==='childList'?!r.target.closest('.salesGroup'):r.target.matches('button[data-ops-module],.salesGroup'))))return;
   if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;arrange();});
  }).observe(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
  document.addEventListener('raga-hub-profile',()=>{read();renderFavorites();void loadAccount();});
