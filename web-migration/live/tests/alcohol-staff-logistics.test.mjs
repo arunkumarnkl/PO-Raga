@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {alcoholLogisticsSettings,alcoholLogisticsQuote,alcoholLogisticsInput,alcoholChargeNotes} from "../public/alcohol-staff-logistics.mjs";
+import {alcoholLogisticsSettings,alcoholLogisticsQuote,alcoholLogisticsInput,alcoholChargeNotes,barLogisticsSessions,dinnerCocktailTiming,BAR_LOGISTICS_SLOT,eventBarSettings} from "../public/alcohol-staff-logistics.mjs";
 import {commercialQuoteScopes,commercialQuoteTerms} from "../drinks-commercial-quote.mjs";
 import {buildCommercialPayload} from "../drinks-commercial-service.mjs";
 import {projectCommercialQuoteRow} from "../drinks-commercial-client.mjs";
@@ -43,12 +43,52 @@ test("approved commercial totals and Finance include the same separate service l
  assert.equal(finance.services.reduce((n,l)=>n+l.grossPence,0),service);
 });
 
-test("Alcohol cards publish conditional selling rates using package settings",()=>{
+test("Beverage cards publish event-wide rates and no dinner hours in proposals",()=>{
  const notes=alcoholChargeNotes({type:"alcohol",serviceSettings:{mixologistRate:45000,transportRate:80000}});
- assert.match(notes.join(" "),/£450 per person per session/);
- assert.match(notes.join(" "),/£800 per event/);
- assert.match(notes.join(" "),/3 hours or more/);
+ assert.match(notes.join(" "),/£450 per person for eligible Dinner/);
+ assert.match(notes.join(" "),/£800 once per event/);
+ assert.match(notes.join(" "),/Reception only: no mixologist/);
+ assert.doesNotMatch(notes.join(" "),/3 hours or more/);
  assert.match(notes.join(" "),/include markup and VAT/);
- assert.deepEqual(alcoholChargeNotes({type:"soft"}),[]);
+ assert.ok(alcoholChargeNotes({type:"soft"}).length);
+ assert.deepEqual(alcoholChargeNotes({type:"soft",id:"no-drinks"}),[]);
  assert.deepEqual(alcoholChargeNotes({type:"alcohol",chargeNotes:notes}),notes);
+});
+
+test("event-wide Bar logistics uses actual evening selection, midnight cutoff and shared team",()=>{
+ const sessions=[session("Breakfast",80),session("Reception",180),session("Dinner",200)];
+ const packages=[{id:"standard-soft",name:"Standard Soft",type:"soft",price:10,enabled:true},{id:"gold",name:"Gold",type:"alcohol",price:20,enabled:true,groups:[{id:"cocktails",name:"Cocktails",kind:"recipe",limit:3,choices:[{label:"Mojito"}]}]}];
+ const selection={alcohol:{packageId:"gold",selected:{cocktails:["Mojito"]}},soft:[{packageId:"standard-soft",session:"Breakfast"}]};
+ const [scope]=commercialQuoteScopes(selection,packages,sessions,{eventWide:true,calc:{dinnerStart:"21:00",eventFinish:"01:30"}}).filter(x=>x.eventBar);
+ assert.deepEqual(scope.sessions,[session("Reception",180),session("Dinner",200)]);
+ assert.equal(scope.timing.minutes,180);assert.deepEqual(scope.cocktailCounts,{Reception:1,Dinner:1});
+ const abc={classification:"add-on",vatBasis:"inclusive",vatBasisPoints:2000,services:{cocktailMode:"dinner",transport:true,sessions:[input("Reception",{cocktails:3}),input("Dinner",{cocktails:3})]}};
+ const t=commercialQuoteTerms(scope,abc),q=t.services;
+ assert.equal(q.grossPence,160000);assert.equal(q.lines.filter(x=>x.label==="Bar staff").length,1);
+ assert.equal(q.lines.find(x=>x.label==="Bar staff").quantity,2);
+ assert.equal(q.lines.find(x=>x.label==="Mixologist").quantity,1);
+ const payload=buildCommercialPayload(t,{package:scope.name,wine:"Wine"},{package:"id",wine:"id"},"");
+ assert.equal(payload.amounts.package.grossPence,160000);assert.equal(payload.amounts.grossPence,160000);
+ const persisted={id:"id",event_id:"evt",revision:1,status:"Confirmed",payload:JSON.stringify(payload)};
+ assert.equal(projectCommercialQuoteRow(persisted).grossPence,160000);
+ assert.equal(drinksPaymentSummary(persisted).grossPence,160000);
+ assert.equal(projectCommercialQuoteRow(persisted).eventBar,true);
+ assert.equal(commercialQuoteTerms(scope,{...abc,services:{...abc.services,cocktailMode:"reception"}}).services.grossPence,120000);
+ const [short]=commercialQuoteScopes(selection,packages,sessions,{eventWide:true,calc:{dinnerStart:"19:00",eventFinish:"22:30"}}).filter(x=>x.eventBar);
+ assert.equal(short.timing.minutes,150);
+ assert.equal(commercialQuoteTerms(short,abc).services.grossPence,120000);
+ const [unknown]=commercialQuoteScopes(selection,packages,sessions,{eventWide:true,calc:{dinnerStart:"19:00"}}).filter(x=>x.eventBar);
+ assert.throws(()=>commercialQuoteTerms(unknown,abc),/TIMING_REVIEW_REQUIRED/);
+});
+test("soft-only / client-supplied scopes have the same stable charge, excluding Breakfast",()=>{
+ const sessions=[session("Breakfast",80),session("Lunch",150),session("Reception",180),session("Dinner",201)];
+ const packages=[{id:"standard-soft",name:"Standard Soft",type:"soft",price:10,enabled:true},{id:"alternative",name:"Alternative",type:"soft",price:10,enabled:true}];
+ const selection={alcohol:null,soft:sessions.map(s=>({session:s.name,packageId:"standard-soft"}))};
+ const scope=commercialQuoteScopes(selection,packages,sessions,{eventWide:true}).find(x=>x.eventBar);
+ const alternate=commercialQuoteScopes({...selection,soft:selection.soft.map(x=>({...x,packageId:"alternative"}))},packages,sessions,{eventWide:true}).find(x=>x.eventBar);
+ assert.equal(scope.slot,alternate.slot);assert.equal(scope.packageId,alternate.packageId);assert.equal(scope.sessions.length,3);
+ const t=commercialQuoteTerms(scope,{classification:"add-on",vatBasis:"inclusive",vatBasisPoints:2000,services:{cocktailMode:"none",transport:true,sessions:scope.sessions.map(s=>input(s.name))}});
+ assert.equal(t.services.grossPence,187500); // Lunch 2, shared evening 3, one transport.
+ assert.equal(t.services.lines.filter(x=>x.label==="Transport").length,1);
+ assert.ok(!commercialQuoteScopes({soft:[{session:"Breakfast",packageId:"standard-soft"}]},packages,sessions,{eventWide:true}).some(x=>x.eventBar));
 });

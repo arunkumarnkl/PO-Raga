@@ -1219,6 +1219,19 @@ function renderCase(r,client,back){
   for(const l of d.lines.filter(l=>!l.extra))el(inclusions,'span','✓ '+l.title);
   for(const f of d.functions||[])el(inclusions,'span','✓ '+f.name);
  }
+ if(!client&&!preview&&!draftFrame&&r.barService?.length){
+  const section=el(main,'section',null,'screen');
+  el(section,'h3','Bar & Drinks Service');
+  el(section,'p','Internal selection only. A Co-Ordinator reviews and approves charges in the Event Sheet.');
+  for(const event of r.barService){
+   const inner=el(section,'div');el(inner,'strong',event.eventNo);
+   if(event.locked){el(inner,'p','Saved quotation or approved service. Co-Ordinator review required to change.');continue;}
+   const model={mode:event.mode};
+   const choices=[['','Choose cocktail service'],['none','No cocktails'],...(event.hasReception?[['reception','Reception only']]:[]),...(event.hasDinner?[['dinner','Dinner service (3 hours)']]:[])];
+   field(inner,'Cocktail service',model,'mode','select',choices);
+   btn(inner,'Save Bar selection',async()=>{if(!model.mode)throw Error('Choose cocktail service');await api('barServiceMode',{eventId:event.eventId,planningRevision:event.revision,mode:model.mode});await openCase(id);},'sub');
+  }
+ }
  if(!draftFrame&&r.drinksLogistics?.length){
   const logistics=panel(main,'Linked drinks staffing & logistics');
   for(const q of r.drinksLogistics){
