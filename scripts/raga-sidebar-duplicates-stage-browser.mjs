@@ -24,7 +24,9 @@ try{
     const b=name==='Dashboard'?group.querySelector('[data-ops-module=proposals]'):[...group.querySelectorAll('.salesPrimary')].find(b=>b.textContent.trim()===name);
     if(!b)throw Error('Missing sales section '+name);b.click();
    },section);
-   await page.waitForFunction(name=>document.querySelector('#sales-hub .shTop h2')?.textContent===name,title);
+   console.log('Checking section',width,i,section,title);
+   try{await page.waitForFunction(name=>document.querySelector('#sales-hub .shTop h2')?.textContent===name,title,{timeout:12000});}
+   catch(e){console.log('Navigation state',await page.evaluate(()=>({title:document.querySelector('#sales-hub .shTop h2')?.textContent,hubHidden:document.querySelector('#sales-hub')?.hidden,group:document.querySelector('.salesGroup')?.outerHTML.slice(0,3000)})));throw e;}
    await page.waitForTimeout(80);
    const state=await page.evaluate(()=>{
     const nav=document.querySelector('.ops-side-nav'),groups=nav.querySelectorAll('.salesGroup'),group=groups[0];
