@@ -100,7 +100,7 @@ export function installSales({call,profile,show,root}){
     }
     return embed('/api/sales')
    }
-   const {rows,staff,actor,assign,manage,admin,sales}=data;
+   const {rows,staff,actor,assign,manage,admin,sales,canDeleteConfirmed}=data;
    links.get('Package cards').hidden=!sales;
    for(const b of tabs.children)if(b.textContent==='Package cards')b.hidden=!sales;
    if(page==='Policy settings'){
@@ -129,7 +129,7 @@ export function installSales({call,profile,show,root}){
    if(admin&&page==='Client CRM')button(top,'Manage contacts · Import / Export',()=>library('crm'));
    if((manage||sales)&&['Enquiries','My leads','Proposals'].includes(page))button(top,'Deleted items',async()=>{
     const d=drawer('Deleted enquiries & proposals'),result=await api('deletedSales');
-    add(d,'p','Restoring a proposal returns it to Draft. Previous invitation links stay disabled.');
+    add(d,'p','Restoring an unsigned proposal returns it to Draft. Confirmed bookings restore their linked events when recovery copies are available. Previous invitation links stay disabled.');
     if(!result.rows.length)add(d,'p','No deleted records.');
     for(const r of result.rows){
      const line=add(d,'div','','shTop');add(line,'span',[ref(r),r.client,r.title,date(r.updated)].filter(Boolean).join(' · '));
@@ -191,6 +191,12 @@ export function installSales({call,profile,show,root}){
    async function details(r){
     const d=drawer(r.client);add(d,'p',ref(r)+' · '+r.title+' · '+stage(r));add(d,'p',[r.email,r.phone,r.rep||'Unassigned'].filter(Boolean).join(' · '));
     button(d,'Open proposal',()=>workspace(r),'active');
+    if(r.stage==='Confirmed'&&canDeleteConfirmed){
+     button(d,'Delete confirmed booking',async()=>{
+      if(!confirm('Move '+ref(r)+' and all linked Planning events to the Recycle Bin? Finance, signed documents and issued orders remain on file. Client links will be disabled. Sent orders are not cancelled.'))return;
+      await api('deleteSale',{id:r.id,rev:r.rev,confirm:true});await refresh()
+     })
+    }
     if(!r.event_id&&['Enquiry','Draft','Shared','Viewed','Changes requested'].includes(r.stage)&&(manage||sales&&r.owner===actor&&['Enquiry','Draft'].includes(r.stage))){
      button(d,r.stage==='Enquiry'?'Delete enquiry':'Delete proposal',async()=>{
       if(!confirm('Move '+ref(r)+' · '+r.client+' and its sales history to Deleted items? This disables shared links. You can restore the record.'))return;
