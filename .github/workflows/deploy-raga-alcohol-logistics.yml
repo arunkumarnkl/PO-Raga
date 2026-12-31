@@ -14,7 +14,7 @@ concurrency:
   group: ragasaan-po-verified-release
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: 7a1c9f377d4ca48e427dbcbf1de96297f681ceca
+  CANDIDATE_SHA: bde3b06b8ae9ea1ca930acff9526f0c176528213
   SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
   STAGE_BEFORE_PATH: /tmp/raga-stage-before.json
   RECEIPT_PATH: /tmp/raga-alcohol-logistics-stage-receipt.json
