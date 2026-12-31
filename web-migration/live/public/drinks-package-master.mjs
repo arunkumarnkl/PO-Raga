@@ -1559,6 +1559,9 @@ const num=(x,max)=>{if(typeof x!=="number"||!Number.isFinite(x)||x<0||x>max)thro
 const integer=(x,max)=>{num(x,max);if(!Number.isInteger(x))throw Error("INVALID_PACKAGE_NUMBER");return x;};
 const unique=(xs,fn)=>{if(new Set(xs.map(fn)).size!==xs.length)throw Error("DUPLICATE_PACKAGE_ENTRY");return xs;};
 // Compatibility package identities; no invented prices or procurement rates.
+export const SOFT_PACKAGE_NAMES=Object.freeze({"no-drinks":"No Drinks","table-only":"Table Drinks Package","silver-soft":"Silver Soft Drinks Package","gold-soft":"Gold Soft Drink Package"});
+export const legacySoftPackage=id=>["standard-soft","standard-soft-mixers"].includes(id);
+export const packageCalculationMode=id=>id==="silver-soft"?"Full":SERVICE_PACKAGE_MODES[id]||null;
 export const SERVICE_PACKAGE_MODES=Object.freeze({"no-drinks":"None","table-only":"TableOnly","standard-soft":"Full","standard-soft-mixers":"Full","soft-drinks-mixers":"Full"});
 export const SERVICE_PACKAGE_DEFAULTS=[
  {id:"no-drinks",name:"No Drinks",type:"soft",price:null,duration:0,minGuests:0,enabled:true,groups:[],included:[],notes:"No automatic package drinks.",mealAddOn:0,tableWineAddOn:0},
@@ -1585,7 +1588,10 @@ function arrivalTier(p){
 }
 export function withServicePackages(packages){
  packages=packages.map(arrivalTier);
- const existing=new Set(packages.map(p=>p.id));return [...SERVICE_PACKAGE_DEFAULTS.filter(p=>!existing.has(p.id)).map(p=>JSON.parse(JSON.stringify(p))),...packages];
+ const existing=new Set(packages.map(p=>p.id));return [...SERVICE_PACKAGE_DEFAULTS.filter(p=>!existing.has(p.id)).map(p=>JSON.parse(JSON.stringify(p))),...packages].map(p=>({
+  ...p,...(SOFT_PACKAGE_NAMES[p.id]?{name:SOFT_PACKAGE_NAMES[p.id]}:{}),
+  ...(p.id==="silver-soft"&&!p.barLogisticsSettings&&packages.find(x=>x.id==="standard-soft")?.barLogisticsSettings?{barLogisticsSettings:packages.find(x=>x.id==="standard-soft").barLogisticsSettings}:{})
+ }));
 }
 export function legacyServicePackageId(base){
  if(typeof base==="string"){
@@ -1594,8 +1600,8 @@ export function legacyServicePackageId(base){
   const known=SERVICE_PACKAGE_DEFAULTS.find(p=>p.name.toLowerCase()===base.toLowerCase()&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id));
   if(known)return known.id;
  }
- if(["Full","Soft Drink Package","Standard Soft"].includes(base))return "standard-soft";
- if(["Table drinks","Table Drink Package","TableOnly","Table Only"].includes(base))return "table-only";
+ if(["Full","Soft Drink Package","Standard Soft","Standard Soft Drink Package"].includes(base))return "silver-soft";
+ if(["Table drinks","Table Drink Package","Table Drinks Package","TableOnly","Table Only"].includes(base))return "table-only";
  if(["No drinks","No Drinks","None"].includes(base))return "no-drinks";
  return null;
 }
@@ -1612,17 +1618,17 @@ export function eventPackageRows(event){
  const scopes=event?.approvedDrinksPackages?.scopes||[];
  return (event?.sessions||[]).map(s=>{
   const approved=scopes.filter(x=>x.sessions?.includes(s.name)),legacy=event.drinkPackages?.[s.name]||event.drinkPackages?.[(s.name==="Breakfast"||s.name==="Lunch")?"Breakfast + Lunch":s.name];
-  if(approved.length){const ids=approved.map(x=>x.packageId),mode=ids.map(x=>SERVICE_PACKAGE_MODES[x]).find(Boolean)||"Full";return {session:s.name,pax:s.pax,packageIds:ids,label:approved.map(x=>x.name).join(" + "),mode,alcohol:approved.some(x=>x.type==="alcohol"),approved:true};}
+  if(approved.length){const ids=approved.map(x=>x.packageId),mode=ids.map(packageCalculationMode).find(Boolean)||"Full";return {session:s.name,pax:s.pax,packageIds:ids,label:approved.map(x=>x.name).join(" + "),mode,alcohol:approved.some(x=>x.type==="alcohol"),approved:true};}
   if(event.approvedDrinksPackages)return {session:s.name,pax:s.pax,packageIds:[],label:"No Drinks",mode:"None",alcohol:false,approved:true};
   const id=legacyServicePackageId(legacy?.base??s.pack),label=SERVICE_PACKAGE_DEFAULTS.find(p=>p.id===id)?.name||"Not selected";
-  return {session:s.name,pax:s.pax,packageIds:id?[id]:[],label:legacy?.alcohol||s.pack==="Reception"?label+" · Alcohol tier review required":label,mode:SERVICE_PACKAGE_MODES[id]||"None",alcohol:!!legacy?.alcohol,approved:false};
+  return {session:s.name,pax:s.pax,packageIds:id?[id]:[],label:legacy?.alcohol||s.pack==="Reception"?label+" · Alcohol tier review required":label,mode:packageCalculationMode(id)||"None",alcohol:!!legacy?.alcohol,approved:false};
  });
 }
 export function legacyPackageDraft(event){
  return {alcohol:null,soft:eventPackageRows(event).filter(x=>!x.approved&&x.packageIds.length).map(x=>({session:x.session,packageId:x.packageIds[0],selected:{}})),special:[]};
 }
 export const SOFT_DRINK_FORMATS=Object.freeze(["Regular","Canned","Glass Btl"]);
-export const packageDisplayName=p=>p.format&&!p.name.toLowerCase().includes(p.format.toLowerCase())?p.name+" · "+p.format:p.name;
+export const packageDisplayName=p=>{const name=({"no-drinks":"No Drinks","table-only":"Table Drinks Package","silver-soft":"Silver Soft Drinks Package","gold-soft":"Gold Soft Drink Package"})[p.id]||p.name;return p.format&&!name.toLowerCase().includes(p.format.toLowerCase())?name+" · "+p.format:name;};
 export const choiceDefaultForSession=(choice,session)=>session&&Array.isArray(choice.defaultSessions)?choice.defaultSessions.includes(session):choice.defaultSelected===true;
 // Premium formats replace regular products one-for-one. Keep the configured
 // incremental charge separate from the contracted alcohol package rate.
@@ -1701,7 +1707,7 @@ export function normalizePackageMaster(input){
   const manualCost=p.manualCost==null?null:num(p.manualCost,10000);if(costMethod==="manual"&&manualCost===null)throw Error("MANUAL_PACKAGE_COST_REQUIRED");
   if(p.mixersDefault!==undefined&&typeof p.mixersDefault!=="boolean")throw Error("INVALID_MIXER_DEFAULT");
   if(p.serviceSettings!==undefined&&p.type!=="alcohol")throw Error("INVALID_ALCOHOL_STAFF_LOGISTICS");
-  if(p.barLogisticsSettings!==undefined&&p.id!=="standard-soft")throw Error("INVALID_ALCOHOL_STAFF_LOGISTICS");
+  if(p.barLogisticsSettings!==undefined&&!["standard-soft","silver-soft"].includes(p.id))throw Error("INVALID_ALCOHOL_STAFF_LOGISTICS");
   return {id:key(p.id),name,type:p.type,...(p.serviceSettings!==undefined?{serviceSettings:alcoholLogisticsSettings(p.serviceSettings)}:{}),...(p.barLogisticsSettings!==undefined?{barLogisticsSettings:alcoholLogisticsSettings(p.barLogisticsSettings)}:{}),...(p.format?{format:p.format}:{}),...(mixerUpgrades!==undefined?{mixerUpgrades}:{}),...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
  }),p=>p.id);
 }
@@ -1713,7 +1719,7 @@ export function effectivePackageGroup(group){
  return {...group,limit:Math.min(2,group.choices.length),optional:true};
 }
 export function packageProjection(packages,showPrices=false){
- return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault,format,mixerUpgrades,serviceSettings,chargeNotes})=>({id,name,type,duration,minGuests,included,notes,...(id!=="no-drinks"?{chargeNotes:alcoholChargeNotes({id,type,eventBarSettings:eventBarSettings(packages)})}:{}),...(format?{format}:{}),...(showPrices&&type==="alcohol"?{mixerFormats:(mixerUpgrades||[]).map(u=>u.format)}:{}),...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup,unrestricted,serviceMinutes,servicePeriod})=>({...(serviceMinutes?{serviceMinutes}:{}),...(servicePeriod?{servicePeriod}:{}),id,name,limit,fixed,...(unrestricted===true?{unrestricted:true}:{}),...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.servicePeriod?{servicePeriod:c.servicePeriod}:{}),...(c.defaultSelected===true?{defaultSelected:true}:{}),...(Array.isArray(c.defaultSessions)?{defaultSessions:[...c.defaultSessions]}:{})}))}))}));
+ return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault,format,mixerUpgrades,serviceSettings,chargeNotes})=>({id,name:SOFT_PACKAGE_NAMES[id]||name,type,duration,minGuests,included,notes,...(legacySoftPackage(id)?{legacyOnly:true}:{}),...(id!=="no-drinks"?{chargeNotes:alcoholChargeNotes({id,type,eventBarSettings:eventBarSettings(packages)})}:{}),...(format?{format}:{}),...(showPrices&&type==="alcohol"?{mixerFormats:(mixerUpgrades||[]).map(u=>u.format)}:{}),...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup,unrestricted,serviceMinutes,servicePeriod})=>({...(serviceMinutes?{serviceMinutes}:{}),...(servicePeriod?{servicePeriod}:{}),id,name,limit,fixed,...(unrestricted===true?{unrestricted:true}:{}),...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.servicePeriod?{servicePeriod:c.servicePeriod}:{}),...(c.defaultSelected===true?{defaultSelected:true}:{}),...(Array.isArray(c.defaultSessions)?{defaultSessions:[...c.defaultSessions]}:{})}))}))}));
 }
 // Master-configured mixer category; existing packages retain their stable mixer group ID.
 export const isMixerGroup=g=>g?.mixerGroup??g?.id==="mixers";
