@@ -1,3 +1,4 @@
+import {canRemoveConfirmed,changeConfirmedSale,confirmedSaleUpdate} from "./sales-confirmed-removal.mjs";
 import {priceStudio} from './pricing-studio.mjs';
 // Internal sales workflow. No management fields are included in the signed client document.
 export async function pipelineTools({db,sql,all,check,actor,session,profileFor,assigned,manager,planner,finance,director,admin,sales,res,now,ready}){
@@ -82,7 +83,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
  async function run(x){
   if(x.action==='deletedSales'){
    check(manage||sales,'Sales access required',403);
-   const rows=await all(`SELECT id,rowid number,rev,updated,json_extract(data,'$.client') client,json_extract(data,'$.title') title
+   const rows=await all(`SELECT id,rowid number,rev,updated,event_id,json_extract(data,'$.client') client,json_extract(data,'$.title') title
     FROM sales_cases WHERE stage='Deleted' AND (?=1 OR owner=?) ORDER BY updated DESC`,+manage,actor);
    return res({rows})
   }
@@ -91,6 +92,20 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
    check(row&&(manage||sales&&row.owner===actor),'Not assigned',403);
    check(row.rev===x.rev&&x.confirm===true,'Refresh and confirm the current record.',409);
    const d=JSON.parse(row.data);
+   if(row.event_id&&(restore&&row.stage==='Deleted'||!restore&&row.stage==='Confirmed')){
+    check(manage&&canRemoveConfirmed(session),'Confirmed booking removal requires Planning deletion and Event Sheet permissions.',403);
+    if(restore){
+     const prior=await sql("SELECT detail FROM sales_journal WHERE lead=? AND rev=? AND kind='Deleted'",row.id,row.rev).first();
+     check(prior?.detail==='Confirmed','Confirmed booking deletion history not found.',409);
+    }
+    let statements;
+    try{statements=await changeConfirmedSale(db,row,actor,session,{restore})}
+    catch(e){check(false,e.message?.startsWith('EVENT_')?'Linked event recovery needs review in Planning.':e.message||'Review linked events.',409)}
+    const at=now();
+    try{await db.batch([...statements,...confirmedSaleUpdate(db,row,restore,at),record(row.id,row.rev+1,restore?'Restored':'Deleted','Confirmed','',at)])}
+    catch{check(false,'Booking or linked events changed. Refresh and try again.',409)}
+    return res({ok:true})
+   }
    check(!row.event_id&&!d.signature&&!d.planningIds?.length,'Linked or signed bookings must be retained.',409);
    const at=now();
    if(restore){
@@ -141,7 +156,7 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
     const statuses=new Map((await all("SELECT id,json_extract(data,'$.status') status FROM studio_records WHERE kind='crm'")).map(r=>[r.id,r.status]));
     for(const r of rows)r.gdpr=statuses.get(r.email?.trim().toLowerCase())||'Unknown'
    }
-   return res({rows,staff,actor,assign,manage,admin,sales,finance:!!finance})
+   return res({rows,staff,actor,assign,manage,admin,sales,canDeleteConfirmed:manage&&canRemoveConfirmed(session),finance:!!finance})
   }
   if(x.action==='allocate'){
    check(assign,'Only Directors and General Managers can assign leads',403);
@@ -190,5 +205,5 @@ export async function pipelineTools({db,sql,all,check,actor,session,profileFor,a
   }
   return res({ok:true})
  }
- return {run,status,record,authorizeIssue}
+ return {run,status,record,authorizeIssue,canDeleteConfirmed:manage&&canRemoveConfirmed(session)}
 }
