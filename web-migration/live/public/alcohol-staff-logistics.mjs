@@ -17,7 +17,7 @@ export function alcoholLogisticsSettings(raw={}){
  return Object.fromEntries(Object.keys(d).map(k=>[k,s[k]]));
 }
 // One service settings record in the existing master revision, not a chosen package.
-export const eventBarSettings=packages=>alcoholLogisticsSettings({...packages?.find(p=>p.id==="standard-soft")?.barLogisticsSettings,mixologistMinutes:180});
+export const eventBarSettings=packages=>alcoholLogisticsSettings({...((packages?.find(p=>p.id==="silver-soft")?.barLogisticsSettings)??packages?.find(p=>p.id==="standard-soft")?.barLogisticsSettings),mixologistMinutes:180});
 export function barLogisticsSessions(selection,sessions,policy){
  const chosen=new Set((selection?.soft||[]).filter(x=>x.packageId!=="no-drinks").map(x=>x.session));
  if(selection?.alcohol)for(const name of ["Reception","Dinner"])chosen.add(name);
