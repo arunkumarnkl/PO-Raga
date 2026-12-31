@@ -79,7 +79,7 @@ export function staffingSheetSummary(E,M,state,e){
  const people=state.people||[],managers=state.managers||[],plannerId=staff.plannerPay&&!staff.plannerPay.useAssigned?staff.plannerPay.plannerId:e.plannerId;
  const planner=people.find(p=>p.id===plannerId)?.name||"";
  const managerIds=[...new Set([staff.managerId,...(staff.managerAssignments||[]).map(m=>m.managerId)].filter(Boolean))];
- return {planner,managers:managerIds.map(id=>managers.find(m=>m.id===id)?.name||"Assigned manager"),rows,status:staff.status||""};
+ return {drinksLogistics:e.approvedDrinksPackages?.staffLogistics||null,planner,managers:managerIds.map(id=>managers.find(m=>m.id===id)?.name||"Assigned manager"),rows,status:staff.status||""};
 }
 
 // Shared half-hour selection for staffing and supplier logistics only.
