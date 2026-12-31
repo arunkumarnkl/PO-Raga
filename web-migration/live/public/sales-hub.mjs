@@ -43,7 +43,7 @@ export function installSales({call,profile,show,root}){
  }
  const oldTasting=nav.querySelector('[data-ops-module=tastings]');
  if(oldTasting){oldTasting.classList.add('salesLegacyTasting');group.append(oldTasting)}
- let sidePage='Sales dashboard',capabilities=null;
+ let sidePage='Sales dashboard',capabilities=null,sideSignature='';
  const allowed=(name,p=profile())=>{
   if(!p||p.mustReset)return false;
   if(name==='Food tastings')return !!p.tastingAccess;
@@ -59,8 +59,10 @@ export function installSales({call,profile,show,root}){
    if(b!==anchor)b.hidden=!section.pages.some(n=>allowed(n,p));
    b.classList.toggle('selectedSales',current===section)
   }
-  sideSubs.replaceChildren();links.clear();
-  for(const name of current.pages.filter(n=>allowed(n,p))){
+  const visible=current.pages.filter(n=>allowed(n,p)),signature=JSON.stringify([sidePage,visible]);
+  if(signature===sideSignature)return;
+  sideSignature=signature;sideSubs.replaceChildren();links.clear();
+  for(const name of visible){
    const b=button(sideSubs,name,()=>go(name),'salesChild');
    b.classList.toggle('selectedSales',name===sidePage);links.set(name,b)
   }
