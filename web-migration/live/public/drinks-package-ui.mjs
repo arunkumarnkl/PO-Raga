@@ -8,7 +8,7 @@ export function packageTerms(p){
 }
 function notifyPackageApproval(){if(typeof BroadcastChannel==="function"){const channel=new BroadcastChannel("ragasaan-workspace-updates");channel.postMessage("planning-updated");channel.close();}}
 import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.mjs";
-import {timedDrinks,serviceLabel,beverageGroups,catalogueKey,catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
+import {legacySoftPackage,timedDrinks,serviceLabel,beverageGroups,catalogueKey,catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
 function appendChargeNotes(doc,parent,p){
@@ -147,7 +147,7 @@ export function renderPackagePicker(root,model,initial={}){
  }
  root.replaceChildren();root.classList.add("drinks-picker");root.append(make("h3","Select drinks packages"));
  const note=make("p","Choose one alcohol package per event and soft-drinks packages by meal. Reception and Dinner are covered by a selected alcohol package under the current approval rules.");root.append(note);
- const available=type=>packages.filter(p=>p.type===type&&p.enabled!==false);
+ const available=type=>packages.filter(p=>p.type===type&&p.enabled!==false&&(!p.legacyOnly||initial.soft?.some(x=>x.packageId===p.id)));
  const layout=make("div"),main=make("section"),sidebar=make("aside"),brand=make("small","RAGASAAN · DRINKS MENU");layout.className="dp-premium-layout";main.className="dp-premium-main";sidebar.className="dp-premium-side";brand.className="dp-menu-brand";main.append(brand);layout.append(main,sidebar);root.append(layout);
  const menuWrap=make("details"),menuBody=make("div");
  menuWrap.className="dp-guest-wrap";menuWrap.append(make("summary","View guest menu"),menuBody);
@@ -531,7 +531,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
    let requestedCustomType="",planButton=null;
    function browse(){
     body.replaceChildren();const layout=make("div"),main=make("article"),list=make("aside");layout.className="raga-package-menu-layout";main.className="raga-package-menu-main";list.className="raga-package-menu-list";layout.append(list,main);body.append(layout);
-    const available=data.packages.filter(p=>p.enabled!==false&&(!browseType||p.type===browseType)),buttons=[];
+    const available=data.packages.filter(p=>!legacySoftPackage(p.id)&&p.enabled!==false&&(!browseType||p.type===browseType)),buttons=[];
     function show(p){
      main.replaceChildren();for(const x of buttons)x.button.setAttribute("aria-pressed",String(x.id===p.id));
      const brand=make("small","RAGASAAN");brand.className="raga-package-menu-brand";main.append(brand,make("h3",p.name));
@@ -1376,13 +1376,13 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
  function draw(){
   cards.replaceChildren();editor.replaceChildren();
   for(const p of draft){
-   if(type&&p.type!==type)continue;
+   if(legacySoftPackage(p.id)||type&&p.type!==type)continue;
    const card=make("button");card.type="button";card.className="drinks-package-card raga-master-card";card.setAttribute("aria-pressed",String(p.id===selected));card.append(make("strong",packageDisplayName(p)),make("small",(p.type==="alcohol"?"Alcohol":"Soft drinks")+" · "+(p.enabled?"Enabled":"Archived")));card.onclick=()=>{if(!busy){selected=p.id;draw();}};cards.append(card);
   }
   variants.setAttribute("aria-pressed",String(selected==="@variants"));
   barSettings.setAttribute("aria-pressed",String(selected==="@bar-logistics"));
   if(selected==="@bar-logistics"){
-   const standard=draft.find(p=>p.id==="standard-soft");
+   const standard=draft.find(p=>p.id==="silver-soft")||draft.find(p=>p.id==="standard-soft");
    editor.append(make("h3","Event-wide Bar staffing & logistics"),make("p","Applies to client-supplied or Ragasaan packages, including soft drinks except Breakfast. Reception and Dinner share one bar team."));
    if(standard)mountAlcoholLogisticsSettings(editor,standard,changed,"barLogisticsSettings");
    return;
@@ -1433,7 +1433,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   editor.append(make("h3",packageDisplayName(p)));
   const base=make("div");base.className="ops-work-fields";editor.append(base);
   const update=(o,k)=>v=>{o[k]=v;changed();};
-  const name=input(base,"Package name",p.name,update(p,"name"));name.disabled=p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id);
+  const name=input(base,"Package name",p.name,update(p,"name"));name.disabled=["no-drinks","table-only","silver-soft","gold-soft"].includes(p.id)||p.type==="alcohol"&&["gold","diamond","platinum"].includes(p.id);
   input(base,"Enabled",p.enabled,update(p,"enabled"),"checkbox");
   if(p.type==="soft"&&!serviceIds.has(p.id))select(base,"Soft drink format",[["","Not specified"],...SOFT_DRINK_FORMATS.map(v=>[v,v])],p.format,v=>{if(v)p.format=v;else delete p.format;changed();});
   if(p.type==="alcohol")base.append(make("p","Regular mixers are automatically included. Choose them from Products in the mixer category."));
