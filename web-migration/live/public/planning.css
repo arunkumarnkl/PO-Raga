@@ -1088,3 +1088,7 @@ dialog.intro-client{width:min(1440px,97vw);max-width:97vw;max-height:95dvh;paddi
 .intro-client :is(input,textarea){width:100%;font:inherit;accent-color:#064c40}
 .intro-client [role=status]{text-align:center}
 @media(max-width:900px){.intro-client .intro-grid{grid-template-columns:1fr}.intro-client .intro-item{grid-template-columns:18px 43px 1fr}.intro-client i{grid-column:3}.intro-client section{padding:12px}}
+
+/* Import feedback remains readable in every theme. */
+.booking-import-status:not([hidden]){display:block!important;color:#173d34!important;background:#edf5ef!important;border:1px solid #8aab9b;border-radius:6px;padding:8px 10px;margin:8px 0;font-weight:600;line-height:1.4}
+.booking-import-status[data-kind="error"]:not([hidden]){color:#702019!important;background:#fff0ed!important;border-color:#b65749}
