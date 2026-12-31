@@ -79,7 +79,15 @@ function leadForm(d){
  field(g,'Caterer',l,'caterer');field(g,'Sales executive',l,'manager').readOnly=!!meta.pipeline;
  const group=(title,fields,kind)=>{
   const body=fold(box,title),g=grid(body);
-  for(const [k,t] of Object.entries(fields))field(g,t,l,k,kind||'text');
+  for(const [k,t] of Object.entries(fields)){
+   if(k==='preference'){
+    const venues=meta.venues.filter(v=>v.name&&v.enabled!==false&&v.active!==false),names=new Set();
+    const choices=[['','Choose preferred venue']];
+    for(const v of venues)if(!names.has(v.name)){names.add(v.name);choices.push([v.name,[v.shortCode,v.name].filter(Boolean).join(' · ')]);}
+    if(l.preference&&!names.has(l.preference))choices.push([l.preference,l.preference+' · saved preference']);
+    field(g,t,l,k,'select',choices);
+   }else field(g,t,l,k,kind||'text');
+  }
   return body
  };
  const primary=group('Primary contact & billing',{first:'First name',last:'Last name',mobile:'Mobile',company:'Company name',line1:'Address line 1',line2:'Address line 2',town:'Town',county:'County',postcode:'Postcode'});
@@ -87,6 +95,20 @@ function leadForm(d){
  btn(primary,'Use contact name in proposal',()=>{const v=[l.first,l.last].filter(Boolean).join(' ')||l.company;if(v)document.getElementById('clientName').value=d.client=v},'sub');
  group('Second contact',{secondFirst:'First name',secondLast:'Last name',secondPhone:'Telephone',secondMobile:'Mobile',secondEmail:'Email'});
  const loc=group('Venue preference & location',{preference:'Preferred venue',venue1:'Address line 1',venue2:'Address line 2',venueTown:'Town',venueCounty:'County',venuePostcode:'Postcode'});
+ const preferred=loc.querySelector('select');
+ const address=el(loc,'small',null,'sales-venue-address');
+ const usePreferred=btn(loc,'Use preferred venue & address',()=>{
+  const v=meta.venues.find(x=>x.name===l.preference&&x.enabled!==false&&x.active!==false);
+  if(!v)throw Error('Choose an available venue first.');
+  const select=document.getElementById('proposal-venue');if(!select)return;
+  select.value=v.id;select.dispatchEvent(new Event('change',{bubbles:true}));
+ },'sub');
+ const showPreferred=()=>{
+  const v=meta.venues.find(x=>x.name===l.preference&&x.enabled!==false&&x.active!==false);
+  address.textContent=v?'Directory address · '+(v.address||'Not recorded'):'';
+  usePreferred.hidden=!v;
+ };
+ preferred?.addEventListener('change',()=>{l.preference=preferred.value;showPreferred()});showPreferred();
  btn(loc,'Copy location to proposal',()=>document.getElementById('venueAddress').value=d.address=[l.venue1,l.venue2,l.venueTown,l.venueCounty,l.venuePostcode].filter(Boolean).join(', '),'sub');
  group('Event brief & catering notes',{brief:'Event details',guestNotes:'Guest notes',chef:'Chef notes',allergens:'Allergen notes'},'area');
 }
