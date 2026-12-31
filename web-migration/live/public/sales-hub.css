@@ -105,3 +105,19 @@ dialog.rateBook{position:fixed;inset:0;margin:auto;width:min(1290px,97vw);max-wi
 #sales-hub .webPanel .shFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px}
 #sales-hub .webPanel :is(input,select,textarea,label){min-width:0;max-width:100%}
 @media print{body:has(>#webPrint)>:not(#webPrint){display:none!important}body:has(>#webPrint){height:auto!important;overflow:visible!important;display:block!important}body>#webPrint{display:block!important;font:12pt Georgia}}
+
+/* Sales sections and their contextual pages */
+#workspace #ops-sidebar .salesLegacyTasting{display:none!important}
+#workspace #ops-sidebar .salesSideSubs{display:grid;gap:2px;padding-left:10px;border-left:1px solid #729387;margin:3px 0 8px 9px}
+#workspace #ops-sidebar .salesGroup.folded .salesSideSubs{display:none!important}
+#workspace #ops-sidebar .salesGroup .salesPrimary{font-weight:700!important}
+#workspace #sales-hub .shTabs{display:grid;gap:5px;overflow:visible;border-bottom:1px solid #c5b588;padding-bottom:8px}
+#workspace #sales-hub .shPrimaryTabs,#workspace #sales-hub .shSecondaryTabs{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#workspace #sales-hub .shPrimaryTabs button{color:#164638;background:#fffdf6;border:1px solid #c6b586;min-height:36px}
+#workspace #sales-hub .shPrimaryTabs button.active{background:#064c40;color:#fff;border-color:#064c40}
+#workspace #sales-hub .shSecondaryTabs button{color:#26483d;background:transparent;border:1px solid transparent;font-size:13px;min-height:32px}
+#workspace #sales-hub .shSecondaryTabs button.active{background:#eee1bd;color:#173b30;border-color:#b79b5d}
+#workspace #sales-hub :is(.shPrimaryTabs,.shSecondaryTabs) button:hover{background:#164f42;color:white}
+#workspace #sales-hub :is(button,a,input,select,textarea):focus-visible,#workspace #ops-sidebar button:focus-visible{outline:2px solid #99651b!important;outline-offset:2px}
+#workspace #sales-hub :is(.shWarn,.pricingBands small){color:#705018}
+@media(max-width:700px){#workspace #sales-hub .shPrimaryTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#workspace #sales-hub .shPrimaryTabs button{white-space:normal;padding:7px 4px}#workspace #sales-hub .shSecondaryTabs{flex-wrap:wrap}}
