@@ -1,11 +1,24 @@
 export const splitStyle=`
+.ragaInside.savedLayout>header{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap}
+.sales-pane-resize{display:none}
+.sales-grid-dialog input[type=range]{display:block;width:100%}
+@media screen and (min-width:820px){
+ .sales-pane-resize{position:fixed;left:calc(var(--sales-pane-width,30%) - 4px);top:15%;bottom:0;width:8px;z-index:5;cursor:col-resize;touch-action:none;display:block}
+ .sales-pane-resize:hover,.sales-pane-resize:focus{background:#b9985180}
+ body.inputsOnly .sales-pane-resize{display:none}
+ body.savedLayout.inputsOnly>.reviewRail{grid-column:1/-1}
+ body.savedLayout.inputsOnly>main{display:none}
+}
+@media screen and (max-width:819px){body.savedLayout.inputsOnly>main{display:none}}
+@media print{.sales-pane-resize,.sales-grid-dialog{display:none!important}}
+
 body.splitProposal.inputsOnly{grid-template-columns:minmax(0,1fr)!important}
 body.splitProposal.inputsOnly>main{grid-column:1/-1!important}
 body.splitProposal.inputsOnly .livePane,body.splitProposal.inputsOnly .liveSwitch{display:none!important}
 .sales-preview-toggle{width:auto!important;white-space:nowrap;font:600 12px system-ui!important;padding:5px 9px!important;margin:0 0 0 auto!important;background:#fff4d7!important;color:#15433a!important;border:1px solid #b99d60!important;border-radius:6px}
 @media print{.sales-preview-toggle{display:none!important}}
 
-body.splitProposal{height:100dvh;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
+body.splitProposal{height:100dvh;display:grid;grid-template-columns:minmax(0,var(--sales-pane-width,30%)) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
 .splitProposal>header,.splitProposal>#notice{grid-column:1/-1;max-width:none;width:100%;padding:7px 16px}
 .splitProposal>header{display:flex;align-items:center;gap:6px;font-size:14px}
 .splitProposal>header strong{font-size:23px}
@@ -98,14 +111,51 @@ main nav.portal-nav a{justify-content:center;text-align:center}
 @media print{body.splitProposal{display:block;height:auto;overflow:visible}.livePane,.liveSwitch{display:none}}
 `;
 export const splitCode=String.raw`
+function proposalGridControls(){
+ const body=document.body,header=document.querySelector('body>header');
+ const key='raga.sales.proposalPaneWidth';
+ const clamp=n=>Math.max(22,Math.min(65,Number(n)||30));
+ let width=30;try{width=clamp(localStorage.getItem(key))}catch{}
+ const apply=n=>{width=clamp(n);body.style.setProperty('--sales-pane-width',width+'%')};
+ const save=()=>{try{localStorage.setItem(key,String(width))}catch{}};
+ apply(width);
+ const button=btn(header,'Adjust grid',()=>dialog.showModal(),'sub');button.classList.add('sales-preview-toggle');
+ const dialog=el(body,'dialog',null,'sales-grid-dialog');el(dialog,'h3','Proposal grid');
+ const label=el(dialog,'label','Editor width '),value=el(label,'output',width+'%');
+ const range=el(label,'input');range.type='range';range.min='22';range.max='65';range.value=String(width);
+ range.oninput=()=>{apply(range.value);value.textContent=width+'%'};
+ const sync=()=>{range.value=String(width);value.textContent=width+'%'};
+ btn(dialog,'Reset',()=>{apply(30);sync()},'sub');
+ btn(dialog,'Save layout',()=>{save();dialog.close()});
+ btn(dialog,'Form layout',()=>{dialog.close();document.querySelector('.sales-grid-trigger')?.click()},'sub');
+ btn(dialog,'Close',()=>{let n=30;try{n=clamp(localStorage.getItem(key))}catch{}apply(n);sync();dialog.close()},'sub');
+ dialog.addEventListener('cancel',()=>{let n=30;try{n=clamp(localStorage.getItem(key))}catch{}apply(n);sync()});
+ button.onclick=()=>{sync();dialog.showModal()};
+ const handle=el(body,'div',null,'sales-pane-resize');handle.tabIndex=0;handle.setAttribute('role','separator');handle.setAttribute('aria-label','Resize proposal columns');handle.setAttribute('aria-orientation','vertical');
+ const updateAria=()=>handle.setAttribute('aria-valuenow',String(width));updateAria();
+ handle.onpointerdown=e=>{e.preventDefault();handle.setPointerCapture(e.pointerId)};
+ handle.onpointermove=e=>{if(!handle.hasPointerCapture(e.pointerId))return;apply((e.clientX/body.clientWidth)*100);sync();updateAria()};
+ handle.onpointerup=()=>{save()};handle.onpointercancel=()=>{save()};
+ handle.onkeydown=e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();apply(width+(e.key==='ArrowRight'?2:-2));sync();updateAria();save()};
+ return ()=>{button.remove();dialog.remove();handle.remove();body.style.removeProperty('--sales-pane-width')};
+}
 let closeSplit=()=>{};
 function reviewLayout(r){
  const body=document.body,rail=el(body,'aside',null,'screen reviewRail');
  body.classList.add('savedLayout');main.before(rail);
+ const removeGrid=proposalGridControls();
+ const toggle=btn(document.querySelector('body>header'),'Hide live proposal',()=>setReviewPreview(body.classList.contains('inputsOnly')),'sub');
+ toggle.classList.add('sales-preview-toggle');
+ function setReviewPreview(visible){
+  body.classList.toggle('inputsOnly',!visible);
+  toggle.textContent=visible?'Hide live proposal':'Show live proposal';toggle.setAttribute('aria-pressed',String(visible));
+  try{sessionStorage.setItem('raga.sales.livePreview',visible?'show':'hide')}catch{}
+ }
+ let visible=true;try{visible=sessionStorage.getItem('raga.sales.livePreview')!=='hide'}catch{}setReviewPreview(visible);
  const controls=main.querySelector('.toolbar');
  const amend=main.querySelector('.reviewAmend');
  const links=el(rail,'nav',null,'sectionTitles');links.setAttribute('aria-label','Proposal sections');
- const jump=(name,selector)=>btn(links,name,()=>main.querySelector(selector)?.scrollIntoView({block:'start'}),'sub');
+ const jump=(name,selector)=>btn(links,name,()=>{setReviewPreview(true);main.querySelector(selector)?.scrollIntoView({block:'start'})},'sub');
  jump('Overview','.hero');jump('Timeline','#event-agenda');jump('Charges','.chargeSummary');
  const d=r.data;
  const go=async part=>{
@@ -120,7 +170,7 @@ function reviewLayout(r){
  rail.append(...[main.querySelector('.workspaceTabs'),main.querySelector('#salesPortal'),controls].filter(Boolean));
  for(const node of main.querySelectorAll(':scope>details.screen'))rail.append(node);
  const actions=document.getElementById('staffActions');if(actions)rail.append(actions);
- closeSplit=()=>{rail.remove();body.classList.remove('savedLayout');closeSplit=()=>{}};
+ closeSplit=()=>{rail.remove();toggle.remove();removeGrid();body.classList.remove('savedLayout','inputsOnly');closeSplit=()=>{}};
 }
 function splitEditor(snapshot,builder){
  const body=document.body;body.classList.add('splitProposal');
@@ -145,6 +195,7 @@ function splitEditor(snapshot,builder){
  function go(i){const step=steps[i];if(!step)return;step.open=true;step.scrollIntoView({block:'start'});jumpTo.value=String(i)}
  if(steps.length&&!steps.some(s=>s.open))steps[0].open=true;
  jumpTo.onchange=()=>{if(jumpTo.value!=='')go(Number(jumpTo.value))};
+ const removeGrid=proposalGridControls();
  const toggle=btn(document.querySelector('body>header'),'Hide live proposal',()=>setPreview(body.classList.contains('inputsOnly'),true),'sub');
  toggle.classList.add('sales-preview-toggle');
  for(const [title,part] of [['Menu','food'],['Drinks','drinks'],['Packages','library']])btn(titles,title,()=>builder.open(null,part),'sub');
@@ -216,7 +267,7 @@ function splitEditor(snapshot,builder){
  closeSplit=()=>{
   clearTimeout(timer);mobile.removeEventListener('change',paint);cache.clear();
   for(const type of ['input','change','click','previewMeal'])main.removeEventListener(type,schedule);
-  pane.remove();switches.remove();toggle.remove();body.classList.remove('splitProposal','showLive','inputsOnly');closeSplit=()=>{};
+  pane.remove();switches.remove();toggle.remove();removeGrid();body.classList.remove('splitProposal','showLive','inputsOnly');closeSplit=()=>{};
  };
 }
 `;
