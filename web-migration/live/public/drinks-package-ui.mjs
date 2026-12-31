@@ -1,3 +1,4 @@
+import {mountAlcoholLogisticsSettings,mountAlcoholLogisticsControls} from "./alcohol-logistics-ui.mjs";
 import {mountEventSelector} from './event-search.mjs';
 export function packageTerms(p){
  const notes=p.notes||"";
@@ -1092,6 +1093,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      box.append(make("small",label),kind,amount);
      return {box,read:()=>{if(kind.value==="none")return null;const raw=amount.value.trim();if(!/^\\d+(?:\\.\\d{1,2})?$/.test(raw))throw correctionError("Enter a valid discount amount (up to two decimals).",amount);const value=Math.round(Number(raw)*100);if(!Number.isSafeInteger(value)||value<=0||kind.value==="percent"&&value>10000)throw correctionError("Invalid discount amount.",amount);return {kind:kind.value,value};}};
     };
+    const logisticsFields=make("div");
     for(const item of data.rows){
      const tr=make("tr"),classification=select(types,item.classification),wine=item.wineRatePence==null?null:select(types,item.wineClassification),vat=select([["exclusive","Excl."],["inclusive","Incl."]],item.savedTerms?.vatBasis||"exclusive"),rate=select([["2000","20%"],["500","5%"],["0","0%"]],String(item.savedTerms?.vatBasisPoints??2000));
      const name=item.name+" · "+item.sessions.map(s=>s.name).join(" / ");classification.setAttribute("aria-label","Classification for "+name);if(wine)wine.setAttribute("aria-label","Wine classification for "+name);
@@ -1106,12 +1108,17 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      const packageDiscount=discountControl("Package",item.savedTerms?.discount),wineDiscount=wine?discountControl("Wine",item.savedTerms?.wine?.discount):null;
      const discountCell=cell(tr,"td",packageDiscount.box);if(wineDiscount)discountCell.append(wineDiscount.box);
      const vatCell=cell(tr,"td",vat);vatCell.append(rate);
-     const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross,packageDiscount,wineDiscount});
+     const alcoholChoice=collect().alcohol,alcoholPackage=master.packages.find(p=>p.id===alcoholChoice?.packageId);
+     const cocktailCount=draft.alcoholService?.cocktailMax??(alcoholPackage?.groups||[]).filter(g=>g.kind==="recipe"&&/cocktail/i.test(g.name)&&!/mocktail/i.test(g.name)).reduce((n,g)=>n+(alcoholChoice?.selected?.[g.id]?.length||0),0);
+     const logistics=item.type==="alcohol"?mountAlcoholLogisticsControls(logisticsFields,item,cocktailCount):null;
+     const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross,packageDiscount,wineDiscount,logistics});
     }
-    quoteHost.append(tableWrap);const total=make("p"),calculate=make("button","Calculate quotation preview");calculate.type="button";total.setAttribute("role","status");quoteHost.append(calculate,total);
+    quoteHost.append(tableWrap,logisticsFields);const total=make("p"),calculate=make("button","Calculate quotation preview");calculate.type="button";total.setAttribute("role","status");quoteHost.append(calculate,total);
     table.addEventListener("input",()=>{markPending();for(const x of controls)x.gross.textContent="—";total.textContent="Recalculate after changes.";});
     table.addEventListener("change",markPending);
-    collectCommercial=()=>controls.map(x=>{if(!x.classification.value)throw correctionError("Choose the commercial classification for "+x.item.name+".",x.classification);if(x.wine&&!x.wine.value)throw correctionError("Choose how wine service is charged for "+x.item.name+".",x.wine);if(x.pax.value.trim()===""||!x.pax.checkValidity())throw correctionError("Enter a valid chargeable guest count.",x.pax);return {type:x.item.type,slot:x.item.slot,expectedCommercialRevision:x.item.revision,classification:x.classification.value,wineClassification:x.wine?.value,vatBasis:x.vat.value,vatBasisPoints:Number(x.rate.value),overrideReason:x.reason.value,discount:x.packageDiscount.read(),...(x.wineDiscount?{wineDiscount:x.wineDiscount.read()}:{}),...(Number(x.pax.value)!==x.item.pax?{paxOverride:Number(x.pax.value)}:{})};});
+    const logisticsChanged=()=>{markPending();for(const x of controls)x.gross.textContent="—";total.textContent="Recalculate after changes.";};
+    logisticsFields.addEventListener("input",logisticsChanged);logisticsFields.addEventListener("change",logisticsChanged);
+    collectCommercial=()=>controls.map(x=>{if(!x.classification.value)throw correctionError("Choose the commercial classification for "+x.item.name+".",x.classification);if(x.wine&&!x.wine.value)throw correctionError("Choose how wine service is charged for "+x.item.name+".",x.wine);if(x.pax.value.trim()===""||!x.pax.checkValidity())throw correctionError("Enter a valid chargeable guest count.",x.pax);return {type:x.item.type,slot:x.item.slot,expectedCommercialRevision:x.item.revision,classification:x.classification.value,wineClassification:x.wine?.value,vatBasis:x.vat.value,vatBasisPoints:Number(x.rate.value),overrideReason:x.reason.value,discount:x.packageDiscount.read(),...(x.logistics?{services:x.logistics.read()}:{}),...(x.wineDiscount?{wineDiscount:x.wineDiscount.read()}:{}),...(Number(x.pax.value)!==x.item.pax?{paxOverride:Number(x.pax.value)}:{})};});
     updateServiceControls();
     quoteCard.scrollIntoView({block:"start",behavior:"auto"});
     const incomplete=controls.find(x=>!x.classification.value||x.wine&&!x.wine.value);
@@ -1407,6 +1414,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   const min=input(base,"Minimum guests",p.minGuests,update(p,"minGuests"),"number");min.step="1";
   input(base,"Breakfast / lunch add-on",p.mealAddOn,update(p,"mealAddOn"),"number");
   input(base,"Table wine add-on",p.tableWineAddOn,update(p,"tableWineAddOn"),"number");
+  if(p.type==="alcohol")mountAlcoholLogisticsSettings(base,p,changed);
   select(base,"Costing method",[["mapped","Mapped products / recipes"],["manual","Manual estimate per guest"]],p.costMethod||"mapped",update(p,"costMethod"));
   input(base,"Manual estimated cost per guest (optional)",p.manualCost,update(p,"manualCost"),"number",true);
   input(base,"Terms / notes",p.notes,update(p,"notes"));
