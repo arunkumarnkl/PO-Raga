@@ -1,4 +1,10 @@
 export const splitStyle=`
+body.splitProposal.inputsOnly{grid-template-columns:minmax(0,1fr)!important}
+body.splitProposal.inputsOnly>main{grid-column:1/-1!important}
+body.splitProposal.inputsOnly .livePane,body.splitProposal.inputsOnly .liveSwitch{display:none!important}
+.sales-preview-toggle{width:auto!important;white-space:nowrap;font:600 12px system-ui!important;padding:5px 9px!important;margin:0 0 0 auto!important;background:#fff4d7!important;color:#15433a!important;border:1px solid #b99d60!important;border-radius:6px}
+@media print{.sales-preview-toggle{display:none!important}}
+
 body.splitProposal{height:100dvh;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
 .splitProposal>header,.splitProposal>#notice{grid-column:1/-1;max-width:none;width:100%;padding:7px 16px}
 .splitProposal>header{display:flex;align-items:center;gap:6px;font-size:14px}
@@ -139,8 +145,8 @@ function splitEditor(snapshot,builder){
  function go(i){const step=steps[i];if(!step)return;step.open=true;step.scrollIntoView({block:'start'});jumpTo.value=String(i)}
  if(steps.length&&!steps.some(s=>s.open))steps[0].open=true;
  jumpTo.onchange=()=>{if(jumpTo.value!=='')go(Number(jumpTo.value))};
- const toggle=btn(titles,'Hide preview',n=>{n.textContent=body.classList.toggle('inputsOnly')?'Show preview':'Hide preview'},'sub');
- toggle.classList.add('desktopPreview');
+ const toggle=btn(document.querySelector('body>header'),'Hide live proposal',()=>setPreview(body.classList.contains('inputsOnly'),true),'sub');
+ toggle.classList.add('sales-preview-toggle');
  for(const [title,part] of [['Menu','food'],['Drinks','drinks'],['Packages','library']])btn(titles,title,()=>builder.open(null,part),'sub');
  const pane=el(body,'aside',null,'livePane'),top=el(pane,'div',null,'liveTop');
  el(top,'strong','Live client preview');
@@ -155,7 +161,16 @@ function splitEditor(snapshot,builder){
   left.setAttribute('aria-pressed',String(!active));right.setAttribute('aria-pressed',String(active));
   if(active)paint();
  }
- const left=btn(switches,'Edit',()=>show(false)),right=btn(switches,'Preview',()=>show(true),'sub');
+ const left=btn(switches,'Edit',()=>show(false)),right=btn(switches,'Preview',()=>{setPreview(true,false);show(true)},'sub');
+ function setPreview(visible,focus){
+  body.classList.toggle('inputsOnly',!visible);
+  toggle.textContent=visible?'Hide live proposal':'Show live proposal';
+  toggle.setAttribute('aria-pressed',String(visible));
+  if(!visible)show(false);
+  else if(focus&&mobile.matches)show(true);
+  try{sessionStorage.setItem('raga.sales.livePreview',visible?'show':'hide')}catch{}
+  if(visible)paint();
+ }
  const jump=()=>{
   if(!ready)return;
   const doc=frame.contentDocument,sections=[...doc.querySelectorAll('main>section')];
@@ -171,7 +186,7 @@ function splitEditor(snapshot,builder){
   return cache.get(data.media)
  }
  function paint(){
-  if(!ready||!frame.isConnected||mobile.matches&&!body.classList.contains('showLive'))return;
+  if(!ready||!frame.isConnected||body.classList.contains('inputsOnly')||mobile.matches&&!body.classList.contains('showLive'))return;
   try{
    const r=snapshot(),key=JSON.stringify(r.data);
    if(key!==last){
@@ -196,10 +211,12 @@ function splitEditor(snapshot,builder){
  frame.src='/api/sales?draftPreview';
  for(const type of ['input','change','click','previewMeal'])main.addEventListener(type,schedule);
  mobile.addEventListener('change',paint);
+ let showPreview=true;try{showPreview=sessionStorage.getItem('raga.sales.livePreview')!=='hide'}catch{}
+ setPreview(showPreview,false);
  closeSplit=()=>{
   clearTimeout(timer);mobile.removeEventListener('change',paint);cache.clear();
   for(const type of ['input','change','click','previewMeal'])main.removeEventListener(type,schedule);
-  pane.remove();switches.remove();body.classList.remove('splitProposal','showLive','inputsOnly');closeSplit=()=>{};
+  pane.remove();switches.remove();toggle.remove();body.classList.remove('splitProposal','showLive','inputsOnly');closeSplit=()=>{};
  };
 }
 `;
