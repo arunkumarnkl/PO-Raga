@@ -44,7 +44,7 @@ function settingsPage(){
  const company=fold(main,'Company profile · About Ragasaan');company.open=true;
  p(company,'Logo and contact details come from Master Settings.');
  companyCard(company,meta.brand);
- field(company,'About Ragasaan',c,'intro','area').rows=5;
+ field(company,'About Ragasaan & welcome · default for new proposals',c,'intro','area').rows=5;
  const terms=fold(main,'Contract & payment templates');terms.open=true;
  field(terms,'Ragasaan terms & conditions',c,'terms','area').rows=8;
  field(terms,'Payment terms',c,'payment','area');
