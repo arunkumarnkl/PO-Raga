@@ -232,13 +232,14 @@ function reviewRegisterRemoval(events,ctx){
 export function openBookings({show,field,$,M,state,select,renderImport}){
 
   show("Import bookings · Review first",`<p>Choose an Excel booking export. Include <strong>Event Date</strong> and <strong>Venue</strong>. Keep Event ID for updates. Blank fields preserve saved values. Correct missing or unmatched data and confirm the meal guest counts before approving each row.</p>
-    <div class="panel">${field("booking-file","Booking workbook or CSV","","file",'id="booking-file" accept=".xlsx,.csv,.tsv"')}<div id="workbook-tabs"></div><div id="import-preview"></div></div>
+    <div class="panel">${field("booking-file","Booking workbook or CSV","","file",'id="booking-file" accept=".xlsx,.csv,.tsv"')}<div id="booking-import-status" class="booking-import-status" role="status" aria-live="polite" hidden></div><div id="workbook-tabs"></div><div id="import-preview"></div></div>
     <p class="muted">This reads the file in your browser. Use Edit in Event View for manager, staffing and furniture assignments.</p>`);
   const input=$("booking-file");let request=0;
   input.addEventListener("change",async ()=>{
-    const current=++request,f=input.files?.[0];if(!f)return;
-    $("workbook-tabs").replaceChildren();
-    const spot=$("import-preview");spot.textContent="Reading booking rows…";
+    const current=++request,f=input.files?.[0];
+    const spot=$("import-preview"),status=$("booking-import-status");
+    $("workbook-tabs").replaceChildren();spot.replaceChildren();
+    status.hidden=!f;status.dataset.kind="";status.textContent=f?"Reading booking rows…":"";if(!f)return;
     try{
    const sheets=await globalThis.WeeklyImport.load(f);
    if(current!==request)return;
@@ -255,7 +256,8 @@ export function openBookings({show,field,$,M,state,select,renderImport}){
        renderImport(M.reconcileImport(state,ready.find(x=>String(x.i)===primary.value).rows,details.find(x=>String(x.i)===secondary.value)?.rows));
       };
       tabs.addEventListener("change",refresh);refresh();
-    }catch(err){if(current===request&&spot.isConnected)spot.textContent=err.message;}
+    status.textContent="Workbook ready for review.";
+    }catch(err){if(current===request&&spot.isConnected){status.hidden=false;status.dataset.kind="error";status.textContent=err.message||"Unable to read the workbook.";}}
   });
 }
 
