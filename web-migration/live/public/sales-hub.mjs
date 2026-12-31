@@ -1,5 +1,13 @@
 import {venueGrid,approvalProfile,salesDate} from './v7.mjs';
-const pages=['Sales dashboard','Enquiries','My leads','Proposals','Venue pricing','Follow-ups','Food tastings','Client CRM','Lost & cancelled','Package cards'];
+const salesSections=[
+ {name:'Dashboard',pages:['Sales dashboard','Follow-ups']},
+ {name:'Leads',pages:['Enquiries','My leads','Lost & cancelled','Client CRM']},
+ {name:'Proposals',pages:['Proposals','Confirmed events']},
+ {name:'Bookings',pages:['Food tastings','Event bookings']},
+ {name:'Settings',pages:['Venue pricing','Package cards','Policy settings','Website integration']}
+];
+const pages=salesSections.flatMap(s=>s.pages);
+const sectionFor=page=>salesSections.find(s=>s.pages.includes(page));
 const stages=['Unassigned','New','Contacted','Draft','Review','Approved','Shared','Signed','Confirmed','Lost'];
 const stage=r=>r.booking==='Cancelled'?'Lost':r.stage==='Confirmed'?'Confirmed':!r.owner?'Unassigned':r.stage==='Signed'?'Signed':['Shared','Viewed'].includes(r.stage)?'Shared':r.approval==='Requested'?'Review':r.approval==='Approved'?'Approved':r.stage==='Enquiry'?r.contacted?'Contacted':'New':'Draft';
 const cash=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:2});
@@ -27,11 +35,35 @@ export function installSales({call,profile,show,root}){
  if(!anchor)return;
  const nav=anchor.closest('nav'),group=add(nav,'div','','ops-nav-group salesGroup');anchor.closest('.ops-nav-group').after(group);
  const heading=button(group,'Sales & CRM  ▾',()=>{group.classList.toggle('folded');heading.textContent=group.classList.contains('folded')?'Sales & CRM  ▸':'Sales & CRM  ▾'},'salesHeading');
- group.append(anchor);anchor.lastChild.textContent='Sales dashboard';
- const links=new Map([[pages[0],anchor]]);
- for(const name of pages.slice(1)){
-  if(name==='Food tastings'){const t=nav.querySelector('[data-ops-module=tastings]');if(t){group.append(t);links.set(name,t)}continue}
-  const b=button(group,name,()=>go(name),'salesChild');b.hidden=true;links.set(name,b)
+ group.append(anchor);anchor.lastChild.textContent='Dashboard';
+ const primaryLinks=new Map([['Dashboard',anchor]]),links=new Map(),sideSubs=add(group,'div','','salesSideSubs');
+ for(const section of salesSections.slice(1)){
+  const b=button(group,section.name,()=>go(section.pages.find(n=>allowed(n))||section.pages[0]),'salesChild salesPrimary');
+  group.insertBefore(b,sideSubs);primaryLinks.set(section.name,b)
+ }
+ const oldTasting=nav.querySelector('[data-ops-module=tastings]');
+ if(oldTasting){oldTasting.classList.add('salesLegacyTasting');group.append(oldTasting)}
+ let sidePage='Sales dashboard',capabilities=null;
+ const allowed=(name,p=profile())=>{
+  if(!p||p.mustReset)return false;
+  if(name==='Food tastings')return !!p.tastingAccess;
+  if(!p.proposalAccess)return false;
+  if(['Policy settings','Website integration'].includes(name))return p.role==='Admin';
+  if(['Venue pricing','Package cards'].includes(name))return capabilities?!!capabilities.sales:true;
+  return true
+ };
+ function drawSide(){
+  const p=profile(),current=sectionFor(sidePage)||salesSections[0];
+  for(const section of salesSections){
+   const b=primaryLinks.get(section.name);
+   if(b!==anchor)b.hidden=!section.pages.some(n=>allowed(n,p));
+   b.classList.toggle('selectedSales',current===section)
+  }
+  sideSubs.replaceChildren();links.clear();
+  for(const name of current.pages.filter(n=>allowed(n,p))){
+   const b=button(sideSubs,name,()=>go(name),'salesChild');
+   b.classList.toggle('selectedSales',name===sidePage);links.set(name,b)
+  }
  }
  const icons=key=>nav.querySelector('[data-ops-module="'+key+'"]');
  const work=icons('dashboard').parentElement;work.querySelector('span').textContent='Workspace';
@@ -41,13 +73,12 @@ export function installSales({call,profile,show,root}){
  const resources=area('Resources',['resource']),finance=area('Finance',['finance','reports']),admin=icons('admin').parentElement;
  admin.querySelector('span').textContent='Administration';admin.before(resources,finance);
  const library=async tab=>(await import('./library-ui.mjs')).openLibrary(call,false,tab);
- const websiteLink=button(admin,'Website integration',()=>go('Website integration'),'salesChild');
- const policyLink=button(admin,'Policy settings',()=>go('Policy settings'),'salesChild');
+ const websiteLink={hidden:true},policyLink={hidden:true};
  const images=button(resources,'Image Library',()=>library('media'),'salesChild'),templates=button(admin,'Email templates',()=>library('mail'),'salesChild');
  function sync(){
   const p=profile(),access=p?.proposalAccess&&!p.mustReset;
   group.hidden=!access&&!p?.tastingAccess;heading.hidden=!access;
-  for(const v of links.values())if(v.classList.contains('salesChild'))v.hidden=!access;
+  drawSide();
   websiteLink.hidden=policyLink.hidden=images.hidden=templates.hidden=p?.role!=='Admin'||p.mustReset;
   if(!images.hidden)resources.hidden=admin.hidden=false
  }
@@ -70,12 +101,20 @@ export function installSales({call,profile,show,root}){
   const p=profile();if(!p||!(page==='Food tastings'?p.tastingAccess:p.proposalAccess))return;
   const turn=++generation;
   if(page!==last){q='';filter='';last=page}
-  show(page);sync();group.classList.remove('folded');heading.textContent='Sales & CRM  ▾';
-  for(const [k,b] of links)b.classList.toggle('selectedSales',page===k);
+  sidePage=page;show(page);sync();group.classList.remove('folded');heading.textContent='Sales & CRM  ▾';
+
   root.replaceChildren();frame=null;
   const top=add(root,'div','','shTop'),tabs=add(root,'div','','shTabs');
   add(top,'h2',page);
-  for(const k of pages)if(k==='Food tastings'?p.tastingAccess:p.proposalAccess)button(tabs,k,()=>go(k),page===k?'active':'');
+  sidePage=page;drawSide();
+  const current=sectionFor(page)||salesSections[0];
+  const mainTabs=add(tabs,'div','','shPrimaryTabs'),subTabs=add(tabs,'div','','shSecondaryTabs');
+  mainTabs.setAttribute('aria-label','Sales sections');subTabs.setAttribute('aria-label','Section pages');
+  for(const section of salesSections){
+   const options=section.pages.filter(n=>allowed(n,p));if(!options.length)continue;
+   button(mainTabs,section.name,()=>go(options[0]),section===current?'active':'').setAttribute('aria-pressed',String(section===current))
+  }
+  for(const k of current.pages.filter(n=>allowed(n,p)))button(subTabs,k,()=>go(k),page===k?'active':'').setAttribute('aria-current',page===k?'page':'false');
   const embed=path=>{
    const u=new URL(path,location.origin);if(u.origin!==location.origin||!['/api/sales','/api/tastings'].includes(u.pathname))return;
    u.searchParams.set('workspace','1');frame=add(root,'iframe');frame.title='RagaApp · '+page;frame.src=u.href;
@@ -101,8 +140,8 @@ export function installSales({call,profile,show,root}){
     return embed('/api/sales')
    }
    const {rows,staff,actor,assign,manage,admin,sales,canDeleteConfirmed}=data;
-   links.get('Package cards').hidden=!sales;
-   for(const b of tabs.children)if(b.textContent==='Package cards')b.hidden=!sales;
+   capabilities={sales};drawSide();
+   for(const b of tabs.querySelectorAll('button'))if(['Package cards','Venue pricing'].includes(b.textContent))b.hidden=!sales;
    if(page==='Policy settings'){
     if(!admin)throw Error('Admin only');
     return await policyPanel({panel:add(root,'section','','webPanel'),api,go})
@@ -112,8 +151,7 @@ export function installSales({call,profile,show,root}){
     const panel=add(root,'section','','webPanel');
     return await webPanel({panel,api,admin,profile,go,page,startLead:card=>go('Enquiries',{card})})
    }
-   if(links.get('Venue pricing'))links.get('Venue pricing').hidden=!sales;
-   if(!sales)for(const b of tabs.children)if(b.textContent==='Venue pricing')b.hidden=true;
+
    if(page==='Venue pricing'&&!sales){add(root,'p','Sales access required');return}
    const refresh=()=>go(page),active=rows.filter(open),mine=rows.filter(r=>r.owner===actor),lost=rows.filter(r=>stage(r)==='Lost'),won=rows.filter(r=>stage(r)==='Confirmed');
    const dueCount=rows.filter(late).length,unassigned=rows.filter(r=>stage(r)==='Unassigned'),requests=rows.filter(r=>stage(r)==='Review');
@@ -122,12 +160,12 @@ export function installSales({call,profile,show,root}){
    if(page==='My leads'&&mine.some(r=>r.allocated&&!r.contacted&&open(r)))add(top,'span',mine.filter(r=>r.allocated&&!r.contacted&&open(r)).length+' assignments awaiting contact','shWarn');
    if(sales)button(top,'＋ New enquiry',()=>capture(),'active');
    if(sales)button(top,'Import leads',()=>go('Enquiries',{path:'/api/sales?import=1'}));
-   if(page==='Proposals'){
+   if(page==='Proposals'||['Confirmed events','Event bookings'].includes(page)){
     button(top,'All proposal tools',()=>go(page,{path:'/api/sales'}));
     if(sales)button(top,'Gallery',()=>go(page,{path:'/api/sales?gallery=1'}))
    }
    if(admin&&page==='Client CRM')button(top,'Manage contacts · Import / Export',()=>library('crm'));
-   if((manage||sales)&&['Enquiries','My leads','Proposals'].includes(page))button(top,'Deleted items',async()=>{
+   if((manage||sales)&&['Enquiries','My leads','Proposals','Confirmed events','Event bookings'].includes(page))button(top,'Deleted items',async()=>{
     const d=drawer('Deleted enquiries & proposals'),result=await api('deletedSales');
     add(d,'p','Restoring an unsigned proposal returns it to Draft. Confirmed bookings restore their linked events when recovery copies are available. Previous invitation links stay disabled.');
     if(!result.rows.length)add(d,'p','No deleted records.');
@@ -319,7 +357,7 @@ export function installSales({call,profile,show,root}){
    function draw(){
     out.replaceChildren();modes.replaceChildren();selected.clear();if(batch)batch.textContent='Assign selected';
     for(const mode of ['List','Kanban','Calendar'])button(modes,mode,()=>{view=mode;draw()},view===mode?'active':'');
-    let result=page==='My leads'?mine:page==='Lost & cancelled'?lost:page==='Follow-ups'?active.filter(due):page==='Proposals'?rows.filter(r=>r.owner&&stage(r)!=='Lost'):rows;
+    let result=page==='My leads'?mine:page==='Lost & cancelled'?lost:page==='Follow-ups'?active.filter(due):['Confirmed events','Event bookings'].includes(page)?won:page==='Proposals'?rows.filter(r=>r.owner&&stage(r)!=='Lost'):rows;
     if(gdpr&&gdpr.value!=='All statuses')result=result.filter(r=>(r.gdpr||'Unknown')===gdpr.value);
     if(channel&&channel.value!=='All sources')result=result.filter(r=>(channel.value==='Web lead')===/^(web lead|website)$/i.test(r.source||''));
     result=result.filter(r=>(!filter||filter==='All'||(filter==='Open'?open(r):filter==='Overdue'?late(r):stage(r)===filter))&&[ref(r),r.title,r.venue,r.client,r.phone,r.email,r.date,r.rep,r.source,r.interest].join(' ').toLowerCase().includes(q.toLowerCase()));
