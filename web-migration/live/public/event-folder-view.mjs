@@ -231,7 +231,7 @@ function reviewRegisterRemoval(events,ctx){
 
 export function openBookings({show,field,$,M,state,select,renderImport}){
 
-  show("Import bookings · Review first",`<p>Choose an Excel booking export. Include <strong>Event Date</strong> and <strong>Venue</strong>. Keep Event ID for updates. Blank fields preserve saved values. Correct missing or unmatched data and confirm the meal guest counts before approving each row.</p>
+  show("Import bookings · Review first",`<p>Choose an Excel booking export. Include <strong>Event Date</strong> and <strong>Venue</strong>. Keep Event ID for updates. Blank fields preserve saved values. Guest counts are optional. Add them later by uploading the updated workbook and merging the matching events.</p>
     <div class="panel">${field("booking-file","Booking workbook or CSV","","file",'id="booking-file" accept=".xlsx,.csv,.tsv"')}<div id="booking-import-status" class="booking-import-status" role="status" aria-live="polite" hidden></div><div id="workbook-tabs"></div><div id="import-preview"></div></div>
     <p class="muted">This reads the file in your browser. Use Edit in Event View for manager, staffing and furniture assignments.</p>`);
   const input=$("booking-file");let request=0;
@@ -398,7 +398,7 @@ export function duplicateHints(box,row,matches,rows,M){
  const repeats=rows.filter(r=>r.row!==row.row&&((row.eventId&&r.eventId===row.eventId)||(row.ref&&M.norm(r.ref)===M.norm(row.ref))||(row.date&&r.date===row.date&&row.venueText&&M.norm(r.venueText)===M.norm(row.venueText))));
  box.classList.toggle("possible-match",!!(matches.length||repeats.length||row.eventId));
  let tag=box.querySelector("[data-match]");
- if(!tag){tag=document.createElement("strong");tag.dataset.match="";box.querySelector("h3").after(tag);}
+ if(!tag){tag=document.createElement("strong");tag.dataset.match="";(box.querySelector("[data-row-label]")||box.firstElementChild).append(tag);}
  tag.textContent=[matches.length?"Possible duplicate · review before merging":row.eventId?"Unknown Event ID · check this row":"",repeats.length?"Similar upload rows "+repeats.map(r=>r.row).join(", "):""].filter(Boolean).join(" · ");
  const target=box.querySelector("[name=target]");
  if(matches.length===1&&row.action==="merge"&&!target.value)target.value=matches[0].e.id;
@@ -443,7 +443,7 @@ export function reviewBookings(state,requested,proposed,E,form,html,rights){
  form.querySelector("[data-review]")?.remove();
  const section=document.createElement("section");section.dataset.review="";
  section.innerHTML="<h3>Review changes</h3>"+changes.map(x=>"<p>"+html(x)+"</p>").join("");
- form.querySelector(".actions").before(section);
+ (form.querySelector(".import-footer")||form.querySelector(".actions")).before(section);
  form.querySelector("button[type=submit]").textContent="Confirm changes";
  form.addEventListener("input",()=>{form.reviewed=null;section.remove();form.querySelector("button[type=submit]").textContent="Review changes";},{once:true});
  section.scrollIntoView({block:"center"});
@@ -479,30 +479,46 @@ export function renderBookingImport(rows,ctx){
   rows=[...rows].sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||a.row-b.row);
   if(!rows.length){node.textContent="The worksheet contains no event rows.";return;}
   if(rows.length>300){node.textContent="Select a smaller export (300 event rows maximum per review).";return;}
-  node.innerHTML=`<form id="import-form"><p class="notice">${rows.length} rows to review. Every row starts at <strong>Skip</strong>. No bookings change until you apply the rows you approve.</p>
-   ${select("import-plan","Plan for new events",[["auto","Automatically by event date"],...state.plans.map(p=>[p.id,range(p)])],"auto")}
-   <div class="actions"><button type="button" id="import-mark-new">Mark clear new rows for Add</button><button type="button" id="import-mark-merge">Mark unique matches for Merge</button></div>
-   <label><input type="checkbox" name="allow-pending"> Allow approved new events with guest counts pending</label>
-   ${rows.map((r,i)=>`<section class="panel import-row" data-import-row="${i}"><h3>Row ${r.row} · ${html(r.ref||r.venueText||"Booking")}</h3>
-    ${r.notices.length?`<p class="notice warning">${html(r.notices.join(" · "))}</p>`:""}
-    ${r.venueSuggestions.length?`<p class="muted">Venue suggestions: ${html(r.venueSuggestions.join(", "))}</p>`:""}
-    ${r.plannerText?`<p class="muted">Original planner: ${html(r.plannerText)}${r.plannerSuggestions.length?" · Suggested: "+html(r.plannerSuggestions.join(", ")):""}</p>`:""}
-    ${fields(field("eventId","Event ID · optional",r.eventId||"")+field("source-venue","Venue name from sheet",r.venueText)+
-     select("venue","Match venue",[["","Choose"],...lookup(state.venues.filter(v=>!v.archived&&(!v.temporary||v.registered))),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId)+
-     field("date","Event date · original "+r.dateRaw,r.date,"date")+field("hall","Hall",r.hall)+
-     field("source-planner","Sales staff from sheet",r.plannerText)+
-     select("planner","Match sales staff / planner",[["","Ignore / leave unassigned"],...lookup(state.people),["__new__","Add new staff to directory"]],r.plannerId)+
-     field("coordinator","Coordinator / day contact",r.coordinatorText,"text",'maxlength="80"')+
-     select("coordinator-mode","Coordinator action",[["use","Use as day contact"],["skip","Ignore / preserve saved"],["new","Add new staff to directory"]],r.coordinatorText?"use":"skip")+
-     field("title","Client / event name",r.title)+field("arrivalTime","Event arrival time",r.arrivalTime,"time")+
-     select("drinkPackage","Dinner drinks package",[["","Unchanged"],...M.importPackages],r.drinkPackage)+
-     supplyFields.map(([key,label,type])=>select(key,label,[["","Unchanged"],...M.contactsFor(state,type).map(x=>[x.name,x.name])],r[key])).join("")+Object.entries(r.counts).map(([k,v])=>field(k,k+" guests",v===null?"":v)).join("")+
-     select("action","Decision",[["skip","Skip"],["add","Add confirmed event"],["merge","Merge into existing event"]],"skip"))}
-    <p class="import-cycle muted"></p><p class="import-candidates muted"></p><label class="form-field">Existing event to merge<select name="target"></select></label>
-    <div class="import-merge-choices"></div>
-    <label><input type="checkbox" name="incomplete"> Confirm new event may be created with guest counts pending</label>
-    <label><input type="checkbox" name="separate"> I confirmed this is a separate booking if a match appears</label></section>`).join("")}
-   <p id="import-error" class="notice warning" role="alert" hidden></p><div class="actions"><button type="submit" class="primary">Apply approved rows</button>${button("Cancel","close")}</div></form>`;
+  const input=(name,value="",type="text",label=name)=>'<input name="'+html(name)+'" aria-label="'+html(label)+'" type="'+type+'" value="'+html(value??"")+'"'+(type==="number"?' min="0" max="100000" step="1"':"")+'>';
+  const pick=(name,items,value,label=name)=>'<select name="'+html(name)+'" aria-label="'+html(label)+'">'+options(items,value)+'</select>';
+  const cell=value=>"<td>"+value+"</td>";
+  const detail=r=>'<details class="import-row-details"><summary>Details</summary><div class="import-detail-fields">'+
+   field("eventId","Event ID",r.eventId||"")+field("hall","Hall",r.hall)+
+   field("coordinator","Coordinator / day contact",r.coordinatorText)+
+   select("coordinator-mode","Coordinator action",[["use","Use as day contact"],["skip","Ignore / preserve saved"],["new","Add new staff to directory"]],r.coordinatorText?"use":"skip")+
+   field("arrivalTime","Arrival time",r.arrivalTime,"time")+
+   select("drinkPackage","Dinner drinks package",[["","Unchanged"],...M.importPackages],r.drinkPackage)+
+   supplyFields.map(([key,label,type])=>select(key,label,[["","Unchanged"],...M.contactsFor(state,type).map(x=>[x.name,x.name])],r[key])).join("")+
+   '<label class="form-field">Existing event to merge<select name="target"></select></label><div class="import-merge-choices"></div>'+
+   '<label><input type="checkbox" name="separate"> Confirm separate booking if a match appears</label>'+
+   '<p class="import-cycle muted"></p><p class="import-candidates muted"></p>'+
+   '<p class="notice warning">'+html(r.notices.filter(n=>!n.startsWith("No session guest counts")).join(" · "))+'</p></div></details>';
+  const rowHtml=(r,i)=>'<tr class="import-row" data-import-row="'+i+'">'+
+   cell('<input type="checkbox" name="selected" aria-label="Select row '+r.row+'">')+
+   cell('<span data-row-label>'+r.row+'</span><span data-match class="import-match"></span>')+
+   cell(input("date",r.date,"date","Event date row "+r.row))+
+   cell(input("source-venue",r.venueText,"text","Venue name row "+r.row))+
+   cell(pick("venue",[["","Choose venue"],...lookup(state.venues.filter(v=>!v.archived&&(!v.temporary||v.registered))),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId,"Match venue"))+
+   cell(input("title",r.title,"text","Event title"))+
+   cell(input("source-planner",r.plannerText,"text","Sales staff from sheet")+pick("planner",[["","Unassigned"],...lookup(state.people),["__new__","Add new staff"]],r.plannerId,"Planner"))+
+   ["Breakfast","Lunch","Reception","Dinner"].map(k=>cell(input(k,r.counts[k],"number",k+" guests"))).join("")+
+   cell(pick("action",[["skip","Skip"],["add","Add"],["merge","Merge"]],"skip","Decision"))+
+   cell(detail(r))+'</tr>';
+  node.innerHTML='<form id="import-form" class="booking-grid-form">'+
+   '<p class="notice">Review '+rows.length+' rows in the grid. Guest counts may be left blank and added in a later merge. Nothing is saved until you confirm.</p>'+
+   select("import-plan","Plan for new events",[["auto","Automatically by event date"],...state.plans.map(p=>[p.id,range(p)])],"auto")+
+   '<div class="import-grid-tools">'+
+   '<button type="button" id="import-select-all">Select visible</button><button type="button" id="import-select-none">Clear</button>'+
+   '<button type="button" id="import-mark-new">Mark clear new rows</button><button type="button" id="import-mark-merge">Mark unique matches</button>'+
+   '<select id="import-bulk-planner" aria-label="Batch planner">'+options([["","Choose planner"],...lookup(state.people)],"")+'</select><button type="button" id="import-assign-planner">Assign planner</button><button type="button" id="import-new-staff">Add selected as new staff</button>'+
+   '<select id="import-bulk-venue" aria-label="Batch venue">'+options([["","Choose venue"],...lookup(state.venues.filter(v=>!v.archived&&!v.temporary))],"")+'</select><button type="button" id="import-assign-venue">Assign venue</button><button type="button" id="import-new-venues">Add selected as new venues</button>'+
+   '<select id="import-bulk-action" aria-label="Batch decision">'+options([["","Choose action"],["add","Add"],["merge","Merge"],["skip","Skip"]],"")+'</select><button type="button" id="import-assign-action">Set decision</button>'+
+   '<select id="import-filter" aria-label="Filter rows">'+options([["all","All rows"],["issues","Needs review"],["matches","Possible matches"]],"all")+'</select>'+
+   '<span id="import-selection-count" role="status"></span></div>'+
+   '<div class="import-grid-scroll" tabindex="0" aria-label="Editable booking spreadsheet"><table class="import-grid"><thead><tr>'+
+   ["Select","Row / status","Date","Venue from sheet","Match venue","Event title","Sales / planner","BF","Lunch","Reception","Dinner","Decision","More"].map(x=>"<th scope='col'>"+x+"</th>").join("")+
+   '</tr></thead><tbody>'+rows.map(rowHtml).join("")+'</tbody></table></div>'+
+   '<p id="import-error" class="notice warning" role="alert" hidden></p><div class="actions import-footer"><button type="submit" class="primary">Review approved rows</button>'+button("Cancel","close")+'</div></form>';
   const get=(box,k)=>box.querySelector(`[name="${k}"]`)?.value.trim()||"";
   const record=(box)=>{const r=rows[Number(box.dataset.importRow)];return {...r,eventId:get(box,"eventId"),venueText:get(box,"source-venue"),venueId:get(box,"venue"),date:get(box,"date"),
     hall:get(box,"hall"),plannerId:get(box,"planner"),plannerText:get(box,"source-planner"),
@@ -510,7 +526,7 @@ export function renderBookingImport(rows,ctx){
     coordinatorMode:get(box,"coordinator-mode"),title:get(box,"title"),arrivalTime:get(box,"arrivalTime"),drinkPackage:get(box,"drinkPackage"),
     ...Object.fromEntries(supplyFields.map(([key])=>[key,get(box,key)])),counts:Object.fromEntries(Object.keys(r.counts).map(k=>[k,M.pax(get(box,k))])),
     action:get(box,"action"),target:get(box,"target"),separate:box.querySelector('[name="separate"]').checked,
-    incompleteConfirmed:box.querySelector('[name="incomplete"]').checked||$( "import-form" ).elements["allow-pending"].checked,
+    incompleteConfirmed:true,
     mergeChoices:Object.fromEntries([...box.querySelectorAll("[data-merge-field]")].map(x=>[x.dataset.mergeField,x.value]))};};
   const mergeReview=box=>{
     const row=record(box),area=box.querySelector(".import-merge-choices");
@@ -527,12 +543,39 @@ export function renderBookingImport(rows,ctx){
     box.querySelector("select[name=target]").innerHTML=options([["","Choose existing event"],...matches.map(x=>[x.e.id,eventLabel(x.e)+" · "+dateText(x.e.date)+" · "+x.reason])],row.target);
     cfg.picker?.(box.querySelector("[name=target]"),matches.map(x=>x.e));
     duplicateHints(box,row,matches,rows,M);
+    const tag=box.querySelector("[data-match]"),hint=tag.textContent;
+    const issue=!row.date||!row.venueId||!!(row.plannerText&&!row.plannerId)||Object.values(row.counts).some(Number.isNaN);
+    box.dataset.issue=String(issue||!!hint);box.dataset.matches=String(!!matches.length||!!hint);
+    tag.title=hint;tag.textContent=hint?"Review match":issue?"Needs review":"Ready";
+    tag.className="import-match "+(issue||hint?"needs-review":"ready");
     const assigned=E.planForDate(state.plans,row.date);
     box.querySelector(".import-cycle").textContent=E.parseDay(row.date)?("Planning cycle · "+range(assigned||E.autoRange(E.periodRange("Mon–Sun",row.date).start,[row.date]))):"Planning cycle pending a valid date";
     box.querySelector(".import-candidates").textContent=matches.length?"Possible matches: "+matches.map(x=>eventLabel(x.e)+" ("+x.reason+")").join(" / "):"No match found with the current values.";
     mergeReview(box);
   };
   const boxes=[...node.querySelectorAll(".import-row")];
+  const selected=()=>boxes.filter(b=>b.querySelector('[name="selected"]').checked);
+  const updateTools=()=>{
+   const mode=$("import-filter").value;
+   for(const box of boxes)box.hidden=mode==="issues"?box.dataset.issue!=="true":mode==="matches"?box.dataset.matches!=="true":false;
+   $("import-selection-count").textContent=selected().length+" selected · "+boxes.filter(b=>!b.hidden).length+" shown";
+  };
+  $("import-select-all").onclick=()=>{for(const b of boxes)if(!b.hidden)b.querySelector('[name="selected"]').checked=true;updateTools();};
+  $("import-select-none").onclick=()=>{for(const b of boxes)b.querySelector('[name="selected"]').checked=false;updateTools();};
+  $("import-filter").onchange=updateTools;
+  const assign=(field,value)=>{if(!value)return;for(const box of selected()){
+   const control=box.querySelector('[name="'+field+'"]');control.value=value;reflect(box);
+  }updateTools();};
+  $("import-assign-planner").onclick=()=>assign("planner",$("import-bulk-planner").value);
+  $("import-assign-venue").onclick=()=>assign("venue",$("import-bulk-venue").value);
+  $("import-assign-action").onclick=()=>assign("action",$("import-bulk-action").value);
+  $("import-new-venues").onclick=()=>{for(const box of selected())if(box.querySelector('[name="source-venue"]').value.trim()){
+   box.querySelector('[name="venue"]').value="__new__";reflect(box);
+  }updateTools();};
+  $("import-new-staff").onclick=()=>{for(const box of selected())if(box.querySelector('[name="source-planner"]').value.trim()){
+   box.querySelector('[name="planner"]').value="__new__";reflect(box);
+  }updateTools();};
+  node.querySelector(".import-grid-tools").addEventListener("change",updateTools);
   $("import-mark-merge").addEventListener("click",()=>{
     let marked=0;
     for(const box of boxes){
@@ -546,17 +589,17 @@ export function renderBookingImport(rows,ctx){
       box.querySelector('[name="action"]').value="merge";
       box.querySelector('[name="target"]').value=e.id;reflect(box);marked++;
     }
-    say(marked+" unique matches marked for Merge. Review differences before confirming.");
+    updateTools();say(marked+" unique matches marked for Merge. Review differences before confirming.");
   });
   $("import-mark-new").addEventListener("click",()=>{
     let marked=0;
     for(const box of boxes){
       const row=record(box);
-      if(row.action!=="skip"||!row.date||!row.venueId||row.venueId.startsWith("__")||
+      if(row.action!=="skip"||!row.date||!row.venueId||(row.venueId.startsWith("__")&&!row.venueText)||
         row.plannerText&&!row.plannerId||M.duplicateCandidates(state,row).length)continue;
       box.querySelector('[name="action"]').value="add";reflect(box);marked++;
     }
-    say(marked+" clear new rows marked for Add. Review them before applying.");
+    updateTools();say(marked+" clear new rows marked for Add. Review them before applying.");
   });
   boxes.forEach(box=>{reflect(box);box.addEventListener("change",ev=>{
     if(ev.target.name==="target")mergeReview(box);
@@ -569,9 +612,10 @@ export function renderBookingImport(rows,ctx){
         const match=M.suggest(state.people,ev.target.value).exact;
         box.querySelector('[name="planner"]').value=match?.id||"";
       }
-      reflect(box);
+      reflect(box);updateTools();
     }
   });});
+  updateTools();
   const resolveNewStaff=async(requested,work,persist)=>{
     let counter=0,doc;
     const ensure=async(name,role)=>{
