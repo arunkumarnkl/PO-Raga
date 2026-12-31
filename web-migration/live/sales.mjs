@@ -42,6 +42,17 @@ export async function catalogue(db,showRates=false){
 import {proposalCode} from './event-identity.mjs';
 import {readBook,publicBook,decide,append} from './account-book.mjs';
 import {salesPage} from './sales-page.mjs';
+// Read only approved, separately quoted drinks charges for this linked proposal.
+async function linkedDrinksLogistics(db,eventId,planningIds){
+ const ids=[...new Set([eventId,...(Array.isArray(planningIds)?planningIds:[])].filter(x=>typeof x==="string"&&x.length<=64))];
+ if(!ids.length)return [];
+ const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
+ const events=JSON.parse(row?.payload||"{}").events||[];
+ return events.filter(e=>ids.includes(e.id)&&e.approvedDrinksPackages?.staffLogistics).map(e=>{
+  const q=e.approvedDrinksPackages.staffLogistics;
+  return {eventNo:e.no||e.id,lines:q.lines.map(({label,scope,quantity,ratePence,netPence,vatPence,grossPence})=>({label,scope,quantity,ratePence,netPence,vatPence,grossPence})),note:q.settings.sessionNote,netPence:q.netPence,vatPence:q.vatPence,grossPence:q.grossPence};
+ });
+}
 const now=()=>new Date().toISOString(),uuid=()=>crypto.randomUUID();
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),n=>n.toString(16).padStart(2,'0')).join('');
 const res=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store, private'}});
@@ -589,7 +600,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(client)for(const item of d.requests||[])if(item.change&&['reviewed','returned'].includes(item.quote.status)){
     item.text='Booking update under internal review';delete item.change;delete item.quote;delete item.reply;
    }
-   return res({ok:true,id,bulletins,proposalReviewState:flow?await flow.status(id,row.rev):undefined,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
+   return res({ok:true,id,bulletins,drinksLogistics:await linkedDrinksLogistics(db,row.event_id,d.planningIds),proposalReviewState:flow?await flow.status(id,row.rev):undefined,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client||limited?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client||limited?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
     account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client||limited?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?clientCosts(d):!sales&&!director&&!finance?{...visible(d),planningIds:d.planningIds}:{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
