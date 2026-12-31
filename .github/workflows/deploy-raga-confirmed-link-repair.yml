@@ -11,7 +11,7 @@ concurrency:
   group: ragasaan-po-verified-release
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: 9b4f4aaf4ac16a70a65ae7fae0e3c8fa536202e9
+  CANDIDATE_SHA: 8fb5aa4ac879a2aaa72572cd1f56a29730cb9455
   SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
   STAGE_BEFORE_PATH: /tmp/raga-stage-before.json
   RECEIPT_PATH: /tmp/raga-confirmed-link-repair-stage-receipt.json
@@ -199,3 +199,5 @@ jobs:
 # Recheck responsive navigation after browser harness adjustment.
 
 # Recheck the visible grid dialog on both viewport sizes.
+
+# Recheck corrected section navigation.
