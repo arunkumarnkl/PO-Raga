@@ -1,3 +1,4 @@
+import {alcoholChargeNotes} from "./alcohol-staff-logistics.mjs";
 import {mountAlcoholLogisticsSettings,mountAlcoholLogisticsControls} from "./alcohol-logistics-ui.mjs";
 import {mountEventSelector} from './event-search.mjs';
 export function packageTerms(p){
@@ -10,6 +11,13 @@ import {mountEventBeverages,mountAlcoholServiceEditor} from "./event-beverages.m
 import {timedDrinks,serviceLabel,beverageGroups,catalogueKey,catalogueMatches,selectCatalogueChoice,createCatalogueProduct,packageVariantReview,houseWineTiers,applyGoldHouseWines,normalizeMixerUpgrades,effectivePackageGroup,packageTableDrinkRows,SOFT_DRINK_FORMATS,packageDisplayName,choiceDefaultForSession,proposeProcurementChoices} from "./drinks-package-master.mjs";
 import {errorPopup,correctionError,focusCorrectionField} from "./save-notice.mjs";
 import {packageRecipeOptions} from "./calculation-guide.mjs";
+function appendChargeNotes(doc,parent,p){
+ const notes=alcoholChargeNotes(p);if(!notes.length)return;
+ const section=doc.createElement("section");section.className="raga-menu-category raga-charge-notes";
+ const heading=doc.createElement("h4");heading.textContent="Additional applicable charges";section.append(heading);
+ for(const text of notes){const line=doc.createElement("p");line.textContent=text;section.append(line);}
+ parent.append(section);
+}
 // Compact package picker shared by staff and client pages. All text is rendered as text nodes.
 export function drinksCard(doc,p,selected,session="",mixers=true){
  const card=doc.createElement("article");card.className="raga-guest-card";
@@ -34,6 +42,11 @@ export function drinksCard(doc,p,selected,session="",mixers=true){
  }
 
  if(!count)add(card,"p",p.id==="no-drinks"?"No drinks selected":"Your drinks will appear here as you choose them.");
+ if(p.chargeNotes?.length){
+  const section=add(card,"section","");section.className="raga-charge-notes";
+  add(section,"h4","Additional applicable charges");
+  for(const line of p.chargeNotes)add(section,"p",line);
+ }
  const print=add(card,"button","Print / Save PDF");
  print.type="button";print.dataset.menuViewOnly="yes";
  print.onclick=()=>{
@@ -137,7 +150,7 @@ export function renderPackagePicker(root,model,initial={}){
   menuWrap.hidden=true;
   if(!pkg){menuBody.replaceChildren();return;}
   const selected=Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()]));
-  const card=drinksCard(doc,pkg,selected,entry.session,entry.mixersRequired);
+  const card=drinksCard(doc,{...pkg,chargeNotes:alcoholChargeNotes(pkg)},selected,entry.session,entry.mixersRequired);
   for(const read of entry.beverageValues||[]){
    const pair=read();if(!pair)continue;
    const [name,rows]=pair,items=rows.map(row=>model.beverages?.products?.find(c=>c.ref===row.ref)?.label).filter(Boolean);
@@ -189,7 +202,7 @@ export function renderPackagePicker(root,model,initial={}){
   content.append(make("h4",packageDisplayName(p)+" · category selections"));
   const terms=[...(p.duration?[p.duration/60+" hours"]:[]),...(p.minGuests?["Minimum "+p.minGuests+" guests"]:[])];
   if(typeof p.mealAddOn==="number"&&p.mealAddOn)terms.push("Breakfast/lunch add-on £"+p.mealAddOn.toFixed(2)+" + VAT");
-  content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",packageTerms(p)));
+  content.append(make("small",terms.join(" · ")));if(p.notes)content.append(make("p",packageTerms(p)));appendChargeNotes(doc,content,p);
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
   const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
   entry.recipeService=old.recipeService?{value:old.recipeService}:null;
@@ -535,7 +548,7 @@ export function mountDrinksPackages({call,$,getProfile,say}){
       main.append(section);
      }
      if(p.included?.length){const section=make("section");section.className="raga-menu-category";section.append(make("h4","Included extras"),make("p",p.included.join(" · ")));main.append(section);}
-     if(p.notes){const note=make("p",packageTerms(p));note.style.textAlign="center";main.append(note);}
+     if(p.notes){const note=make("p",packageTerms(p));note.style.textAlign="center";main.append(note);}appendChargeNotes(doc,main,p);
      button(main,"Print / Save PDF",()=>{const popup=window.open("","_blank");if(!popup){say("Allow pop-ups to print the package.");return;}popup.opener=null;const d=popup.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Drinks package</title><style>@page{size:A4;margin:15mm}body{font:12pt Arial;color:#222}h3,small{display:block;text-align:center}section{break-inside:avoid}h4{margin-bottom:4px}article{padding:12mm;background:#fffaf0;color:#30291f;text-align:center;border:4px double #cca760;print-color-adjust:exact;-webkit-print-color-adjust:exact}h3{font:28pt Georgia}h4{font:italic 16pt Georgia;color:#724c13}@media print{button{display:none}}</style></head><body></body></html>');d.close();const copy=d.importNode(main,true);copy.querySelectorAll("button").forEach(n=>n.remove());d.body.append(copy);const print=d.createElement("button");print.textContent="Print / Save PDF";print.onclick=()=>popup.print();d.body.append(print);});
     }
     for(const type of ["alcohol","soft"]){
