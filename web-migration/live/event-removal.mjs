@@ -1,5 +1,7 @@
 import {protectedPO} from "./po-protected-order.mjs";
 const parse=value=>JSON.parse(value||"{}");
+// A failed guarded write aborts the entire D1 batch, including earlier events.
+function checkedStatements(db,statements,expected){return statements.flatMap((s,i)=>[s,db.prepare("SELECT CASE WHEN changes()="+Number(expected[i])+" THEN 1 ELSE json('conflict') END")]);}
 const cleanId=s=>typeof s==="string"&&/^[A-Za-z_][A-Za-z0-9_]*$/.test(s);
 const quote=s=>{if(!cleanId(s))throw Error("EVENT_REMOVAL_SCHEMA_REVIEW");return '"'+s+'"';};
 const tableRows=async(db,sql,args=[])=>((await (args.length?db.prepare(sql).bind(...args):db.prepare(sql)).all()).results||[]);
@@ -167,7 +169,7 @@ function guards(info,event,whole){
  if(info.finance)guardExtras(info.extras,event.id,sql,args);
  return {sql:sql.join(" AND "),args};
 }
-export async function archiveEventRemoval(db,rec,event,info,input,actor){
+export async function archiveEventRemoval(db,rec,event,info,input,actor,{prepareOnly=false}={}){
  const scope=input?.scope;
  const single=scope&&scope!=="event";
  if(scope){
@@ -216,8 +218,10 @@ export async function archiveEventRemoval(db,rec,event,info,input,actor){
  statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+activeArchive).bind(crypto.randomUUID(),event.id,"event-removal",id,"archived",JSON.stringify({selected:[...selected],scope,order:scope==="po"||scope==="event"?info.po?.order_id:undefined}),actor,id));
  const revoke=info.links?.length&&(!partial||selected.has("menu")||selected.has("sheet"));
  if(revoke)statements.push(db.prepare("UPDATE ms_client_links SET revoked_at=CURRENT_TIMESTAMP WHERE "+liveLinks+" AND "+activeArchive).bind(event.id,id));
+ const expected=statements.map((_,i)=>revoke&&i===statements.length-1?info.links.length:i===2&&selected.has("finance")?info.extras.length:1);
+ if(prepareOnly)return {statements:checkedStatements(db,statements,expected),data,revision:rec.revision+1};
  const result=await db.batch(statements);
- if(result.some((r,i)=>r.meta?.changes!==(revoke&&i===statements.length-1?info.links.length:i===2&&selected.has("finance")?info.extras.length:1)))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
+ if(result.some((r,i)=>r.meta?.changes!==expected[i]))throw Error("EVENT_REMOVAL_PREVIEW_CHANGED");
  return {id,data,revision:rec.revision+1};
 }
 // Legacy planning numbers may repeat on different dates. Never permit an
@@ -230,7 +234,7 @@ export function restoreNumberStatus(events,event){
  if(!collisions.length)return "clear";
  return dateOK(event.date)&&collisions.every(e=>dateOK(e.date)&&e.date!==event.date)?"different-date":"blocked";
 }
-export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDateNumber=false}={}){
+export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDateNumber=false,prepareOnly=false}={}){
  const event=parse(archive.event_json),id=archive.id;
  const bin=parse(archive.venue_json).bin;
  if(bin?.version===1&&archive.removed_at+ttl<=Math.floor(Date.now()/1000))throw Error("EVENT_RESTORE_EXPIRED");
@@ -308,8 +312,10 @@ export async function restoreEventRemoval(db,rec,archive,actor,{keepDifferentDat
  if(archive.menu_archived)statements.push(db.prepare("UPDATE ms_events SET status=?,revision=revision+1,updated_at=unixepoch() WHERE id=? AND status='archived' AND revision=? AND "+restored).bind(archive.menu_status,archive.menu_id,archive.menu_revision+1,...restoreArgs));
  if(archive.po_archived)statements.push(db.prepare("UPDATE po_orders SET status=?,updated_at=unixepoch() WHERE id=? AND status='Cancelled' AND revision=? AND "+restored).bind(archive.po_status,archive.po_id,archive.po_revision,...restoreArgs));
  statements.push(db.prepare("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,?,?,?,?,? WHERE "+restored).bind(crypto.randomUUID(),event.id,"event-removal",id,"restored",JSON.stringify(numbering==="different-date"?{keptNumberAcrossDates:true}:{}),actor,...restoreArgs));
+ const expected=statements.map((_,i)=>i===2&&financial.length?financial.length:1);
+ if(prepareOnly)return {statements:checkedStatements(db,statements,expected),data,revision:rec.revision+1};
  const result=await db.batch(statements);
- if(result.some((r,i)=>r.meta?.changes!==(i===2&&financial.length?financial.length:1)))throw Error("EVENT_RESTORE_CONFLICT");
+ if(result.some((r,i)=>r.meta?.changes!==expected[i]))throw Error("EVENT_RESTORE_CONFLICT");
  return {data,revision:rec.revision+1};
 }
 
