@@ -200,3 +200,5 @@ jobs:
 
 
 # Recheck responsive navigation after browser harness adjustment.
+
+# Recheck the visible grid dialog on both viewport sizes.
