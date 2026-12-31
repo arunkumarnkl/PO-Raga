@@ -9,6 +9,7 @@ export function privateSelectionDraft(input,previous,{approved,activeCommercial,
   throw Error("DRINKS_COMMERCIAL_REVIEW_REQUIRED");
  return true;
 }
+import {alcoholLogisticsSettings} from "./alcohol-staff-logistics.mjs";
 // Brochure-derived package defaults. No guessed product IDs or procurement quantities.
 export const DEFAULT_PACKAGES=[
   {
@@ -1699,7 +1700,8 @@ export function normalizePackageMaster(input){
   const costMethod=p.costMethod??"mapped";if(!["mapped","manual"].includes(costMethod))throw Error("INVALID_PACKAGE_COST_METHOD");
   const manualCost=p.manualCost==null?null:num(p.manualCost,10000);if(costMethod==="manual"&&manualCost===null)throw Error("MANUAL_PACKAGE_COST_REQUIRED");
   if(p.mixersDefault!==undefined&&typeof p.mixersDefault!=="boolean")throw Error("INVALID_MIXER_DEFAULT");
-  return {id:key(p.id),name,type:p.type,...(p.format?{format:p.format}:{}),...(mixerUpgrades!==undefined?{mixerUpgrades}:{}),...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
+  if(p.serviceSettings!==undefined&&p.type!=="alcohol")throw Error("INVALID_ALCOHOL_STAFF_LOGISTICS");
+  return {id:key(p.id),name,type:p.type,...(p.serviceSettings!==undefined?{serviceSettings:alcoholLogisticsSettings(p.serviceSettings)}:{}),...(p.format?{format:p.format}:{}),...(mixerUpgrades!==undefined?{mixerUpgrades}:{}),...(p.mixersDefault!==undefined?{mixersDefault:p.mixersDefault}:{}),...(p.costMethod!==undefined?{costMethod}:{}),...(manualCost!==null?{manualCost}:{}),price:p.price===null&&Object.hasOwn(SERVICE_PACKAGE_MODES,p.id)?null:num(p.price,10000),duration:integer(p.duration,1440),minGuests:integer(p.minGuests,100000),enabled:p.enabled,groups,included:p.included.map(x=>str(x,160)),notes:str(p.notes||"",1000),mealAddOn:num(p.mealAddOn,10000),tableWineAddOn:num(p.tableWineAddOn,10000)};
  }),p=>p.id);
 }
 // Legacy additional-juice groups without a configured limit retain their old optional cap.
