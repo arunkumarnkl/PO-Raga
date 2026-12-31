@@ -1796,6 +1796,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
     source.canEditPortalSettings=permitted(session,"planning","edit");
     source.portalCoverAvailable=eventArtworkStorageEnabled(u.origin,env);
     if(permitted(session,"staffTiming"))source.staffing=await eventStaffingSummary(db,found,raw);else delete source.staffing;
+    source.staffLogistics=found.event.approvedDrinksPackages?.staffLogistics||null;
     source.sharedTiming=projectSharedTimings(found.event,raw);
     const timingReleased=prev?await db.prepare("SELECT 1 FROM ops_event_section_release WHERE event_id=? AND state='released' LIMIT 1").bind(found.event.id).first():null;
     source.sharedTiming.planningRevision=found.planningRevision;
