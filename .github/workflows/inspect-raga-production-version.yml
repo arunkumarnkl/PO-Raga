@@ -1,0 +1,33 @@
+name: Inspect Raga production version
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/inspect-raga-production-version.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Read production deployment metadata
+        run: |
+          node --input-type=module <<'NODE'
+          const root='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/workers/scripts/ragasaan-po-live';
+          async function read(path){
+           const r=await fetch(root+path,{headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN}});
+           const j=await r.json();if(!r.ok||!j.success)throw Error('Metadata request failed '+r.status);return j.result;
+          }
+          const d=await read('/deployments');
+          const current=d.deployments[0];
+          console.log('Current deployment',JSON.stringify({created_on:current.created_on,versions:current.versions,annotations:current.annotations}));
+          for(const v of current.versions){
+           const info=await read('/versions/'+v.version_id);
+           console.log('Version metadata',JSON.stringify({id:info.id,metadata:info.metadata&&{created_on:info.metadata.created_on,modified_on:info.metadata.modified_on,source:info.metadata.source},annotations:info.annotations}));
+          }
+          NODE
