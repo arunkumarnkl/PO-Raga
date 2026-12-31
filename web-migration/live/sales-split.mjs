@@ -99,7 +99,7 @@ main nav.portal-nav a{justify-content:center;text-align:center}
 .salesPortal input{width:100%}
 .reviewRail .privateEstimate{font-size:14px}
 @media screen and (min-width:820px){
- body.savedLayout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);grid-template-rows:auto auto minmax(0,1fr);height:100dvh;overflow:hidden}
+ body.savedLayout{display:grid;grid-template-columns:minmax(0,var(--sales-pane-width,30%)) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);height:100dvh;overflow:hidden}
  .savedLayout>header,.savedLayout>#notice{grid-column:1/-1;width:100%;max-width:none;padding:8px 16px}
  .savedLayout>#notice{grid-row:2}
  .savedLayout>main{grid-area:3/2;min-width:0;width:100%;max-width:none;margin:0;overflow:auto;background:#fffcf7;scroll-padding:14px}
