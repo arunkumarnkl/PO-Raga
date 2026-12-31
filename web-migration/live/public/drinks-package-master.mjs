@@ -9,7 +9,7 @@ export function privateSelectionDraft(input,previous,{approved,activeCommercial,
   throw Error("DRINKS_COMMERCIAL_REVIEW_REQUIRED");
  return true;
 }
-import {alcoholLogisticsSettings} from "./alcohol-staff-logistics.mjs";
+import {alcoholLogisticsSettings,alcoholChargeNotes} from "./alcohol-staff-logistics.mjs";
 // Brochure-derived package defaults. No guessed product IDs or procurement quantities.
 export const DEFAULT_PACKAGES=[
   {
@@ -1712,7 +1712,7 @@ export function effectivePackageGroup(group){
  return {...group,limit:Math.min(2,group.choices.length),optional:true};
 }
 export function packageProjection(packages,showPrices=false){
- return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault,format,mixerUpgrades})=>({id,name,type,duration,minGuests,included,notes,...(format?{format}:{}),...(showPrices&&type==="alcohol"?{mixerFormats:(mixerUpgrades||[]).map(u=>u.format)}:{}),...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup,unrestricted,serviceMinutes,servicePeriod})=>({...(serviceMinutes?{serviceMinutes}:{}),...(servicePeriod?{servicePeriod}:{}),id,name,limit,fixed,...(unrestricted===true?{unrestricted:true}:{}),...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.servicePeriod?{servicePeriod:c.servicePeriod}:{}),...(c.defaultSelected===true?{defaultSelected:true}:{}),...(Array.isArray(c.defaultSessions)?{defaultSessions:[...c.defaultSessions]}:{})}))}))}));
+ return packages.filter(p=>p.enabled).map(({id,name,type,price,duration,minGuests,groups,included,notes,mealAddOn,tableWineAddOn,mixersDefault,format,mixerUpgrades,serviceSettings,chargeNotes})=>({id,name,type,duration,minGuests,included,notes,...(type==="alcohol"?{chargeNotes:alcoholChargeNotes({type,serviceSettings,chargeNotes})}:{}),...(format?{format}:{}),...(showPrices&&type==="alcohol"?{mixerFormats:(mixerUpgrades||[]).map(u=>u.format)}:{}),...(mixersDefault!==undefined?{mixersDefault}:{}),...(showPrices?{price,mealAddOn,tableWineAddOn}:{}),groups:groups.map(effectivePackageGroup).map(({id,name,limit,fixed,optional,kind,choices,mixerGroup,unrestricted,serviceMinutes,servicePeriod})=>({...(serviceMinutes?{serviceMinutes}:{}),...(servicePeriod?{servicePeriod}:{}),id,name,limit,fixed,...(unrestricted===true?{unrestricted:true}:{}),...(mixerGroup!==undefined?{mixerGroup}:{}),...(optional===true?{optional:true}:{}),kind,choices:choices.map(c=>({label:c.label,...(c.servicePeriod?{servicePeriod:c.servicePeriod}:{}),...(c.defaultSelected===true?{defaultSelected:true}:{}),...(Array.isArray(c.defaultSessions)?{defaultSessions:[...c.defaultSessions]}:{})}))}))}));
 }
 // Master-configured mixer category; existing packages retain their stable mixer group ID.
 export const isMixerGroup=g=>g?.mixerGroup??g?.id==="mixers";
@@ -1897,7 +1897,7 @@ export function tableDrinksForSession(plans,session){
  return rows;
 }
 export function approvedPackageSummary(plan){
- return (plan?.scopes||[]).map(s=>({name:s.name,packageId:s.packageId,calculationMode:s.calculationMode||SERVICE_PACKAGE_MODES[s.packageId]||null,sessions:s.sessions,tableWine:s.tableWine,...(s.mixersRequired!==undefined?{mixersRequired:s.mixersRequired}:{}),items:(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))).map(i=>({label:i.label,group:i.group})),tableDrinks:packageTableDrinkRows(s,(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))))}));
+ return (plan?.scopes||[]).map(s=>({name:s.name,packageId:s.packageId,...(s.type==="alcohol"?{type:s.type,chargeNotes:alcoholChargeNotes({type:s.type,chargeNotes:plan.packageChargeNotes?.[s.packageId],serviceSettings:plan.staffLogistics?.settings})}:{}),calculationMode:s.calculationMode||SERVICE_PACKAGE_MODES[s.packageId]||null,sessions:s.sessions,tableWine:s.tableWine,...(s.mixersRequired!==undefined?{mixersRequired:s.mixersRequired}:{}),items:(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))).map(i=>({label:i.label,group:i.group})),tableDrinks:packageTableDrinkRows(s,(plan.items||[]).filter(i=>i.packageId===s.packageId&&i.sessions.some(x=>s.sessions.includes(x))))}));
 }
 export const packageCocktails=(plan,sessions)=>recipeAllowance(plan,sessions,"cocktails","Cocktail",plan?.serviceCocktails);
 export const packageMocktails=(plan,sessions)=>recipeAllowance(plan,sessions,"mocktails","Mocktail",plan?.serviceMocktails);
