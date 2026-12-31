@@ -44,7 +44,7 @@ import {readBook,publicBook,decide,append} from './account-book.mjs';
 import {salesPage} from './sales-page.mjs';
 // Read only approved, separately quoted drinks charges for this linked proposal.
 async function linkedDrinksLogistics(db,eventId,planningIds){
- const ids=[...new Set([eventId,...(Array.isArray(planningIds)?planningIds:[])].filter(x=>typeof x==="string"&&x.length<=64))];
+ const ids=[...new Set([eventId,...(Array.isArray(planningIds)?planningIds:[])].filter(x=>typeof x==="string"&&/^[a-z0-9][a-z0-9-]{0,63}$/i.test(x)))];
  if(!ids.length)return [];
  const row=await db.prepare("SELECT payload FROM weekly_planning_state WHERE singleton=1").first();
  const events=JSON.parse(row?.payload||"{}").events||[];
