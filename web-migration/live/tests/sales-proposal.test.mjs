@@ -7,6 +7,7 @@ const db=new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('../migrations/20261223_sales_proposals.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../migrations/20261223c_sales_studio.sql',import.meta.url),'utf8'));
 db.exec("INSERT INTO sales_profiles VALUES('s','Sales','sales@example.test','',1)");
+db.exec('CREATE TABLE weekly_planning_state (singleton INTEGER PRIMARY KEY, payload TEXT)');
 const DB={prepare(q){return {bind(...args){const s=db.prepare(q);return {first:()=>s.get(...args),all:()=>({results:s.all(...args)}),run:()=>({meta:s.run(...args)})}}}},batch:batch=>batch.map(x=>x.run())};
 const options=async()=>({venues:[{id:'v',name:'Venue'}],eventTypes:['Wedding']});
 let bookings=0;
