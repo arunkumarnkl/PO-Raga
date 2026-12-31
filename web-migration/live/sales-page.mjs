@@ -387,6 +387,7 @@ async function home(){
  if(eventId){const linked=await api('linkedBooking',{eventId});history.replaceState(null,'',location.pathname);return openCase(linked.id,eventId)}
  if(location.search&&new URLSearchParams(location.search).get('case')){const editRequested=inRaga&&location.search.includes('edit=1'),key=new URLSearchParams(location.search).get('case');history.replaceState(null,'',location.pathname);return openCase(key,editRequested?'edit':false)}
  sectionTabs('Enquiries');approvals();pipeline(main,draw);
+ if(meta.pipeline)btn(main,'Deleted items',deletedSalesPage,'sub');
  if(meta.admin){
 
   if(location.hash==='#settings'){history.replaceState(null,'',location.pathname);settingsPage();return}
@@ -402,6 +403,16 @@ async function home(){
  if(meta.sales||meta.reviewer)btn(tools,'Menu & packages',()=>openCase(r.id,true),'sub')}
  if(!rows.children.length)p(rows,'No matching enquiries.')}
  filter.addEventListener('input',draw);draw()
+}
+async function deletedSalesPage(){
+ const result=await api('deletedSales');clear();el(main,'h1','Deleted enquiries & proposals');
+ btn(main,'Back to enquiries',home,'sub');
+ p(main,'Confirmed bookings restore linked Planning events while recovery copies are available. Previous client links stay disabled.');
+ for(const r of result.rows){
+  const row=el(main,'article');el(row,'strong',r.title+' · '+r.client);
+  btn(row,'Restore',async()=>{if(!confirm('Restore this record and any linked events?'))return;await api('restoreSale',{id:r.id,rev:r.rev,confirm:true});await deletedSalesPage()},'sub')
+ }
+ if(!result.rows.length)p(main,'No deleted records.')
 }
 const bookingTotal=d=>d.packageTotal??d.lines.reduce((n,l)=>n+(l.extra?0:l.qty*l.price),0)+(d.functions||[]).reduce((n,f)=>n+(f.price||0),0);
 function functionSummary(root,d,code){
@@ -1173,6 +1184,12 @@ function renderCase(r,client,back){
  }
  
  btn(controls,'Print / save PDF',()=>print(),'sub');
+ if(!client&&!preview&&!draftFrame&&r.stage==='Confirmed'&&r.canDeleteConfirmed){
+  btn(controls,'Delete confirmed booking',async()=>{
+   if(!confirm('Move this booking and all linked Planning events to the Recycle Bin? Finance, signed documents and issued orders stay on file. Client links will be disabled. Sent orders are not cancelled.'))return;
+   await api('deleteSale',{confirm:true});await home()
+  },'sub')
+ }
  if(!preview&&!draftFrame)btn(controls,'Food tasting',()=>client?openTasting(input=>api('tasting',{input})):inRaga?parent.postMessage({ragaSales:'Food tastings',key:'s:'+id},location.origin):window.open('/api/tastings?key='+encodeURIComponent('s:'+id),'_blank','noopener'),'sub');
  languages(controls,preview);
  const intro=design.features.gallery&&d.media.map(key=>r.gallery.find(m=>m.id===key)).find(m=>m?.course==='Company intro'&&['video','youtube'].includes(m.kind));
