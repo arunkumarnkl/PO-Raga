@@ -44,3 +44,15 @@ test("Re-uploading an Event ID merges new fields without creating a duplicate",(
  const legacy=M.headerMatch(["Event Date","Venue","Co-Ordinator"]);
  assert.equal(legacy.planner,2);assert.equal(legacy.coordinator,undefined);
 });
+
+test("a booking without guest counts can be merged later without duplication",()=>{
+ const s=fixture(),r=M.reconcileImport(s,M.importRows(s,{rows:[["Event Date","Venue","Booking Reference"],["2027-01-05","North House","REF-123"]]}))[0];
+ const first=M.applyImport(s,[{...r,action:"add",incompleteConfirmed:true}],"auto",id).state;
+ assert.equal(first.events.length,1);assert.equal(first.events[0].sessions.length,0);
+ const updated=M.reconcileImport(first,M.importRows(first,{rows:[["Event Date","Venue","Booking Reference","Dinner Guests"],["2027-01-05","North House","REF-123","180"]]}))[0];
+ const match=M.duplicateCandidates(first,updated);
+ assert.equal(match.length,1);
+ const final=M.applyImport(first,[{...updated,action:"merge",target:match[0].e.id}],"auto",id).state;
+ assert.equal(final.events.length,1);assert.equal(final.events[0].id,first.events[0].id);
+ assert.equal(final.events[0].sessions.find(x=>x.name==="Dinner").pax,180);
+});
