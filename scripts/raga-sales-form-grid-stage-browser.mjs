@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {resolve} from "node:path";
+const require=createRequire(resolve(process.env.SOURCE_DIR)+"/package.json");
+const {chromium}=require("playwright");
+assert.equal(process.env.STAGING_ORIGIN,"https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev");
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.goto(process.env.STAGING_ORIGIN,{waitUntil:"domcontentloaded"});
+ const login=page.locator("#login-form");await login.waitFor({state:"visible",timeout:45000});
+ await login.locator("[name=username]").fill(process.env.STAGE_USERNAME);
+ await login.locator("[name=password]").fill(process.env.STAGE_PASSWORD);
+ await login.locator("button[type=submit]").click();
+ await page.locator("#raga-hub").waitFor({state:"visible",timeout:45000});
+ await page.goto(process.env.STAGING_ORIGIN+"/api/sales",{waitUntil:"domcontentloaded"});
+ await page.getByRole("button",{name:"+ New enquiry",exact:true}).click({timeout:45000});
+ const hide=page.getByRole("button",{name:"Hide live proposal",exact:true});await hide.waitFor();
+ await hide.click();assert.equal(await page.locator(".livePane").isVisible(),false);
+ assert.equal(await page.locator("body").evaluate(n=>n.classList.contains("inputsOnly")),true);
+ assert.equal(await page.locator(".sales-field-guide-slot").isVisible(),false);
+ assert.equal(await page.getByLabel("About Ragasaan & welcome",{exact:true}).count(),0);
+ await page.getByRole("button",{name:"Form layout",exact:true}).click();
+ await page.getByRole("dialog",{name:"",exact:false}).waitFor();
+ assert.ok(await page.getByLabel("Form section").count());
+ await page.getByRole("button",{name:"Close",exact:true}).click();
+ const session=page.locator(".sales-session-fields").first();
+ assert.equal(await session.evaluate(n=>getComputedStyle(n).flexWrap),"nowrap");
+ await page.getByText("Venue preference & location",{exact:true}).click();
+ assert.equal(await page.getByLabel("Preferred venue",{exact:true}).evaluate(n=>n.tagName),"SELECT");
+ await page.getByRole("button",{name:"Show live proposal",exact:true}).click();
+ assert.equal(await page.locator("body").evaluate(n=>n.classList.contains("inputsOnly")),false);
+ console.log("Proposal grid, venue selector, hidden guide and live preview toggle passed on mobile");
+}finally{await browser.close();}
