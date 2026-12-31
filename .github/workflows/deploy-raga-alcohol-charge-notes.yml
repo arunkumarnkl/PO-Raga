@@ -14,7 +14,7 @@ concurrency:
   group: ragasaan-po-verified-release
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: 7cb62b4a8ebbd1e534283ed1850cd49b67111c64
+  CANDIDATE_SHA: feeade7854d76b03b69eebdaf217197b53a7382c
   SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
   STAGE_BEFORE_PATH: /tmp/raga-stage-before.json
   RECEIPT_PATH: /tmp/raga-alcohol-charge-notes-stage-receipt.json
