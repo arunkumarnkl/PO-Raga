@@ -993,7 +993,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   quoteCard.append(make("h4","Commercial classification & quotation"),make("p","Contract = included in the existing agreement. New add-on = an additional client charge. Complimentary = no extra charge. Review all selected packages and wine service before saving the quotation."),pricingStatus,reviewPricingLink,quoteHost);
   settings.append(quoteCard,sharing);
   const quoteButton=button("Review & classify pricing");quoteButton.setAttribute("data-dp-review-pricing","");quoteButton.classList.add("dp-pricing-review-button");reviewPricingLink.onclick=()=>quoteButton.click();
-  const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
+  const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),customRecipes:collectCustom(),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,...extra});
   const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
   const optionalServices=make("details");optionalServices.className="dp-workflow-card";optionalServices.append(make("summary","Optional alcohol service & premium mixer formats"));optionalServices.open=!!(draft.alcoholService||event.mixerUpgrade);settings.append(optionalServices);
   const mixerPanel=make("fieldset"),mixerFields=make("div"),mixerResult=make("div");
@@ -1108,9 +1108,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      const packageDiscount=discountControl("Package",item.savedTerms?.discount),wineDiscount=wine?discountControl("Wine",item.savedTerms?.wine?.discount):null;
      const discountCell=cell(tr,"td",packageDiscount.box);if(wineDiscount)discountCell.append(wineDiscount.box);
      const vatCell=cell(tr,"td",vat);vatCell.append(rate);
-     const alcoholChoice=collect().alcohol,alcoholPackage=master.packages.find(p=>p.id===alcoholChoice?.packageId);
-     const cocktailCount=draft.alcoholService?.cocktailMax??(alcoholPackage?.groups||[]).filter(g=>g.kind==="recipe"&&/cocktail/i.test(g.name)&&!/mocktail/i.test(g.name)).reduce((n,g)=>n+(alcoholChoice?.selected?.[g.id]?.length||0),0);
-     const logistics=item.type==="alcohol"?mountAlcoholLogisticsControls(logisticsFields,item,cocktailCount):null;
+     const logistics=item.type==="alcohol"?mountAlcoholLogisticsControls(logisticsFields,item):null;
      const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross,packageDiscount,wineDiscount,logistics});
     }
     quoteHost.append(tableWrap,logisticsFields);const total=make("p"),calculate=make("button","Calculate quotation preview");calculate.type="button";total.setAttribute("role","status");quoteHost.append(calculate,total);

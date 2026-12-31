@@ -8,7 +8,30 @@ export function commercialScopeMatchesPlan(scope,planScope){
 
 // Owner-approved: shared evening alcohol and soft/mixer services each use
 // one commercial identity, maximum PAX and a reasoned authorised override.
-export function commercialQuoteScopes(selection,packages,sessions){
+// A choice allowance is not a service quantity. Count only selected cocktail
+// recipes (including event-specific cocktails), never mocktails or a maximum.
+export function selectedCocktailCounts(choice,pkg,sessions,{alcoholService,customRecipes=[]}={}){
+ const custom=customRecipes.filter(r=>r.type==="Cocktail");
+ const actual=new Set();
+ if(alcoholService){
+  for(const id of alcoholService.cocktails||[])actual.add("master:"+id);
+ }else{
+  for(const g of pkg.groups||[]){
+   const label=g.id+" "+g.name;
+   if(g.kind!=="recipe"||!/cocktails?/i.test(label)||/mocktails?/i.test(label))continue;
+   const labels=g.fixed?(g.choices||[]).map(c=>c.label):choice.selected?.[g.id]||[];
+   for(const name of labels){
+    const recipe=(g.choices||[]).find(c=>c.label===name);
+    actual.add("master:"+(recipe?.ref||name));
+   }
+  }
+ }
+ for(const r of custom)actual.add("custom:"+(r.id||r.name));
+ const allowed=alcoholService?new Set([...(alcoholService.sharedSessions||[]),...(alcoholService.earlyExceptions||[])]):null;
+ return Object.fromEntries(sessions.map(({name})=>[name,
+  (!allowed||allowed.has(name))&&(choice.recipeService!=="reception"||name==="Reception")?actual.size:0]));
+}
+export function commercialQuoteScopes(selection,packages,sessions,actualChoices){
  const scopes=[];
  const add=(choice,type,covered,slot=type==="alcohol"?"shared":covered[0]?.name)=>{
   const p=packages.find(x=>x.id===choice.packageId&&x.type===type&&x.enabled!==false);
@@ -17,7 +40,7 @@ export function commercialQuoteScopes(selection,packages,sessions){
   if(covered.some(s=>!Number.isSafeInteger(s.pax)||s.pax<0))throw Error("INVALID_DRINKS_COMMERCIAL_PAX");
   const pax=Math.max(...covered.map(s=>s.pax));
   const dinner=covered.find(s=>s.name==="Dinner");
-  scopes.push({type,slot,packageId:p.id,name:p.name,...(type==="alcohol"?{serviceSettings:alcoholLogisticsSettings(p.serviceSettings||{})}:{}),sessions:covered.map(s=>({name:s.name,pax:s.pax})),pax,paxReview:new Set(covered.map(s=>s.pax)).size>1,ratePence:p.price==null?null:Math.round(p.price*100),wineRatePence:type==="alcohol"&&choice.tableWine?Math.round((p.tableWineAddOn||0)*100):null,winePax:dinner?.pax??pax});
+  scopes.push({type,slot,packageId:p.id,name:p.name,...(type==="alcohol"?{serviceSettings:alcoholLogisticsSettings(p.serviceSettings||{}),...(actualChoices?{cocktailCounts:selectedCocktailCounts(choice,p,covered,actualChoices)}:{})}:{}),sessions:covered.map(s=>({name:s.name,pax:s.pax})),pax,paxReview:new Set(covered.map(s=>s.pax)).size>1,ratePence:p.price==null?null:Math.round(p.price*100),wineRatePence:type==="alcohol"&&choice.tableWine?Math.round((p.tableWineAddOn||0)*100):null,winePax:dinner?.pax??pax});
  };
  const isEvening=s=>s.name==="Reception"||s.name==="Dinner";
  const shared=sharedSoftCommercialScope(selection,sessions);
@@ -44,7 +67,10 @@ export function commercialQuoteTerms(scope,input,previous=null){
   baseline=priorTerms.classification==="contract"?priorTerms.ratePence:baseline;
  }
  if(scope.wineRatePence!=null&&!["contract","add-on","complimentary"].includes(input.wineClassification))throw Error("DRINKS_WINE_CLASSIFICATION_REQUIRED");
- const serviceInput=Object.hasOwn(input,"services")?input.services:alcoholLogisticsInput(priorTerms?.services);
+ let serviceInput=Object.hasOwn(input,"services")?input.services:alcoholLogisticsInput(priorTerms?.services);
+ // Only the new/reviewed quote uses current selections; already signed and
+ // stored terms are not recalculated outside the existing approval workflow.
+ if(serviceInput&&scope.cocktailCounts&&Array.isArray(serviceInput.sessions))serviceInput={...serviceInput,sessions:serviceInput.sessions.map(row=>({...row,cocktails:Object.hasOwn(scope.cocktailCounts,row.name)?scope.cocktailCounts[row.name]:row.cocktails}))};
  if(serviceInput&&scope.type!=="alcohol")throw Error("INVALID_ALCOHOL_STAFF_LOGISTICS");
  const services=serviceInput?alcoholLogisticsQuote(scope.serviceSettings,serviceInput,scope.sessions,input.vatBasisPoints):null;
  const terms={...(services?{services}:{}),classification:input.classification,pax,ratePence:rate??0,vatBasis:input.vatBasis,vatBasisPoints:input.vatBasisPoints,discount:Object.hasOwn(input,"discount")?input.discount:priorTerms?.discount??null,upgradeBaselinePence:baseline,wine:scope.wineRatePence==null?null:{classification:input.wineClassification,ratePence:scope.wineRatePence,pax:scope.winePax,discount:Object.hasOwn(input,"wineDiscount")?input.wineDiscount:priorTerms?.wine?.discount??null}};

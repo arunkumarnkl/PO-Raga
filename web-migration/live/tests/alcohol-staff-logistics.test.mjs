@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {alcoholLogisticsSettings,alcoholLogisticsQuote,alcoholLogisticsInput} from "../public/alcohol-staff-logistics.mjs";
+import {mountAlcoholLogisticsControls} from "../public/alcohol-logistics-ui.mjs";
 import {commercialQuoteScopes,commercialQuoteTerms} from "../drinks-commercial-quote.mjs";
 import {buildCommercialPayload} from "../drinks-commercial-service.mjs";
 import {projectCommercialQuoteRow} from "../drinks-commercial-client.mjs";
@@ -41,4 +42,57 @@ test("approved commercial totals and Finance include the same separate service l
  assert.equal(client.grossPence,finance.grossPence);
  assert.equal(client.services.reduce((n,l)=>n+l.grossPence,0),service);
  assert.equal(finance.services.reduce((n,l)=>n+l.grossPence,0),service);
+});
+
+test("actual selected cocktail varieties replace a stale maximum on preview and save",()=>{
+ const sessions=[session("Reception",200)];
+ const packages=[{id:"gold",name:"Gold",type:"alcohol",enabled:true,price:10,groups:[
+  {id:"cocktails",name:"Cocktails",kind:"recipe",limit:3,choices:[{label:"Mojito"},{label:"Martini"},{label:"Daiquiri"}]},
+  {id:"mocktails",name:"Mocktails",kind:"recipe",choices:[{label:"Virgin Mojito"}]}
+ ]}];
+ const selection={alcohol:{packageId:"gold",selected:{cocktails:["Mojito"],mocktails:["Virgin Mojito"]}},soft:[]};
+ const terms={classification:"add-on",vatBasis:"inclusive",vatBasisPoints:2000};
+ const [scope]=commercialQuoteScopes(selection,packages,sessions,{});
+ assert.deepEqual(scope.cocktailCounts,{Reception:1});
+ for(const [minutes,mix,gross] of [[179,0,45000],[180,1,85000]]){
+  const quote=commercialQuoteTerms(scope,{...terms,services:{transport:false,sessions:[input("Reception",{cocktails:3,minutes})]}}).services;
+  assert.equal(quote.sessions[0].cocktails,1);
+  assert.equal(quote.sessions[0].mix,mix);
+  assert.equal(quote.grossPence,gross);
+  assert.equal(quote.lines.filter(x=>x.label==="Mixologist").reduce((n,x)=>n+x.grossPence,0),mix*40000);
+ }
+});
+test("actual service picks, custom cocktails and per-session scope; no limit charged",()=>{
+ const sessions=[session("Reception",200),session("Dinner",200)];
+ const packages=[{id:"gold",name:"Gold",type:"alcohol",enabled:true,price:10,groups:[]}];
+ const selection={alcohol:{packageId:"gold",selected:{},recipeService:"reception"},soft:[]};
+ const policy={cocktailMax:3,cocktails:["one"],mocktailMax:3,mocktails:["mocktail"],sharedSessions:["Reception","Dinner"],earlyExceptions:[]};
+ const [scope]=commercialQuoteScopes(selection,packages,sessions,{alcoholService:policy,customRecipes:[{id:"custom1",type:"Cocktail"},{id:"custom2",type:"Mocktail"}]});
+ assert.deepEqual(scope.cocktailCounts,{Reception:2,Dinner:0});
+ const terms={classification:"add-on",vatBasis:"inclusive",vatBasisPoints:2000,services:{transport:false,sessions:[input("Reception",{cocktails:3,minutes:180,mixologists:1}),input("Dinner",{cocktails:3,minutes:180})]}};
+ const quote=commercialQuoteTerms(scope,terms).services;
+ assert.deepEqual(quote.sessions.map(s=>[s.cocktails,s.suggestedMix,s.mix]),[[2,2,1],[0,0,0]]);
+ const [empty]=commercialQuoteScopes(selection,packages,sessions,{alcoholService:{...policy,cocktails:[]}});
+ assert.deepEqual(empty.cocktailCounts,{Reception:0,Dinner:0});
+ assert.equal(commercialQuoteTerms(empty,{...terms,services:{transport:false,sessions:[input("Reception",{cocktails:3,minutes:180}),input("Dinner",{cocktails:3,minutes:180})]}}).services.lines.some(l=>l.label==="Mixologist"),false);
+});
+
+test("quote controls display the server's actual count and update the 3-hour suggestion",()=>{
+ class Element{
+  constructor(tag,doc){this.tagName=tag;this.ownerDocument=doc;this.children=[];this._value="";this.listeners={};}
+  append(n){n.parentElement=this;this.children.push(n);}
+  set value(v){this._value=String(v??"");}get value(){return this._value;}
+  addEventListener(name,fn){this.listeners[name]=fn;}
+  reportValidity(){return true;}
+ }
+ const doc={createElement:tag=>new Element(tag,doc)},host=doc.createElement("div");
+ const controls=mountAlcoholLogisticsControls(host,{name:"Gold",sessions:[session("Reception",200)],cocktailCounts:{Reception:1},savedTerms:{services:{transport:false,sessions:[input("Reception",{cocktails:3,minutes:180})]}}});
+ const all=n=>[n,...n.children.flatMap(all)],find=label=>all(host).find(n=>n.tagName==="input"&&n.parentElement.textContent===label);
+ const cocktails=find("Cocktail varieties"),minutes=find("Cocktail service minutes");
+ assert.equal(cocktails.value,"1");assert.equal(cocktails.readOnly,true);
+ for(const [duration,count] of [[179,0],[180,1]]){
+  minutes.value=duration;minutes.parentElement.parentElement.listeners.input();
+  assert.ok(all(host).some(n=>n.textContent==="Suggested · 2 bar staff · "+count+" mixologists · 0 wine waiters"));
+  const row=controls.read().sessions[0];assert.equal(row.cocktails,1);assert.equal(row.minutes,duration);
+ }
 });

@@ -20,17 +20,20 @@ export function mountAlcoholLogisticsSettings(parent,p,changed){
  note.onchange=()=>{p.serviceSettings??=alcoholLogisticsSettings({});p.serviceSettings.sessionNote=note.value;changed();};
  node(box,"p","The 8-hour limit is a note only. Rates already include markup and tax.");
 }
-export function mountAlcoholLogisticsControls(parent,item,cocktailCount=0){
+export function mountAlcoholLogisticsControls(parent,item){
  const box=node(parent,"details");box.className="dp-workflow-card";box.open=true;
  node(box,"summary","Alcohol staffing & logistics · "+item.name);
  const saved=item.savedTerms?.services,initial=alcoholLogisticsInput(saved);
  const enabled=field(box,"Include additional staffing and logistics",!!saved||!item.savedTerms,"checkbox");
- node(box,"p","Selling rates include markup and VAT. Transport is charged once per event. Confirm cocktail service duration and table counts.");
+ node(box,"p","Selling rates include markup and VAT. Transport is charged once per event. Cocktail varieties are taken from your selected cocktails. Confirm service duration and table counts.");
  const body=node(box,"div"),transport=field(body,"Transport · one per event",initial?.transport??true,"checkbox"),rows=[];
  const settings=alcoholLogisticsSettings(item.serviceSettings||{});
  for(const session of item.sessions){
   const old=initial?.sessions.find(s=>s.name===session.name),group=node(body,"fieldset");node(group,"legend",session.name+" · "+session.pax+" PAX");
-  const cocktails=field(group,"Cocktail varieties",old?.cocktails??cocktailCount,"number",100);
+  const count=item.cocktailCounts?.[session.name];
+  if(!Number.isSafeInteger(count)||count<0)throw Error("Refresh the quotation to calculate selected cocktail varieties.");
+  const cocktails=field(group,"Cocktail varieties",count,"number",100);cocktails.readOnly=true;
+  if(old&&old.cocktails!==count)node(group,"small","Selected cocktail count changed from "+old.cocktails+" to "+count+". Review any saved mixologist override before saving.");
   const minutes=field(group,"Cocktail service minutes",old?.minutes??"","number",1440);
   const tables=field(group,"Tables",old?.tables??0,"number",10000);
   const bar=field(group,"Bar staff override (blank = suggested)",old?.barStaff??"","number",1000);

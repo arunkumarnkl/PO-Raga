@@ -263,7 +263,9 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    // Read-only; existing save/approval paths are unchanged until atomic writes are integrated.
    const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
    const overrides=normalizeEventPackagePrices(input.priceOverrides||[],selection,packages);
-   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,overrides),event.sessions);
+   const customRecipes=normalizeEventRecipes(input.customRecipes??savedDraft?.customRecipes??event.approvedDrinksPackages?.customRecipes??[],options.recipeProducts,options.recipes);
+   const alcoholService=resolveDraftAlcoholService({input:input.alcoholService,previous:savedDraft?.alcoholService??event.approvedDrinksPackages?.alcoholService,context:{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!selection.alcohol},planner:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)});
+   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,overrides),event.sessions,{alcoholService,customRecipes});
    const records=await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all();
    const rows=scopes.map(scope=>{
     assertSharedSoftTransition(scope,records.results||[]);
@@ -469,7 +471,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   let commercialWrite;
   if(input.commercial!==undefined){
    if(input.receiptId||input.sessionSave!==undefined||access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
-   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions);
+   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions,{alcoholService,customRecipes});
    const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
    const legacyExtras=(await db.prepare("SELECT id FROM ops_finance_extras e WHERE e.event_id=? AND e.category IN ('Drinks','Package Upgrade') AND e.client_status<>'Rejected' AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id) AND NOT EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft m WHERE m.finance_extra_id=e.id)").bind(eventId).all()).results||[];
    commercialWrite=prepareCommercialDraft({event,scopes,inputs:input.commercial,records,legacyExtras,actor:{id:session.id,role:access.role,plannerDiscountAuthorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},planningRevision:row.revision,draftRevision:(current?.revision||0)+1});
