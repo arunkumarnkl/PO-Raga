@@ -65,3 +65,39 @@ test("confirmed booking and multiple functions are recycled and restored togethe
  assert.equal(f.state().data.events.length,2);
  assert.equal(f.sqlite.prepare("SELECT stage FROM sales_cases").get().stage,"Confirmed");
 });
+
+test("missing Planning links do not block confirmed booking recycling or resurrect unrelated events",async()=>{
+ const f=fixture(),admin={role:"Admin"};
+ f.sqlite.exec("CREATE TABLE sales_cases(id TEXT PRIMARY KEY,event_id TEXT,stage TEXT,rev INTEGER,updated TEXT,invitation TEXT,expires TEXT,data TEXT)");
+ const row={id:"s1",event_id:"e1",stage:"Confirmed",rev:4,data:JSON.stringify({signature:{revision:2},planningIds:["e1","e2"]})};
+ f.sqlite.prepare("INSERT INTO sales_cases VALUES(?,?,?,?,?,?,?,?)").run(row.id,row.event_id,row.stage,row.rev,"now","link","expiry",row.data);
+ f.sqlite.exec("INSERT INTO ms_events VALUES('orphan-menu','e2','draft',1,'{}',0); INSERT INTO ms_client_links VALUES('old-link','orphan-menu',NULL)");
+ const ops=await changeConfirmedSale(f.db,row,"actor",admin);
+ f.sqlite.exec("UPDATE weekly_planning_state SET revision=revision+1");
+ await assert.rejects(f.db.batch([...ops,...confirmedSaleUpdate(f.db,row,false,"now")]));
+ assert.equal(f.sqlite.prepare("SELECT revoked_at FROM ms_client_links WHERE id='old-link'").get().revoked_at,null);
+ f.sqlite.exec("UPDATE weekly_planning_state SET revision=revision-1");
+ await f.db.batch([...ops,...confirmedSaleUpdate(f.db,row,false,"now")]);
+ const deleted=f.sqlite.prepare("SELECT * FROM sales_cases").get();
+ assert.deepEqual(JSON.parse(deleted.data).confirmedRemoval,{version:1,removedIds:["e1"],missingIds:["e2"]});
+ assert.equal(f.state().data.events.length,0);
+ assert.ok(f.sqlite.prepare("SELECT revoked_at FROM ms_client_links WHERE id='old-link'").get().revoked_at);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM ops_event_removal_archive WHERE event_id='e2'").get().n,0);
+ const back=await changeConfirmedSale(f.db,deleted,"actor",admin,{restore:true});
+ await f.db.batch([...back,...confirmedSaleUpdate(f.db,deleted,true,"later")]);
+ assert.deepEqual(f.state().data.events.map(e=>e.id),["e1"]);
+ assert.ok(f.sqlite.prepare("SELECT revoked_at FROM ms_client_links WHERE id='old-link'").get().revoked_at);
+});
+test("all missing Planning links can be recycled and restored without creating events",async()=>{
+ const f=fixture(),admin={role:"Admin"};
+ f.sqlite.exec("CREATE TABLE sales_cases(id TEXT PRIMARY KEY,event_id TEXT,stage TEXT,rev INTEGER,updated TEXT,invitation TEXT,expires TEXT,data TEXT)");
+ const state=f.state();state.data.events=[];
+ f.sqlite.prepare("UPDATE weekly_planning_state SET payload=?").run(JSON.stringify(state.data));
+ const row={id:"s1",event_id:"e1",stage:"Confirmed",rev:4,data:JSON.stringify({planningIds:["e1"]})};
+ f.sqlite.prepare("INSERT INTO sales_cases VALUES(?,?,?,?,?,?,?,?)").run(row.id,row.event_id,row.stage,row.rev,"now","link","expiry",row.data);
+ await f.db.batch([...await changeConfirmedSale(f.db,row,"actor",admin),...confirmedSaleUpdate(f.db,row,false,"now")]);
+ const deleted=f.sqlite.prepare("SELECT * FROM sales_cases").get();
+ await f.db.batch([...await changeConfirmedSale(f.db,deleted,"actor",admin,{restore:true}),...confirmedSaleUpdate(f.db,deleted,true,"later")]);
+ assert.equal(f.state().data.events.length,0);
+ assert.equal(f.sqlite.prepare("SELECT stage FROM sales_cases").get().stage,"Confirmed");
+});
