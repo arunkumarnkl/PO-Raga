@@ -22,7 +22,8 @@ try{
   const master=await import("/drinks-package-master.mjs"),cards=await import("/drinks-package-ui.mjs");
   const pkg={id:"test",name:"Gold",type:"alcohol",enabled:true,groups:[],serviceSettings:{mixologistRate:45000}};
   const projected=master.packageProjection([pkg])[0],card=cards.drinksCard(document,projected,{});
-  return {bar:q.sessions[0].bar,mix:q.sessions[0].mix,wine:q.sessions[0].suggestedWine,gross:q.grossPence,ui:ui.ok,notes:card.textContent.includes("£450 per person per session")&&card.textContent.includes("Additional applicable charges")};
+  const picker=document.createElement("div");cards.renderPackagePicker(picker,{packages:[projected],sessions:["Dinner"]},{alcohol:{packageId:"test",selected:{}}});
+  return {bar:q.sessions[0].bar,mix:q.sessions[0].mix,wine:q.sessions[0].suggestedWine,gross:q.grossPence,ui:ui.ok,notes:card.textContent.includes("£450 per person per session")&&card.textContent.includes("Additional applicable charges")&&picker.textContent.includes("£450 per person per session")};
  });
  assert.deepEqual(result,{bar:2,mix:2,wine:3,gross:260000,ui:true,notes:true});
  console.log("Alcohol logistics mobile login, embedded modules and selling calculations passed");
