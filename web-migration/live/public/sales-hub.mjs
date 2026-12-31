@@ -103,7 +103,7 @@ export function installSales({call,profile,show,root}){
   if(page!==last){q='';filter='';last=page}
   sidePage=page;show(page);sync();group.classList.remove('folded');heading.textContent='Sales & CRM  ▾';
 
-  root.replaceChildren();frame=null;root.classList.toggle('shEmbedded',!!opts.path||page==='Food tastings');
+  root.replaceChildren();frame=null;root.classList.toggle('shEmbedded',!!opts.path);
   const top=add(root,'div','','shTop'),tabs=add(root,'div','','shTabs');
   add(top,'h2',page);
   sidePage=page;drawSide();
