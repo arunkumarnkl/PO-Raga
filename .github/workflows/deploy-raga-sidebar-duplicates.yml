@@ -201,3 +201,5 @@ jobs:
 # Recheck the visible grid dialog on both viewport sizes.
 
 # Recheck corrected section navigation.
+
+# Recheck sidebar transition diagnostics.
