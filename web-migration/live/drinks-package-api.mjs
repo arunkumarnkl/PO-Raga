@@ -1,3 +1,4 @@
+import {alcoholChargeNotes} from "./public/alcohol-staff-logistics.mjs";
 import {refreshUncommittedDrinksDraft} from "./drinks-private-refresh.mjs";
 import {customSoftBases,createEventSoftOffer,customSoftDraft,eventPackageOptions,eventSoftDefinition,customSoftSelected,assertCustomSoftSelection,customSoftPriceReviewKey} from "./event-custom-soft.mjs";
 import {createEventAlcoholOffer,customAlcoholDraft,customAlcoholSelected,assertCustomAlcoholRecipeLimits,customAlcoholPriceReviewKey,customAlcoholBases} from "./event-custom-alcohol.mjs";
@@ -407,7 +408,8 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     preparePremiumMixerProcurement({quote,policy:linked.plan,masters,input:{},categoryLabel,packFactor,purchaseUnit});
    }else if(event.approvedDrinksPackages?.mixerActivation)return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
    const logistics=managed?draft.commercialWrite.rows.find(r=>r.type==="alcohol")?.payload?.terms?.services:null;
-   const snapshot={...linked.plan,...(logistics?{staffLogistics:logistics}:{}),missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision,...(mixerActivation?{mixerActivation}:{})};
+   const packageChargeNotes=Object.fromEntries(linked.plan.scopes.filter(s=>s.type==="alcohol").map(s=>[s.packageId,alcoholChargeNotes(packages.find(p=>p.id===s.packageId))]));
+   const snapshot={...linked.plan,packageChargeNotes,...(logistics?{staffLogistics:logistics}:{}),missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision,...(mixerActivation?{mixerActivation}:{})};
    const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
    target.approvedDrinksPackages=snapshot;
    if(linked.application)target.appliedDrinksExtras=linked.history;
