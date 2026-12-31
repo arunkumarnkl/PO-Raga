@@ -13,7 +13,16 @@ export function buildCommercialPayload(terms,labels,financeIds,reason){
  const normalized={...(services?{services}:{}),pax:terms.pax,ratePence:terms.ratePence,classification:terms.classification,vatBasis:terms.vatBasis,vatBasisPoints:terms.vatBasisPoints,upgradeBaselinePence:terms.upgradeBaselinePence??0,discount:cleanDiscount(terms.discount),wine:terms.wine==null?null:{classification:terms.wine.classification,ratePence:terms.wine.ratePence,...(terms.wine.pax!=null?{pax:terms.wine.pax}:{}),discount:cleanDiscount(terms.wine.discount)}};
  if(![0,500,2000].includes(normalized.vatBasisPoints))invalid();
  const amounts=calculateDrinksCharge(normalized);
- if(services){amounts.services=services;for(const k of ["netPence","vatPence","grossPence"])amounts[k]+=services[k];}
+ if(services){
+  amounts.services=services;
+  if(services.mode==="event-wide"){
+   // One Finance extra/receivable with the existing stable package identity.
+   // The service breakdown is explanatory; do not add it twice.
+   if(normalized.classification!=="add-on"||normalized.discount||normalized.wine||normalized.ratePence!==0||normalized.vatBasis!=="inclusive")invalid();
+   amounts.package={classification:"add-on",pax:1,ratePence:services.grossPence,subtotalPence:services.grossPence,discountPence:0,netPence:services.netPence,vatPence:services.vatPence,grossPence:services.grossPence};
+   for(const k of ["netPence","vatPence","grossPence"])amounts[k]=services[k];
+  }else for(const k of ["netPence","vatPence","grossPence"])amounts[k]+=services[k];
+ }
  return {projectionVersion:1,terms:normalized,labels:{package:cleanText(labels.package,180),wine:cleanText(labels.wine,180)},financeIds,amounts,reason:reason||""};
 }
 export async function readCommercialScope(db,eventId,type,slot){

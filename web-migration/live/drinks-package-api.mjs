@@ -1,4 +1,4 @@
-import {alcoholChargeNotes} from "./public/alcohol-staff-logistics.mjs";
+import {alcoholChargeNotes,eventBarSettings,BAR_LOGISTICS_SLOT,barLogisticsSessions} from "./public/alcohol-staff-logistics.mjs";
 import {refreshUncommittedDrinksDraft} from "./drinks-private-refresh.mjs";
 import {customSoftBases,createEventSoftOffer,customSoftDraft,eventPackageOptions,eventSoftDefinition,customSoftSelected,assertCustomSoftSelection,customSoftPriceReviewKey} from "./event-custom-soft.mjs";
 import {createEventAlcoholOffer,customAlcoholDraft,customAlcoholSelected,assertCustomAlcoholRecipeLimits,customAlcoholPriceReviewKey,customAlcoholBases} from "./event-custom-alcohol.mjs";
@@ -8,7 +8,7 @@ import {inheritPackageChoices} from "./package-inheritance.mjs";
 import {DEFAULT_PACKAGES,normalizePackageMaster,packageProjection,mergePackageSession,normalizePackageRequest,buildApprovedPackagePlan,withServicePackages,eventPackageRows,legacyPackageDraft,normalizeEventPackagePrices,applyEventPackagePrices,privateSelectionDraft} from "./public/drinks-package-master.mjs";
 import {can} from "./public/permissions.mjs";
 import {linkDrinksExtra} from "./drinks-extra-link.mjs";
-import {commercialQuoteScopes,previewCommercialQuote,commercialScopeMatchesPlan} from "./drinks-commercial-quote.mjs";
+import {commercialQuoteScopes,previewCommercialQuote,commercialScopeMatchesPlan,eventWideBarAllowed} from "./drinks-commercial-quote.mjs";
 import {assertSharedSoftTransition,SHARED_SOFT_PACKAGE} from "./drinks-shared-soft-scope.mjs";
 import {prepareCommercialDraft} from "./drinks-commercial-draft.mjs";
 import {clientCommercialQuote,receiptCommercialQuote} from "./drinks-commercial-client.mjs";
@@ -103,7 +103,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   if(path==="/api/drinks-packages"){
    if(method==="GET"){
     const options=await packageOptions(db);
-    const expanded=addRecipeChoices(structuredClone(master.packages),options),packages=admin?expanded:packageProjection(expanded,editor);
+    const expanded=addRecipeChoices(structuredClone(master.packages),options),packages=admin?expanded.map(p=>({...p,chargeNotes:alcoholChargeNotes({...p,eventBarSettings:eventBarSettings(expanded)})})):packageProjection(expanded,editor);
     return json({ok:true,packages,revision:master.revision,canEdit:admin,canSelect:editor,...(access.role==="Planner"&&editor?{customAlcoholBases:customAlcoholBases(expanded,options),customSoftBases:customSoftBases(expanded,options)}:{}),options:admin||editor?options:{products:[],recipes:poReader?options.recipes:[],recipeProducts:poReader?options.recipeProducts:[],softPackageInclusions:Object.fromEntries(packages.filter(p=>p.enabled!==false&&p.type==="soft").map(p=>[p.id,options.softPackageInclusions[p.id]]))},requests:editor?requestItems(options):[]});
    }
    if(method!=="POST"||!admin)return fail("ROLE_FORBIDDEN",403);
@@ -264,8 +264,11 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    // Read-only; existing save/approval paths are unchanged until atomic writes are integrated.
    const selection=normalizePackageRequest(input.selection,packages,event.sessions.map(s=>s.name),requestItems(options));
    const overrides=normalizeEventPackagePrices(input.priceOverrides||[],selection,packages);
-   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,overrides),event.sessions);
    const records=await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all();
+   const customRecipes=normalizeEventRecipes(input.customRecipes??savedDraft?.customRecipes??event.approvedDrinksPackages?.customRecipes??[],options.recipeProducts,options.recipes);
+   const alcoholService=resolveDraftAlcoholService({input:input.alcoholService,previous:savedDraft?.alcoholService??event.approvedDrinksPackages?.alcoholService,context:{sessions:event.sessions,products:options.recipeProducts,recipes:options.recipes,customRecipes,alcoholPackage:!!selection.alcohol},planner:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)});
+   const existing=records.results||[],eventWide=eventWideBarAllowed(existing)&&(!event.approvedDrinksPackages||existing.some(r=>r.scope_slot===BAR_LOGISTICS_SLOT));
+   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,overrides),event.sessions,{alcoholService,customRecipes,eventWide,calc:event.calc||{},barCocktailMode:event.barCocktailMode});
    const rows=scopes.map(scope=>{
     assertSharedSoftTransition(scope,records.results||[]);
     const old=(records.results||[]).find(x=>x.scope_type===scope.type&&x.scope_slot===scope.slot);
@@ -273,7 +276,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     const historic=event.approvedDrinksPackages?.scopes?.find(x=>commercialScopeMatchesPlan(scope,x));
     const terms=input.commercial?.find(x=>x.type===scope.type&&x.slot===scope.slot);
     const upgradeReview=!!(historic&&historic.packageId!==scope.packageId&&!prior);
-    return {...scope,revision:old?.revision||0,classification:old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,savedTerms:prior?.terms||null,savedPaxOverride:prior?.paxOverride??null,savedReason:prior?.reason||"",upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
+    return {...scope,revision:old?.revision||0,classification:scope.eventBar?"add-on":old?.classification||null,wineClassification:prior?.terms?.wine?.classification||null,savedTerms:prior?.terms||null,savedPaxOverride:prior?.paxOverride??null,savedReason:prior?.reason||"",upgradeReview,...(terms?{quote:upgradeReview&&terms.classification==="add-on"?null:previewCommercialQuote(scope,terms,prior)}:{})};
    });
    return json({ok:true,rows,previewOnly:true});
   }
@@ -298,6 +301,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(draft.commercialWrite?.version!==1||draft.masterRevision!==master.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
    const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
    const target=records.find(r=>r.id===input.commercialId);
+   if(target?.scope_slot===BAR_LOGISTICS_SLOT)return fail("BAR_SERVICE_CANCELLATION_REVIEW_REQUIRED",409);
    if(!target||target.revision!==input.expectedCommercialRevision||target.status!=="Provisional")return fail("DRINKS_CONFIRMED_CANCELLATION_REQUIRES_FINANCE",409);
    if(event.approvedDrinksPackages?.scopes?.some(s=>s.type===target.scope_type&&(target.scope_type==="alcohol"||(target.scope_slot==="shared"?s.sessions.some(n=>["Reception","Dinner"].includes(n)):s.sessions.includes(target.scope_slot)))))return fail("DRINKS_CONFIRMED_CANCELLATION_REQUIRES_FINANCE",409);
    const savedRows=draft.commercialWrite.rows;
@@ -354,6 +358,9 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
    if(!draft.alcoholService&&draft.selection?.soft?.some(s=>s.packageId===SHARED_SOFT_PACKAGE))return fail("ALCOHOL_SERVICE_CONFIGURATION_REQUIRED",409);
    if(draft.alcoholService&&input.approveService!==true)return fail("ALCOHOL_SERVICE_EXPLICIT_APPROVAL_REQUIRED",409);
    const managed=draft.commercialWrite?await clientCommercialQuote(db,eventId,current):null;
+   // Previously issued/accepted commercial snapshots must remain approvable
+   // on their original terms. New commercial saves always add the event scope.
+   if(!event.approvedDrinksPackages&&!managed&&barLogisticsSessions(draft.selection,event.sessions,draft.alcoholService).length)return fail("BAR_SERVICE_REVIEW_REQUIRED",409);
    if((customAlcoholSelected(draft.selection,customOffer)||customSoftSelected(draft.selection,customSoftOffer))&&(!managed||access.role!=="Planner"||input.confirmCustomPrice!==true))return fail(customAlcoholSelected(draft.selection,customOffer)?"CUSTOM_ALCOHOL_FINAL_PRICE_CONFIRMATION_REQUIRED":"CUSTOM_SOFT_FINAL_PRICE_CONFIRMATION_REQUIRED",409);
    if(managed&&(access.role!=="Planner"||input.extraLink))return fail("DRINKS_COMMERCIAL_APPROVAL_ROLE_OR_LINK",403);
    if(managed&&managed.planningRevision!==row.revision)return fail("DRINKS_COMMERCIAL_STALE_CONTEXT",409);
@@ -407,8 +414,8 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
     const masters=indexIngredients(records((await loadMasters(db)).ingredients));
     preparePremiumMixerProcurement({quote,policy:linked.plan,masters,input:{},categoryLabel,packFactor,purchaseUnit});
    }else if(event.approvedDrinksPackages?.mixerActivation)return fail("MIXER_ACTIVATION_AMENDMENT_REQUIRED",409);
-   const logistics=managed?draft.commercialWrite.rows.find(r=>r.type==="alcohol")?.payload?.terms?.services:null;
-   const packageChargeNotes=Object.fromEntries(linked.plan.scopes.filter(s=>s.type==="alcohol").map(s=>[s.packageId,alcoholChargeNotes(packages.find(p=>p.id===s.packageId))]));
+   const logistics=managed?(draft.commercialWrite.rows.find(r=>r.slot===BAR_LOGISTICS_SLOT)||draft.commercialWrite.rows.find(r=>r.type==="alcohol"))?.payload?.terms?.services:null;
+   const packageChargeNotes=Object.fromEntries(linked.plan.scopes.filter(s=>s.sessions.some(name=>name!=="Breakfast")&&s.packageId!=="no-drinks").map(s=>[s.packageId,alcoholChargeNotes({...packages.find(p=>p.id===s.packageId),eventBarSettings:eventBarSettings(packages)})]));
    const snapshot={...linked.plan,packageChargeNotes,...(logistics?{staffLogistics:logistics}:{}),missing:[],approvedBy:session.id,approvedAt:new Date().toISOString(),masterRevision:master.revision,draftRevision:current.revision,...(mixerActivation?{mixerActivation}:{})};
    const state=JSON.parse(row.payload),target=state.events.find(e=>e.id===eventId);
    target.approvedDrinksPackages=snapshot;
@@ -471,8 +478,9 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   let commercialWrite;
   if(input.commercial!==undefined){
    if(input.receiptId||input.sessionSave!==undefined||access.role!=="Planner")return fail("ROLE_FORBIDDEN",403);
-   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions);
    const records=(await db.prepare("SELECT * FROM ops_drinks_commercial WHERE event_id=?").bind(eventId).all()).results||[];
+   const eventWide=eventWideBarAllowed(records)&&(!event.approvedDrinksPackages||records.some(r=>r.scope_slot===BAR_LOGISTICS_SLOT));
+   const scopes=commercialQuoteScopes(selection,applyEventPackagePrices(packages,priceOverrides),event.sessions,{alcoholService,customRecipes,eventWide,calc:event.calc||{},barCocktailMode:event.barCocktailMode});
    const legacyExtras=(await db.prepare("SELECT id FROM ops_finance_extras e WHERE e.event_id=? AND e.category IN ('Drinks','Package Upgrade') AND e.client_status<>'Rejected' AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial_finance_link l WHERE l.extra_id=e.id) AND NOT EXISTS(SELECT 1 FROM ops_mixer_upgrade_draft m WHERE m.finance_extra_id=e.id)").bind(eventId).all()).results||[];
    commercialWrite=prepareCommercialDraft({event,scopes,inputs:input.commercial,records,legacyExtras,actor:{id:session.id,role:access.role,plannerDiscountAuthorised:access.role==="Planner"&&can(session,"eventSheets","edit")&&plannerOwnsEvent(session,event)},planningRevision:row.revision,draftRevision:(current?.revision||0)+1});
    if(customAlcoholSelected(selection,customOffer)){
@@ -491,7 +499,7 @@ export async function drinksPackageRoute(request,env,session,csrfOkay,access){
   const r=await db.prepare("INSERT INTO ops_drinks_package_requests(event_id,payload,revision,updated_by) VALUES(?,?,1,?) ON CONFLICT(event_id) DO UPDATE SET payload=excluded.payload,revision=ops_drinks_package_requests.revision+1,updated_by=excluded.updated_by WHERE ops_drinks_package_requests.revision=?").bind(eventId,payload,session.id,current?.revision||0).run();
   if(!r.meta?.changes)return fail("REVISION_CONFLICT",409);
   return json({ok:true,revision:(current?.revision||0)+1,status:"Draft",commercialSaved:!!commercialWrite,classificationPending});
- }catch(e){const guard=String(e.message||"").match(/(?:SERVICE_[A-Z_]+|DRINKS_(?:COMMERCIAL_[A-Z_]+|BILLED_AMENDMENT_REQUIRES_FINANCE|MANAGED_EXTRA)|MIXER_[A-Z_]+|ALCOHOL_SERVICE_[A-Z_]+)/)?.[0];return fail(guard||(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED"),guard?.includes("CONFLICT")||guard?.includes("STALE")?409:422);}
+ }catch(e){const guard=String(e.message||"").match(/(?:BAR_SERVICE_[A-Z_]+|SERVICE_[A-Z_]+|DRINKS_(?:COMMERCIAL_[A-Z_]+|BILLED_AMENDMENT_REQUIRES_FINANCE|MANAGED_EXTRA)|MIXER_[A-Z_]+|ALCOHOL_SERVICE_[A-Z_]+)/)?.[0];return fail(guard||(/^([A-Z][A-Z_]+)$/.test(e.message||"")?e.message:"PACKAGE_REQUEST_FAILED"),guard?.includes("CONFLICT")||guard?.includes("STALE")?409:422);}
 }
 
 // A signed selection pre-fills the editor only. Saved drafts and approvals take priority.

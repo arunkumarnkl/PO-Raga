@@ -1,3 +1,4 @@
+import {BAR_SERVICE_MODES} from "./public/alcohol-staff-logistics.mjs";
 import {policyList,validatePolicies,POLICY_SECTIONS} from "./policy-library.mjs";
 import {readBeerKegs,publicBeerKegs,validateBeerOrder,beerMenuProjection,validateBeerRequests} from "./beer-keg-catalog.mjs";
 import {allowPortal,newPortalPin,portalProof,portalInstructions} from './portal-access.mjs';
@@ -52,6 +53,15 @@ async function linkedDrinksLogistics(db,eventId,planningIds){
   const q=e.approvedDrinksPackages.staffLogistics;
   return {eventNo:e.no||e.id,lines:q.lines.map(({label,scope,quantity,ratePence,netPence,vatPence,grossPence})=>({label,scope,quantity,ratePence,netPence,vatPence,grossPence})),note:q.settings.sessionNote,netPence:q.netPence,vatPence:q.vatPence,grossPence:q.grossPence};
  });
+}
+async function linkedBarService(db,row,document){
+ const ids=[...new Set([row.event_id,...(Array.isArray(document.planningIds)?document.planningIds:[])].filter(Boolean))];
+ if(!ids.length)return [];
+ const plan=await db.prepare("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").bind().first();
+ const events=JSON.parse(plan?.payload||"{}").events||[];
+ const rows=await db.prepare("SELECT event_id FROM ops_drinks_commercial WHERE status<>'Cancelled' AND event_id IN (SELECT value FROM json_each(?)) UNION SELECT event_id FROM ops_event_sheet WHERE (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL) AND event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids),JSON.stringify(ids)).all();
+ const locked=new Set((rows.results||[]).map(r=>r.event_id));
+ return events.filter(e=>ids.includes(e.id)).map(e=>({eventId:e.id,eventNo:e.no||e.id,revision:plan.revision,mode:e.barCocktailMode||e.approvedDrinksPackages?.staffLogistics?.cocktailMode||"",locked:locked.has(e.id)||!!e.approvedDrinksPackages,hasReception:(e.sessions||[]).some(s=>s.name==="Reception"),hasDinner:(e.sessions||[]).some(s=>s.name==="Dinner")}));
 }
 const now=()=>new Date().toISOString(),uuid=()=>crypto.randomUUID();
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),n=>n.toString(16).padStart(2,'0')).join('');
@@ -490,6 +500,22 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   const write=sales&&(!row||admin||supervisor||row.owner===actor),d=row?JSON.parse(row.data):null;
   const canReview=!!(row&&reviewer&&(admin||manager||assigned.has(row.event_id)&&(!d.planningIds||d.planningIds.every(id=>assigned.has(id)))));
   const limited=!client&&!sales&&!finance&&!director;
+  if(action==="barServiceMode"){
+   check(!client&&row?.stage==="Confirmed"&&write&&BAR_SERVICE_MODES.includes(x.mode),"Assigned Sales access required",403);
+   const link=(await linkedBarService(db,row,d)).find(v=>v.eventId===x.eventId);
+   check(link&&!link.locked&&link.revision===x.planningRevision,"Bar service needs Co-Ordinator review; reopen the event.",409);
+   check(x.mode!=="dinner"||link.hasDinner,"Dinner is not present");
+   check(x.mode!=="reception"||link.hasReception,"Reception is not present");
+   const plan=await sql("SELECT payload,revision FROM weekly_planning_state WHERE singleton=1").first();
+   check(plan?.revision===link.revision,"Event changed; reopen.");
+   const state=JSON.parse(plan.payload),event=state.events.find(e=>e.id===link.eventId);
+   check(event&&!event.approvedDrinksPackages,"Approved service requires amendment",409);
+   const before=event.barCocktailMode||"";event.barCocktailMode=x.mode;
+   const change=sql("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND NOT EXISTS(SELECT 1 FROM ops_drinks_commercial WHERE event_id=? AND status<>'Cancelled') AND NOT EXISTS(SELECT 1 FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL)) AND EXISTS(SELECT 1 FROM sales_cases WHERE id=? AND rev=? AND owner=? AND stage='Confirmed')",JSON.stringify(state),actor,plan.revision,event.id,event.id,row.id,row.rev,row.owner);
+   const audit=sql("INSERT INTO ops_operations_audit(id,event_id,record_type,record_id,action,payload,actor_id) SELECT ?,?,'bar-service',?,'sales-service-mode',?,? WHERE changes()=1",uuid(),event.id,event.id,JSON.stringify({before,mode:x.mode}),actor);
+   const results=await db.batch([change,audit]);check(results[0]?.meta?.changes,"Event changed; reopen.",409);
+   return res({ok:true,mode:x.mode});
+  }
   if(action==='catalogue'&&(sales||client||reviewer)){
    const bundles=(await settings(db)).config.bundles||[];
    return res({ok:true,...await catalogue(db,!client&&sales),beerMenu:beerMenuProjection(policyList((await settings(db)).config)),...(!client&&sales?{beerKegs:publicBeerKegs(await readBeerKegs(db))}:{}),bundles:client?bundles.filter(v=>v.published).map(({id,name,price})=>({id,name,price})):admin?bundles:bundles.filter(v=>v.published)});
@@ -600,7 +626,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(client)for(const item of d.requests||[])if(item.change&&['reviewed','returned'].includes(item.quote.status)){
     item.text='Booking update under internal review';delete item.change;delete item.quote;delete item.reply;
    }
-   return res({ok:true,id,bulletins,drinksLogistics:await linkedDrinksLogistics(db,row.event_id,d.planningIds),proposalReviewState:flow?await flow.status(id,row.rev):undefined,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
+   return res({ok:true,id,bulletins,...(!client&&write&&row.stage==="Confirmed"?{barService:await linkedBarService(db,row,d)}:{}),drinksLogistics:await linkedDrinksLogistics(db,row.event_id,d.planningIds),proposalReviewState:flow?await flow.status(id,row.rev):undefined,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client||limited?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client||limited?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
     account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client||limited?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?clientCosts(d):!sales&&!director&&!finance?{...visible(d),planningIds:d.planningIds}:{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
