@@ -1092,3 +1092,41 @@ dialog.intro-client{width:min(1440px,97vw);max-width:97vw;max-height:95dvh;paddi
 /* Import feedback remains readable in every theme. */
 .booking-import-status:not([hidden]){display:block!important;color:#173d34!important;background:#edf5ef!important;border:1px solid #8aab9b;border-radius:6px;padding:8px 10px;margin:8px 0;font-weight:600;line-height:1.4}
 .booking-import-status[data-kind="error"]:not([hidden]){color:#702019!important;background:#fff0ed!important;border-color:#b65749}
+
+/* Full-width booking import spreadsheet */
+dialog#drawer:has(#booking-file){
+ width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;
+ height:calc(100dvh - 16px)!important;max-height:calc(100dvh - 16px)!important;
+ margin:auto!important;inset:0!important;border:1px solid var(--grid,#bda76c);border-radius:8px;
+}
+dialog#drawer:has(#booking-file) #drawer-content{padding:10px 14px 16px}
+.booking-grid-form{min-width:0}
+.import-grid-tools{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:6px 0}
+.import-grid-tools :is(button,select){width:auto!important;max-width:180px;min-height:28px;font-size:12px}
+#import-selection-count{font-size:12px;color:var(--text,#24392f);margin-left:auto}
+.import-grid-scroll{overflow:auto;max-height:calc(100dvh - 290px);min-height:130px;border:1px solid #bca76e;border-radius:5px;overscroll-behavior:contain}
+#drawer .import-grid{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;margin:0}
+#drawer .import-grid :is(th,td){padding:3px 5px!important;border-right:1px solid #d7cba9;border-bottom:1px solid #d7cba9;vertical-align:top;font-size:12px!important}
+#drawer .import-grid th{position:sticky;top:0;z-index:2;background:#eee3c6!important;color:#243a31!important;white-space:nowrap}
+#drawer .import-grid tr[hidden]{display:none!important}
+#drawer .import-grid td{background:#fffdf7;color:#243a31}
+#drawer .import-grid tr:nth-child(even) td{background:#f7f3e7}
+#drawer .import-grid :is(input,select){width:100%;min-width:72px;min-height:26px!important;font-size:12px!important;padding:3px 5px!important;color:#203b31!important;background:#fffdf7!important;border:1px solid #bda975;border-radius:3px}
+#drawer .import-grid input[type=checkbox]{width:16px;min-width:16px;min-height:16px!important}
+#drawer .import-grid input[type=number]{width:65px;min-width:55px}
+#drawer .import-grid input[type=date]{width:130px}
+#drawer .import-grid :is([name="source-venue"],[name="venue"],[name="title"]){width:165px}
+#drawer .import-grid :is([name="source-planner"],[name="planner"],[name="action"]){width:120px}
+#drawer .import-grid [name="planner"]{margin-top:3px}
+.import-match{display:block;font-size:10px;white-space:nowrap;font-weight:600}
+.import-match.ready{color:#1d5740}.import-match.needs-review{color:#80500b}
+.import-row-details summary{cursor:pointer;color:#154b3c;font-weight:600;white-space:nowrap}
+.import-detail-fields{display:grid;grid-template-columns:repeat(2,minmax(125px,1fr));gap:5px;width:300px;padding:6px}
+.import-detail-fields :is(p,.import-merge-choices){grid-column:1/-1}
+.import-footer{position:sticky;bottom:0;background:var(--pale,#f4efdf);padding:6px;z-index:3}
+@media(max-width:700px){
+ dialog#drawer:has(#booking-file){width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;border-radius:0}
+ dialog#drawer:has(#booking-file) #drawer-content{padding:6px}
+ .import-grid-scroll{max-height:calc(100dvh - 360px)}
+ #import-selection-count{margin-left:0}
+}
