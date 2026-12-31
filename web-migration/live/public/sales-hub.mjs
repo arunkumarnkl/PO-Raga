@@ -103,7 +103,7 @@ export function installSales({call,profile,show,root}){
   if(page!==last){q='';filter='';last=page}
   sidePage=page;show(page);sync();group.classList.remove('folded');heading.textContent='Sales & CRM  ▾';
 
-  root.replaceChildren();frame=null;
+  root.replaceChildren();frame=null;root.classList.toggle('shEmbedded',!!opts.path||page==='Food tastings');
   const top=add(root,'div','','shTop'),tabs=add(root,'div','','shTabs');
   add(top,'h2',page);
   sidePage=page;drawSide();
@@ -231,7 +231,7 @@ export function installSales({call,profile,show,root}){
     button(d,'Open proposal',()=>workspace(r),'active');
     if(r.stage==='Confirmed'&&canDeleteConfirmed){
      button(d,'Delete confirmed booking',async()=>{
-      if(!confirm('Move '+ref(r)+' and all linked Planning events to the Recycle Bin? Finance, signed documents and issued orders remain on file. Client links will be disabled. Sent orders are not cancelled.'))return;
+      if(!confirm('Move '+ref(r)+' and any linked events still in Planning to the Recycle Bin? Missing Planning links will be recorded and existing records kept. Finance, signed documents and issued orders remain on file. Client links will be disabled. Sent orders are not cancelled.'))return;
       await api('deleteSale',{id:r.id,rev:r.rev,confirm:true});await refresh()
      })
     }
