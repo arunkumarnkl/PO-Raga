@@ -1,4 +1,16 @@
 export const splitStyle=`
+.splitProposal main [data-proposal-hidden],.splitProposal main [hidden]{display:none!important}
+.proposalSteps{position:sticky;top:-10px;z-index:3;background:#f5f2ea;color:#203b32;padding:7px 0}
+.proposalModeBar,.proposalModes,.proposalStepFooter,.proposalMenuTools{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.proposalModeBar{justify-content:space-between}.proposalSteps .sectionTitles{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:4px}
+.proposalSteps .sectionTitles button.active,.proposalModes button[aria-pressed=true]{background:#064c40!important;color:#fff!important;border-color:#064c40!important}
+.proposalSteps button,.proposalStepFooter button{min-height:32px;font-size:12px!important;padding:5px!important}
+.proposalSteps.guided .sectionTitles{grid-template-columns:1fr}.proposalSteps.guided .sectionTitles button:not(.active){display:none}
+.ragaInside.splitProposal .editJump{position:sticky}
+@media(min-width:820px){body.ragaInside.splitProposal:not(.inputsOnly){grid-template-columns:minmax(0,var(--sales-pane-width,30%)) minmax(0,1fr)}}
+.proposalStepInfo,.proposalStepFooter{color:#203b32;background:#fffcf4}.proposalSteps [hidden],.proposalStepFooter[hidden]{display:none!important}
+@media(min-width:1100px){body.inputsOnly .proposalSteps .sectionTitles{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
 .ragaInside.savedLayout>header{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap}
 .sales-pane-resize{display:none}
 .sales-grid-dialog input[type=range]{display:block;width:100%}
@@ -172,33 +184,76 @@ function reviewLayout(r){
  const actions=document.getElementById('staffActions');if(actions)rail.append(actions);
  closeSplit=()=>{rail.remove();toggle.remove();removeGrid();body.classList.remove('savedLayout','inputsOnly');closeSplit=()=>{}};
 }
-function splitEditor(snapshot,builder){
+function splitEditor(snapshot,builder,options){
  const body=document.body;body.classList.add('splitProposal');
  const switches=el(document.querySelector('body>header'),'div',null,'liveSwitch');
- const shortcuts=el(main,'div',null,'editJump');
- const titles=el(shortcuts,'nav',null,'sectionTitles');titles.setAttribute('aria-label','Proposal editor sections');
- const jumpTo=field(shortcuts,'Go to',{},'index','select',[['','Select an input section']]);
- main.querySelector('.workspaceTabs').after(shortcuts);
- const groups=[...main.children].filter(x=>x.matches('section,details')&&x.querySelector('h2,summary'));
- const steps=groups.map((section,i)=>{
-  const title=section.querySelector('h2,summary').textContent;
-  jumpTo.add(new Option(title,String(i)));
-  let step=section;
-  if(section.tagName==='SECTION'){
-   step=document.createElement('details');section.before(step);el(step,'summary',(i+1)+' · '+title);step.append(section);
+ const groups=[...main.children],names=['Enquiry','Menu & packages','Pricing','Review','Booking'];
+ const shortcuts=el(main,'div',null,'editJump proposalSteps');
+ main.querySelector('.workspaceTabs')?.after(shortcuts);
+ const modeBar=el(shortcuts,'div',null,'proposalModeBar');
+ const modeLabel=el(modeBar,'small','Editor layout');
+ const modes=el(modeBar,'div',null,'proposalModes');
+ const nav=el(shortcuts,'nav',null,'sectionTitles');nav.setAttribute('aria-label','Proposal sections');
+ const menuTools=el(shortcuts,'div',null,'proposalMenuTools');
+ for(const [title,part] of [['Menu','food'],['Drinks','drinks'],['Packages','library']])btn(menuTools,title,()=>builder.open(null,part),'sub');
+ const reviewCard=el(main,'section',null,'proposalStepInfo');
+ el(reviewCard,'h2','Review proposal');
+ el(reviewCard,'p','Check the client preview and required fields before sharing.');
+ const reviewStatus=el(reviewCard,'small');
+ btn(reviewCard,'Open client preview',()=>options.preview(),'sub');
+ const bookingCard=el(main,'section',null,'proposalStepInfo');
+ el(bookingCard,'h2','Booking & sharing');
+ el(bookingCard,'p','Save and review the proposal to manage sharing, signing and booking confirmation.');
+ btn(bookingCard,'Save & review',()=>options.review());
+ const footer=el(main,'div',null,'proposalStepFooter');
+ const back=btn(footer,'Back',()=>go(index-1,true),'sub'),nextButton=btn(footer,'Next',()=>go(index+1,true));
+ const classify=node=>{
+  const title=node.querySelector(':scope > h2,:scope > summary')?.textContent||'';
+  if(/Food menu & drinks packages/.test(title))return 1;
+  if(/Proposal charges|Event package & optional extras|Staff & venue arrangements|Payment schedule/.test(title))return 2;
+  if(/Terms & conditions/.test(title))return 3;
+  if(/Event details|Enquiry|Meal sessions|Multi-day booking|Additional functions|Timeline · tasting/.test(title))return 0;
+  return null
+ };
+ let lastGroup=0;
+ const sections=[];
+ for(const node of groups){
+  if(node.matches('h1,.workspaceTabs,.sales-field-guide-slot,.actions,datalist'))continue;
+  const direct=node.dataset.proposalGroup!==undefined?Number(node.dataset.proposalGroup):classify(node);
+  if(direct!==null)lastGroup=direct;
+  else if(node.matches('section,details')){
+   const title=node.querySelector(':scope > h2,:scope > summary')?.textContent||'';
+   if(/estimate|reminder/i.test(title))lastGroup=3;
+   else if(title)lastGroup=0;
   }
-  step.classList.add('step');
-  if(i)btn(step,'Back',()=>go(i-1),'sub');
-  if(i+1<groups.length)btn(step,'Next',()=>go(i+1));
-  return step;
- });
- function go(i){const step=steps[i];if(!step)return;step.open=true;step.scrollIntoView({block:'start'});jumpTo.value=String(i)}
- if(steps.length&&!steps.some(s=>s.open))steps[0].open=true;
- jumpTo.onchange=()=>{if(jumpTo.value!=='')go(Number(jumpTo.value))};
+  sections.push([node,lastGroup]);
+ }
+ let index=0,guided=false;
+ try{guided=sessionStorage.getItem('raga.sales.editorMode')==='guided'}catch{}
+ const buttons=names.map((name,i)=>btn(nav,(i+1)+' · '+name,()=>go(i,true),'sub'));
+ const workspaceMode=btn(modes,'Workspace',()=>setMode(false),'sub');
+ const guidedMode=btn(modes,'Guided steps',()=>setMode(true),'sub');
+ function go(i,scroll=false){
+  index=Math.max(0,Math.min(names.length-1,i));
+  for(const [node,group] of sections)node.toggleAttribute('data-proposal-hidden',group!==index);
+  reviewCard.hidden=index!==3;bookingCard.hidden=index!==4;menuTools.hidden=index!==1;
+  buttons.forEach((n,j)=>{n.classList.toggle('active',j===index);if(j===index)n.setAttribute('aria-current','step');else n.removeAttribute('aria-current')});
+  back.hidden=!guided||index===0;nextButton.hidden=!guided||index===names.length-1;footer.hidden=!guided;
+  if(index===3)reviewStatus.textContent=options.issues()+' required fields to check';
+  if(scroll)main.scrollTo({top:0,behavior:'smooth'});
+ }
+ function setMode(value){
+  guided=value;shortcuts.classList.toggle('guided',guided);
+  workspaceMode.setAttribute('aria-pressed',String(!guided));guidedMode.setAttribute('aria-pressed',String(guided));
+  try{sessionStorage.setItem('raga.sales.editorMode',guided?'guided':'workspace')}catch{}
+  go(index)
+ }
+ const reveal=e=>{let n=e.target;while(n&&n.parentElement!==main)n=n.parentElement;const found=sections.find(([node])=>node===n);if(found)go(found[1])};
+ main.addEventListener('raga-proposal-reveal',reveal);
+ setMode(guided);
  const removeGrid=proposalGridControls();
  const toggle=btn(document.querySelector('body>header'),'Hide live proposal',()=>setPreview(body.classList.contains('inputsOnly'),true),'sub');
  toggle.classList.add('sales-preview-toggle');
- for(const [title,part] of [['Menu','food'],['Drinks','drinks'],['Packages','library']])btn(titles,title,()=>builder.open(null,part),'sub');
  const pane=el(body,'aside',null,'livePane'),top=el(pane,'div',null,'liveTop');
  el(top,'strong','Live client preview');
  const status=el(top,'small','Loading…');
@@ -267,6 +322,7 @@ function splitEditor(snapshot,builder){
  closeSplit=()=>{
   clearTimeout(timer);mobile.removeEventListener('change',paint);cache.clear();
   for(const type of ['input','change','click','previewMeal'])main.removeEventListener(type,schedule);
+  main.removeEventListener('raga-proposal-reveal',reveal);for(const [node] of sections)node.removeAttribute('data-proposal-hidden');shortcuts.remove();reviewCard.remove();bookingCard.remove();footer.remove();
   pane.remove();switches.remove();toggle.remove();removeGrid();body.classList.remove('splitProposal','showLive','inputsOnly');closeSplit=()=>{};
  };
 }
