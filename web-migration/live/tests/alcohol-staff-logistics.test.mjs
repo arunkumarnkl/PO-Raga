@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {alcoholLogisticsSettings,alcoholLogisticsQuote,alcoholLogisticsInput} from "../public/alcohol-staff-logistics.mjs";
+import {alcoholLogisticsSettings,alcoholLogisticsQuote,alcoholLogisticsInput,alcoholChargeNotes} from "../public/alcohol-staff-logistics.mjs";
 import {commercialQuoteScopes,commercialQuoteTerms} from "../drinks-commercial-quote.mjs";
 import {buildCommercialPayload} from "../drinks-commercial-service.mjs";
 import {projectCommercialQuoteRow} from "../drinks-commercial-client.mjs";
@@ -41,4 +41,14 @@ test("approved commercial totals and Finance include the same separate service l
  assert.equal(client.grossPence,finance.grossPence);
  assert.equal(client.services.reduce((n,l)=>n+l.grossPence,0),service);
  assert.equal(finance.services.reduce((n,l)=>n+l.grossPence,0),service);
+});
+
+test("Alcohol cards publish conditional selling rates using package settings",()=>{
+ const notes=alcoholChargeNotes({type:"alcohol",serviceSettings:{mixologistRate:45000,transportRate:80000}});
+ assert.match(notes.join(" "),/£450 per person per session/);
+ assert.match(notes.join(" "),/£800 per event/);
+ assert.match(notes.join(" "),/3 hours or more/);
+ assert.match(notes.join(" "),/include markup and VAT/);
+ assert.deepEqual(alcoholChargeNotes({type:"soft"}),[]);
+ assert.deepEqual(alcoholChargeNotes({type:"alcohol",chargeNotes:notes}),notes);
 });
