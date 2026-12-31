@@ -409,7 +409,7 @@ async function home(){
 async function deletedSalesPage(){
  const result=await api('deletedSales');clear();el(main,'h1','Deleted enquiries & proposals');
  btn(main,'Back to enquiries',home,'sub');
- p(main,'Confirmed bookings restore linked Planning events while recovery copies are available. Previous client links stay disabled.');
+ p(main,'Restore returns Planning events removed with the booking while their recovery copies are available. Previously missing links remain unresolved. Previous client links stay disabled.');
  for(const r of result.rows){
   const row=el(main,'article');el(row,'strong',r.title+' · '+r.client);
   btn(row,'Restore',async()=>{if(!confirm('Restore this record and any linked events?'))return;await api('restoreSale',{id:r.id,rev:r.rev,confirm:true});await deletedSalesPage()},'sub')
@@ -1190,7 +1190,7 @@ function renderCase(r,client,back){
  btn(controls,'Print / save PDF',()=>print(),'sub');
  if(!client&&!preview&&!draftFrame&&r.stage==='Confirmed'&&r.canDeleteConfirmed){
   btn(controls,'Delete confirmed booking',async()=>{
-   if(!confirm('Move this booking and all linked Planning events to the Recycle Bin? Finance, signed documents and issued orders stay on file. Client links will be disabled. Sent orders are not cancelled.'))return;
+   if(!confirm('Move this booking and any linked events still in Planning to the Recycle Bin? Missing Planning links will be recorded and existing records kept. Finance, signed documents and issued orders stay on file. Client links will be disabled. Sent orders are not cancelled.'))return;
    await api('deleteSale',{confirm:true});await home()
   },'sub')
  }
