@@ -97,6 +97,8 @@ const workspaceCSS=`
 .splitProposal main .step>summary{cursor:pointer;font:600 15px system-ui;padding:10px 0;color:#164e40}
 .splitProposal main .step>section>h2:first-child{display:none}
 .splitProposal main .step{padding:6px 10px;background:white;border:1px solid #ded5b9;border-radius:8px;margin-bottom:6px}
+main[data-look]{color:#24352f}
+main[data-look] :is(label,small){color:#594c35}
 main[data-look] :is(h1,h2,h3){color:var(--ink);font-family:Georgia,serif}
 main[data-look] section:not(.screen){border-top:2px solid var(--edge);background:var(--paper)}
 main[data-look="Royal Ballroom"]{--ink:#15473b;--edge:#c9a34a;--paper:#fffcf4}
@@ -484,7 +486,7 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   for(const {row,key,message} of proposalRequirements(d,sharing)){
    const field=proposalFields.get(row)?.get(key);
    if(!field?.isConnected||seen.has(field))continue;
-   seen.add(field);items.push({field,message});
+   seen.add(field);items.push({field,message,reveal:()=>{field.dispatchEvent(new CustomEvent('raga-proposal-reveal',{bubbles:true}));return field}});
   }
   items.sort((a,b)=>a.field.compareDocumentPosition(b.field)&4?-1:1);
   return review.update(items);
@@ -719,9 +721,9 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   alertUser('Optional extra added · '+title+' · '+gbp(price));
  });
  menuPanel.append(previewMenu.parentElement);
- const costs=el(main,'div'),difference=el(main,'div',null,'costAlert');
+ const costs=el(main,'div'),difference=el(main,'div',null,'costAlert');costs.dataset.proposalGroup=difference.dataset.proposalGroup='2';
  const redrawPlan=repeat('Payment schedule','schedule',{amount:0},(r,g,l)=>{field(g,'Instalment',l,'name');field(g,'Due',l,'due','date');field(g,'Amount £',l,'amount','money')});
- btn(main,'Calculate default instalments',calculate);
+ btn(main,'Calculate default instalments',calculate).dataset.proposalGroup='2';
  function calculate(){
   const total=bookingTotal(d);
   if(!total||!d.date)throw Error('Enter event date and package price first.');
@@ -738,8 +740,10 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
   });
  }
  const dates=fold(main,'Timeline · tasting & deadlines');dateFields(dates,d.milestones??={});
+ const beforeReview=new Set(main.children);
  const recost=privateEstimate(main,d,true);
  reminderControls(main,d);
+ for(const n of main.children)if(!beforeReview.has(n))n.dataset.proposalGroup='3';
  const termsPanel=panel(main,'Terms & conditions');
  field(termsPanel,'Payment terms',d,'payment','area');
  const termsField=field(termsPanel,'Contract terms, cancellation policy and exclusions',d,'terms','area');
@@ -821,8 +825,8 @@ function edit(d,changed=false,focusMeal=null,sharing=false){
  await openCase(r.id)
  }
  btn(controls,'Cancel',()=>{if(!dirty||confirm('Discard unsaved changes?'))return home()},'sub');
- splitEditor(draftSnapshot,syncPicker);
- if(focusMeal)syncPicker.open(focusMeal.row,focusMeal.part).catch(alertUser)
+ splitEditor(draftSnapshot,syncPicker,{preview:previewDraft,review:()=>save(false),issues:()=>proposalRequirements(d,true).length});
+ if(focusMeal){menuPanel.dispatchEvent(new CustomEvent('raga-proposal-reveal',{bubbles:true}));syncPicker.open(focusMeal.row,focusMeal.part).catch(alertUser)}
 }
 function mealKeys(d){
  return new Map([...d.sessions.map(m=>[m,(m.name||'').trim()]),...(d.functions||[]).map((f,i)=>[f,String(i+2).padStart(2,'0')+' · '+(f.name||'').trim()+' · '+(f.meal||'').trim()]),...(d.additional||[]).map(m=>[m,m.name])])
