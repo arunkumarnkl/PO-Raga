@@ -1003,6 +1003,7 @@ function choices(root,d,request,editing=false,match=()=>{},extra){
    const section=fold(packages,m.name+' · '+m.type);
    section.open=!!selected();
    p(section,[m.duration?m.duration/60+' hours':'',m.minGuests?'Minimum '+m.minGuests+' guests':'',packageTerms(m)].filter(Boolean).join(' · '));
+   if(m.chargeNotes?.length){const notes=fold(section,'Additional applicable charges');for(const line of m.chargeNotes)p(notes,line);}
    const layout=el(section,'div',null,'raga-sales-grid'),chooser=el(layout,'div'),card=el(layout,'div');
    const controls=[];
    if(editing&&later.checked)p(section,'Package only · individual drinks will be selected during Planning.');
