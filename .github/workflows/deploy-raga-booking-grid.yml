@@ -11,7 +11,7 @@ concurrency:
   group: ragasaan-po-verified-release
   cancel-in-progress: false
 env:
-  CANDIDATE_SHA: 243da0b2140d4ded20f5c86df1877b200f157c3a
+  CANDIDATE_SHA: 5eedfd033298c05477012cd6e3b573ac8fc1b518
   SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
   STAGE_BEFORE_PATH: /tmp/raga-stage-before.json
   RECEIPT_PATH: /tmp/raga-booking-grid-stage-receipt.json
@@ -201,3 +201,5 @@ jobs:
 # Recheck the visible grid dialog on both viewport sizes.
 
 # Recheck corrected section navigation.
+
+# Verify styles through the existing event-folder import.
