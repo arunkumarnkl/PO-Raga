@@ -1414,8 +1414,10 @@ function updatePendingStaffRows(frm,e){
 
 function drinksLogisticsStaffing(e){
  const q=e.approvedDrinksPackages?.staffLogistics;if(!q)return "";
+ const evening=q.mode==="event-wide"?q.sessions.filter(s=>["Reception","Dinner"].includes(s.name)):[];
+ const rows=evening.length?[...q.sessions.filter(s=>!evening.includes(s)),{name:evening.map(s=>s.name).join(" / ")+" · shared shift",bar:Math.max(...evening.map(s=>s.bar)),mix:evening.reduce((n,s)=>n+s.mix,0),wineWaiters:evening.reduce((n,s)=>n+s.wineWaiters,0)}]:q.sessions;
  return '<section class="notice"><strong>Approved drinks staffing &amp; logistics</strong>'+
-  table(["Session","Bar staff","Mixologists","Wine waiters"],q.sessions.map(s=>"<tr>"+td(html(s.name))+td(s.bar)+td(s.mix)+td(s.wineWaiters)+"</tr>").join(""))+
+  table(["Session","Bar staff","Mixologists","Wine waiters"],rows.map(s=>"<tr>"+td(html(s.name))+td(s.bar)+td(s.mix)+td(s.wineWaiters)+"</tr>").join(""))+
   "<small>"+html(q.settings.sessionNote)+" Review and assign shifts in Staffing.</small></section>";
 }
 function staffCalcPanel(e,{legacy=false}={}){

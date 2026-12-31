@@ -200,7 +200,7 @@ export function renderPackagePicker(root,model,initial={}){
  root.refreshCustomPlacement=()=>placeCustom(focused);
  function entryValue(entry){
   const beverages=entry.beverageValues?.length?Object.fromEntries(entry.beverageValues.map(get=>get()).filter(Boolean)):entry.priorBeverages;
-  return {...(beverages&&Object.keys(beverages).length?{beverages}:{}),packageId:entry.select.value,selected:Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()])),mixersRequired:entry.mixersRequired===true,...(entry.type==="alcohol"?{tableWine:entry.tableWine?.checked===true,...(entry.recipeService?.value?{recipeService:entry.recipeService.value}:{})}:{})};
+  return {...(beverages&&Object.keys(beverages).length?{beverages}:{}),packageId:entry.select.value,selected:Object.fromEntries(entry.groups.filter(g=>!g.enabled||g.enabled()).map(g=>[g.id,g.selected()])),mixersRequired:entry.mixersRequired===true,...(entry.type==="alcohol"?{tableWine:entry.tableWine?.checked===true,...(model.eventBarMode&&model.barCocktailMode?{recipeService:model.barCocktailMode==="reception"?"reception":model.barCocktailMode==="dinner"?"whole-day":entry.recipeService?.value||"whole-day"}:entry.recipeService?.value?{recipeService:entry.recipeService.value}:{})}:{})};
  }
  function render(entry,old={}){
   for(const [key,slot] of slotsByCategory)if(slot.entry===entry)slotsByCategory.delete(key);
@@ -214,8 +214,8 @@ export function renderPackagePicker(root,model,initial={}){
   const progress=make("p");progress.className="dp-progress";progress.setAttribute("aria-live","polite");content.append(progress);
   const updates=[],mixerBoxes=[],categoryRows=[];let refreshCategories=()=>{};
   entry.recipeService=old.recipeService?{value:old.recipeService}:null;
-  if(type==="alcohol"&&model.beverages){
-   entry.recipeService=select(content,"Cocktails & mocktails · print service",[["","Choose service…"],["whole-day","Whole day · A4 + two fold labels each"],["reception","Reception only · dedicated A4 + two fold labels each"]],old.recipeService||"");
+  if(type==="alcohol"&&model.beverages&&!model.eventBarMode){
+   entry.recipeService=select(content,"Cocktails & mocktails · print service",[["","Choose service…"],["whole-day","Dinner service · A4 + two fold labels each"],["reception","Reception only · dedicated A4 + two fold labels each"]],old.recipeService||"");
    entry.recipeService.disabled=!!model.readOnly;
   }
   const customSoft=type==="soft"&&p.id.startsWith("event-soft-");
@@ -742,7 +742,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   const approved=event.approved&&event.approved.draftRevision===event.revision;
   status.textContent=approved?"Approved package selection":draft.classificationPending?"Private selection saved · pricing review required":event.draft?"Draft saved · not approved":"No saved package draft";
   const customHosts=Object.fromEntries(["Cocktail","Mocktail"].map(kind=>{const node=make("div");node.className="ops-event-beverages dp-custom-recipes";return [kind,node];}));
-  const pickerModel={beverages:master.options?.beverages,packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts};
+  const pickerModel={beverages:master.options?.beverages,packages:master.packages,sessions:event.event.sessions,requests:master.requests,compactAlcohol:true,categoryNavigation:true,readOnly:locked,customHosts,eventBarMode:!event.approved&&!draft.commercialWrite?.rows?.some(r=>r.payload?.terms?.services&&r.slot!=="bar-logistics")||!!draft.commercialWrite?.rows?.some(r=>r.slot==="bar-logistics"),barCocktailMode:draft.commercialWrite?.rows?.find(r=>r.slot==="bar-logistics")?.payload?.terms?.services?.cocktailMode||""};
   const collect=renderPackagePicker(picker,pickerModel,initial);
   const collectCustom=mountEventBeverages({host:picker,typeHosts:customHosts,products:master.options?.recipeProducts||[],masterRecipes:master.options?.recipes||[],initial:draft.customRecipes||event.approved?.customRecipes||[],editable:!locked,onChange:()=>markPending()});
   // One picker/collector is moved within the Bar table; no duplicate editors.
@@ -768,7 +768,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   function packageDetails(choice,name){
     const p=master.packages.find(p=>p.id===choice?.packageId),labels=[];
     for(const g of p?.groups||[]){if((g.mixerGroup??g.id==="mixers")&&choice.mixersRequired!==true)continue;const selected=groupChoices(g,choice);if(packageTableDrinkRows(tableScope(p,choice,name),selected.map(label=>({groupId:g.id,label}))).length)continue;if(selected.length)labels.push({name:g.name,value:selected.join(", ")});}
-    if(choice?.recipeService)labels.push({name:"Cocktails & mocktails",value:choice.recipeService==="whole-day"?"Whole day":"Reception only"});
+    if(choice?.recipeService)labels.push({name:"Cocktails & mocktails",value:choice.recipeService==="whole-day"?"Dinner service":"Reception only"});
     if(p?.included?.length)labels.push({name:"Included extras",value:p.included.join(", ")});
     if(p&&choice){const formula=master.options?.softPackageInclusions?.[p.id]?.[name]?.[String(choice.mixersRequired===true)]||[];const edits=beverageSummary(choice,master.options?.beverages);
      labels.push(...formula.filter(f=>!edits.some(e=>e.name===f.name)),...edits);}
@@ -1014,7 +1014,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
   quoteCard.append(make("h4","Commercial classification & quotation"),make("p","Contract = included in the existing agreement. New add-on = an additional client charge. Complimentary = no extra charge. Review all selected packages and wine service before saving the quotation."),pricingStatus,reviewPricingLink,quoteHost);
   settings.append(quoteCard,sharing);
   const quoteButton=button("Review & classify pricing");quoteButton.setAttribute("data-dp-review-pricing","");quoteButton.classList.add("dp-pricing-review-button");reviewPricingLink.onclick=()=>quoteButton.click();
-  const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),expectedRevision:event.revision,masterRevision:master.revision,...extra});
+  const quoteRequest=extra=>call(endpoint,"POST",{action:"commercial-preview",selection:collect(),priceOverrides:collectPrices(collect()),customRecipes:collectCustom(),alcoholService:service.collect(),expectedRevision:event.revision,masterRevision:master.revision,...extra});
   const cash=p=>p==null?"Not set":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
   const optionalServices=make("details");optionalServices.className="dp-workflow-card";optionalServices.append(make("summary","Optional alcohol service & premium mixer formats"));optionalServices.open=!!(draft.alcoholService||event.mixerUpgrade);settings.append(optionalServices);
   const mixerPanel=make("fieldset"),mixerFields=make("div"),mixerResult=make("div");
@@ -1129,9 +1129,8 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
      const packageDiscount=discountControl("Package",item.savedTerms?.discount),wineDiscount=wine?discountControl("Wine",item.savedTerms?.wine?.discount):null;
      const discountCell=cell(tr,"td",packageDiscount.box);if(wineDiscount)discountCell.append(wineDiscount.box);
      const vatCell=cell(tr,"td",vat);vatCell.append(rate);
-     const alcoholChoice=collect().alcohol,alcoholPackage=master.packages.find(p=>p.id===alcoholChoice?.packageId);
-     const cocktailCount=draft.alcoholService?.cocktailMax??(alcoholPackage?.groups||[]).filter(g=>g.kind==="recipe"&&/cocktail/i.test(g.name)&&!/mocktail/i.test(g.name)).reduce((n,g)=>n+(alcoholChoice?.selected?.[g.id]?.length||0),0);
-     const logistics=item.type==="alcohol"?mountAlcoholLogisticsControls(logisticsFields,item,cocktailCount):null;
+     const logistics=item.eventBar||item.type==="alcohol"&&!item.separateBarLogistics?mountAlcoholLogisticsControls(logisticsFields,item,0,mode=>{if(item.eventBar)pickerModel.barCocktailMode=mode;}):null;
+     if(item.eventBar){classification.value="add-on";classification.disabled=true;vat.value="inclusive";vat.disabled=true;rate.value="2000";rate.disabled=true;pax.disabled=true;packageDiscount.box.hidden=true;}
      const gross=cell(tr,"td","—");table.append(tr);controls.push({item,classification,wine,pax,reason,vat,rate,gross,packageDiscount,wineDiscount,logistics});
     }
     quoteHost.append(tableWrap,logisticsFields);const total=make("p"),calculate=make("button","Calculate quotation preview");calculate.type="button";total.setAttribute("role","status");quoteHost.append(calculate,total);
@@ -1167,7 +1166,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    const dialog=make("dialog"),heading=make("h3","Review drinks package changes"),body=make("div"),close=make("button","Close"),accept=make("button","Approve reviewed changes");
    dialog.className="dp-event-dialog";dialog.setAttribute("aria-label","Review drinks package changes");close.type=accept.type="button";
    const current=collect();
-   const describe=choice=>{if(!choice)return "Not selected";const p=master.packages.find(p=>p.id===choice.packageId);return [p?.name||choice.packageId,...beverageSummary(choice,master.options?.beverages).map(x=>x.name+": "+x.value),...Object.entries(choice.selected||{}).map(([k,v])=>(p?.groups.find(g=>g.id===k)?.name||k)+": "+v.join(", ")),...(choice.recipeService?[choice.recipeService==="reception"?"Reception only":"Whole day"]:[]),...(choice.tableWine?["Wine on tables"]:[]),...(choice.mixersRequired?["Mixers included"]:[])].join("\n");};
+   const describe=choice=>{if(!choice)return "Not selected";const p=master.packages.find(p=>p.id===choice.packageId);return [p?.name||choice.packageId,...beverageSummary(choice,master.options?.beverages).map(x=>x.name+": "+x.value),...Object.entries(choice.selected||{}).map(([k,v])=>(p?.groups.find(g=>g.id===k)?.name||k)+": "+v.join(", ")),...(choice.recipeService?[choice.recipeService==="reception"?"Reception only":"Dinner service"]:[]),...(choice.tableWine?["Wine on tables"]:[]),...(choice.mixersRequired?["Mixers included"]:[])].join("\n");};
    const compare=(name,before,after)=>{if(before===after)return;const section=make("section"),grid=make("div");grid.style.display="grid";grid.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";grid.style.gap="6px";for(const [label,value] of [["Previously approved",before],["Proposed",after]]){const cell=make("div"),p=make("p",value||"None");p.style.whiteSpace="pre-wrap";cell.append(make("strong",label),p);grid.append(cell);}section.append(make("h4",name),grid);body.append(section);};
    for(const name of event.event.sessions)compare(name,describe(scope(approvedSelection,name)),describe(scope(current,name)));
    const describeRecipes=rows=>rows.map(r=>r.name+" · "+r.type+"\n"+[...r.ingredients,...r.garnish,...r.glassware].map(c=>(master.options?.recipeProducts?.find(p=>String(p.id)===String(c.id))?.label||c.id)+" "+c.qty+" "+c.unit).join(", ")+"\n"+(r.notes||"")).join("\n\n");
@@ -1206,6 +1205,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
     }
     offline.append(evidence,recordAcceptance);
     for(const row of event.commercialQuote.rows.filter(r=>r.status==="Provisional")){
+     if(row.eventBar)continue;
      const cancel=make("button","Cancel provisional · "+row.package.label);cancel.type="button";
      cancel.onclick=async()=>{
       if(pending||!active())return;
@@ -1239,7 +1239,7 @@ const save=make("button","Save reviewed PO proposal");save.type="button";impact.
    if(pending||!active()){if(propagate)throw Error("Package editor is busy or unavailable");return false;}
    try{
     const selection=collect();
-    if(selection.alcohol&&!selection.alcohol.recipeService&&!release)throw Error("Open Bev Select and choose Whole day or Reception only for cocktail and mocktail printing.");
+    if(selection.alcohol&&!selection.alcohol.recipeService&&!release&&!pickerModel.eventBarMode)throw Error("Open Bev Select and choose Dinner service or Reception only for cocktail and mocktail printing.");
     if(service.enabled()&&!release){
      if(!serviceEditable)throw Error("Approved alcohol service changes require an amendment.");
      if(serviceCommercialSaved&&!collectCommercial)throw correctionError("Review commercial pricing before changing a saved service quotation.",quoteButton);
@@ -1343,6 +1343,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   editor.querySelector("input")?.focus();
  });
  const variants=btn(tools,"Review single variants",()=>{if(!busy){selected="@variants";draw();}});
+ const barSettings=btn(tools,"Bar staffing & logistics settings",()=>{if(!busy){selected="@bar-logistics";draw();}});
  const house=type!=="soft"&&draft.some(p=>p.id==="gold"&&p.type==="alcohol")?btn(tools,"House wine settings",()=>{if(!busy){selected="@house";draw();}}):null;
  const save=btn(tools,"Save package master",async()=>{
   if(busy||!active())return;busy=true;save.disabled=add.disabled=true;editor.inert=true;
@@ -1379,6 +1380,13 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
    const card=make("button");card.type="button";card.className="drinks-package-card raga-master-card";card.setAttribute("aria-pressed",String(p.id===selected));card.append(make("strong",packageDisplayName(p)),make("small",(p.type==="alcohol"?"Alcohol":"Soft drinks")+" · "+(p.enabled?"Enabled":"Archived")));card.onclick=()=>{if(!busy){selected=p.id;draw();}};cards.append(card);
   }
   variants.setAttribute("aria-pressed",String(selected==="@variants"));
+  barSettings.setAttribute("aria-pressed",String(selected==="@bar-logistics"));
+  if(selected==="@bar-logistics"){
+   const standard=draft.find(p=>p.id==="standard-soft");
+   editor.append(make("h3","Event-wide Bar staffing & logistics"),make("p","Applies to client-supplied or Ragasaan packages, including soft drinks except Breakfast. Reception and Dinner share one bar team."));
+   if(standard)mountAlcoholLogisticsSettings(editor,standard,changed,"barLogisticsSettings");
+   return;
+  }
   if(selected==="@variants"){
    const rows=packageVariantReview(draft,data.options.products,type);
    const ready=rows.filter(r=>r.option);
@@ -1435,7 +1443,7 @@ export async function mountPackageMaster({host,call,active=()=>true,type="",back
   const min=input(base,"Minimum guests",p.minGuests,update(p,"minGuests"),"number");min.step="1";
   input(base,"Breakfast / lunch add-on",p.mealAddOn,update(p,"mealAddOn"),"number");
   input(base,"Table wine add-on",p.tableWineAddOn,update(p,"tableWineAddOn"),"number");
-  if(p.type==="alcohol")mountAlcoholLogisticsSettings(base,p,changed);
+  if(p.type==="alcohol")base.append(make("p","New quotes use the event-wide Bar staffing & logistics settings. Historic package rates are retained."));
   select(base,"Costing method",[["mapped","Mapped products / recipes"],["manual","Manual estimate per guest"]],p.costMethod||"mapped",update(p,"costMethod"));
   input(base,"Manual estimated cost per guest (optional)",p.manualCost,update(p,"manualCost"),"number",true);
   input(base,"Terms / notes",p.notes,update(p,"notes"));

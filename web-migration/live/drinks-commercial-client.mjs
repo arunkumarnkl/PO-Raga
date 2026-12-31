@@ -1,9 +1,10 @@
+import {BAR_LOGISTICS_SLOT,barLogisticsSessions,dinnerCocktailTiming} from "./public/alcohol-staff-logistics.mjs";
 import {sharedSoftCommercialScope,assertSharedSoftTransition} from "./drinks-shared-soft-scope.mjs";
 
 export function projectCommercialQuoteRow(c){
  const p=JSON.parse(c.payload);
  const line=(x,label)=>x?{label,classification:x.classification,pax:x.pax,ratePence:x.ratePence,discountPence:x.discountPence,netPence:x.netPence,vatPence:x.vatPence,grossPence:x.grossPence}:null;
- return {id:c.id,revision:c.revision,status:c.status,package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),...(p.amounts.services?{services:p.amounts.services.lines.map(({label,scope,quantity,ratePence,netPence,vatPence,grossPence})=>({label,scope,quantity,ratePence,netPence,vatPence,grossPence})),serviceNote:p.amounts.services.settings.sessionNote}:{}),grossPence:p.amounts.grossPence};
+ return {id:c.id,revision:c.revision,status:c.status,...(p.terms.services?.mode==="event-wide"?{eventBar:true}:{}),package:line(p.amounts.package,p.labels.package),wine:line(p.amounts.wine,p.labels.wine),...(p.amounts.services?{services:p.amounts.services.lines.map(({label,scope,quantity,ratePence,netPence,vatPence,grossPence})=>({label,scope,quantity,ratePence,netPence,vatPence,grossPence})),serviceNote:p.amounts.services.settings.sessionNote}:{}),grossPence:p.amounts.grossPence};
 }
 
 // Client-facing quote is an allowlisted view: no internal actor, cost, or Finance IDs.
@@ -19,7 +20,10 @@ export async function clientCommercialQuote(db,eventId,draft){
   if(!c||c.status==="Cancelled"||c.package_id!==w.packageId||JSON.stringify(JSON.parse(c.payload))!==JSON.stringify(w.payload))throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
   const p=JSON.parse(c.payload);
   let sessions;
-  if(c.scope_type==="soft"&&c.scope_slot==="shared"){
+  if(c.scope_slot===BAR_LOGISTICS_SLOT){
+   sessions=barLogisticsSessions(saved.selection,event.sessions,saved.alcoholService);
+   if(p.terms.services?.mode!=="event-wide"||p.terms.services.cocktailMode==="dinner"&&JSON.stringify(p.terms.services.timing)!==JSON.stringify(dinnerCocktailTiming(event.calc||{})))throw Error("BAR_SERVICE_REVIEW_REQUIRED");
+  }else if(c.scope_type==="soft"&&c.scope_slot==="shared"){
    let shared;try{shared=sharedSoftCommercialScope(saved.selection,event.sessions);assertSharedSoftTransition(shared,records);}catch{throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");}
    if(!shared||shared.packageId!==c.package_id)throw Error("DRINKS_COMMERCIAL_STALE_CONTEXT");
    sessions=shared.sessions;
