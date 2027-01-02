@@ -1362,3 +1362,33 @@ test("Permanent packing items stay in their own zone and temporary items stay of
   assert.notEqual((await request(path,BART)).status,200);
  }finally{sql.close()}
 });
+
+test("Planning inline edits sync draft sheet fields and protect approved records",async()=>{
+ const {request,sql}=await fixture();
+ try{
+  const doc=await load(request),e=event(doc.state);doc.state.events.push(e);
+  assert.equal((await save(request,doc)).status,200);
+  const info={date:e.date,title:e.title,eventNo:e.no||"1",venueId:e.venueId,venueName:"",hall:"",arrivalTime:"",dayName:"",dayPhone:"",sessions:[{name:"Breakfast",pax:120,hall:"Main Hall",pack:"No drinks"}]};
+  sql.prepare("INSERT INTO ops_event_sheet(event_id,revision,status,payload,updated_by) VALUES(?,1,'Draft',?,?)").run(e.id,JSON.stringify({eventInfo:info,specialRequests:"Keep this"}),ROOT);
+  let current=await load(request),path="/api/planning/event/"+e.id+"/inline";
+  const edit=body=>request(path,ROOT,{revision:current.revision,...body});
+  let result=await edit({field:"sessionPax",sessionName:"Breakfast",value:150});
+  assert.equal(result.status,200,await result.clone().text());
+  current=await load(request);assert.equal(current.state.events[0].sessions[0].pax,150);
+  const readSheet=()=>JSON.parse(sql.prepare("SELECT payload FROM ops_event_sheet WHERE event_id=?").get(e.id).payload);
+  assert.equal(readSheet().eventInfo.sessions[0].pax,150);assert.equal(readSheet().specialRequests,"Keep this");
+  result=await edit({field:"sessionChildren",sessionName:"Breakfast",value:30});assert.equal(result.status,200);
+  current=await load(request);
+  assert.equal((await edit({field:"sessionPax",sessionName:"Breakfast",value:20})).status,422);
+  assert.equal((await edit({field:"sessionChildren",sessionName:"Breakfast",value:null})).status,200);
+  current=await load(request);assert.equal(readSheet().eventInfo.sessions[0].children,undefined);
+  assert.equal((await edit({field:"title",value:"Updated title"})).status,200);
+  current=await load(request);assert.equal(readSheet().eventInfo.title,"Updated title");
+  assert.equal((await request(path,ROOT,{revision:current.revision-1,field:"title",value:"Stale"})).status,409);
+  sql.prepare("UPDATE ops_event_sheet SET status='Final' WHERE event_id=?").run(e.id);
+  result=await edit({field:"title",value:"Blocked"});assert.equal(result.status,409);
+  assert.equal((await result.json()).error,"APPROVED_RECORD_REVIEW_REQUIRED");
+  assert.equal(readSheet().eventInfo.title,"Updated title");
+  assert.equal((await request(path,PLANNER,{revision:current.revision,field:"title",value:"Forbidden"})).status,403);
+ }finally{sql.close();}
+});
