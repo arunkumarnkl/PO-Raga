@@ -1369,66 +1369,44 @@ export function mountAdminUI({call,say,$,getProfile,showTool,loadUsers,onRecipes
   host.toggleAttribute("data-allergen-tab",tab==="menustudio");
   host.querySelector(".workspace-head h2").textContent=scope==="all"?"Master Settings":(groups[0]?.[0]||"Module")+" · Settings";
   host.querySelector(".workspace-head .po-hint").textContent=tabLabels[tab]||"Settings";
-  nav.hidden=true;groupNav.hidden=false;groupNav.className="admin-group-nav settings-ribbon";groupNav.replaceChildren();
-  const scroller=el("div"),ribbon=el("div"),menu=el("div"),searchArea=el("div"),box=el("input"),results=el("div");
-  scroller.className="settings-ribbon-scroll";ribbon.className="settings-ribbon-titles";scroller.append(ribbon);
-  menu.className="settings-ribbon-menu";menu.hidden=true;menu.id="settings-ribbon-menu";
-  searchArea.className="settings-ribbon-search";box.type="search";box.placeholder="Search settings";box.value=search;box.setAttribute("aria-label","Search settings");
-  const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
-  icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("aria-hidden","true");icon.setAttribute("class","settings-search-icon");
-  const shape=document.createElementNS("http://www.w3.org/2000/svg","path");
-  shape.setAttribute("d","M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.3 15.3L21 21");
-  icon.append(shape);results.className="settings-ribbon-results";results.hidden=true;searchArea.append(icon,box,results);
-  groupNav.append(scroller,searchArea,menu);
-  let selectedButton=null;
-  function close(restore=false){
-   const previous=selectedButton;menu.hidden=true;results.hidden=true;selectedButton=null;
-   for(const b of ribbon.querySelectorAll("button"))b.setAttribute("aria-expanded","false");
-   if(restore&&previous)previous.focus();
-  }
-  closeDirectoryMenu=close;
-  function place(){
-   if(!selectedButton||menu.hidden)return;
-   const parent=groupNav.getBoundingClientRect(),anchor=selectedButton.getBoundingClientRect();
-   menu.style.left=Math.max(0,Math.min(anchor.left-parent.left,parent.width-menu.offsetWidth))+"px";
-  }
-  function open(button,title,keys){
-   if(selectedButton===button&&!menu.hidden){close();return;}
-   close();selectedButton=button;button.setAttribute("aria-expanded","true");menu.replaceChildren();
-   const heading=el("div",title);heading.className="settings-ribbon-menu-title";menu.append(heading);
-   for(const key of keys){
-    const link=el("button",tabLabels[key]||key);link.type="button";
-    if(key===tab)link.setAttribute("aria-current","true");
-    link.onclick=()=>navigate(key);menu.append(link);
-   }
-   menu.hidden=false;place();
-  }
+  nav.hidden=true;groupNav.hidden=false;groupNav.className="admin-group-nav settings-directory-nav";
+  groupNav.replaceChildren();groupNav.onfocusout=null;closeDirectoryMenu=()=>{};
+  const searchLabel=el("label","Search settings"),box=el("input"),list=el("div");
+  searchLabel.className="settings-directory-search";box.type="search";box.placeholder="Find a setting";box.value=search;
+  box.setAttribute("aria-label","Search settings");searchLabel.append(box);list.className="settings-directory-list";
+  groupNav.append(searchLabel);
   function navigate(key){
    if(!paneAllowed(key)||!canLeave())return;
-   close();search="";box.value="";showTab(key);
+   search="";showTab(key);
   }
-  if(scope!=="all"){const all=el("button","All settings");all.type="button";all.onclick=()=>{if(canLeave()){scope="all";search="";showTab(tab);}};ribbon.append(all);}
-  for(const [title,keys] of groups){
-   const b=el("button",title);b.type="button";b.setAttribute("aria-expanded","false");b.setAttribute("aria-controls",menu.id);
-   if(keys.includes(tab))b.setAttribute("aria-current","true");
-   const caret=el("span","⌄");caret.setAttribute("aria-hidden","true");b.append(caret);
-   b.onclick=()=>open(b,title,keys);ribbon.append(b);
+  if(scope!=="all"){
+   const all=el("button","All settings");all.type="button";all.className="settings-directory-all";
+   all.onclick=()=>{if(canLeave()){scope="all";search="";showTab(tab);}};groupNav.append(all);
   }
+  groupNav.append(list);
   const keywords={alcoholpackages:"wine spirits champagne house varieties cocktails",softpackages:"juices mixers mocktails",formulas:"calculation drinks pax",cclgformulas:"cutlery crockery linen glassware",ingredients:"routing catalogue",company:"logo",users:"roles accounts access"};
   function filter(){
-   search=box.value;results.replaceChildren();const q=search.trim().toLowerCase();
-   if(!q){results.hidden=true;return;}
-   if(!menu.hidden)close();
-   const found=groups.flatMap(([title,keys])=>keys.filter(k=>q.split(/\s+/).every(word=>(title+" "+(tabLabels[k]||k)+" "+(keywords[k]||"")).toLowerCase().includes(word))).map(k=>[title,k]));
-   for(const [title,key] of found){
-    const b=el("button",title+" / "+(tabLabels[key]||key));b.type="button";b.onclick=()=>navigate(key);results.append(b);
+   search=box.value;const words=search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+   list.replaceChildren();let count=0;
+   for(const [title,keys] of groups){
+    const matches=keys.filter(key=>words.every(word=>(title+" "+(tabLabels[key]||key)+" "+(keywords[key]||"")).toLowerCase().includes(word)));
+    if(!matches.length)continue;
+    count+=matches.length;
+    const section=el("details"),summary=el("summary",title),links=el("div");
+    section.className="settings-directory-group";links.className="settings-directory-links";
+    section.open=!!words.length||matches.includes(tab);
+    section.append(summary,links);
+    for(const key of matches){
+     const link=el("button",tabLabels[key]||key);link.type="button";
+     if(key===tab)link.setAttribute("aria-current","page");
+     link.onclick=()=>navigate(key);links.append(link);
+    }
+    list.append(section);
    }
-   if(!found.length)results.append(el("p","No matching settings."));
-   results.hidden=false;
+   if(!count)list.append(el("p","No matching settings."));
   }
-  box.oninput=filter;box.onfocus=filter;
-  scroller.addEventListener("scroll",place,{passive:true});
-  groupNav.onfocusout=event=>{if(event.relatedTarget&&!groupNav.contains(event.relatedTarget))close();};
+  box.oninput=filter;box.onkeydown=event=>{if(event.key==="Escape"){box.value="";filter();}};
+  filter();
  }
  function paintAdminNav(tab){
   const studio=$("admin-studio");studio.toggleAttribute("data-settings-directory",!!scope);
