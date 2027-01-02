@@ -10,7 +10,7 @@ test("All supported event types produce editable draft itinerary and session-mat
   const d=suggestEventSheet(type,sessions,"14:00","Main Hall");
   assert.equal(d.eventType,type);
   assert.ok(d.itinerary.length>=4);
-  assert.equal(d.itinerary[0].start,"14:00");
+  assert.ok(d.itinerary.every(x=>x.start===""),"Planning arrival is never copied into the itinerary");
   assert.ok(d.itinerary.slice(1).every(x=>x.start===""),"no invented service times");
   assert.equal(d.hallSetup.length,2);
   assert.deepEqual(d.hallSetup.map(x=>x.session),["Reception","Dinner"]);
