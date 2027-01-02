@@ -1,3 +1,6 @@
+import {salesFollowupReminders} from './followup-calendar.mjs';
+import {customerCRM} from './customer-crm.mjs';
+import {followupKeys,readFollowups,writeFollowup} from "./followup-calendar.mjs";
 import {BAR_SERVICE_MODES} from "./public/alcohol-staff-logistics.mjs";
 import {policyList,validatePolicies,POLICY_SECTIONS} from "./policy-library.mjs";
 import {readBeerKegs,publicBeerKegs,validateBeerOrder,beerMenuProjection,validateBeerRequests} from "./beer-keg-catalog.mjs";
@@ -481,6 +484,15 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    for(const m of gallery)if(m.venue_id)m.venue=opts.venues.find(v=>v.id===m.venue_id)?.name||m.venue;
    return res({ok:true,rows,inbox,pipeline,costing,canManageRates:!!supervisor,reviewer:!!reviewer,brand:sales?await brand():{},profile,admin,finance,director,sales,studio,mailReady:!live&&admin&&env.SALES_REMINDERS==="yes",username:session.username,canCreate:opts.canCreate!==false,venues:opts.venues||[],types:opts.eventTypes||[],planningMeals,gallery});
   }
+  if(action==='followup-reminders'){
+   check(!client&&sales,'Sales access required',403);
+   return res({ok:true,rows:await salesFollowupReminders(db,{actor,allAccess:!!(admin||supervisor)})});
+  }
+  if(action==='crm-list'||action==='crm-save'){
+   check(!client&&sales,'Sales access required',403);
+   const result=await customerCRM(db,{actor,allAccess:!!(admin||supervisor),action,input:x.input||{},accountsEnabled,payable});
+   return res(result,result.ok?200:result.status||422);
+  }
   const id=str(x.id,40)||uuid(),row=await sql('SELECT * FROM sales_cases WHERE id=?',id).first();
   check(row?.stage!=='Deleted','Record unavailable',404);
   if(client){
@@ -500,6 +512,19 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
   if(client&&action==='tasting'&&row)return tastings(env,{client:'s:'+row.id},x.input,url.origin);
   const write=sales&&(!row||admin||supervisor||row.owner===actor),d=row?JSON.parse(row.data):null;
   const canReview=!!(row&&reviewer&&(admin||manager||assigned.has(row.event_id)&&(!d.planningIds||d.planningIds.every(id=>assigned.has(id)))));
+  if(action==="followup-tasks"){
+   check(!client&&row&&(write||row.stage==="Confirmed"&&(manager||assigned.has(row.event_id))),"Assigned Sales or Planning access required",403);
+   const links=[...new Set([row.event_id,...(Array.isArray(d.planningIds)?d.planningIds:[])].filter(Boolean))];
+   const eventId=x.eventId||row.event_id||null;
+   check(!eventId||links.includes(eventId),"Event is not linked to this booking",403);
+   const keys=followupKeys(eventId,!eventId||eventId===row.event_id?row.id:null);
+   if(x.input){
+    check(write,"Sales edit access required",403);
+    const result=await writeFollowup(db,{keys,actor,input:x.input});
+    return res(result,result.ok?200:result.status||422);
+   }
+   return res({ok:true,canEdit:!!write,tasks:await readFollowups(db,keys),events:links});
+  }
   const limited=!client&&!sales&&!finance&&!director;
   if(action==="barServiceMode"){
    check(!client&&row?.stage==="Confirmed"&&write&&BAR_SERVICE_MODES.includes(x.mode),"Assigned Sales access required",403);
