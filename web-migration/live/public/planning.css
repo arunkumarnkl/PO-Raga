@@ -1092,3 +1092,25 @@ dialog.intro-client{width:min(1440px,97vw);max-width:97vw;max-height:95dvh;paddi
 /* Import feedback remains readable in every theme. */
 .booking-import-status:not([hidden]){display:block!important;color:#173d34!important;background:#edf5ef!important;border:1px solid #8aab9b;border-radius:6px;padding:8px 10px;margin:8px 0;font-weight:600;line-height:1.4}
 .booking-import-status[data-kind="error"]:not([hidden]){color:#702019!important;background:#fff0ed!important;border-color:#b65749}
+
+/* Compact Planning controls and inline edits */
+#screen .rp-tools{margin:0}
+#screen .planning-period-bar>h1{margin:0 0 3px}
+#screen .estate-modes,#screen .planning-view-switch,#screen .milestones,#screen .supplier-key{margin:3px 0;gap:4px}
+#screen .compact-plan-filters{margin:2px 0 4px;padding:2px 4px}
+#screen .annual-month{cursor:pointer;text-align:left;color:inherit;font:inherit;padding:5px 8px;gap:1px 6px;min-height:0}
+#screen .annual-overview{gap:4px;margin:5px 0 7px}
+#screen .annual-month:hover,#screen .annual-month:focus-visible{outline:2px solid #176458;outline-offset:1px}
+#screen .rp-meal{display:grid;grid-template-columns:20px minmax(48px,1fr) 22px;align-items:center;gap:3px;min-height:23px;font-weight:400}
+#screen .rp-meal-label{font-size:11px;font-weight:400;color:var(--text,#34443f);opacity:.75}
+#screen .rp-pax{display:flex;align-items:center;gap:2px}
+#screen .rp-staff{font-size:11px;font-weight:400;text-align:center}
+#screen .plan-pax-input{width:46px!important;min-width:0!important;min-height:21px!important;height:22px;padding:1px 3px!important;margin:0!important;font-size:12px!important;box-sizing:border-box}
+#screen .plan-pax-breakdown{position:relative}
+#screen .plan-pax-breakdown summary{cursor:pointer;font-size:12px;list-style:none}
+#screen .plan-pax-breakdown[open] label{position:absolute;z-index:8;top:100%;right:0;min-width:105px;padding:6px;background:var(--panel,#fff);color:var(--text,#243b35);border:1px solid var(--line,#c7b78d);border-radius:4px}
+#screen .plan-inline-link{display:inline-block;max-width:100%;text-align:left;white-space:normal;background:transparent!important;color:inherit!important;border:0!important;padding:1px 2px!important;min-height:0!important;font:inherit;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+#screen .plan-inline-link:hover,#screen .plan-inline-link:focus-visible{outline:1px solid currentColor}
+#screen .plan-event-title,#screen .planner-caption{display:block;font-size:11px;font-weight:400}
+#screen .plan-inline-editor{display:flex;align-items:center;gap:2px;min-width:80px}
+#screen .plan-inline-editor :is(input,select,button){min-width:0!important;width:auto;max-width:160px;min-height:23px!important;height:24px;margin:0!important;padding:1px 3px!important;font-size:12px}
