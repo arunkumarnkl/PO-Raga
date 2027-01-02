@@ -1,6 +1,7 @@
+import {itineraryArrivalClocks} from "./public/run-sheet-model.mjs";
 // Only project clock values. Never copy free text or persist derived shifts.
 export function sheetClocks(rows){
- const times={},conflicts=new Set();
+ const times=itineraryArrivalClocks(rows),conflicts=new Set();
  function put(key,value){
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value||"")||conflicts.has(key))return;
   if(times[key]&&times[key]!==value){delete times[key];conflicts.add(key);return;}
@@ -15,7 +16,6 @@ export function sheetClocks(rows){
    const k=meal.startsWith("canap")?"reception":meal;
    put(k+"Start",row.start);put(k+"End",row.end);
   }
-  if(/^(crew access|crew arrival|staff arrival|crew access and set-up|crew access and setup)$/.test(a))put("arrivalTime",row.start);
   if(/^(supplier|venue|venue supplier) access$/.test(a))put("accessTime",row.start);
   if(session==="dinner"&&/^starters? service$/.test(a))put("starterStart",row.start);
   if(/^desserts?(?: course| service| course service)?$/.test(a)&&(!session||session==="dinner")){
