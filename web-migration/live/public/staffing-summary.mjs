@@ -12,7 +12,7 @@ export function breakMinuteChoices(saved=0){
 export function staffingRoleLabel(role){return role==="Floor waiter"?"Floor Staff":role==="Bar staff"?"Bar Staff":role;}
 export function suggestionEvent(M,e){
  const source=e.sheetClocks;
- if(!source)return e;
+ if(!source)return {...e,arrivalTime:""};
  const calc={...e.calc};
  for(const [k,v] of Object.entries(source))if(!calc[k])calc[k]=v;
  calc.lunchStart||=source.lunchBar;
@@ -20,7 +20,7 @@ export function suggestionEvent(M,e){
  calc.eventFinish||=source.clearEnd||M.staffingTimingConfig(calc).dinnerFinish||calc.dinnerEnd;
  // Timed service is a provisional staffing signal only, never a PO selection.
  const itineraryBar=!e.approvedDrinksPackages&&!e.drinkPackages&&source.lunchBar;
- return {...e,itineraryBar:!!itineraryBar,calc,arrivalTime:e.arrivalTime||source.arrivalTime||calc.accessTime};
+ return {...e,itineraryBar:!!itineraryBar,calc,arrivalTime:source.arrivalTime||source.guestArrival||""};
 }
 export function staffingShiftSuggestion(M,e,role,count,matrix={}){
  e=suggestionEvent(M,e);
