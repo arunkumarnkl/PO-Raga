@@ -404,7 +404,7 @@ export function duplicateHints(box,row,matches,rows,M){
  if(matches.length===1&&row.action==="merge"&&!target.value)target.value=matches[0].e.id;
 }
 
-export function reviewBookings(state,requested,proposed,E,form,html,rights){
+export async function reviewBookings(state,requested,proposed,E,form,html,rights){
  const active=requested.filter(r=>r.action!=="skip"),seen=new Set(),changes=[];
  if(!active.length)throw Error("Choose Add or Merge first.");
  const name=(list,id)=>list.find(x=>x.id===id)?.name||id;
@@ -419,7 +419,7 @@ export function reviewBookings(state,requested,proposed,E,form,html,rights){
   if(!a||!b||a.approvedDrinksPackages)throw Error("Review this event individually before merging.");
   const diff=[];
   const compare=(k,x,y)=>{if(String(x??"")!==String(y??""))diff.push(k+" · "+(x??"—")+" → "+(y??"—"));};
-  for(const key of ["date","title","hall","arrivalTime","importRef","drinkSupplier","dayName","dayPhone"])compare(key,a[key],b[key]);
+  for(const key of ["date","title","hall","importRef","drinkSupplier","dayName","dayPhone"])compare(key,a[key],b[key]);
   compare("Co-Ordinator",name(state.people,a.plannerId),name(state.people,b.plannerId));
   compare("Venue",E.venueFor(state,a)?.name,E.venueFor(proposed.state,b)?.name);
   for(const meal of Object.keys(r.counts)){
@@ -437,17 +437,17 @@ export function reviewBookings(state,requested,proposed,E,form,html,rights){
   else r.action="skip";
  }
  if(!changes.length)throw Error("No changed fields found.");
- const signature=JSON.stringify(requested);
- if(form.reviewed===signature)return true;
- form.reviewed=signature;
- form.querySelector("[data-review]")?.remove();
- const section=document.createElement("section");section.dataset.review="";
- section.innerHTML="<h3>Review changes</h3>"+changes.map(x=>"<p>"+html(x)+"</p>").join("");
- (form.querySelector(".import-footer")||form.querySelector(".actions")).before(section);
- form.querySelector("button[type=submit]").textContent="Confirm changes";
- form.addEventListener("input",()=>{form.reviewed=null;section.remove();form.querySelector("button[type=submit]").textContent="Review changes";},{once:true});
- section.scrollIntoView({block:"center"});
- return false;
+ const dialog=document.createElement("dialog");dialog.className="booking-confirm";
+ dialog.innerHTML='<h3>Review changes</h3><p>Confirm the following bookings before saving.</p>'+
+  '<div class="booking-confirm-list">'+changes.map(x=>"<p>"+html(x)+"</p>").join("")+'</div>'+
+  '<div class="actions"><button type="button" data-confirm-cancel>Back to editing</button><button type="button" class="primary" data-confirm-apply>Confirm and apply</button></div>';
+ form.append(dialog);
+ return await new Promise(resolve=>{
+  dialog.addEventListener("close",()=>{const confirmed=dialog.returnValue==="apply";dialog.remove();resolve(confirmed);},{once:true});
+  dialog.querySelector("[data-confirm-cancel]").onclick=()=>dialog.close("cancel");
+  dialog.querySelector("[data-confirm-apply]").onclick=()=>dialog.close("apply");
+  dialog.showModal();
+ });
 }
 
 export function bindPurge(root,list,api,url,refresh,fail){
@@ -482,48 +482,49 @@ export function renderBookingImport(rows,ctx){
   const input=(name,value="",type="text",label=name)=>'<input name="'+html(name)+'" aria-label="'+html(label)+'" type="'+type+'" value="'+html(value??"")+'"'+(type==="number"?' min="0" max="100000" step="1"':"")+'>';
   const pick=(name,items,value,label=name)=>'<select name="'+html(name)+'" aria-label="'+html(label)+'">'+options(items,value)+'</select>';
   const cell=value=>"<td>"+value+"</td>";
-  const detail=r=>'<details class="import-row-details"><summary>Details</summary><div class="import-detail-fields">'+
+  const detail=r=>'<div class="import-stored-details" hidden><div class="import-detail-fields">'+
    field("eventId","Event ID",r.eventId||"")+field("hall","Hall",r.hall)+
    field("coordinator","Coordinator / day contact",r.coordinatorText)+
    select("coordinator-mode","Coordinator action",[["use","Use as day contact"],["skip","Ignore / preserve saved"],["new","Add new staff to directory"]],r.coordinatorText?"use":"skip")+
-   field("arrivalTime","Arrival time",r.arrivalTime,"time")+
    select("drinkPackage","Dinner drinks package",[["","Unchanged"],...M.importPackages],r.drinkPackage)+
    supplyFields.map(([key,label,type])=>select(key,label,[["","Unchanged"],...M.contactsFor(state,type).map(x=>[x.name,x.name])],r[key])).join("")+
    '<label class="form-field">Existing event to merge<select name="target"></select></label><div class="import-merge-choices"></div>'+
    '<label><input type="checkbox" name="separate"> Confirm separate booking if a match appears</label>'+
-   '<p class="import-cycle muted"></p><p class="import-candidates muted"></p>'+
-   '<p class="notice warning">'+html(r.notices.filter(n=>!n.startsWith("No session guest counts")).join(" · "))+'</p></div></details>';
+   '<p class="import-candidates muted"></p>'+
+   '<p class="notice warning">'+html(r.notices.filter(n=>!n.startsWith("No session guest counts")).join(" · "))+'</p></div></div>';
   const rowHtml=(r,i)=>'<tr class="import-row" data-import-row="'+i+'">'+
    cell('<input type="checkbox" name="selected" aria-label="Select row '+r.row+'">')+
    cell('<span data-row-label>'+r.row+'</span><span data-match class="import-match"></span>')+
    cell(input("date",r.date,"date","Event date row "+r.row))+
    cell(input("source-venue",r.venueText,"text","Venue name row "+r.row))+
-   cell(pick("venue",[["","Choose venue"],...lookup(state.venues.filter(v=>!v.archived&&(!v.temporary||v.registered))),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId,"Match venue"))+
+   cell(pick("venue",[["","Choose venue"],...lookup(state.venues.filter(v=>!v.archived&&(!v.temporary||v.registered))),["__new__","Add to venue master"],["__once__","One-time venue"]],r.venueId||(r.venueText?"__once__":""),"Match venue"))+
    cell(input("title",r.title,"text","Event title"))+
    cell(input("source-planner",r.plannerText,"text","Sales staff from sheet")+pick("planner",[["","Unassigned"],...lookup(state.people),["__new__","Add new staff"]],r.plannerId,"Planner"))+
    ["Breakfast","Lunch","Reception","Dinner"].map(k=>cell(input(k,r.counts[k],"number",k+" guests"))).join("")+
    cell(pick("action",[["skip","Skip"],["add","Add"],["merge","Merge"]],"skip","Decision"))+
-   cell(detail(r))+'</tr>';
+   cell('<button type="button" data-edit-row>Edit</button>'+detail(r))+'</tr>';
   node.innerHTML='<form id="import-form" class="booking-grid-form">'+
    '<p class="notice">Review '+rows.length+' rows in the grid. Guest counts may be left blank and added in a later merge. Nothing is saved until you confirm.</p>'+
-   select("import-plan","Plan for new events",[["auto","Automatically by event date"],...state.plans.map(p=>[p.id,range(p)])],"auto")+
+   '<small>Planning is assigned automatically by event date.</small>'+
    '<div class="import-grid-tools">'+
    '<button type="button" id="import-select-all">Select visible</button><button type="button" id="import-select-none">Clear</button>'+
    '<button type="button" id="import-mark-new">Mark clear new rows</button><button type="button" id="import-mark-merge">Mark unique matches</button>'+
    '<select id="import-bulk-planner" aria-label="Batch planner">'+options([["","Choose planner"],...lookup(state.people)],"")+'</select><button type="button" id="import-assign-planner">Assign planner</button><button type="button" id="import-new-staff">Add selected as new staff</button>'+
    '<select id="import-bulk-venue" aria-label="Batch venue">'+options([["","Choose venue"],...lookup(state.venues.filter(v=>!v.archived&&!v.temporary))],"")+'</select><button type="button" id="import-assign-venue">Assign venue</button><button type="button" id="import-new-venues">Add selected as new venues</button>'+
    '<select id="import-bulk-action" aria-label="Batch decision">'+options([["","Choose action"],["add","Add"],["merge","Merge"],["skip","Skip"]],"")+'</select><button type="button" id="import-assign-action">Set decision</button>'+
+   '<button type="button" id="import-batch-details">Batch edit details</button>'+
    '<select id="import-filter" aria-label="Filter rows">'+options([["all","All rows"],["issues","Needs review"],["matches","Possible matches"]],"all")+'</select>'+
    '<span id="import-selection-count" role="status"></span></div>'+
    '<div class="import-grid-scroll" tabindex="0" aria-label="Editable booking spreadsheet"><table class="import-grid"><thead><tr>'+
    ["Select","Row / status","Date","Venue from sheet","Match venue","Event title","Sales / planner","BF","Lunch","Reception","Dinner","Decision","More"].map(x=>"<th scope='col'>"+x+"</th>").join("")+
    '</tr></thead><tbody>'+rows.map(rowHtml).join("")+'</tbody></table></div>'+
+   '<section id="import-detail-panel" class="import-edit-panel" hidden><h3></h3><p class="import-panel-help"></p><div class="import-panel-fields"></div><div class="actions"><button type="button" data-panel-apply>Apply edits</button><button type="button" data-panel-cancel>Cancel</button></div></section>'+
    '<p id="import-error" class="notice warning" role="alert" hidden></p><div class="actions import-footer"><button type="submit" class="primary">Review approved rows</button>'+button("Cancel","close")+'</div></form>';
   const get=(box,k)=>box.querySelector(`[name="${k}"]`)?.value.trim()||"";
   const record=(box)=>{const r=rows[Number(box.dataset.importRow)];return {...r,eventId:get(box,"eventId"),venueText:get(box,"source-venue"),venueId:get(box,"venue"),date:get(box,"date"),
     hall:get(box,"hall"),plannerId:get(box,"planner"),plannerText:get(box,"source-planner"),
     coordinatorText:get(box,"coordinator-mode")==="skip"?"":get(box,"coordinator"),
-    coordinatorMode:get(box,"coordinator-mode"),title:get(box,"title"),arrivalTime:get(box,"arrivalTime"),drinkPackage:get(box,"drinkPackage"),
+    coordinatorMode:get(box,"coordinator-mode"),title:get(box,"title"),drinkPackage:get(box,"drinkPackage"),
     ...Object.fromEntries(supplyFields.map(([key])=>[key,get(box,key)])),counts:Object.fromEntries(Object.keys(r.counts).map(k=>[k,M.pax(get(box,k))])),
     action:get(box,"action"),target:get(box,"target"),separate:box.querySelector('[name="separate"]').checked,
     incompleteConfirmed:true,
@@ -535,7 +536,7 @@ export function renderBookingImport(rows,ctx){
     const previous=row.mergeChoices,differences=M.mergeFields(state,row,target);
     area.innerHTML=differences.length?'<p class="notice warning">Differences found. Choose which value to keep for each field.</p>'+
       differences.map(d=>'<label>'+html(d.label)+' · Saved: '+html(d.saved)+' / Sheet: '+html(d.incoming)+
-       '<select data-merge-field="'+html(d.key)+'">'+options([["keep","Keep saved"],["import","Use sheet value"]],previous[d.key]||"keep")+'</select></label>').join("") :
+       '<select data-merge-field="'+html(d.key)+'">'+options([["keep","Keep saved"],["import","Use sheet value"]],previous[d.key]||"import")+'</select></label>').join("") :
        '<p class="muted">No conflicting populated fields. Blank sheet fields preserve saved values.</p>';
   };
   const reflect=box=>{
@@ -544,12 +545,10 @@ export function renderBookingImport(rows,ctx){
     cfg.picker?.(box.querySelector("[name=target]"),matches.map(x=>x.e));
     duplicateHints(box,row,matches,rows,M);
     const tag=box.querySelector("[data-match]"),hint=tag.textContent;
-    const issue=!row.date||!row.venueId||!!(row.plannerText&&!row.plannerId)||Object.values(row.counts).some(Number.isNaN);
+    const issue=!row.date||!row.venueId||Object.values(row.counts).some(Number.isNaN);
     box.dataset.issue=String(issue||!!hint);box.dataset.matches=String(!!matches.length||!!hint);
     tag.title=hint;tag.textContent=hint?"Review match":issue?"Needs review":"Ready";
     tag.className="import-match "+(issue||hint?"needs-review":"ready");
-    const assigned=E.planForDate(state.plans,row.date);
-    box.querySelector(".import-cycle").textContent=E.parseDay(row.date)?("Planning cycle · "+range(assigned||E.autoRange(E.periodRange("Mon–Sun",row.date).start,[row.date]))):"Planning cycle pending a valid date";
     box.querySelector(".import-candidates").textContent=matches.length?"Possible matches: "+matches.map(x=>eventLabel(x.e)+" ("+x.reason+")").join(" / "):"No match found with the current values.";
     mergeReview(box);
   };
@@ -596,17 +595,30 @@ export function renderBookingImport(rows,ctx){
     for(const box of boxes){
       const row=record(box);
       if(row.action!=="skip"||!row.date||!row.venueId||(row.venueId.startsWith("__")&&!row.venueText)||
-        row.plannerText&&!row.plannerId||M.duplicateCandidates(state,row).length)continue;
+        M.duplicateCandidates(state,row).length)continue;
       box.querySelector('[name="action"]').value="add";reflect(box);marked++;
     }
     updateTools();say(marked+" clear new rows marked for Add. Review them before applying.");
   });
-  boxes.forEach(box=>{reflect(box);box.addEventListener("change",ev=>{
+  boxes.forEach(box=>{
+   const row=record(box),matches=M.duplicateCandidates(state,row);
+   const exact=matches.filter(({e})=>
+    (row.eventId&&row.eventId===e.id)||
+    (row.ref&&M.norm(row.ref)===M.norm(e.importRef))||
+    (row.date===e.date&&row.venueId&&row.venueId===e.venueId));
+   if(row.date&&row.venueId&&matches.length===1&&exact.length===1&&!exact[0].e.approvedDrinksPackages){
+    reflect(box);
+    box.querySelector('[name="action"]').value="merge";
+    box.querySelector('[name="target"]').value=exact[0].e.id;
+   }else if(row.date&&row.venueId&&!matches.length&&!row.eventId){
+    box.querySelector('[name="action"]').value="add";
+   }
+   reflect(box);box.addEventListener("change",ev=>{
     if(ev.target.name==="target")mergeReview(box);
     else if(!ev.target.hasAttribute("data-merge-field")){
       if(ev.target.name==="source-venue"){
         const match=M.suggest(state.venues.filter(v=>!v.archived&&!v.temporary),ev.target.value).exact;
-        box.querySelector('[name="venue"]').value=match?.id||"";
+        box.querySelector('[name="venue"]').value=match?.id||(ev.target.value.trim()?"__once__":"");
       }
       if(ev.target.name==="source-planner"){
         const match=M.suggest(state.people,ev.target.value).exact;
@@ -616,6 +628,71 @@ export function renderBookingImport(rows,ctx){
     }
   });});
   updateTools();
+  // Detail controls live off-grid while editing, keeping every spreadsheet row compact.
+  const panel=$("import-detail-panel"),panelFields=panel.querySelector(".import-panel-fields");
+  let editing=null;
+  const closePanel=()=>{editing=null;panel.hidden=true;panelFields.replaceChildren();};
+  const controls=root=>[...root.querySelectorAll("input,select,textarea")];
+  const transfer=(from,to)=>{
+   if(from.type==="checkbox")to.checked=from.checked;
+   else if(from.tagName==="SELECT"){
+    if(![...to.options].some(o=>o.value===from.value))to.add(new Option(from.selectedOptions[0]?.text||from.value,from.value));
+    to.value=from.value;
+   }else to.value=from.value;
+  };
+  const openRow=box=>{
+   closePanel();editing={box};
+   panel.querySelector("h3").textContent="Row "+box.querySelector("[data-row-label]").textContent+" · Details";
+   panel.querySelector(".import-panel-help").textContent="Edit this row, then apply changes to the review grid.";
+   const source=box.querySelector(".import-detail-fields"),copy=source.cloneNode(true);
+   controls(source).forEach((c,i)=>transfer(c,controls(copy)[i]));
+   panelFields.append(copy);panel.hidden=false;panel.scrollIntoView({block:"nearest"});
+  };
+  for(const box of boxes)box.querySelector("[data-edit-row]").onclick=()=>openRow(box);
+  const batchFields=[
+   ["hall","Hall"],["coordinator","Coordinator / day contact"],
+   ["coordinator-mode","Coordinator action", [["use","Use as day contact"],["skip","Ignore / preserve saved"],["new","Add new staff to directory"]]],
+   ["drinkPackage","Dinner drinks package",[["","Unchanged"],...M.importPackages]],
+   ...supplyFields.map(([key,label,type])=>[key,label,[["","Unchanged"],...M.contactsFor(state,type).map(x=>[x.name,x.name])]])
+  ];
+  $("import-batch-details").onclick=()=>{
+   const targets=selected();if(!targets.length){say("Select rows for batch editing first.");return;}
+   closePanel();editing={targets};
+   panel.querySelector("h3").textContent="Batch edit · "+targets.length+" selected rows";
+   panel.querySelector(".import-panel-help").textContent="Check each field to apply it to the selected rows. Unchecked fields stay unchanged.";
+   panelFields.innerHTML='<div class="import-batch-fields">'+batchFields.map(([key,label,choices])=>
+    '<div class="import-batch-field"><label><input type="checkbox" data-batch-field="'+html(key)+'"> '+html(label)+'</label>'+
+    (choices?pick(key,choices,choices[0][0],label):input(key,"","text",label))+'</div>').join("")+'</div>';
+   panel.hidden=false;panel.scrollIntoView({block:"nearest"});
+  };
+  panel.querySelector("[data-panel-cancel]").onclick=closePanel;
+  panel.querySelector("[data-panel-apply]").onclick=()=>{
+   if(!editing)return;
+   if(editing.box){
+    const box=editing.box,source=box.querySelector(".import-detail-fields");
+    const originals=controls(source),copies=controls(panelFields);
+    copies.forEach(c=>{
+     if(!c.name)return;
+     const dest=originals.find(o=>o.name===c.name);if(dest)transfer(c,dest);
+    });
+    reflect(box);
+    for(const c of copies.filter(c=>c.dataset.mergeField)){
+     const dest=[...box.querySelectorAll("[data-merge-field]")].find(o=>o.dataset.mergeField===c.dataset.mergeField);
+     if(dest)transfer(c,dest);
+    }
+   }else{
+    const enabled=[...panelFields.querySelectorAll("[data-batch-field]:checked")].map(c=>c.dataset.batchField);
+    if(!enabled.length){say("Check at least one field to apply.");return;}
+    for(const box of editing.targets){
+     for(const key of enabled){
+      const src=panelFields.querySelector('[name="'+key+'"]'),dest=box.querySelector('[name="'+key+'"]');
+      if(src&&dest)transfer(src,dest);
+     }
+     reflect(box);
+    }
+   }
+   closePanel();updateTools();
+  };
   const resolveNewStaff=async(requested,work,persist)=>{
     let counter=0,doc;
     const ensure=async(name,role)=>{
@@ -660,15 +737,16 @@ export function renderBookingImport(rows,ctx){
     ev.preventDefault();
     if(isBusy())return;
     try{
+      if(editing)throw Error("Apply or cancel the open detail edits before reviewing.");
       const requested=boxes.map(record);
-      if(requested.some(x=>x.action!=="skip"&&!x.venueId))throw Error("Match a saved venue, choose Add to venue master, or choose One-time venue.");
+      if(requested.some(x=>x.action!=="skip"&&(!x.date||!x.venueId)))throw Error("Enter a date and venue for each approved row.");
       const submit=ev.currentTarget.querySelector('button[type="submit"]');
       if(submit.disabled)return;
       submit.disabled=true;
       try{
       const previewState=E.clone(state),previewRows=await resolveNewStaff(requested,previewState,false);
-      const proposed=M.applyImport(previewState,previewRows,new FormData($("import-form")).get("import-plan"),uid);
-      if(!reviewBookings(state,requested,proposed,E,$("import-form"),html,rights))return;
+      const proposed=M.applyImport(previewState,previewRows,"auto",uid);
+      if(!await reviewBookings(state,requested,proposed,E,$("import-form"),html,rights))return;
       const resolvedRows=await resolveNewStaff(requested,state,true);
       requested.splice(0,requested.length,...resolvedRows);
       if(requested.some(row=>row.action!=="skip"&&row.venueId==="__new__")){
@@ -682,7 +760,7 @@ export function renderBookingImport(rows,ctx){
         if(!byId(state.venues,row.venueId))state.venues.push({id:row.venueId,name:row.venueText,halls:row.hall?[row.hall]:[],hire:"",facilities:{}});
        }
       }
-      const r=M.applyImport(state,requested,new FormData($("import-form")).get("import-plan"),uid);
+      const r=M.applyImport(state,requested,"auto",uid);
       if(!r.changed)throw Error("No rows approved. Choose Add or Merge for the rows you want to apply.");
       r.state.plans.sort((a,b)=>a.start.localeCompare(b.start));setState(r.state);await store(`Import applied · ${r.created} added, ${r.merged} merged.`);
       }finally{submit.disabled=false;}
