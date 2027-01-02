@@ -20,7 +20,7 @@ test("unmapped, ambiguous or unconfirmed edits never become an automatic timing 
  assert.ok(classifyTimingAmendment(event,[...before,before[0]],[...after,before[0]]).blockers.some(x=>x.reason==="AMBIGUOUS_SERVICE_ROWS"));
 });
 test("guest arrival is not venue access time",()=>{
- const r=projectSharedTimings({...event,arrivalTime:"16:00",calc:{...event.calc,accessTime:"12:00"}});
+ const r=projectSharedTimings({...event,arrivalTime:"11:00",calc:{...event.calc,accessTime:"12:00"}},{itinerary:[{activity:"Guest arrival",start:"16:00"}]});
  assert.equal(r.guestArrival,"16:00");assert.equal(r.accessTime,"12:00");
  assert.equal(projectSharedTimings({...event,arrivalTime:"16:00"}).accessTime,"");
 });
