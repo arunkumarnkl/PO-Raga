@@ -19,7 +19,7 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewMarkup} from "./menu-designer-review.mjs";
 import {publishToProposal,eventMenuSummary,eventMenuSummaryMarkup,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
-import {eveningArrival,itinerarySpans,combinedRunSheet,runSheetFinish,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
+import {itineraryArrivalClocks,eveningArrival,itinerarySpans,combinedRunSheet,runSheetFinish,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {floorAttachmentScopes,floorAttachmentURL,floorMeasurements,isFloorImageName} from "./event-seating.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint,openFloorReference,mountEventDocumentPreview} from "./event-seating-ui.mjs";
@@ -326,7 +326,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const alcoholPackageId=[...form.querySelectorAll('[name="newAlcoholPackage"]')].find(n=>n.value&&["reception","dinner"].includes(n.closest("tr")?.querySelector('[name="newSessionName"]')?.value.trim().toLowerCase()))?.value||"";
   return {title:value("newTitle"),date:value("newDate"),eventType:value("newEventType"),
    venueId:value("newVenueId"),venueName:value("newVenueName"),newVenue:readNewVenueRegistration(form),hall:value("newHall"),
-   arrivalTime:value("newArrival"),alcoholPackageId,sessions:namedSessions};
+   alcoholPackageId,sessions:namedSessions};
  };
  function newEventSheet(){
   const d=state.createDraft||{date:currentDate(),title:"",eventType:"",venueId:"",venueName:"",
@@ -352,7 +352,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<label>Existing venue'+venuePicker("newVenueId",d.venueId,true)+'</label>'+
    '<label>Or enter a new venue<input name="newVenueName" maxlength="150" value="'+esc(d.venueName)+'" placeholder="Venue not in master"></label>'+
    '<label>Default hall<input name="newHall" maxlength="65" value="'+esc(d.hall)+'"></label>'+
-   '<input name="newArrival" type="hidden" value="'+esc(d.arrivalTime||"")+'"></div>'+
+   '</div>'+
    newVenueRegistrationMarkup({fields:state.createOptions.venueFields||[],hireTypes:state.createOptions.hireTypes||[],facilityStates:state.createOptions.facilityStates||[],canRegister:state.createOptions.canRegisterVenue===true},d.newVenue||{})+
    '<h4>Meal / Session &amp; Guests</h4>'+
    (!state.createPackageMaster?'<p class="ops-work-note">Drinks package master is unavailable or your role cannot select packages. You can create the event without drinks and review packages later.</p>':'<p class="ops-work-note">Choose soft drinks and alcohol together in the Beverage package column for each meal row. Reception and Dinner share one alcohol package under the existing package rules. Selections are saved as a draft. Custom packages are configured in Bar & Drinks Service after creating the event. They remain unapproved until reviewed.</p>')+
@@ -754,7 +754,6 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
    '<label>Venue'+venuePicker("eventVenueId",savedVenue,true).replace("</select>",extra+"</select>")+'</label>'+
    '<label>Or new venue name<input name="eventVenueName" maxlength="150" value="'+esc(details.venueName||"")+'" placeholder="If not listed, choose no saved venue"></label>'+
    '<label>Default hall / room<input name="eventDefaultHall" maxlength="65" value="'+esc(details.hall??e.hall??"")+'"></label>'+
-   '<input name="eventArrivalTime" type="hidden" value="'+esc(details.arrivalTime??source.arrivalTime??"")+'">'+
    '<label>Contact on the day<input name="eventDayName" maxlength="80" value="'+esc(details.dayName??source.dayName??"")+'"></label>'+
    '<label>Contact telephone<input name="eventDayPhone" maxlength="35" value="'+esc(details.dayPhone??source.dayPhone??"")+'"></label></div>'+
    '<div class="ops-event-contact-group"><h4>Venue Contact</h4><div class="ops-work-fields"><label>Contact name<input name="eventVenueContactName" maxlength="80" value="'+esc(details.venueContactName??source.venueContactName??"")+'"></label>'+
@@ -785,7 +784,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const namedSessions=keepBlankSessions?sessions:sessions.filter(x=>x.name);
   return {date:value("eventDate"),title:value("eventTitle"),eventNo:value("eventNumber"),
    venueId:value("eventVenueId"),venueName:value("eventVenueName"),hall:value("eventDefaultHall"),
-   arrivalTime:value("eventArrivalTime"),dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),clientContactEmail:value("eventClientContactEmail"),sessions:namedSessions};
+   dayName:value("eventDayName"),dayPhone:value("eventDayPhone"),venueContactName:value("eventVenueContactName"),venueContactPhone:value("eventVenueContactPhone"),clientContactName:value("eventClientContactName"),clientContactPhone:value("eventClientContactPhone"),clientContactEmail:value("eventClientContactEmail"),sessions:namedSessions};
  }
  // Existing setup fields remain in the saved row for calculation and historical
  // compatibility. The new instruction text is the presentation override.
@@ -806,7 +805,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const origin=(data.eventInfo?.sessions??(source.sessions?.length?source.sessions:e.sessions||[])).map(s=>({...s,hall:s.hall||(data.eventInfo?.hall??e.hall??"")}));
   const optionList=(values,selected)=>[...new Set([selected,...values].filter(Boolean))].map(x=>opt(x,x,selected)).join("");
   const rowsOr=(key,fallback)=>Array.isArray(data[key])?data[key]:fallback;
-  const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,source.arrivalTime||"",e.hall||"");
+  const suggested=suggestEventSheet(data.eventType||e.eventType||"Other",origin,"",e.hall||"");
   const itinerary=requiredTimeline(rowsOr("itinerary",suggested.itinerary),origin,{locked:state.sheet?.sheet?.status==="Final"||state.sheet?.sheet?.plannerApproved||state.sheet?.sheet?.clientApproved,menus:data.menus||[],shared:source.sharedTiming,packages:data.approvedDrinksPackages||[],clearanceRequired:(data.supplierPlan||[]).some(s=>s.collection),barChoices:source.barChoices||data.barChoices||{}});
   const halls=rowsOr("hallSetup",[]);
   const suppliers=rowsOr("supplierPlan",[]);
@@ -869,7 +868,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note" data-event-help>Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
    timingNotices+
-   '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(source.arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
+   '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(itineraryArrivalClocks(itinerary).guestArrival||itineraryArrivalClocks(itinerary).arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    '<p data-required-timing-warning class="ops-timing-warning" role="status" hidden></p>'+
    '<datalist id="ops-itinerary-teams">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other",...itinerary.map(r=>r.team)],"")+'</datalist><datalist id="ops-itinerary-options"><option value="Evening arrival"></option></datalist>'+table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
@@ -3593,8 +3592,8 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
     const draft=readEventForm(form,omitted),source=state.sheet?.source||{},e=event();
     if(a==="apply-event-template"){
      if(!EVENT_TYPES.includes(draft.eventType))throw Error("Choose an event type first.");
-     if(!window.confirm("Replace only the current itinerary and hall setup rows with suggested "+draft.eventType+" arrangements? All times except an existing Planning arrival time remain unconfirmed. Supplier orders and staffing are not changed."))return;
-     const proposed=suggestEventSheet(draft.eventType,source.sessions||e?.sessions||[],source.arrivalTime||"",e?.hall||"");
+     if(!window.confirm("Replace only the current itinerary and hall setup rows with suggested "+draft.eventType+" arrangements? All itinerary times remain unconfirmed. Supplier orders and staffing are not changed."))return;
+     const proposed=suggestEventSheet(draft.eventType,source.sessions||e?.sessions||[],"",e?.hall||"");
      draft.itinerary=proposed.itinerary;draft.hallSetup=proposed.hallSetup;
     }else{
      const list=a.includes("itinerary")?draft.itinerary:a.includes("hall")?draft.hallSetup:draft.supplierPlan;
