@@ -1,0 +1,205 @@
+name: Raga wine list verified release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-raga-wine-list.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ragasaan-po-verified-release
+  cancel-in-progress: false
+env:
+  CANDIDATE_SHA: 95045e2ec27f449885cdefd3a395a8b46b0929e6
+  SOURCE_DIR: ${{ github.workspace }}/PO-Raga-Menu-Staging-Candidate
+  STAGE_BEFORE_PATH: /tmp/raga-stage-before.json
+  RECEIPT_PATH: /tmp/raga-wine-list-stage-receipt.json
+  SNAPSHOT_PATH: /tmp/raga-backup/snapshot.json
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          path: PO-Raga-Menu-Staging-Candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check candidate ancestry and unchanged migrations
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          node control/scripts/raga-wine-list-release-check.mjs local
+      - name: Test candidate and calculation parity
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          npm ci
+          npm test
+          python3 web-migration/live/tests/reference_oracle.py /tmp/raga-parity.json
+          (cd web-migration && node live/tests/verify-parity.mjs /tmp/raga-parity.json)
+          rm -f /tmp/raga-parity.json
+          git diff --exit-code
+      - name: Verify live and isolated staging bindings and complete migration histories
+        run: node control/scripts/raga-wine-list-release-check.mjs pre-stage
+      - name: Prepare and dry-run isolated staging
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          cp wrangler.staging.example.json wrangler.staging.json
+          node scripts/prepare-menu-staging.mjs https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          npm run build:unified -- staging
+          npx --no-install wrangler deploy --config wrangler.staging.json --dry-run --keep-vars
+      - name: Recheck targets
+        run: node control/scripts/raga-wine-list-release-check.mjs pre-stage
+      - name: Deploy isolated staging only
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: npx --no-install wrangler deploy --config wrangler.staging.json --keep-vars --message "Raga wine list staging $CANDIDATE_SHA"
+      - name: Verify staging identity
+        run: node control/scripts/raga-wine-list-release-check.mjs post-stage
+      - name: Install browser
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Check sidebar navigation and full-width booking grid
+        env:
+          STAGING_ORIGIN: https://ragasaan-po-menu-staging.arunkumarnkl.workers.dev
+          STAGE_USERNAME: ${{ secrets.RAGA_STAGE_USERNAME }}
+          STAGE_PASSWORD: ${{ secrets.RAGA_STAGE_PASSWORD }}
+        run: |
+          node control/scripts/raga-wine-list-stage-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raga-wine-list-stage-receipt-${{ github.run_id }}
+          path: /tmp/raga-wine-list-stage-receipt.json
+          if-no-files-found: error
+          retention-days: 14
+  backup:
+    needs: stage
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      BACKUP_PASSPHRASE: ${{ secrets.RAGA_BACKUP_PASSPHRASE }}
+      STAGING_RUN_ID: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          path: PO-Raga-Menu-Staging-Candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: raga-wine-list-stage-receipt-${{ github.run_id }}
+          path: /tmp
+      - name: Verify candidate, receipt and live identity
+        env:
+          STAGING_RUN_ID: ${{ github.run_id }}
+        run: |
+          node control/scripts/raga-wine-list-release-check.mjs local
+          node control/scripts/raga-wine-list-release-check.mjs pre-prod
+      - name: Install locked tools and prepare production config
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          npm ci
+          cp wrangler.production.example.toml wrangler.production.toml
+      - name: Export and restore-verify encrypted backup
+        run: bash control/scripts/raga-wine-list-backup.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raga-production-backup-${{ github.run_id }}
+          path: |
+            /tmp/raga-backup/backup.tar.gpg
+            /tmp/raga-backup/backup.sha256
+          if-no-files-found: error
+          retention-days: 7
+  production:
+    needs: [stage, backup]
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      BACKUP_PASSPHRASE: ${{ secrets.RAGA_BACKUP_PASSPHRASE }}
+      STAGING_RUN_ID: ${{ github.run_id }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          path: PO-Raga-Menu-Staging-Candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: raga-wine-list-stage-receipt-${{ github.run_id }}
+          path: /tmp
+      - name: Recheck pinned candidate and verified staging receipt
+        run: |
+          node control/scripts/raga-wine-list-release-check.mjs local
+          node control/scripts/raga-wine-list-release-check.mjs pre-prod
+      - name: Build and dry-run production
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          npm ci
+          npm test
+          cp wrangler.production.example.toml wrangler.production.toml
+          npm run build:unified -- production
+          npx --no-install wrangler deploy --config wrangler.production.toml --dry-run --keep-vars
+      - name: Repeat verified backup immediately before deployment
+        run: bash control/scripts/raga-wine-list-backup.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raga-production-final-backup-${{ github.run_id }}
+          path: |
+            /tmp/raga-backup/backup.tar.gpg
+            /tmp/raga-backup/backup.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Recheck production and deploy
+        working-directory: PO-Raga-Menu-Staging-Candidate
+        run: |
+          node ../control/scripts/raga-wine-list-release-check.mjs pre-prod
+          npx --no-install wrangler deploy --config wrangler.production.toml --keep-vars --message "Verified Raga wine list $CANDIDATE_SHA"
+          node ../control/scripts/raga-wine-list-release-check.mjs post-prod
+
+
+# Recheck responsive navigation after browser harness adjustment.
+
+# Recheck the visible grid dialog on both viewport sizes.
+
+# Recheck corrected section navigation.
+
+# Verify styles through the existing event-folder import.
