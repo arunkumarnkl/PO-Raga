@@ -18,8 +18,8 @@ export async function notifyRelease(env,origin,event,transport={sender:connected
   if(!row?.invitation||!(Date.parse(row.expires)>Date.now()))return 'Expired';
   if(menu&&event.binding!==await sha256Hex(JSON.stringify([row.id,event.eventId,row.invitation])))return 'Expired';
   const d=JSON.parse(row.data),kind=menu?'Menu':event.kind;
-  if(!menu&&(!['share','approveChange'].includes(kind)||!d.alerts?.some(a=>a.key==='r'+row.rev&&a.target===kind)))return 'Skipped';
-  const key=menu?'Menu release '+(await sha256Hex(event.link)).slice(0,24):'Proposal release R'+row.rev;
+  if(!menu&&(!['share','approveChange','wineRelease'].includes(kind)||!d.alerts?.some(a=>a.key==='r'+row.rev&&a.target===kind)))return 'Skipped';
+  const key=menu?'Menu release '+(await sha256Hex(event.link)).slice(0,24):(kind==='wineRelease'?'Wine release R':'Proposal release R')+row.rev;
   const stamp=new Date().toISOString(),day=stamp.slice(0,10);
   const claim=await sql(`INSERT OR IGNORE INTO sales_delivery SELECT ?,?,?,?,'Pending'
     WHERE NOT EXISTS(SELECT 1 FROM sales_delivery WHERE case_id=? AND campaign=?)
@@ -31,7 +31,7 @@ export async function notifyRelease(env,origin,event,transport={sender:connected
    const sender=await transport.sender(env);
    if(!sender)state='Sender unavailable';
    else if(/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(d.email)&&/^[\w-]+$/.test(d.inviteToken||'')&&/^[\w-]+$/.test(row.id)){
-    const title=menu?'Your updated Event Sheet is ready':kind==='approveChange'?'Please review your booking amendment':d.signature?'Your event portal link has changed':'Your proposal is ready for review';
+    const title=menu?'Your updated Event Sheet is ready':kind==='wineRelease'?'Your wine menu is ready to view':kind==='approveChange'?'Please review your booking amendment':d.signature?'Your event portal link has changed':'Your proposal is ready for review';
     const url=PRODUCTION_ORIGIN+'/proposal#'+row.id+'/'+d.inviteToken;
     const access=!menu&&kind==='share'?await invitationText(env,row,PRODUCTION_ORIGIN):'';
     const intro=access?'Hello '+d.client+',\n\n'+title+'.\n\n'+access+'\n\nRagasaan':'';
