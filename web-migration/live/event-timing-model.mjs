@@ -1,3 +1,4 @@
+import {itineraryArrivalClocks} from "./public/run-sheet-model.mjs";
 // Review 16: shared timing projection, explicit overnight confirmation and briefing model.
 export function clockMinutes(value){
  if(typeof value!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))return null;
@@ -39,7 +40,7 @@ export function projectSharedTimings(event,sheet={}){
   const endDay=planning.endDay===1&&itinerary?.endDay===1?1:null;
   return {session:s.name,hall,planning,itinerary,matchCount:matches.length,supported:keys.length>0||event.operationalTimingVersion===1,status:conflict?"conflict":timingInterval(start,end,endDay).status,candidate:conflict?null:{start,end,...(endDay===1?{endDay:1}:{})}};
  });
- return {operationalTimingVersion:event?.operationalTimingVersion||0,timezone:"Europe/London",eventDate:event?.date||"",guestArrival:event?.arrivalTime||"",accessTime:calc.accessTime||"",sessions,barSessions:projectBarSessionTimings(event,sheet),eventBar:{opening:calc.barOpen||"",lastOrders:calc.barLastOrders||"",closing:calc.barClose||"",status:timingInterval(calc.barOpen||"",calc.barClose||"",event?.operationalTimingVersion===1&&calc.barClose<calc.barOpen?1:null).status},dinnerMainCourse:calc.dinnerStart||"",eventFinish:calc.eventFinish||"",clearanceFinish:calc.dinnerFinish||"",manualShiftCount:["waiterShifts","barShifts","specialShifts"].reduce((n,k)=>n+(Array.isArray(event?.[k])?event[k].length:0),0)};
+ return {operationalTimingVersion:event?.operationalTimingVersion||0,timezone:"Europe/London",eventDate:event?.date||"",guestArrival:itineraryArrivalClocks(rows).guestArrival||"",accessTime:calc.accessTime||"",sessions,barSessions:projectBarSessionTimings(event,sheet),eventBar:{opening:calc.barOpen||"",lastOrders:calc.barLastOrders||"",closing:calc.barClose||"",status:timingInterval(calc.barOpen||"",calc.barClose||"",event?.operationalTimingVersion===1&&calc.barClose<calc.barOpen?1:null).status},dinnerMainCourse:calc.dinnerStart||"",eventFinish:calc.eventFinish||"",clearanceFinish:calc.dinnerFinish||"",manualShiftCount:["waiterShifts","barShifts","specialShifts"].reduce((n,k)=>n+(Array.isArray(event?.[k])?event[k].length:0),0)};
 }
 
 export function prepareMealTiming(event,sheet,input){
