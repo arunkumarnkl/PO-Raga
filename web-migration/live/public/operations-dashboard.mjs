@@ -193,8 +193,11 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
  function insights(relevant,week,monday){
   const home=$("dashboard-home"),grid=home?.querySelector?.(".ops-bottom-grid");
   if(!grid||!grid.before)return;
+  const wasOpen=!!$("ops-insights")?.open;
   $("ops-insights")?.remove();
-  const panel=el("div");panel.id="ops-insights";grid.before(panel);
+  const disclosure=el("details");disclosure.id="ops-insights";disclosure.open=wasOpen;
+  const caption=el("summary","Schedule & department readiness");
+  const panel=el("div");panel.className="ops-insights-content";disclosure.append(caption,panel);grid.before(disclosure);
   const card=(heading,sub)=>{
    const item=el("section");item.className="estate-panel";item.append(el("h3",heading),el("small",sub));panel.append(item);return item
   };
@@ -234,6 +237,7 @@ export function mountOperationsDashboard({call,$,can,openWork,navigate,selectEve
   const stats=el("div");stats.className="estate-totals";
   const guests=relevant.flatMap(e=>e.sessions||[]).reduce((a,s)=>a+(Number(s.pax)||0),0);
   stats.append(el("strong",relevant.length+" events"),el("strong",guests?guests.toLocaleString("en-GB")+" meal covers":"Covers —"),el("strong",new Set(relevant.map(e=>e.dashboardVenue).filter(Boolean)).size+" venues"));
+  if(!sourceFailures[0])caption.append(el("small"," · "+relevant.length+" events · "+(guests?guests.toLocaleString("en-GB")+" covers":"covers pending")));
   if(!sourceFailures[0])panel.prepend(stats);
  }
  function render(){
