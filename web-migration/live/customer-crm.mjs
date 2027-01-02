@@ -30,7 +30,7 @@ export async function customerCRM(db,{actor,allAccess=false,action,input={},acco
  if(action!=='crm-list')return fail('Unknown action.',400);
  // Sales users see their own bookings and customer records they created or are linked to.
  const cases=await all(`SELECT id,stage,updated,
-  json_extract(data,'$.email') email,json_extract(data,'$.client') name,
+  json_extract(data,'$.email') email,json_extract(data,'$.client') name,json_extract(data,'$.title') title,json_extract(data,'$.date') eventDate,
   coalesce(nullif(json_extract(data,'$.phone'),''),json_extract(data,'$.lead.mobile')) phone,
   (SELECT min(stamp) FROM sales_records WHERE case_id=s.id AND action='confirm') confirmedAt,json_extract(data,'$.lines') lines,
   json_extract(data,'$.functions') functions,json_extract(data,'$.requests') requests,
@@ -41,7 +41,8 @@ export async function customerCRM(db,{actor,allAccess=false,action,input={},acco
  const accountGroups=new Map();
  for(const row of accountRows){const group=accountGroups.get(row.account)||[];group.push(row);accountGroups.set(row.account,group)}
  const byEmail=new Map();
- for(const r of cases){const key=emailKey(r.email);if(!emailOK(key))continue;let c=byEmail.get(key);if(!c){c={name:r.name||key,email:key,phone:r.phone||'',orders:0,spend:0,balance:0,lastOrder:'',status:'Unknown',type:'Unclassified',fromSales:true};byEmail.set(key,c)}
+ for(const r of cases){const key=emailKey(r.email);if(!emailOK(key))continue;let c=byEmail.get(key);if(!c){c={name:r.name||key,email:key,phone:r.phone||'',orders:0,spend:0,balance:0,lastOrder:'',bookings:[],status:'Unknown',type:'Unclassified',fromSales:true};byEmail.set(key,c)}
+  if(c.bookings.length<20)c.bookings.push({id:r.id,title:r.title||r.name||'Booking',date:r.eventDate||'',stage:r.stage});
   if(r.stage!=='Confirmed')continue;
   const d={lines:parse(r.lines),functions:parse(r.functions),requests:parse(r.requests)};
   let gross=payable(d),paid=r.paid||0;
@@ -59,7 +60,7 @@ export async function customerCRM(db,{actor,allAccess=false,action,input={},acco
  const latest=new Map();for(const r of consent){const key=emailKey(r.contact);if(!latest.has(key))latest.set(key,r)}
  for(const r of records){const v=parse(r.data,{}),key=emailKey(v.email||r.id);if(!emailOK(key))continue;
   if(!allAccess&&r.actor!==actor&&!byEmail.has(key))continue;
-  const c=byEmail.get(key)||{orders:0,spend:0,balance:0,lastOrder:''};
+  const c=byEmail.get(key)||{orders:0,spend:0,balance:0,lastOrder:'',bookings:[]};
   const consent=latest.get(key);
   byEmail.set(key,{...c,...v,email:key,id:key,rev:r.rev,type:types.includes(v.type)?v.type:'Unclassified',
    status:consent?.status||v.status||'Unknown',evidence:consent?.evidence||v.evidence||'',fromSales:false,
