@@ -34,18 +34,20 @@ export function organizeHubNavigation({getProfile=()=>null}={}){
  function preferences(){
   read();dialog.replaceChildren();
   const h=document.createElement('h2');h.textContent='Hub preferences';dialog.append(h);
-  const label=document.createElement('label');label.textContent='Default expanded section';
+  const fields=document.createElement('div');fields.className='raga-hub-pref-fields';dialog.append(fields);
+  const label=document.createElement('label'),labelText=document.createElement('span');labelText.textContent='Default expanded section';label.append(labelText);
   const select=document.createElement('select');for(const [name] of hubGroups)select.add(new Option(name,name));
-  select.value=prefs.group||'Home';label.append(select);dialog.append(label);
-  const landingLabel=document.createElement('label'),landing=document.createElement('select');landingLabel.textContent='Landing page';
+  select.value=prefs.group||'Home';label.append(select);fields.append(label);
+  const landingLabel=document.createElement('label'),landing=document.createElement('select');const landingText=document.createElement('span');landingText.textContent='Landing page';landingLabel.append(landingText);
   landing.add(new Option('Role default',''));landing.add(new Option('Home','dashboard'));
   for(const b of nav.querySelectorAll('button[data-ops-module]'))if(!b.hidden&&b.dataset.opsModule!=='dashboard')landing.add(new Option(b.textContent.trim(),b.dataset.opsModule));
-  landing.value=prefs.landing||'';landingLabel.append(landing);dialog.append(landingLabel);
+  landing.value=prefs.landing||'';landingLabel.append(landing);fields.append(landingLabel);
   const choices=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Favourite workspaces';choices.append(legend);
   const checks=[];for(const b of nav.querySelectorAll('button[data-ops-module]')){
-   if(b.hidden)continue;const id=b.dataset.opsModule,l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=prefs.favorites.includes(id);l.append(c,document.createTextNode(' '+b.textContent.trim()));choices.append(l);checks.push([id,c]);
+   if(b.hidden)continue;const id=b.dataset.opsModule,l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=prefs.favorites.includes(id);const text=document.createElement('span');text.textContent=b.textContent.trim();l.append(c,text);choices.append(l);checks.push([id,c]);
   }dialog.append(choices);
-  const action=(text,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.onclick=fn;dialog.append(b);};
+  const actions=document.createElement('div');actions.className='raga-hub-pref-actions';dialog.append(actions);
+  const action=(text,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;b.onclick=fn;actions.append(b);};
   action('Save preferences',()=>{prefs={group:select.value,landing:landing.value,favorites:checks.filter(([,c])=>c.checked).map(([id])=>id)};save();renderFavorites();for(const [name,g] of groups)g.open=name===prefs.group;dialog.close();});
   action('Reset layout',()=>{prefs={favorites:[],group:'Home',landing:''};save();renderFavorites();for(const [name,g] of groups)g.open=name==='Home';dialog.close();});
   action('Close',()=>dialog.close());dialog.showModal();
