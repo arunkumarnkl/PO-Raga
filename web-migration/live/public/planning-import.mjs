@@ -121,7 +121,7 @@ async function load(file){
   if(!result.length)throw Error("No supported worksheets were found.");
   return result;
 }
-const eventTimes={arrivalTime:"Guest arrival",breakfastStart:"Breakfast starts",breakfastEnd:"Breakfast finishes",lunchStart:"Lunch starts",lunchEnd:"Lunch finishes",
+const eventTimes={breakfastStart:"Breakfast starts",breakfastEnd:"Breakfast finishes",lunchStart:"Lunch starts",lunchEnd:"Lunch finishes",
   receptionStart:"Reception starts",canapeStart:"Canapé service starts",dinnerStart:"Dinner main course starts",dessertEnd:"Dessert finishes",dinnerFinish:"Dinner finishes",
   barLastOrders:"Bar last orders",barClose:"Bar service finishes",eventFinish:"Final carriages"};
 const tidy=value=>String(value??"").replace(/\s+/g," ").trim();
@@ -267,7 +267,7 @@ function eventSheetFields(event,sheet){
   };
   for(const [key,label] of [["brideName","Bride name"],["groomName","Groom name"]])add(key,label,"text",event[key],sheet[key]);
   for(const [key,label] of Object.entries(eventTimes)){
-    const current=key==="arrivalTime"?event.arrivalTime:event.calc?.[key];
+    const current=event.calc?.[key];
     if(key==="dinnerFinish"&&!sheet.times[key]&&sheet.times.dinnerStart)
       fields.push({id:key,label,kind:"time",current:current??"",value:""});
     else add(key,label,"time",current,sheet.times[key]);
@@ -311,8 +311,7 @@ function mergeEventSheet(event,sheet,approved){
     if(["brideName","groomName"].includes(field.id)){updated[field.id]=tidy(value).slice(0,90);}
     else if(field.kind==="time"){
       if(!clock(value))throw Error("Check "+field.label.toLowerCase()+".");
-      if(field.id==="arrivalTime"){updated.arrivalTime=value;affectsPO=true;}
-      else updated.calc={...updated.calc,[field.id]:value};
+      updated.calc={...updated.calc,[field.id]:value};
     }else if(field.kind==="choice"){
       if(value!=="Yes"&&value!=="No")throw Error("Choose Yes or No for "+field.label.toLowerCase()+".");
       updated.calc={...updated.calc,[field.id]:value==="Yes"};
