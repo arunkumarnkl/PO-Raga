@@ -763,7 +763,7 @@ async function projected(db,rec,access,masters,dispatchIds=null,readContext=null
   if(commercial.length)event.drinksCommercialStatus={approval:commercial.some(x=>x.syncStatus!=="Current")?"Needs review":commercial.some(x=>x.status==="Provisional")?"Provisional":commercial.some(x=>x.status==="Confirmed")?"Confirmed":"Cancelled",payment:commercial.some(x=>x.syncStatus!=="Current"||x.overpaidPence>0)?"Needs review":commercial.some(x=>x.outstandingPence>0)?commercial.some(x=>x.paidPence>0)?"Part paid":"Unpaid":commercial.some(x=>x.provisionalPence>0)?"Awaiting approval":commercial.some(x=>x.paidPence>0)?"Paid":"No extra charge"};
   const sheet=savedSheets.get(e.id),floorBasis=sheet||e.sessions.some(s=>counterServiceKind(s.style,s.courseSelection))?floorSessionBasis(e,JSON.parse(sheet?.payload||"{}")):null;
   if(floorBasis&&can(access.session,"staffTiming"))event.floorBasis=floorBasis;
-  if(sheet&&can(access.session,"staffTiming"))event.sheetClocks=sheetClocks(JSON.parse(sheet.payload||"{}").itinerary);
+  if(sheet){const clocks=sheetClocks(JSON.parse(sheet.payload||"{}").itinerary);event.sheetClocks=can(access.session,"staffTiming")?clocks:(clocks.guestArrival?{guestArrival:clocks.guestArrival}:{});}
   if(sheet&&(admin||planner||access.role==="GM"))event.sheetStatus=sheet.status;
   const floorTables=Object.fromEntries((floorBasis||[]).filter(x=>x.complete&&x.hasLayout).map(x=>[x.session,x.tables]));
   const eventBookings={...event.bookings,Furniture:event.bookings?.Furniture||{status:M.bookingDefault({...d,venues},event,"Furniture"),supplier:"",userSet:false}};
