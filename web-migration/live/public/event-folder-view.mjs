@@ -796,3 +796,14 @@ export function renderBookingImport(rows,ctx){
     }catch(err){const n=$("import-error");n.textContent=err.message;n.hidden=false;}
   });
 }
+
+export async function downloadPlanningEvents(events,{state,E,roleAgency},format,period){
+ const name=(list,id)=>list?.find(x=>x.id===id)?.name||"";
+ const records=events.map(e=>{
+  const s=e.staffing||{},b=e.bookings||{};
+  return {e,fields:[E.venueFor(state,e)?.name,name(state.people,e.plannerId),name(state.managers,s.managerId),
+   ...["Floor waiter","Bar staff"].map(role=>name(state.teams,roleAgency(s,role))),name(state.staffRecords,E.staffAssignment(s,"Bar staff")),
+   e.drinkSupplier,b.CCG?.supplier,b.Linen?.supplierOverridden?b.Linen.supplier:b.CCG?.supplier||b.Linen?.supplier,b.Ice?.supplier,b.Furniture?.supplier]};
+ });
+ return downloadEvents(records,format,period);
+}
