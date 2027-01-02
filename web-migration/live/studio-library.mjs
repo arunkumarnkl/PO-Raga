@@ -104,7 +104,7 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
   if(x.promotion&&/[{}]/.test((subject+message).replace(/{{(client|recipient)}}/g,'')))return invalid();
   const id=x.id||crypto.randomUUID();
   if(['welcome','staffing','po'].includes(id))return invalid();
-  const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=json_patch(studio_records.data,excluded.data),rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message,...(x.promotion===true?{promotion:true}:{})}),crypto.randomUUID(),who,x.rev||'').run();
+  const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message,...(x.promotion===true?{promotion:true}:{})}),crypto.randomUUID(),who,x.rev||'').run();
   return out.meta.changes?json({ok:true}):fault(409,'REVISION_CONFLICT')
  }
  if(op==='crmImport'){
