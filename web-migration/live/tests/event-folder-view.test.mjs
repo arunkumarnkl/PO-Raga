@@ -46,5 +46,5 @@ test("role-specific initial views use the server Planning role",()=>{
  const source=readFileSync(new URL("../public/planning.mjs",import.meta.url),"utf8");
  assert.ok(source.includes("if(role!==j.role){eventView=defaultEventPlanningView(j.role)"));
  assert.ok(!source.includes("raga-event-view:"));
- assert.ok(source.includes('case "event-view":if(["planning","folder"].includes(id)||id==="register"&&rights.eventView){setEventView(id);render();}'));
+ assert.ok(source.includes('case "event-view":if(["planning","folder"].includes(id)){setEventView(id);render();}'));
 });
