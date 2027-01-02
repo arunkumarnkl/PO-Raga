@@ -43,6 +43,7 @@ import {appearanceRoute} from "./appearance-settings.mjs";
 import {operationsRoute,reminderTaskPage} from "./ops-core.mjs";
 import {runTaskEmailReminders} from "./task-email-reminders.mjs";
 import {adminExtraRecordsRoute} from "./admin-extra-records.mjs";
+import {wineListRoute} from "./wine-list.mjs";
 import {drinksPackageRoute} from "./drinks-package-api.mjs";
 import {portfolioRoute} from "./portfolio-allocation.mjs";
 import {PLANNING_ASSETS} from "./planning-embedded.mjs";
@@ -419,6 +420,7 @@ async function route(request,env){
  const access=await planningAccess(env.DB,session);
  session.planningRole=access.role;
  if(path==="/api/takeaway"&&proposalsAvailable(u.origin,env))return takeaway(request,env.DB,await tastingIdentity(env.DB,session,access.role),access.role,{json,body,csrfOkay,fault});
+ if(path==="/api/wine-list")return wineListRoute(request,env,session,csrfOkay);
  if(path==="/api/drinks-packages"||path.startsWith("/api/drinks-packages/"))return drinksPackageRoute(request,env,session,csrfOkay,access);
  if(path==="/api/planning"&&method==="GET"&&proposalsAvailable(u.origin,env)){
   const result=await planningRoute(request,env,session,csrfOkay,access);
