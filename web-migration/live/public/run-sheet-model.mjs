@@ -236,3 +236,21 @@ export function eveningArrival(sessions,entries){
  entries.some(r=>/^(evening (guest[s]? )?arrival[s]?|dinner (guest[s]? )?arrival[s]?)$/.test(norm(r.activity))))return null;
  return {activity:"Evening arrival",session:"",start:"",end:"",team:"",notes:"",hall:dinner.hall||""};
 }
+
+// Arrival clocks come only from visible itinerary entries. Conflicting entries
+// remain unset until the itinerary is corrected.
+export function itineraryArrivalClocks(rows){
+ const values={},conflicts=new Set();
+ const put=(key,value)=>{
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value||"")||conflicts.has(key))return;
+  if(values[key]&&values[key]!==value){delete values[key];conflicts.add(key);return;}
+  values[key]=value;
+ };
+ for(const row of Array.isArray(rows)?rows:[]){
+  if(!row||row.hidden||row.review)continue;
+  const activity=String(row.activity||"").trim().toLowerCase().replace(/\s+/g," ");
+  if(/^(crew access|crew arrival|staff arrival|crew access and set-up|crew access and setup)$/.test(activity))put("arrivalTime",row.start);
+  if(/^(?:(?:guest|guests|client|event) arrivals?(?: \/ (?:welcome|start)(?: \(from planning\))?)?|guest arrival \/ welcome)$/.test(activity))put("guestArrival",row.start);
+ }
+ return values;
+}
