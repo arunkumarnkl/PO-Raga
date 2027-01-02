@@ -1,3 +1,5 @@
+import {mountCustomerCRM,customerCRMStyle} from './public/customer-crm.mjs';
+import {mountFollowupCalendar,followupCalendarStyle} from "./public/followup-calendar.mjs";
 import {renderWineCards} from "./public/wine-list-ui.mjs";
 import {installSalesFormGrids,salesFormGridStyle} from "./sales-form-grids.mjs";
 import {installTableLayouts} from "./public/table-layouts.mjs";
@@ -22,7 +24,7 @@ import {enquiryCode} from './sales-enquiry.mjs';
 import {studioStyle,studioCode} from './sales-studio-page.mjs';
 export function salesPage(client,live=false,draftFrame=false,workspace=false){
  const nonce=crypto.randomUUID().replaceAll('-','');
- return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+workspaceCSS+salesPackageGridStyle+(client?'':compactFields+salesFormGridStyle)+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+(client||draftFrame?'':'('+installViewDensity.toString()+')(document.querySelector("header"));('+installTableLayouts.toString()+')();')+qrScript+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney+pricingSource)+script+(!client&&!draftFrame?';('+installSalesFormGrids.toString()+')();':'')+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame||workspace?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
+ return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Ragasaan · '+(client?'Your proposal':'Event Sales')+'</title><style nonce="'+nonce+'">'+style+customerCRMStyle+followupCalendarStyle+studioStyle+menuStyle+chargeStyle+journeyStyle+splitStyle +hospitalityStyle+experienceStyle+journeyPlusStyle+drinksCardStyle+'\n'+luxCSS+workspaceCSS+salesPackageGridStyle+(client?'':compactFields+salesFormGridStyle)+'</style>'+(client?'<body class="clientJourney"><header class="portal-header"><strong>RAGASAAN</strong><span>Your event portal</span>':'<body><header><strong>ragasaan</strong> &nbsp; / &nbsp; Event sales')+' '+(live?'':'<small>STAGING · TEST ONLY</small>')+'</header><div id="notice" role="status"></div><main></main><script nonce="'+nonce+'">const draftFrame='+draftFrame+',client='+client+',liveProposal='+live+';'+(client||draftFrame?'':'('+installViewDensity.toString()+')(document.querySelector("header"));('+installTableLayouts.toString()+')();')+qrScript+';const mountCustomerCRM='+mountCustomerCRM.toString()+';const mountFollowupCalendar='+mountFollowupCalendar.toString()+';const videoId='+videoId.toString()+';'+studioCode+enquiryCode+menuCode+chargeCode+journeyCode+splitCode+hospitalityCode+experienceCode+journeyPlus+(client?"":staffJourney+pricingSource)+script+(!client&&!draftFrame?';('+installSalesFormGrids.toString()+')();':'')+'</script></body></html>',{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors '"+(draftFrame||workspace?'self':'none')+"'; img-src 'self' data: blob: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com 'self'; media-src blob:; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'"}})
 }
 const luxCSS='dialog.luxMenu{position:fixed;inset:0;margin:auto;width:98vw;max-width:1680px;height:96dvh;max-height:96dvh;padding:0;border:0;color:#14382e;background:#faf9f4;font:15px/1.4 system-ui;overflow:auto;border-radius:12px}\n.luxMenu::backdrop,.lmPreview::backdrop{background:#092921aa}\ndialog.luxMenu *{box-sizing:border-box}\ndialog.luxMenu :is(header,nav,footer,.lmTitle,.lmFilters,.lmRow){display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px;position:static}\ndialog.luxMenu header{background:#063e32;color:#fff}\ndialog.luxMenu header b{color:#edd29b;font:20px Georgia;margin-right:15px}\ndialog.luxMenu :is(header button,footer b,.lmTitle span,.lmTitle small){margin-inline-start:auto}\ndialog.luxMenu :is(button,input,select){font:inherit;min-height:38px;height:auto;padding:7px 11px;color:#14382e;background:white;border:1px solid #cbbd9b;border-radius:6px;cursor:pointer;text-align:left;max-width:100%;white-space:normal;width:auto;margin:0}\ndialog.luxMenu .lmActive,dialog.luxMenu button:hover{background:#05483a;color:white;border-color:#bd9038}\ndialog.luxMenu nav{border-block:1px solid #d5c590}\ndialog.luxMenu nav button{flex:1;text-align:center;font:19px Georgia}\ndialog.luxMenu :is(h2,h3,.lmTitle strong){font:28px Georgia;color:#112f26;margin:5px 0 12px}\ndialog.luxMenu h3{font-size:22px}\ndialog.luxMenu .lmGrid{display:grid;grid-template-columns:21fr 49fr 30fr;gap:14px;padding:14px}\ndialog.luxMenu .lmGrid>:is(aside,article,section){display:block;position:static;min-width:0;background:white;border:1px solid #d7c9a9;border-radius:10px;padding:14px;overflow:auto;height:calc(96dvh - 268px);min-height:380px;width:auto}\ndialog.luxMenu :is(aside,article)>button{width:100%;margin:5px 0;font-weight:600}\ndialog.luxMenu aside button{min-height:55px}\ndialog.luxMenu :is(.lmFilters,.lmTitle,.lmRow){padding:8px 12px}\ndialog.luxMenu input{width:100%}\ndialog.luxMenu .lmRow{border-top:1px solid #e3ddce;padding:7px 0;flex-wrap:nowrap;font-size:14px}\ndialog.luxMenu .lmRow b{flex:1;overflow-wrap:anywhere}\ndialog.luxMenu .lmRow button:first-child{padding:0;border:0;color:#a0721b;font-size:19px}\ndialog.luxMenu .lmOk{background:#deefd6;border:none}\ndialog.luxMenu .lmPhoto img{width:60px;height:48px;object-fit:cover;border-radius:7px}\ndialog.luxMenu [data-rank]{padding:5px 8px;border-bottom:1px solid #ebe4d3;cursor:grab;display:flex;align-items:center}\ndialog.luxMenu [data-rank] button{margin-left:auto;border:0}\ndialog.luxMenu footer{background:white;border-top:2px solid #bca261;position:sticky;bottom:0}\ndialog.luxMenu footer b{margin:0 auto 0 0}\n.lmPreview{width:min(520px,90vw);background:#fffaf0;border:1px solid #ba9755;padding:30px;text-align:center}\n@media(max-width:950px){dialog.luxMenu .lmGrid{grid-template-columns:1fr}dialog.luxMenu .lmGrid>:is(article,section,aside){height:auto;min-height:0;max-height:65vh}dialog.luxMenu aside button{width:auto;margin:3px;min-height:36px}dialog.luxMenu .lmRow{flex-wrap:wrap}dialog.luxMenu footer{position:static}}\n';
 const style=`
@@ -381,6 +383,25 @@ async function galleryPage(){
  filters.oninput=()=>{limit=12;draw()};draw()
 }
 
+function customerCRMPage(){
+ clear();sectionTabs('Client CRM');const host=el(main,'div');
+ mountCustomerCRM(host,async(action,input)=>api(action,{input}),{back:home});
+}
+function followupPage(key,eventIds=[]){
+ id=key;clear();el(main,'h1','Follow-up calendar');
+ btn(main,'← Back to enquiry',()=>openCase(key),'sub');
+ const picker=el(main,'div'),host=el(main,'div');let chosen=eventIds[0]||'',dispose;
+ function mount(){
+  dispose?.();
+  dispose=mountFollowupCalendar(host,async input=>api('followup-tasks',{id:key,eventId:chosen||undefined,...(input?{input}:{})}),{eventLabel:'Booking '+key});
+ }
+ if(eventIds.length>1){
+  const label=el(picker,'label','Linked event '),select=el(label,'select');
+  for(const e of eventIds){const o=el(select,'option',e);o.value=e;}
+  select.onchange=()=>{chosen=select.value;mount();};
+ }
+ mount();
+}
 async function home(){
  id='';rev=0;meta=await api('list');clear();el(main,'h1','Event proposals');
  if(inRaga)btn(main,'← Sales dashboard',()=>backToSales('Sales dashboard'),'sub');
@@ -391,6 +412,14 @@ async function home(){
  if(eventId){const linked=await api('linkedBooking',{eventId});history.replaceState(null,'',location.pathname);return openCase(linked.id,eventId)}
  if(location.search&&new URLSearchParams(location.search).get('case')){const editRequested=inRaga&&location.search.includes('edit=1'),key=new URLSearchParams(location.search).get('case');history.replaceState(null,'',location.pathname);return openCase(key,editRequested?'edit':false)}
  sectionTabs('Enquiries');approvals();pipeline(main,draw);
+ if(meta.sales){
+  const reminders=el(main,'section');void api('followup-reminders').then(result=>{
+   if(!reminders.isConnected||!result.rows.length)return;
+   el(reminders,'h2','Follow-ups due');
+   for(const r of result.rows){const row=el(reminders,'div',null,'line');el(row,'span',r.title+' · '+r.reminder.replace('T',' '));btn(row,'Open calendar',()=>followupPage(r.caseId),'sub')}
+  }).catch(()=>{});
+ }
+
  if(meta.pipeline)btn(main,'Deleted items',deletedSalesPage,'sub');
  if(meta.admin){
 
@@ -403,6 +432,7 @@ async function home(){
  const search={},filter=field(main,'Find by event, owner, stage or client',search,'q','search'),rows=el(main,'div');
  function draw(){rows.replaceChildren();for(const r of meta.rows.filter(r=>inQueue(r,queue)&&JSON.stringify(r).toLowerCase().includes((search.q||'').toLowerCase()))){
  const a=el(rows,'article',null,'line');const text=el(a,'div');el(text,'small',[stageOf(r),r.stage,r.booking==='Provisional'?'Provisional':'',r.source].filter(Boolean).join(' · ')+(r.unanswered?' · '+r.unanswered+' awaiting reply':'')+' · '+(r.rep||'Unassigned')+(r.follow?' · Follow up '+r.follow:''));el(text,'strong',(r.bookingCode?r.bookingCode+' · ':'')+r.title+' · '+r.client);p(text,date(r.date));const tools=el(a,'div');btn(tools,'Open',()=>openCase(r.id),'sub');
+ if(meta.sales&&r.stage!=='Deleted')btn(tools,'Follow-ups',()=>followupPage(r.id),'sub');
  if(meta.sales)btn(tools,'Client portal',()=>showPortal(r.id),'sub');
  if(meta.sales||meta.reviewer)btn(tools,'Menu & packages',()=>openCase(r.id,true),'sub')}
  if(!rows.children.length)p(rows,'No matching enquiries.')}
@@ -1181,7 +1211,7 @@ function renderCase(r,client,back){
   el(status,'strong',d.signature?'Signed · Revision '+d.signature.revision+' locked':r.stage+' · Revision '+rev);
   btn(status,'Open Event Account',()=>location.assign('/api/event-accounts?key='+encodeURIComponent('s:'+id)));
   btn(status,'Sales actions',()=>document.getElementById('staffActions').scrollIntoView(),'sub');
-  btn(status,'Refresh status',()=>openCase(id),'sub')
+  btn(status,'Refresh status',()=>openCase(id),'sub');if(r.write||r.canReview)btn(status,'Follow-up calendar',()=>followupPage(id,[...new Set([r.event,...(d.planningIds||[])].filter(Boolean))]),'sub')
  }
  const controls=el(main,'div',null,'screen toolbar');
  if(!client){
