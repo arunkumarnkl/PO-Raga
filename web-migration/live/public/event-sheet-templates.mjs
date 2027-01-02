@@ -87,9 +87,6 @@ export function suggestEventSheet(type,sessions=[],arrivalTime="",defaultHall=""
   seen.add(key);
   itinerary.push({start,end:"",activity,session,hall,team,notes});
  };
- if(/^([01]\d|2[0-3]):[0-5]\d$/.test(arrivalTime))
-  add("Event arrival / start (from Planning)","",mainHall,"",arrivalTime,
-   "Time copied from Planning · confirm whether guest or crew arrival");
  for(const label of profile.schedule){
   add(label,"",mainHall);
  }
