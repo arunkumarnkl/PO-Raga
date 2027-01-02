@@ -1,3 +1,4 @@
+import {followupKeys,readFollowups,writeFollowup,plannerFollowupTasks} from "./followup-calendar.mjs";
 import {scheduledPayments} from './scheduled-payments.mjs';
 import {accounts as eventAccounts} from './event-accounts.mjs';
 import {kitchenStockExceptions} from './weekly-planning.mjs';
@@ -871,6 +872,19 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const result=input?.action==="assign"?await assignFinanceTask(db,{eventId:id,input,planningRevision:found.planningRevision,actor:session.id}):input?.action==="deadline-mode"?await setFinanceDeadlineMode(db,{eventId:id,input,planningRevision:found.planningRevision,actor:session.id}):await saveCustomTask(db,{eventId:id,input,planningRevision:found.planningRevision,actor:session.id,scope:"finance"});
   return reply(result,result.ok?200:result.status||422);
  }
+ const followupPath=path.match(/^\/api\/ops\/followup-calendar\/([a-z0-9-]{1,64})$/i);
+ if(followupPath){
+  const id=followupPath[1],found=await eventContext(db,session,access,id,false);
+  if(!found||!permitted(session,"planning")||!permitted(session,"eventSheets")||!["Planner","OPM","GM"].includes(access.role)||!taskEventScope([found.event],access.role,session).length)return fail("ROLE_FORBIDDEN",403);
+  const canEdit=canPlannerEdit(session,access,found.event);
+  const linked=(await db.prepare("SELECT id FROM sales_cases WHERE event_id=? AND stage='Confirmed' LIMIT 2").bind(id).all()).results||[];
+  const keys=followupKeys(id,linked.length===1?linked[0].id:null);
+  if(method==="GET")return reply({ok:true,canEdit,tasks:await readFollowups(db,keys)});
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!canEdit)return fail("ROLE_FORBIDDEN",403);
+  const result=await writeFollowup(db,{keys,actor:session.id,input:await body(request)});
+  return reply(result,result.ok?200:result.status||422);
+ }
  const customTaskPath=path.match(/^\/api\/ops\/custom-tasks\/([a-z0-9-]{1,64})$/i);
  if(customTaskPath){
   const id=customTaskPath[1],found=await eventContext(db,session,access,id,false);
@@ -918,6 +932,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
   const operational=plannerView?await operationalTaskSources(db,rec,visible):new Map();
   const overrides=plannerView?await readDeadlineOverrides(db,ids):new Map();
   const custom=plannerView?await readCustomTasks(db,ids):[];
+  const followups=plannerView?await plannerFollowupTasks(db,visible,today):[];
   const financeCustom=financeView?await readCustomTasks(db,ids,{scope:"finance"}):[];
   const financeOwners=financeView?await financeTaskOwners(db):[];
   const financeExtraRules=financeView?await readFinanceExtraRules(db,extras.map(x=>x.assignee_user_id)):new Map();
@@ -929,7 +944,7 @@ export async function operationsRoute(request,env,session,csrfOkay,access){
    const plan=(rec.data.plans||[]).find(p=>p.id===e.planId);
    const rules=effectiveOwnerDeadlines(settings.rules,ownerRules.get(JSON.stringify(["role",financeView?"Finance":"Planner"])),plannerView?ownerRules.get(JSON.stringify(["planner",e.plannerId])):null,financeView?"Finance":"Planner");
    const automatic=[...projectEventTasks(e,sheet,models,extras,{includePlanner:plannerView,includeFinance:financeView}),...projectOperationalTasks(e,operational.get(e.id))].map(task=>financeView?financeExtraProjection(task,extras.find(x=>task.key==="extra-review:"+x.id||task.key==="extra-invoice:"+x.id),rules,financeExtraRules,financeOwners,today):applyDeadlineOverride(taskDeadline(task,rules,today,{operationalWeekStart:plan?.start}),overrides.get(task.id),today,plannerView&&canPlannerEdit(session,access,e)));
-   return [...automatic,...(financeView?projectDrinksPaymentTasks(e,drinksReceivables):[]),...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today,appointments?tastingStatus(appointments.get(e.id)||[],clock):null):[])];
+   return [...automatic,...followups.filter(t=>t.eventId===e.id),...(financeView?projectDrinksPaymentTasks(e,drinksReceivables):[]),...projectCustomTasks(e,custom,today,plannerView&&canPlannerEdit(session,access,e)),...(financeView?projectCustomTasks(e,financeCustom,today,true,"finance").map(t=>{const row=financeCustom.find(r=>r.event_id===e.id&&r.id===t.customId)||{};return {...financeCustomDeadlineProjection(t,row,financeDeadlineRules,financeOwners,today),...financeOwnerView(row,financeOwners)};}):[]),...(plannerView?projectAppointmentTasks(e,sheet,visits.get(e.id),today,appointments?tastingStatus(appointments.get(e.id)||[],clock):null):[])];
   }))).flat();
   const overviewMeta={ok:true,view,scope:access.role==="Planner"?"assigned":"management",range,page,pageSize,totalEvents:events.length,hasMore:(page+1)*pageSize<events.length,today,planningRevision:rec.revision,deadlineRevision:settings.revision,ownerDeadlineRevision:ownerRevisionAfter.n+":"+ownerRevisionAfter.rev,readOnly:true};
   if(u.searchParams.get("notifications")==="1")return reply({...overviewMeta,alerts:taskAlertPage(tasks,{view,role:access.role,userId:session.id,today,upcoming:u.searchParams.get("upcoming")==="1"})});
