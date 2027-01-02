@@ -38,3 +38,41 @@
 :root body.ops-unified #workspace#workspace #ops-sidebar#ops-sidebar .raga-hub-group>summary{color:#fff8e6!important;-webkit-text-fill-color:#fff8e6!important}
 #workspace #ops-sidebar .raga-hub-group>summary::after{color:#e2bf73}
 #workspace #ops-sidebar .salesGroup [hidden]{display:none!important}
+
+/* Keep preference labels and controls aligned under every workspace theme. */
+dialog.raga-hub-preferences{
+ position:fixed;inset:0;margin:auto;width:min(470px,94vw);max-width:94vw;max-height:90dvh;
+ box-sizing:border-box;overflow:auto;padding:16px;background:#fffdf7!important;color:#25392f!important;
+ border:1px solid #b99b50;border-radius:10px;color-scheme:light;
+}
+dialog.raga-hub-preferences :is(h2,legend,label,span){color:#25392f!important;-webkit-text-fill-color:#25392f!important}
+dialog.raga-hub-preferences h2{margin:0 0 12px;font-size:20px}
+dialog.raga-hub-preferences .raga-hub-pref-fields{display:grid;gap:8px}
+dialog.raga-hub-preferences .raga-hub-pref-fields label{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:8px;margin:0;
+}
+dialog.raga-hub-preferences select{
+ width:100%;min-width:0;max-width:100%;padding:7px;color:#25392f!important;background:#fff!important;
+ -webkit-text-fill-color:#25392f!important;border:1px solid #b7aa88;border-radius:5px;
+}
+dialog.raga-hub-preferences fieldset{display:block;padding:8px 10px;min-width:0;max-height:45dvh;overflow:auto}
+dialog.raga-hub-preferences fieldset label{
+ display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:8px;
+ padding:5px 2px;margin:0;cursor:pointer;text-align:left;
+}
+dialog.raga-hub-preferences input[type=checkbox]{width:16px;min-width:16px;height:16px;min-height:16px;margin:0;accent-color:#17604c}
+dialog.raga-hub-preferences .raga-hub-pref-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+dialog.raga-hub-preferences .raga-hub-pref-actions button{margin:0;color:#25392f!important;-webkit-text-fill-color:#25392f!important;background:#eee2c4!important}
+@media(max-width:420px){
+ dialog.raga-hub-preferences .raga-hub-pref-fields label{grid-template-columns:1fr;gap:3px}
+}
+/* Collapsed navigation shows the menu control without clipped section labels. */
+@media screen and (min-width:741px){
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):is(:not(:hover):not(:focus-within),[data-ribbon-dismissed]) .ops-side-nav{
+  display:none!important;
+ }
+ body.ops-unified #workspace>.ops-sidebar:not([data-ribbon-pinned]):not(:is(:not(:hover):not(:focus-within),[data-ribbon-dismissed])){
+  width:var(--ops-nav-width)!important;
+ }
+ body.ops-unified #workspace>.ops-sidebar>.ops-ribbon-pin{min-width:34px;line-height:1;text-align:center}
+}
