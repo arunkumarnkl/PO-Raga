@@ -30,7 +30,7 @@ const makeForm=rows=>{
  for(const row of rows)for(const k of FIELDS)f.append("allocation"+k,row[k]??"");
  return f;
 };
-const synthetic={id:"e",arrivalTime:"14:30",calc:{receptionStart:"16:00",dessertEnd:"22:30",barClose:"00:30",eventFinish:"01:00"},staffing:{counts:{"Floor waiter":10,"Bar staff":3,"Kitchen Porter":2},roleAgencies:{"Floor waiter":"a"}}};
+const synthetic={id:"e",sheetClocks:{arrivalTime:"14:30"},calc:{receptionStart:"16:00",dessertEnd:"22:30",barClose:"00:30",eventFinish:"01:00"},staffing:{counts:{"Floor waiter":10,"Bar staff":3,"Kitchen Porter":2},roleAgencies:{"Floor waiter":"a"}}};
 const shift={Role:"Floor waiter",Draft:"saved",Label:"Floor Staff shift",Count:"10",Start:"14:00",End:"23:00",Break:"30",Agency:"a"};
 const rowMock=(data,index="0")=>{
  const fields=Object.fromEntries(FIELDS.map(k=>[k,{value:data[k]??""}]));
@@ -96,7 +96,7 @@ test("Changing linked timing or required count refreshes only pending rows, not 
  const pending=rowMock({...shift,Draft:"pending"}),saved=rowMock(shift,"1"),active=rowMock({...shift,Draft:"active",Start:"15:00"},"2");
  const cleared=rowMock({...shift,Draft:"cleared",Start:"",End:""},"3");
  const form={elements:{staff0:{value:"12"},roleAgency0:{value:"b"}},querySelectorAll:()=>[pending,saved,active,cleared]};
- api.updatePendingStaffRows(form,{...synthetic,arrivalTime:"15:00"});
+ api.updatePendingStaffRows(form,{...synthetic,sheetClocks:{arrivalTime:"15:00"}});
  assert.equal(pending.fields.Count.value,"12");
  assert.equal(pending.fields.Start.value,"14:30");assert.equal(pending.fields.Agency.value,"b");
  assert.equal(saved.fields.Start.value,"14:00");assert.equal(active.fields.Start.value,"15:00");assert.equal(cleared.fields.Start.value,"");
