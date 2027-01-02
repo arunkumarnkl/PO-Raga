@@ -385,7 +385,7 @@ async function galleryPage(){
 
 function customerCRMPage(){
  clear();sectionTabs('Client CRM');const host=el(main,'div');
- mountCustomerCRM(host,async(action,input)=>api(action,{input}),{back:home});
+ mountCustomerCRM(host,async(action,input)=>api(action,{input}),{back:home,openBooking:key=>openCase(key)});
 }
 function followupPage(key,eventIds=[]){
  id=key;clear();el(main,'h1','Follow-up calendar');
