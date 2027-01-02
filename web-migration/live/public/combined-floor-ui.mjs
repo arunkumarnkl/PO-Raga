@@ -2,15 +2,19 @@ import {agencyAtDate,staffTravel,floorTravel,floorCoverage,buildEventFloorPlan} 
 export function combinedFloorUI({E,M,html,byId,roleAgency,getState,showCalculation}){
 const minute=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||"")?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
 const floorSessions=[["B","Breakfast"],["L","Lunch"],["HT","Hi Tea"],["D","Dinner"]];
-function floorSummary(e,result){
+function floorSummary(e,result,editable=false){
  const state=getState();
  const same=(a,b)=>M.norm(a).replace("high tea","hi tea")===M.norm(b);
  const matrix=M.cleanStaffMatrix(state.staffMatrix);
+ const countInput=(field,name,value,label)=>'<input type="number" min="0" max="100000" step="1" inputmode="numeric" class="plan-pax-input" aria-label="'+html(label)+'" data-plan-count="'+field+'" data-event="'+html(e.id)+'" data-session="'+html(name)+'" data-original="'+html(value??"")+'" value="'+html(value??"")+'" placeholder="–">';
  return floorSessions.map(([code,name])=>{
-  const pax=(e.sessions||[]).filter(r=>same(r.name,name)).reduce((a,r)=>a+Number(r.pax||0),0);
+  const sessions=(e.sessions||[]).filter(r=>same(r.name,name));
+  const pax=sessions.reduce((a,r)=>a+Number(r.pax||0),0);
   let need=result.rows.filter(r=>same(r.session,name)).reduce((a,r)=>a+(Number(r.staff)||0),0);
   if(!need&&code==="HT"&&pax&&matrix.batchSettings?.teaGuests)need=Math.max(matrix.minimumFloorStaff,Math.ceil(pax/matrix.batchSettings.teaGuests));
-  return '<div class="rp-meal" title="'+name+'"><b>'+code+'</b><span>'+(pax||"–")+'</span><strong>'+(showCalculation()&&pax?need||"?":"–")+'</strong></div>';
+  const input=editable&&sessions.length<=1?countInput("sessionPax",sessions[0]?.name||name,sessions[0]?.pax, name+" total guests"):(pax||"–");
+  const child=editable&&sessions.length===1?'<details class="plan-pax-breakdown"><summary aria-label="Optional '+html(name)+' child count">+</summary><label>Children '+countInput("sessionChildren",sessions[0].name,sessions[0].children,"Optional "+name+" children")+'</label></details>':"";
+  return '<div class="rp-meal" title="'+name+'"><span class="rp-meal-label">'+code+'</span><span class="rp-pax">'+input+child+'</span><span class="rp-staff">'+(showCalculation()&&pax?need||"?":"–")+'</span></div>';
  }).join("");
 }
 function shiftClock(t){
