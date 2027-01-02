@@ -74,10 +74,10 @@ export function cleanCCLGLogistics(raw={}){
 export function cclgDeliverySuggestion(event={}){
  const limit=deliveryLimit(event.date,firstFloorArrival(event));
  if(limit)return {date:limit.date,time:limit.time};
- if(!validDate(event.date)||!validTime(event.arrivalTime))return null;
+ if(!validDate(event.date)||!validTime(event.sheetClocks?.guestArrival))return null;
  const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
  const access=event.operationalTimingVersion===1&&validTime(event.calc?.accessTime)?minutes(event.calc.accessTime):null;
- const suggested=Math.max(minutes(event.arrivalTime)-30,access??-30);
+ const suggested=Math.max(minutes(event.sheetClocks.guestArrival)-30,access??-30);
  const day=new Date(event.date+"T12:00:00Z");
  if(suggested<0)day.setUTCDate(day.getUTCDate()-1);
  const t=(suggested+1440)%1440;
@@ -90,7 +90,7 @@ export function defaultCCLGLogistics(event={},venue={},stored={}){
  const floorArrival=firstFloorArrival(event)||existing.floorArrival,limit=deliveryLimit(day,floorArrival);
  const finish=validTime(event.calc?.eventFinish)?event.calc.eventFinish:validTime(event.calc?.barClose)?event.calc.barClose:"";
  let pickupDate=day;
- if(finish&&validTime(event.arrivalTime)&&finish<=event.arrivalTime&&day){
+ if(finish&&validTime(event.sheetClocks?.guestArrival)&&finish<=event.sheetClocks.guestArrival&&day){
   const next=new Date(day+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);
   pickupDate=next.toISOString().slice(0,10);
  }
