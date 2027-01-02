@@ -11,7 +11,7 @@ test("Planning roster headings and Excel dates support pending counts",()=>{
  const rows=M.importRows(s,{rows:[["Event Date ","Venue","sales","Cordinator"],["46394","NORTH HOUSE","Sales One","Coord One"]]});
  const r=M.reconcileImport(s,rows)[0];
  assert.equal(r.venueId,"v");assert.equal(r.plannerId,"s");assert.equal(r.coordinatorText,"Coord One");
- assert.ok(r.date);assert.throws(()=>M.applyImport(s,[{...r,action:"add"}],"auto",id),/guest count/);
+ assert.ok(r.date);assert.equal(M.applyImport(s,[{...r,action:"add"}],"auto",id).created,1);
  const out=M.applyImport(s,[{...r,action:"add",incompleteConfirmed:true}],"auto",id);
  assert.equal(out.state.events[0].plannerId,"s");assert.equal(out.state.events[0].dayContactId,"c");
  assert.equal(out.state.events[0].dayName,"Coord One");assert.equal(s.events.length,0);
@@ -55,4 +55,35 @@ test("a booking without guest counts can be merged later without duplication",()
  const final=M.applyImport(first,[{...updated,action:"merge",target:match[0].e.id}],"auto",id).state;
  assert.equal(final.events.length,1);assert.equal(final.events[0].id,first.events[0].id);
  assert.equal(final.events[0].sessions.find(x=>x.name==="Dinner").pax,180);
+});
+
+import {sheetClocks} from "../sheet-clocks.mjs";
+import {suggestionEvent} from "../public/staffing-summary.mjs";
+test("arrival is projected from visible itinerary entries only",()=>{
+ const clocks=sheetClocks([
+  {activity:"Guest arrival / welcome",start:"17:30"},
+  {activity:"Crew access",start:"15:00"},
+  {activity:"Guest arrival",start:"18:00",hidden:true}
+ ]);
+ assert.equal(clocks.guestArrival,"17:30");assert.equal(clocks.arrivalTime,"15:00");
+ assert.equal(suggestionEvent(M,{arrivalTime:"09:00",sheetClocks:clocks}).arrivalTime,"15:00");
+ assert.equal(suggestionEvent(M,{arrivalTime:"09:00"}).arrivalTime,"");
+ assert.equal(sheetClocks([{activity:"Guest arrival",start:"17:00"},{activity:"Guest arrival / welcome",start:"18:00"}]).guestArrival,undefined);
+});
+test("booking import ignores arrival columns and preserves existing legacy values",()=>{
+ const s=fixture(),e=E.blankEvent("e","p","2027-01-05");
+ Object.assign(e,{venueId:"v",arrivalTime:"12:00"});s.events.push(e);
+ const row=M.reconcileImport(s,M.importRows(s,{rows:[["Event ID","Event Date","Venue","Arrival Time"],["e","2027-01-05","North House","19:00"]]}))[0];
+ assert.equal(row.arrivalTime,undefined);
+ const result=M.applyImport(s,[{...row,action:"merge",target:"e"}],"auto",id);
+ assert.equal(result.state.events[0].arrivalTime,"12:00");
+});
+test("only date and venue are needed, with later guest counts merged into the same booking",()=>{
+ const s=fixture();
+ const read=rows=>M.reconcileImport(s,M.importRows(s,{rows}))[0];
+ const first=M.applyImport(s,[{...read([["Event Date","Venue"],["2027-01-05","North House"]]),action:"add"}],"auto",id).state;
+ const row=read([["Event Date","Venue","Dinner Guests"],["2027-01-05","North House","120"]]);
+ const match=M.duplicateCandidates(first,row);
+ const next=M.applyImport(first,[{...row,action:"merge",target:match[0].e.id}],"auto",id).state;
+ assert.equal(next.events.length,1);assert.equal(next.events[0].sessions[0].pax,120);
 });
