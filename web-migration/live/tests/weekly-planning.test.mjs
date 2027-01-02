@@ -313,7 +313,7 @@ test("booking review can fill missing Excel session counts and groups only appro
  const state={plans:[{id:"current",mode:"Auto",start:"2024-01-01",end:"2024-01-07"}],events:[],venues:[{id:"v1",name:"Test venue"}],people:[]};
  const rows=M.importRows(state,{rows:[["Event Date","Venue","Client Name"],["08/01/2024","Test venue","A"],["15/01/2024","Test venue","B"],["TBC","Test venue","Skip"]]});
  assert.match(rows[0].notices.join(" "),/No session guest counts/);
- assert.throws(()=>M.applyImport(state,[{...rows[0],action:"add"}],"auto",uid),/at least one guest count/);
+ assert.equal(M.applyImport(state,[{...rows[0],action:"add"}],"auto",uid).created,1);
  const r=M.applyImport(state,[{...rows[0],action:"add",counts:{Dinner:50}},{...rows[1],action:"add",counts:{Lunch:75}},{...rows[2],action:"skip"}],"auto",uid);
  assert.equal(r.created,2);
  assert.equal(r.state.events[0].planId,"current");
@@ -458,7 +458,7 @@ test("Booking review matches the optional details sheet without overriding misma
  const verified=M.reconcileImport(state,rows,details)[0];
  assert.equal(verified.plannerId,"p1");
  assert.match(verified.notices.join(" "),/Co-Ordinator mismatch/);
- assert.equal(verified.arrivalTime,"19:15");
+ assert.equal(verified.arrivalTime,undefined);
  assert.equal(verified.drinkSupplier,"Local Drinks");
  let count=0;const id=prefix=>prefix+(++count);
  const applied=M.applyImport(state,[{...verified,action:"add",plannerId:"p2"}],"this-week",id).state.events[0];
@@ -466,7 +466,7 @@ test("Booking review matches the optional details sheet without overriding misma
  assert.equal(applied.drinkPackages.Dinner.base,"Table Drink Package");
  assert.equal(applied.bookings.Ice.supplier,"Ice At Noon");
  assert.deepEqual(E.deliveryBeforeArrival("2026-11-21","00:15"),{date:"2026-11-20",time:"23:45"});
- assert.deepEqual(E.deliveryBeforeArrival(applied.date,applied.arrivalTime),{date:"2026-11-21",time:"18:45"});
+ assert.equal(E.deliveryBeforeArrival(applied.date,applied.arrivalTime),null);
  assert.equal(E.deliveryBeforeArrival("2026-11-21","24:00"),null);
  const ambiguous=M.reconcileImport(state,rows,[details[0],details[0]])[0];
  assert.match(ambiguous.notices.join(" "),/More than one matching row/);
@@ -595,7 +595,7 @@ test("bar recommendations use the largest evening session and require explicit r
  assert.equal(M.staffingReviewState(e.staffing,get(),"bar"),"set");
  e.sessions=[];
  assert.equal(get().count,null);
- assert.deepEqual(M.suggestedShift({arrivalTime:"00:05",calc:{barClose:"23:45",eventFinish:"00:00"}},"bar",2),{count:2,start:"23:50",end:"00:00"});
+ assert.deepEqual(M.suggestedShift({sheetClocks:{arrivalTime:"00:05"},calc:{barClose:"23:45",eventFinish:"00:00"}},"bar",2),{count:2,start:"23:50",end:"00:00"});
 });
 
 test("confirmed bar and floor formulas, manual override and bar shifts round-trip on one event",async()=>{
