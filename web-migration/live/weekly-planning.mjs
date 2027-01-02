@@ -1,3 +1,4 @@
+import {applyPlanningInline,sharedInlineFields} from "./planning-inline-edit.mjs";
 import {bookingReferences} from './event-identity.mjs';
 import {welcomeRoute} from "./coordinator-welcome.mjs";
 import {alignHalls} from "./public/session-halls.mjs";
@@ -1901,6 +1902,83 @@ export async function planningRoute(request,env,session,csrfOkay,access){
   const data=access.role==="Planner"?{...rec.data,events:plannerEvents(rec.data.events,session)}:rec.data;
   const venues=[...lookup.venues,...(data.temporaryVenues||[])].map(v=>({...v,...data.venueProfiles?.[v.id]}));
   return planningMailRoute(request,env,session,data,venues,lookup,access.role==="Planner"||!can(session,"staffTiming","edit")?{onlyKind:"cclg"}:{});
+ }
+ const inlinePath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)\/inline$/i);
+ if(inlinePath){
+  if(method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
+  if(!["OPM","GM","Planner"].includes(access.role)||!can(session,"planning","edit"))return fail("ROLE_FORBIDDEN",403);
+  let input;
+  try{const raw=await request.text();if(raw.length>8000)return fail("INVALID_INLINE_VALUE");input=JSON.parse(raw);}catch{return fail("INVALID_INLINE_VALUE");}
+  const rec=await stored(db),old=rec.data.events.find(e=>e.id===inlinePath[1]);
+  if(!old||access.role==="Planner"&&!plannerOwnsEvent(session,old))return fail("ROLE_FORBIDDEN",403);
+  if(input?.revision!==rec.revision)return fail("PLANNING_REVISION_CONFLICT",409);
+  if(!sharedInlineFields.has(input.field)&&!["plannerId","allocation"].includes(input.field))return fail("INVALID_INLINE_FIELD");
+  if(input.field==="plannerId"&&access.role==="Planner")return fail("ROLE_FORBIDDEN",403);
+  const lockSQL="SELECT event_id FROM ops_event_sheet WHERE event_id=? AND (status<>'Draft' OR planner_approved_at IS NOT NULL OR client_approved_at IS NOT NULL) UNION SELECT event_id FROM ops_event_section_release WHERE event_id=? AND state='released' UNION SELECT planning_event_id AS event_id FROM ms_events WHERE planning_event_id=? AND status='approved'";
+  const id=old.id;
+  const [sheet,locked]=await Promise.all([
+   db.prepare("SELECT revision,payload FROM ops_event_sheet WHERE event_id=?").bind(id).first(),
+   db.prepare("SELECT 1 FROM ("+lockSQL+") LIMIT 1").bind(id,id,id).first()
+  ]);
+  if(locked||old.approvedDrinksPackages||protectedEvent(old))return json({ok:false,error:"APPROVED_RECORD_REVIEW_REQUIRED",message:"This event has approved or released records. Review the change in Event Sheet or the applicable amendment workflow."},409);
+  try{
+   const masters=await masterData(db),data=structuredClone(rec.data);
+   const venues=[...masters.venues,...(data.temporaryVenues||[])].map(v=>pickVenue(v,data));
+   const payload=sheet?JSON.parse(sheet.payload):null;
+   let result;
+   if(input.field==="allocation"){
+    const key=input.allocationKey;
+    if(key==="plannerId"||!batchFieldRights(session,access.role).includes(key)||typeof input.value!=="string"||!input.value.trim())return fail("ROLE_FORBIDDEN",403);
+    const view=await projected(db,rec,access,masters);
+    if(!batchChoices(view,key).some(([id])=>id===input.value))return fail("INVALID_BATCH_ALLOCATION");
+    const linked=new Set((await links(db,[old])).keys());
+    const batch=buildBatchAssignments([old],{[key]:input.value},{view,overwrite:can(session,"batchAssignOverwrite","edit"),linked});
+    if(!batch.updates.size){
+     const reason=batch.rows[0]?.reason||"Review this assignment in its editor.";
+     if(reason==="Already assigned")return json({ok:true,revision:rec.revision});
+     return json({ok:false,message:reason+" · Open the assignment editor to review."},409);
+    }
+    result={next:batch.updates.get(id),payload,affectsPO:false};
+   }else result=applyPlanningInline(old,payload,input,{validDate:v=>typeof v==="string"&&!!E.parseDay(v),venues,people:masters.people,events:data.events});
+   if(result.unchanged)return json({ok:true,revision:rec.revision});
+   const next=result.next;
+   if(input.field==="venueId"&&!venueAssignmentAllowed(data,next.venueId,old,next.date))return fail("VENUE_ARCHIVED",409);
+   if(["date","venueId"].includes(input.field)){
+    const conflicts=eventSheetConflicts(rec.data.events,next,{excludeId:id,canView:e=>sheetVisibleConflict(session,access,e)});
+    if(conflicts.length&&!(input.confirmDuplicate===true&&txt(input.duplicateReason||"",300)))
+     return json({ok:false,error:"POTENTIAL_DUPLICATE_EVENT",message:eventSheetConflictSummary(conflicts),duplicate:true},409);
+   }
+   if(input.field==="date"){
+    const p=data.plans.find(p=>p.id===old.planId);
+    if(!p||next.date<p.start||next.date>p.end){
+     if(!E.can(access.role,"plan:manage"))return json({ok:false,message:"This date is outside the assigned planning period. Use the event edit workflow."},409);
+     let destination=E.planForDate(data.plans,next.date);
+     if(!destination){
+      const week=E.periodRange("Mon–Sun",next.date);
+      const prior=data.plans.filter(p=>p.end<next.date).sort((a,b)=>b.end.localeCompare(a.end))[0];
+      const following=data.plans.filter(p=>p.start>next.date).sort((a,b)=>a.start.localeCompare(b.start))[0];
+      destination={id:"plan-"+crypto.randomUUID(),mode:"Auto",start:prior&&prior.end>=week.start?E.addDays(prior.end,1):week.start,end:following&&following.start<=week.end?E.addDays(following.start,-1):week.end};
+      data.plans.push(destination);
+     }
+     next.planId=destination.id;
+    }
+   }
+   if(result.affectsPO)E.markChange(next,true);
+   data.events=data.events.map(e=>e.id===id?next:e);
+   // Recheck approvals and both revisions in the same transaction as the write.
+   const guard="NOT EXISTS(SELECT 1 FROM ("+lockSQL+")) AND COALESCE((SELECT revision FROM ops_event_sheet WHERE event_id=?),0)=?";
+   const poGuard=input.field==="allocation"&&input.allocationKey==="drinkSupplier"?" AND NOT EXISTS(SELECT 1 FROM weekly_planning_po_links WHERE event_id=?)":"";
+   const write=db.prepare("UPDATE weekly_planning_state SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE singleton=1 AND revision=? AND "+guard+poGuard)
+    .bind(JSON.stringify(data),session.id,rec.revision,id,id,id,id,sheet?.revision||0,...(poGuard?[id]:[]));
+   let sheetWrite;
+   if(sheet&&JSON.stringify(result.payload)!==JSON.stringify(payload)){
+    sheetWrite=db.prepare("UPDATE ops_event_sheet SET payload=?,revision=revision+1,updated_by=?,updated_at=unixepoch() WHERE event_id=? AND revision=? AND changes()=1")
+     .bind(JSON.stringify(result.payload),session.id,id,sheet.revision);
+   }
+   const writes=await db.batch(sheetWrite?[write,sheetWrite]:[write]);
+   if(!writes[0].meta?.changes)return fail("PLANNING_REVISION_CONFLICT",409);
+   return json({ok:true,revision:rec.revision+1});
+  }catch(e){return fail(e.message||"INVALID_INLINE_VALUE");}
  }
  const eventPath=u.pathname.match(/^\/api\/planning\/event\/([a-z0-9-]+)$/i);
  if(eventPath&&method==="DELETE")return fail("EVENT_REMOVAL_REVIEW_REQUIRED",409);
