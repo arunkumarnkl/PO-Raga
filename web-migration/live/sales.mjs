@@ -1,6 +1,7 @@
 import {BAR_SERVICE_MODES} from "./public/alcohol-staff-logistics.mjs";
 import {policyList,validatePolicies,POLICY_SECTIONS} from "./policy-library.mjs";
 import {readBeerKegs,publicBeerKegs,validateBeerOrder,beerMenuProjection,validateBeerRequests} from "./beer-keg-catalog.mjs";
+import {wineState,wineCard,releasedWines,validateWineSelection} from "./wine-list.mjs";
 import {allowPortal,newPortalPin,portalProof,portalInstructions} from './portal-access.mjs';
 import {website} from './website-cards.mjs';
 import {checkStudio,validateLibrary} from './pricing-studio.mjs';
@@ -155,7 +156,7 @@ export function ready(d){
  }
  check(d.schedule.every((r,i)=>r.name&&r.amount&&r.due&&(!i||r.due>=d.schedule[i-1].due))&&d.schedule.reduce((n,r)=>n+r.amount,0)===total(d),'Payment schedule must match the package total');
 }
-export function visible({hiddenMedia,studio,discountReason,staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
+export function visible({wineRelease,wineSelection,wineRequested,hiddenMedia,studio,discountReason,staffBudget,planningIds,lead,approval,notes,follow,inviteToken,sharedDay,pause,muted,...d}){return d}
 // Keep the original signed document immutable. Only project after signature verification.
 export function clientCosts(data){
  const d=visible(data);
@@ -572,7 +573,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,id});
   }
   const accountKey='s:'+id;
-  const book=accountsEnabled&&['milestones','reviewChange','approveChange','extendPortal','eventReview','open','confirm','accountDecision','bank','decide','quote','sign','save','share','request','guests'].includes(action)?await readBook(db,accountKey):null;
+  const book=accountsEnabled&&['milestones','reviewChange','approveChange','extendPortal','eventReview','open','confirm','accountDecision','bank','decide','quote','sign','save','share','request','guests','wineAccess','wineSelect','wineApprove','wineRelease','wineWithdraw'].includes(action)?await readBook(db,accountKey):null;
   const account=book?publicBook(book):null;
   if(book&&action!=='open'){
    check(book.status==='Open'&&!book.cancelled,'Event Account locked or cancelled',409);
@@ -630,6 +631,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    return res({ok:true,id,bulletins,...(!client&&write&&row.stage==="Confirmed"?{barService:await linkedBarService(db,row,d)}:{}),drinksLogistics:await linkedDrinksLogistics(db,row.event_id,d.planningIds),proposalReviewState:flow?await flow.status(id,row.rev):undefined,canDeleteConfirmed:!client&&!!flow?.canDeleteConfirmed,staffBudget,canReview:!client&&canReview,gallery,released,linkedPortal:linkedPortal&&row.stage==='Confirmed'&&!!d.signature,bookingCode:proposalCode(d),brand:await brand(),design:clientConfig(config),done:completion(d),expires:row.expires,
     activity:client||limited?[]:await all("SELECT CASE WHEN kind LIKE 'Film:%' THEN 'Film opened · '||coalesce((SELECT description FROM sales_gallery WHERE id=substr(kind,6)),'Video') ELSE kind END kind,stamp FROM sales_activity WHERE case_id=? ORDER BY stamp DESC LIMIT 60",id),
     delivery:client||limited?[]:await all('SELECT campaign,stamp,state FROM sales_delivery WHERE case_id=? ORDER BY stamp DESC LIMIT 100',id),
+    wine:{requested:!!d.wineRequested,released:!!d.wineRelease,items:client?releasedWines(d.wineRelease):[],selection:d.wineSelection||[],canSend:!client&&(write||canReview)},
     account,supplements:[...supplements(d),...(account?.changes||[])],stage:row.stage,rev:row.rev,event:row.event_id,write,paid,receipts:client||limited?receipts.map(({amount,method,stamp})=>({amount,method,stamp})):receipts,data:client?clientCosts(d):!sales&&!director&&!finance?{...visible(d),planningIds:d.planningIds}:{...d,inviteToken:undefined},stripe:!live&&testKey(env),history:client?[]:await all('SELECT rev,stamp,action FROM sales_records WHERE case_id=? ORDER BY rev DESC',id)});
   }
   check(row.rev===x.rev&&row.stage!=='Releasing','Proposal changed. Please reopen.',409);
@@ -638,6 +640,7 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    const rev=row.rev+1,at=now();
    const message=action==='share'?(data.signature?'Your booking portal has been reissued':'Proposal ready for review'):
     action==='approveChange'&&x.accept?'Revised booking ready for your decision':
+    action==='wineRelease'?'Your wine menu is available':
     action==='reply'?'Your event team has replied':action==='milestones'?'Your event timeline has changed':'';
    if(message)data.alerts=[...(data.alerts||[]).slice(-14),{key:'r'+rev,text:message,at,target:action}];
    const json=JSON.stringify(data);check(json.length<450000,'Proposal too large');
@@ -650,6 +653,37 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    ])).catch(err=>{if(writes.length)check(false,'Planning is locked, published or has newer edits. Reconcile with Operations and retry.',409);throw err});
    check(changes[0].meta.changes,'Proposal changed. Please reopen.',409);
   };
+  if(action==='wineAccess'&&client){
+   check(!d.wineRelease,'Wine menu already available',409);
+   if(d.wineRequested)return res({ok:true,id,message:'Your wine menu request has already been sent.'});
+   d.wineRequested=now();await persist(row.stage,d);return res({ok:true,id,message:'Wine menu requested from your event team.'});
+  }
+  if((action==='wineRelease'||action==='wineWithdraw')&&(write||canReview)){
+   if(action==='wineWithdraw'){
+    delete d.wineRelease;delete d.wineSelection;await persist(row.stage,d);return res({ok:true,id});
+   }
+   check(row.invitation&&row.expires>now(),'Share an active client portal first.',409);
+   check(d.wineRequested||x.confirmRequest===true,'Confirm the client requested the wine list.');
+   const {state,products}=await wineState(db);
+   const items=wineCard(state,products,{images:false});
+   d.wineRelease={at:now(),items};delete d.wineSelection;
+   await persist(row.stage,d);
+   const delivery=await notifyRelease(env,url.origin,{kind:'wineRelease',id,rev:row.rev+1});
+   return res({ok:true,id,delivery,message:'Wine menu released to the client portal.'});
+  }
+  if(action==='wineApprove'&&(write||canReview)){
+   check(d.wineRelease&&Array.isArray(d.wineSelection),'No client wine choices to approve.');
+   const selection=validateWineSelection(d.wineRelease,d.wineSelection.map(w=>w.id));
+   const menu={...(d.menu||{food:[],drinks:[]}),wines:selection};
+   writes=await planWrites({sql,row,d,actor,change:{rows:mealRows(d),menu},eventMenu,mealService});
+   d.menu=menu;await persist(row.stage,d);
+   return res({ok:true,id,message:'Wine choices approved and passed to the draft event sheet where available.'});
+  }
+  if(action==='wineSelect'&&client){
+   let selection;try{selection=validateWineSelection(d.wineRelease,x.items);}catch(e){check(false,e.message);}
+   d.wineSelection=selection;await persist(d.signature?row.stage:'Changes requested',d);
+   return res({ok:true,id,message:'Wine choices sent to your event team for review.'});
+  }
   if(action==='milestones'&&(write||canReview)){
    d.milestones=cleanDates(x.milestones,d.date);
    await persist(row.stage,d);return res({ok:true,id})
@@ -775,6 +809,12 @@ export async function salesRoute(request,env,{session,options,create,profileFor,
    if(link)data.paymentLink=link;
    await includeMenu(db,data,x.data.menu);
    data.requests=d.requests||[];
+   if(data.email===d.email&&data.client===d.client){
+    if(d.wineRelease)data.wineRelease=d.wineRelease;
+    if(d.wineSelection)data.wineSelection=d.wineSelection;
+    if(d.wineRequested)data.wineRequested=d.wineRequested;
+    if(d.menu?.wines){data.menu??={food:[],drinks:[]};data.menu.wines=d.menu.wines;}
+   }
    if(costing&&x.budget)data.staffBudget=budget(x.budget);else if(d.staffBudget)data.staffBudget=d.staffBudget;
    if(x.data.milestones||d.milestones)data.milestones=cleanDates(x.data.milestones||d.milestones,data.date);
    if(d.alerts)data.alerts=d.alerts;
@@ -1044,6 +1084,12 @@ export function eventMenu(d,i){
   row.dishes.push(x.recipe||x.name)
  }
  for(const x of menu.drinks)if(meal(x))drinks.push({...x,session:meal(x)});
+ if(i===0&&menu.wines?.length&&d.sessions[0]){
+  const session=d.sessions[0].name,note='Wine list · '+menu.wines.map(w=>w.name+' ('+w.sku+')').join(' · ');
+  const existing=mealInstructions.find(v=>v.session===session);
+  if(existing)existing.note=(existing.note+' · '+note).slice(0,1800);
+  else mealInstructions.push({session,note:note.slice(0,1800)});
+ }
  pendingNotes(d,i,mealInstructions);
  return {menus,drinks,...(mealInstructions.length?{mealInstructions}:{})}
 }
