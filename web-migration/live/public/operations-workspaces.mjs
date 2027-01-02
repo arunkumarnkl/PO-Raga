@@ -19,7 +19,7 @@ import {openIntegratedRenderer} from "./menu-renderer-direct.mjs";
 import {designerReviewMarkup} from "./menu-designer-review.mjs";
 import {publishToProposal,eventMenuSummary,eventMenuSummaryMarkup,resolveEventMenuSummary} from "./menu-event-summary.mjs";
 import {drinksSessionList,hallSetupGroups,barServiceTable,tableDrinksMarkup} from "./event-seating-ui.mjs";
-import {itineraryArrivalClocks,eveningArrival,itinerarySpans,combinedRunSheet,runSheetFinish,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
+import {eveningArrival,itinerarySpans,combinedRunSheet,runSheetFinish,inferOvernightFinish,integratedItinerary,sortIntegratedItinerary,orderMealSessions,applyItineraryToSnapshot,requiredTimeline,mandatoryTimelineKind,requiredTimelineWarnings,barServiceChoice} from "./run-sheet-model.mjs";
 import {STAGING_ORIGIN,validStagingOrigin,PRODUCTION_ORIGIN} from "./menu-staging-origin.mjs";
 import {floorAttachmentScopes,floorAttachmentURL,floorMeasurements,isFloorImageName} from "./event-seating.mjs";
 import {renderSeatingEditor,readSeating,readFloorFixtures,editSeating,seatingPrintControls,openSeatingPrint,bindFloorEditor,openEventSheetPrint,openFloorReference,mountEventDocumentPreview} from "./event-seating-ui.mjs";
@@ -868,7 +868,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   return '<section class="ops-work-panel ops-event-logistics"><details open><summary>Event Overview &amp; Itinerary / Run Sheet</summary>'+
    '<p class="ops-work-note" data-event-help>Event dates, guest counts and meal sessions come from Weekly Planning; changes to the run sheet are stored in this Event Sheet revision.</p>'+
    timingNotices+
-   '<p class="ops-work-note"><strong>Arrival:</strong> '+esc(itineraryArrivalClocks(itinerary).guestArrival||itineraryArrivalClocks(itinerary).arrivalTime||"Not set")+' · <strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
+   '<p class="ops-work-note"><strong>Contact on the day:</strong> '+esc([source.dayName,source.dayPhone].filter(Boolean).join(" · ")||"Not set")+'</p>'+
    '<datalist id="ops-event-hall-list">'+hallsKnown.map(x=>'<option value="'+esc(x)+'"></option>').join("")+'</datalist>'+
    '<p data-required-timing-warning class="ops-timing-warning" role="status" hidden></p>'+
    '<datalist id="ops-itinerary-teams">'+optionList(["Operations","Kitchen","Floor","Bar","Venue","Supplier","Client","Other",...itinerary.map(r=>r.team)],"")+'</datalist><datalist id="ops-itinerary-options"><option value="Evening arrival"></option></datalist>'+table(["Open / Start","Close / End","Activity","Hall","Ownership","Instructions","Action"],itineraryRows,"ops-event-line-table ops-itinerary-table")+
