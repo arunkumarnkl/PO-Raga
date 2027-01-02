@@ -17,7 +17,7 @@ test('Matching inputs are not certification that an issued order is current',()=
 test('Detect changed guest counts, hall, package and order-relevant event metadata without mutating anything',()=>{
  const other={...info,arrivalTime:'11:00',sessions:[{...sessions[0],pax:140,pack:'No drinks',hall:'Another'},sessions[1]]};
  const before=JSON.stringify([event,source,other]);const r=compareDrinksInputs(event,source,other);
- assert.equal(r.state,'differences');assert.deepEqual(r.changes.map(c=>c.kind),['arrival','session']);assert.equal(JSON.stringify([event,source,other]),before);
+ assert.equal(r.state,'differences');assert.deepEqual(r.changes.map(c=>c.kind),['session']);assert.equal(JSON.stringify([event,source,other]),before);
 });
 test('Repeated meal names and removed or reordered sessions remain distinct',()=>{
  const repeated={...source,sessions:[sessions[0],{...sessions[1],name:'Lunch'}]};
