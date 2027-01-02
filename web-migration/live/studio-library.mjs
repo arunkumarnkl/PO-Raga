@@ -104,7 +104,7 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
   if(x.promotion&&/[{}]/.test((subject+message).replace(/{{(client|recipient)}}/g,'')))return invalid();
   const id=x.id||crypto.randomUUID();
   if(['welcome','staffing','po'].includes(id))return invalid();
-  const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message,...(x.promotion===true?{promotion:true}:{})}),crypto.randomUUID(),who,x.rev||'').run();
+  const out=await sql("INSERT INTO studio_records VALUES('templates',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=json_patch(studio_records.data,excluded.data),rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,subject,body:message,...(x.promotion===true?{promotion:true}:{})}),crypto.randomUUID(),who,x.rev||'').run();
   return out.meta.changes?json({ok:true}):fault(409,'REVISION_CONFLICT')
  }
  if(op==='crmImport'){
@@ -140,7 +140,7 @@ export async function studioLibrary(req,env,session,{json,body,fault,csrfOkay}){
    const {name,email,phone='',status='Unknown',evidence='',notes=''}=r;
    if(!text(name,150)||!name.trim()||!text(email,254)||!/^\S+@\S+\.\S+$/.test(email)||!text(phone,50)||!text(notes,2000)||!text(evidence,500)||!['Unknown','Granted','Declined','Withdrawn'].includes(status)||status==='Granted'&&!evidence.trim())return invalid();
    const id=email.toLowerCase(),rev=crypto.randomUUID();
-   batch.push(sql("INSERT INTO studio_records VALUES('crm',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,email,phone,status,evidence,notes}),rev,who,r.rev||''));
+   batch.push(sql("INSERT INTO studio_records VALUES('crm',?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET data=json_patch(studio_records.data,excluded.data),rev=excluded.rev,actor=excluded.actor WHERE rev=?",id,JSON.stringify({name,email,phone,status,evidence,notes}),rev,who,r.rev||''));
    batch.push(sql("INSERT INTO studio_consent SELECT ?,?,?,unixepoch(),? WHERE changes()=1",id,status,evidence,who))
   }
   const out=await db.batch(batch);return json({saved:out.filter((r,i)=>i%2===0&&r.meta.changes).length})
