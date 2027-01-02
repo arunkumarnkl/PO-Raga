@@ -31,9 +31,19 @@ export function renderRagaHub(home, profile, doc=document) {
  const nav=key=>doc.querySelector('.ops-side-nav [data-ops-module="'+key+'"]');
  const visible=key=>{const n=nav(key);return !!n&&!n.closest("[hidden]")&&!n.disabled;};
  const groups=availableHubLinks(hubGroups,visible);
+ const expanded=!!panel.querySelector("details[open]");
  panel.replaceChildren();
- const title=doc.createElement("h3");title.textContent="Raga Hub";panel.append(title);
- const intro=doc.createElement("p");intro.textContent="Open your existing workspaces and client workflows.";panel.append(intro);
+ const heading=doc.createElement("div");heading.className="raga-hub-shortcuts";
+ const title=doc.createElement("strong");title.textContent="Quick access";heading.append(title);
+ for(const [label,key] of [["Event planning","planning"],["Event sheet","event"],["My tasks","tasks"],["Purchase orders","purchaseGroup"],["Proposals","proposals"]]){
+  if(!visible(key))continue;
+  const b=doc.createElement("button");b.type="button";b.textContent=label;
+  b.onclick=()=>{if(!visible(key))return;if(key==="proposals")doc.dispatchEvent(new CustomEvent("raga-hub-sales",{detail:"Proposals"}));else nav(key).click();};
+  heading.append(b);
+ }
+ if(heading.children.length>1)panel.append(heading);
+ const directory=doc.createElement("details");directory.className="raga-hub-directory";directory.open=expanded;
+ const summary=doc.createElement("summary");summary.textContent="All workspaces";directory.append(summary);
  const grid=doc.createElement("div");grid.className="raga-hub-grid";
  for(const [label,links] of groups){
   const section=doc.createElement("div"),heading=doc.createElement("h4"),buttons=doc.createElement("div");
@@ -49,7 +59,7 @@ export function renderRagaHub(home, profile, doc=document) {
   }
   grid.append(section);
  }
- panel.append(grid);panel.hidden=!groups.length;
+ directory.append(grid);panel.append(directory);panel.hidden=!groups.length;
  if(!doc.querySelector('link[href="./raga-hub.css"]')){
   const link=doc.createElement("link");link.rel="stylesheet";link.href="./raga-hub.css";doc.head.append(link);
  }
