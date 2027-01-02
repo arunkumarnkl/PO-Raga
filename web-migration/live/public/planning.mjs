@@ -421,7 +421,7 @@ function editEvent(existing) {
   const people=[["","Not set"],...lookup(state.people)];
   const venueOptions=[["","Choose venue"],...lookup(state.venues.filter(v=>v.id===x.venueId||!v.archived&&(!v.temporary||v.registered))),...(!existing?[["__new_venue__","New / one-time venue"]]:[])];
   const body='<h3>01 · Booking</h3>'+fields((existing?"":select("event-plan","Assign new event to plan",[...(allowed("plan:manage")?[["auto","Automatically by event date"]]:[]),...state.plans.map(p=>[p.id,range(p)])],allowed("plan:manage")?"auto":x.planId))+field("no","Manual event number · blank uses automatic",x.manualNo?x.no:"","text",'maxlength="48"')+field("date","Event date",x.date,"date","required")+
-   field("arrivalTime","Event arrival time",x.arrivalTime,"time")+field("title","Client / event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
+   field("title","Client / event name",x.title,"text",'maxlength="100"')+select("eventType","Event type",[["","Choose event type"],...EVENT_TYPES.map(t=>[t,t])],x.eventType||"")+select("venue","Venue",venueOptions,x.venueId,"required")+
    field("brideName","Bride name",x.brideName,"text",'maxlength="90"')+field("groomName","Groom name",x.groomName,"text",'maxlength="90"')+select("planner","Co-Ordinator",people,x.plannerId,role==="Planner"?"disabled":"")+field("hall","Default hall",x.hall,"text",'list="hall-options" maxlength="65"')+
    select("dayContact","Contact on the day · choose Co-Ordinator",people,x.dayContactId)+field("dayName","Day contact name",x.dayName,"text",'maxlength="80"')+
    field("dayPhone","Day contact phone",x.dayPhone,"tel",'maxlength="35"'))+
@@ -437,9 +437,9 @@ function editEvent(existing) {
     const sessions=f.getAll("sessionName").map((n,i)=>({name:["Breakfast","Lunch","Reception","Dinner","Hi Tea","Late Night Snack"].find(x=>M.norm(x)===M.norm(n))||String(n).trim(),pax:E.quantity(read("sessionPax",i)),...(read("sessionChildren",i)!=""?{children:Number(read("sessionChildren",i))}:{}),...(read("sessionDrinks",i)!=""?{drinksPax:Number(read("sessionDrinks",i))}:{}),hall:read("sessionHall",i),...mealDraft(x,n,read,i)}));
     if(sessions.some(s=>!s.name||!E.PACKAGES.includes(s.pack)))throw Error("Complete each session or remove the unused row.");
     const extras=readExtraRows(f);
-    const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId,x.arrivalTime||""])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner"),val(f,"arrivalTime")]);
+    const poChanged=JSON.stringify([x.date,x.venueId,x.hall,x.no,x.sessions,x.dayContactId,x.dayName,x.dayPhone,x.plannerId])!==JSON.stringify([date,venueId,val(f,"hall"),no||x.no,sessions,val(f,"dayContact"),val(f,"dayName"),val(f,"dayPhone"),val(f,"planner")]);
     const extraChanged=JSON.stringify(x.extras)!==JSON.stringify(extras);
-    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,arrivalTime:val(f,"arrivalTime"),title:val(f,"title"),eventType:val(f,"eventType"),brideName:val(f,"brideName"),groomName:val(f,"groomName"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
+    Object.assign(x,{no:no||x.no,manualNo:!!no,date,venueId,title:val(f,"title"),eventType:val(f,"eventType"),brideName:val(f,"brideName"),groomName:val(f,"groomName"),plannerId:role==="Planner"?x.plannerId:val(f,"planner"),hall:val(f,"hall"),dayContactId:val(f,"dayContact"),
       dayName:val(f,"dayName"),dayPhone:val(f,"dayPhone"),bookingPackage:val(f,"bookingPackage"),roomBilling:val(f,"roomBilling"),bookingRoom:val(f,"bookingRoom"),sessions,extras});
     if(!existing){
    const choice=val(f,"event-plan");
@@ -1313,7 +1313,7 @@ function staffTimingProjection(state,event){
   return {role,count:n,start:shift.start,end:shift.end,minutes};
  });
  const time=(v)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||"")?Number(v.slice(0,2))*60+Number(v.slice(3)):null;
- const sessions=[["Breakfast",t.breakfastStart,t.breakfastEnd],["Lunch",t.lunchStart,t.lunchEnd],["Reception",t.receptionStart,t.dinnerStart],["Dinner",t.dinnerStart,t.dinnerFinish],["Event",event.arrivalTime,t.eventFinish]].map(([name,start,end])=>{
+ const sessions=[["Breakfast",t.breakfastStart,t.breakfastEnd],["Lunch",t.lunchStart,t.lunchEnd],["Reception",t.receptionStart,t.dinnerStart],["Dinner",t.dinnerStart,t.dinnerFinish],["Event",event.sheetClocks?.arrivalTime||event.sheetClocks?.guestArrival,t.eventFinish]].map(([name,start,end])=>{
   const a=time(start),b=time(end),minutes=a==null||b==null||a===b?null:(b-a+1440)%1440;
   const row=recommendation.floor.rows.find(r=>r.session===name||r.name===({Breakfast:"Breakfast",Lunch:"Lunch buffet",Dinner:"Table service"})[name]);
   const staff=row?.staff??null;
@@ -1427,7 +1427,7 @@ function staffCalcPanel(e,{legacy=false}={}){
   const wine=M.wineStaffingSuggestion(state,e);
   const wineHint=wine.required?'<p class="notice'+(wine.count==null||wine.assigned<wine.count?' warning':'')+'">Wine table service · '+html(String(wine.pax))+' guests · '+html(String(E.staffCount(s,"Wine waiter")))+' wine waiters assigned. '+(wine.count==null?"Configure wine waiter ratio and Dinner PAX in Admin calculation settings.":html(String(wine.count))+" suggested · "+html(String(wine.ratio))+" guests per waiter. "+(wine.assigned<wine.count?"Review shortfall before service.":"Allocation meets configured ratio."))+'</p>':"";
   const header=`<div id="staff-calc-result" tabindex="-1" aria-live="polite"><strong>${html(p?.name||"Venue not set")}</strong> · ${html(dateText(e.date,true))} · ${html(e.sessions.map(row=>row.name+" "+row.pax+" guests").join(" / "))}</div>`+drinksLogisticsStaffing(e)+(e.approvedDrinksPackages?.staffLogistics?"":wineHint);
-  const times=timingFields.filter(([key])=>key==="arrivalTime"?e.arrivalTime:c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?e.arrivalTime:c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?e.arrivalTime:c[key])}</span>`).join("");
+  const times=timingFields.filter(([key])=>key==="arrivalTime"?(e.sheetClocks?.arrivalTime||e.sheetClocks?.guestArrival):c[key]).map(([key,label])=>`<span><strong>${html(label)}</strong> ${html((key==="arrivalTime"?(e.sheetClocks?.arrivalTime||e.sheetClocks?.guestArrival):c[key])==="00:00"&&key==="eventFinish"?"00:00 next day":key==="arrivalTime"?(e.sheetClocks?.arrivalTime||e.sheetClocks?.guestArrival):c[key])}</span>`).join("");
   const timingSummary=times?`<div class="legend">${times}</div>`:"";
   const suggestionMarkup=(preview,_staged={},onlyKind="")=>{
     const {floor:floorValues,bar:barValues}=staffingSessionSuggestions(M,e,preview);
