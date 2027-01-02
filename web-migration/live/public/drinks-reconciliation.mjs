@@ -33,7 +33,6 @@ export function compareDrinksInputs(event,source,info){
   ['date','Event date',clean(event.date),clean(info.date)],
   ['venue','Venue',clean(event.venueId),clean(info.venueId)],
   ['hall','Default hall',clean(event.hall),clean(info.hall)],
-  ['arrival','Arrival time',clean(source.arrivalTime),clean(info.arrivalTime)],
   ['eventNo','Event number',clean(event.no),clean(info.eventNo)]
  ])if(av!==bv)changes.push({kind:key,label,planning:av,sheet:bv});
  // Compare by position: Planning's existing sync treats session ordering as material.
