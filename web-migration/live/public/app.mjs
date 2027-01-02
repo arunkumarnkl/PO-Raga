@@ -1,4 +1,5 @@
 import {organizeHubNavigation,openHubLanding} from './hub-navigation.mjs';
+import {mountWineLibrary} from './wine-list-ui.mjs';
 import {mountTastingMenuLibrary} from './tasting-menu-library.mjs';
 import {mountEventSelector} from './event-search.mjs';
 import {eventSearch} from './event-search.mjs';
@@ -120,7 +121,7 @@ const purchaseTabs=[
  ["po-history-open","Saved POs"]
 ];
 const menuTabs=[
- ["open-tasting-menus","Tasting Menu"],["open-food-recipes","Food Menu"],
+ ["open-tasting-menus","Tasting Menu"],["open-wine-list","Wine List"],["open-food-recipes","Food Menu"],
  ["open-recipes","Cocktails"],["open-mocktails","Mocktails"],["indian","Indian Drinks"],["other","Other Drinks"],["open-beer-keg-menu","Beer Keg Menu"],["open-soft-packages","Soft Drink Package"],["open-drinks-packages","Alcohol Package"],["open-allergen-db","Allergen Database"]
 ];
 const resourceTabs=[["ops-products-link","Products"],["ops-suppliers-link","Suppliers"],["open-staff-profiles","Staff profiles"],["open-resource-team","Ragasaan Team"],["open-venues","Venue profiles"]];
@@ -173,6 +174,7 @@ const workspaceRoutes=new Map([
  ["planning-workspace",{button:"open-planning",module:"planning"}],
  ["po-workspace",{button:"open-po",module:"orders"}],
  ["po-history",{button:"po-history-open",module:"history"}],
+ ["wine-list-workspace",{button:"open-wine-list",module:"menuGroup"}],
  ["tasting-menu-workspace",{button:"open-tasting-menus",module:"menuGroup"}],
  ["recipe-catalogue",{button:"open-recipes",module:"recipes"}],
  ["admin-studio",{button:"open-admin-studio",module:"admin"}],
@@ -270,6 +272,7 @@ function availableTab(id){return $(id)?.hidden===false;}
   dashboard.highlight(operation);
   if(active==="po-workspace"){lastPurchaseTab="open-po";showWorkspaceTabs("purchase","open-po");}
   else if(active==="po-history"){lastPurchaseTab="po-history-open";showWorkspaceTabs("purchase","po-history-open");}
+  else if(active==="wine-list-workspace"){lastMenuTab="open-wine-list";showWorkspaceTabs("menu",lastMenuTab);}
   else if(active==="menu-workspace"){showWorkspaceTabs(null);}
   else if(active==="recipe-book-workspace"){lastMenuTab="open-recipe-book";showWorkspaceTabs("menu",lastMenuTab);}
   else if(active==="ops-basic-menu-workspace"){showWorkspaceTabs(null);dashboard.highlight("event","Basic Menu · Menu creation");}
@@ -715,6 +718,7 @@ async function showProfile(profile){
  const menuEnabled=!profile.mustReset||can(profile,"menuMaster")||can(profile,"recipeBook")||can(profile,"recipes")||can(profile,"eventSheets","edit")||can(profile,"menuAdmin","view")||basicMenuAccess(profile,can,location.origin)||linkedMenuAccess(profile,can,location.origin);
  $("open-purchase-group").hidden=!purchaseEnabled;
  $("open-menu-group").hidden=!menuEnabled;
+ $("open-wine-list").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
  $("open-food-recipes").hidden=!can(profile,"recipeBook");
  $("indian").hidden=$("other").hidden=$("open-mocktails").hidden=$("open-food-recipes").hidden;
  $("open-drinks-packages").hidden=!(can(profile,"recipeBook")||can(profile,"eventSheets","edit"));
@@ -987,6 +991,11 @@ $("open-menu-group").addEventListener("click",()=>{
  if(activeWorkspaceGroup==="menu")return;
  const target=[lastMenuTab,"open-tasting-menus","open-food-recipes","open-recipes","open-drinks-packages","open-allergen-db","open-recipe-book","open-menu-studio"].find(availableTab);
  if(target)$(target).click();
+});
+$("open-wine-list").addEventListener("click",async()=>{
+ if(!signedIn||signedIn.mustReset||$("open-wine-list").hidden)return;
+ showTool("wine-list-workspace");lastMenuTab="open-wine-list";showWorkspaceTabs("menu",lastMenuTab);
+ try{await mountWineLibrary({root:$("wine-list-workspace"),call});}catch(e){say(e.message);}
 });
 $("open-tasting-menus").addEventListener("click",async()=>{
   if(!signedIn||signedIn.mustReset)return;
