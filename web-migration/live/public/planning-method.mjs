@@ -77,7 +77,6 @@ const aliases={
   title:["client name","event name","event title","client","booking name","title"],
   hall:["hall","hall name","room","function room"],
   hire:["venue hire","hire type","venue hire type"],
-  arrivalTime:["event arrival time","guest arrival","guest arrival time","arrival time"],
   drinkSupplier:["drinks supplier","drink supplier","beverage supplier","wine supplier"],
   iceSupplier:["ice supplier"],linenSupplier:["linen supplier"],ccgSupplier:["cclg supplier","ccg supplier","equipment supplier"],
   drinkPackage:["drinks package","drinks pkg","dinner drinks package","drink package"]
@@ -134,7 +133,7 @@ function suggest(list,value) {
   const near=list.map(x=>({x,d:distance(key,norm(x.name))})).filter(x=>x.d<=Math.max(1,Math.min(5,Math.floor(key.length*.32)))).sort((a,b)=>a.d-b.d).slice(0,4).map(x=>x.x);
   return {exact:exact.length===1?exact[0]:null,near};
 }
-const supplementalFields={planner:"Co-Ordinator",coordinator:"Coordinator",title:"Event title",arrivalTime:"Arrival time",drinkPackage:"Drinks package",drinkSupplier:"Drinks supplier",iceSupplier:"Ice supplier",linenSupplier:"Linen supplier",ccgSupplier:"CCLG supplier"};
+const supplementalFields={planner:"Co-Ordinator",coordinator:"Coordinator",title:"Event title",drinkPackage:"Drinks package",drinkSupplier:"Drinks supplier",iceSupplier:"Ice supplier",linenSupplier:"Linen supplier",ccgSupplier:"CCLG supplier"};
 function supplementalRows(sheet){
  const header=sheet.rows.findIndex((row,i)=>{
   if(i>=40)return false;
@@ -150,16 +149,6 @@ function supplementalRows(sheet){
   return Object.keys(values).length&&(ref||venue&&date)?[{line:header+i+2,ref,venue,date,hall:get("hall"),values}]:[];
  });
 }
-const importedArrival=x=>{
- if(/^\d+(?:\.\d+)?$/.test(x)&&Number(x)<1){
-  const n=Math.round(Number(x)*1440)%1440;return [Math.floor(n/60),n%60].map(y=>String(y).padStart(2,"0")).join(":");
- }
- const m=String(x).match(/^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?(?:\s+(AM|PM))?$/i);
- if(!m)return "";
- let hour=Number(m[1]);
- if(m[3]){if(hour<1||hour>12)return "";hour=hour%12+(m[3].toLowerCase()==="pm"?12:0);}
- return hour<=23?String(hour).padStart(2,"0")+":"+m[2]:"";
-};
 const importPackages=["Soft Drink Package","Table Drink Package","No drinks"];
 function reconcileImport(s,rows,supplement=[]){
  return rows.map(r=>{
@@ -186,8 +175,6 @@ function reconcileImport(s,rows,supplement=[]){
    Object.assign(row,{plannerText:v.planner,plannerId:match.exact?.id||"",plannerSuggestions:match.near.map(x=>x.name)});
    if(!match.exact&&!row.notices.includes("Confirm planner"))row.notices.push("Confirm planner");
   }
-  row.arrivalTime=importedArrival(v.arrivalTime||"");
-  if(v.arrivalTime&&!row.arrivalTime)row.notices.push("Check arrival time: "+v.arrivalTime);
   row.drinkPackage=importPackages.find(x=>norm(x)===norm(v.drinkPackage))||"";
   if(v.drinkPackage&&!row.drinkPackage)row.notices.push("Choose the correct drinks package for "+v.drinkPackage);
   for(const [key,type] of Object.entries({drinkSupplier:"DRINKS",iceSupplier:"ICE",linenSupplier:"LINEN",ccgSupplier:"CCLG"})){
@@ -270,7 +257,6 @@ function mergeFields(s,row,event){
  add("title","Event title",row.title,event.title);
  add("hall","Hall",row.hall,event.hall);
  add("ref","Booking reference",row.ref,event.importRef);
- add("arrivalTime","Arrival time",row.arrivalTime,event.arrivalTime);
  add("drinkPackage","Dinner drinks package",row.drinkPackage,event.drinkPackages?.Dinner?.base);
  add("drinkSupplier","Drinks supplier",row.drinkSupplier,event.drinkSupplier);
  for(const [key,label] of [["iceSupplier","Ice"],["linenSupplier","Linen"],["ccgSupplier","CCLG"]]){
@@ -308,7 +294,6 @@ function applyImport(s,approved,planId,id) {
     if(row.eventId&&row.action==="add")failure("clear Event ID for new events.");
     if(!E.parseDay(row.date))failure("enter a valid date.");
     if(!Object.values(row.counts).every(x=>x===null||Number.isInteger(x)&&x>=0&&x<=100000))failure("correct the guest count.");
-    if(!Object.values(row.counts).some(x=>x!==null)&&row.action==="add"&&!row.incompleteConfirmed)failure("enter at least one guest count or confirm guest counts are pending.");
     if(row.plannerId&&!work.people.some(x=>x.id===row.plannerId))failure("choose a saved planner or leave it unassigned.");
     let v=work.venues.find(x=>x.id===row.venueId);
     if(row.venueId==="__once__"){
@@ -344,7 +329,6 @@ function applyImport(s,approved,planId,id) {
     if(row.title)e.title=row.title;
     if(row.ref)e.importRef=row.ref;
     if(row.hall)e.hall=row.hall;
-    if(row.arrivalTime)e.arrivalTime=importedArrival(row.arrivalTime);
     if(row.drinkPackage&&importPackages.includes(row.drinkPackage))e.drinkPackages={...e.drinkPackages,Dinner:{...e.drinkPackages?.Dinner,base:row.drinkPackage,alcohol:e.drinkPackages?.Dinner?.alcohol===true}};
     if(row.drinkSupplier&&contactsFor(work,"DRINKS").some(x=>x.name===row.drinkSupplier))e.drinkSupplier=row.drinkSupplier;
     for(const [key,field] of Object.entries({CCG:"ccgSupplier",Linen:"linenSupplier",Ice:"iceSupplier"})){
@@ -423,7 +407,8 @@ function cleanStaffTimingRules(raw={}){
 function configuredStaffShift(e,role,matrix={}){
  const rule=matrix.timingRules?.[role];if(!rule)return null;
  const t=staffingTimingConfig(e.calc||{}),pick=(...xs)=>xs.find(x=>hm(x)!==null)||"";
- const anchors={arrival:e.arrivalTime,firstService:pick(e.arrivalTime,t.breakfastStart,t.lunchStart,t.receptionStart,t.dinnerStart),reception:t.receptionStart,barOpen:t.barOpen,barClose:t.barClose,dessert:t.dessertEnd,eventFinish:t.eventFinish,lastService:pick(t.eventFinish,t.barClose,t.dinnerFinish,t.lunchEnd,t.breakfastEnd)};
+ const arrival=e.sheetClocks?.arrivalTime||e.sheetClocks?.guestArrival||"";
+ const anchors={arrival,firstService:pick(arrival,t.breakfastStart,t.lunchStart,t.receptionStart,t.dinnerStart),reception:t.receptionStart,barOpen:t.barOpen,barClose:t.barClose,dessert:t.dessertEnd,eventFinish:t.eventFinish,lastService:pick(t.eventFinish,t.barClose,t.dinnerFinish,t.lunchEnd,t.breakfastEnd)};
  const a=hm(anchors[rule.start]),b=hm(anchors[rule.end]),clock=n=>{n=(n%1440+1440)%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");};
  const start=a===null?null:a+rule.startOffset,end=b===null?null:b+rule.endOffset;
  if(start===null||end===null)return {start:start===null?"":clock(start),end:end===null?"":clock(end),reason:"Complete the configured timing anchors."};
@@ -635,7 +620,7 @@ function staffingTimingConfig(raw={}){
 function suggestedShift(e,kind,count){
  const times=staffingTimingConfig(e.calc||{});
  const finish=times.eventFinish||times.barClose||(kind==="floor"?times.dinnerFinish:"")||"";
- const arrival=hm(e.arrivalTime);
+ const arrival=hm(e.sheetClocks?.arrivalTime||e.sheetClocks?.guestArrival);
  return {count:count??"",start:kind==="bar"&&arrival!==null?[Math.floor(((arrival+1425)%1440)/60),(arrival+1425)%60].map(n=>String(n).padStart(2,"0")).join(":"):"",end:finish};
 }
 const api={barMeals,shiftTransport:rows=>transportSummary(rows,actualShift,hm),counterPlan,basisCounterKind,usesCounterStaffing,norm,ROLES,VALID_ROLES,TYPES,roleFits,kitchenRole,agencySupportsRole,init,contactsFor,supplierType,bookingDefault,autoNumbers,headerMatch,importDate,pax,suggest,importRows,supplementalRows,reconcileImport,importPackages,duplicateCandidates,mergeFields,resolveMerge,applyImport,STAFF_MATRIX,cleanStaffMatrix,cleanBatchSettings,staffBarBands,cleanBarBands,staffTimingAnchors,cleanStaffTimingRules,configuredStaffShift,staffRatioOptions,staffRatioKey,cleanStaffRatioOptions,sessionStaffRatioOptions,cleanStaffRatios,actualShift,usesSessionStaffBasis,staffCalc,previewStaffMatrix,staffingRoles,staffingSuggestions,wineStaffingSuggestion,staffingReviewState,staffingTimingConfig,suggestedShift,specialistRoles,specialistShift,barStaffTotal};
