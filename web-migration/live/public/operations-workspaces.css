@@ -1129,3 +1129,27 @@ body.ops-unified #workspace #ops-event-workspace .ops-event-fixed-shell[data-liv
   position:static;max-height:36dvh;margin:0 0 8px;
  }
 }
+
+
+.follow-calendar{color:#173e32;background:#fffdf6;border:1px solid #cbb784;border-radius:12px;padding:14px;margin:12px 0;font:14px/1.45 system-ui,sans-serif;min-width:0}
+.follow-calendar h3,.follow-dialog h3{font:22px Georgia,serif;margin:0}
+.follow-head,.follow-actions,.follow-card{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.follow-head,.follow-card{justify-content:space-between}
+.follow-actions{margin:10px 0}
+.follow-calendar button,.follow-dialog button{font:inherit;color:#184335;background:#fffaf0;border:1px solid #b8a36b;border-radius:6px;padding:6px 10px;cursor:pointer}
+.follow-calendar button[aria-pressed=true],.follow-dialog .follow-primary{background:#075044;color:white;border-color:#075044}
+.follow-muted{color:#51665a;font-size:12px;margin:3px 0}
+.follow-alert{padding:7px 10px;border-radius:6px;background:#edf3e9;color:#254936}
+.follow-alert[data-due=true]{background:#f9e9bc;color:#694607}
+.follow-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin:10px 0}
+.follow-grid small{font-size:11px;color:#506559}
+.follow-calendar .follow-day{min-width:0;min-height:32px;padding:3px;background:#fffaf0;border:1px solid #e0d4b2}
+.follow-calendar .follow-day[data-outside=true]{opacity:.48}
+.follow-calendar .follow-day[data-selected=true]{border:2px solid #146451}
+.follow-count{display:inline-block;background:#145746;color:white;border-radius:10px;font-size:10px;padding:0 4px;margin-left:3px}
+.follow-card{border-top:1px solid #e0d6bc;padding:9px 0;overflow-wrap:anywhere}
+.follow-dialog{width:min(460px,94vw);max-height:90vh;overflow:auto;border:1px solid #bda568;border-radius:12px;background:#fffdf6;color:#173e32;padding:18px}
+.follow-dialog::backdrop{background:#102d2580}
+.follow-dialog form{display:grid;gap:8px}
+.follow-dialog label{display:grid;gap:3px;font-size:12px;color:#29483b}
+.follow-dialog :is(input,select,textarea){width:100%;font:14px system-ui;color:#173e32;background:white;border:1px solid #bba876;border-radius:5px;padding:6px;box-sizing:border-box}
