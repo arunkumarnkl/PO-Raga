@@ -1,3 +1,4 @@
+import {mountFollowupCalendar} from "./followup-calendar.mjs";
 import {mountEventSelector,eventSearch} from './event-search.mjs';
 import {draftRooms,bindHallChanges} from "./session-hall-editor.mjs";
 import {firstFloorArrival} from "./cclg-engine.mjs";
@@ -1730,6 +1731,23 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   for(const b of nav.querySelectorAll('[data-ops-pro-tab]'))b.style.setProperty('--nav-ink',({overview:'#24527a',details:'#24527a',menu:'#21634c',summary:'#21634c',floor:'#0e7490'})[b.dataset.opsProTab]||'#24527a');
 
  }
+ function installFollowupCalendar(root){
+  if(state.mode!=="event"||!state.eventId||state.creatingEvent)return;
+  const actions=root.querySelector("[data-event-top-actions]");if(!actions)return;
+  const id=state.eventId,button=document.createElement("button"),panel=document.createElement("section");
+  button.type="button";button.textContent="Follow-up calendar";button.setAttribute("aria-expanded","false");panel.hidden=true;
+  actions.append(button);actions.closest("header").after(panel);
+  let dispose;
+  button.onclick=()=>{
+   if(state.eventId!==id)return;
+   panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden));
+   dispose?.();if(panel.hidden){panel.replaceChildren();return;}
+   dispose=mountFollowupCalendar(panel,async input=>{
+    if(state.eventId!==id)throw Error("Selected event changed.");
+    return input?call("/api/ops/followup-calendar/"+encodeURIComponent(id),"POST",input):call("/api/ops/followup-calendar/"+encodeURIComponent(id));
+   },{eventLabel:event()?.no||event()?.title||id});
+  };
+ }
  function installTaskOverview(root){
   if(state.mode!=="event"&&state.mode!=="finance"||state.mode==="finance"&&state.financeTab!=="follow")return;
   const mode=state.mode,profile=getProfile(),layout=root.querySelector(".ops-work-layout");if(!layout)return;
@@ -2104,6 +2122,7 @@ export function mountOperationsWorkspaces({call,say,$,navigate,showWorkspace=()=
   const changeHost=root.querySelector("[data-menu-change-notification]");
   if(changeHost&&state.eventId){const id=state.eventId,profile=getProfile();const active=()=>changeHost.isConnected&&root===host()&&!root.hidden&&state.eventId===id&&getProfile()===profile;void loadWorkspaceModule("./menu-change-controls.mjs",()=>import("./menu-change-controls.mjs")).then(m=>{if(active())return m.mountMenuChangeNotification({host:changeHost,call,eventId:id,active,onChange:()=>refresh()});}).catch(()=>{if(active())changeHost.textContent="Menu approval controls unavailable.";});}
   installTaskOverview(root);
+  installFollowupCalendar(root);
   const warehouseExtra=root.querySelector("[data-finance-warehouse-review]");
   if(warehouseExtra&&state.eventId){
    const id=state.eventId,zone=state.zone,profile=getProfile();
