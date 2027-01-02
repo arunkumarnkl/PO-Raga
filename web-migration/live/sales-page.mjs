@@ -1,3 +1,4 @@
+import {renderWineCards} from "./public/wine-list-ui.mjs";
 import {installSalesFormGrids,salesFormGridStyle} from "./sales-form-grids.mjs";
 import {installTableLayouts} from "./public/table-layouts.mjs";
 import {installViewDensity} from "./public/view-density.mjs";
@@ -111,6 +112,7 @@ const script=String.raw`
 // The browser needs the function itself, without Worker debug metadata.
 function __name(fn){return fn}
 ${openTasting}
+const renderWineCards=${renderWineCards.toString()};
 const luxuryMenu=${luxuryMenu.toString()};
 const timedDrinks=${timedDrinks.toString()};
 const serviceLabel=${serviceLabel.toString()};
@@ -1208,6 +1210,42 @@ function renderCase(r,client,back){
  el(hero,'h1',d.title);p(hero,d.client+'   ·   '+date(d.date));el(hero,'h3',d.venue);el(hero,'small',r.stage+(r.event?' · Planning event created':''));
  
  dashboard(hero,d,r);
+ const wine=panel(main,'Wine list','screen');wine.id='proposal-wine-list';
+ btn(controls,'Wine list',()=>wine.scrollIntoView({block:'start'}),'sub');
+ const wineData=r.wine||{};
+ if(client){
+  if(!wineData.released){
+   p(wine,'Your event team can send the wine menu for you to view and choose.');
+   if(wineData.requested)p(wine,'Your request has been sent to the event team.');
+   else if(!preview&&!draftFrame)btn(wine,'Request wine menu',()=>act('wineAccess'),'sub');
+  }else{
+   p(wine,'Choose wines for your event. Your team will review availability and any charges.');
+   const chosen=new Set((wineData.selection||[]).map(w=>w.id));
+   renderWineCards(wine,wineData.items||[],{selected:[...chosen],onChange:preview?null:(id,checked)=>{if(checked)chosen.add(id);else chosen.delete(id)}});
+   if(!preview&&!draftFrame)btn(wine,'Send wine choices to event team',()=>{
+    if(!confirm('Send these wine choices for review?'))return;
+    return act('wineSelect',{items:[...chosen]});
+   });
+  }
+ }else{
+  p(wine,wineData.released?'Wine menu shared with client.':wineData.requested?'Client has requested the wine menu.':'Wine menu has not been shared.');
+  if(Array.isArray(d.wineSelection)){
+   el(wine,'h3','Latest client choices');
+   if(!wineData.selection?.length)p(wine,'No wines selected.');
+   for(const w of wineData.selection||[])p(wine,w.name+' · '+w.sku);
+   if(wineData.canSend&&wineData.released&&!draftFrame&&JSON.stringify(d.menu?.wines||[])!==JSON.stringify(wineData.selection||[]))
+    btn(wine,'Approve for event sheet',()=>{if(confirm('Approve these wines for the event? Published or separately edited sheets require Operations review.'))return act('wineApprove')},'sub');
+  }
+  if(wineData.canSend&&!draftFrame){
+   if(!wineData.released)btn(wine,'Send wine menu to client',()=>{
+    if(!wineData.requested&&!confirm('Confirm the client requested the wine list.'))return;
+    return act('wineRelease',{confirmRequest:true});
+   });
+   else btn(wine,'Withdraw wine menu',()=>{
+    if(confirm('Remove the wine menu and current choices from the client portal?'))return act('wineWithdraw');
+   },'sub');
+  }
+ }
  if(d.welcome)media(hero,d.welcome,'Personal welcome');
  if(d.intro){
   const story=el(main,'section',null,'story'),copy=el(story,'div');
