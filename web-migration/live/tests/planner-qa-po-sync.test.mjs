@@ -12,10 +12,10 @@ test("Compare current Drinks PO and complete seating counts without overwriting 
  assert.equal(cclgTableReference({},session).drinks,null);
 });
 test("Delivery suggestion uses recorded arrival and access with previous-day rollover; saved logistics take priority",()=>{
- assert.deepEqual(cclgDeliverySuggestion({date:"2026-12-22",arrivalTime:"00:10"}),{date:"2026-12-21",time:"23:40"});
- const event={date:"2026-12-22",arrivalTime:"10:00",operationalTimingVersion:1,calc:{accessTime:"09:45",eventFinish:"01:00"}};
+ assert.deepEqual(cclgDeliverySuggestion({date:"2026-12-22",sheetClocks:{guestArrival:"00:10"}}),{date:"2026-12-21",time:"23:40"});
+ const event={date:"2026-12-22",sheetClocks:{guestArrival:"10:00"},operationalTimingVersion:1,calc:{accessTime:"09:45",eventFinish:"01:00"}};
  assert.deepEqual(cclgDeliverySuggestion(event),{date:"2026-12-22",time:"09:45"});
- assert.equal(cclgDeliverySuggestion({date:event.date}),null);
+ assert.equal(cclgDeliverySuggestion({date:event.date,arrivalTime:"10:00"}),null);
  const order=defaultCCLGLogistics(event,{address:"Full venue address"},{deliveryTime:"08:00",deliveryAddress:"Confirmed loading entrance"});
  assert.equal(order.deliveryAddress,"Confirmed loading entrance");
  assert.equal(order.deliveryTime,"08:00");
