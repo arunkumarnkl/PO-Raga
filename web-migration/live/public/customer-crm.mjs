@@ -1,5 +1,5 @@
 // Shared customer list for the Sales workspace.
-export function mountCustomerCRM(host,request,{back=()=>{}}={}){
+export function mountCustomerCRM(host,request,{back=()=>{},openBooking=()=>{}}={}){
  const doc=host.ownerDocument,el=(tag,t,cls)=>{const n=doc.createElement(tag);if(t!=null)n.textContent=t;if(cls)n.className=cls;return n};
  const button=(t,f)=>{const b=el('button',t);b.type='button';b.onclick=f;return b};
  const root=el('section',null,'customer-crm');host.replaceChildren(root);
@@ -40,7 +40,7 @@ export function mountCustomerCRM(host,request,{back=()=>{}}={}){
   for(const r of visible){
    const row=el('tr'),check=el('input');check.type='checkbox';check.checked=selected.has(r.email);check.setAttribute('aria-label','Select '+r.name);check.onchange=()=>{check.checked?selected.add(r.email):selected.delete(r.email);draw()};
    const c=el('td');c.append(check);row.append(c);
-   const name=el('td'),open=button(r.name||r.email,()=>edit(r));name.append(open,el('small',r.type+(r.company?' · '+r.company:'')));row.append(name);
+   const name=el('td'),open=button(r.name||r.email,()=>details(r));name.append(open,el('small',r.type+(r.company?' · '+r.company:'')));row.append(name);
    const contact=el('td');contact.append(el('span',r.email),el('small',r.phone||''));row.append(contact);
    for(const v of [r.orders,r.orders?money(r.spend):'—',r.orders?money(r.spend/r.orders):'—',r.orders?money(r.balance):'—',date(r.lastOrder),date(r.created)])row.append(el('td',v));
    tbody.append(row);
@@ -55,6 +55,17 @@ export function mountCustomerCRM(host,request,{back=()=>{}}={}){
    for(const g of ['All groups',...new Set(rows.map(r=>r.group).filter(Boolean))].sort((a,b)=>a==='All groups'?-1:b==='All groups'?1:a.localeCompare(b))){const o=el('option',g);o.value=g;group.append(o)}if([...group.options].some(o=>o.value===old))group.value=old;
    status.textContent=result.truncated?'Showing a limited set of recent bookings and customer records.':'';draw();
   }catch(e){status.textContent=e.message||'Could not load customers.'}finally{loading=false}
+ }
+ function details(r){
+  const dialog=el('dialog',null,'crm-dialog'),panel=el('div');dialog.append(panel);root.append(dialog);
+  const close=()=>{dialog.close();dialog.remove()};dialog.onclose=()=>dialog.remove();
+  panel.append(el('h2',r.name),el('p',[r.type,r.company,r.email,r.phone].filter(Boolean).join(' · ')),
+   el('p','Confirmed bookings · '+r.orders+' | Payments · '+money(r.spend)+' | Balance · '+money(r.balance)),
+   el('p','Marketing consent · '+r.status));
+  const actions=el('div',null,'crm-tools');actions.append(button('Edit customer',()=>{close();edit(r)}),button('Close',close));panel.append(actions,el('h3','Recent enquiries and bookings'));
+  if(!r.bookings?.length)panel.append(el('p','No linked bookings.'));
+  for(const b of r.bookings||[]){const line=el('p');line.append(button((b.title||'Booking')+' · '+date(b.date)+' · '+b.stage,()=>{close();openBooking(b.id)}));panel.append(line)}
+  dialog.showModal();
  }
  function edit(r={}){
   const dialog=el('dialog',null,'crm-dialog'),form=el('form');dialog.append(form);root.append(dialog);
